@@ -390,7 +390,12 @@ describe("a window's request to a paired computer", () => {
       origin,
       method: "POST",
       path: "/api/hub/guest",
-      headers: { "content-type": "application/json", "x-octant-hub-link": "signed" },
+      headers: {
+        "content-type": "application/json",
+        "x-octant-hub-link": "signed",
+        // The note this computer signed for the window, which main carries unread.
+        "x-octant-hub-window-note": "note",
+      },
       body: "{}",
     });
 
@@ -398,6 +403,9 @@ describe("a window's request to a paired computer", () => {
     const toPaired = await ask(admission(ORIGIN), { pins });
 
     expect(toMember.answer).toMatchObject({ status: "answered", httpStatus: 200 });
+    expect(toMember.sent.mock.calls[0]?.[1]?.headers).toMatchObject({
+      "x-octant-hub-window-note": "note",
+    });
     expect(toMember.fetchFor).toHaveBeenCalledWith(OTHER_ORIGIN, {
       current: { kind: "pinned", pin: PIN },
     });

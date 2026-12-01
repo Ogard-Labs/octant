@@ -25,6 +25,9 @@ import {
   type HubSpokeStatus,
   type HubWindowComputers,
   type HubWindowGuestRequest,
+  type HubWindowNoteAnswer,
+  type HubWindowNoteRequest,
+  type OwnerWindowAcceptance,
   type NewMemberAlert,
   type NewMemberConfirmation,
   type OwnerCandidate,
@@ -65,6 +68,7 @@ import type { PrivateListenerHostStatus } from "../remote/privateListenerLifecyc
 import { listenerPinFromDigest, publicKeyFingerprint, verifySignature } from "./hubCrypto";
 import { HUB_PEER_KEY_HEADER, HubLinkVerifier, sendHubLinkRequest } from "./hubLink";
 import { openHubPairing, type HubPairingRefusal, type HubPairingSession } from "./hubPairing";
+import { readHubWindowNote, sameOwnerWindow, signHubWindowNote } from "./hubWindowNote";
 import type { HubHostIdentity } from "./hubService";
 import type { HostOwnerRecord, HubLinkState, HubState, HubStatePort } from "./hubStateStore";
 import { memberOrigin, windowComputersFrom } from "./memberOrigin";
@@ -214,6 +218,7 @@ export interface SpokeLinkOptions {
       | "owner-removed"
       | "owner-unlock-required-on"
       | "owner-unlock-required-off"
+      | "owner-window-accepted"
       | "new-member-alerted"
       | "new-member-confirmed"
       | "new-member-removed"
@@ -315,6 +320,8 @@ export type SpokeOwnerContext = {
   readonly inactiveDeviceMemberIds: ReadonlyArray<string>;
   /** Rises with every owner added or removed since this process started, so an open unlock session ends even when the list ends up as it was. */
   readonly ownerListRevision: number;
+  /** Owner computers whose desktop window acts here as the person now. */
+  readonly windowsActingAsPerson: ReadonlyArray<string>;
 };
 
 export type MemberConfirmation =
@@ -503,7 +510,7 @@ export class SpokeLinkService {
           ? []
           : [{ memberId: member.memberId, projects: scope.projects, depth: scope.depth }];
       }),
-      owners: ownerListView(link.owners ?? []),
+      owners: ownerListView(link.owners ?? [], this.#ownersWithActingWindow(link)),
       ...(link.removed === true
         ? { ownerCandidates: [], ownerKeyMismatches: [] }
         : this.#rosterOwners(link)),
@@ -598,6 +605,7 @@ export class SpokeLinkService {
         .filter((entry) => this.#options.devices()?.deviceActive(entry.deviceId) !== true)
         .map((entry) => String(entry.memberId)),
       ownerListRevision: this.#ownerListRevision,
+      windowsActingAsPerson: this.#ownersWithActingWindow(link),
     };
   }
 
@@ -642,7 +650,19 @@ export class SpokeLinkService {
       roster: link.roster.roster,
       memberId: guest.memberId,
       identityKeyFingerprint,
+      // A desktop window is judged for the computer that signed its note.
+      ...(guest.ownerWindow === undefined ? {} : { window: guest.ownerWindow }),
     });
+  }
+
+  /** The owner computers whose desktop window acts here as the person now. */
+  #ownersWithActingWindow(link: HubLinkState): ReadonlyArray<string> {
+    if (link.removed === true) return [];
+    return (link.guestDevices ?? []).flatMap((entry) =>
+      entry.ownerWindow !== undefined && this.#actsAsPerson(link, entry.deviceId)
+        ? [String(entry.ownerWindow.computerMemberId)]
+        : [],
+    );
   }
 
   /**
@@ -688,7 +708,10 @@ export class SpokeLinkService {
       memberId: target.memberId,
     });
     this.#endLostOwnerStanding(link);
-    return { status: "changed", owners: ownerListView(owners) };
+    return {
+      status: "changed",
+      owners: ownerListView(owners, this.#ownersWithActingWindow({ ...link, owners })),
+    };
   }
 
   /** Adds devices to this spoke's owner list; the caller has checked who may ask. */
@@ -716,7 +739,13 @@ export class SpokeLinkService {
         memberId: candidate.memberId,
       });
     }
-    return { status: "changed", owners: ownerListView(added.owners) };
+    return {
+      status: "changed",
+      owners: ownerListView(
+        added.owners,
+        this.#ownersWithActingWindow({ ...link, owners: added.owners }),
+      ),
+    };
   }
 
   removeOwner(memberId: string, principal: AuditActingPrincipal): OwnerChange {
@@ -735,7 +764,13 @@ export class SpokeLinkService {
       memberId: target.memberId,
     });
     this.#endLostOwnerStanding(link);
-    return { status: "changed", owners: ownerListView(remaining) };
+    return {
+      status: "changed",
+      owners: ownerListView(
+        remaining,
+        this.#ownersWithActingWindow({ ...link, owners: remaining }),
+      ),
+    };
   }
 
   /** Confirm new members is this spoke's own setting, off by default. */
@@ -1473,6 +1508,48 @@ export class SpokeLinkService {
   }
 
   /**
+   * Signs a note for this host's own desktop window, which it presents to each
+   * member it asks for a device, so a member that lists this computer as an
+   * owner can judge the window as the person (maintainer decision,
+   * 2026-12-01). The caller has checked that a window on this host asks. The
+   * note names only a window key the held roster lists as a guest; a standby
+   * signs none, because no host lists a standby as an owner.
+   */
+  signWindowNote(request: HubWindowNoteRequest): HubWindowNoteAnswer {
+    const link = this.#options.state.load().link;
+    if (link === undefined || link.leaving === true) {
+      return { status: "refused", kind: "not-a-spoke" };
+    }
+    if (link.removed === true) return { status: "refused", kind: "hub-revoked" };
+    const roster = link.roster.roster;
+    const self = roster.members.find(
+      (member) => String(member.memberId) === String(link.selfMemberId),
+    );
+    if (self?.role === "standby-hub") return { status: "refused", kind: "standby-window" };
+    const windowKeyFingerprint = publicKeyFingerprint(request.devicePublicKey);
+    const listed = roster.members.some(
+      (member) =>
+        String(member.memberId) === String(request.memberId) &&
+        member.role === "guest" &&
+        member.identityKeyFingerprint === windowKeyFingerprint,
+    );
+    if (!listed) return { status: "refused", kind: "not-in-roster" };
+    const identity = this.#options.identity();
+    return {
+      status: "signed",
+      note: signHubWindowNote({
+        hubMemberId: link.hubMemberId,
+        computerMemberId: link.selfMemberId,
+        windowMemberId: request.memberId,
+        windowKeyFingerprint,
+        computerPublicKey: identity.signing.hostPublicKey,
+        sign: identity.signing.signHostPayload,
+        now: this.#options.now(),
+      }),
+    };
+  }
+
+  /**
    * Leave revokes the hub principal, drops the grants this spoke gave, and
    * forgets the roster. It tells the hub when the hub is reachable, so the hub
    * drops this spoke from its next roster; this spoke's own threads, Projects,
@@ -1959,6 +2036,12 @@ export class SpokeLinkService {
     readonly request: HubGuestAdmissionRequest;
     /** The phone's private-network address from its connection, for its alert. */
     readonly privateAddress?: string;
+    /**
+     * The note a desktop window's own computer signed for it, as its request
+     * header carried it. Absent for a phone, a browser, and a window whose
+     * computer signs none: each is admitted as the guest it is.
+     */
+    readonly windowNote?: string | null;
   }): GuestAdmission {
     this.settlePendingRevocations();
     const state = this.#options.state.load();
@@ -1991,6 +2074,17 @@ export class SpokeLinkService {
     if (grant === undefined) return { status: "refused", kind: "guest-not-accepted" };
     // A guest held for Confirm new members has no device until it is confirmed.
     if (holdsOnlyStatusGrant(grant)) return { status: "refused", kind: "guest-not-confirmed" };
+    // Read only once the admission is proven signed with the key the note must
+    // name. A note this spoke does not accept leaves the window a guest.
+    const noted = readHubWindowNote({
+      header: input.windowNote,
+      owners: ownerEntries(link.owners ?? []),
+      hubMemberId: link.hubMemberId,
+      windowMemberId: request.memberId,
+      windowPublicKey: request.devicePublicKey,
+      now: this.#options.now(),
+    });
+    const ownerWindow = noted.status === "accepted" ? noted.acceptance : undefined;
     const existing = link.guestDevices?.find(
       (entry) => String(entry.memberId) === String(request.memberId),
     );
@@ -2015,6 +2109,7 @@ export class SpokeLinkService {
       devices.deviceLifecycle(existing.deviceId, this.#options.now()) === "active" &&
       devices.deviceOrigin(existing.deviceId) === own.origin
     ) {
+      this.#keepOwnerWindow(existing, ownerWindow);
       return { status: "admitted", spokeMemberId: link.selfMemberId, deviceId: existing.deviceId };
     }
     if (devices === undefined) return { status: "refused", kind: "devices-unavailable" };
@@ -2032,7 +2127,11 @@ export class SpokeLinkService {
           ...(link.guestDevices ?? []).filter(
             (entry) => String(entry.memberId) !== String(request.memberId),
           ),
-          { memberId: request.memberId, deviceId: device.deviceId },
+          {
+            memberId: request.memberId,
+            deviceId: device.deviceId,
+            ...(ownerWindow === undefined ? {} : { ownerWindow }),
+          },
         ],
         // A guest names no address in the roster, so its alert learns one from
         // the connection it is admitted over, if it has none yet.
@@ -2058,7 +2157,51 @@ export class SpokeLinkService {
       memberId: request.memberId,
       sequence: link.roster.roster.sequence,
     });
+    if (ownerWindow !== undefined) this.#recordOwnerWindow(request.memberId, ownerWindow);
     return { status: "admitted", spokeMemberId: link.selfMemberId, deviceId: device.deviceId };
+  }
+
+  /**
+   * Keeps what a window's latest admission proved beside the device it already
+   * holds: a note this spoke accepted, or none. A window that asks again
+   * without one, or with one it does not accept, is a guest from then on, and
+   * what it had open as the person ends.
+   */
+  #keepOwnerWindow(
+    existing: { readonly memberId: HubMemberId; readonly deviceId: string },
+    ownerWindow: OwnerWindowAcceptance | undefined,
+  ): void {
+    const state = this.#options.state.load();
+    const link = state.link;
+    if (link === undefined) return;
+    const held = (link.guestDevices ?? []).find((entry) => entry.deviceId === existing.deviceId);
+    if (held === undefined || sameOwnerWindow(held.ownerWindow, ownerWindow)) return;
+    this.#options.state.save({
+      ...state,
+      link: {
+        ...link,
+        guestDevices: (link.guestDevices ?? []).map((entry) =>
+          entry.deviceId === existing.deviceId
+            ? {
+                memberId: entry.memberId,
+                deviceId: entry.deviceId,
+                ...(ownerWindow === undefined ? {} : { ownerWindow }),
+              }
+            : entry,
+        ),
+      },
+    });
+    if (ownerWindow !== undefined) this.#recordOwnerWindow(existing.memberId, ownerWindow);
+    this.#endLostOwnerStanding(link);
+  }
+
+  /** Journals that this host accepted a computer's note for its window, as that computer's act. */
+  #recordOwnerWindow(windowMemberId: HubMemberId, ownerWindow: OwnerWindowAcceptance): void {
+    this.#options.record({
+      change: "owner-window-accepted",
+      actingPrincipal: { kind: "peer", memberId: ownerWindow.computerMemberId },
+      memberId: windowMemberId,
+    });
   }
 
   #revokeGuestDevices(

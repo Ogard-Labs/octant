@@ -7,6 +7,7 @@ import {
   CODE_ATTACHMENT_MEDIA_TYPES,
   HUB_WAKE_MAX_SPOKES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
+  HUB_WINDOW_NOTE_HEADER,
   MAX_CODE_ATTACHMENT_BYTES,
   THREAD_IMAGE_CHUNK_BYTES,
   MAX_WORK_ATTACHMENT_BYTES,
@@ -798,7 +799,8 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     surface: "pre-auth",
     methods: ["POST"],
     allowQuery: false,
-    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER],
+    // A desktop window adds its own computer's note; a phone or browser sends none.
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_WINDOW_NOTE_HEADER],
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 4_096,
     maxResponseBytes: 4_096,

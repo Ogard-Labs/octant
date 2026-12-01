@@ -48,6 +48,7 @@ import {
   decodeHubWakeHardwareAddressRequest,
   decodeHubWakeSwitchRequest,
   decodeHubWindowGuestRequest,
+  decodeHubWindowNoteRequest,
   decodeOwnerAdditionRequest,
   decodeOwnerAlertRequest,
   decodeOwnerMemberRequest,
@@ -132,6 +133,13 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     method: "POST",
     path: "/api/desktop/hub/window-guest",
     decodeBody: decodeHubWindowGuestRequest,
+  },
+  // A fresh note this computer signs for the window's own guest key, which the
+  // window forwards unread when it asks a member for a device.
+  "window-note": {
+    method: "POST",
+    path: "/api/desktop/hub/window-note",
+    decodeBody: decodeHubWindowNoteRequest,
   },
   leave: { method: "POST", path: "/api/desktop/hub/leave" },
   "owners-add": {

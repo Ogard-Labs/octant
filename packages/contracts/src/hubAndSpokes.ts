@@ -270,6 +270,20 @@ export const HostOwnerEntry = Schema.Struct({
 });
 export type HostOwnerEntry = typeof HostOwnerEntry.Type;
 
+/**
+ * What a host keeps beside a desktop window's device once that window
+ * presented a note its owner computer signed: which computer signed it, that
+ * computer's identity key, and the window key the note named. The host judges
+ * the window as the person from this and its own owner list at each request,
+ * never from the hub's word about whose window it is.
+ */
+export const OwnerWindowAcceptance = Schema.Struct({
+  computerMemberId: HubMemberId,
+  computerKeyFingerprint: digest,
+  windowKeyFingerprint: digest,
+});
+export type OwnerWindowAcceptance = typeof OwnerWindowAcceptance.Type;
+
 const newMemberConfirmationFields = {
   spokeId: HubMemberId,
   memberId: HubMemberId,

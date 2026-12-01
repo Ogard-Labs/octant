@@ -13,6 +13,8 @@ export interface OwnerRow {
   readonly unlockKeyFingerprint: string;
   /** Whether this computer asks the device to unlock for each action; off, it acts here as you. */
   readonly requiresUnlock: boolean;
+  /** Whether this owner is a computer whose desktop window acts here as you too. */
+  readonly windowActsAsPerson: boolean;
 }
 
 /** A roster member that lists an unlock key and is not on this host's owner list yet. */
@@ -106,7 +108,7 @@ export function OwnerDevices(props: {
                 <p className="setrow-hint">
                   {owner.requiresUnlock
                     ? `${owner.name} unlocks for each action here, and works only where the hub grant allows.`
-                    : `${owner.name} acts as you on this computer, with no unlock. Turn this on to ask for Face ID, Touch ID, a passcode or a passkey before each action.`}
+                    : `${owner.name} acts as you on this computer, with no unlock.${owner.windowActsAsPerson ? " So does its desktop window." : ""} Turn this on to ask for Face ID, Touch ID, a passcode or a passkey before each action.`}
                 </p>
                 <div className="setrow-control">
                   <OctantSwitch

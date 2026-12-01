@@ -9,6 +9,7 @@
 import {
   HubMemberId,
   decodeHubGuestAdmissionRequest,
+  HUB_WINDOW_NOTE_HEADER,
   decodeHubJoinRequest,
   decodeHubLeaveRequest,
   decodeHubMirrorRequest,
@@ -860,7 +861,16 @@ export function createHubLinkRouteHandler(
       } catch {
         return refused(400, "invalid");
       }
-      const signed = { header, method: request.method, path: route, body, request: admission };
+      const signed = {
+        header,
+        method: request.method,
+        path: route,
+        body,
+        request: admission,
+        // A desktop window's note from its own computer; each side reads it
+        // against its own owner list, and a missing one admits a guest.
+        windowNote: request.headers.get(HUB_WINDOW_NOTE_HEADER),
+      };
       // The hub admits only a member's own desktop window, which its own Act
       // list then bounds; a spoke admits the guests it accepted.
       if (options.hub.status().enabled) {

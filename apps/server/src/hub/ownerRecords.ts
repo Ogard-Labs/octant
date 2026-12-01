@@ -185,8 +185,14 @@ export function ownerEntries(
   }));
 }
 
+/**
+ * The owner list as a window or an owner device sees it. `windowsActingAsPerson`
+ * names the owner computers whose desktop window acts here as the person now,
+ * so the person can see on each host which of their windows it honors.
+ */
 export function ownerListView(
   owners: ReadonlyArray<HostOwnerRecord>,
+  windowsActingAsPerson: ReadonlyArray<string> = [],
 ): ReadonlyArray<OwnerListEntry> {
   return owners.map((owner) => ({
     memberId: owner.memberId,
@@ -194,6 +200,9 @@ export function ownerListView(
     identityKeyFingerprint: owner.identityKeyFingerprint,
     unlockKeyFingerprint: owner.unlockKeyFingerprint,
     ...(owner.requiresUnlock === true ? { requiresUnlock: true as const } : {}),
+    ...(windowsActingAsPerson.includes(String(owner.memberId))
+      ? { windowActsAsPerson: true as const }
+      : {}),
   }));
 }
 

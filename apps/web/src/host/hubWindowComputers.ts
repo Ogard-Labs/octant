@@ -1,4 +1,4 @@
-import { decodeHubWindowComputers } from "@octant/contracts";
+import { decodeHubWindowComputers, decodeHubWindowNoteAnswer } from "@octant/contracts";
 import {
   createHubWindowDismissalStore,
   createHubWindowIdentityStore,
@@ -10,7 +10,11 @@ import type { HostFederationStack } from "./useHostFederationLifecycle";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import type { ClientHostRegistry } from "@octant/client-runtime/host-federation-registry";
 import type { ClientHostRegistryStorage } from "@octant/client-runtime/host-federation-registry";
-import type { HubComputersBridge, PairedComputersBridge } from "../shell/hostBridge";
+import type {
+  HubAdministrationBridge,
+  HubComputersBridge,
+  PairedComputersBridge,
+} from "../shell/hostBridge";
 import { createPairedComputerFetch } from "./pairedComputerFetch";
 
 /** How the window names itself to each member that admits it. */
@@ -23,7 +27,9 @@ const WINDOW_DEVICE_LABEL = "Octant desktop window";
  * named for it, and a computer the person paired directly stays theirs.
  */
 export async function syncHubComputersInWindow(input: {
-  readonly bridge: HubComputersBridge & Pick<PairedComputersBridge, "requestPairedComputer">;
+  readonly bridge: HubComputersBridge &
+    Pick<PairedComputersBridge, "requestPairedComputer"> &
+    Partial<Pick<HubAdministrationBridge, "hubAdministrationRequest">>;
   readonly stack: HostFederationStack;
   readonly storage: ClientHostRegistryStorage;
   /**
@@ -56,6 +62,7 @@ export async function syncHubComputersInWindow(input: {
     dismissals: createHubWindowDismissalStore(input.storage),
     deviceLabel: WINDOW_DEVICE_LABEL,
     removeHost: input.removeHost ?? ((hostId) => stack.lifecycle.removeLocal(hostId)),
+    windowNote: async (request) => windowNoteFrom(bridge, request),
   });
   // A member that issued a new device gets a new session with it.
   if (outcome.status === "synced") {
@@ -63,6 +70,26 @@ export async function syncHubComputersInWindow(input: {
   }
   await stack.lifecycle.sync();
   return outcome;
+}
+
+/**
+ * A fresh note this computer signs for the window's key, or none: a host that
+ * signs none (the hub's own, a standby, an older build) leaves the window
+ * asking each member as the guest it is.
+ */
+async function windowNoteFrom(
+  bridge: Partial<Pick<HubAdministrationBridge, "hubAdministrationRequest">>,
+  request: { readonly memberId: string; readonly devicePublicKey: string },
+): Promise<string | undefined> {
+  if (bridge.hubAdministrationRequest === undefined) return undefined;
+  const answer = await bridge.hubAdministrationRequest("window-note", request);
+  if (answer.status !== 200) return undefined;
+  try {
+    const decoded = decodeHubWindowNoteAnswer(answer.body);
+    return decoded.status === "signed" ? decoded.note : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

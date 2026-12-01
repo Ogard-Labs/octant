@@ -161,6 +161,8 @@ export interface OwnerDevice {
   readonly unlockKeyFingerprint: string;
   /** Whether that computer asks this device to unlock for each action; off, it acts there as the person. */
   readonly requiresUnlock: boolean;
+  /** Whether this owner is a computer whose desktop window acts as the person on the computer that listed it. */
+  readonly windowActsAsPerson: boolean;
 }
 
 export type OwnerDevicesResult =
@@ -758,6 +760,7 @@ function readOwnerDevices(value: unknown): ReadonlyArray<OwnerDevice> {
         identityKeyFingerprint,
         unlockKeyFingerprint,
         requiresUnlock: (entry as { requiresUnlock?: unknown }).requiresUnlock === true,
+        windowActsAsPerson: (entry as { windowActsAsPerson?: unknown }).windowActsAsPerson === true,
       },
     ];
   });

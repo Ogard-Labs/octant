@@ -31,6 +31,7 @@ import {
   HubWakeResult,
   HubWakeSpokeTimes,
   NewMemberAlert,
+  OwnerWindowAcceptance,
   PeerGrant,
   PublicFunnelPort,
   RelayAddress,
@@ -82,6 +83,12 @@ export const HubMemberRecord = Schema.Struct({
    * guest leaves the roster, is replaced, or the hub role is turned off.
    */
   windowDeviceId: Schema.optional(Schema.String.check(Schema.isGUID())),
+  /**
+   * Which owner computer signed for that window when it was last admitted
+   * here, from the note it presented. Absent when it presented none this hub
+   * accepted: it is then the guest the Act list bounds.
+   */
+  ownerWindow: Schema.optional(OwnerWindowAcceptance),
 });
 export type HubMemberRecord = typeof HubMemberRecord.Type;
 
@@ -378,6 +385,12 @@ export type SpokeWakeState = typeof SpokeWakeState.Type;
 export const GuestDeviceRecord = Schema.Struct({
   memberId: HubMemberId,
   deviceId: Schema.String.check(Schema.isGUID()),
+  /**
+   * For a desktop window: which owner computer signed for it when it was last
+   * admitted here, from the note it presented. Absent for a phone, a browser,
+   * and a window that presented no note this spoke accepted.
+   */
+  ownerWindow: Schema.optional(OwnerWindowAcceptance),
 });
 export type GuestDeviceRecord = typeof GuestDeviceRecord.Type;
 

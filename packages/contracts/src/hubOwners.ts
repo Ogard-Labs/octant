@@ -104,6 +104,12 @@ export const OwnerListEntry = Schema.Struct({
   unlockKeyFingerprint: digest,
   /** Present when this host requires an unlock of the device; absent, it acts here as the person. */
   requiresUnlock: Schema.optional(Schema.Literal(true)),
+  /**
+   * Present when this owner is a computer whose desktop window this host
+   * admitted with the computer's signed note, and that window acts here as the
+   * person now. Absent for a phone or browser, and for a window that does not.
+   */
+  windowActsAsPerson: Schema.optional(Schema.Literal(true)),
 });
 export type OwnerListEntry = typeof OwnerListEntry.Type;
 

@@ -328,6 +328,7 @@ export type HubAdministrationOperation =
   | "owners-add"
   | "owners-remove"
   | "owners-unlock-requirement"
+  | "window-note"
   | "confirm-new-members"
   | "delegation-accepting"
   | "paired-merge-unlock"

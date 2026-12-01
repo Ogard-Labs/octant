@@ -46,6 +46,7 @@ export const HubMembershipChange = Schema.Literals([
   "owner-removed",
   "owner-unlock-required-on",
   "owner-unlock-required-off",
+  "owner-window-accepted",
   "new-member-alerted",
   "new-member-confirmed",
   "new-member-removed",
@@ -299,6 +300,69 @@ export const HubGuestAdmissionRequest = Schema.Struct({
 export type HubGuestAdmissionRequest = typeof HubGuestAdmissionRequest.Type;
 export const decodeHubGuestAdmissionRequest = Schema.decodeUnknownSync(
   HubGuestAdmissionRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * The request header a desktop window carries its own computer's note in when
+ * it asks a member to admit it. A host that does not read it admits the window
+ * as the guest it is.
+ */
+export const HUB_WINDOW_NOTE_HEADER = "x-octant-hub-window-note" as const;
+
+/**
+ * An owner computer's signed word that a guest is its own desktop window: the
+ * hub, the computer, the window's member id and key, and when it was signed and
+ * ends (five minutes later). It carries the computer's identity public key,
+ * because a host keeps only that key's fingerprint on its owner list. The
+ * computer signs the `octant-hub-window-v1` text over the other fields.
+ */
+export const HubWindowNote = Schema.Struct({
+  hubMemberId: HubMemberId,
+  computerMemberId: HubMemberId,
+  windowMemberId: HubMemberId,
+  windowKeyFingerprint: digest,
+  /** Milliseconds since the epoch, by the computer's clock. */
+  signedAt: NonNegativeInt,
+  expiresAt: NonNegativeInt,
+  computerPublicKey: base64Url(512),
+  signature: base64Url(512),
+});
+export type HubWindowNote = typeof HubWindowNote.Type;
+export const decodeHubWindowNote = Schema.decodeUnknownSync(HubWindowNote, STRICT_DECODE_OPTIONS);
+
+/** A desktop window asks its own computer for a note naming the window key it is about to present. */
+export const HubWindowNoteRequest = Schema.Struct({
+  memberId: HubMemberId,
+  devicePublicKey: base64Url(512),
+});
+export type HubWindowNoteRequest = typeof HubWindowNoteRequest.Type;
+export const decodeHubWindowNoteRequest = Schema.decodeUnknownSync(
+  HubWindowNoteRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * What the computer answers its window: the note as the header carries it,
+ * which the window forwards without reading, or why it signs none. A window
+ * with no note asks as the guest it is.
+ */
+export const HubWindowNoteAnswer = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("signed"), note: bounded(2_048) }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    kind: Schema.Literals([
+      "not-a-spoke",
+      "hub-revoked",
+      "hub-window",
+      "standby-window",
+      "not-in-roster",
+    ]),
+  }),
+]);
+export type HubWindowNoteAnswer = typeof HubWindowNoteAnswer.Type;
+export const decodeHubWindowNoteAnswer = Schema.decodeUnknownSync(
+  HubWindowNoteAnswer,
   STRICT_DECODE_OPTIONS,
 );
 

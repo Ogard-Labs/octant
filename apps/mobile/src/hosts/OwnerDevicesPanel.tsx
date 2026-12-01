@@ -142,7 +142,9 @@ export function OwnerDevicesPanel(props: OwnerDevicesPanelProps) {
                 <Text style={styles.help}>
                   {owner.requiresUnlock
                     ? "Unlocks for each action here."
-                    : "Acts as you here, with no unlock."}
+                    : owner.windowActsAsPerson
+                      ? "Acts as you here, with no unlock. So does its desktop window."
+                      : "Acts as you here, with no unlock."}
                 </Text>
               </View>
               <Switch

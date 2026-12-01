@@ -38,7 +38,11 @@ function fakePasskeys(options: { cancel?: boolean } = {}) {
 }
 
 /** This page's computer: it lists two owner devices and takes or refuses a change. */
-function computerHere(credentials: PasskeyCredentials, refuse?: string) {
+function computerHere(
+  credentials: PasskeyCredentials,
+  refuse?: string,
+  windowActsAsPerson?: string,
+) {
   const order: string[] = [];
   const changes: Array<{ readonly body: unknown; readonly proved: boolean }> = [];
   const required = new Map([
@@ -61,6 +65,7 @@ function computerHere(credentials: PasskeyCredentials, refuse?: string) {
             identityKeyFingerprint: "a".repeat(64),
             unlockKeyFingerprint: "b".repeat(64),
             ...(required.get(String(memberId)) === true ? { requiresUnlock: true } : {}),
+            ...(memberId === windowActsAsPerson ? { windowActsAsPerson: true } : {}),
           })),
         });
       }
@@ -121,6 +126,19 @@ describe("an owner browser's list of this computer's owner devices", () => {
     );
     expect(await requirement("Pocket")).toHaveAttribute("aria-checked", "true");
     expect(asked).toEqual([]);
+  });
+
+  it("says an owner computer's desktop window acts as you here too while this computer honors it", async () => {
+    const { credentials } = fakePasskeys();
+    const { computer } = computerHere(credentials, undefined, BROWSER_ID);
+
+    render(<BrowserOwnerDevicesSection computer={computer} selfMemberId={BROWSER_ID} />);
+
+    expect(
+      await screen.findByText(
+        "Work browser acts as you on Mac mini, with no unlock. So does its desktop window. Turn this on to ask for Face ID, Touch ID, a passcode or a passkey before each action.",
+      ),
+    ).toBeVisible();
   });
 
   it("asks for the passkey before it sends the change, then shows what the computer now says", async () => {

@@ -4,8 +4,10 @@
 // and the window then asks each member, directly over the private network, for
 // a device of its own. Each member issues its own device and session, holds
 // the window to its Act item (the hub to its own Act list), and drops it with
-// the roster. Nothing goes through the hub but the introduction and the
-// window's own session there.
+// the roster. Each ask carries a note the window's own computer signed for
+// it, so a member that lists that computer as an owner judges the window as
+// the person instead. Nothing goes through the hub but the introduction and
+// the window's own session there.
 
 import {
   HubMemberId,
@@ -144,6 +146,15 @@ export interface SyncHubWindowComputersInput {
   readonly removeHost: (hostId: string) => Promise<unknown>;
   /** Waits before asking a member again; tests pass an instant one. */
   readonly retryDelay?: (milliseconds: number) => Promise<void>;
+  /**
+   * Asks the window's own computer for a fresh note naming this window's key,
+   * once before each ask of a member. Undefined, or a computer that signs
+   * none, leaves the window asking as the guest it is.
+   */
+  readonly windowNote?: (request: {
+    readonly memberId: string;
+    readonly devicePublicKey: string;
+  }) => Promise<string | undefined>;
 }
 
 // The hub sends the new roster before it answers, but a member that was slow
@@ -224,6 +235,7 @@ export async function syncHubWindowComputers(
       input.deviceLabel,
       input.transport,
       input.retryDelay ?? wait,
+      input.windowNote,
     );
     if (admission.status === "unreachable" || isAskAgainLater(admission)) {
       unreachable.push(hostId);
@@ -315,9 +327,16 @@ async function admitWithRetry(
   deviceLabel: string,
   transport: PinnedListenerTransportPort,
   retryDelay: (milliseconds: number) => Promise<void>,
+  windowNote: SyncHubWindowComputersInput["windowNote"],
 ): Promise<GuestSpokeAdmission> {
-  const ask = () =>
-    admitGuestOnSpoke({
+  // Each ask carries its own note: one lasts five minutes, and a retry can
+  // come after the roster that names this window has changed.
+  const ask = async () => {
+    const note = await windowNote?.({
+      memberId: signer.memberId,
+      devicePublicKey: signer.publicKey,
+    }).catch(() => undefined);
+    return admitGuestOnSpoke({
       target: {
         memberId: String(member.memberId),
         name: member.name,
@@ -328,7 +347,9 @@ async function admitWithRetry(
       signer,
       deviceLabel,
       transport,
+      ...(note === undefined ? {} : { windowNote: note }),
     });
+  };
   let admission = await ask();
   for (const delay of ROSTER_RETRY_DELAYS_MS) {
     if (admission.status !== "refused" || admission.kind !== "not-in-roster") break;

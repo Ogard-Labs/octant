@@ -13,6 +13,7 @@ import {
   type SignedHubRoster,
 } from "@octant/contracts";
 import {
+  acceptHubWindowNote,
   admitNewMember,
   authorizeHubRequest,
   authorizeOwnerRequest,
@@ -29,7 +30,10 @@ import {
   fullMemberPeerGrant,
   holdsOnlyStatusGrant,
   honorOwner,
+  HUB_WINDOW_NOTE_CLOCK_ALLOWANCE_MS,
+  HUB_WINDOW_NOTE_LIFETIME_MS,
   hubRosterSigningPayload,
+  hubWindowNoteSigningPayload,
   mergeStandInMembership,
   newDevicePrivateAddress,
   newMemberConfirmationSigningPayload,
@@ -864,6 +868,187 @@ describe("an owner device acting as the host's person", () => {
         unlock: "fresh",
       }).status,
     ).toBe("allowed");
+  });
+});
+
+describe("an owner computer's desktop window acting as the host's person", () => {
+  // Member 3 is the laptop, an owner here; member 9 is its window, a guest.
+  const laptopOwner: HostOwnerEntry = {
+    memberId: memberId(3),
+    identityKeyFingerprint: key(3),
+    unlockKeyFingerprint: key(8),
+  };
+  const windowMember: RosterMember = { ...member(9, "guest"), identityKeyFingerprint: key(9) };
+  const held = roster(5, [...baseMembers, windowMember]);
+  const acceptance = {
+    computerMemberId: memberId(3),
+    computerKeyFingerprint: key(3),
+    windowKeyFingerprint: key(9),
+  };
+  const judge = (overrides: Partial<Parameters<typeof ownerDeviceActsAsPerson>[0]> = {}) =>
+    ownerDeviceActsAsPerson({
+      host: "spoke",
+      grant: defaultHubGrant(),
+      owners: [laptopOwner],
+      roster: held,
+      memberId: memberId(9),
+      identityKeyFingerprint: key(9),
+      window: acceptance,
+      ...overrides,
+    });
+
+  it("acts as the person, with no unlock, while the computer that signed for it is an owner here", () => {
+    expect(judge()).toBe(true);
+    expect(judge({ host: "hub", grant: undefined })).toBe(true);
+  });
+
+  it("is a guest without a note its computer signed, whatever the roster says", () => {
+    const { window: _noNote, ...withoutNote } = {
+      host: "spoke" as const,
+      grant: defaultHubGrant(),
+      owners: [laptopOwner],
+      roster: held,
+      memberId: memberId(9),
+      identityKeyFingerprint: key(9),
+      window: acceptance,
+    };
+    expect(ownerDeviceActsAsPerson(withoutNote)).toBe(false);
+  });
+
+  it("is not the person once its device holds a key the note did not name", () => {
+    expect(judge({ identityKeyFingerprint: key(7) })).toBe(false);
+  });
+
+  it("ends with the computer's standing: removed, re-keyed, unticked, or held to an unlock", () => {
+    expect(judge({ owners: [] })).toBe(false);
+    expect(judge({ owners: [{ ...laptopOwner, identityKeyFingerprint: key(7) }] })).toBe(false);
+    expect(judge({ grant: { items: ["roster", "act"], actProjects: [] } })).toBe(false);
+    expect(judge({ owners: [{ ...laptopOwner, requiresUnlock: true }] })).toBe(false);
+  });
+
+  it("ends once the roster drops the window or the computer", () => {
+    expect(judge({ roster: roster(6, baseMembers) })).toBe(false);
+    expect(
+      judge({
+        roster: roster(6, [...baseMembers.filter((entry) => entry.role !== "spoke"), windowMember]),
+      }),
+    ).toBe(false);
+  });
+
+  it("never acts for the hub or a standby, even one an owner list names", () => {
+    const withHub: HostOwnerEntry[] = [
+      { memberId: memberId(1), identityKeyFingerprint: key(1), unlockKeyFingerprint: key(8) },
+      { memberId: memberId(2), identityKeyFingerprint: key(2), unlockKeyFingerprint: key(8) },
+    ];
+    for (const signer of [1, 2]) {
+      expect(
+        judge({
+          owners: withHub,
+          window: {
+            ...acceptance,
+            computerMemberId: memberId(signer),
+            computerKeyFingerprint: key(signer),
+          },
+        }),
+      ).toBe(false);
+    }
+  });
+});
+
+describe("a host reading the note a desktop window presents", () => {
+  const laptopOwner: HostOwnerEntry = {
+    memberId: memberId(3),
+    identityKeyFingerprint: key(3),
+    unlockKeyFingerprint: key(8),
+  };
+  const signedAt = 1_800_000_000_000;
+  const note = {
+    hubMemberId: memberId(1),
+    computerMemberId: memberId(3),
+    windowMemberId: memberId(9),
+    windowKeyFingerprint: key(9),
+    signedAt,
+    expiresAt: signedAt + HUB_WINDOW_NOTE_LIFETIME_MS,
+  };
+  const read = (overrides: Partial<Parameters<typeof acceptHubWindowNote>[0]> = {}) =>
+    acceptHubWindowNote({
+      note,
+      computerKeyFingerprint: key(3),
+      signatureVerified: true,
+      owners: [laptopOwner],
+      hubMemberId: memberId(1),
+      windowMemberId: memberId(9),
+      windowKeyFingerprint: key(9),
+      now: signedAt + 1_000,
+      ...overrides,
+    });
+
+  it("accepts a fresh note an owner computer signed for this window, this key and this hub", () => {
+    expect(read()).toEqual({
+      status: "accepted",
+      acceptance: {
+        computerMemberId: memberId(3),
+        computerKeyFingerprint: key(3),
+        windowKeyFingerprint: key(9),
+      },
+    });
+  });
+
+  it("refuses a note signed by a key this host's owner list does not pin, or not signed at all", () => {
+    expect(read({ computerKeyFingerprint: key(7) })).toEqual({
+      status: "refused",
+      kind: "identity-mismatch",
+    });
+    expect(read({ signatureVerified: false })).toEqual({
+      status: "refused",
+      kind: "signature-invalid",
+    });
+    expect(read({ owners: [] })).toEqual({ status: "refused", kind: "not-an-owner" });
+  });
+
+  it("refuses a note naming another hub, another window, or another window key", () => {
+    expect(read({ hubMemberId: memberId(2) })).toEqual({ status: "refused", kind: "other-hub" });
+    expect(read({ windowMemberId: memberId(4) })).toEqual({
+      status: "refused",
+      kind: "other-window",
+    });
+    expect(read({ windowKeyFingerprint: key(7) })).toEqual({
+      status: "refused",
+      kind: "other-window-key",
+    });
+  });
+
+  it("allows a minute for clocks either side, and refuses a note past that or one held longer than five minutes", () => {
+    expect(read({ now: note.expiresAt + HUB_WINDOW_NOTE_CLOCK_ALLOWANCE_MS }).status).toBe(
+      "accepted",
+    );
+    expect(read({ now: note.expiresAt + HUB_WINDOW_NOTE_CLOCK_ALLOWANCE_MS + 1 })).toEqual({
+      status: "refused",
+      kind: "expired",
+    });
+    expect(read({ now: signedAt - HUB_WINDOW_NOTE_CLOCK_ALLOWANCE_MS }).status).toBe("accepted");
+    expect(read({ now: signedAt - HUB_WINDOW_NOTE_CLOCK_ALLOWANCE_MS - 1 })).toEqual({
+      status: "refused",
+      kind: "not-yet-valid",
+    });
+    expect(read({ note: { ...note, expiresAt: note.expiresAt + 1 } })).toEqual({
+      status: "refused",
+      kind: "lifetime-too-long",
+    });
+  });
+
+  it("signs a text that names every field but the key it is checked with", () => {
+    expect(hubWindowNoteSigningPayload(note)).toBe(
+      [
+        "octant-hub-window-v1",
+        memberId(1),
+        memberId(3),
+        memberId(9),
+        key(9),
+        String(signedAt),
+        String(note.expiresAt),
+      ].join("\n"),
+    );
   });
 });
 
