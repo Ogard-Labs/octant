@@ -1,0 +1,135 @@
+/* Navigator's panel, shared by its popover, its panel at the window's right
+   edge and Zen's assistant. It loads with the panel, which every surface
+   loads on first open, rather than with the window. */
+
+/* Navigator: the host-owned conversation, also embedded by Zen's assistant.
+   The panel is one surface. Its head and notices carry the inline inset; the
+   conversation runs edge to edge on the thread's own gutter. */
+.navigator-panel {
+  --navigator-inset: var(--oct-space-4);
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.navigator-panel__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  min-height: 44px;
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--navigator-inset);
+}
+
+/* The dialog's own title size is for a dialog about one question; here the
+   title is a pane's name over a conversation. */
+.navigator-panel__header h2 {
+  margin: 0;
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.navigator-panel__header p {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.navigator-panel__header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--oct-muted);
+}
+
+/* Reading aloud is on while its control is held down. */
+.navigator-panel__header-actions > [aria-pressed="true"] {
+  color: var(--oct-fg);
+  background: var(--octant-control);
+}
+
+/* What is waiting and running sits between the head and the conversation, on
+   the head's inset less the rows' own padding, and ends in a hairline so the
+   thread below starts as its own thing. */
+.navigator-panel > .active-work-digest {
+  margin: 0 calc(var(--navigator-inset) - var(--oct-space-2));
+  padding-bottom: var(--oct-space-2);
+  box-shadow: inset 0 -1px 0 var(--oct-border-soft);
+}
+
+.navigator-panel__notice {
+  display: grid;
+  gap: var(--oct-space-2);
+  justify-items: start;
+  margin: 0 var(--navigator-inset) var(--navigator-inset);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+}
+
+.navigator-panel__notice p {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+}
+
+/* The model chooser is the notice's one action. Its trigger is drawn for a
+   composer's foot, where it is a quiet label; alone here it read as a line of
+   text. */
+.navigator-panel__notice .composer-model-picker__trigger {
+  padding-inline: var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+  background: var(--octant-control);
+}
+
+.navigator-panel__notice .composer-model-picker__trigger:hover {
+  background: var(--octant-control-hover);
+}
+
+/* The conversation is a whole thread workspace: it takes the room the panel
+   has left and scrolls inside itself, so the composer stays at the bottom. */
+.navigator-panel__conversation {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The thread lays itself out on the window's gutter, which is 20px a side in
+   a wide window and nothing in a narrow one, where the pane supplies it. Here
+   the panel is the pane: the thread takes the head's inset at every width, so
+   its text starts under the title. */
+.navigator-panel__conversation {
+  --oct-thread-gutter: calc(var(--navigator-inset) * 2);
+  --oct-thread-column: calc(100% - var(--oct-thread-gutter));
+}
+
+/* The workspace paints the main window's page colour. Inside Navigator that
+   was a darker box set into the dialog, with the thread inset twice. */
+.navigator-panel__conversation .chat-workspace {
+  background: transparent;
+}
+
+/* The thread menu files, moves and hands off a conversation. Navigator's is
+   the host's own and is none of those things, and the row it stood on put an
+   empty band between the head and the first message. */
+.navigator-panel__conversation .chat-workspace__header {
+  display: none;
+}
+
+/* Shown only while a reply is being spoken or a voice refused. */
+.navigator-panel__read-aloud {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-2) var(--oct-space-2) var(--navigator-inset);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}

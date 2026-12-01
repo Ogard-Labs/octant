@@ -1,3 +1,4 @@
+import "../styles/navigator.css";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type {
   NavigatorAssistantModelRef,

@@ -589,7 +589,6 @@ import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
-import { NavigatorActiveWork } from "./navigator/NavigatorActiveWork";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import {
   navigatorConfigurationKey,
@@ -757,6 +756,14 @@ const NO_IMAGE_PROFILES: ReadonlyArray<never> = [];
 const NO_CODE_THREADS: ReadonlyArray<never> = [];
 const NO_CODE_CHECKOUTS: ReadonlyArray<never> = [];
 const NO_COMPUTER_SNAPSHOTS: ReadonlyArray<never> = [];
+// What Navigator shows before it is asked brings the Board's stylesheet, which
+// put about 20 KB of CSS in the first load when it was imported here; it loads
+// with the surface that shows Navigator instead.
+const NavigatorActiveWork = lazy(() =>
+  import("./navigator/NavigatorActiveWork").then((module) => ({
+    default: module.NavigatorActiveWork,
+  })),
+);
 const LazyProjectActionButtons = lazy(() =>
   import("./projects/ProjectActionButtons").then(({ ProjectActionButtons }) => ({
     default: ProjectActionButtons,
@@ -7988,28 +7995,30 @@ function LaunchedShell(
   function navigatorActiveWork(leave: () => void) {
     if (launchedClients === undefined) return null;
     return (
-      <NavigatorActiveWork
-        hosts={{
-          localName: environmentNames.get(String(LOCAL_HOST_ID)) ?? "This computer",
-          local: launchedClients.accessActivityPort,
-          localRevision: pendingRequestFeedRevision,
-          snapshots: computerSnapshots,
-          transports: hostFederationTransports,
-          selection: environmentSelection,
-        }}
-        onOpened={leave}
-        onShowAll={() => {
-          leave();
-          openAgentsCenter();
-        }}
-        openers={{
-          selectChatThread,
-          selectWorkThread,
-          selectCodeThread,
-          openPairedComputerThread: openPairedComputerThreadLatest,
-        }}
-        pairedRefreshTicks={pairedRefreshTicks}
-      />
+      <Suspense fallback={null}>
+        <NavigatorActiveWork
+          hosts={{
+            localName: environmentNames.get(String(LOCAL_HOST_ID)) ?? "This computer",
+            local: launchedClients.accessActivityPort,
+            localRevision: pendingRequestFeedRevision,
+            snapshots: computerSnapshots,
+            transports: hostFederationTransports,
+            selection: environmentSelection,
+          }}
+          onOpened={leave}
+          onShowAll={() => {
+            leave();
+            openAgentsCenter();
+          }}
+          openers={{
+            selectChatThread,
+            selectWorkThread,
+            selectCodeThread,
+            openPairedComputerThread: openPairedComputerThreadLatest,
+          }}
+          pairedRefreshTicks={pairedRefreshTicks}
+        />
+      </Suspense>
     );
   }
 
