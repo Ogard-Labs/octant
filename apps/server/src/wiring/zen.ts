@@ -275,12 +275,6 @@ export function wireZen(deps: ZenDependencies) {
           modelId,
         });
       },
-      send: async ({ threadId, expectedVersion, prompt, windowId }) => {
-        await chatService.execute(
-          { kind: "send-chat-turn", threadId, expectedVersion, prompt },
-          { windowId },
-        );
-      },
     },
     // Image capability comes from the host's observed provider catalog, the
     // same facts Settings renders; an unobserved model stays `unknown`.

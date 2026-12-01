@@ -460,7 +460,8 @@ under the fill).
   it instead, below) is the dense 96% float with no blur whether Glass is on
   or off, except the cards above the composer under Glass with no ground
   (above), and a surface that sits over the application ground (a
-  person's message, a glass card, Zen's windows and bars; the composer box while
+  person's message, a glass card, Zen's windows and bars over a ground they
+  cannot draw themselves, below; the composer box while
   Glass is off) is the float colour at 96% with no tint image and no blur; a
   card over the ground under Glass is its card colour at 94%, except a start
   screen's cards, which are frosted panes (below). Under Glass the
@@ -529,6 +530,36 @@ under the fill).
   paint changes: the content stays in place and inert, focus returns to its
   trigger, and it comes back exactly as it was on close. A menu or popover is
   not modal and keeps the dense float; a toast and a notice do too.
+- **Zen's panes are clear glass that draws its own ground.** Every pane on
+  the desk (a window, the docked browser, a sheet, the dock, the collapsed bar,
+  the spaces bar, the empty desk's line) is one material: the ground reads
+  through it blurred, brighter (140%) and richer in colour (190%), under the
+  pane's own fill, a corner-to-corner sheen, a rim that catches light
+  (`--oct-glass-specular`, brightest along the top and the left, with a faint
+  glow just inside it) and a long soft shadow. Windows, sheets and bars take
+  the 20px radius, which at a bar's height is all but a capsule. In a browser the pane frosts what is
+  behind it with a backdrop filter. The desktop app's window draws none, so
+  there the pane paints the ground behind itself: over a picture, a small
+  blurred copy of that picture the surface makes once per ground and window
+  size (`zenFrost.ts`, one frost pixel per 8px of ground, blurred 48px); over
+  a colour or a gradient, the ground as it is. It is sized to the surface and
+  offset by where the pane stands, so it lines up with the ground around it.
+  A pane therefore shows the ground and never a pane under it: the fill alone
+  over a gradient was tried and let one window's text read through the window
+  in front. Over the application's ground, or a picture that cannot be read,
+  nothing here can blur it and the pane keeps the dense 96% float. The fill
+  is `--oct-glass-pane` for a pane that carries running text (dark: the page's
+  grey a step up at 67%; light: near white at 60%) and `--oct-glass-pane-clear`
+  for the bars (56% and 54%). The person's dimming is not applied inside a
+  pane, so glass gathers light instead of sitting darker than its ground. Ink
+  steps up one role on a pane: body copy takes the primary ink and metadata
+  the secondary. Computed over a pure white ground in the dark theme, the
+  fuller fill holds the primary ink at 4.6:1 and the secondary ink at 2.6:1;
+  over a pure black ground in the light theme the primary ink holds 6.0:1.
+  Metadata over a very bright picture is therefore under 4.5:1, which the
+  96% float it replaces in the desktop app was not; Reduced transparency and
+  Increased contrast make every pane opaque with a plain edge (maintainer
+  request, 2026-11-30: Zen should look like liquid glass).
 - **Blur stays** where a surface has an opaque page under it: floats on an
   opaque window, the composer, bubbles and notice cards over the application
   ground in a browser, Zen's windows and bars in a browser, the activity
@@ -2511,7 +2542,8 @@ work, verify rendered at the relevant width and material.
 
 **Exceptions.** Feature styles position surfaces and adapters paint controls;
 when migrating an old control, delete the replaced paint. Blur is limited to the
-surfaces listed in [Translucency](#translucency). Zen's windows and the activity
-picture-in-picture keep an inset top highlight on their glass, and under window
+surfaces listed in [Translucency](#translucency). Zen's panes draw the lit rim
+described there, the activity
+picture-in-picture keeps an inset top highlight on its glass, and under window
 Glass every floating surface draws one through `--octant-float-rim`; no other
 surface draws one.

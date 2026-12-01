@@ -59,13 +59,13 @@ describe("navigatorAssistantClient", () => {
 
   it("posts one command and decodes the host's result", async () => {
     const { client: navigatorAssistant, calls } = client(() =>
-      json({ kind: "message-sent", snapshot }),
+      json({ kind: "conversation-opened", snapshot }),
     );
-    const result = await navigatorAssistant.execute({ kind: "send-message", prompt: "Hello" });
+    const result = await navigatorAssistant.execute({ kind: "open-conversation" });
 
     expect(calls[0]?.url).toBe("http://127.0.0.1:4000/api/navigator-assistant/commands");
-    expect(calls[0]?.init.body).toBe(JSON.stringify({ kind: "send-message", prompt: "Hello" }));
-    expect(result.kind).toBe("message-sent");
+    expect(calls[0]?.init.body).toBe(JSON.stringify({ kind: "open-conversation" }));
+    expect(result.kind).toBe("conversation-opened");
   });
 
   it("keeps the host's category and settings deep link on a refusal", async () => {
@@ -81,7 +81,7 @@ describe("navigatorAssistantClient", () => {
     );
 
     const failure = await navigatorAssistant
-      .execute({ kind: "send-message", prompt: "Hello" })
+      .execute({ kind: "open-conversation" })
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(NavigatorAssistantClientFailure);

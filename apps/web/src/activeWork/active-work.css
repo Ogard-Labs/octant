@@ -80,3 +80,25 @@ button.active-work__row:hover {
     grid-row: 2;
   }
 }
+
+/* The digest: the overview's rows under one line that counts them, for a
+   surface with room for a glance. */
+.active-work-digest {
+  display: grid;
+  flex: none;
+  gap: var(--oct-space-1);
+}
+
+.active-work-digest__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  padding-inline: var(--oct-space-2);
+}
+
+.active-work-digest__head > h3 {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}

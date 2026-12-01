@@ -179,13 +179,11 @@ describe("CanvasWorkspaceTab", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: /Pin Quarterly summary in the focus zone/i }),
+        screen.getByRole("button", { name: /Pin Quarterly summary on the Zen desk/i }),
       ).toBeInTheDocument();
     });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Pin Quarterly summary in the focus zone/i }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Pin Quarterly summary on the Zen desk/i }));
     expect(onPinCanvasInFocusZone).toHaveBeenCalledWith({
       canvasId: quarterlyCanvasId,
       title: "Signed Q3 report",

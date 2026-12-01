@@ -509,22 +509,15 @@ describe("useZenController", () => {
       transcript: [],
       manualControls: ["threads", "widgets", "add", "placement", "appearance"] as const,
     };
-    const proposed = {
+    const answered = {
       ...assistant,
-      recipePreview: {
-        previewId: "00000000-0000-4000-8000-000000000921" as never,
-        recipe: {
-          recipeId: "00000000-0000-4000-8000-000000000922" as never,
-          name: "Release focus",
-          primitives: ["checklist"] as const,
-          fields: [],
+      transcript: [
+        {
+          role: "assistant" as const,
+          text: "Pinned the release thread.",
+          createdAt: "2026-07-29T12:00:00.000Z" as never,
         },
-        providerInstanceId: entry.providerInstanceId,
-        modelId: entry.modelId,
-        expectedVersion: 2 as AggregateVersion,
-        createdAt: "2026-07-29T12:00:00.000Z" as never,
-        expiresAt: "2026-07-29T12:10:00.000Z" as never,
-      },
+      ],
     };
     const client = createClient({
       searchThreads: vi.fn(async () => ({ query: "", entries: [entry] })),
@@ -536,7 +529,7 @@ describe("useZenController", () => {
       })),
       ensureAssistant: vi.fn(async () => assistant),
       // What the host holds for this window once a turn has been answered.
-      assistant: vi.fn(async () => proposed),
+      assistant: vi.fn(async () => answered),
     });
     const { result } = renderHook(() =>
       useZenController({ client, windowId, storage: window.sessionStorage }),
@@ -561,7 +554,7 @@ describe("useZenController", () => {
       await result.current.openAssistant();
     });
     // Opening reports only what the host had before the turn.
-    expect(result.current.assistant?.recipePreview ?? null).toBeNull();
+    expect(result.current.assistant?.transcript).toEqual([]);
 
     await act(async () => {
       await result.current.refreshAssistant();
@@ -573,10 +566,8 @@ describe("useZenController", () => {
     });
     expect(result.current.assistantOpen).toBe(true);
     expect(result.current.assistant?.provider?.toolCapability).toBe("unsupported");
-    // The proposal a turn made is Zen's, and only this read brings it back.
-    expect(result.current.assistant?.recipePreview).toMatchObject({
-      recipe: { name: "Release focus" },
-    });
+    // What the host holds after the turn is Zen's, and only this read brings it back.
+    expect(result.current.assistant?.transcript).toEqual(answered.transcript);
     expect(client.pinThread).toHaveBeenCalledWith({ catalogRef, expectedVersion: 1 });
   });
 

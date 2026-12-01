@@ -76,7 +76,7 @@ function pausedExplanation(reason: ZenLiveCardFrozenReason): string {
     case "minimized":
       return "Paused while minimized. Restore the card to follow this thread again.";
     case "off-screen":
-      return "Paused while out of view. Pan back to this card to follow the thread again.";
+      return "Paused while out of view. Move this card back into view to follow the thread again.";
     case "budget":
       return "Paused while other cards are streaming. Select this card to follow it instead.";
   }

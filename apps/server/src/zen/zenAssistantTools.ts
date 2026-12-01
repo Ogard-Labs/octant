@@ -4,7 +4,6 @@ import {
   decodeZenAssistantGetSpaceInput,
   decodeZenAssistantPinThreadInput,
   decodeZenAssistantPlacementInput,
-  decodeZenAssistantPreviewRecipeInput,
   decodeZenAssistantSearchThreadsInput,
   decodeZenAssistantToolResult,
   DEFAULT_ZEN_TIMER_DURATION_MS,
@@ -35,7 +34,6 @@ export interface ZenAssistantToolsDependencies {
     | "applyAssistantPlacement"
     | "applyAssistantAppearance"
     | "createTimerWidget"
-    | "previewRecipe"
   >;
   readonly zenLayout: ZenLayoutReadPort;
   /** False when the bundled Zen plugin is switched off; the thread then gets no Zen tool. */
@@ -85,7 +83,7 @@ export class ZenAssistantTools {
             });
           }
           try {
-            return { result: await this.#run(windowId, thread, operation, rest, signal) };
+            return { result: await this.#run(windowId, operation, rest, signal) };
           } catch (error) {
             return this.#failureFor(windowId, operation, error);
           }
@@ -97,7 +95,6 @@ export class ZenAssistantTools {
 
   async #run(
     windowId: WindowId,
-    thread: ChatThread,
     operation: ZenAssistantOperation,
     input: unknown,
     signal: AbortSignal | undefined,
@@ -185,14 +182,6 @@ export class ZenAssistantTools {
           version: result.space.version,
         });
       }
-      case "preview-recipe": {
-        const args = decodeZenAssistantPreviewRecipeInput(input);
-        return decodeZenAssistantToolResult({
-          action: "preview-recipe",
-          status: "ok",
-          preview: zen.previewRecipe(windowId, thread.id, args, signal),
-        });
-      }
       case "place-element": {
         const args = decodeZenAssistantPlacementInput(input);
         const result = zen.applyAssistantPlacement(windowId, args);
@@ -267,7 +256,7 @@ function splitOperation(input: unknown): {
 export const ZEN_ASSISTANT_TOOL_DEFINITION: ProviderToolDefinition = {
   name: ZEN_ASSISTANT_TOOL_NAME,
   description:
-    "Arrange this Zen space for the person. Start with get-space: it returns the space's version and each element's elementId, and every change takes that version as expectedVersion. search-threads finds threads to pin and pin-thread pins one as a card; create-widget adds an empty Notes, Checklist, or Timer widget; preview-recipe proposes a custom widget the person must confirm; place-element moves, resizes, focuses, minimizes, restores, or removes an element; update-appearance changes dimming and element opacity. A change against an out-of-date version is refused as a conflict that changes nothing and names the current version. get-space and search-threads only read. Call operation help for full usage.",
+    "Arrange this Zen space for the person. Start with get-space: it returns the space's version and each element's elementId, and every change takes that version as expectedVersion. search-threads finds threads to pin and pin-thread pins one as a card; create-widget adds an empty Notes, Checklist, or Timer widget; place-element moves, resizes, focuses, minimizes, restores, or removes an element; update-appearance changes dimming and element opacity. A change against an out-of-date version is refused as a conflict that changes nothing and names the current version. get-space and search-threads only read. Call operation help for full usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -280,27 +269,6 @@ export const ZEN_ASSISTANT_TOOL_DEFINITION: ProviderToolDefinition = {
       catalogRef: { type: "string" },
       kind: { type: "string", enum: ["notes", "checklist", "timer"] },
       durationMs: { type: "integer", minimum: 1, maximum: MAX_ZEN_TIMER_DURATION_MS },
-      previewId: { type: "string" },
-      recipe: {
-        type: "object",
-        properties: {
-          recipeId: { type: "string" },
-          name: { type: "string", maxLength: 120 },
-          description: { type: "string", maxLength: 1000 },
-          primitives: {
-            type: "array",
-            items: {
-              type: "string",
-              enum: ["notes", "checklist", "timer", "text", "link", "media"],
-            },
-            minItems: 1,
-            maxItems: 10,
-          },
-          fields: { type: "array", maxItems: 20 },
-        },
-        required: ["recipeId", "name", "primitives", "fields"],
-        additionalProperties: false,
-      },
       elementId: { type: "string" },
       action: {
         type: "string",
@@ -331,7 +299,6 @@ const ZEN_ASSISTANT_TOOL_HELP = [
   "search-threads takes query (at most 200 characters; empty lists every thread this window can open). It matches a thread's title, mode, Project name, status, or last activity, newest activity first; each entry's catalogRef is what pin-thread takes.",
   "pin-thread takes catalogRef and expectedVersion and adds the thread as a card the person can read and reply in; a thread this window can no longer open is refused.",
   "create-widget takes kind (notes, checklist, or timer) and expectedVersion, and for a timer durationMs (25 minutes when omitted, at most 8 hours; refused for any other kind). It returns the new elementId.",
-  "preview-recipe takes expectedVersion, recipe (recipeId, name, one to ten primitives from notes, checklist, timer, text, link, media, up to twenty fields, optional description), and previewId to replace a preview made earlier. It creates nothing: the widget exists only once the person confirms the preview in Zen. A preview expires after ten minutes or when the space changes, and at most four are open at once.",
   "place-element takes elementId, expectedVersion, and action: move-resize (with geometry; width 200 to 2400, height 100 to 1400), focus (bring to front), minimize, restore, or remove.",
   "update-appearance takes expectedVersion and at least one of dimming (0 to 90) and elementOpacity (0.1 to 1).",
   "Every change returns the space's new version; use it for the next change. A change made against an out-of-date version changes nothing and comes back with status conflict and the current version: call get-space, check the element still exists, and retry with that version.",

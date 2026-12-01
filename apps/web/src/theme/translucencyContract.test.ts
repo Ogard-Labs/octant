@@ -205,9 +205,20 @@ describe("window glass", () => {
     expect(rule).toContain("backdrop-filter: none;");
     const selectors =
       /html\[data-octant-desktop-window="true"\]\s*:is\(([\s\S]*?)\)\s*\{/.exec(css)?.[1] ?? "";
-    for (const surface of [".turn-user .bubble", '[data-variant="glass"]']) {
-      expect(selectors).toContain(surface);
-    }
+    expect(selectors).toContain(".turn-user .bubble");
+    // A glass card and Zen's panes are dense too, except on a Zen ground the
+    // pane draws behind itself: a picture it blurs, or a colour that is
+    // already smooth.
+    const glass =
+      /html\[data-octant-desktop-window="true"\]\s*:is\(\.zen-el, \.zen-bar, \.zen-pill, \[data-slot="card"\]\[data-variant="glass"\]\):not\(\s*\.zen-surface:is\(\[data-glass-ground="picture"\], \[data-glass-ground="smooth"\]\) \*\s*\)\s*\{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(glass).toContain("color-mix(in srgb, var(--octant-float) 96%, transparent)");
+    expect(glass).toContain("backdrop-filter: none;");
+    const frost = read("styles/zen.css").replace(/\s+/g, " ");
+    expect(frost).toMatch(
+      /html\[data-octant-desktop-window="true"\]:where\( :not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \) \.zen-surface:is\(\[data-glass-ground="picture"\], \[data-glass-ground="smooth"\]\) :is\( \.zen-el,[^{]*\{[^}]*var\(--zen-frost-image\);[^}]*backdrop-filter: none;/,
+    );
     // The composer is dense only on a window with no Glass; under Glass it is an
     // ink wash on the coat that follows the glass level.
     expect(selectors).toMatch(

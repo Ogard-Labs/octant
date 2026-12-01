@@ -26,7 +26,7 @@ export function CanvasWorkspaceTabActions(props: CanvasWorkspaceTabActionsProps)
     <div className="canvas-workspace-tab__actions">
       {props.onPinInFocusZone === undefined ? null : (
         <OctantButton
-          aria-label={`Pin ${props.tab.title} in the focus zone`}
+          aria-label={`Pin ${props.tab.title} on the Zen desk`}
           onClick={props.onPinInFocusZone}
           size="sm"
           type="button"

@@ -478,6 +478,16 @@
   --oct-glass-stroke: light-dark(rgba(27, 27, 27, 0.1), rgba(240, 240, 240, 0.14));
   --oct-glass-stroke-strong: light-dark(rgba(27, 27, 27, 0.16), rgba(240, 240, 240, 0.22));
   --oct-glass-highlight: light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.1));
+  /* The light a pane of glass catches along its edge. Brighter than the
+     highlight, which is a hairline on a tinted panel: this one is the rim of
+     a clear pane standing on a picture. */
+  --oct-glass-specular: light-dark(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.55));
+  /* A clear pane's own body: what it lays over the ground it stands on. The
+     fuller pour carries running text; the clearer one carries glyphs and a
+     few names. In dark it is a grey a step above the page, so a pane over a
+     dark picture still reads as glass and not as a hole in it. */
+  --oct-glass-pane: light-dark(rgba(244, 244, 244, 0.6), rgba(40, 39, 36, 0.67));
+  --oct-glass-pane-clear: light-dark(rgba(244, 244, 244, 0.54), rgba(40, 39, 36, 0.56));
   /* Laid over the atmosphere so the backdrop has a known floor. 66% is
      the measured minimum that keeps every ink-weight text role legible
      over any image, on glass or bare; see .phone-atmos::after. */
@@ -6981,7 +6991,8 @@ html[data-octant-reduced-motion="true"] .callout {
    so a tiled card carries its hairline and no shadow; an arranged card still
    floats and keeps the shadow. */
 .zen-surface[data-layout="wall"] .zen-el {
-  box-shadow: none;
+  /* The rim is the pane's own edge, not its elevation, so glass keeps it. */
+  box-shadow: var(--zen-glass-rim, none);
 }
 .zen-el-head {
   display: flex;
@@ -7363,11 +7374,20 @@ html[data-octant-desktop-window="true"]
   :is(
     .shell--app-backdrop .turn-user .bubble,
     .shell--app-backdrop:not(.shell--material-translucent)
-      :is(.thread-composer__surface, .composer:not(.composer--carded)),
-    .zen-el,
-    .zen-bar,
-    .zen-pill,
-    [data-slot="card"][data-variant="glass"]
+      :is(.thread-composer__surface, .composer:not(.composer--carded))
+  ) {
+  background: color-mix(in srgb, var(--octant-float) 96%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Zen's panes and a glass card take the same dense fill, except on a Zen
+   ground the pane can show through itself without a backdrop filter: a
+   picture it draws its own blurred copy of, or a colour that is already
+   smooth (zen-surface.css). */
+html[data-octant-desktop-window="true"]
+  :is(.zen-el, .zen-bar, .zen-pill, [data-slot="card"][data-variant="glass"]):not(
+    .zen-surface:is([data-glass-ground="picture"], [data-glass-ground="smooth"]) *
   ) {
   background: color-mix(in srgb, var(--octant-float) 96%, transparent);
   backdrop-filter: none;

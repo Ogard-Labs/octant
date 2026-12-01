@@ -200,22 +200,55 @@
   background: var(--oct-fg-soft);
 }
 
-.zen-assistant__capability {
+/* Navigator's panel draws to the card's edges, as it does in its dialog, and
+   scrolls its conversation itself. A panel otherwise scrolls whole and holds
+   its rows at their content height, which let the thread grow past the card
+   and carried the composer off its foot. */
+.zen-assistant {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+/* Navigator docks at the desk's left edge, between the spaces bar and the
+   dock, and the wall stands beside it (ZenSurface). Floating over the middle
+   it covered the very windows a person was asking about. With no
+   conversation to show, the card is only as tall as its notice. */
+.zen-surface__panel-anchor--docked {
+  top: 56px;
+  bottom: 88px;
+  left: 16px;
+  width: min(400px, calc(100% - 32px));
+  max-height: none;
+  transform: none;
+}
+
+.zen-assistant:not(:has(.navigator-panel__conversation)) {
+  align-self: flex-start;
+}
+
+.zen-assistant > .navigator-panel {
+  flex: 1 1 auto;
+}
+
+/* Whether the model can act on the space: a line under the head when it can,
+   and a notice with the way out when it cannot. */
+.zen-assistant .zen-assistant__capability {
+  flex: none;
+  margin: 0 var(--navigator-inset) var(--oct-space-2);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.zen-assistant .zen-assistant__capability[role="status"] {
+  display: grid;
+  gap: var(--oct-space-2);
+  justify-items: start;
   padding: var(--oct-space-3);
   border: 1px solid var(--oct-border-soft);
   border-radius: var(--oct-radius-md);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
   background: var(--oct-fg-soft);
-}
-
-.zen-assistant form {
-  display: flex;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-4);
-}
-
-.zen-assistant form input {
-  min-width: 0;
-  flex: 1;
 }
 
 .zen-surface__manual-panel {
@@ -754,57 +787,8 @@
   color: var(--oct-muted);
 }
 
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .zen-surface .zen-el,
-  .zen-surface .zen-research:not(.zen-research--collapsed) {
-    background-color: color-mix(in srgb, var(--oct-glass-floor) 78%, transparent);
-    background-image: linear-gradient(var(--oct-glass-regular), var(--oct-glass-regular));
-    backdrop-filter: blur(var(--oct-glass-blur-regular)) saturate(170%);
-    -webkit-backdrop-filter: blur(var(--oct-glass-blur-regular)) saturate(170%);
-  }
-}
-
 .zen-surface .zen-research__header {
   border-bottom-color: color-mix(in srgb, var(--oct-glass-stroke) 50%, transparent);
-}
-/* Dense in the desktop window, full screen included, for the reason the
-   surfaces over the ground are (octant.css): it draws no backdrop filter. */
-@media (prefers-reduced-transparency: no-preference) {
-  html[data-octant-desktop-window="true"]:where(
-      :not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    )
-    .zen-surface
-    :is(.zen-research:not(.zen-research--collapsed), .zen-surface__empty) {
-    background: color-mix(in srgb, var(--octant-float) 96%, transparent);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-
-/* Reduced transparency, increased contrast, or no backdrop blur: an opaque
-   window with a plain edge, as every other Zen surface falls back. */
-@media (prefers-reduced-transparency: reduce) {
-  .zen-surface .zen-el,
-  .zen-surface .zen-research:not(.zen-research--collapsed) {
-    background-color: var(--oct-surface);
-    background-image: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-
-html[data-octant-reduced-transparency="true"] .zen-surface .zen-surface__empty,
-html[data-octant-reduced-transparency="true"]
-  .zen-surface
-  .zen-research:not(.zen-research--collapsed),
-html[data-octant-increased-contrast="true"] .zen-surface .zen-el,
-html[data-octant-increased-contrast="true"]
-  .zen-surface
-  .zen-research:not(.zen-research--collapsed) {
-  background-color: var(--oct-surface);
-  background-image: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* The keys keep the ghost recipe's own paint; the dock only sizes them and
@@ -814,8 +798,10 @@ html[data-octant-increased-contrast="true"]
   height: 36px;
 }
 
+/* On the clearer pour a muted glyph was lost over a bright picture, so a key
+   wears the ink the pane gives body copy. */
 .zen-surface .zen-bar__button svg {
-  color: var(--oct-muted);
+  color: var(--oct-fg-2);
 }
 
 .zen-surface .zen-bar__button:hover:not([aria-disabled="true"]) svg {

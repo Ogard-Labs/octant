@@ -441,6 +441,11 @@ export const ZenElementPayload = Schema.Union([
 export type ZenElementPayload = typeof ZenElementPayload.Type;
 
 // ── Widget recipe ────────────────────────────────────────────────────────────
+//
+// Nothing creates a recipe any more: a placed one only listed its primitive
+// names and static field values. The shapes stay because spaces saved before
+// carry recipes and recipe cards, in the projection and in every journaled
+// space snapshot, and those must still decode, replay, show and be removable.
 
 export const ZenWidgetPrimitive = Schema.Literals([
   "notes",
@@ -480,10 +485,6 @@ const ZenWidgetRecipeDefinition = {
   ).check(Schema.isMaxLength(20)),
 };
 
-/** The provider-proposed recipe shape. It is never persisted directly. */
-export const ZenWidgetRecipeDraft = Schema.Struct(ZenWidgetRecipeDefinition);
-export type ZenWidgetRecipeDraft = typeof ZenWidgetRecipeDraft.Type;
-
 /** Durable, bounded evidence of the exact Navigator (Zen assistant) authority that created a saved recipe. */
 export const ZenWidgetRecipeProvenance = Schema.Struct({
   assistantThreadId: ChatThreadId,
@@ -501,17 +502,6 @@ export const ZenWidgetRecipe = Schema.Struct({
   provenance: ZenWidgetRecipeProvenance,
 });
 export type ZenWidgetRecipe = typeof ZenWidgetRecipe.Type;
-
-export const ZenRecipePreview = Schema.Struct({
-  previewId: ZenRecipePreviewId,
-  recipe: ZenWidgetRecipeDraft,
-  providerInstanceId: ProviderInstanceId,
-  modelId: ProviderModelId,
-  expectedVersion: AggregateVersion,
-  createdAt: UtcTimestamp,
-  expiresAt: UtcTimestamp,
-});
-export type ZenRecipePreview = typeof ZenRecipePreview.Type;
 
 // ── Background & appearance ──────────────────────────────────────────────────
 
@@ -1214,7 +1204,6 @@ export const ZenAssistantSnapshot = Schema.Struct({
   binding: Schema.NullOr(ZenAssistantBinding),
   provider: Schema.NullOr(ZenAssistantProviderState),
   transcript: Schema.Array(ZenAssistantTranscriptMessage),
-  recipePreview: Schema.optional(Schema.NullOr(ZenRecipePreview)),
   manualControls: Schema.Tuple([
     Schema.Literal("threads"),
     Schema.Literal("widgets"),
@@ -1235,7 +1224,6 @@ export const ZenAssistantOperation = Schema.Literals([
   "search-threads",
   "pin-thread",
   "create-widget",
-  "preview-recipe",
   "place-element",
   "update-appearance",
 ]);
@@ -1252,7 +1240,7 @@ export type ZenAssistantPinThreadInput = typeof ZenAssistantPinThreadInput.Type;
 export const ZenAssistantGetSpaceInput = Schema.Struct({});
 export type ZenAssistantGetSpaceInput = typeof ZenAssistantGetSpaceInput.Type;
 
-/** The kinds `create-widget` makes; a recipe widget comes only from a confirmed preview. */
+/** The kinds `create-widget` makes, and the only widgets the assistant can create. */
 export const ZenAssistantWidgetKind = Schema.Literals(["notes", "checklist", "timer"]);
 export type ZenAssistantWidgetKind = typeof ZenAssistantWidgetKind.Type;
 
@@ -1262,13 +1250,6 @@ export const ZenAssistantCreateWidgetInput = Schema.Struct({
   expectedVersion: AggregateVersion,
 }).check(Schema.makeFilter((input) => input.durationMs === undefined || input.kind === "timer"));
 export type ZenAssistantCreateWidgetInput = typeof ZenAssistantCreateWidgetInput.Type;
-
-export const ZenAssistantPreviewRecipeInput = Schema.Struct({
-  recipe: ZenWidgetRecipeDraft,
-  expectedVersion: AggregateVersion,
-  previewId: Schema.optional(ZenRecipePreviewId),
-});
-export type ZenAssistantPreviewRecipeInput = typeof ZenAssistantPreviewRecipeInput.Type;
 
 export const ZenAssistantPlacementInput = Schema.Struct({
   elementId: ZenElementId,
@@ -1322,11 +1303,6 @@ export const ZenAssistantToolResult = Schema.Union([
     action: Schema.Literal("search-threads"),
     status: Schema.Literal("ok"),
     entries: Schema.Array(ZenThreadCatalogEntry),
-  }),
-  Schema.Struct({
-    action: Schema.Literal("preview-recipe"),
-    status: Schema.Literal("ok"),
-    preview: ZenRecipePreview,
   }),
   Schema.Struct({
     action: Schema.Literal("pin-thread"),
@@ -1555,15 +1531,6 @@ export const ZenRecoverCommand = Schema.Struct({
 });
 export type ZenRecoverCommand = typeof ZenRecoverCommand.Type;
 
-export const ZenConfirmRecipePreviewCommand = Schema.Struct({
-  command: Schema.Literal("confirm-recipe-preview"),
-  spaceId: ZenSpaceId,
-  previewId: ZenRecipePreviewId,
-  action: Schema.Literals(["save", "place"]),
-  expectedVersion: AggregateVersion,
-});
-export type ZenConfirmRecipePreviewCommand = typeof ZenConfirmRecipePreviewCommand.Type;
-
 export const ZenCommand = Schema.Union([
   ZenCreateSpaceCommand,
   ZenAddElementCommand,
@@ -1584,7 +1551,6 @@ export const ZenCommand = Schema.Union([
   ZenRemoveChecklistItemCommand,
   ZenSetPresentationCommand,
   ZenRecoverCommand,
-  ZenConfirmRecipePreviewCommand,
 ]);
 export type ZenCommand = typeof ZenCommand.Type;
 
@@ -1634,9 +1600,7 @@ export const ZenFailureReason = Schema.Literals([
   "invalid-source-context",
   "invalid-url",
   "invalid-recipe",
-  "stale-preview",
   "oversized-recipe",
-  "executable-content",
   "unsupported-action",
   "unsupported-kind",
   "invalid-background",
@@ -1951,14 +1915,6 @@ export const decodeZenAssistantGetSpaceInput = Schema.decodeUnknownSync(
 );
 export const decodeZenAssistantCreateWidgetInput = Schema.decodeUnknownSync(
   ZenAssistantCreateWidgetInput,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeZenAssistantPreviewRecipeInput = Schema.decodeUnknownSync(
-  ZenAssistantPreviewRecipeInput,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeZenRecipePreviewId = Schema.decodeUnknownSync(
-  ZenRecipePreviewId,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeZenAssistantPlacementInput = Schema.decodeUnknownSync(

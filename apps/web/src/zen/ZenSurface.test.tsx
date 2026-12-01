@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import type { ZenAssistantSnapshot, ZenElementPayload, ZenSpace } from "@octant/contracts/zen";
 import {
   DEFAULT_ZEN_APPEARANCE,
@@ -15,8 +14,31 @@ import {
 import type { AggregateVersion } from "@octant/contracts/events";
 import type { ResolvedAppBackground } from "@octant/domain";
 import { decodeWindowId } from "@octant/contracts/shell";
+import {
+  navigatorConversation,
+  navigatorSnapshot,
+} from "../navigator/navigatorConversation.test-fixture";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
 import { ZenSurface } from "./ZenSurface";
+
+// The assistant panel shows Navigator's conversation as a Chat thread. The
+// thread workspace and its stream are stood in for, so a test decides when a
+// turn is running.
+const navigatorChat = vi.hoisted(() => ({ running: false }));
+vi.mock("../chat/useChatController", () => ({
+  createChatReadCursorStore: () => ({}),
+  useChatController: () => ({
+    status: "ready",
+    retry: () => {},
+    activeView: {
+      thread: { providerInstanceId: "10000000-0000-4000-8000-000000000001", modelId: "model-a" },
+      turns: [{ attempts: [{ outcome: navigatorChat.running ? "streaming" : "completed" }] }],
+    },
+  }),
+}));
+vi.mock("../chat/ChatWorkspace", () => ({
+  ChatWorkspace: () => <p>Navigator conversation</p>,
+}));
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000911");
 const spaceId = "00000000-0000-4000-8000-000000000912" as ZenSpaceId;
@@ -111,7 +133,7 @@ function makeSpace(
 }
 
 describe("ZenSurface", () => {
-  it("guides an empty focus space toward its first useful card", () => {
+  it("guides an empty space toward pinning threads side by side", () => {
     render(
       <ZenSurface
         barCollapsed={false}
@@ -124,8 +146,10 @@ describe("ZenSurface", () => {
       />,
     );
 
-    expect(screen.getByText("Build your focus space")).toBeVisible();
-    expect(screen.getByText(/Open Threads to pin active work/)).toBeVisible();
+    expect(screen.getByText("Put your threads side by side")).toBeVisible();
+    expect(
+      screen.getByText(/Open Threads to pin the ones you are following, from any mode/),
+    ).toBeVisible();
   });
 
   it("keeps the docked research browser out of the transformed canvas", () => {
@@ -470,6 +494,72 @@ describe("ZenSurface", () => {
     for (const preset of ZEN_BUILTIN_BACKGROUNDS) {
       expect(within(dialog).getByRole("button", { name: preset.title })).toBeVisible();
     }
+  });
+
+  it("tells a window where it stands on a ground its glass can show, and keeps the dense fill otherwise", () => {
+    const note: ZenElementPayload = {
+      elementId,
+      kind: "notes",
+      widgetVersion: 0 as AggregateVersion,
+      content: "On glass",
+      geometry: { x: 40, y: 64, width: 360, height: 220 },
+      zIndex: 1,
+      minimized: false,
+      locked: false,
+    };
+    const base = makeSpace([note]);
+    const surfaceProps = {
+      barCollapsed: false,
+      onExit: () => undefined,
+      onExpandBar: () => undefined,
+      onHideBar: () => undefined,
+      onUpdateElement: () => undefined,
+      onUpdateViewport: () => undefined,
+    };
+    const gradient: ZenSpace = {
+      ...base,
+      appearance: {
+        ...base.appearance,
+        background: {
+          kind: "gradient",
+          style: "linear",
+          from: "#112233",
+          to: "#445566",
+          angle: 90,
+        },
+      },
+    };
+    const { rerender } = render(<ZenSurface {...surfaceProps} space={gradient} />);
+
+    // A gradient is already smooth: the pane draws it behind itself, offset
+    // by where the window stands so it lines up with the ground around it.
+    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    expect(surface).toHaveAttribute("data-glass-ground", "smooth");
+    expect(surface.style.getPropertyValue("--zen-frost-image")).toContain("linear-gradient");
+    const pane = screen.getByRole("group", { name: "Notes" });
+    expect(pane.style.getPropertyValue("--zen-pane-x")).toBe("40px");
+    expect(pane.style.getPropertyValue("--zen-pane-y")).toBe("64px");
+
+    // The application's ground is not Zen's to blur.
+    rerender(
+      <ZenSurface
+        {...surfaceProps}
+        space={{ ...base, appearance: { ...base.appearance, background: { kind: "theme" } } }}
+      />,
+    );
+    expect(surface).toHaveAttribute("data-glass-ground", "plain");
+
+    // Nor is anything shown through a pane that was asked to be opaque.
+    rerender(
+      <ZenSurface
+        {...surfaceProps}
+        space={{
+          ...gradient,
+          appearance: { ...gradient.appearance, reducedTransparency: true },
+        }}
+      />,
+    );
+    expect(surface).toHaveAttribute("data-glass-ground", "plain");
   });
 
   it("forces readable opaque elements when transparency is reduced", () => {
@@ -1629,80 +1719,95 @@ describe("ZenSurface", () => {
     expect(onUpdateElement).not.toHaveBeenCalled();
   });
 
-  it("surfaces the recipe a turn proposed, because the proposal is Zen's, not the conversation's", async () => {
-    const proposed: ZenAssistantSnapshot = {
-      ...ASSISTANT_SNAPSHOT,
-      recipePreview: {
-        previewId: "00000000-0000-4000-8000-000000000916" as never,
-        recipe: {
-          recipeId: "00000000-0000-4000-8000-000000000917" as never,
-          name: "Release focus",
-          primitives: ["checklist"],
-          fields: [],
-        },
-        providerInstanceId: ASSISTANT_SNAPSHOT.provider!.providerInstanceId,
-        modelId: ASSISTANT_SNAPSHOT.provider!.modelId,
-        expectedVersion: 1 as AggregateVersion,
-        createdAt: "2026-07-29T12:00:00.000Z" as never,
-        expiresAt: "2026-07-29T12:10:00.000Z" as never,
-      },
+  it("re-reads its space when a turn from its Navigator front stops running, because what the turn's tools did is Zen's", async () => {
+    const onAssistantTurn = vi.fn();
+    const navigatorAssistant: NavigatorAssistantController = {
+      state: { kind: "ready", snapshot: navigatorSnapshot() },
+      busy: false,
+      open: async () => {},
+      refresh: async () => {},
     };
+    const surface = () => (
+      <ZenSurface
+        assistant={ASSISTANT_SNAPSHOT}
+        assistantOpen
+        barCollapsed={false}
+        navigatorAssistant={navigatorAssistant}
+        navigatorConversation={navigatorConversation()}
+        onAssistantTurn={onAssistantTurn}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onRemoveElement={() => undefined}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        space={makeSpace()}
+      />
+    );
+    const { rerender } = render(surface());
+    await screen.findByText("Navigator conversation");
+    expect(onAssistantTurn).not.toHaveBeenCalled();
 
-    const onConfirmRecipePreview = vi.fn();
-    function Harness() {
-      // The host answers the turn on its own conversation and, having been
-      // asked for a widget, holds a recipe preview for this window's Zen space.
-      const [assistant, setAssistant] = useState<ZenAssistantSnapshot>(ASSISTANT_SNAPSHOT);
-      const navigatorAssistant: NavigatorAssistantController = {
-        state: {
-          kind: "ready",
-          snapshot: {
-            status: "ready",
-            settingsTarget: { section: "harness", setting: "default-model" },
-            threadId: null,
-            transcript: [],
-            defaultProvider: {
-              providerInstanceId: "00000000-0000-4000-8000-000000000918",
-              modelId: "navigator-model",
+    navigatorChat.running = true;
+    rerender(surface());
+    expect(onAssistantTurn).not.toHaveBeenCalled();
+
+    navigatorChat.running = false;
+    rerender(surface());
+    await waitFor(() => expect(onAssistantTurn).toHaveBeenCalledTimes(1));
+  });
+
+  it("still shows a recipe card saved before recipes were removed, and lets a person remove it", () => {
+    const onRemoveElement = vi.fn();
+    const elementId = "00000000-0000-4000-8000-000000000919" as ZenElementPayload["elementId"];
+    const recipeId = "00000000-0000-4000-8000-000000000917" as never;
+    render(
+      <ZenSurface
+        barCollapsed={false}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onRemoveElement={onRemoveElement}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        space={{
+          ...makeSpace([
+            {
+              elementId,
+              kind: "recipe",
+              recipeId,
+              state: { goal: "Ship" },
+              geometry: { x: 64, y: 96, width: 420, height: 300 },
+              zIndex: 1,
+              minimized: false,
+              locked: false,
+              title: "Release focus" as never,
             },
-            imageInput: "supported",
-            visionReviewer: null,
-          } as never,
-        },
-        busy: false,
-        send: async () => {},
-        refresh: async () => {},
-      };
-      return (
-        <ZenSurface
-          assistant={assistant}
-          assistantOpen
-          barCollapsed={false}
-          navigatorAssistant={navigatorAssistant}
-          onAssistantTurn={() => setAssistant(proposed)}
-          onConfirmRecipePreview={onConfirmRecipePreview}
-          onExit={() => undefined}
-          onExpandBar={() => undefined}
-          onHideBar={() => undefined}
-          onRemoveElement={() => undefined}
-          onUpdateElement={() => undefined}
-          onUpdateViewport={() => undefined}
-          space={makeSpace()}
-        />
-      );
-    }
-    render(<Harness />);
+          ]),
+          recipes: [
+            {
+              recipeId,
+              name: "Release focus",
+              primitives: ["checklist"],
+              fields: [{ key: "goal", label: "Goal", kind: "text" }],
+              provenance: {
+                assistantThreadId: "00000000-0000-4000-8000-000000000920" as never,
+                providerInstanceId: ASSISTANT_SNAPSHOT.provider!.providerInstanceId,
+                modelId: ASSISTANT_SNAPSHOT.provider!.modelId,
+                previewId: "00000000-0000-4000-8000-000000000916" as never,
+                previewVersion: 1 as AggregateVersion,
+                createdAt: "2026-07-29T12:00:00.000Z" as never,
+                confirmedAt: "2026-07-29T12:01:00.000Z" as never,
+              },
+            },
+          ],
+        }}
+      />,
+    );
 
-    expect(screen.queryByRole("region", { name: "Recipe preview" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Message Navigator"), {
-      target: { value: "Give me a release checklist widget" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Send to Navigator" }));
-
-    expect(await screen.findByText(/nothing has been saved or placed/i)).toBeVisible();
-    // Still a proposal: it reaches the space only through the confirm command.
-    fireEvent.click(screen.getByRole("button", { name: "Place recipe" }));
-    expect(onConfirmRecipePreview).toHaveBeenCalledWith("place");
+    expect(screen.getByRole("region", { name: "Release focus recipe" })).toHaveTextContent("Ship");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Release focus" }));
+    expect(onRemoveElement).toHaveBeenCalledWith(elementId);
   });
 
   it("announces typed reconciliation messages without hiding the exit controls", () => {

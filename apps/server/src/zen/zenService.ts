@@ -11,7 +11,6 @@ import {
   ZenSpace,
   ZenSpaceId,
   decodeZenElementId,
-  decodeZenRecipePreviewId,
   decodeZenChecklistItemId,
   type ZenWidgetMutation,
   type ZenThreadPinRequest,
@@ -33,10 +32,6 @@ import {
   type ZenAssistantSnapshot,
   type ZenAssistantPlacementInput,
   type ZenAssistantAppearanceInput,
-  type ZenAssistantPreviewRecipeInput,
-  type ZenRecipePreview,
-  type ZenWidgetRecipe,
-  type ZenWidgetRecipeDraft,
   type ZenFailureReason,
   type ZenFocusZone,
   type ZenFocusZoneCommand,
@@ -60,7 +55,6 @@ import {
   timerRemainingMs,
   type ZenTimerClockSample,
   recoverSpace,
-  validateWidgetRecipe,
   ZenPolicyRejected,
   applyZenFocusZoneCommand,
   createZenFocusZone,
@@ -146,10 +140,6 @@ function focusZoneReason(code: ZenFocusZoneRejectionCode): ZenFailureReason {
   }
 }
 
-export const ZEN_RECIPE_PREVIEW_TTL_MS = 10 * 60_000;
-export const MAX_ZEN_RECIPE_PREVIEWS = 16;
-export const MAX_ZEN_RECIPE_PREVIEWS_PER_ASSISTANT = 4;
-
 export interface ZenServiceDependencies {
   readonly loadSpace: (spaceId: ZenSpaceId) => ZenSpace | null;
   /**
@@ -184,7 +174,6 @@ export interface ZenServiceDependencies {
   readonly uuid?: () => string;
   readonly assistantChat?: ZenAssistantChatPort;
   readonly assistantProviderState?: (thread: ChatThread) => ZenAssistantProviderState;
-  readonly recipeClock?: () => number;
   readonly timerClock?: () => ZenTimerClockSample;
   readonly scheduleTimer?: (delayMs: number, callback: () => void) => () => void;
 }
@@ -210,16 +199,7 @@ export class ZenService {
     string,
     { readonly spaceId: string; readonly token: string; readonly cancel: () => void }
   >();
-  readonly #recipePreviews = new Map<
-    string,
-    {
-      readonly windowId: WindowId;
-      readonly threadId: ChatThreadId;
-      readonly preview: ZenRecipePreview;
-    }
-  >();
   readonly #timerClock: () => ZenTimerClockSample;
-  readonly #recipeClock: () => number;
   readonly #scheduleTimer: (delayMs: number, callback: () => void) => () => void;
 
   constructor(readonly deps: ZenServiceDependencies) {
@@ -231,7 +211,6 @@ export class ZenService {
         monotonicTimeMs: performance.now(),
         sessionId,
       }));
-    this.#recipeClock = deps.recipeClock ?? Date.now;
     this.#scheduleTimer =
       deps.scheduleTimer ??
       ((delayMs, callback) => {
@@ -360,7 +339,6 @@ export class ZenService {
   close(): void {
     for (const schedule of this.#timerSchedules.values()) schedule.cancel();
     this.#timerSchedules.clear();
-    this.#recipePreviews.clear();
   }
 
   async searchThreads(
@@ -863,7 +841,6 @@ export class ZenService {
         binding: null,
         provider: null,
         transcript: [],
-        recipePreview: null,
         manualControls: ["threads", "widgets", "add", "placement", "appearance"],
       });
     }
@@ -874,7 +851,6 @@ export class ZenService {
         binding: space.assistant,
         provider: null,
         transcript: [],
-        recipePreview: null,
         manualControls: ["threads", "widgets", "add", "placement", "appearance"],
         message: "Navigator source thread is unavailable.",
       });
@@ -893,7 +869,6 @@ export class ZenService {
       binding: space.assistant,
       provider,
       transcript: assistantTranscript(view),
-      recipePreview: this.#currentRecipePreview(windowId, space.assistant.threadId),
       manualControls: ["threads", "widgets", "add", "placement", "appearance"],
     });
   }
@@ -915,65 +890,6 @@ export class ZenService {
       space.assistant !== null &&
       String(space.assistant.threadId) === String(threadId)
     );
-  }
-
-  previewRecipe(
-    windowId: WindowId,
-    threadId: ChatThreadId,
-    input: ZenAssistantPreviewRecipeInput,
-    signal?: AbortSignal,
-  ): ZenRecipePreview {
-    if (signal?.aborted) throw new ZenError({ reason: "interrupted" });
-    const space = this.spaceForWindow(windowId);
-    if (!this.isAssistantThread(windowId, threadId)) {
-      throw new ZenError({ reason: "missing-capability", spaceId: space.spaceId });
-    }
-    const provider = this.#assertRecipeToolAuthority(windowId, space);
-    if (space.version !== input.expectedVersion) {
-      throw new ZenError({ reason: "stale-version", spaceId: space.spaceId });
-    }
-    try {
-      validateWidgetRecipe(input.recipe);
-    } catch (error) {
-      if (error instanceof ZenPolicyRejected) {
-        throw new ZenError({ reason: error.code, spaceId: space.spaceId });
-      }
-      throw error;
-    }
-    this.#purgeExpiredRecipePreviews();
-    const existing =
-      input.previewId === undefined ? undefined : this.#recipePreviews.get(String(input.previewId));
-    if (input.previewId !== undefined && existing === undefined) {
-      throw new ZenError({ reason: "stale-preview", spaceId: space.spaceId });
-    }
-    if (
-      existing !== undefined &&
-      (existing.windowId !== windowId || existing.threadId !== threadId)
-    ) {
-      throw new ZenError({ reason: "stale-preview", spaceId: space.spaceId });
-    }
-    if (existing === undefined)
-      this.#assertRecipePreviewCapacity(windowId, threadId, space.spaceId);
-    if (this.deps.uuid === undefined) {
-      throw new ZenError({ reason: "missing-capability", spaceId: space.spaceId });
-    }
-    const previewId = existing?.preview.previewId ?? decodeZenRecipePreviewId(this.deps.uuid());
-    const createdAtMs = this.#recipeClock();
-    const createdAt = new Date(createdAtMs).toISOString();
-    const preview: ZenRecipePreview = {
-      previewId,
-      recipe: input.recipe,
-      providerInstanceId: provider.providerInstanceId,
-      modelId: provider.modelId,
-      expectedVersion: input.expectedVersion,
-      createdAt: createdAt as ZenRecipePreview["createdAt"],
-      expiresAt: new Date(
-        createdAtMs + ZEN_RECIPE_PREVIEW_TTL_MS,
-      ).toISOString() as ZenRecipePreview["expiresAt"],
-    };
-    this.#recipePreviews.delete(String(previewId));
-    this.#recipePreviews.set(String(previewId), { windowId, threadId, preview });
-    return preview;
   }
 
   applyAssistantPlacement(
@@ -1132,8 +1048,6 @@ export class ZenService {
         return this.createTimer(command, windowId);
       case "recover":
         return this.recover(command, windowId);
-      case "confirm-recipe-preview":
-        return this.confirmRecipePreview(command, windowId, signal);
       case "create-widget":
         return this.createWidget(command, windowId, signal);
       case "create-reference":
@@ -1149,106 +1063,6 @@ export class ZenService {
         return this.mutatePresentation(command, windowId);
       default:
         return this.mutate(command, windowId);
-    }
-  }
-
-  private confirmRecipePreview(
-    command: Extract<ZenCommand, { command: "confirm-recipe-preview" }>,
-    windowId: WindowId,
-    signal?: AbortSignal,
-  ): ZenMutationResult {
-    if (signal?.aborted) throw new ZenError({ reason: "interrupted", spaceId: command.spaceId });
-    const space = this.loadSpaceOrFail(command.spaceId, windowId);
-    this.#purgeExpiredRecipePreviews();
-    const pending = this.#recipePreviews.get(String(command.previewId));
-    // A proposal belonging to another window is refused without being touched.
-    // The conversation Zen's assistant is a front on is the host's, shared by
-    // every window, so a preview id can reach a window the proposal was never
-    // made in; discarding it there would let one window cancel another's.
-    if (pending === undefined || pending.windowId !== windowId) {
-      throw new ZenError({ reason: "stale-preview", spaceId: space.spaceId });
-    }
-    if (
-      space.assistant === null ||
-      pending.threadId !== space.assistant.threadId ||
-      this.#previewExpired(pending.preview)
-    ) {
-      this.#recipePreviews.delete(String(command.previewId));
-      throw new ZenError({ reason: "stale-preview", spaceId: space.spaceId });
-    }
-    const provider = this.#assertRecipeToolAuthority(windowId, space);
-    if (
-      pending.preview.providerInstanceId !== provider.providerInstanceId ||
-      pending.preview.modelId !== provider.modelId
-    ) {
-      this.#recipePreviews.delete(String(command.previewId));
-      throw new ZenError({ reason: "stale-preview", spaceId: space.spaceId });
-    }
-    if (
-      command.expectedVersion !== space.version ||
-      pending.preview.expectedVersion !== space.version
-    ) {
-      this.#recipePreviews.delete(String(command.previewId));
-      throw new ZenError({ reason: "stale-preview", spaceId: space.spaceId });
-    }
-    try {
-      validateWidgetRecipe(pending.preview.recipe);
-      const recipe: ZenWidgetRecipe = {
-        ...pending.preview.recipe,
-        provenance: {
-          assistantThreadId: pending.threadId,
-          providerInstanceId: pending.preview.providerInstanceId,
-          modelId: pending.preview.modelId,
-          previewId: pending.preview.previewId,
-          previewVersion: pending.preview.expectedVersion,
-          createdAt: pending.preview.createdAt,
-          confirmedAt: new Date(
-            this.#recipeClock(),
-          ).toISOString() as ZenWidgetRecipe["provenance"]["confirmedAt"],
-        },
-      };
-      const recipes = [
-        ...(space.recipes ?? []).filter(
-          (recipe) => recipe.recipeId !== pending.preview.recipe.recipeId,
-        ),
-        recipe,
-      ];
-      let updated: ZenSpace = { ...space, recipes };
-      if (command.action === "place") {
-        if (this.deps.uuid === undefined) {
-          throw new ZenError({ reason: "missing-capability", spaceId: space.spaceId });
-        }
-        const placement = allocateZenElementZOrder(updated);
-        updated = addElement(
-          placement.space,
-          {
-            elementId: decodeZenElementId(this.deps.uuid()),
-            kind: "recipe",
-            recipeId: pending.preview.recipe.recipeId,
-            state: recipeInitialState(recipe),
-            geometry: { x: 64, y: 96, width: 420, height: 300 },
-            zIndex: placement.zIndex,
-            minimized: false,
-            locked: false,
-            title: pending.preview.recipe.name,
-          },
-          command.expectedVersion,
-          this.deps.localHostId,
-        );
-      }
-      if (signal?.aborted) throw new ZenError({ reason: "interrupted", spaceId: space.spaceId });
-      const committed = this.deps.eventStore.append(updated, command.expectedVersion);
-      this.#recipePreviews.delete(String(command.previewId));
-      return { result: "mutation", space: committed };
-    } catch (error) {
-      if (error instanceof ZenError) throw error;
-      if (error instanceof ZenPolicyRejected) {
-        throw new ZenError({ reason: error.code, spaceId: space.spaceId });
-      }
-      if (this.deps.eventStore.isConcurrencyConflict(error)) {
-        throw new ZenError({ reason: "stale-version", spaceId: space.spaceId });
-      }
-      throw error;
     }
   }
 
@@ -1632,70 +1446,6 @@ export class ZenService {
     return space;
   }
 
-  #currentRecipePreview(windowId: WindowId, threadId: ChatThreadId): ZenRecipePreview | null {
-    this.#purgeExpiredRecipePreviews();
-    for (const pending of [...this.#recipePreviews.values()].reverse()) {
-      if (pending.windowId !== windowId || pending.threadId !== threadId) continue;
-      return pending.preview;
-    }
-    return null;
-  }
-
-  #previewExpired(preview: ZenRecipePreview): boolean {
-    return Date.parse(preview.expiresAt) <= this.#recipeClock();
-  }
-
-  #purgeExpiredRecipePreviews(): void {
-    for (const [previewId, pending] of this.#recipePreviews) {
-      if (this.#previewExpired(pending.preview)) this.#recipePreviews.delete(previewId);
-    }
-  }
-
-  #assertRecipePreviewCapacity(
-    windowId: WindowId,
-    threadId: ChatThreadId,
-    spaceId: ZenSpaceId,
-  ): void {
-    if (this.#recipePreviews.size >= MAX_ZEN_RECIPE_PREVIEWS) {
-      throw new ZenError({
-        reason: "limit-exceeded",
-        spaceId,
-        message:
-          "Recipe preview capacity reached. Confirm, revise, or wait for an existing preview to expire.",
-      });
-    }
-    const assistantPreviewCount = [...this.#recipePreviews.values()].filter(
-      (pending) => pending.windowId === windowId && pending.threadId === threadId,
-    ).length;
-    if (assistantPreviewCount >= MAX_ZEN_RECIPE_PREVIEWS_PER_ASSISTANT) {
-      throw new ZenError({
-        reason: "limit-exceeded",
-        spaceId,
-        message:
-          "Recipe preview capacity reached for this Navigator. Confirm, revise, or wait for an existing preview to expire.",
-      });
-    }
-  }
-
-  #assertRecipeToolAuthority(windowId: WindowId, space: ZenSpace): ZenAssistantProviderState {
-    if (space.assistant === null || this.deps.assistantChat === undefined) {
-      throw new ZenError({ reason: "missing-capability", spaceId: space.spaceId });
-    }
-    const view = this.deps.assistantChat.read(space.assistant.threadId);
-    if (
-      view === undefined ||
-      view.thread.lifecycle !== "active" ||
-      !this.isAssistantThread(windowId, view.thread.id)
-    ) {
-      throw new ZenError({ reason: "unavailable-source", spaceId: space.spaceId });
-    }
-    const provider = this.deps.assistantProviderState?.(view.thread);
-    if (provider?.toolCapability !== "supported") {
-      throw new ZenError({ reason: "missing-capability", spaceId: space.spaceId });
-    }
-    return provider;
-  }
-
   private spaceForWindow(windowId: WindowId): ZenSpace {
     const space = this.#activeSpace(windowId);
     if (space === null) throw new ZenError({ reason: "unknown-space" });
@@ -1821,14 +1571,4 @@ function widgetVersionFor(
     throw new ZenError({ reason: "wrong-widget-kind", spaceId: space.spaceId });
   }
   return element.widgetVersion;
-}
-
-function recipeInitialState(
-  recipe: ZenWidgetRecipeDraft,
-): Record<string, string | number | boolean> {
-  return Object.fromEntries(
-    recipe.fields.flatMap((field) =>
-      field.defaultValue === undefined ? [] : [[field.key, field.defaultValue]],
-    ),
-  );
 }

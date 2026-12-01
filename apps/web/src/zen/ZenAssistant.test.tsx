@@ -1,20 +1,18 @@
 import type { NavigatorAssistantClient } from "@octant/client-runtime";
-import type {
-  NavigatorAssistantSnapshot,
-  UtcTimestamp,
-  ZenAssistantSnapshot,
-} from "@octant/contracts";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ZenAssistantSnapshot } from "@octant/contracts";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NavigatorPanel } from "../navigator/NavigatorPanel";
+import {
+  NAVIGATOR_THREAD_ID,
+  navigatorConversation,
+  navigatorSnapshot,
+} from "../navigator/navigatorConversation.test-fixture";
 import { useNavigatorAssistant } from "../navigator/useNavigatorAssistant";
 import { ZenAssistant } from "./ZenAssistant";
 import { entry } from "./ZenThreadPicker.test-fixture";
 
 afterEach(cleanup);
-
-const TIMESTAMP = "2026-07-28T12:00:00.000Z" as UtcTimestamp;
 
 const snapshot: ZenAssistantSnapshot = {
   status: "ready",
@@ -36,77 +34,18 @@ const snapshot: ZenAssistantSnapshot = {
   manualControls: ["threads", "widgets", "add", "placement", "appearance"],
 };
 
-function navigatorSnapshot(
-  transcript: NavigatorAssistantSnapshot["transcript"] = [],
-): NavigatorAssistantSnapshot {
+/** The host's one Navigator conversation; `commands` records what a front asked of it. */
+function hostNavigator(commands: string[] = []): NavigatorAssistantClient {
   return {
-    status: "ready",
-    settingsTarget: { section: "harness", setting: "default-model" },
-    threadId: null,
-    transcript,
-    defaultProvider: {
-      providerInstanceId: "00000000-0000-4000-8000-00000000b001",
-      modelId: "navigator-model",
-    },
-    imageInput: "supported",
-    visionReviewer: null,
-  } as NavigatorAssistantSnapshot;
-}
-
-/** One host-owned Navigator conversation, shared by every front that reads it. */
-function hostNavigator(): NavigatorAssistantClient {
-  const transcript: Array<NavigatorAssistantSnapshot["transcript"][number]> = [
-    { role: "assistant", text: "What needs focus?", createdAt: TIMESTAMP },
-  ];
-  return {
-    snapshot: async () => navigatorSnapshot(transcript),
+    snapshot: async () => navigatorSnapshot(),
     execute: async (command) => {
-      transcript.push({ role: "user", text: command.prompt, createdAt: TIMESTAMP });
-      return { kind: "message-sent", snapshot: navigatorSnapshot(transcript) };
+      commands.push(command.kind);
+      return { kind: "conversation-opened", snapshot: navigatorSnapshot() };
     },
   };
 }
 
 describe("ZenAssistant", () => {
-  it("shows a typed preview as inert until the user explicitly saves or places it", async () => {
-    const onConfirmRecipe = vi.fn();
-    function Harness() {
-      const controller = useNavigatorAssistant(useState(hostNavigator)[0]);
-      return (
-        <ZenAssistant
-          controller={controller}
-          onClose={vi.fn()}
-          onConfirmRecipe={onConfirmRecipe}
-          onOpenSettings={vi.fn()}
-          onOpenThreads={vi.fn()}
-          snapshot={{
-            ...snapshot,
-            provider: { ...snapshot.provider!, toolCapability: "supported" },
-            recipePreview: {
-              previewId: "00000000-0000-4000-8000-000000000016" as never,
-              recipe: {
-                recipeId: "00000000-0000-4000-8000-000000000017" as never,
-                name: "Release focus",
-                primitives: ["checklist", "text"],
-                fields: [],
-              },
-              providerInstanceId: snapshot.provider!.providerInstanceId,
-              modelId: snapshot.provider!.modelId,
-              expectedVersion: 2 as never,
-              createdAt: "2026-07-29T12:00:00.000Z" as never,
-              expiresAt: "2026-07-29T12:10:00.000Z" as never,
-            },
-          }}
-        />
-      );
-    }
-    render(<Harness />);
-
-    expect(await screen.findByText(/nothing has been saved or placed/i)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Place recipe" }));
-    expect(onConfirmRecipe).toHaveBeenCalledWith("place");
-  });
-
   it("keeps the Zen tool-capability truth and the manual Threads fallback", async () => {
     const onOpenThreads = vi.fn();
     function Harness() {
@@ -128,12 +67,15 @@ describe("ZenAssistant", () => {
     expect(onOpenThreads).toHaveBeenCalledOnce();
   });
 
-  it("runs on the configured Navigator model, not on Zen's own thread provider", async () => {
+  it("shows the host's Navigator conversation, not a thread of Zen's own", async () => {
+    const requested: string[] = [];
+    const conversation = navigatorConversation(requested);
     function Harness() {
       const controller = useNavigatorAssistant(useState(hostNavigator)[0]);
       return (
         <ZenAssistant
           controller={controller}
+          conversation={conversation}
           onClose={vi.fn()}
           onOpenSettings={vi.fn()}
           onOpenThreads={vi.fn()}
@@ -143,45 +85,36 @@ describe("ZenAssistant", () => {
     }
     render(<Harness />);
 
-    expect(await screen.findByText("Running on navigator-model")).toBeVisible();
-    // Zen's thread provider is no longer what the assistant answers on.
-    expect(screen.queryByText(/Local provider.*Local model/)).toBeNull();
+    // The thread read is the one the host bound for Navigator; the thread in
+    // Zen's own snapshot is never opened as the conversation.
+    await waitFor(() => expect(requested).toEqual([String(NAVIGATOR_THREAD_ID)]));
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
   });
 
-  it("shares one conversation with the dock panel through the same controller", async () => {
+  it("offers no composer until Zen has bound the conversation to its space", async () => {
+    const requested: string[] = [];
+    const commands: string[] = [];
+    const conversation = navigatorConversation(requested);
     function Harness() {
-      // One controller, two fronts — exactly how App mounts them.
-      const controller = useNavigatorAssistant(useState(hostNavigator)[0]);
+      const controller = useNavigatorAssistant(useState(() => hostNavigator(commands))[0]);
       return (
-        <>
-          <ZenAssistant
-            controller={controller}
-            onClose={vi.fn()}
-            onOpenSettings={vi.fn()}
-            onOpenThreads={vi.fn()}
-            snapshot={snapshot}
-          />
-          <div data-testid="dock">
-            <NavigatorPanel controller={controller} onOpenSettings={vi.fn()} />
-          </div>
-        </>
+        <ZenAssistant
+          controller={controller}
+          conversation={conversation}
+          onClose={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onOpenThreads={vi.fn()}
+          snapshot={null}
+        />
       );
     }
     render(<Harness />);
 
-    const transcripts = await screen.findAllByRole("log", { name: "Navigator transcript" });
-    expect(transcripts).toHaveLength(2);
-    await waitFor(() =>
-      transcripts.forEach((log) => expect(log).toHaveTextContent("What needs focus?")),
-    );
-
-    // Sending from Zen's front is on screen in the dock front too, because the
-    // conversation is the host's, not either surface's.
-    fireEvent.change(screen.getAllByLabelText("Message Navigator")[0]!, {
-      target: { value: "Attach it" },
-    });
-    fireEvent.click(screen.getAllByRole("button", { name: "Send to Navigator" })[0]!);
-
-    await waitFor(() => transcripts.forEach((log) => expect(log).toHaveTextContent("Attach it")));
+    // A turn sent before the binding would be answered without Zen's actions.
+    expect(await screen.findByText("Opening Navigator…")).toBeVisible();
+    await waitFor(() => expect(commands).toEqual(["open-conversation"]));
+    expect(requested).toEqual([]);
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   });
 });

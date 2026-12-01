@@ -133,6 +133,24 @@ describe("the Reply detail commands", () => {
   });
 });
 
+describe("the Navigator command", () => {
+  it("opens Navigator, and is offered only in a window that has one", () => {
+    const onOpenNavigator = vi.fn();
+    const command = buildOctantCommands(sources({ onOpenNavigator })).find(
+      (candidate) => candidate.id === "workspace:navigator",
+    );
+
+    expect(command?.title).toBe("Open Navigator");
+    if (command?.action.kind !== "run") throw new Error("expected a run command");
+    command.action.run();
+    expect(onOpenNavigator).toHaveBeenCalledOnce();
+
+    expect(
+      buildOctantCommands(sources({})).some((candidate) => candidate.id === "workspace:navigator"),
+    ).toBe(false);
+  });
+});
+
 describe("the Zen command", () => {
   it("toggles Zen through the same callback the identity menu uses", () => {
     const onOpenZen = vi.fn();
@@ -140,7 +158,7 @@ describe("the Zen command", () => {
       (candidate) => candidate.id === "workspace:zen-mode",
     );
 
-    expect(command?.title).toBe("Toggle Zen mode");
+    expect(command?.title).toBe("Toggle Zen desk");
     expect(command?.group).toBe("Workspace");
     if (command?.action.kind !== "run") throw new Error("expected a run command");
     command.action.run();

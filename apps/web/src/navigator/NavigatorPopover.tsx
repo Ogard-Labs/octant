@@ -1,20 +1,25 @@
-import type { SettingsDeepLink } from "@octant/contracts";
-import { lazy, Suspense, type RefObject } from "react";
+import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
+import { lazy, Suspense, type ReactNode, type RefObject } from "react";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import type { NavigatorConversationClients } from "./NavigatorPanel";
 import type { NavigatorAssistantController } from "./useNavigatorAssistant";
 
-// Opened from a menu or a shortcut, so its composer stays out of the first bundle.
+// Opened from a menu or a shortcut, so its conversation stays out of the first bundle.
 const NavigatorPanel = lazy(() =>
   import("./NavigatorPanel").then((module) => ({ default: module.NavigatorPanel })),
 );
 
 export interface NavigatorPopoverProps {
   readonly controller: NavigatorAssistantController;
+  readonly conversation?: NavigatorConversationClients;
+  readonly onChooseModel?: (model: NavigatorAssistantModelRef) => void;
   readonly onClose: () => void;
   readonly onOpenSettings: (target: SettingsDeepLink) => void;
   readonly open: boolean;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
+  /** What the window shows above the conversation, such as the work waiting on the person. */
+  readonly children?: ReactNode;
 }
 
 /**
@@ -37,9 +42,13 @@ export function NavigatorPopover(props: NavigatorPopoverProps) {
           >
             <NavigatorPanel
               controller={props.controller}
+              {...(props.conversation === undefined ? {} : { conversation: props.conversation })}
+              {...(props.onChooseModel === undefined ? {} : { onChooseModel: props.onChooseModel })}
               onClose={props.onClose}
               onOpenSettings={props.onOpenSettings}
-            />
+            >
+              {props.children}
+            </NavigatorPanel>
           </OctantDialog>
         </Suspense>
       ) : null}

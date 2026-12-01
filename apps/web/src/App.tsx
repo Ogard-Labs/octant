@@ -588,11 +588,13 @@ import { useAndroidEmulatorPaneOffer } from "./android/useAndroidEmulatorPaneOff
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
+import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import {
   navigatorConfigurationKey,
   useNavigatorAssistant,
 } from "./navigator/useNavigatorAssistant";
+import { useNavigatorShortcut } from "./navigator/useNavigatorShortcut";
 import { PERMISSION_MODE_LABEL } from "./code/PermissionModePicker";
 import { ThreadNativeSetupProvider } from "./providers/ThreadNativeSetupControl";
 import { ThreadNotesProvider } from "./threadNotes/ThreadNotes";
@@ -754,6 +756,14 @@ const NO_IMAGE_PROFILES: ReadonlyArray<never> = [];
 const NO_CODE_THREADS: ReadonlyArray<never> = [];
 const NO_CODE_CHECKOUTS: ReadonlyArray<never> = [];
 const NO_COMPUTER_SNAPSHOTS: ReadonlyArray<never> = [];
+// What Navigator shows before it is asked brings the Board's stylesheet, which
+// put about 20 KB of CSS in the first load when it was imported here; it loads
+// with the surface that shows Navigator instead.
+const NavigatorActiveWork = lazy(() =>
+  import("./navigator/NavigatorActiveWork").then((module) => ({
+    default: module.NavigatorActiveWork,
+  })),
+);
 const LazyProjectActionButtons = lazy(() =>
   import("./projects/ProjectActionButtons").then(({ ProjectActionButtons }) => ({
     default: ProjectActionButtons,
@@ -4728,6 +4738,33 @@ function LaunchedShell(
       providerController.defaults.hiddenModels,
     ],
   );
+  // What this window lends Navigator to show its conversation as a thread.
+  // The popover and Zen's assistant are two fronts on the one conversation, so
+  // both are handed the same clients.
+  const navigatorConversation = useMemo<NavigatorConversationClients | undefined>(
+    () =>
+      chatClient === undefined
+        ? undefined
+        : {
+            chatClient,
+            readCursorStore: chatReadCursorStore,
+            modelGroups: chatProviderGroups,
+            ...(providerController.snapshot === undefined
+              ? {}
+              : { providerSnapshot: providerController.snapshot }),
+          },
+    [chatClient, chatProviderGroups, chatReadCursorStore, providerController.snapshot],
+  );
+  // A window with no Navigator client has nothing to open; every other state,
+  // the one with no model chosen included, is somewhere the person can act.
+  const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
+  // Inside Zen the shell is covered, and Zen's own Navigator panel is the
+  // front on the same conversation.
+  const openNavigatorHere = () => {
+    if (zen.active) void zen.openAssistant();
+    else openNavigator();
+  };
+  useNavigatorShortcut(openNavigatorHere, navigatorAvailable);
   useEffect(() => {
     const settings = chatController.bootstrap?.settings;
     if (settings === undefined) return;
@@ -7952,6 +7989,39 @@ function LaunchedShell(
     setAutomationCenterOpen(true);
   }
 
+  // What Navigator shows before it is asked, in the popover and in Zen: the
+  // work waiting and running on every computer the window reaches. Opening a
+  // row or the whole overview leaves the surface that showed it.
+  function navigatorActiveWork(leave: () => void) {
+    if (launchedClients === undefined) return null;
+    return (
+      <Suspense fallback={null}>
+        <NavigatorActiveWork
+          hosts={{
+            localName: environmentNames.get(String(LOCAL_HOST_ID)) ?? "This computer",
+            local: launchedClients.accessActivityPort,
+            localRevision: pendingRequestFeedRevision,
+            snapshots: computerSnapshots,
+            transports: hostFederationTransports,
+            selection: environmentSelection,
+          }}
+          onOpened={leave}
+          onShowAll={() => {
+            leave();
+            openAgentsCenter();
+          }}
+          openers={{
+            selectChatThread,
+            selectWorkThread,
+            selectCodeThread,
+            openPairedComputerThread: openPairedComputerThreadLatest,
+          }}
+          pairedRefreshTicks={pairedRefreshTicks}
+        />
+      </Suspense>
+    );
+  }
+
   function openAgentsCenter() {
     closeWorkspaceReaders();
     setAgentsCenterOpen(true);
@@ -9662,6 +9732,7 @@ function LaunchedShell(
           onCloneRepositories: () => openProjectCreate("code", { source: "github", bulk: true }),
         }),
     ...(nextWaiting === undefined ? {} : { onJumpToNextWaiting: jumpToNextWaiting }),
+    ...(navigatorAvailable ? { onOpenNavigator: openNavigatorHere } : {}),
     ...(zen.enabled
       ? {
           onOpenZen: () => {
@@ -9832,6 +9903,8 @@ function LaunchedShell(
       createCodeOperationId={createCodeOperationId}
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
       navigatorAssistant={navigatorAssistant}
+      {...(navigatorConversation === undefined ? {} : { navigatorConversation })}
+      navigatorLead={navigatorActiveWork(() => zen.exitZen())}
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
       windowCapability={props.projectWindowCapability}
@@ -9971,7 +10044,7 @@ function LaunchedShell(
                   todosCount={todosCount}
                   linearIssuesRead={linearIssuesRead}
                   navigation={navigationModel}
-                  navigatorAvailable={navigatorAssistant.state.kind === "ready"}
+                  navigatorAvailable={navigatorAvailable}
                   {...(openSidebarThreadIds === undefined ? {} : { openSidebarThreadIds })}
                   {...(projectController.errorMessage === undefined
                     ? {}
@@ -10249,6 +10322,17 @@ function LaunchedShell(
                 </div>
                 <NavigatorPopover
                   controller={navigatorAssistant}
+                  {...(navigatorConversation === undefined
+                    ? {}
+                    : { conversation: navigatorConversation })}
+                  onChooseModel={(defaultProvider) =>
+                    void controller.updateSettings({
+                      navigatorAssistant: {
+                        ...controller.settings?.navigatorAssistant,
+                        defaultProvider,
+                      },
+                    })
+                  }
                   onClose={() => setNavigatorOpen(false)}
                   onOpenSettings={(target) => {
                     setNavigatorOpen(false);
@@ -10256,7 +10340,9 @@ function LaunchedShell(
                   }}
                   open={navigatorOpen}
                   restoreFocus={navigatorOpener}
-                />
+                >
+                  {navigatorActiveWork(() => setNavigatorOpen(false))}
+                </NavigatorPopover>
                 <TabActivationProvider registry={dockTabActivation}>
                   <DockContainer
                     focusedTool={focusedDockTool}

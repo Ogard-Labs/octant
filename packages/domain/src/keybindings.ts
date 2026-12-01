@@ -26,6 +26,7 @@ export type OctantKeybindingActionId =
   | "composer-stash"
   | "zen-next-space"
   | "zen-previous-space"
+  | "open-navigator"
   | "review-next"
   | "review-previous"
   | "review-open"
@@ -121,13 +122,13 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   },
   {
     id: "zen-next-space",
-    label: "Show the next focus space",
+    label: "Show the next Zen space",
     area: "Shell",
     defaultChord: "Mod+Alt+]",
   },
   {
     id: "zen-previous-space",
-    label: "Show the previous focus space",
+    label: "Show the previous Zen space",
     area: "Shell",
     defaultChord: "Mod+Alt+[",
   },
@@ -213,7 +214,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   },
   {
     id: "zen-mode",
-    label: "Toggle Zen mode",
+    label: "Toggle Zen desk",
     area: "Shell",
     // E for enter. Held by no other default and no desktop menu item. Its first
     // default, Mod+Shift+Z, is Redo in a text field. It follows existing
@@ -245,6 +246,15 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     area: "Terminal",
     defaultChord: "Mod+Shift+ArrowUp",
     scope: "terminal",
+  },
+  {
+    id: "open-navigator",
+    label: "Open Navigator",
+    area: "Shell",
+    // A for ask. Held by no other default and no desktop menu item, and it
+    // types nothing in a text field, where it also answers. Listed after every
+    // earlier action, so a chord a person already saved on one stays with it.
+    defaultChord: "Mod+Shift+A",
   },
 ];
 

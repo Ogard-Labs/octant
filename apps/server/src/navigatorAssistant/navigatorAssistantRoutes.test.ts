@@ -68,7 +68,6 @@ function chatPort(): NavigatorAssistantChatPort {
       providerInstanceId = input.providerInstanceId;
       modelId = input.modelId;
     },
-    send: async () => {},
   };
 }
 
@@ -117,7 +116,7 @@ describe("navigator assistant routes", () => {
 
     const snapshot = await handle(snapshotRequest());
     expect(snapshot?.status).toBe(403);
-    const command = await handle(commandRequest({ kind: "send-message", prompt: "Hello" }));
+    const command = await handle(commandRequest({ kind: "open-conversation" }));
     expect(command?.status).toBe(403);
     expect(authorizeWindow).toHaveBeenCalledTimes(2);
     // The authenticated window reaches the authorization dependency intact.
@@ -143,10 +142,10 @@ describe("navigator assistant routes", () => {
     expect(snapshot?.status).toBe(200);
     expect(await snapshot!.json()).toMatchObject({ status: "ready", threadId: null });
 
-    const command = await handle(commandRequest({ kind: "send-message", prompt: "Hello" }));
+    const command = await handle(commandRequest({ kind: "open-conversation" }));
     expect(command?.status).toBe(200);
     expect(await command!.json()).toMatchObject({
-      kind: "message-sent",
+      kind: "conversation-opened",
       snapshot: { status: "ready", threadId: String(threadId) },
     });
   });
@@ -154,7 +153,7 @@ describe("navigator assistant routes", () => {
   it("answers 409 with the settings deep link when no default model is configured", async () => {
     const { handle } = handler({ settings: {}, authorized: true });
 
-    const command = await handle(commandRequest({ kind: "send-message", prompt: "Hello" }));
+    const command = await handle(commandRequest({ kind: "open-conversation" }));
     expect(command?.status).toBe(409);
     expect(await command!.json()).toMatchObject({
       category: "unconfigured",

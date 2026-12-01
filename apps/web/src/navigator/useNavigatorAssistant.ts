@@ -33,7 +33,12 @@ export type NavigatorAssistantState =
 export interface NavigatorAssistantController {
   readonly state: NavigatorAssistantState;
   readonly busy: boolean;
-  readonly send: (prompt: string) => Promise<void>;
+  /**
+   * Opens the host's conversation for a surface about to show it: the host
+   * creates the thread if it has none and puts it on the configured model.
+   * Turns are then sent through Chat, by the surface that shows the thread.
+   */
+  readonly open: () => Promise<void>;
   readonly refresh: () => Promise<void>;
 }
 
@@ -84,20 +89,20 @@ export function navigatorConfigurationKey(
 export const UNSUPPORTED_NAVIGATOR_ASSISTANT: NavigatorAssistantController = {
   state: { kind: "unsupported" },
   busy: false,
-  send: async () => {},
+  open: async () => {},
   refresh: async () => {},
 };
 
 /**
  * The renderer's one reader of the host-owned Navigator surface.
  *
- * Both Navigator fronts — the utility dock panel and Zen's assistant — drive
+ * Both Navigator fronts — the app-wide popover and Zen's assistant — drive
  * this hook against the same client, so they observe one conversation running
  * on the one configured model rather than each keeping their own.
  *
- * There is no polling loop: the snapshot is re-read on mount, after every
- * send, when the host's Navigator configuration changes, and when the user
- * asks, exactly as Zen's assistant already refreshes.
+ * There is no polling loop: the snapshot is re-read on mount, when a surface
+ * opens the conversation, when the host's Navigator configuration changes,
+ * and when a surface asks.
  */
 export function useNavigatorAssistant(
   client: NavigatorAssistantClient | undefined,
@@ -144,28 +149,25 @@ export function useNavigatorAssistant(
     void read();
   }, [read, options?.configuration]);
 
-  const send = useCallback(
-    async (prompt: string) => {
-      if (client === undefined || !enabled) return;
-      setBusy(true);
-      try {
-        const result = await client.execute({ kind: "send-message", prompt });
-        if (!mounted.current) return;
-        setState(
-          result.snapshot.status === "unconfigured"
-            ? { kind: "unconfigured", settingsTarget: result.snapshot.settingsTarget }
-            : { kind: "ready", snapshot: result.snapshot },
-        );
-      } catch (error) {
-        if (mounted.current) setState(failureState(error));
-      } finally {
-        if (mounted.current) setBusy(false);
-      }
-    },
-    [client, enabled],
-  );
+  const open = useCallback(async () => {
+    if (client === undefined || !enabled) return;
+    setBusy(true);
+    try {
+      const result = await client.execute({ kind: "open-conversation" });
+      if (!mounted.current) return;
+      setState(
+        result.snapshot.status === "unconfigured"
+          ? { kind: "unconfigured", settingsTarget: result.snapshot.settingsTarget }
+          : { kind: "ready", snapshot: result.snapshot },
+      );
+    } catch (error) {
+      if (mounted.current) setState(failureState(error));
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }, [client, enabled]);
 
-  return { state, busy, send, refresh: read };
+  return { state, busy, open, refresh: read };
 }
 
 /**

@@ -50,7 +50,7 @@ describe("KeybindingSettings", () => {
     const store = memoryStore();
     const { hook, rerender } = renderSettings(store);
 
-    const zen = screen.getByRole("button", { name: "Change the chord for Toggle Zen mode" });
+    const zen = screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" });
     await user.click(zen);
     expect(zen).toHaveTextContent("Press a chord…");
     fireEvent.keyDown(zen, { key: "j", metaKey: true, altKey: true });
@@ -58,7 +58,7 @@ describe("KeybindingSettings", () => {
     expect(JSON.parse(hook.result.current.document)).toEqual({ "zen-mode": "Mod+Alt+J" });
     rerender();
     expect(
-      screen.getByRole("button", { name: "Change the chord for Toggle Zen mode" }),
+      screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" }),
     ).toHaveTextContent(/J/);
   });
 
@@ -92,7 +92,7 @@ describe("KeybindingSettings", () => {
     });
     const { hook, rerender } = renderSettings(refusing);
 
-    const zen = screen.getByRole("button", { name: "Change the chord for Toggle Zen mode" });
+    const zen = screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" });
     await user.click(zen);
     fireEvent.keyDown(zen, { key: "j", metaKey: true, altKey: true });
 
@@ -101,7 +101,7 @@ describe("KeybindingSettings", () => {
     expect(JSON.parse(hook.result.current.document)).toEqual({ "zen-mode": "Mod+Alt+J" });
     rerender();
     expect(
-      screen.getByRole("button", { name: "Change the chord for Toggle Zen mode" }),
+      screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" }),
     ).toHaveTextContent(/J/);
   });
 
@@ -112,7 +112,7 @@ describe("KeybindingSettings", () => {
     const { hook } = renderSettings(memoryStore());
 
     try {
-      const zen = screen.getByRole("button", { name: "Change the chord for Toggle Zen mode" });
+      const zen = screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" });
       await user.click(zen);
       fireEvent.keyDown(zen, { key: "j", metaKey: true, altKey: true });
 

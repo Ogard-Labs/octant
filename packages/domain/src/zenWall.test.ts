@@ -108,6 +108,15 @@ describe("the Zen wall", () => {
     for (const tile of inset) expect(tile.y + tile.height).toBeLessThanOrEqual(AREA.height - 88);
   });
 
+  it("stands every card clear of a panel docked at the left edge", () => {
+    const docked = planZenWall(4, AREA, { insetLeft: 416 });
+
+    for (const tile of docked) {
+      expect(tile.x).toBeGreaterThanOrEqual(416);
+      expect(tile.x + tile.width).toBeLessThanOrEqual(AREA.width);
+    }
+  });
+
   it("returns nothing for an empty space or an area with no room", () => {
     expect(planZenWall(0, AREA)).toHaveLength(0);
     expect(planZenWall(3, { width: 0, height: 0 })).toHaveLength(3);

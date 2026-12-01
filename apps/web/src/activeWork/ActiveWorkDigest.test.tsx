@@ -1,0 +1,80 @@
+import type { ActiveWorkAnswer, ActiveWorkClient } from "@octant/client-runtime/active-work-client";
+import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { ActiveWorkDigest } from "./ActiveWorkDigest";
+import type { ActiveWorkHost } from "./useActiveWork";
+
+const id = (tail: string) => `00000000-0000-4000-8000-0000000000${tail}`;
+
+function row(overrides: Partial<Record<keyof ActiveWorkRow, unknown>>): ActiveWorkRow {
+  return decodeActiveWorkRow({
+    kind: "thread",
+    mode: "code",
+    threadId: id("21"),
+    title: "Fix the parser",
+    board: { status: "ready", reason: "idle-unmet-delivery" },
+    pullRequests: [],
+    issues: [],
+    updatedAt: "2026-11-25T10:00:00.000Z",
+    ...overrides,
+  });
+}
+
+function host(rows: ReadonlyArray<ActiveWorkRow>): ActiveWorkHost {
+  const answer: ActiveWorkAnswer = { status: "answered", work: { rows, truncated: false } };
+  const client = { read: vi.fn(async () => answer) } satisfies ActiveWorkClient;
+  return { hostId: "studio", name: "studio", reach: "ready", revision: 0, client };
+}
+
+describe("the active-work digest", () => {
+  it("counts what is waiting and running, lists the waiting threads, and opens one", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const onShowAll = vi.fn();
+    const waiting = row({
+      threadId: id("31"),
+      title: "Release notes",
+      board: { status: "waiting", reason: "decision-pending" },
+    });
+    render(
+      <ActiveWorkDigest
+        canOpen={() => true}
+        hosts={[
+          host([
+            waiting,
+            row({
+              threadId: id("32"),
+              title: "Index rebuild",
+              board: { status: "in-progress", reason: "executing" },
+            }),
+            row({ threadId: id("33"), title: "Idle draft" }),
+          ]),
+        ]}
+        onOpen={onOpen}
+        onShowAll={onShowAll}
+      />,
+    );
+
+    const digest = await screen.findByRole("region", { name: "Active work" });
+    expect(within(digest).getByRole("heading")).toHaveTextContent("1 waiting · 1 in progress");
+    // Only what is waiting takes a row; the rest is a count and the overview.
+    expect(within(digest).queryByText("Index rebuild")).not.toBeInTheDocument();
+    expect(within(digest).queryByText("Idle draft")).not.toBeInTheDocument();
+
+    await user.click(within(digest).getByRole("button", { name: /Release notes/ }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ hostId: "studio" }), waiting);
+
+    await user.click(within(digest).getByRole("button", { name: "Show all" }));
+    expect(onShowAll).toHaveBeenCalledOnce();
+  });
+
+  it("says nothing when nothing is waiting or running", async () => {
+    const quiet = host([row({ title: "Idle draft" })]);
+    render(<ActiveWorkDigest canOpen={() => true} hosts={[quiet]} onOpen={() => undefined} />);
+
+    await vi.waitFor(() => expect(quiet.client?.read).toHaveBeenCalled());
+    expect(screen.queryByRole("region", { name: "Active work" })).not.toBeInTheDocument();
+  });
+});

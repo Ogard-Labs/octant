@@ -11,8 +11,6 @@ import {
   ZenAssistantBinding,
   ZenDockedResearch,
   ZenSourceContext,
-  ZenWidgetRecipeDraft,
-  ZenWidgetPrimitive,
   ZenChecklistItem,
   ZenTimerElementPayload,
   ZenTimerActionCommand,
@@ -49,7 +47,6 @@ export type ZenPolicyRejectionCode =
   | "invalid-url"
   | "invalid-recipe"
   | "oversized-recipe"
-  | "executable-content"
   | "cross-host"
   | "unsupported-kind"
   | "limit-exceeded"
@@ -84,7 +81,6 @@ export const MAX_ZEN_ELEMENTS = 20;
 export const MAX_CHECKLIST_ITEMS = 50;
 export const MAX_NOTES_CONTENT_BYTES = 64 * 1024; // 64 KB
 export const MAX_RECIPE_STATE_BYTES = 64 * 1024;
-export const MAX_ZEN_WIDGET_RECIPE_BYTES = 64 * 1024;
 export const MAX_ZEN_ELEMENT_Z_INDEX = 1000;
 
 /**
@@ -184,84 +180,6 @@ function validateLocalHost(hostId: HostId, localHostId: HostId): void {
 export function validateSafeUrl(url: string): void {
   if (!/^https?:\/\/.+/i.test(url)) {
     reject("invalid-url", `URL does not start with http:// or https://`);
-  }
-}
-
-/**
- * Validate that a widget recipe only uses first-party primitives and
- * does not contain executable content.
- */
-export function validateWidgetRecipe(recipe: ZenWidgetRecipeDraft): void {
-  if (new TextEncoder().encode(JSON.stringify(recipe)).byteLength > MAX_ZEN_WIDGET_RECIPE_BYTES) {
-    reject("oversized-recipe", "Recipe exceeds the maximum size");
-  }
-  const allowedPrimitives = new Set<ZenWidgetPrimitive>([
-    "notes",
-    "checklist",
-    "timer",
-    "text",
-    "link",
-    "media",
-  ]);
-
-  for (const primitive of recipe.primitives) {
-    if (!allowedPrimitives.has(primitive)) {
-      reject("invalid-recipe", `Unknown primitive: ${primitive}`);
-    }
-  }
-  if (new Set(recipe.primitives).size !== recipe.primitives.length) {
-    reject("invalid-recipe", "Recipe primitives must be unique");
-  }
-  if (new Set(recipe.fields.map((field) => field.key)).size !== recipe.fields.length) {
-    reject("invalid-recipe", "Recipe field keys must be unique");
-  }
-
-  for (const field of recipe.fields) {
-    const hasOptions = field.options !== undefined;
-    if ((field.kind === "select") !== hasOptions) {
-      reject("invalid-recipe", "Select fields require options and other fields cannot define them");
-    }
-    const expectedType = field.kind === "text" || field.kind === "select" ? "string" : field.kind;
-    if (field.defaultValue !== undefined && typeof field.defaultValue !== expectedType) {
-      reject("invalid-recipe", "Recipe field default value does not match its kind");
-    }
-    if (
-      field.kind === "select" &&
-      field.defaultValue !== undefined &&
-      !field.options?.includes(field.defaultValue as string)
-    ) {
-      reject("invalid-recipe", "Select default must be one of its options");
-    }
-  }
-
-  // Check for executable content in recipe name/description
-  const suspiciousPatterns = [
-    /<script\b/i,
-    /javascript:/i,
-    /<iframe\b/i,
-    /<object\b/i,
-    /<embed\b/i,
-  ];
-
-  const textToCheck = [
-    recipe.name,
-    recipe.description,
-    ...recipe.fields.flatMap((field) => [
-      field.key,
-      field.label,
-      ...(field.options ?? []),
-      ...(typeof field.defaultValue === "string" ? [field.defaultValue] : []),
-    ]),
-  ]
-    .filter(Boolean)
-    .join(" ");
-  if (hasEventHandlerAttribute(textToCheck)) {
-    reject("executable-content", "Recipe contains executable content");
-  }
-  for (const pattern of suspiciousPatterns) {
-    if (pattern.test(textToCheck)) {
-      reject("executable-content", "Recipe contains executable content");
-    }
   }
 }
 
@@ -1248,16 +1166,4 @@ function overlapsVisibleRegion(geometry: ZenGeometry, region: ZenVisibleRegion):
     geometry.y < region.y + region.height &&
     geometry.y + geometry.height > region.y
   );
-}
-
-/**
- * True when a word containing `on` plus another word character is followed by
- * `=` (an HTML event handler such as `onclick=`). Anchoring at word starts keeps
- * the scan linear; `/on\w+\s*=/` rescans every `on` in a long run of them.
- */
-function hasEventHandlerAttribute(text: string): boolean {
-  for (const match of text.matchAll(/\b(\w+)\s*=/g)) {
-    if (/on\w/i.test(match[1] ?? "")) return true;
-  }
-  return false;
 }

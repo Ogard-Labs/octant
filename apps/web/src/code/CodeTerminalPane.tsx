@@ -595,7 +595,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     ...(props.onAddSelectionToChat === undefined
       ? []
       : [{ value: "add-selection", label: "Add selection to chat" }]),
-    ...(props.onPinTerminal === undefined ? [] : [{ value: "pin", label: "Pin to focus zone" }]),
+    ...(props.onPinTerminal === undefined ? [] : [{ value: "pin", label: "Pin to Zen desk" }]),
     ...(props.onOpenAnotherTerminal === undefined ? [] : [{ value: "new", label: "New terminal" }]),
     ...(props.onOpenProviderTerminal === undefined || props.executionPolicy === "plan"
       ? []

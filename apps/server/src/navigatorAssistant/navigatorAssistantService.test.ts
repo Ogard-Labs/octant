@@ -65,7 +65,6 @@ interface ChatRecorder {
   readonly port: NavigatorAssistantChatPort;
   readonly created: Array<{ readonly threadId: string; readonly title: string }>;
   readonly selected: Array<{ providerInstanceId: string; modelId: string }>;
-  readonly sent: Array<{ threadId: string; prompt: string; windowId: string }>;
   thread: NavigatorAssistantThreadFacts | undefined;
 }
 
@@ -78,7 +77,6 @@ function chatRecorder(options?: {
   const recorder: ChatRecorder = {
     created: [],
     selected: [],
-    sent: [],
     thread: undefined,
     port: {
       create: async ({ threadId, title }) => {
@@ -109,22 +107,6 @@ function chatRecorder(options?: {
           version: (current.version + 1) as NavigatorAssistantThreadFacts["version"],
           providerInstanceId,
           modelId,
-        };
-      },
-      send: async ({ threadId, prompt, windowId: sender }) => {
-        recorder.sent.push({
-          threadId: String(threadId),
-          prompt,
-          windowId: String(sender),
-        });
-        const current = recorder.thread;
-        if (current === undefined) return;
-        recorder.thread = {
-          ...current,
-          transcript: [
-            ...current.transcript,
-            { role: "user" as const, text: prompt, createdAt: TRANSCRIPT_TIME },
-          ],
         };
       },
     },
@@ -169,7 +151,14 @@ describe("NavigatorAssistantService", () => {
     // conversation is an empty transcript rather than a missing field.
     expect(navigatorAssistant.snapshot(windowId).transcript).toEqual([]);
 
-    await navigatorAssistant.execute(windowId, { kind: "send-message", prompt: "Hello" });
+    await navigatorAssistant.execute(windowId, { kind: "open-conversation" });
+    // A turn sent through Chat lands on the bound thread.
+    if (chat.thread !== undefined) {
+      chat.thread = {
+        ...chat.thread,
+        transcript: [{ role: "user", text: "Hello", createdAt: TRANSCRIPT_TIME }],
+      };
+    }
 
     expect(navigatorAssistant.snapshot(windowId).transcript).toEqual([
       { role: "user", text: "Hello", createdAt: TRANSCRIPT_TIME },
@@ -206,7 +195,7 @@ describe("NavigatorAssistantService", () => {
     // The refusal is the whole point: falling back to some other configured
     // model would make the Settings section claim something untrue.
     const refusal = await navigatorAssistant
-      .execute(windowId, { kind: "send-message", prompt: "Hello" })
+      .execute(windowId, { kind: "open-conversation" })
       .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(NavigatorAssistantServiceError);
     expect((refusal as NavigatorAssistantServiceError).category).toBe("unconfigured");
@@ -215,10 +204,9 @@ describe("NavigatorAssistantService", () => {
       setting: "default-model",
     });
     expect(chat.created).toEqual([]);
-    expect(chat.sent).toEqual([]);
   });
 
-  it("creates the conversation lazily and sends on the configured default model", async () => {
+  it("creates the conversation when it is first opened, on the configured default model", async () => {
     const chat = chatRecorder();
     const bindings = bindingStore();
     const navigatorAssistant = service({
@@ -227,28 +215,19 @@ describe("NavigatorAssistantService", () => {
       bindings,
     });
 
-    // Nothing exists until the first command; a snapshot poll must not mint a thread.
+    // Nothing exists until Navigator is opened; a snapshot poll must not mint a thread.
     expect(navigatorAssistant.snapshot(windowId).threadId).toBeNull();
     expect(chat.created).toEqual([]);
 
-    const result = await navigatorAssistant.execute(windowId, {
-      kind: "send-message",
-      prompt: "Where do I set the default model?",
-    });
+    const result = await navigatorAssistant.execute(windowId, { kind: "open-conversation" });
 
     expect(chat.created.map((entry) => entry.title)).toEqual(["Navigator"]);
     // The thread was created on Chat's own default selection and then pinned
-    // to the configured pair before the turn was appended.
+    // to the configured pair before any surface shows it.
     expect(chat.selected).toEqual([
       { providerInstanceId: String(configured.providerInstanceId), modelId: "model-a" },
     ]);
-    expect(chat.sent).toEqual([
-      {
-        threadId: String(createdThreadId),
-        prompt: "Where do I set the default model?",
-        windowId: String(windowId),
-      },
-    ]);
+    expect(result.kind).toBe("conversation-opened");
     expect(result.snapshot.threadId).toBe(createdThreadId);
     expect(result.snapshot.defaultProvider).toEqual(configured);
 
@@ -263,13 +242,12 @@ describe("NavigatorAssistantService", () => {
       settings: { defaultProvider: configured },
       chat: chat.port,
     });
-    await navigatorAssistant.execute(windowId, { kind: "send-message", prompt: "first" });
-    await navigatorAssistant.execute(windowId, { kind: "send-message", prompt: "second" });
+    await navigatorAssistant.execute(windowId, { kind: "open-conversation" });
+    await navigatorAssistant.execute(windowId, { kind: "open-conversation" });
 
     expect(chat.created.map((entry) => entry.title)).toEqual(["Navigator"]);
-    // Already on the configured pair, so the second send re-asserts nothing.
+    // Already on the configured pair, so the second open re-asserts nothing.
     expect(chat.selected).toHaveLength(1);
-    expect(chat.sent.map((entry) => entry.prompt)).toEqual(["first", "second"]);
   });
 
   it("leaves no visible conversation behind when the binding write fails", async () => {
@@ -282,13 +260,13 @@ describe("NavigatorAssistantService", () => {
     });
 
     const refusal = await navigatorAssistant
-      .execute(windowId, { kind: "send-message", prompt: "first" })
+      .execute(windowId, { kind: "open-conversation" })
       .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(NavigatorAssistantServiceError);
     expect((refusal as NavigatorAssistantServiceError).category).toBe("unavailable");
 
     // The transient failure clears and the user tries again.
-    await navigatorAssistant.execute(windowId, { kind: "send-message", prompt: "second" });
+    await navigatorAssistant.execute(windowId, { kind: "open-conversation" });
 
     // Every Chat thread this host committed is one the hidden-thread seam
     // covers. A committed thread the binding does not name is an ordinary
@@ -297,7 +275,6 @@ describe("NavigatorAssistantService", () => {
     expect(chat.created.filter((entry) => !hidden.has(entry.threadId))).toEqual([]);
     // And the retry produced the one conversation, not a second one.
     expect(chat.created).toHaveLength(1);
-    expect(chat.sent.map((entry) => entry.prompt)).toEqual(["second"]);
   });
 
   it("finishes a durable binding whose conversation was never created", async () => {
@@ -312,10 +289,9 @@ describe("NavigatorAssistantService", () => {
       bindings,
     });
 
-    await navigatorAssistant.execute(windowId, { kind: "send-message", prompt: "after restart" });
+    await navigatorAssistant.execute(windowId, { kind: "open-conversation" });
 
     expect(chat.created.map((entry) => entry.threadId)).toEqual([String(createdThreadId)]);
-    expect(chat.sent.map((entry) => entry.threadId)).toEqual([String(createdThreadId)]);
     expect(bindings.read()).toBe(createdThreadId);
   });
 
@@ -325,7 +301,7 @@ describe("NavigatorAssistantService", () => {
       settings: { defaultProvider: configured },
       chat: chat.port,
     });
-    await navigatorAssistant.execute(windowId, { kind: "send-message", prompt: "first" });
+    await navigatorAssistant.execute(windowId, { kind: "open-conversation" });
 
     // Something moved the bound thread off the configured pair.
     chat.thread = {
@@ -336,16 +312,15 @@ describe("NavigatorAssistantService", () => {
       modelId: otherModel.modelId,
       transcript: [],
     };
-    await navigatorAssistant.execute(windowId, { kind: "send-message", prompt: "second" });
+    await navigatorAssistant.execute(windowId, { kind: "open-conversation" });
 
     expect(chat.selected).toEqual([
       { providerInstanceId: String(configured.providerInstanceId), modelId: "model-a" },
       { providerInstanceId: String(configured.providerInstanceId), modelId: "model-a" },
     ]);
-    expect(chat.sent).toHaveLength(2);
   });
 
-  it("refuses to send when the configured model cannot be applied", async () => {
+  it("refuses to open when the configured model cannot be applied", async () => {
     const chat = chatRecorder({ refuseSelect: true });
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
@@ -353,13 +328,12 @@ describe("NavigatorAssistantService", () => {
     });
 
     const refusal = await navigatorAssistant
-      .execute(windowId, { kind: "send-message", prompt: "Hello" })
+      .execute(windowId, { kind: "open-conversation" })
       .catch((error: unknown) => error);
 
+    // Never shown as ready on a model the user did not configure.
     expect(refusal).toBeInstanceOf(NavigatorAssistantServiceError);
     expect((refusal as NavigatorAssistantServiceError).category).toBe("unavailable");
-    // Never sent on the model the user did not configure.
-    expect(chat.sent).toEqual([]);
   });
 
   it("reports the configured model's image capability honestly", () => {
@@ -377,7 +351,7 @@ describe("NavigatorAssistantService", () => {
     expect(snapshot.visionReviewer).toEqual(otherModel);
   });
 
-  it("refuses any command that is not the one send-message command", async () => {
+  it("refuses any command that is not the one open-conversation command", async () => {
     const chat = chatRecorder();
     const navigatorAssistant = service({
       settings: { defaultProvider: configured },
@@ -391,6 +365,6 @@ describe("NavigatorAssistantService", () => {
       .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(NavigatorAssistantServiceError);
     expect((refusal as NavigatorAssistantServiceError).category).toBe("invalid");
-    expect(chat.sent).toEqual([]);
+    expect(chat.created).toEqual([]);
   });
 });

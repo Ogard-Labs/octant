@@ -54,7 +54,7 @@ export interface SidebarSecondaryAction {
 export interface SidebarProfileProps {
   readonly onOpenArchive?: () => void;
   readonly onOpenNavigator: () => void;
-  /** False until Navigator has a host-configured model; the row is then absent. */
+  /** False in a window that has no Navigator; the row is then absent. */
   readonly navigatorAvailable?: boolean;
   readonly onOpenSettings: (deepLink?: SettingsDeepLink) => void;
   /** Absent on a window that cannot enter Zen, which keeps the row off entirely. */
@@ -234,7 +234,7 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
               <ProfileAction icon={Archive} label="Archive" onClick={props.onOpenArchive} />
             )}
             {openZen === undefined ? null : (
-              <ProfileAction icon={Sparkles} label="Zen mode" onClick={openZen} />
+              <ProfileAction icon={Sparkles} label="Zen desk" onClick={openZen} />
             )}
             <ProfileAction icon={Route} label="Take the tour" onClick={openGuidedTour} />
           </OctantMenuGroup>

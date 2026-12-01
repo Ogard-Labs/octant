@@ -408,18 +408,44 @@ describe("ZenAssistantTools", () => {
     );
   });
 
-  it("proposes a recipe on the window's own assistant surface and on nothing else", async () => {
+  it("changes the space from the window's own assistant surface and from nothing else", async () => {
     const { zenService, conversation, otherConversation, version } = await boundAssistantFixture();
     const tools = new ZenAssistantTools({
       zenService,
       zenLayout: { layout: (id) => zenLayoutOf(zenService.bootstrap(id).space) },
     });
 
-    const proposal = await tools.forThread(windowId, conversation)!.execute({
+    const dimmed = await tools.forThread(windowId, conversation)!.execute({
+      name: "octant_zen",
+      inputJson: JSON.stringify({
+        operation: "update-appearance",
+        dimming: 40,
+        expectedVersion: version(windowId),
+      }),
+    });
+
+    expect(dimmed).toMatchObject({
+      result: { action: "update-appearance", status: "ok", appearance: { dimming: 40 } },
+    });
+    // The same host serves this conversation to every window, and it is not
+    // this window's assistant surface, so it is given no Zen vocabulary at all.
+    expect(tools.forThread(windowId, otherConversation)).toBeUndefined();
+  });
+
+  it("refuses to propose a recipe widget, and names the operations it still has", async () => {
+    const { zenService, conversation, version } = await boundAssistantFixture();
+    const tools = new ZenAssistantTools({
+      zenService,
+      zenLayout: { layout: (id) => zenLayoutOf(zenService.bootstrap(id).space) },
+    });
+    const toolSet = tools.forThread(windowId, conversation)!;
+    const before = version(windowId);
+
+    const refused = await toolSet.execute({
       name: "octant_zen",
       inputJson: JSON.stringify({
         operation: "preview-recipe",
-        expectedVersion: version(windowId),
+        expectedVersion: before,
         recipe: {
           recipeId: "00000000-0000-4000-8000-000000000031",
           name: "Release focus",
@@ -429,48 +455,22 @@ describe("ZenAssistantTools", () => {
       }),
     });
 
-    expect(proposal).toMatchObject({
-      result: {
-        action: "preview-recipe",
-        status: "ok",
-        preview: { recipe: { name: "Release focus" } },
-      },
+    expect(refused).toMatchObject({
+      isError: true,
+      result: { action: "unknown", status: "unsupported", code: "invalid-input" },
     });
-    // The same host serves this conversation to every window, and it is not
-    // this window's assistant surface, so it is given no Zen vocabulary at all.
-    expect(tools.forThread(windowId, otherConversation)).toBeUndefined();
-    expect(() =>
-      zenService.previewRecipe(windowId, otherConversation.id, {
-        expectedVersion: version(windowId),
-        recipe: {
-          recipeId: "00000000-0000-4000-8000-000000000032" as never,
-          name: "Forged focus",
-          primitives: ["checklist"],
-          fields: [],
-        },
-      }),
-    ).toThrow(/missing-capability/);
+    expect(JSON.stringify(toolSet.definitions)).not.toMatch(/recipe/i);
+    expect(version(windowId)).toBe(before);
   });
 
   it("gives no Zen vocabulary to a window that never opened a Zen assistant", async () => {
-    const { zenService, conversation, unboundWindowId, version } = await boundAssistantFixture();
+    const { zenService, conversation, unboundWindowId } = await boundAssistantFixture();
     const tools = new ZenAssistantTools({
       zenService,
       zenLayout: { layout: (id) => zenLayoutOf(zenService.bootstrap(id).space) },
     });
 
     expect(tools.forThread(unboundWindowId, conversation)).toBeUndefined();
-    expect(() =>
-      zenService.previewRecipe(unboundWindowId, conversation.id, {
-        expectedVersion: version(unboundWindowId),
-        recipe: {
-          recipeId: "00000000-0000-4000-8000-000000000033" as never,
-          name: "Forged focus",
-          primitives: ["checklist"],
-          fields: [],
-        },
-      }),
-    ).toThrow(/missing-capability/);
   });
 
   it("does not execute an interrupted tool request", async () => {

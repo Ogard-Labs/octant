@@ -7120,13 +7120,17 @@ and no other window's space, is reachable through it.
   whether it is minimized, and nothing of what a note, checklist, or pinned
   thread says. `search-threads` finds threads this window can open, and
   `pin-thread` pins one as a card. `create-widget` adds an empty Notes,
-  Checklist, or Timer widget, the only kinds it can create; a recipe widget
-  comes only from `preview-recipe`, whose preview creates nothing until the
-  person confirms it in Zen, expires after ten minutes or when the space
-  changes, and is limited to four open at once. `place-element` moves,
-  resizes, focuses, minimizes, restores, or removes an element, and
-  `update-appearance` changes dimming and element opacity. `help` returns the
-  full usage without touching the space.
+  Checklist, or Timer widget, the only kinds the assistant creates.
+  `place-element` moves, resizes, focuses, minimizes, restores, or removes an
+  element, and `update-appearance` changes dimming and element opacity. `help`
+  returns the full usage without touching the space.
+- **Recipes.** Nothing creates a recipe widget: the tool has no operation that
+  proposes one, and the host refuses a caller that tries to place one. A
+  recipe card a space saved before stays readable: it shows, moves, minimizes,
+  and can be removed, and its record still replays from the journal.
+  Rationale: a placed recipe only listed its primitive names and static field
+  values, so the preview and confirm pipeline protected nothing a person could
+  use (maintainer decision, 2026-11-30).
 - **Versions.** Every change names the version it applies to
   (`expectedVersion`) and returns the new one. A change against an out-of-date
   version changes nothing and comes back as a `conflict` carrying the space's

@@ -285,7 +285,7 @@ context.usage-reconciled` with no protocol-error payloads.
 ## Navigation/surface notes
 
 - "More" sidebar menu holds Agents, Automations, Artifacts, Image generator, Plugins (shortcut to
-  Settings → Skills & Extensions), Customize sidebar. Zen mode = sidebar profile menu → "Zen mode"
+  Settings → Skills & Extensions), Customize sidebar. Zen desk = sidebar profile menu → "Zen desk"
   (fullscreen Focus space). Image generator: More → Image generator → "Create image…" opens a properly
   stacked sheet — contrast with the cramped single-row provider create forms (Default model|Quality|Size|
   API key squeezed onto one row, API-key field ~100px — misses clicks, violates DESIGN.md stacked fields).

@@ -288,6 +288,61 @@ describe("Zen routes", () => {
     );
   });
 
+  it("refuses to place a recipe card, and still moves and removes one saved before", async () => {
+    const windowAuthorityStore = new WindowAuthorityStore();
+    windowAuthorityStore.register({ windowId, capability, now: 0 });
+    const handleCommand = vi.fn(() => ({ result: "mutation" as const, space: {} }));
+    const handler = createZenRouteHandler({
+      windowAuthorityStore,
+      zenService: { handleCommand } as never,
+      now: () => 0,
+    });
+    const recipeCard = {
+      elementId: "33333333-3333-4333-8333-333333333333",
+      kind: "recipe",
+      recipeId: "44444444-4444-4444-8444-444444444444",
+      state: {},
+      geometry: { x: 0, y: 0, width: 420, height: 300 },
+      zIndex: 1,
+      minimized: false,
+      locked: false,
+    };
+    const post = (body: unknown) =>
+      handler(
+        new Request("http://127.0.0.1/api/zen/command", {
+          method: "POST",
+          headers: { "x-octant-window-capability": capability },
+          body: JSON.stringify(body),
+        }),
+      );
+    const spaceId = "22222222-2222-4222-8222-222222222222";
+
+    const placed = await post({
+      command: "add-element",
+      spaceId,
+      expectedVersion: 1,
+      element: recipeCard,
+    });
+    expect(placed?.status).toBe(400);
+    expect(handleCommand).not.toHaveBeenCalled();
+
+    const moved = await post({
+      command: "update-element",
+      spaceId,
+      expectedVersion: 1,
+      element: { ...recipeCard, minimized: true },
+    });
+    const removed = await post({
+      command: "remove-element",
+      spaceId,
+      expectedVersion: 1,
+      elementId: recipeCard.elementId,
+    });
+    expect(moved?.status).toBe(200);
+    expect(removed?.status).toBe(200);
+    expect(handleCommand).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects caller-supplied Navigator bindings", async () => {
     const windowAuthorityStore = new WindowAuthorityStore();
     windowAuthorityStore.register({ windowId, capability, now: 0 });

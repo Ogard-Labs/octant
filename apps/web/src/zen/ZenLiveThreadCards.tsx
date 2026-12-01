@@ -196,7 +196,7 @@ function ZenChatCardSurface(props: {
     return (
       <div className="zen-thread-element__unreachable">
         <OctantAlert tone="warning">
-          {controller.errorMessage ?? "This thread could not be reached from the focus zone."}
+          {controller.errorMessage ?? "This thread could not be reached from the Zen desk."}
         </OctantAlert>
         <OctantButton onClick={controller.retry} size="sm" type="button" variant="secondary">
           Try again

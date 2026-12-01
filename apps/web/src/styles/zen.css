@@ -398,77 +398,96 @@ img.zen-appearance__thumb {
    it, and it stays where it was left. The bar is one quiet line (kind mark,
    name, age, two icons); the body is the thread itself, not a second box
    inside the card. */
-/* A window's corners follow the sheets' larger radius: on a picture the
-   floating panes read as objects, and a softer corner is what says so. */
+/* A window's corners follow the largest radius the desk has: on a picture
+   the floating panes read as objects, and a soft corner is what says so. */
 .zen-el {
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-xl);
 }
 
-/* Windows are glass panes over the picture. The recipe is the regular step of
-   the ladder poured over a lighter floor, so the ground's colour reads through
-   the blur; a one-pixel light edge along the top (the pane catching light), a
-   hairline stroke, and a long soft shadow lift it off the ground. Over a
-   picture the thick step's grey tint read as a solid slab. The floor still
-   sits under every pixel of text, which keeps body copy above its contrast
-   minimum over a bright photo. */
-.zen-surface .zen-el {
-  border-color: var(--oct-glass-stroke);
-  box-shadow:
-    inset 0 1px 0 0 var(--oct-glass-highlight),
-    0 24px 64px -28px color-mix(in srgb, var(--oct-scrim) 80%, transparent),
-    0 2px 8px -2px color-mix(in srgb, var(--oct-scrim) 35%, transparent);
-}
+/* ─── the glass ────────────────────────────────────────────────────────
+   Every pane on the desk is one material: clear glass standing on the
+   ground. The ground reads through it blurred and a little richer in colour;
+   the pane's edge catches light, brightest along the top and the left as if
+   lit from there, with a faint glow just inside the rim that gives the pane
+   its thickness; a sheen runs corner to corner; and a long soft shadow lifts
+   it off the picture.
 
-/* The window in front says so with a brighter edge and a stronger lift, not a
-   colour of its own. */
-.zen-surface .zen-el.zen-element--focused {
-  border-color: var(--oct-glass-stroke-strong);
-  box-shadow:
-    inset 0 1px 0 0 var(--oct-glass-highlight),
-    0 32px 80px -28px color-mix(in srgb, var(--oct-scrim) 90%, transparent),
-    0 2px 10px -2px color-mix(in srgb, var(--oct-scrim) 45%, transparent);
-}
-
-/* The title bar is the top of the same pane: a faint wash of light that fades
-   into the body, over a divider that is almost not there. */
-.zen-surface .zen-el .zen-el-head {
-  border-bottom-color: color-mix(in srgb, var(--oct-glass-stroke) 50%, transparent);
-  background-color: transparent;
-  background-image: linear-gradient(
-    color-mix(in srgb, var(--oct-fg) 5%, transparent),
-    color-mix(in srgb, var(--oct-fg) 1%, transparent)
+   The pane's own body keeps a floor under its text whatever the picture is.
+   A window carries a transcript and takes the fuller pour; the dock and the
+   bars carry glyphs and a few names and take the clearer one. The ground
+   comes through brightened, and without the person's dimming, so a pane
+   gathers light instead of sitting darker than what it stands on (maintainer
+   request, 2026-11-30: Zen should look like liquid glass). */
+.zen-surface {
+  --zen-glass-fill: var(--oct-glass-pane);
+  --zen-glass-fill-clear: var(--oct-glass-pane-clear);
+  --zen-glass-sheen: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--oct-glass-specular) 20%, transparent),
+    transparent 32%,
+    transparent 68%,
+    color-mix(in srgb, var(--oct-glass-specular) 8%, transparent)
   );
+  --zen-glass-rim:
+    inset 0 1px 0 0 var(--oct-glass-specular),
+    inset 1px 0 0 0 color-mix(in srgb, var(--oct-glass-specular) 48%, transparent),
+    inset 0 -1px 0 0 color-mix(in srgb, var(--oct-glass-specular) 26%, transparent),
+    inset -1px 0 0 0 color-mix(in srgb, var(--oct-glass-specular) 16%, transparent),
+    inset 0 0 22px -8px color-mix(in srgb, var(--oct-glass-specular) 34%, transparent);
+  --zen-glass-lift:
+    0 30px 72px -30px color-mix(in srgb, var(--oct-scrim) 78%, transparent),
+    0 6px 18px -8px color-mix(in srgb, var(--oct-scrim) 38%, transparent);
 }
 
-/* The browser is a window like the cards, so it wears the same frame. */
-.zen-surface .zen-research:not(.zen-research--collapsed) {
-  border-color: var(--oct-glass-stroke);
-  box-shadow:
-    inset 0 1px 0 0 var(--oct-glass-highlight),
-    0 24px 64px -28px color-mix(in srgb, var(--oct-scrim) 80%, transparent),
-    0 2px 8px -2px color-mix(in srgb, var(--oct-scrim) 35%, transparent);
-}
-
-/* The dock, the collapsed bar, the spaces bar, and every sheet are the
-   same glass as the windows, one step lighter: they carry a few words, not
-   a transcript. Rounder than a window and lifted by the same long shadow, so
-   the floating chrome reads as objects on the picture rather than as strips
-   of interface laid over it. */
+/* Ink steps up one role on glass. Over a pure white ground the fuller pour
+   holds the primary ink at 4.6:1 and the secondary ink at 2.6:1, so body
+   copy, which is the secondary ink everywhere else, takes the primary here,
+   and the metadata role takes the secondary. One step of hierarchy is the
+   price of a pane the picture shows through; the window's own coat pays the
+   same one where it is thin (shell.css). */
+.zen-surface .zen-el,
+.zen-surface .zen-research:not(.zen-research--collapsed),
 .zen-surface .zen-bar,
 .zen-surface .zen-pill,
 .zen-surface .zen-surface__empty,
 .zen-surface [data-slot="card"][data-variant="glass"] {
-  border-color: var(--oct-glass-stroke);
-  box-shadow:
-    inset 0 1px 0 0 var(--oct-glass-highlight),
-    0 0 0 1px var(--oct-glass-stroke),
-    0 24px 64px -28px color-mix(in srgb, var(--oct-scrim) 80%, transparent),
-    0 2px 8px -2px color-mix(in srgb, var(--oct-scrim) 35%, transparent);
+  --oct-fg-2: var(--octant-text-primary);
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+  border-color: color-mix(in srgb, var(--oct-glass-stroke) 55%, transparent);
+  box-shadow: var(--zen-glass-rim), var(--zen-glass-lift);
 }
 
+/* The window in front says so with a brighter rim and a stronger lift, not a
+   colour of its own. */
+.zen-surface .zen-el.zen-element--focused {
+  border-color: var(--oct-glass-stroke);
+  box-shadow:
+    var(--zen-glass-rim),
+    inset 0 0 0 1px color-mix(in srgb, var(--oct-glass-specular) 22%, transparent),
+    0 38px 88px -30px color-mix(in srgb, var(--oct-scrim) 90%, transparent),
+    0 8px 22px -8px color-mix(in srgb, var(--oct-scrim) 46%, transparent);
+}
+
+/* The title bar is the top of the same pane: light pooling under the rim and
+   fading into the body, over a divider that is almost not there. */
+.zen-surface .zen-el .zen-el-head {
+  border-bottom-color: color-mix(in srgb, var(--oct-glass-stroke) 45%, transparent);
+  background-color: transparent;
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--oct-glass-specular) 12%, transparent),
+    transparent
+  );
+}
+
+/* A sheet, the empty desk's one line and the bars take the window's radius.
+   At a bar's height that is all but a capsule, a row of keys in one drop of
+   glass, without the pill token, which is kept for what is round. */
 .zen-surface [data-slot="card"][data-variant="glass"],
-.zen-surface .zen-surface__empty {
-  border-radius: var(--oct-radius-md);
+.zen-surface .zen-surface__empty,
+.zen-surface .zen-bar,
+.zen-surface .zen-pill {
+  border-radius: var(--oct-radius-xl);
 }
 
 /* The empty space's one line of guidance sits on the picture like any other
@@ -477,39 +496,113 @@ img.zen-appearance__thumb {
   padding: var(--oct-space-5) var(--oct-space-6);
 }
 
+/* Where the window draws a backdrop filter (a browser), the pane frosts
+   whatever is behind it, another window included. */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .zen-surface .zen-bar,
-  .zen-surface .zen-pill,
+  .zen-surface .zen-el,
+  .zen-surface .zen-research:not(.zen-research--collapsed),
   .zen-surface .zen-surface__empty,
   .zen-surface [data-slot="card"][data-variant="glass"] {
-    background-color: color-mix(in srgb, var(--oct-glass-floor) 72%, transparent);
-    background-image: linear-gradient(
-      color-mix(in srgb, var(--oct-fg) 6%, transparent),
-      color-mix(in srgb, var(--oct-fg) 2%, transparent)
-    );
-    backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(180%);
-    -webkit-backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(180%);
+    background-color: var(--zen-glass-fill);
+    background-image: var(--zen-glass-sheen);
+    backdrop-filter: blur(var(--oct-glass-blur-regular)) saturate(190%) brightness(140%);
+    -webkit-backdrop-filter: blur(var(--oct-glass-blur-regular)) saturate(190%) brightness(140%);
+  }
+
+  .zen-surface .zen-bar,
+  .zen-surface .zen-pill {
+    background-color: var(--zen-glass-fill-clear);
+    background-image: var(--zen-glass-sheen);
+    backdrop-filter: blur(var(--oct-glass-blur-thin)) saturate(190%) brightness(140%);
+    -webkit-backdrop-filter: blur(var(--oct-glass-blur-thin)) saturate(190%) brightness(140%);
   }
 }
 
+/* The desktop app's window draws no backdrop filter (DESIGN.md,
+   Translucency), so there a pane draws the ground behind itself. Over a
+   picture that is the surface's own blurred copy of it (zenFrost.ts); over a
+   colour or a gradient it is the ground as it is, which is already smooth.
+   Either way it is `--zen-frost-image` over `--zen-frost-color`, sized to
+   the surface and offset by where the pane stands, under the pane's fill and
+   its sheen. Any other ground (the application's, or a picture that cannot
+   be read) keeps the dense fill, because nothing here can blur it.
+
+   A pane therefore shows the ground and not a pane under it. The fill alone
+   over a gradient was tried first and let one window's text read through the
+   window in front of it. */
+@media (prefers-reduced-transparency: no-preference) {
+  html[data-octant-desktop-window="true"]:where(
+      :not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    )
+    .zen-surface:is([data-glass-ground="picture"], [data-glass-ground="smooth"])
+    :is(
+      .zen-el,
+      .zen-research:not(.zen-research--collapsed),
+      .zen-bar,
+      .zen-pill,
+      .zen-surface__empty,
+      [data-slot="card"][data-variant="glass"]
+    ) {
+    --zen-pane-fill: var(--zen-glass-fill);
+    background-color: var(--zen-frost-color, var(--oct-bg));
+    background-image:
+      var(--zen-glass-sheen), linear-gradient(var(--zen-pane-fill), var(--zen-pane-fill)),
+      var(--zen-frost-image);
+    background-origin: border-box;
+    background-repeat: no-repeat;
+    background-position:
+      0 0,
+      0 0,
+      calc(0px - var(--zen-pane-x, 0px)) calc(0px - var(--zen-pane-y, 0px));
+    background-size:
+      auto,
+      auto,
+      var(--zen-surface-width) var(--zen-surface-height);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  html[data-octant-desktop-window="true"]:where(
+      :not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    )
+    .zen-surface:is([data-glass-ground="picture"], [data-glass-ground="smooth"])
+    :is(.zen-bar, .zen-pill) {
+    --zen-pane-fill: var(--zen-glass-fill-clear);
+  }
+}
+
+/* Reduced transparency, increased contrast: an opaque pane with a plain edge.
+   The rim and the sheen are light on glass, and there is no glass. */
 @media (prefers-reduced-transparency: reduce) {
+  .zen-surface .zen-el,
+  .zen-surface .zen-research:not(.zen-research--collapsed),
   .zen-surface .zen-bar,
   .zen-surface .zen-pill,
   .zen-surface .zen-surface__empty,
   .zen-surface [data-slot="card"][data-variant="glass"] {
+    border-color: var(--oct-glass-stroke);
     background-color: var(--oct-surface);
     background-image: none;
+    box-shadow: var(--zen-glass-lift);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
 }
 
-html[data-octant-increased-contrast="true"] .zen-surface .zen-bar,
-html[data-octant-increased-contrast="true"] .zen-surface .zen-pill,
-html[data-octant-increased-contrast="true"] .zen-surface .zen-surface__empty,
-html[data-octant-increased-contrast="true"] .zen-surface [data-slot="card"][data-variant="glass"] {
+html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .zen-surface
+  :is(
+    .zen-el,
+    .zen-research:not(.zen-research--collapsed),
+    .zen-bar,
+    .zen-pill,
+    .zen-surface__empty,
+    [data-slot="card"][data-variant="glass"]
+  ) {
+  border-color: var(--octant-border-strong);
   background-color: var(--oct-surface);
   background-image: none;
+  box-shadow: var(--zen-glass-lift);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }

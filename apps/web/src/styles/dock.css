@@ -580,12 +580,23 @@
   overscroll-behavior: contain;
 }
 
+/* Navigator draws to its own edges: its head and its conversation set their
+   insets, so the thread is the dialog's body and not a well inside it. */
 .navigator-popover {
   --octant-dialog-width: 480px;
   --octant-dialog-height: 640px;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* With a conversation the dialog holds its full height from the first
+   message on. Sized by its content it opened short and grew a step with
+   every reply. A notice alone stays as tall as the notice. */
+.navigator-popover:has(.navigator-panel__conversation) {
+  height: min(var(--octant-dialog-height), calc(100vh - 48px));
 }
 
 /* Thread utilities are complete work surfaces rather than cards inside the
@@ -1958,101 +1969,6 @@
 html[data-octant-increased-contrast="true"] .right-utility-dock__toolbar,
 html[data-octant-increased-contrast="true"] .right-utility-dock__tabs,
 html[data-octant-increased-contrast="true"] .octant-dialog__popup {
-  border-color: var(--octant-border-strong);
-}
-
-/* Navigator: the host-owned conversation, also embedded by Zen's assistant. */
-.navigator-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-}
-
-.navigator-panel__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.navigator-panel__header h2 {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
-.navigator-panel__header p {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.navigator-panel__notice,
-.navigator-panel__capability {
-  display: grid;
-  gap: var(--oct-space-1);
-  justify-items: start;
-  padding: var(--oct-space-3) 12px;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-}
-
-.navigator-panel__notice p,
-.navigator-panel__capability p {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.navigator-panel__transcript {
-  display: grid;
-  gap: 8px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.navigator-panel__empty {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.navigator-panel__message {
-  display: grid;
-  gap: 4px;
-  padding: var(--oct-space-3) 12px;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-}
-
-.navigator-panel__message span {
-  white-space: pre-wrap;
-}
-
-.navigator-panel form {
-  display: flex;
-  gap: 8px;
-}
-
-.navigator-panel form input {
-  min-width: 0;
-  flex: 1;
-}
-
-/* Read-aloud lives with the transcript it reads; the row keeps the toggle,
-   the stop control while speaking, and the reason when a voice refused. */
-.navigator-panel__read-aloud {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.navigator-panel__read-aloud p {
-  margin: 0;
-  color: var(--octant-danger-text);
-  font-size: var(--oct-text-xs);
-}
-
-html[data-octant-increased-contrast="true"] .navigator-panel__notice,
-html[data-octant-increased-contrast="true"] .navigator-panel__capability {
   border-color: var(--octant-border-strong);
 }
 

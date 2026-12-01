@@ -93,28 +93,22 @@ describe("NavigatorAssistantSnapshot", () => {
 });
 
 describe("NavigatorAssistantCommand", () => {
-  it("decodes a bounded send-message command and rejects everything else", () => {
-    expect(decodeNavigatorAssistantCommand({ kind: "send-message", prompt: "hello" })).toEqual({
-      kind: "send-message",
-      prompt: "hello",
+  it("decodes the one open-conversation command and rejects everything else", () => {
+    expect(decodeNavigatorAssistantCommand({ kind: "open-conversation" })).toEqual({
+      kind: "open-conversation",
     });
-    expect(() => decodeNavigatorAssistantCommand({ kind: "send-message", prompt: "  " })).toThrow();
+    // A command cannot carry a turn: turns are sent through Chat.
     expect(() =>
-      decodeNavigatorAssistantCommand({
-        kind: "send-message",
-        prompt: "x".repeat(100_001),
-      }),
+      decodeNavigatorAssistantCommand({ kind: "open-conversation", prompt: "hello" }),
     ).toThrow();
-    expect(() =>
-      decodeNavigatorAssistantCommand({ kind: "mutate-settings", prompt: "hello" }),
-    ).toThrow();
+    expect(() => decodeNavigatorAssistantCommand({ kind: "mutate-settings" })).toThrow();
   });
 });
 
 describe("NavigatorAssistantCommandResult and failures", () => {
-  it("decodes a message-sent result carrying the refreshed snapshot", () => {
+  it("decodes a conversation-opened result carrying the refreshed snapshot", () => {
     const result = decodeNavigatorAssistantCommandResult({
-      kind: "message-sent",
+      kind: "conversation-opened",
       snapshot: {
         status: "ready",
         settingsTarget: { section: "harness" },

@@ -138,6 +138,6 @@ describe("ZenTerminalCard", () => {
     await waitFor(() => {
       expect(screen.getByRole("region", { name: "Terminal pane" })).toBeInTheDocument();
     });
-    expect(screen.queryByRole("button", { name: "Pin to focus zone" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pin to Zen desk" })).not.toBeInTheDocument();
   });
 });
