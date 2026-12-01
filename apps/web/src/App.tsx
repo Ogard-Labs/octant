@@ -4791,9 +4791,47 @@ function LaunchedShell(
     if (zen.active) zen.exitZen();
     else setNavigatorOpen(false);
     if (open.kind === "open-settings") void controller.openSettings(open.target);
-    else if (open.mode === "code") selectCodeThread(open.threadId);
-    else selectWorkThread(open.threadId);
+    else showNavigatorThread(open.mode, open.threadId);
   });
+  // A thread Navigator asked to show that this window's list does not hold
+  // yet, such as one it has just started: the request is already taken, so it
+  // waits here for one re-read of the list and opens once the thread is
+  // listed, or says so when it still is not.
+  const [awaitedNavigatorOpen, setAwaitedNavigatorOpen] = useState<{
+    readonly mode: "work" | "code";
+    readonly threadId: string;
+    readonly refreshed: boolean;
+  }>();
+  function showNavigatorThread(mode: "work" | "code", threadId: string): void {
+    if (!windowListsThread(mode, threadId)) {
+      setAwaitedNavigatorOpen({ mode, threadId, refreshed: false });
+      const reread =
+        mode === "work" ? workNavigation.refresh() : codeController.refreshNavigation();
+      void reread.finally(() =>
+        setAwaitedNavigatorOpen((current) =>
+          current?.threadId === threadId ? { ...current, refreshed: true } : current,
+        ),
+      );
+      return;
+    }
+    if (mode === "code") selectCodeThread(threadId);
+    else selectWorkThread(threadId);
+  }
+  useEffect(() => {
+    if (awaitedNavigatorOpen === undefined) return;
+    const { mode, threadId, refreshed } = awaitedNavigatorOpen;
+    if (windowListsThread(mode, threadId)) {
+      setAwaitedNavigatorOpen(undefined);
+      if (mode === "code") selectCodeThread(threadId);
+      else selectWorkThread(threadId);
+    } else if (refreshed) {
+      setAwaitedNavigatorOpen(undefined);
+      setThreadExportNotice(
+        "Octant could not open the thread Navigator asked to show: this window does not list it.",
+      );
+    }
+    // The helpers read the lists named here; nothing else decides when to look again.
+  }, [awaitedNavigatorOpen, workNavigation.navigation, codeController.navigation]);
   // One object per change, so the memoised sidebar does not commit on every
   // streamed event the window renders for.
   const navigatorRail = useMemo(
@@ -5391,11 +5429,13 @@ function LaunchedShell(
       );
     }
   }
-  function subagentParentListed(request: ChildPendingRequest): boolean {
-    const threadId = String(request.threadId);
-    return request.mode === "work"
+  function windowListsThread(mode: "work" | "code", threadId: string): boolean {
+    return mode === "work"
       ? workNavigation.navigation.some((thread) => String(thread.threadId) === threadId)
       : codeController.navigation.some((thread) => String(thread.threadId) === threadId);
+  }
+  function subagentParentListed(request: ChildPendingRequest): boolean {
+    return windowListsThread(request.mode === "work" ? "work" : "code", String(request.threadId));
   }
   /**
    * Choosing a waiting subagent's row shows its parent thread with the Agents
