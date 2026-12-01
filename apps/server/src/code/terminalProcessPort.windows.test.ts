@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { WINDOWS_SANDBOX_OPERATION_REFUSAL } from "@octant/domain/guardrail-policy";
 import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it, onTestFailed, vi } from "vitest";
-import { childProcessEnvironment } from "../childProcessEnvironment";
 import { persistProcessReceipt } from "../process/nodeOwnedProcessReceipt";
 import { ProcessConfinementError } from "../process/seatbeltProfile";
+import { WINDOWS_PROCESS_ENVIRONMENT_NAMES } from "../process/windowsEnvironment";
 import { windowsSystemProgram } from "../process/windowsProcessTree";
 import { TerminalProcessPort } from "./terminalProcessPort";
 import { terminalCompletion, terminalShellFor } from "./terminalShell";
@@ -356,7 +356,13 @@ describe("a Code terminal on a Windows host", () => {
         shell,
         cwd: directory,
         stateScope: "windows-terminal-completion",
-        environment: childProcessEnvironment(process.env),
+        environment: Object.fromEntries(
+          Object.entries(process.env).flatMap(([name, value]) =>
+            value !== undefined && WINDOWS_PROCESS_ENVIRONMENT_NAMES.has(name.toUpperCase())
+              ? [[name.toUpperCase(), value]]
+              : [],
+          ),
+        ),
         columns: 80,
         rows: 24,
         executionPolicy: "full-access",
