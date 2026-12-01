@@ -186,14 +186,14 @@ export function useThreadSecrets(input: ThreadSecretsInput): ThreadSecretsPort {
 
 // A session's port has no address to key by, so each is told apart by itself.
 const pairedKeys = new WeakMap<PairedThreadSecretsPort, number>();
-let pairedClients = 0;
+let pairedPorts = 0;
 
 function keyOf({ threadId, serverUrl, windowCapability, paired }: ThreadSecretsInput): string {
   if (paired === undefined) return JSON.stringify([threadId, serverUrl, windowCapability]);
   let key = pairedKeys.get(paired);
   if (key === undefined) {
-    pairedClients += 1;
-    key = pairedClients;
+    pairedPorts += 1;
+    key = pairedPorts;
     pairedKeys.set(paired, key);
   }
   return JSON.stringify([threadId, "paired", key]);
