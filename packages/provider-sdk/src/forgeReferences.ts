@@ -158,10 +158,17 @@ interface ShellCommand {
    */
   readonly exitSpeaks: boolean;
   /**
-   * Whether it opens its `;`-separated list, so it ran whatever the commands
-   * after it did: in `a && b` that failed, `b` may never have run.
+   * Whether it runs whatever the commands before it in its `;`-separated list
+   * did: it opens the list, or only pipes and `&` join it to the start. After
+   * `&&` or `||` it may have been skipped.
    */
-  readonly leads: boolean;
+  readonly starts: boolean;
+  /**
+   * Whether it ran if the call succeeded: it is in the call's last list, and
+   * that list joins its commands with `&&` and `|` alone, so the call's
+   * success means every one of them ran.
+   */
+  readonly ranIfSucceeded: boolean;
 }
 
 /** The writes gh's own output says happened, each as "action identity". */
@@ -202,10 +209,19 @@ function endsTheShellWell(words: ReadonlyArray<string>): boolean {
  * breaks. It is not a shell: it only has to find `gh` invocations and their
  * arguments, and which of them the exit status speaks for.
  */
+type ShellJoin = "&&" | "||" | "|" | "&";
+
 function shellCommands(command: string): ReadonlyArray<ShellCommand> {
-  const lists: Array<{ readonly commands: string[][]; andOnly: boolean }> = [];
-  let list: { readonly commands: string[][]; andOnly: boolean } = { commands: [], andOnly: true };
+  interface ShellList {
+    readonly commands: string[][];
+    /** The operator before each command; the first has none. */
+    readonly operators: Array<ShellJoin | undefined>;
+    andOnly: boolean;
+  }
+  const lists: ShellList[] = [];
+  let list: ShellList = { commands: [], operators: [], andOnly: true };
   let words: string[] = [];
+  let joinedBy: ShellJoin | undefined;
   // Whether `&&`, `||` or `|` still waits for the command it joins: a line
   // break after one of them does not end the list.
   let joins = false;
@@ -221,6 +237,7 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
     endWord();
     if (words.length > 0) {
       list.commands.push(words);
+      list.operators.push(list.commands.length === 1 ? undefined : joinedBy);
       joins = false;
     }
     words = [];
@@ -228,8 +245,9 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
   const endList = () => {
     endCommand();
     joins = false;
+    joinedBy = undefined;
     if (list.commands.length > 0) lists.push(list);
-    list = { commands: [], andOnly: true };
+    list = { commands: [], operators: [], andOnly: true };
   };
   for (let index = 0; index < command.length; index += 1) {
     const character = command.charAt(index);
@@ -261,6 +279,7 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
     if (character === "&" && next === "&") {
       endCommand();
       joins = true;
+      joinedBy = "&&";
       index += 1;
       continue;
     }
@@ -273,6 +292,7 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
     if (character === "|" || character === "&") {
       endCommand();
       joins = character === "|";
+      joinedBy = character === "&" ? "&" : next === "|" ? "||" : "|";
       if (character === "|" && (next === "|" || next === "&")) index += 1;
       list.andOnly = false;
       continue;
@@ -293,11 +313,18 @@ function shellCommands(command: string): ReadonlyArray<ShellCommand> {
   const commands: ShellCommand[] = [];
   let mayHaveEnded = false;
   for (const [index, each] of lists.entries()) {
+    const last = index === lists.length - 1;
+    const allRunOnSuccess = each.operators.every(
+      (join) => join === undefined || join === "&&" || join === "|",
+    );
     for (const [position, found] of each.commands.entries()) {
       commands.push({
         words: found,
-        exitSpeaks: each.andOnly && index === lists.length - 1 && !mayHaveEnded,
-        leads: position === 0 && !mayHaveEnded,
+        exitSpeaks: each.andOnly && last && !mayHaveEnded,
+        starts:
+          !mayHaveEnded &&
+          each.operators.slice(1, position + 1).every((join) => join === "|" || join === "&"),
+        ranIfSucceeded: !mayHaveEnded && last && allRunOnSuccess,
       });
       mayHaveEnded ||= endsTheShellWell(found);
     }
@@ -321,8 +348,10 @@ interface GhInvocation {
   readonly number: number | undefined;
   /** Whether the call's exit status says this command succeeded. */
   readonly exitSpeaks: boolean;
-  /** Whether it ran whatever the commands after it in its list did. */
-  readonly leads: boolean;
+  /** Whether it ran whatever the commands before it in its list did. */
+  readonly starts: boolean;
+  /** Whether it ran if the call succeeded. */
+  readonly ranIfSucceeded: boolean;
   /**
    * Whether it names a repository this host cannot place: one on another
    * GitHub host, by `--repo`, `GH_REPO` or `GH_HOST`. Its number then belongs
@@ -452,7 +481,12 @@ function githubRepository(
   return undefined;
 }
 
-function ghInvocation({ words, exitSpeaks, leads }: ShellCommand): GhInvocation | undefined {
+function ghInvocation({
+  words,
+  exitSpeaks,
+  starts,
+  ranIfSucceeded,
+}: ShellCommand): GhInvocation | undefined {
   const at = words.findIndex((candidate) => candidate === "gh" || candidate.endsWith("/gh"));
   if (at === -1 || !words.slice(0, at).every(runsTheNextWord)) return undefined;
   const assigned = (name: string) =>
@@ -526,7 +560,8 @@ function ghInvocation({ words, exitSpeaks, leads }: ShellCommand): GhInvocation 
     named,
     number,
     exitSpeaks,
-    leads,
+    starts,
+    ranIfSucceeded,
     elsewhere,
   };
 }
@@ -560,9 +595,19 @@ function fromShell(
       !(
         invocation.checks &&
         invocation.exitSpeaks &&
-        invocation.leads &&
+        invocation.starts &&
         exitCode === GH_CHECKS_PENDING_EXIT
       )
+    ) {
+      continue;
+    }
+    // A read counts only when it ran: after `||`, or behind an `exit`, it
+    // may not have.
+    if (
+      invocation.action === undefined &&
+      !failed &&
+      !invocation.starts &&
+      !invocation.ranIfSucceeded
     ) {
       continue;
     }
@@ -590,9 +635,9 @@ function fromShell(
       if (ofKind.size === 1) identity = [...ofKind.values()][0];
     }
     if (invocation.action === undefined) {
-      // A read of one pull request. The call succeeded, and a read changes
-      // nothing, so it is not held to the exit-status rule a write is: most
-      // reads are piped (`gh pr view 12 --json title | jq`). `gh` resolves a
+      // A read of one pull request that ran. A read changes nothing, so it
+      // is not held to the exit-status rule a write is: most reads are piped
+      // (`gh pr view 12 --json title | jq`). `gh` resolves a
       // bare number against the folder it ran in, and `--json` output and a
       // diff name no repository, so such a read is recorded by number alone
       // for the host to place in the thread's own repository.

@@ -79,17 +79,9 @@ describe("forgeReferencesFromToolCall", () => {
           "failed to create review: Can not approve your own pull request\nhttps://github.com/acme/app/pull/12",
       }),
       // The fallback view printed the address, but no line says a review was
-      // submitted, so the approval is not credited: only the view is.
-    ).toEqual([
-      {
-        forge: "github",
-        kind: "pull-request",
-        action: "viewed",
-        owner: "acme",
-        repository: "app",
-        number: 12,
-      },
-    ]);
+      // submitted, so the approval is not credited; and a view after `||` may
+      // not have run, so neither is it.
+    ).toBeUndefined();
     expect(
       forgeReferencesFromToolCall({
         toolName: "Bash",
@@ -290,9 +282,7 @@ describe("forgeReferencesFromToolCall", () => {
         command: "gh pr comment 12 -R acme/app --body x || gh pr view 12 -R acme/app",
         output,
       });
-    expect(commented("https://github.com/acme/app/pull/12")?.map((each) => each.action)).toEqual([
-      "viewed",
-    ]);
+    expect(commented("https://github.com/acme/app/pull/12")).toBeUndefined();
     expect(
       commented("https://github.com/acme/app/pull/12#issuecomment-9")?.map((each) => each.action),
     ).toEqual(["commented"]);
@@ -427,6 +417,25 @@ describe("forgeReferencesFromToolCall", () => {
         output: "https://github.com/acme/app/issues/7",
       }),
     ).toBeUndefined();
+  });
+
+  it("records a read only when the command surely ran", () => {
+    const read = (command: string) =>
+      forgeReferencesFromToolCall({ toolName: "Bash", command, output: "" });
+    const numbered = (number: number) => ({
+      forge: "github",
+      kind: "pull-request-number",
+      action: "viewed",
+      number,
+    });
+    // After `||` a command runs only if the one before failed.
+    expect(read("gh pr view 12 || gh pr view 13")).toEqual([numbered(12)]);
+    // Nothing after an exit ran.
+    expect(read("exit 0; gh pr view 12")).toBeUndefined();
+    // A successful `&&` chain ran every command, piped or not.
+    expect(read("cd app && gh pr view 12 --json title | jq .title")).toEqual([numbered(12)]);
+    // A list before the last one says nothing of its `&&`, but its head ran.
+    expect(read("gh pr view 12 && gh pr view 13; true")).toEqual([numbered(12)]);
   });
 
   it("records a pull request read by its number alone when nothing names the repository", () => {

@@ -833,7 +833,10 @@ GitHub tool whose name says it gets one and whose arguments give owner,
 repository and number; a list, a status, a search and a read of an issue
 record nothing. A read is not held to the exit-status rule, because it changes
 nothing and most are piped (`gh pr view 12 --json title | jq`): the call
-succeeding is enough. When neither the command nor its result names the
+succeeding is enough, provided the read surely ran: it opens its list or
+follows only pipes, or the call's last list joins its commands with `&&` and
+`|` alone, so the call's success means each of them ran. A read after `||`,
+or behind an `exit`, records nothing. When neither the command nor its result names the
 repository (`--json` output and a diff name none), the read is recorded as a
 `pull-request-number` reference, the number alone, which the host places in
 the thread's own repository
