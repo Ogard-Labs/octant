@@ -121,7 +121,9 @@ it("deletes the copy of a file taken off the message, and takes no more than a m
   await act(async () => files.pick("library"));
   await act(async () => files.pick("library"));
   expect(files.held).toHaveLength(2);
-  expect(errors).toEqual(["A message can carry at most 2 attachments."]);
+  expect(errors).toEqual([
+    "A message carries at most 2 attachments. Send the rest in a follow-up message.",
+  ]);
 
   const [first] = files.held;
   await act(async () => files.remove(first?.id ?? ""));

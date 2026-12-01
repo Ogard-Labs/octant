@@ -98,6 +98,10 @@ export function useCodeAttachments(input: {
   const current = useRef<ReadonlyArray<StagedCodeAttachment>>([]);
   const detached = useRef<ReadonlyArray<DetachedCodeAttachment>>([]);
   const inFlight = useRef(0);
+  // A place and the scaled size of each file still on its way, by attempt. A
+  // paste or drop can start while another is uploading, and each must count
+  // the other's file before either reaches the list.
+  const reserved = useRef(new Map<symbol, number>());
   const queueClaims = useRef(new Set<string>());
   const mounted = useRef(true);
   const activeThread = useRef(threadId);
@@ -182,32 +186,40 @@ export function useCodeAttachments(input: {
             setMessage(refusal);
             continue;
           }
-          if (current.current.length >= MAX_CODE_TURN_ATTACHMENTS) {
+          if (current.current.length + reserved.current.size >= MAX_CODE_TURN_ATTACHMENTS) {
             refusal = attachmentCountRefusal(MAX_CODE_TURN_ATTACHMENTS);
             setMessage(refusal);
             break;
           }
-          // A large picture is scaled down first, so the limits below are on
-          // what is sent, not on what the screen happened to capture.
-          const file = await fitAttachmentImage(chosen);
-          if (file.size > MAX_CODE_ATTACHMENT_BYTES) {
-            refusal = `${file.name || "The file"} is too large to attach.`;
-            setMessage(refusal);
-            continue;
+          const slot = Symbol(chosen.name);
+          reserved.current.set(slot, 0);
+          try {
+            // A large picture is scaled down first, so the limits below are on
+            // what is sent, not on what the screen happened to capture.
+            const file = await fitAttachmentImage(chosen);
+            if (file.size > MAX_CODE_ATTACHMENT_BYTES) {
+              refusal = `${file.name || "The file"} is too large to attach.`;
+              setMessage(refusal);
+              continue;
+            }
+            const held =
+              current.current.reduce((bytes, entry) => bytes + entry.file.size, 0) +
+              [...reserved.current.values()].reduce((bytes, size) => bytes + size, 0);
+            const past = attachmentTotalRefusal(held, file);
+            if (past !== undefined) {
+              refusal = past;
+              setMessage(refusal);
+              continue;
+            }
+            reserved.current.set(slot, file.size);
+            const entry = await stageFile(file, threadId);
+            apply((list) => [...list, entry]);
+            attached = true;
+            setMessage(undefined);
+          } finally {
+            // The file is in the list by now, or was never added.
+            reserved.current.delete(slot);
           }
-          const past = attachmentTotalRefusal(
-            current.current.reduce((bytes, entry) => bytes + entry.file.size, 0),
-            file,
-          );
-          if (past !== undefined) {
-            refusal = past;
-            setMessage(refusal);
-            continue;
-          }
-          const entry = await stageFile(file, threadId);
-          apply((list) => [...list, entry]);
-          attached = true;
-          setMessage(undefined);
         }
       } catch {
         refusal = "The file could not be attached.";
