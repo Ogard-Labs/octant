@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { decodeThreadSecretsView } from "@octant/contracts/thread-secrets";
 import { ThreadSecrets } from "./threadSecretSurfaces";
 
 const card = {
@@ -64,6 +65,34 @@ describe("secret requests in a thread", () => {
         fields: [{ name: "DEPLOY_TOKEN", source: "pasted", value: "private-token" }],
       },
     });
+  });
+
+  it("offers no 1Password source on a paired browser's secret card", async () => {
+    const user = userEvent.setup();
+    const fetch = host(() => ({ requests: [card], active: [] }));
+    // What the host sends a device: a linked store's sources and names are left off.
+    const remembered = { id: "00000000-0000-4000-8000-000000000002", name: "DEPLOY_TOKEN" };
+    const read = vi.fn(async () =>
+      decodeThreadSecretsView({
+        requests: [
+          {
+            ...card,
+            sources: ["pasted", "remembered"],
+            remembered: [{ ...remembered, source: "pasted" }],
+          },
+        ],
+        active: [],
+      }),
+    );
+    const answer = vi.fn(async () => ({ status: "accepted" as const }));
+    render(<ThreadSecrets threadId="thread" paired={{ read, answer }} />);
+    await user.click(await screen.findByRole("combobox", { name: "Source for Deploy token" }));
+    const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    expect(options).toEqual(["Value", "Remembered"]);
+    await user.click(screen.getByRole("option", { name: "Value" }));
+    expect(screen.queryByRole("button", { name: /Pick a 1Password item/ })).toBeNull();
+    // Nothing is asked of this window's own host.
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each(["https://evil.test", "http://evil.test", undefined])(

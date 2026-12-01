@@ -21682,18 +21682,24 @@ approval-gated` command that undoes it. The terminal shows no one-time
   - **Where it is answered.** The [card](design/thread-view.md#secret-cards)
     submits to `/api/thread-secrets`, which the private listener never forwards
     and which takes a local window alone: the window that raised it, or, for a
-    paired device's card, a window that could drive its thread. A phone this
-    host's person paired at Full reads a thread's cards and answers one on
-    `/api/thread-secrets/paired`; an agent's grant, a device the hub introduced
-    and a device the person paired below Full are refused. The device's session
+    paired device's card, a window that could drive its thread. A device that
+    acts as this host's person (the phone app, a paired browser, or the desktop
+    app viewing another computer) reads a thread's cards and answers one on
+    `/api/thread-secrets/paired` (maintainer decision, 2026-12-01). That is a
+    device the person paired at Full or an owner device this host honors; an
+    agent's grant, another device the hub introduced and a device the person
+    paired below Full are refused. The device's session
     and standing are read again once every field is read, and again once a value
     is kept, before anything is granted, and the grant is journaled as the device
-    that answered. A phone takes a typed value or a remembered typed one. A linked store stays with its person at the computer:
-    its sources are left out of a phone's card and an answer naming one is
-    refused as `not-linked`. Needs you lists the card by its title and reason
-    to whoever may answer it, and the paired phones' notification names the
-    thread and nothing of the ask. A client away from this computer that is not
-    the phone app shows no card.
+    that answered. A device takes a typed or pasted value or a remembered typed one. A linked store stays with its person at the computer:
+    its sources are left out of a device's card and an answer naming one is
+    refused as `not-linked`. To give a 1Password value from a device, the person
+    copies it in that device's own 1Password and pastes it into the card, so
+    1Password's approval happens on the device they hold; Octant reads nothing of
+    the device's 1Password. Needs you lists the card by its title and reason
+    to whoever may answer it (a paired browser has no Needs you, and shows the
+    card in its thread), and the paired phones' notification names the
+    thread and nothing of the ask.
   - **Picking a 1Password item.** A waiting card can list the linked store's
     vaults, a vault's items and an item's fields by name. The broker runs the
     tool with ids alone as arguments, reads an id, a label and a field's

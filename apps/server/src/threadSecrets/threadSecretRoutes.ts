@@ -132,9 +132,11 @@ type RemotePrincipal = Extract<
 >;
 
 /**
- * The card on a phone. Only a device the person at this host paired reaches it,
- * over its authenticated session: an agent's grant, a device the hub introduced
- * and a local window are all refused. Nothing of a linked store is on it.
+ * The card on a device that acts as this host's person: the phone app, a paired
+ * browser, or the desktop app viewing another computer. Only a device the person
+ * paired at Full, or an owner device this host honors, reaches it over its
+ * authenticated session: an agent's grant, any other device and a local window
+ * are refused. Nothing of a linked store is on it.
  */
 export function createPairedThreadSecretRoutes(
   service: ThreadSecretService,

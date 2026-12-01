@@ -14,6 +14,10 @@ import {
   createThreadVideoResults,
   type ThreadVideoResults,
 } from "@octant/client-runtime/video-generation-client";
+import {
+  createPairedThreadSecretsClient,
+  type PairedThreadSecretsClient,
+} from "@octant/client-runtime/paired-thread-secrets-client";
 
 export interface PairedComputerCodeClients {
   readonly desktop: DesktopPaneClient;
@@ -23,6 +27,8 @@ export interface PairedComputerCodeClients {
   readonly videoResults: ThreadVideoResults;
   /** That computer's folders, for a new Code Project there; it admits only its own person. */
   readonly folderBrowse: FolderBrowseClient;
+  /** A thread's secret cards on that computer, answered from here; it admits only its own person. */
+  readonly threadSecrets: PairedThreadSecretsClient;
 }
 
 // The remote session owns the destination, so the base URL only shapes the
@@ -52,5 +58,6 @@ export function createPairedComputerCodeClients(
     provider: createProviderClient(port),
     videoResults: createThreadVideoResults(port),
     folderBrowse: createFolderBrowseClient(port),
+    threadSecrets: createPairedThreadSecretsClient(port),
   };
 }

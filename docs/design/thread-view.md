@@ -1738,7 +1738,12 @@ An answered card becomes one quiet row with its title and **Saved securely** or
 **Declined**, until its turn ends. At narrow widths the row and the footer wrap.
 A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
-and offers no 1Password.
+and offers no 1Password. A paired browser, and the desktop app viewing another
+computer, show this card in that computer's Code and Work threads to a session
+that acts as its person, with no 1Password source and no item picker: a
+1Password value is copied in the device's own 1Password and pasted into the card.
+The typed field still tells password managers not to fill or save it. While that
+computer does not answer, the card says Octant is reconnecting to it.
 
 ## Native Code approvals
 

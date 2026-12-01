@@ -106,6 +106,7 @@
     "./replica-store-settings-client": "./src/replicaStoreSettingsClient.ts",
     "./secret-stores-client": "./src/secretStoresClient.ts",
     "./thread-secrets-client": "./src/threadSecretsClient.ts",
+    "./paired-thread-secrets-client": "./src/pairedThreadSecretsClient.ts",
     "./replica-sync-status-client": "./src/replicaSyncStatusClient.ts",
     "./provider-client": "./src/providerClient.ts",
     "./paired-device-administration-client": "./src/pairedDeviceAdministrationClient.ts",
