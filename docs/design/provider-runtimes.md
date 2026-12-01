@@ -3530,21 +3530,29 @@ It stays inside Google's terms. Official sources, read 2026-11-20 and again
   (`GEMINI_API_KEY` in the agent's environment), `agent-platform` (formerly
   Vertex AI, Application Default Credentials) and `terminal-login`; `agy acp`
   reuses the credentials cached by an interactive `agy` session.
-- **The FAQ** (`antigravity.google/docs/faq`): "Using third-party software,
-  tools, or services to access Antigravity is a violation of our Terms of
-  Service ... Such actions can result in suspension or termination of your
-  account", recommending "a Gemini Enterprise or Google AI Studio API key"
-  for a third-party coding agent; and headless mode (`agy -p`) "is intended
-  for direct scripting and CI workflows. Wrapping agy inside third-party
-  coding agents or applications, or automating account rotation, is not
-  supported under consumer plans".
-- **The Antigravity Additional Terms of Service** (`antigravity.google/terms`):
-  "Using third party software, tools, or services to access the Service ...
-  is a breach of this Agreement" that "may be grounds for suspension or
-  termination"; access "through Gemini Enterprise (Google Cloud), Gemini
-  Enterprise for Business or a Google Workspace subscription ..., or with an
-  API Key in Gemini for business" is governed by "the terms of use accepted
-  or signed by your administrator".
+- **The FAQ** (`antigravity.google/docs/faq`, re-read 2026-12-01): forbids
+  using Antigravity OAuth tokens/entitlements directly in third-party software
+  outside the official runtime, modifying/bypassing the runtime, repurposing
+  the harness as a raw model proxy for an external agent loop or inference
+  backend, or sharing/pooling/reselling individual entitlements across multiple
+  users; explicitly permits _"running the unmodified Antigravity harness
+  through its supported interfaces ... including wrapping it with a third-party
+  UI (for example, via Agent Client Protocol), calling it as a tool or subagent
+  from another harness, using the Antigravity CLI in headless mode (`agy -p`),
+  or configuring it through supported customization and extension mechanisms
+  (such as custom agents, MCP servers, skills, rules, hooks, plugins, or
+  supported prompt extensions)"_.
+- **The Antigravity Additional Terms of Service** (`antigravity.google/terms`,
+  re-read 2026-12-01): repeats the same explicit permission for running the
+  unmodified Antigravity harness through supported interfaces (ACP UIs,
+  subagent/tool calls from another harness, headless CLI, and supported
+  extensions/hooks), still prohibits OAuth token extraction, raw-model-proxy
+  repurposing, and multi-user sharing/pooling, and states that _"Violations may
+  result in suspension of your Antigravity access with an appeal path for
+  re-enablement. This will have no impact on your broader Google account."_
+  Access _"through Gemini Enterprise (Google Cloud), Gemini Enterprise for
+  Business or a Google Workspace subscription ..., or with an API Key in Gemini
+  for business"_ remains governed by the administrator's accepted terms.
 
 Octant is the ACP client the guide describes and does nothing outside it: it
 never reads, copies or replays the CLI's OAuth credentials.
@@ -3629,157 +3637,59 @@ identity or sign-in: no spoofed `clientInfo`, no faked environment that moves
 where the CLI keeps its sign-in, and no call to Google's internal endpoints
 with the person's token. The CLI talks to Google itself.
 
-**Interactive use on a personal sign-in only** (maintainer decision,
-2026-11-21, refined 2026-11-25 for granular reversible controls and manual
-routine confirmation, tightened 2026-11-29 to refuse helper runs and pre-filter
-coordinator workers). Google's consumer `oauth-personal` boundary permits
-launching unmodified `agy acp` interactively in a thin client where the person
-drives the session directly on a single Google account and Antigravity owns its
-sign-in, system prompt, tools, and session history; unattended loops, hidden
-background model calls, helper/subagent orchestration, multi-account rotation
-or concurrent personal accounts on one host, and automatic cross-model routing
-are not supported on personal sign-in and belong on a Gemini API key (AI
-Studio) or Google Cloud Agent Platform. Only the `antigravity` profile declares
-`personalSignIn` in `packages/contracts/src/acpAgentProfiles.ts`, and every
-restriction is an independent optional field on `AcpPersonalSignInRefusals` so
-any single limit can be loosened or tightened in one line without rewriting
-enforcement sites:
+**Personal sign-in policy** (maintainer decision, 2026-11-21; refined
+2026-11-25 and 2026-11-29; all restrictions lifted 2026-12-01). On 2026-12-01
+Google updated the Antigravity Terms of Service and FAQ to explicitly permit
+running the unmodified Antigravity harness through its supported interfaces —
+wrapping it with a third-party UI via ACP, calling it as a tool or subagent
+from another harness, running headless `agy -p`, and configuring it via
+supported hooks/extensions — while scoping violations to Antigravity access
+only with no impact on the broader Google account. Because Octant runs the
+unmodified `agy acp` binary over ACP (never reading OAuth tokens, never acting
+as a raw model proxy for an external agent loop, and never pooling entitlements
+across users), all personal sign-in restrictions on `ACP_AGENT_PROFILES.antigravity.personalSignIn`
+in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`):
 
-- **Unattended turns, routines, and coordinator workers** (`refusesUnattendedRuns`
-  and `routineConfirmation`). When a routine targeting an `antigravity` instance
-  on the personal sign-in becomes due (scheduled, file-arrival, integration
-  event, or follow-up), the dispatcher checks `personalSignInRefusals` after
-  authority revalidation and before any thread or CLI process starts. With
-  `routineConfirmation: "prompt-human"` (Antigravity's default), the run moves
-  to `awaiting-confirmation` without pausing the routine or starting `agy`;
-  the person can explicitly confirm it with **Send now** (`confirm-automation-run`)
-  or start a routine with **Run now**, which dispatches the first turn under
-  their authenticated window so it runs as an interactive turn. Restart
-  recovery without a confirming window fails closed instead of launching
-  unattended. Setting `routineConfirmation: "refuse"` (or omitting it) falls
-  back to refusing and pausing the routine with `provider-capability-mismatch`.
-  Coordinator worker selection (`coordinatorCandidateFacts`) also treats any
-  instance with `refusesUnattendedRuns` as ineligible so the coordinator passes
-  over it to the next eligible fallback (such as a Gemini API key instance or
-  another provider) rather than creating a worker thread that fails on launch.
-  Every other turn the host starts as itself runs under `ROUTINE_HOST_SCOPE_ID`
-  (or, in Chat, without a person's window, with a coordination depth, or as
-  usage-limit recovery) and is refused at turn admission (wakes, coordinator
-  workers, Auto-fix rounds, goal rounds, usage-limit/restart continuations,
-  child-result deliveries, peer tasks, benchmark cells, cross-thread Chat
-  messages). A person's own send carries their window and still runs.
-- **Hidden background and single-shot model calls** (`refusesBackgroundModelCalls`).
-  Octant never silently routes background or single-shot host calls onto an
-  `antigravity` personal sign-in: Shield Judge, Person Memory, Decision Review,
-  Thread Titles (`createAutomaticModelAccountCheck`, `personMemoryWiring`,
-  `hostShield`), Pull Request Reviewers (`pullRequestReviewHostRuntime`),
-  Image Description (`imageDescriber`), Thread Hand-Off synthesis (`wiring/work`),
-  and Git commit/PR drafting (`codeOperationRuntime`) all skip or refuse it,
-  and `acpDriver` refuses `singleUse` sessions as defense in depth before any
-  process launches.
-- **Automatic cross-model routing** (`refusesAutomaticCrossModelRouting`).
-  In Chat, multi-model pool routing and the Chat provider fallback skip an
-  `antigravity` personal sign-in candidate without probing it, so turns are
-  never automatically routed or failed over onto `agy acp` from another
-  provider.
-- **Helper runs** (`refusesHelperRuns`). Set on `antigravity` personal sign-in
-  so another model cannot spawn a helper (`agentRun`) onto a consumer OAuth
-  login, and an `antigravity` personal sign-in thread does not spawn external
-  Octant helper runs either (`agentRunDelegation`, `authorizeAgentRunCreation`,
-  `codeDelegationServices`). A Gemini API key instance lifts `refusesHelperRuns`
-  and works as an ordinary helper target. (`antigravity` on Agent Platform
-  still refuses helper runs under sandboxed ADC constraints, independent of
-  `personalSignIn`.)
-- **Manual cross-model handoff** (`refusesManualCrossModelHandoff`). The hook
-  exists in the policy table and enforcement paths (`chatService`,
-  `workTurnService`, `codeOperationRuntime`) and is left unset on `antigravity`
-  by default so explicit person-triggered provider switches in an interactive
-  thread keep working while remaining one-line reversible if Google's policy
-  tightens.
-- **Relaxing restrictions if Google's terms loosen.** Every personal sign-in
-  boundary above is controlled from a single table — `ACP_AGENT_PROFILES.antigravity.personalSignIn`
-  in `packages/contracts/src/acpAgentProfiles.ts`. Deleting any single property
-  (or deleting `personalSignIn` entirely) immediately re-enables that path
-  across all enforcement sites without code changes elsewhere:
+- **What works on personal Google sign-in now:** Direct interactive threads,
+  scheduled routines, Coordinator worker selection and execution, helper runs
+  (`agentRun`) in both directions, background/single-shot host model calls,
+  Chat multi-model pool and fallback routing, outside-agent grants, and manual
+  cross-model handoffs all run on a personal Google sign-in without artificial
+  blocks.
+- **What stays prohibited and unchanged:** Octant still never reads/replays
+  Antigravity OAuth credentials, never calls internal Google backend endpoints,
+  never spoofs another client's `clientInfo`, never uses `agy` as a raw model
+  proxy for Octant's native harness, and never shares or rotates accounts.
+- **Reversible enforcement hooks kept wired:** The `AcpPersonalSignInRefusals`
+  policy contract (`personalSignInRefusals`) and all server enforcement sites
+  (`automationDispatchService`, `coordinatorWorkerFacts`, `codeOperationService`,
+  `workTurnService`, `chatService`, `automaticModelAccount`, `agentRunDelegation`,
+  `authorizeAgentRunCreation`, `codeDelegationServices`, `acpDriver`,
+  `pullRequestReviewHostRuntime`, `personMemoryWiring`, `imageDescriber`,
+  `hostShield`) remain intact, and `ACP_AGENT_PROFILES.antigravity.personalSignIn`
+  stays `{}` (so legacy saved instances without `authentication` continue to
+  decode cleanly and `addedAcpAgentLimitedProfile` still directs users to the
+  built-in Google Antigravity provider). Re-enabling any restriction later is a
+  one-line addition to `ACP_AGENT_PROFILES.antigravity.personalSignIn`:
 
-  | Property in `ACP_AGENT_PROFILES.antigravity.personalSignIn` | What removing it unlocks on personal Google sign-in                                                                 |
+  | Property in `ACP_AGENT_PROFILES.antigravity.personalSignIn` | What setting it gates on personal Google sign-in                                                                    |
   | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
   | `refusesHelperRuns`                                         | Cross-model helper/subagent delegation (`agentRun`) in both directions                                              |
   | `refusesUnattendedRuns` (+ `routineConfirmation`)           | Coordinator workers, unattended scheduled routines, wakes, Auto-fix, goal rounds, and continuations                 |
   | `refusesBackgroundModelCalls`                               | Host background/single-shot calls (titles, Shield Judge, memory, PR reviewers, commit/PR drafts, image description) |
   | `refusesAutomaticCrossModelRouting`                         | Chat multi-model pool selection and automatic provider fallback                                                     |
   | `refusesOutsideAgents`                                      | Agent-grant sessions driving Antigravity threads                                                                    |
-  | `refusesManualCrossModelHandoff` (currently unset)          | Already open; add to block human-triggered cross-provider switches                                                  |
+  | `refusesManualCrossModelHandoff`                            | Human-triggered cross-provider switches                                                                             |
 
-- **Outside agents** (`refusesOutsideAgents`). An agent grant's session (an
-  outside agent, which is never the person) may not send a prompt or an answer
-  to a thread on Antigravity: "Google doesn't support another agent driving
-  Google Antigravity on a personal Google sign-in. Continue this thread
-  yourself in Octant, or switch this provider to a Gemini API key or Agent
-  Platform in Settings." The
-  grant's check reads every provider the turn could run on (the thread's
-  own and its running turn's; for Chat also each of this host's pool
-  candidates and the Chat provider fallback) and refuses before the thread
-  is marked as having read outside content, so a refused send leaves no mark
-  to gate the thread's later helpers. The Chat service checks again on the
-  provider a routed send resolves to and, for an answer, on the attempt's own
-  provider. A turned-off provider is skipped only among pool candidates and
-  the Chat fallback, in these checks and the Chat host-turn checks above:
-  routing and fallback probing never send a turn to one, so a pool entry or
-  fallback that still names a disabled Antigravity instance blocks no turn.
-  The thread's own provider, the running turn's provider, a routed turn's or
-  retry's provider and an answered attempt's own provider are checked
-  whether on or off.
-- **Who else can drive it.** No other principal than the host's own person
-  can. Hub members are the person's own devices by scope
-  ([Hub and spokes](hub-and-spokes.md#outcome): teams, shared machines and
-  other people's computers are out of scope), so a paired phone, browser or
-  owner device driving a thread is the same person at their own host, and a
-  hub-introduced device acts only as an owner device after a fresh unlock.
-  A Code thread a person starts and follows on a directly paired computer
-  from their own window reaches that computer as a device they paired, so its
-  turns are their own interactive use; a turn that computer's host starts on
-  it by itself runs under the host's own scope and is refused as above.
-  Agent grants are the one non-person caller that sends turns, and they are
-  refused above.
-- **No copy without the limits.** An added ACP agent that is Antigravity
-  under another name (the registry's `antigravity-acp` server, which lists
-  `shippedAs: "antigravity"`, or a local command whose executable is `agy` or
-  `agy.exe`, whatever its arguments) is refused when added, refused when
-  turned on, and never started if it was added earlier: "Google Antigravity
-  runs only as its built-in provider, which keeps it to the use its vendor
-  supports on a personal sign-in. Add Google Antigravity in Settings ›
-  Providers & Models instead." The registry entry stays listed so the person
-  finds that pointer: Settings' registry picker shows that sentence for it in
-  place of the install line, offers no Add, and starts on the first entry that
-  can be added.
-- **Which sign-ins they bind.** The limits bind every `antigravity` instance
-  on the personal Google sign-in, whatever login the CLI has cached: Octant
-  cannot verify which method cached credentials use, so a Gemini Enterprise
-  browser sign-in stays limited too. They are lifted, everywhere above
-  (routines and every other turn no person sent, helper runs in both
-  directions, outside agents, and a Chat pool or fallback that routes such a
-  turn), only for an instance configured with a Gemini API key or Agent
-  Platform, whose credential Octant passes and selects itself
-  (`personalSignInRefusals` reads the instance's configured sign-in). The
-  check reads the instance as each turn is admitted, so switching an
-  instance back to the personal sign-in refuses its next unattended run.
-  As a helper target, the outcome by sign-in is:
-  - **Gemini API key:** an ordinary target.
-  - **Agent Platform:** not a target. A confined helper cannot read the
-    Application Default Credentials (below), and the refusal dates from when
-    every helper launched Strict. A helper now takes its parent thread's
-    Strict value (maintainer decision, 2026-11-25), so one outside Strict
-    could read them; admitting it as a target is not built yet, because the
-    refusal is decided from the instance's sign-in alone and has not been
-    revisited. So the target list names
-    it unavailable as `helper-runs-refused`, with the sentence "Google
-    Antigravity can't run as a helper on Agent Platform: helpers can't
-    read your Application Default Credentials. Use a Gemini API key
-    account for helper work."
-    A child that would start or resume on it is refused with that sentence
-    (`helperRunRefusalOf`). This holds even though its Check connection
-    reads the file and reports Ready.
+- **Helper runs by sign-in:**
+  - **Personal Google sign-in & Gemini API key:** ordinary helper targets.
+  - **Agent Platform:** still not a helper target (`helperRunRefusalOf`),
+    because a confined helper cannot read Application Default Credentials
+    (independent of `personalSignIn`). The target list names it unavailable as
+    `helper-runs-refused`, with the sentence "Google Antigravity can't run as a
+    helper on Agent Platform: helpers can't read your Application Default
+    Credentials. Use a Gemini API key account for helper work." This holds even
+    though its Check connection reads the file and reports Ready.
   - **A thread on either sign-in:** may start helpers on other providers.
 
 - **No sandbox in Work and Code outside Strict.** There the CLI starts as the

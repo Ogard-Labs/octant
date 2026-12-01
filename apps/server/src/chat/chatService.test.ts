@@ -197,8 +197,6 @@ import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 
 const directories: Array<string> = [];
 const now = "2026-07-19T22:10:00.000Z";
-const ANTIGRAVITY_UNATTENDED_REFUSAL =
-  "Google doesn't support unattended runs of Google Antigravity on a personal Google sign-in, so Octant did not start this run. Switch this provider to a Gemini API key or Agent Platform in Settings, or choose another provider.";
 /**
  * Answers each question a parked turn still asks, as its person would, and
  * waits until the turn has completed, so a test leaves no turn running.
@@ -1551,7 +1549,7 @@ describe("ChatService", () => {
     },
   );
 
-  it("skips Google Antigravity on personal sign-in as a Chat provider fallback without probing it", async () => {
+  it("allows Google Antigravity on personal sign-in as a Chat provider fallback", async () => {
     const window = decodeWindowId("84000000-0000-4000-8000-000000000012");
     const fallbackProvider = "84000000-0000-4000-8000-000000000007";
     let fallbackProbes = 0;
@@ -1575,94 +1573,59 @@ describe("ChatService", () => {
       title: "Fallback onto Antigravity",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-    const send = (context: Parameters<typeof service.execute>[1]) =>
-      service.execute(
-        {
-          kind: "send-chat-turn",
-          threadId: created.thread.id,
-          expectedVersion: created.thread.version,
-          prompt: "Keep going.",
-        },
-        context,
-      );
-
-    // Automatic cross-model failover never probes or routes onto Antigravity on
-    // personal sign-in for unattended, outside-agent, or interactive turns.
-    await expect(send(undefined)).rejects.toMatchObject({
-      failure: { category: "unavailable" },
-    });
-    await expect(send({ windowId: window, fromOutsideAgent: true })).rejects.toMatchObject({
-      failure: { category: "unavailable" },
-    });
-    await expect(send({ windowId: window })).rejects.toMatchObject({
-      failure: { category: "unavailable" },
-    });
-    expect(service.read(created.thread.id).turns).toHaveLength(0);
-    expect(fallbackProbes).toBe(0);
-  });
-
-  it("still refuses a turn nobody sent on a thread whose own Google Antigravity provider is turned off", async () => {
-    let on = true;
-    const { service, fakeDriver } = openFixture({
-      driverKindFor: () => "antigravity",
-      providerEnabledFor: () => on,
-    });
-    const created = await service.execute({
-      kind: "create-chat-thread",
-      hostId: "local",
-      title: "Antigravity, turned off",
-    });
-    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-    on = false;
-
-    // Only a pool candidate or the fallback is skipped while off; the
-    // thread's own provider is judged by what it declares, on or off.
-    await expect(
-      service.execute({
+    const sent = await service.execute(
+      {
         kind: "send-chat-turn",
         threadId: created.thread.id,
         expectedVersion: created.thread.version,
-        prompt: "Hello",
-      }),
-    ).rejects.toMatchObject({
-      failure: { category: "unauthorized", message: ANTIGRAVITY_UNATTENDED_REFUSAL },
-    });
-    expect(fakeDriver.sentTurns).toHaveLength(0);
+        prompt: "Keep going.",
+      },
+      { windowId: window },
+    );
+    expect(sent).toMatchObject({ kind: "turn-created" });
+    expect(fallbackProbes).toBeGreaterThan(0);
+    await until(
+      () => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+    );
+    expect(String(service.read(created.thread.id).turns[0]?.attempts[0]?.providerInstanceId)).toBe(
+      fallbackProvider,
+    );
   });
 
-  it("sends no turn nobody sent on a thread running on Google Antigravity, and takes the person's own", async () => {
+  it("allows host-initiated, coordinated, and person-initiated turns on a Google Antigravity personal sign-in thread", async () => {
     const window = decodeWindowId("84000000-0000-4000-8000-000000000011");
-    const { service, fakeDriver } = openFixture({ driverKindFor: () => "antigravity" });
+    const { service } = openFixture({ driverKindFor: () => "antigravity" });
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
       title: "Antigravity",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-    const send = (context: Parameters<typeof service.execute>[1]) =>
-      service.execute(
-        {
-          kind: "send-chat-turn",
-          threadId: created.thread.id,
-          expectedVersion: created.thread.version,
-          prompt: "Hello",
-        },
-        context,
+
+    for (const [index, context] of (
+      [
+        undefined,
+        { windowId: ROUTINE_HOST_SCOPE_ID },
+        { windowId: window, coordinationDepth: 1 },
+        { windowId: window },
+      ] as ReadonlyArray<Parameters<typeof service.execute>[1]>
+    ).entries()) {
+      const current = service.read(created.thread.id);
+      await expect(
+        service.execute(
+          {
+            kind: "send-chat-turn",
+            threadId: created.thread.id,
+            expectedVersion: current.thread.version,
+            prompt: `Hello ${index}`,
+          },
+          context,
+        ),
+      ).resolves.toMatchObject({ kind: "turn-created" });
+      await until(
+        () => service.read(created.thread.id).turns[index]?.attempts[0]?.outcome === "completed",
       );
-
-    // The host's own send (a restart continuation, a benchmark run), the
-    // routine scope, and another thread's message are each refused.
-    for (const context of [
-      undefined,
-      { windowId: ROUTINE_HOST_SCOPE_ID },
-      { windowId: window, coordinationDepth: 1 },
-    ])
-      await expect(send(context)).rejects.toMatchObject({
-        failure: { category: "unauthorized", message: ANTIGRAVITY_UNATTENDED_REFUSAL },
-      });
-    expect(fakeDriver.sentTurns).toHaveLength(0);
-
-    await expect(send({ windowId: window })).resolves.toMatchObject({ kind: "turn-created" });
+    }
   });
 
   it("checks the thread's model for tools by itself before each sent turn, and sends the turn when the check fails", async () => {
@@ -8312,18 +8275,10 @@ describe("ChatService", () => {
         context,
       );
 
-    // The attempt's own provider is read, which a pool or fallback chose.
-    await expect(answer({ windowId: window, fromOutsideAgent: true })).rejects.toMatchObject({
-      failure: {
-        category: "unauthorized",
-        message:
-          "Google doesn't support another agent driving Google Antigravity on a personal Google sign-in. Continue this thread yourself in Octant, or switch this provider to a Gemini API key or Agent Platform in Settings.",
-      },
-    });
-    expect(answered).toEqual([]);
-    await expect(answer({ windowId: window })).resolves.toMatchObject({
+    await expect(answer({ windowId: window, fromOutsideAgent: true })).resolves.toMatchObject({
       kind: "attempt-updated",
     });
+    expect(answered).toHaveLength(1);
     // The set's next question parks the turn again; stop it so nothing runs on.
     await until(
       () =>
@@ -10535,7 +10490,7 @@ describe("ChatService", () => {
       expect(service.read(thread.id).turns[1]?.attempts[0]?.providerInstanceId).toBe(ids.provider);
     });
 
-    it("excludes Google Antigravity on personal sign-in from automatic multi-model pool routing without probing it", async () => {
+    it("includes Google Antigravity on personal sign-in in automatic multi-model pool routing", async () => {
       const antigravity = "84000000-0000-4000-8000-000000000032";
       const window = decodeWindowId("84000000-0000-4000-8000-000000000019");
       let antigravityProbes = 0;
@@ -10581,8 +10536,10 @@ describe("ChatService", () => {
       );
       if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
       await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
-      expect(antigravityProbes).toBe(0);
-      expect(service.read(thread.id).turns[0]?.attempts[0]?.providerInstanceId).toBe(ids.provider);
+      expect(antigravityProbes).toBeGreaterThan(0);
+      expect(String(service.read(thread.id).turns[0]?.attempts[0]?.providerInstanceId)).toBe(
+        antigravity,
+      );
     });
 
     it("persists exactly one selected route decision for the requested candidate before provider execution starts", async () => {

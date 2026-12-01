@@ -24,25 +24,24 @@ describe("personal sign-in limits", () => {
     configuration: authentication === undefined ? {} : { authentication },
   });
 
-  it("an Antigravity instance on personal sign-in keeps its granular reversible limits, and no other profile declares personalSignIn", () => {
+  it("lifts all Antigravity personal sign-in restrictions under the updated terms while keeping the reversible policy table", () => {
     for (const kind of ACP_AGENT_KINDS) {
       const profile = acpAgentProfile(kind);
       if (kind === "antigravity") {
-        expect(profile.personalSignIn?.refusesUnattendedRuns).toBeTruthy();
-        expect(profile.personalSignIn?.routineConfirmation).toBe("prompt-human");
-        expect(profile.personalSignIn?.refusesBackgroundModelCalls).toBeTruthy();
-        expect(profile.personalSignIn?.refusesOutsideAgents).toBeTruthy();
-        expect(profile.personalSignIn?.refusesAutomaticCrossModelRouting).toBeTruthy();
-        expect(profile.personalSignIn?.refusesHelperRuns).toBeTruthy();
+        expect(profile.personalSignIn).toEqual({});
+        expect(profile.personalSignIn?.refusesUnattendedRuns).toBeUndefined();
+        expect(profile.personalSignIn?.routineConfirmation).toBeUndefined();
+        expect(profile.personalSignIn?.refusesBackgroundModelCalls).toBeUndefined();
+        expect(profile.personalSignIn?.refusesOutsideAgents).toBeUndefined();
+        expect(profile.personalSignIn?.refusesAutomaticCrossModelRouting).toBeUndefined();
+        expect(profile.personalSignIn?.refusesHelperRuns).toBeUndefined();
         expect(profile.personalSignIn?.refusesManualCrossModelHandoff).toBeUndefined();
       } else {
         expect(profile.personalSignIn, kind).toBeUndefined();
       }
     }
     for (const instance of [antigravity(), antigravity("provider-owned")]) {
-      expect(personalSignInRefusals(instance)).toEqual(
-        acpAgentProfile("antigravity").personalSignIn,
-      );
+      expect(personalSignInRefusals(instance)).toEqual({});
     }
   });
 

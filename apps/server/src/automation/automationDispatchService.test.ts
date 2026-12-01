@@ -929,7 +929,7 @@ describe("AutomationDispatchService", () => {
     session.connection.close();
   });
 
-  it("records a routine's run on Google Antigravity as refused, with why, and creates no thread", async () => {
+  it("dispatches a routine on Google Antigravity personal sign-in directly now that personal sign-in limits are lifted", async () => {
     const session = openSession();
     const definition = codeDefinition();
     const run = claimQueuedRun(session, definition);
@@ -953,8 +953,8 @@ describe("AutomationDispatchService", () => {
 
     await dispatcher.dispatchNow(definition.id, run.id);
 
-    expect(code.create).not.toHaveBeenCalled();
-    expect(session.projection.getRun(run.id)?.lifecycle).toBe("awaiting-confirmation");
+    expect(code.create).toHaveBeenCalledOnce();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
     expect(session.projection.getRun(run.id)?.failure).toBeUndefined();
     expect(session.projection.getDefinition(definition.id)?.blockedReason).toBeUndefined();
     expect(session.projection.getDefinition(definition.id)?.lifecycle).toBe("enabled");
@@ -1001,7 +1001,11 @@ describe("AutomationDispatchService", () => {
     }
   });
 
-  it("holds an Antigravity personal sign-in routine for confirmation and launches it once confirmed by a person's window", async () => {
+  it("holds a routine for confirmation when the profile sets prompt-human and launches it once confirmed by a person's window", async () => {
+    const promptHumanPolicy = () => ({
+      refusesUnattendedRuns: "Confirm before running unattended.",
+      routineConfirmation: "prompt-human" as const,
+    });
     const session = openSession();
     const definition = codeDefinition();
     const run = claimQueuedRun(session, definition);
@@ -1013,6 +1017,7 @@ describe("AutomationDispatchService", () => {
       code: code.port,
       work: unavailableAutomationWorkDispatchPort(),
       capacity: alwaysAdmit(),
+      personalSignInRefusals: promptHumanPolicy,
       resolveFacts: () => ({
         ...matchingFacts(definition),
         providerInstance: {
@@ -1062,6 +1067,10 @@ describe("AutomationDispatchService", () => {
   });
 
   it("retains confirmation across same-process capacity waits and fails closed after a restart", async () => {
+    const promptHumanPolicy = () => ({
+      refusesUnattendedRuns: "Confirm before running unattended.",
+      routineConfirmation: "prompt-human" as const,
+    });
     const session = openSession();
     const definition = codeDefinition();
     const run = claimQueuedRun(session, definition);
@@ -1075,6 +1084,7 @@ describe("AutomationDispatchService", () => {
         code: code.port,
         work: unavailableAutomationWorkDispatchPort(),
         capacity: alwaysAdmit(),
+        personalSignInRefusals: promptHumanPolicy,
         ...(isConfirmedScopeCurrent === undefined ? {} : { isConfirmedScopeCurrent }),
         resolveFacts: () => ({
           ...matchingFacts(definition),
@@ -1118,6 +1128,7 @@ describe("AutomationDispatchService", () => {
       code: restartedCode.port,
       work: unavailableAutomationWorkDispatchPort(),
       capacity: alwaysAdmit(),
+      personalSignInRefusals: promptHumanPolicy,
       resolveFacts: () => ({
         ...matchingFacts(restartedDef),
         providerInstance: {
@@ -1142,6 +1153,7 @@ describe("AutomationDispatchService", () => {
       code: restartedCode.port,
       work: unavailableAutomationWorkDispatchPort(),
       capacity: alwaysAdmit(),
+      personalSignInRefusals: promptHumanPolicy,
       resolveFacts: () => ({
         ...matchingFacts(restartedDef),
         providerInstance: {
@@ -1167,6 +1179,10 @@ describe("AutomationDispatchService", () => {
   });
 
   it("retains confirmation across a busy follow-up wait until the thread is free, and re-prompts if the window is revoked", async () => {
+    const promptHumanPolicy = () => ({
+      refusesUnattendedRuns: "Confirm before running unattended.",
+      routineConfirmation: "prompt-human" as const,
+    });
     const originThreadId = "00000000-0000-4000-8000-000000000077" as never;
     const confirmedWindowId = "00000000-0000-4000-8000-000000000099" as never;
     const makeFollowUp = () =>
@@ -1189,6 +1205,7 @@ describe("AutomationDispatchService", () => {
       code: code.port,
       work: unavailableAutomationWorkDispatchPort(),
       capacity: alwaysAdmit(),
+      personalSignInRefusals: promptHumanPolicy,
       isConfirmedScopeCurrent: () => true,
       readFollowUpThread: () => ({
         kind: "present",
@@ -1247,6 +1264,7 @@ describe("AutomationDispatchService", () => {
       code: revokedCode.port,
       work: unavailableAutomationWorkDispatchPort(),
       capacity: alwaysAdmit(),
+      personalSignInRefusals: promptHumanPolicy,
       isConfirmedScopeCurrent: () => scopeCurrent,
       readFollowUpThread: () => ({
         kind: "present",

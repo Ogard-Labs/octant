@@ -248,7 +248,7 @@ describe("agentRunTargetAvailability", () => {
     ]);
   });
 
-  it("excludes Google Antigravity on personal sign-in from helper targets and refuses it by name", () => {
+  it("offers Google Antigravity on personal sign-in as a helper target now that personal sign-in limits are lifted", () => {
     const antigravity = runtime("80000000-0000-4000-8000-000000000023", "Antigravity", "acp");
     const gemini = runtime("80000000-0000-4000-8000-000000000024", "Gemini CLI", "acp");
     const personal = { ...antigravity, driverKind: "antigravity" };
@@ -262,16 +262,12 @@ describe("agentRunTargetAvailability", () => {
       }),
       isTargetAllowed: () => true,
     });
-    expect(availability.targets.map((target) => target.displayName)).toEqual(["Gemini CLI"]);
-    expect(availability.unavailable).toEqual([
-      {
-        providerInstanceId: antigravity.id,
-        displayName: "Antigravity",
-        driverKind: "antigravity",
-        reason: "helper-runs-refused",
-      },
+    expect(availability.targets.map((target) => target.displayName)).toEqual([
+      "Antigravity",
+      "Gemini CLI",
     ]);
-    expect(helperRunRefusalOf(personal as never)).toContain("personal Google sign-in");
+    expect(availability.unavailable).toEqual([]);
+    expect(helperRunRefusalOf(personal as never)).toBeUndefined();
   });
 
   it("an Agent Platform account a helper would launch under Strict is not offered as a helper target, and a helper start on it is refused by name", () => {
