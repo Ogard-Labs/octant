@@ -1533,6 +1533,7 @@ export function startOctantServer(
       codeProjectAccess,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
+      personDevices,
       threadMoveHolds,
       conversationInputTransfer,
       codeBoardEventStore,

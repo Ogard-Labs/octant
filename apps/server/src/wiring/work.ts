@@ -343,6 +343,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "conversationInputTransfer"
     | "browserAuthority"
     | "codeBoardEventStore"
+    | "personDevices"
     | "providerRuntimeRegistry"
     | "workArtifactProjection"
     | "workThreadProjection"
@@ -366,6 +367,7 @@ export function wireWork(deps: WorkDependencies) {
   const {
     threadSecretFacts,
     resolveThreadStrict,
+    personDevices,
     conversationInputTransfer,
     agentRunPersistence,
     agentsManagedToolsFor,
@@ -2291,11 +2293,9 @@ export function wireWork(deps: WorkDependencies) {
         },
         projectType: (projectId) => persistence.readProject(projectId)?.type,
         hasActiveCodeProject: (projectId) => codeProjectAccess.hasActiveCodeProject(projectId),
-        // The hub's Act item holds only a device the hub introduced; a device
-        // the person paired below Full is held to its level instead.
-        isRestrictedDevice: (windowId) =>
-          isPairedDeviceScope(windowId) &&
-          !readDeviceApprovedByPerson(persistence.connection, String(windowId)),
+        // The hub's Act item holds only a device that is not the person's; a
+        // device the person paired below Full is held to its level instead.
+        isPersonDevice: personDevices.isPersonDevice,
         hubActScope: deps.hubActScopeSlot.current,
       }),
       effectiveCodeThread: (windowId, thread) =>
