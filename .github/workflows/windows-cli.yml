@@ -19,4 +19,4 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun scripts/windows-cli/probe-terminal-pty.ts
+      - run: bun run --cwd apps/server test src/code/probeTerminalPty.windows.test.ts --maxWorkers=1
