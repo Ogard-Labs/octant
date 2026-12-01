@@ -352,6 +352,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     const writtenCanvasId =
       writtenDocument?.kind === "canvas" ? writtenDocument.canvasId : undefined;
     const canvasRevision = canvasRevisionsByThread.get(dockThreadKey);
+    const threadRunning = navigation.runningThreadIds.has(dockThread.threadId);
     return (
       <ThreadUtilityDockContent
         key={`${dockThreadKey}:${utilityTab?.id ?? surface}`}
@@ -456,6 +457,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         {...(writtenDocumentPath === undefined ? {} : { writtenDocumentPath })}
         {...(writtenCanvasId === undefined ? {} : { writtenCanvasId })}
         {...(canvasRevision === undefined ? {} : { canvasRevision })}
+        threadRunning={threadRunning}
         onOpenFile={(relativePath) => {
           if (dockThread.mode !== "code") return;
           void actions.openCodeSurface({

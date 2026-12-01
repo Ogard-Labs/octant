@@ -1181,4 +1181,405 @@ describe("DesignStudio", () => {
     fireEvent.pointerUp(eastIdentity, { clientX: 106, clientY: 50, pointerId: 1 });
     expect(current.frames[0]?.html).toContain("width: 110px");
   });
+
+  it("duplicates a frame with a 128-character id without exceeding the frame id length limit", () => {
+    const longId = "a".repeat(128);
+    const block = decodeCanvasBlock({
+      blockId: "long-frame-id",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Long Frame ID",
+      size: "desktop",
+      frames: [
+        {
+          frameId: longId,
+          title: "Long Hero",
+          html: '<section data-octant-id="root"><h1 data-octant-id="headline">Hello</h1></section>',
+        },
+      ],
+    });
+    if (block.kind !== "design") throw new Error("Expected design block.");
+
+    let current = block;
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate Long Hero" }));
+
+    expect(onUpdateBlock).toHaveBeenCalledTimes(1);
+    expect(current.frames).toHaveLength(2);
+    const copyId = String(current.frames[1]?.frameId ?? "");
+    expect(copyId.length).toBeGreaterThan(0);
+    expect(copyId.length).toBeLessThanOrEqual(128);
+    expect(copyId).not.toBe(longId);
+  });
+
+  it("ignores Space and Alt artboard shortcuts while focus is inside an inspector input", () => {
+    const block = studioFixture();
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={block}
+        onClose={vi.fn()}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+
+    const artboard = screen.getByTestId("design-studio-artboard");
+    const frameTitleInput = screen.getByTestId("design-inspector-frame-title");
+    frameTitleInput.focus();
+
+    fireEvent.keyDown(frameTitleInput, { key: " ", code: "Space" });
+    expect(artboard.getAttribute("data-panning")).toBe("false");
+
+    fireEvent.keyDown(frameTitleInput, { key: "Alt", code: "AltLeft" });
+    expect(artboard.getAttribute("data-panning")).toBe("false");
+
+    // Outside editable inputs, Space activates panning as expected.
+    frameTitleInput.blur();
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    expect(artboard.getAttribute("data-panning")).toBe("true");
+    fireEvent.keyUp(window, { key: " ", code: "Space" });
+    expect(artboard.getAttribute("data-panning")).toBe("false");
+  });
+
+  it("lets the user clear and retype a frame title before committing on blur or Enter, and reverts if left blank", () => {
+    let current = studioFixture();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const input = screen.getByTestId<HTMLInputElement>("design-inspector-frame-title");
+    // Clearing to empty stays empty while editing and does not immediately snap back.
+    fireEvent.change(input, { target: { value: "" } });
+    expect(input.value).toBe("");
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+
+    // Leaving blank on blur reverts to the saved title without calling onUpdateBlock.
+    fireEvent.blur(input);
+    expect(input.value).toBe("Hero");
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+
+    // Clearing, typing a new title with surrounding whitespace, and pressing Enter commits the trimmed title.
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.change(input, { target: { value: "  Launch Hero  " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onUpdateBlock).toHaveBeenCalledTimes(1);
+    expect(current.frames[0]?.title).toBe("Launch Hero");
+
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+    expect(screen.getByTestId<HTMLInputElement>("design-inspector-frame-title").value).toBe(
+      "Launch Hero",
+    );
+  });
+
+  it("clears active resize drag state without resizing when pointer capture is cancelled", () => {
+    const block = studioFixture();
+    const onUpdateBlock = vi.fn();
+    const { container } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={block}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const doc = container.querySelector("iframe")?.contentDocument;
+    if (doc !== null && doc !== undefined) {
+      doc.body.innerHTML = `<div class="octant-frame">${block.frames[0]?.html ?? ""}</div>`;
+      const headline = doc.querySelector('[data-octant-id="headline"]');
+      if (headline !== null) {
+        Object.defineProperty(headline, "getBoundingClientRect", {
+          value: () => ({
+            left: 20,
+            top: 20,
+            right: 220,
+            bottom: 80,
+            width: 200,
+            height: 60,
+            x: 20,
+            y: 20,
+            toJSON: () => ({}),
+          }),
+        });
+      }
+    }
+
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    const eastHandle = screen.getByRole("button", { name: "Resize e" });
+    fireEvent.pointerDown(eastHandle, { clientX: 100, clientY: 50, pointerId: 1 });
+    fireEvent.pointerMove(eastHandle, { clientX: 130, clientY: 50, pointerId: 1 });
+    expect(screen.getByTestId("design-studio-selection-box").getAttribute("data-dragging")).toBe(
+      "true",
+    );
+
+    fireEvent.pointerCancel(eastHandle, { pointerId: 1 });
+    expect(screen.getByTestId("design-studio-selection-box").getAttribute("data-dragging")).toBe(
+      "false",
+    );
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+  });
+
+  it("commits inline text only once across Enter and blur, and dismisses inline editing on read-only or external updates", () => {
+    const block = studioFixture();
+    const onUpdateBlock = vi.fn();
+    const { container, rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={block}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const seedHitTarget = () => {
+      const doc = container.querySelector("iframe")?.contentDocument;
+      if (doc === null || doc === undefined) return;
+      doc.body.innerHTML = `<div class="octant-frame">${block.frames[0]?.html ?? ""}</div>`;
+      const headline = doc.querySelector('[data-octant-id="headline"]');
+      if (headline !== null) {
+        Object.defineProperty(headline, "getBoundingClientRect", {
+          value: () => ({
+            left: 20,
+            top: 20,
+            right: 220,
+            bottom: 80,
+            width: 200,
+            height: 60,
+            x: 20,
+            y: 20,
+            toJSON: () => ({}),
+          }),
+        });
+        Object.defineProperty(doc, "elementFromPoint", {
+          configurable: true,
+          value: () => headline,
+        });
+      }
+    };
+    seedHitTarget();
+
+    // Enter followed by blur commits only once.
+    fireEvent.doubleClick(screen.getByTestId("design-studio-overlay-hero"), {
+      clientX: 40,
+      clientY: 40,
+    });
+    const inlineInput = screen.getByTestId<HTMLInputElement>("design-studio-inline-text");
+    fireEvent.change(inlineInput, { target: { value: "Single Commit" } });
+    fireEvent.keyDown(inlineInput, { key: "Enter" });
+    fireEvent.blur(inlineInput);
+    expect(onUpdateBlock).toHaveBeenCalledTimes(1);
+
+    // Turning readOnly while editing inline closes the editor without committing.
+    seedHitTarget();
+    fireEvent.doubleClick(screen.getByTestId("design-studio-overlay-hero"), {
+      clientX: 40,
+      clientY: 40,
+    });
+    expect(screen.getByTestId("design-studio-inline-text")).toBeTruthy();
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={block}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+        readOnly
+      />,
+    );
+    expect(screen.queryByTestId("design-studio-inline-text")).toBeNull();
+    expect(onUpdateBlock).toHaveBeenCalledTimes(1);
+
+    // External HTML update while editing inline dismisses the stale inline input.
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={block}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+        readOnly={false}
+      />,
+    );
+    seedHitTarget();
+    fireEvent.doubleClick(screen.getByTestId("design-studio-overlay-hero"), {
+      clientX: 40,
+      clientY: 40,
+    });
+    expect(screen.getByTestId("design-studio-inline-text")).toBeTruthy();
+    const firstFrame = block.frames[0];
+    if (firstFrame === undefined) throw new Error("Expected first frame.");
+    const updatedBlock: CanvasDesignBlock = {
+      ...block,
+      frames: [
+        {
+          ...firstFrame,
+          html: '<section data-octant-id="root"><h1 data-octant-id="headline">Remote Title</h1></section>',
+        },
+      ],
+    };
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={updatedBlock}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+        readOnly={false}
+      />,
+    );
+    expect(screen.queryByTestId("design-studio-inline-text")).toBeNull();
+    expect(onUpdateBlock).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a late Google Font download response after the studio unmounts", async () => {
+    type DownloadOutcome = Awaited<ReturnType<DesignFontRuntime["downloadGoogleFont"]>>;
+    let finishDownload: ((outcome: DownloadOutcome) => void) | undefined;
+    const fontRuntime: DesignFontRuntime = {
+      listCatalog: vi.fn(async () => ({
+        kind: "ready" as const,
+        fonts: [
+          {
+            family: "Inter",
+            category: "sans" as const,
+            source: "google-font" as const,
+            cached: false,
+          },
+        ],
+      })),
+      downloadGoogleFont: vi.fn(
+        () =>
+          new Promise<DownloadOutcome>((resolve) => {
+            finishDownload = resolve;
+          }),
+      ),
+    };
+    const onUpdateBlock = vi.fn();
+    const { unmount } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        fontRuntime={fontRuntime}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    const familyButton = await screen.findByRole("button", { name: "Inter" });
+    fireEvent.click(familyButton);
+    expect(fontRuntime.downloadGoogleFont).toHaveBeenCalledTimes(1);
+
+    unmount();
+    await act(async () => {
+      finishDownload?.({
+        kind: "ready",
+        family: "Inter",
+        cached: false,
+        faces: [
+          {
+            family: "Inter",
+            status: "resolved",
+            weight: "400",
+            style: "normal",
+            mediaType: "font/woff2",
+            data: "d09GMg==",
+          },
+        ],
+      });
+      await Promise.resolve();
+    });
+
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+  });
+
+  it("surfaces unavailable status for an added Project .woff2 font instead of reporting success", () => {
+    let current = studioFixture();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { rerender } = render(
+      <DesignStudio
+        allowProjectFonts
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Project font family"), {
+      target: { value: "BrandSans" },
+    });
+    fireEvent.change(screen.getByLabelText("Project font path"), {
+      target: { value: "fonts/missing.woff2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add Project font" }));
+
+    expect(onUpdateBlock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("design-font-status").textContent).not.toContain(
+      "Added Project font",
+    );
+
+    rerender(
+      <DesignStudio
+        allowProjectFonts
+        assetUrls={new Map()}
+        block={current}
+        onClose={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+        resolvedFonts={[
+          {
+            family: "BrandSans",
+            status: "unavailable",
+            reason: "missing",
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId("design-font-status").textContent).toContain("unavailable");
+    expect(screen.getByText("BrandSans (unavailable)")).toBeTruthy();
+  });
+
+  it("displays external conflict notices and a reload action inside dialog mode", () => {
+    const onDiscardReload = vi.fn();
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        externalNotice="Another change arrived while editing."
+        mode="dialog"
+        onClose={vi.fn()}
+        onDiscardReload={onDiscardReload}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+
+    const notice = screen.getByTestId("design-studio-external-notice");
+    expect(notice.textContent).toContain("Another change arrived while editing.");
+    fireEvent.click(screen.getByTestId("design-studio-reload-discard"));
+    expect(onDiscardReload).toHaveBeenCalledTimes(1);
+  });
 });

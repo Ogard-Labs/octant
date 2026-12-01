@@ -1824,4 +1824,65 @@ describe("design bridge messages", () => {
     expect(restartedIframe.style.width).toBe("390px");
     expect(restartedIframe.style.height).toBe("844px");
   });
+
+  it("deduplicates installed FontFace entries per frame document and notifies when new faces settle", async () => {
+    const iframe = document.createElement("iframe");
+    document.body.appendChild(iframe);
+    const frameDoc = iframe.contentDocument;
+    const frameWin = iframe.contentWindow;
+    if (frameDoc === null || frameWin === null) {
+      throw new Error("Expected attached iframe document and window.");
+    }
+    const addedFaces: Array<unknown> = [];
+    const loadSpies: Array<ReturnType<typeof vi.fn>> = [];
+    class FakeFontFace {
+      readonly family: string;
+      readonly source: string;
+      readonly descriptors: FontFaceDescriptors | undefined;
+      readonly load: ReturnType<typeof vi.fn>;
+      constructor(family: string, source: string, descriptors?: FontFaceDescriptors) {
+        this.family = family;
+        this.source = source;
+        this.descriptors = descriptors;
+        this.load = vi.fn(async () => this);
+        loadSpies.push(this.load);
+      }
+    }
+    Object.defineProperty(frameWin, "FontFace", {
+      configurable: true,
+      value: FakeFontFace,
+    });
+    Object.defineProperty(frameDoc, "fonts", {
+      configurable: true,
+      value: {
+        add: (face: unknown) => {
+          addedFaces.push(face);
+        },
+      },
+    });
+    try {
+      const faces = [
+        {
+          family: "Playfair Display",
+          status: "resolved" as const,
+          weight: "400",
+          style: "normal" as const,
+          mediaType: "font/woff2" as const,
+          data: "d09GMg==",
+        },
+      ];
+      const firstInstall = await designFrameFonts.installFrameFonts(iframe, faces);
+      const countAfterFirst = addedFaces.length;
+      expect(firstInstall).toBe(true);
+      expect(countAfterFirst).toBeGreaterThan(0);
+
+      // Re-installing the exact same faces on the same document adds nothing new.
+      const secondInstall = await designFrameFonts.installFrameFonts(iframe, faces);
+      expect(secondInstall).toBe(false);
+      expect(addedFaces.length).toBe(countAfterFirst);
+      expect(loadSpies.every((spy) => spy.mock.calls.length === 1)).toBe(true);
+    } finally {
+      iframe.remove();
+    }
+  });
 });

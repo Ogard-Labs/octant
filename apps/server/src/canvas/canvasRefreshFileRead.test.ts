@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { NO_PROTECTED_FILES_CHANGES } from "@octant/domain/secret-guard-policy";
+import { applyProtectedFilesChoice } from "../process/secretGuard";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
 import { resolveConfinedPath } from "../preview/previewTargetRegistry";
 import { readCanvasRefreshFile, resolveCanvasRefreshFile } from "./canvasRefreshFileRead";
@@ -25,6 +27,7 @@ const digestOf = (text: string): string => createHash("sha256").update(text).dig
 const created: string[] = [];
 
 afterEach(async () => {
+  applyProtectedFilesChoice(NO_PROTECTED_FILES_CHANGES);
   for (const directory of created.splice(0)) {
     await rm(directory, { recursive: true, force: true });
   }
@@ -137,5 +140,24 @@ describe("canvas refresh confined file read", () => {
         relativePath: "notes/missing.md",
       }),
     ).toBeUndefined();
+  });
+
+  it("refuses to resolve or read a source under a protected secret path", async () => {
+    const { root } = await checkout();
+    const secretFile = join(root, "notes", "plan.md");
+    const resolvedBeforeProtect = await resolved(root, "notes/plan.md");
+    expect(resolvedBeforeProtect).toBeDefined();
+    if (resolvedBeforeProtect === undefined) return;
+
+    applyProtectedFilesChoice({ added: [secretFile], removed: [] });
+
+    expect(
+      await resolveCanvasRefreshFile(liveWorkFilesystem, {
+        absolutePath: secretFile,
+        displayName: "plan.md",
+        relativePath: "notes/plan.md",
+      }),
+    ).toBeUndefined();
+    expect(await read(resolvedBeforeProtect)).toEqual({ kind: "unreadable" });
   });
 });

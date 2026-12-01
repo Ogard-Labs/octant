@@ -12,8 +12,10 @@ import {
   decodeCanvasPlanTaskId,
   decodeCanvasVersionId,
   type CanvasDefinition,
+  type CanvasDesignAssetsOutcome,
   type CanvasPlanTask,
   type CanvasId,
+  type CanvasVersion,
   type CanvasVersionId,
 } from "@octant/contracts/canvas";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
@@ -142,6 +144,11 @@ export interface CanvasWorkspaceTabProps {
    */
   readonly agentEditing?: boolean;
   /**
+   * Live set of running thread IDs in the shell so standalone Canvas tabs can
+   * detect when this Canvas's owning thread is actively running an agent turn.
+   */
+  readonly runningThreadIds?: ReadonlySet<string>;
+  /**
    * The message queue of the Canvas's owning thread. Without it no comment
    * offers Send to agent; with it the turn still runs under the thread's own
    * authority, and the host refuses it when the person cannot reach the thread.
@@ -269,8 +276,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const closeCommentsButton = useRef<HTMLButtonElement | null>(null);
 
   const loadCanvas = useCallback(
-    async (versionId?: string) => {
-      if (props.client === undefined) return;
+    async (versionId?: string): Promise<CanvasVersion | undefined> => {
+      if (props.client === undefined) return undefined;
       const current = (loadToken.current += 1);
       setLoading(true);
       let outcome: Awaited<ReturnType<CanvasClient["get"]>>;
@@ -285,7 +292,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         if (loadToken.current === current) setLoading(false);
         throw error;
       }
-      if (loadToken.current !== current) return;
+      if (loadToken.current !== current) return undefined;
       setLoading(false);
       if (outcome.kind === "ready") {
         setDefinition(outcome.version.definition);
@@ -302,7 +309,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           setReviseBase(null);
           setRefreshSkills([]);
           setMessage("");
-          return;
+          return outcome.version;
         }
         setRefreshSkills(outcome.refreshSkills ?? []);
         setReviseBase({
@@ -326,7 +333,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           },
         });
         setMessage("");
-        return;
+        return outcome.version;
       }
       setDefinition(undefined);
       setSelectedVersionId(undefined);
@@ -336,6 +343,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           ? outcome.reason
           : "Canvas is not authorized in this workspace.",
       );
+      return undefined;
     },
     [props.client, props.tab.canvasId],
   );
@@ -414,31 +422,107 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     loadExportOffers,
   ]);
 
-  // Softly refresh when the dock notices a newer version of the same Canvas
-  // without clearing `definition` or unmounting `editSession`. Also pulses a
-  // brief live presence indicator when a fresh agent revision arrives.
+  // Softly refresh when the dock or workspace notices a newer version of the
+  // same Canvas without clearing `definition` or unmounting `editSession`.
+  // Pulses a brief live presence indicator only for external/agent revisions,
+  // never for the person's own manual edits, saves, or version restores.
+  const localCommittedVersionIdsRef = useRef(new Set<string>());
+  const noteLocalVersionId = useCallback((versionId: string) => {
+    const ids = localCommittedVersionIdsRef.current;
+    ids.add(versionId);
+    if (ids.size > 64) {
+      const oldest = ids.values().next().value;
+      if (oldest !== undefined) ids.delete(oldest);
+    }
+  }, []);
+  useEffect(() => {
+    localCommittedVersionIdsRef.current.clear();
+  }, [props.tab.canvasId]);
+
   const [recentAgentPulse, setRecentAgentPulse] = useState(false);
+  const agentPulseTimerRef = useRef<number | undefined>(undefined);
+  const triggerAgentPulse = useCallback(() => {
+    if (agentPulseTimerRef.current !== undefined) {
+      window.clearTimeout(agentPulseTimerRef.current);
+    }
+    setRecentAgentPulse(true);
+    agentPulseTimerRef.current = window.setTimeout(() => {
+      agentPulseTimerRef.current = undefined;
+      setRecentAgentPulse(false);
+    }, 3500);
+  }, []);
+  useEffect(
+    () => () => {
+      if (agentPulseTimerRef.current !== undefined) {
+        window.clearTimeout(agentPulseTimerRef.current);
+      }
+    },
+    [],
+  );
+
   const prevRevisionKeyRef = useRef(props.revisionKey);
   useEffect(() => {
     const prev = prevRevisionKeyRef.current;
     prevRevisionKeyRef.current = props.revisionKey;
     if (
-      prev === undefined ||
       props.revisionKey === undefined ||
       prev === props.revisionKey ||
       props.client === undefined
     ) {
       return;
     }
-    setRecentAgentPulse(true);
-    const timer = window.setTimeout(() => setRecentAgentPulse(false), 3500);
-    void loadCanvas();
+    if (
+      prev === undefined &&
+      (selectedVersionIdRef.current === undefined ||
+        String(selectedVersionIdRef.current) === props.revisionKey)
+    ) {
+      return;
+    }
+    const nextTokens = props.revisionKey
+      .split(/[,:]/)
+      .map((token) => token.trim())
+      .filter((token) => token.length > 0);
+    const prevTokenSet = new Set(
+      (prev ?? "")
+        .split(/[,:]/)
+        .map((token) => token.trim())
+        .filter((token) => token.length > 0),
+    );
+    const addedTokens = nextTokens.filter((token) => !prevTokenSet.has(token));
+    const isOwnLocalCommit =
+      localCommittedVersionIdsRef.current.has(props.revisionKey) ||
+      (addedTokens.length > 0 &&
+        addedTokens.every((token) => localCommittedVersionIdsRef.current.has(token)));
+    if (isOwnLocalCommit) {
+      return;
+    }
+    let alive = true;
+    void loadCanvas().then((loaded) => {
+      if (!alive || loaded === undefined) return;
+      if (localCommittedVersionIdsRef.current.has(String(loaded.versionId))) return;
+      const checkpointKind = loaded.checkpoint?.kind;
+      if (checkpointKind === "manual-edit" || checkpointKind === "restore-point") return;
+      triggerAgentPulse();
+    });
     void loadHistory();
     void loadExportOffers();
-    return () => window.clearTimeout(timer);
-  }, [props.client, props.revisionKey, loadCanvas, loadHistory, loadExportOffers]);
+    return () => {
+      alive = false;
+    };
+  }, [
+    props.client,
+    props.revisionKey,
+    loadCanvas,
+    loadHistory,
+    loadExportOffers,
+    triggerAgentPulse,
+  ]);
 
-  const isAgentEditing = props.agentEditing === true || recentAgentPulse;
+  const owningThreadId =
+    definition === undefined ? undefined : String(definition.provenance.threadId);
+  const ownerThreadRunning =
+    owningThreadId !== undefined && props.runningThreadIds?.has(owningThreadId) === true;
+  const isAgentEditing = props.agentEditing === true || ownerThreadRunning || recentAgentPulse;
 
   const handleRevise = useCallback(
     async (request: CanvasReviseRequest) => {
@@ -469,10 +553,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     }
     return {
       onRevise: async (blockId, positions) => {
+        const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
+        noteLocalVersionId(String(nextVersionId));
         const result = await reviseDiagramLayout({
           kind: "canvas-diagram-layout-revise",
           canvasId: props.tab.canvasId,
-          versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+          versionId: nextVersionId,
           blockId,
           positions,
           actor: LOCAL_PERSON,
@@ -531,34 +617,48 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     const canvasId = props.tab.canvasId;
     const versionId = String(selectedVersionId);
     const requestKey = `${String(canvasId)}:${versionId}`;
+    // Share one POST /api/canvas/design-assets flight per (versionId, blockId)
+    // across `resolve` (images) and `resolveFonts` (.woff2 faces) so opening a
+    // design block never fires duplicate asset-resolution requests.
+    const inFlightByBlock = new Map<string, Promise<CanvasDesignAssetsOutcome | undefined>>();
+    const loadBlockAssets = (blockId: string): Promise<CanvasDesignAssetsOutcome | undefined> => {
+      const existing = inFlightByBlock.get(blockId);
+      if (existing !== undefined) return existing;
+      const promise = designAssets({
+        canvasId,
+        versionId,
+        blockId,
+        marks: "labelled",
+        isCurrentVersion,
+      }).then(
+        (outcome) => {
+          if (
+            outcome.kind === "ready" &&
+            activeAssetVersion.current === requestKey &&
+            outcome.assets.some(
+              (asset) => asset.status === "resolved" && asset.mark === "unrecorded",
+            )
+          ) {
+            setHasUnrecordedProjectImages(true);
+          }
+          return outcome;
+        },
+        () => {
+          inFlightByBlock.delete(blockId);
+          return undefined;
+        },
+      );
+      inFlightByBlock.set(blockId, promise);
+      return promise;
+    };
     return {
       resolve: async (blockId) => {
-        const outcome = await designAssets({
-          canvasId,
-          versionId,
-          blockId,
-          marks: "labelled",
-          isCurrentVersion,
-        });
-        if (outcome.kind !== "ready") return undefined;
-        if (
-          activeAssetVersion.current === requestKey &&
-          outcome.assets.some((asset) => asset.status === "resolved" && asset.mark === "unrecorded")
-        ) {
-          setHasUnrecordedProjectImages(true);
-        }
-        return outcome.assets;
+        const outcome = await loadBlockAssets(blockId);
+        return outcome?.kind === "ready" ? outcome.assets : undefined;
       },
       resolveFonts: async (blockId) => {
-        const outcome = await designAssets({
-          canvasId,
-          versionId,
-          blockId,
-          marks: "labelled",
-          isCurrentVersion,
-        });
-        if (outcome.kind !== "ready") return undefined;
-        return outcome.resolvedFonts;
+        const outcome = await loadBlockAssets(blockId);
+        return outcome?.kind === "ready" ? outcome.resolvedFonts : undefined;
       },
     };
   }, [isCurrentVersion, props.client, props.tab.canvasId, selectedVersionId]);
@@ -639,10 +739,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     return {
       ...start,
       onSetStatus: async (blockId, taskId, status) => {
+        const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
+        noteLocalVersionId(String(nextVersionId));
         const result = await revisePlanTask({
           kind: "canvas-plan-task-revise",
           canvasId: props.tab.canvasId,
-          versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+          versionId: nextVersionId,
           blockId: decodeCanvasBlockId(blockId),
           taskId: decodeCanvasPlanTaskId(taskId),
           status,
@@ -805,6 +907,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         return { kind: "accepted", nextSequence: sequence };
       }
       const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
+      noteLocalVersionId(String(nextVersionId));
       const result = await reviseDocument({
         kind: "canvas-document-revise",
         canvasId: props.tab.canvasId,
@@ -835,6 +938,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     },
   });
 
+  const [htmlFileMessage, setHtmlFileMessage] = useState<string | undefined>(undefined);
+  const handleReloadAfterConflict = useCallback(() => {
+    editSession.discard();
+    void loadCanvas();
+    void loadHistory();
+    void loadExportOffers();
+  }, [editSession.discard, loadCanvas, loadExportOffers, loadHistory]);
+
   const documentEditRuntime = useMemo<CanvasDocumentEditRuntime | undefined>(() => {
     if (!isHeadSelected || reviseBase === null || reviseDocument === undefined) return undefined;
     return {
@@ -843,6 +954,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       onUndo: editSession.undo,
       onRedo: editSession.redo,
       allowProjectFonts: props.tab.mode === "work" || props.tab.mode === "code",
+      ...(editSession.staleConflict === undefined
+        ? {}
+        : { staleConflict: editSession.staleConflict, onDiscardReload: handleReloadAfterConflict }),
+      ...(editSession.errorMessage === undefined ? {} : { errorMessage: editSession.errorMessage }),
+      ...(htmlFileMessage === undefined ? {} : { statusMessage: htmlFileMessage }),
       onUpdateBlock: (updatedBlock, coalesceKey) => {
         editSession.edit((current) => {
           if (current === undefined) return current;
@@ -884,15 +1000,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     editSession.canRedo,
     editSession.canUndo,
     editSession.edit,
+    editSession.errorMessage,
     editSession.redo,
+    editSession.staleConflict,
     editSession.undo,
+    handleReloadAfterConflict,
+    htmlFileMessage,
     isHeadSelected,
     props.tab.mode,
     reviseBase,
     reviseDocument,
   ]);
 
-  const [htmlFileMessage, setHtmlFileMessage] = useState<string | undefined>(undefined);
   const headSequence = history.reduce(
     (head, entry) => Math.max(head, entry.sequence),
     expectedSequence,
@@ -908,10 +1027,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (restore === undefined || reviseBase === null) return;
       setRestoreBusy(true);
       try {
+        const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
+        noteLocalVersionId(String(nextVersionId));
         const result = await restore({
           kind: "canvas-version-restore",
           canvasId: props.tab.canvasId,
-          versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+          versionId: nextVersionId,
           targetVersionId: decodeCanvasVersionId(input.targetVersionId),
           scope: input.scope,
           expectedSequence: headSequence,
@@ -1121,10 +1242,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     // A failed request or reload still frees the menu and says so; the busy
     // flag never outlives the attempt.
     try {
+      const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
+      noteLocalVersionId(String(nextVersionId));
       const result = await deckPropose({
         kind: "canvas-deck-propose",
         canvasId: props.tab.canvasId,
-        versionId: decodeCanvasVersionId(globalThis.crypto.randomUUID()),
+        versionId: nextVersionId,
         actor: LOCAL_PERSON,
         expectedSequence,
         schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -1902,6 +2025,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       {editSession.errorMessage === undefined && editSession.staleConflict === undefined ? null : (
         <p className="canvas-workspace-tab__notice" data-testid="canvas-edit-status" role="status">
           {editSession.staleConflict ?? editSession.errorMessage}
+          {editSession.staleConflict === undefined ? null : (
+            <>
+              {" "}
+              <OctantButton
+                data-testid="canvas-reload-discard"
+                onClick={handleReloadAfterConflict}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Reload latest
+              </OctantButton>
+            </>
+          )}
         </p>
       )}
       {htmlFileMessage === undefined ? null : (

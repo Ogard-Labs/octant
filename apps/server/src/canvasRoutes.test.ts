@@ -775,9 +775,277 @@ function seedProjection(
 }
 
 describe("resolveCanvasActiveContext", () => {
-  it("reads the active mode Project binding", () => {
+  it("reads the active mode Project binding and admits split-pane Projects while refusing unadmitted ones", () => {
     const context = resolveCanvasActiveContext(bootstrapFor(projectId));
-    expect(context).toEqual({ mode: "chat", projectId });
+    expect(context.mode).toBe("chat");
+    expect(context.projectId).toBe(projectId);
+    expect(context.admitsProject?.(projectId)).toBe(true);
+    expect(context.admitsProject?.(otherProjectId)).toBe(false);
+
+    const thirdProjectId = decodeProjectId("66666666-6666-4666-8666-666666666666");
+    const base = bootstrapFor(projectId);
+    const leadPane = base.workspace.layouts.chat;
+    if (leadPane.kind !== "pane") throw new Error("expected single pane");
+    const splitPaneId = "00000000-0000-4000-8000-000000000902" as never;
+    const splitBootstrap: ShellBootstrap = {
+      ...base,
+      workspace: {
+        ...base.workspace,
+        activePaneIds: { ...base.workspace.activePaneIds, chat: splitPaneId },
+        layouts: {
+          ...base.workspace.layouts,
+          chat: {
+            kind: "split",
+            nodeId: "00000000-0000-4000-8000-000000000901" as never,
+            orientation: "horizontal",
+            ratio: 0.5,
+            first: leadPane,
+            second: {
+              kind: "pane",
+              nodeId: "00000000-0000-4000-8000-000000000904" as never,
+              paneId: splitPaneId,
+              surface: {
+                kind: "chat-thread",
+                id: "00000000-0000-4000-8000-000000000903" as never,
+                mode: "chat",
+                title: "Second project thread",
+                threadId: threadId as never,
+              },
+              context: {
+                host: "local" as never,
+                mode: "chat",
+                projectId: otherProjectId,
+                boundRoot: null,
+              },
+            },
+          },
+        },
+      },
+    };
+    const splitContext = resolveCanvasActiveContext(splitBootstrap);
+    expect(splitContext.mode).toBe("chat");
+    // Active pane's own Project becomes activeContext.projectId.
+    expect(splitContext.projectId).toBe(otherProjectId);
+    // Both the lead Project and the split-pane Project are admitted; an unrelated Project is not.
+    expect(splitContext.admitsProject?.(projectId)).toBe(true);
+    expect(splitContext.admitsProject?.(otherProjectId)).toBe(true);
+    expect(splitContext.admitsProject?.(thirdProjectId)).toBe(false);
+  });
+
+  it("allows Canvas inventory, get, and thread reference cards for a second Project admitted in a split pane", async () => {
+    const thirdProjectId = decodeProjectId("66666666-6666-4666-8666-666666666666");
+    const secondCanvasId = decodeCanvasId("12121212-1212-4121-8121-121212121212");
+    const thirdCanvasId = decodeCanvasId("13131313-1313-4131-8131-131313131313");
+    const projection = new CanvasProjection();
+    seedProjection(projection, projectId);
+    const seedExtra = (
+      targetCanvasId: typeof canvasId,
+      targetProjectId: typeof projectId,
+      title: string,
+    ) => {
+      projection.applyCreated({
+        canvasId: targetCanvasId,
+        version: {
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          canvasId: targetCanvasId,
+          versionId: "23232323-2323-4232-8232-232323232323" as never,
+          sequence: 1,
+          definition: {
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            title,
+            provenance: {
+              mode: "chat",
+              hostId: "local" as never,
+              projectId: targetProjectId,
+              threadId: threadId as never,
+              actor: {
+                kind: "local-user",
+                actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" as never,
+              },
+              providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as never,
+              modelId: "octant-test-model" as never,
+              createdAt: now as never,
+            },
+            sourceManifest: [],
+            blocks: [
+              {
+                blockId: "heading" as never,
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                kind: "heading",
+                level: 1,
+                text: title,
+              },
+            ],
+          },
+          createdBy: {
+            kind: "local-user",
+            actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" as never,
+          },
+          createdAt: now as never,
+        },
+      });
+    };
+    seedExtra(secondCanvasId, otherProjectId, "Split pane canvas");
+    seedExtra(thirdCanvasId, thirdProjectId, "Unadmitted canvas");
+    const base = bootstrapFor(projectId);
+    const leadPane = base.workspace.layouts.chat;
+    if (leadPane.kind !== "pane") throw new Error("expected single pane");
+    // Lead pane remains focused (projectId), while second split pane admits otherProjectId.
+    const splitBootstrap: ShellBootstrap = {
+      ...base,
+      workspace: {
+        ...base.workspace,
+        layouts: {
+          ...base.workspace.layouts,
+          chat: {
+            kind: "split",
+            nodeId: "00000000-0000-4000-8000-000000000901" as never,
+            orientation: "horizontal",
+            ratio: 0.5,
+            first: leadPane,
+            second: {
+              kind: "pane",
+              nodeId: "00000000-0000-4000-8000-000000000904" as never,
+              paneId: "00000000-0000-4000-8000-000000000902" as never,
+              surface: {
+                kind: "chat-thread",
+                id: "00000000-0000-4000-8000-000000000903" as never,
+                mode: "chat",
+                title: "Second project thread",
+                threadId: threadId as never,
+              },
+              context: {
+                host: "local" as never,
+                mode: "chat",
+                projectId: otherProjectId,
+                boundRoot: null,
+              },
+            },
+          },
+        },
+      },
+    };
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability: windowCapability, now: 0 });
+    const canvasService = new CanvasService(
+      {
+        projection,
+        eventStore: {
+          appendVersion: () => {
+            throw new Error("not used");
+          },
+        } as never,
+        uuid: () => "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        clock: () => later as never,
+      },
+      {
+        authorize: (entry, context, project) =>
+          project !== undefined &&
+          String(entry.currentVersion.definition.provenance.projectId) ===
+            String(context.projectId),
+      },
+    );
+    const route = createCanvasRouteHandler({
+      canvasProjection: projection,
+      canvasService,
+      windowAuthorityStore: store,
+      projects: {
+        bootstrap: async () => ({
+          active: [
+            {
+              id: projectId,
+              name: "Lead Chat Project",
+              type: "chat",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1" as never,
+              version: 1 as never,
+              createdAt: now as never,
+              updatedAt: now as never,
+            },
+            {
+              id: otherProjectId,
+              name: "Split Chat Project",
+              type: "chat",
+              lifecycle: "active",
+              pinned: false,
+              rank: "1/1" as never,
+              version: 1 as never,
+              createdAt: now as never,
+              updatedAt: now as never,
+            },
+            {
+              id: thirdProjectId,
+              name: "Unadmitted Chat Project",
+              type: "chat",
+              lifecycle: "active",
+              pinned: false,
+              rank: "2/1" as never,
+              version: 1 as never,
+              createdAt: now as never,
+              updatedAt: now as never,
+            },
+          ],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      },
+      activeContextResolver: async () => resolveCanvasActiveContext(splitBootstrap),
+      now: () => 1,
+    });
+
+    const splitInventory = await route(
+      new Request(`http://127.0.0.1/api/canvas/inventory?projectId=${String(otherProjectId)}`, {
+        method: "GET",
+        headers: { "x-octant-window-capability": windowCapability },
+      }),
+    );
+    expect(splitInventory?.status).toBe(200);
+    const list = decodeCanvasInventoryList(await splitInventory?.json());
+    expect(list.entries.map((entry) => entry.canvasId)).toEqual([secondCanvasId]);
+
+    const splitGet = await route(
+      new Request(`http://127.0.0.1/api/canvas/get?canvasId=${String(secondCanvasId)}`, {
+        method: "GET",
+        headers: { "x-octant-window-capability": windowCapability },
+      }),
+    );
+    expect(splitGet?.status).toBe(200);
+    expect((await splitGet?.json()) as { kind: string }).toMatchObject({ kind: "ready" });
+
+    const splitCards = await route(
+      new Request(
+        `http://127.0.0.1/api/canvas/thread-reference-cards?mode=chat&threadId=${threadId}&projectId=${String(otherProjectId)}`,
+        {
+          method: "GET",
+          headers: { "x-octant-window-capability": windowCapability },
+        },
+      ),
+    );
+    expect(splitCards?.status).toBe(200);
+    expect(decodeCanvasThreadReferenceCardsOutcome(await splitCards?.json()).cards).toHaveLength(1);
+
+    // A third Project not shown in any pane remains refused (empty inventory + unauthorized get).
+    const unadmittedInventory = await route(
+      new Request(`http://127.0.0.1/api/canvas/inventory?projectId=${String(thirdProjectId)}`, {
+        method: "GET",
+        headers: { "x-octant-window-capability": windowCapability },
+      }),
+    );
+    expect(unadmittedInventory?.status).toBe(200);
+    expect(decodeCanvasInventoryList(await unadmittedInventory?.json()).entries).toEqual([]);
+
+    const unadmittedGet = await route(
+      new Request(`http://127.0.0.1/api/canvas/get?canvasId=${String(thirdCanvasId)}`, {
+        method: "GET",
+        headers: { "x-octant-window-capability": windowCapability },
+      }),
+    );
+    expect(unadmittedGet?.status).toBe(200);
+    expect((await unadmittedGet?.json()) as { kind: string }).toMatchObject({
+      kind: "unauthorized",
+    });
   });
 });
 

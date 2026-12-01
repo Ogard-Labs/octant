@@ -5,6 +5,7 @@ import {
   CANVAS_DESIGN_FRAME_MIN_HEIGHT,
   CANVAS_DESIGN_FRAME_MIN_WIDTH,
   CANVAS_MAX_DESIGN_FONTS,
+  type CanvasDesignAssetUnavailableReason,
   type CanvasDesignBlock,
   type CanvasDesignFont,
   type CanvasDesignFontCatalogEntry,
@@ -31,6 +32,7 @@ export interface DesignInspectorPanelProps {
   readonly block: CanvasDesignBlock;
   readonly activeFrame: CanvasDesignFrame;
   readonly selectedLayer?: DesignLayerSummary;
+  readonly resolvedFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
   readonly fontRuntime?: DesignFontRuntime;
   readonly allowProjectFonts?: boolean;
   readonly onSetLayerStyle: (
@@ -127,10 +129,28 @@ const NEUTRAL_SWATCHES: ReadonlyArray<{ readonly label: string; readonly color: 
   { label: "Accent", color: getDefaultToken("accent", "light") },
 ];
 
+function describeUnavailableFontReason(reason: CanvasDesignAssetUnavailableReason): string {
+  switch (reason) {
+    case "missing":
+      return "file not found in this Project";
+    case "refused":
+      return "not allowed in this workspace";
+    case "too-large":
+      return "exceeds the 512 KiB per-font limit";
+    case "design-budget":
+      return "exceeds the 2 MiB design font budget";
+    case "not-an-image":
+      return "not a valid WOFF2 font file";
+    case "changed":
+      return "changed since this version";
+  }
+}
+
 export function DesignInspectorPanel({
   block,
   activeFrame,
   selectedLayer,
+  resolvedFonts,
   fontRuntime,
   allowProjectFonts = false,
   onSetLayerStyle,
@@ -147,10 +167,21 @@ export function DesignInspectorPanel({
   const [googleFamilyInput, setGoogleFamilyInput] = useState("");
   const [fontBusy, setFontBusy] = useState(false);
   const [fontStatus, setFontStatus] = useState<string | undefined>(undefined);
+  const [pendingProjectFont, setPendingProjectFont] = useState<string | undefined>(undefined);
   const [projectFontFamily, setProjectFontFamily] = useState("");
   const [projectFontPath, setProjectFontPath] = useState("");
   const onAddDesignFontRef = useRef(onAddDesignFont);
   onAddDesignFontRef.current = onAddDesignFont;
+  const mountedRef = useRef(true);
+  const fontDownloadRequestRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      fontDownloadRequestRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     if (fontRuntime === undefined) return;
@@ -215,10 +246,47 @@ export function DesignInspectorPanel({
     return entries.length > 0 ? entries : NEUTRAL_SWATCHES;
   }, [block.brand]);
 
+  const unavailableFontsByFamily = useMemo(() => {
+    const resolvedFamilies = new Set<string>();
+    const unavailable = new Map<string, CanvasDesignAssetUnavailableReason>();
+    for (const face of resolvedFonts ?? []) {
+      const lower = face.family.toLowerCase();
+      if (face.status === "resolved") {
+        resolvedFamilies.add(lower);
+        unavailable.delete(lower);
+      } else if (!resolvedFamilies.has(lower) && !unavailable.has(lower)) {
+        unavailable.set(lower, face.reason);
+      }
+    }
+    return { resolvedFamilies, unavailable };
+  }, [resolvedFonts]);
+
+  useEffect(() => {
+    if (pendingProjectFont === undefined || resolvedFonts === undefined) return;
+    const lower = pendingProjectFont.toLowerCase();
+    if (unavailableFontsByFamily.resolvedFamilies.has(lower)) {
+      setFontStatus(`Loaded Project font ${pendingProjectFont}.`);
+      setPendingProjectFont(undefined);
+      return;
+    }
+    const reason = unavailableFontsByFamily.unavailable.get(lower);
+    if (reason !== undefined) {
+      setFontStatus(
+        `Project font ${pendingProjectFont} is unavailable: ${describeUnavailableFontReason(reason)}.`,
+      );
+      setPendingProjectFont(undefined);
+    }
+  }, [pendingProjectFont, resolvedFonts, unavailableFontsByFamily]);
+
   const dims = designFrameDimensions(block, activeFrame);
   const activeFrameId = String(activeFrame.frameId);
+  const [frameTitleDraft, setFrameTitleDraft] = useState<string | undefined>(undefined);
   const [frameWidthDraft, setFrameWidthDraft] = useState<string | undefined>(undefined);
   const [frameHeightDraft, setFrameHeightDraft] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    setFrameTitleDraft(undefined);
+  }, [activeFrameId, activeFrame.title]);
 
   useEffect(() => {
     setFrameWidthDraft(undefined);
@@ -227,6 +295,15 @@ export function DesignInspectorPanel({
   useEffect(() => {
     setFrameHeightDraft(undefined);
   }, [activeFrameId, dims.height]);
+
+  const commitFrameTitleDraft = (raw: string | undefined) => {
+    if (raw === undefined) return;
+    const trimmed = raw.trim();
+    setFrameTitleDraft(undefined);
+    if (trimmed !== "" && trimmed !== activeFrame.title) {
+      onUpdateFrameMeta(activeFrameId, { title: trimmed });
+    }
+  };
 
   const parseBoundedFrameInt = (raw: string, min: number, max: number): number | undefined => {
     const trimmed = raw.trim();
@@ -297,6 +374,8 @@ export function DesignInspectorPanel({
     }
     const targetFrameId = String(activeFrame.frameId);
     const targetLayerId = selectedLayer?.id;
+    const requestId = (fontDownloadRequestRef.current += 1);
+    setPendingProjectFont(undefined);
     setFontBusy(true);
     setFontStatus(`Downloading ${family}…`);
     try {
@@ -304,6 +383,7 @@ export function DesignInspectorPanel({
         family,
         weights: [400, 500, 600, 700],
       });
+      if (!mountedRef.current || fontDownloadRequestRef.current !== requestId) return;
       if (outcome.kind !== "ready") {
         setFontStatus(outcome.reason);
         return;
@@ -332,11 +412,15 @@ export function DesignInspectorPanel({
       );
       setGoogleFamilyInput("");
       const refreshed = await fontRuntime.listCatalog();
+      if (!mountedRef.current || fontDownloadRequestRef.current !== requestId) return;
       if (refreshed.kind === "ready") setCatalog(refreshed.fonts);
     } catch {
+      if (!mountedRef.current || fontDownloadRequestRef.current !== requestId) return;
       setFontStatus(`Could not download ${family}.`);
     } finally {
-      setFontBusy(false);
+      if (mountedRef.current && fontDownloadRequestRef.current === requestId) {
+        setFontBusy(false);
+      }
     }
   };
 
@@ -362,7 +446,22 @@ export function DesignInspectorPanel({
     }
     setProjectFontFamily("");
     setProjectFontPath("");
-    setFontStatus(`Added Project font ${family}.`);
+    const lower = family.toLowerCase();
+    const unavailableReason = unavailableFontsByFamily.unavailable.get(lower);
+    if (unavailableReason !== undefined) {
+      setPendingProjectFont(undefined);
+      setFontStatus(
+        `Project font ${family} is unavailable: ${describeUnavailableFontReason(unavailableReason)}.`,
+      );
+      return;
+    }
+    if (unavailableFontsByFamily.resolvedFamilies.has(lower)) {
+      setPendingProjectFont(undefined);
+      setFontStatus(`Loaded Project font ${family}.`);
+      return;
+    }
+    setPendingProjectFont(family);
+    setFontStatus(`Declared Project font ${family}. Verifying file…`);
   };
 
   return (
@@ -809,25 +908,41 @@ export function DesignInspectorPanel({
             </span>
           </header>
           <div className="design-studio__declared-fonts" aria-label="Attached design fonts">
-            {(block.fonts ?? []).map((font) => (
-              <span className="design-studio__font-badge" key={font.family}>
-                <span>{font.family}</span>
-                {onRemoveDesignFont === undefined ? null : (
-                  <OctantButton
-                    aria-label={`Remove font ${font.family}`}
-                    onClick={() => {
-                      onRemoveDesignFont(font.family);
-                      setFontStatus(undefined);
-                    }}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <X aria-hidden="true" size={12} />
-                  </OctantButton>
-                )}
-              </span>
-            ))}
+            {(block.fonts ?? []).map((font) => {
+              const unavailableReason = unavailableFontsByFamily.unavailable.get(
+                font.family.toLowerCase(),
+              );
+              return (
+                <span
+                  className="design-studio__font-badge"
+                  key={font.family}
+                  {...(unavailableReason === undefined
+                    ? {}
+                    : { title: describeUnavailableFontReason(unavailableReason) })}
+                >
+                  <span>
+                    {unavailableReason === undefined ? font.family : `${font.family} (unavailable)`}
+                  </span>
+                  {onRemoveDesignFont === undefined ? null : (
+                    <OctantButton
+                      aria-label={`Remove font ${font.family}`}
+                      onClick={() => {
+                        onRemoveDesignFont(font.family);
+                        if (pendingProjectFont?.toLowerCase() === font.family.toLowerCase()) {
+                          setPendingProjectFont(undefined);
+                        }
+                        setFontStatus(undefined);
+                      }}
+                      size="icon-sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <X aria-hidden="true" size={12} />
+                    </OctantButton>
+                  )}
+                </span>
+              );
+            })}
           </div>
         </section>
       )}
@@ -841,11 +956,18 @@ export function DesignInspectorPanel({
           <OctantInput
             aria-label="Frame title"
             data-testid="design-inspector-frame-title"
-            onChange={(event) =>
-              onUpdateFrameMeta(String(activeFrame.frameId), { title: event.target.value })
-            }
+            onBlur={() => commitFrameTitleDraft(frameTitleDraft)}
+            onChange={(event) => setFrameTitleDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                commitFrameTitleDraft(frameTitleDraft);
+              } else if (event.key === "Escape") {
+                setFrameTitleDraft(undefined);
+              }
+            }}
             type="text"
-            value={activeFrame.title}
+            value={frameTitleDraft ?? activeFrame.title}
           />
         </label>
         <div className="design-studio__grid-2">

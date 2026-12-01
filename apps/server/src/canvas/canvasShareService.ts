@@ -75,6 +75,11 @@ export interface CanvasShareServiceDependencies {
     context: CanvasAuthorizationContext,
     project: CanvasProjectRecord | undefined,
   ) => boolean;
+  /**
+   * Whether the thread owning this Canvas is in Plan mode. Plan is read-only
+   * outside its own Canvas revisions, so sharing stays refused.
+   */
+  readonly planMode?: (version: CanvasVersion) => boolean;
 }
 
 /**
@@ -108,6 +113,7 @@ export class CanvasShareService {
   readonly #owner: { readonly kind: "local-user"; readonly actorId: string };
   readonly #sharingEnabled: boolean;
   readonly #authorize: CanvasShareServiceDependencies["authorize"];
+  readonly #planMode: CanvasShareServiceDependencies["planMode"];
   readonly #records = new Map<string, CanvasShareSnapshotRecord>();
   /**
    * The access log an overview can publish, held per Canvas and capped at the
@@ -126,6 +132,7 @@ export class CanvasShareService {
     this.#owner = options.owner;
     this.#sharingEnabled = options.sharingEnabled ?? true;
     this.#authorize = dependencies.authorize;
+    this.#planMode = dependencies.planMode;
     // Share state is a projection of the journal, so it is rebuilt by replay on
     // every start rather than carried across restarts in memory.
     const replayed = options.eventStore.replay();
@@ -215,6 +222,7 @@ export class CanvasShareService {
     }
     const entry = this.#projection.getById(request.canvasId);
     if (entry === undefined || !this.#authorize(entry, context, project)) return undefined;
+    if (this.#planMode?.(entry.currentVersion) === true) return undefined;
     const snapshotId = String(request.snapshotId);
     return {
       version: entry.currentVersion,
@@ -265,6 +273,9 @@ export class CanvasShareService {
     }
     if (!this.#authorize(entry, context, project) || project === undefined) {
       return denied("unauthorized", "Canvas sharing is not authorized in this workspace.");
+    }
+    if (this.#planMode?.(entry.currentVersion) === true) {
+      return denied("unauthorized", "A Plan thread's Canvas cannot be shared.");
     }
     // A repeated snapshot id replays its admitted share rather than minting a
     // second one; a reused id pointed at a different Canvas fails closed.

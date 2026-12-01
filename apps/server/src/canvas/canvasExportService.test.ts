@@ -215,6 +215,7 @@ function harness(
     readonly renderer?: CanvasExportRenderer;
     readonly resolveDesignAssets?: CanvasExportServiceOptions["resolveDesignAssets"];
     readonly resolveDesignFonts?: CanvasExportServiceOptions["resolveDesignFonts"];
+    readonly planMode?: CanvasExportServiceOptions["planMode"];
   },
 ) {
   const calls: CanvasExportRenderedOutput[] = [];
@@ -248,6 +249,7 @@ function harness(
       ...(options?.resolveDesignFonts === undefined
         ? {}
         : { resolveDesignFonts: options.resolveDesignFonts }),
+      ...(options?.planMode === undefined ? {} : { planMode: options.planMode }),
     });
   const service = makeService();
   const envelopes = (): ReadonlyArray<EventEnvelope> =>
@@ -1907,6 +1909,40 @@ describe("export package identity", () => {
     const recordedActors = envelopes().map((envelope) => envelope.actor);
     expect(recordedActors.length).toBeGreaterThan(0);
     expect(recordedActors.every((actor) => actor.kind === "remote-device")).toBe(true);
+    connection.close();
+  });
+
+  it("refuses export prepare and decide for a Plan thread's Canvas, including when the thread enters Plan mid-approval", async () => {
+    let inPlan = true;
+    const { calls, service, eventStore, connection } = harness(undefined, {
+      planMode: () => inPlan,
+    });
+
+    expect(await service.prepare(prepareRequest(), true)).toMatchObject({
+      kind: "refused",
+      code: "unauthorized",
+    });
+
+    inPlan = false;
+    const prepared = await service.prepare(prepareRequest(), true);
+    expect(prepared.kind).toBe("approval");
+    if (prepared.kind !== "approval") {
+      connection.close();
+      return;
+    }
+
+    inPlan = true;
+    expect(
+      await service.decide({
+        canvasId,
+        approvalId: prepared.card.approvalId,
+        decision: "approved",
+        permitted: true,
+        actor: localActor,
+      }),
+    ).toMatchObject({ kind: "refused", code: "unauthorized" });
+    expect(calls).toHaveLength(0);
+    expect(eventStore.replay()).toEqual([]);
     connection.close();
   });
 });

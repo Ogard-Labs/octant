@@ -162,6 +162,7 @@ export const dockModuleInputs = {
     "canvasRevision",
     "serverUrl",
     "subject",
+    "threadRunning",
     "windowCapability",
     "writtenCanvasId",
   ],

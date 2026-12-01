@@ -46,6 +46,7 @@ type Props = Pick<
   | "canvasRevision"
   | "serverUrl"
   | "subject"
+  | "threadRunning"
   | "windowCapability"
   | "writtenCanvasId"
 >;
@@ -99,8 +100,15 @@ export function ArtifactDockList(props: {
  * an artifact the Artifacts library would not show this window.
  */
 export default function ArtifactsModule(props: Props) {
-  const { canvasClient, canvasRevision, serverUrl, subject, windowCapability, writtenCanvasId } =
-    props;
+  const {
+    canvasClient,
+    canvasRevision,
+    serverUrl,
+    subject,
+    threadRunning,
+    windowCapability,
+    writtenCanvasId,
+  } = props;
   const projectId = subject.projectId;
   const [state, setState] = useState<Listing>({ status: "loading" });
   const [threadCards, setThreadCards] = useState<ReadonlyArray<CanvasThreadReferenceCard>>([]);
@@ -278,6 +286,16 @@ export default function ArtifactsModule(props: Props) {
       tab = undefined;
     }
     const canSwitchToList = projectId !== undefined || threadCards.length > 1 || open !== undefined;
+    const openThreadCard = threadCards.find(
+      (card) => String(card.canvasId) === String(resolvedOpen.canvasId),
+    );
+    const effectiveRevisionKey =
+      openThreadCard !== undefined
+        ? String(openThreadCard.versionId)
+        : String(resolvedOpen.versionId);
+    const agentEditing =
+      threadRunning === true &&
+      (openThreadCard !== undefined || String(resolvedOpen.canvasId) === writtenCanvasId);
     return (
       <div className="dock-canvas-tool">
         <PaneBar title={resolvedOpen.title}>
@@ -299,8 +317,9 @@ export default function ArtifactsModule(props: Props) {
           <Suspense fallback={<OctantEmpty state="loading" title="Loading artifact" />}>
             <CanvasWorkspaceTab
               key={String(resolvedOpen.canvasId)}
+              agentEditing={agentEditing}
               client={canvasClient}
-              revisionKey={String(resolvedOpen.versionId)}
+              revisionKey={effectiveRevisionKey}
               tab={tab}
               {...(serverUrl === undefined || windowCapability === undefined
                 ? {}

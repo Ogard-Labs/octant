@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isProtectedSecretPath } from "../process/secretGuard";
 import { readConfinedWorkFile } from "../work/workConfinedRead";
 import type { WorkFilesystemPort } from "../work/workFilesystemPort";
 import type {
@@ -23,11 +24,16 @@ import type {
 export async function resolveCanvasRefreshFile(
   filesystem: WorkFilesystemPort,
   file: Omit<CanvasRefreshResolvedFile, "identity">,
+  options?: { readonly pathRefused?: (absolutePath: string) => boolean },
 ): Promise<CanvasRefreshResolvedFile | undefined> {
+  const pathRefused = options?.pathRefused ?? isProtectedSecretPath;
+  if (pathRefused(file.absolutePath)) return undefined;
   let identity: CanvasRefreshFileIdentity;
   try {
     const observed = await filesystem.lstat(file.absolutePath);
     if (!observed.isFile || observed.isSymbolicLink) return undefined;
+    const canonical = await filesystem.realpath(file.absolutePath).catch(() => file.absolutePath);
+    if (pathRefused(canonical)) return undefined;
     identity = { device: observed.device, inode: observed.inode, byteLength: observed.size };
   } catch {
     return undefined;
@@ -54,7 +60,14 @@ export async function readCanvasRefreshFile(input: {
   readonly filesystem: WorkFilesystemPort;
   readonly file: CanvasRefreshResolvedFile;
   readonly maxBytes: number;
+  readonly pathRefused?: (absolutePath: string) => boolean;
 }): Promise<CanvasRefreshFileContent> {
+  const pathRefused = input.pathRefused ?? isProtectedSecretPath;
+  if (pathRefused(input.file.absolutePath)) return { kind: "unreadable" };
+  const canonical = await input.filesystem
+    .realpath(input.file.absolutePath)
+    .catch(() => input.file.absolutePath);
+  if (pathRefused(canonical)) return { kind: "unreadable" };
   if (input.file.identity.byteLength > input.maxBytes) return { kind: "oversized" };
   const bytes = await readConfinedWorkFile({
     filesystem: input.filesystem,

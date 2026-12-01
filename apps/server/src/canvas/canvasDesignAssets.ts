@@ -27,6 +27,7 @@ import {
   type CanvasShareResolvedImages,
 } from "@octant/domain";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
+import { isProtectedSecretPath } from "../process/secretGuard";
 import { readConfinedWorkFile } from "../work/workConfinedRead";
 import type { WorkFilesystemPort } from "../work/workFilesystemPort";
 import { joinWorkPath, resolveContainedWorkPath } from "../work/workPathConfinement";
@@ -298,8 +299,12 @@ export async function readCanvasDesignAssetFile(input: {
   readonly root: string;
   readonly path: string;
   readonly maximumBytes: number;
+  readonly pathRefused?: (absolutePath: string) => boolean;
 }): Promise<CanvasDesignAssetRead> {
-  const prepared = await prepareCanvasDesignAssetFile(input);
+  const prepared = await prepareCanvasDesignAssetFile({
+    ...input,
+    pathRefused: input.pathRefused ?? isProtectedSecretPath,
+  });
   if (prepared.status === "unavailable") return prepared;
   const bytes = await prepared.read();
   return bytes === undefined

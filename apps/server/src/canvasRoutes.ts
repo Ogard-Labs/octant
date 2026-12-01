@@ -109,6 +109,7 @@ import {
   projectInventoryEntryFromProjection,
   referencedBundledDesignFonts,
 } from "@octant/domain";
+import { activePaneContext, windowAdmitsProject } from "@octant/domain/shell-policy";
 import { readableMockup, renderCanvasHtmlFile } from "./canvas/artifactDocumentRender";
 import type { CanvasDesignAssetVersionContext } from "./canvas/canvasDesignAssets";
 import type {
@@ -316,6 +317,11 @@ export interface CanvasRouteDependencies {
 export interface CanvasActiveContext {
   readonly mode: ShellBootstrap["workspace"]["activeMode"];
   readonly projectId: ProjectId | null;
+  /**
+   * Whether the window admits `projectId` in `mode` (via its lead or any
+   * visible split pane). Absent on simplified stubs, which match `projectId`.
+   */
+  readonly admitsProject?: (projectId: ProjectId | null) => boolean;
 }
 
 /** What it takes to decide whether one window may read one Canvas. */
@@ -350,9 +356,12 @@ export async function readCanvasForWindow(
 export function resolveCanvasActiveContext(bootstrap: ShellBootstrap): CanvasActiveContext {
   const { workspace } = bootstrap;
   const mode = workspace.activeMode;
-  // A Canvas rests only in its lead's Project (another Project's is not
-  // placed), so the lead is what a named Canvas is judged against.
-  return { mode, projectId: workspace.contextByMode[mode].projectId };
+  const active = activePaneContext(workspace, mode);
+  return {
+    mode,
+    projectId: active.projectId,
+    admitsProject: (projectId) => windowAdmitsProject(workspace, mode, projectId),
+  };
 }
 
 export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) {
@@ -1477,7 +1486,11 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             origin,
           );
         }
-        const context = await resolveCreateContext(dependencies, authenticatedWindowId);
+        const context = await resolveCreateContext(
+          dependencies,
+          authenticatedWindowId,
+          requestedWorkspaceProjectId(body.value),
+        );
         if (context.kind === "unauthorized") {
           return jsonResponse(
             decodeCanvasCreateResult({
@@ -1550,7 +1563,11 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           principal.kind === "remote-device" && principalActsAsHostPerson(principal);
         const context = pairedPerson
           ? await resolveNamedImportContext(dependencies, authenticatedWindowId, body.value)
-          : await resolveCreateContext(dependencies, authenticatedWindowId);
+          : await resolveCreateContext(
+              dependencies,
+              authenticatedWindowId,
+              requestedWorkspaceProjectId(body.value),
+            );
         if (context.kind !== "ok") {
           return jsonResponse(
             decodeCanvasHtmlImportResult({
@@ -2524,6 +2541,20 @@ type AuthorizedCanvasContext =
   | { readonly kind: "unauthorized" }
   | { readonly kind: "unavailable"; readonly reason: string };
 
+function requestedWorkspaceProjectId(body: unknown): ProjectId | null | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  const workspace = (body as { readonly workspace?: unknown }).workspace;
+  if (typeof workspace !== "object" || workspace === null) return undefined;
+  const projectId = (workspace as { readonly projectId?: unknown }).projectId;
+  if (projectId === null) return null;
+  if (typeof projectId !== "string") return undefined;
+  try {
+    return decodeProjectId(projectId);
+  } catch {
+    return undefined;
+  }
+}
+
 async function resolveInventoryAuthority(
   dependencies: CanvasRouteDependencies,
   windowId: WindowId,
@@ -2535,14 +2566,17 @@ async function resolveInventoryAuthority(
   } catch {
     return { kind: "denied" };
   }
-  if (activeContext === undefined || activeContext.projectId === null) return { kind: "denied" };
+  if (activeContext === undefined) return { kind: "denied" };
   const bootstrap = await dependencies.projects.bootstrap(windowId);
   const project = bootstrap.active.find((candidate) => candidate.id === projectId);
   if (project === undefined || project.lifecycle !== "active") return { kind: "denied" };
+  const admittedProjectId =
+    activeContext.admitsProject?.(projectId) === true ? projectId : activeContext.projectId;
   if (
+    admittedProjectId === null ||
     !authorizeCanvasInventoryAccess({
       requestedProjectId: projectId,
-      activeProjectId: activeContext.projectId,
+      activeProjectId: admittedProjectId,
       activeMode: activeContext.mode,
       projectMode: project.type,
     })
@@ -2555,6 +2589,7 @@ async function resolveInventoryAuthority(
 async function resolveCreateContext(
   dependencies: CanvasRouteDependencies,
   windowId: WindowId,
+  requestedProjectId?: ProjectId | null,
 ): Promise<AuthorizedCanvasContext> {
   let activeContext: CanvasActiveContext | undefined;
   try {
@@ -2563,23 +2598,31 @@ async function resolveCreateContext(
     return { kind: "unauthorized" };
   }
   if (activeContext === undefined) return { kind: "unauthorized" };
+  const targetProjectId =
+    requestedProjectId !== undefined && activeContext.admitsProject?.(requestedProjectId) === true
+      ? requestedProjectId
+      : activeContext.projectId;
+  const resolvedContext: CanvasActiveContext =
+    targetProjectId === activeContext.projectId
+      ? activeContext
+      : { ...activeContext, projectId: targetProjectId };
   // A Chat window with no Project open creates a Canvas owned by the thread
   // the request names; the service checks that thread before anything is
-  // journaled. Every other mode needs its active Project.
-  if (activeContext.projectId === null) {
-    return activeContext.mode === "chat"
-      ? { kind: "ok", activeContext, project: undefined }
+  // journaled. Every other mode needs an admitted Project.
+  if (resolvedContext.projectId === null) {
+    return resolvedContext.mode === "chat"
+      ? { kind: "ok", activeContext: resolvedContext, project: undefined }
       : { kind: "unauthorized" };
   }
   const bootstrap = await dependencies.projects.bootstrap(windowId);
-  const project = bootstrap.active.find((candidate) => candidate.id === activeContext.projectId);
+  const project = bootstrap.active.find((candidate) => candidate.id === resolvedContext.projectId);
   if (project === undefined || project.lifecycle !== "active") {
     return { kind: "unavailable", reason: "The active Canvas Project is unavailable." };
   }
-  if (project.type !== activeContext.mode) return { kind: "unauthorized" };
+  if (project.type !== resolvedContext.mode) return { kind: "unauthorized" };
   return {
     kind: "ok",
-    activeContext,
+    activeContext: resolvedContext,
     project: {
       id: String(project.id),
       type: project.type,
@@ -2691,7 +2734,11 @@ async function resolveAuthorizedContext(
       ? { kind: "ok", activeContext, project: undefined }
       : { kind: "unauthorized" };
   }
-  if (activeContext.projectId === null) return { kind: "unauthorized" };
+  const admittedProjectId =
+    activeContext.admitsProject?.(provenance.projectId) === true
+      ? provenance.projectId
+      : activeContext.projectId;
+  if (admittedProjectId === null) return { kind: "unauthorized" };
   const bootstrap = await dependencies.projects.bootstrap(windowId);
   const project = bootstrap.active.find((candidate) => candidate.id === provenance.projectId);
   if (project === undefined || project.lifecycle !== "active") {
@@ -2703,7 +2750,7 @@ async function resolveAuthorizedContext(
   if (
     !authorizeCanvasInventoryAccess({
       requestedProjectId: provenance.projectId,
-      activeProjectId: activeContext.projectId,
+      activeProjectId: admittedProjectId,
       activeMode: activeContext.mode,
       projectMode: project.type,
     }) ||
@@ -2711,9 +2758,13 @@ async function resolveAuthorizedContext(
   ) {
     return { kind: "unauthorized" };
   }
+  const resolvedContext: CanvasActiveContext =
+    admittedProjectId === activeContext.projectId
+      ? activeContext
+      : { ...activeContext, projectId: admittedProjectId };
   return {
     kind: "ok",
-    activeContext,
+    activeContext: resolvedContext,
     project: {
       id: String(project.id),
       type: project.type,

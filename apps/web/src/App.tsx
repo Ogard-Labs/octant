@@ -1588,6 +1588,11 @@ function LaunchedShell(
   const [canvasRevisionsByThread, setCanvasRevisionsByThread] = useState<
     ReadonlyMap<ThreadUtilityDockKey, string>
   >(new Map());
+  // Latest observed version and owning thread per Canvas id so standalone
+  // Canvas tabs in the workspace refresh and show live agent presence.
+  const [canvasRevisionsById, setCanvasRevisionsById] = useState<
+    ReadonlyMap<string, { readonly versionId: string; readonly originThreadId: string }>
+  >(new Map());
   /**
    * Document paths each thread's live turns reported on the previous pass, so
    * a path that disappears reads as the turn deleting it rather than as a
@@ -4175,14 +4180,37 @@ function LaunchedShell(
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
   ): void {
     const key = threadUtilityDockKey(mode, threadId);
-    const revision = cards
-      .filter(isAuthorizedCanvasDocument)
+    const authorizedCards = cards.filter(isAuthorizedCanvasDocument);
+    const revision = authorizedCards
       .map((card) => String(card.versionId))
       .sort()
       .join(",");
     setCanvasRevisionsByThread((current) =>
       current.get(key) === revision ? current : new Map(current).set(key, revision),
     );
+    if (authorizedCards.length > 0) {
+      setCanvasRevisionsById((current) => {
+        let next:
+          | Map<string, { readonly versionId: string; readonly originThreadId: string }>
+          | undefined;
+        for (const card of authorizedCards) {
+          const canvasKey = String(card.canvasId);
+          const versionId = String(card.versionId);
+          const originThreadId = String(card.originThreadId);
+          const existing = current.get(canvasKey);
+          if (
+            existing !== undefined &&
+            existing.versionId === versionId &&
+            existing.originThreadId === originThreadId
+          ) {
+            continue;
+          }
+          next ??= new Map(current);
+          next.set(canvasKey, { versionId, originThreadId });
+        }
+        return next ?? current;
+      });
+    }
     const documents = cards
       .filter((card) => isAuthorizedCanvasDocument(card) && card.presentation !== "inline")
       .map((card) => ({
@@ -10471,6 +10499,7 @@ function LaunchedShell(
                         : { activeThreadUsageReporting })}
                       agentProfiles={agentProfiles}
                       {...(browserToolThreadId === undefined ? {} : { browserToolThreadId })}
+                      canvasRevisionsById={canvasRevisionsById}
                       chatController={chatController}
                       chatReadCursorStore={chatReadCursorStore}
                       clients={launchedClients}

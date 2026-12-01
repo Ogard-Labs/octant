@@ -96,25 +96,43 @@ export function useCanvasEditSession<T>(
   const onCommitRef = useRef(options.onCommit);
   onCommitRef.current = options.onCommit;
   const sequenceRef = useRef(options.baseSequence);
+  const committedBaseRef = useRef<T>(options.baseValue);
+  const lastLocalCommitSequenceRef = useRef<number | undefined>(undefined);
+  const hasMountedRef = useRef(false);
   const lastCoalesceRef = useRef<{ readonly key: string; readonly at: number } | undefined>(
     undefined,
   );
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingFlushRef = useRef(false);
   const inFlightFlushRef = useRef<Promise<boolean> | null>(null);
+  const inFlightCommitRef = useRef(false);
 
   // Sync external head updates only when the local buffer is clean so an
   // in-progress edit is never overwritten silently and its pinned base sequence
-  // never advances past the revision it was edited from.
+  // never advances past the revision it was edited from. When an update echoes
+  // back our own local commit sequence, keep the undo/redo stack intact.
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
     if (!dirtyRef.current) {
+      const isOwnCommitEcho =
+        options.baseValue !== undefined &&
+        lastLocalCommitSequenceRef.current !== undefined &&
+        options.baseSequence === lastLocalCommitSequenceRef.current;
       sequenceRef.current = options.baseSequence;
+      committedBaseRef.current = options.baseValue;
+      draftRef.current = options.baseValue;
       setDraft(options.baseValue);
-      undoStackRef.current = [];
-      redoStackRef.current = [];
-      setUndoStack([]);
-      setRedoStack([]);
       setStaleConflict(undefined);
+      if (!isOwnCommitEcho) {
+        lastLocalCommitSequenceRef.current = undefined;
+        undoStackRef.current = [];
+        redoStackRef.current = [];
+        setUndoStack([]);
+        setRedoStack([]);
+      }
     }
   }, [options.baseSequence, options.baseValue]);
 
@@ -146,17 +164,24 @@ export function useCanvasEditSession<T>(
       pendingFlushRef.current = false;
       setErrorMessage(undefined);
       const snapshotToCommit = draftRef.current;
+      inFlightCommitRef.current = true;
       let shouldFollowUp = false;
       try {
         const outcome = await onCommitRef.current(snapshotToCommit, sequenceRef.current);
         if (outcome.kind === "accepted") {
           sequenceRef.current = outcome.nextSequence;
+          lastLocalCommitSequenceRef.current = outcome.nextSequence;
+          committedBaseRef.current = snapshotToCommit;
           setStaleConflict(undefined);
           // Only clear dirty if no newer edit landed while the commit was in flight.
           if (Object.is(draftRef.current, snapshotToCommit)) {
+            clearTimer();
+            pendingFlushRef.current = false;
             setDirty(false);
             dirtyRef.current = false;
           } else {
+            setDirty(true);
+            dirtyRef.current = true;
             shouldFollowUp = true;
           }
           return true;
@@ -173,6 +198,7 @@ export function useCanvasEditSession<T>(
       } finally {
         setSaving(false);
         savingRef.current = false;
+        inFlightCommitRef.current = false;
         inFlightFlushRef.current = null;
         if (shouldFollowUp && dirtyRef.current && editableRef.current) {
           if (pendingFlushRef.current) {
@@ -263,16 +289,19 @@ export function useCanvasEditSession<T>(
     const nextRedo = [...redoStackRef.current, current];
     undoStackRef.current = remaining;
     redoStackRef.current = nextRedo;
+    draftRef.current = target.value;
+    // Stay dirty while a commit is in flight even if target matches committedBaseRef,
+    // because the pending commit is moving the server to a different snapshot.
+    const stillDirty =
+      inFlightCommitRef.current || !Object.is(target.value, committedBaseRef.current);
+    dirtyRef.current = stillDirty;
     setUndoStack(remaining);
     setRedoStack(nextRedo);
     setDraft(target.value);
-    draftRef.current = target.value;
-    const stillDirty = remaining.length > 0 || !Object.is(target.value, options.baseValue);
     setDirty(stillDirty);
-    dirtyRef.current = stillDirty;
     if (stillDirty) scheduleSettle();
     else clearTimer();
-  }, [clearTimer, options.baseValue, options.editable, scheduleSettle]);
+  }, [clearTimer, options.editable, scheduleSettle]);
 
   const redo = useCallback(() => {
     if (!options.editable) return;
@@ -287,20 +316,26 @@ export function useCanvasEditSession<T>(
       appended.length > undoLimit ? appended.slice(appended.length - undoLimit) : appended;
     undoStackRef.current = nextUndo;
     redoStackRef.current = remaining;
+    draftRef.current = target;
+    // Stay dirty while a commit is in flight even if target matches committedBaseRef,
+    // because the pending commit is moving the server to a different snapshot.
+    const stillDirty = inFlightCommitRef.current || !Object.is(target, committedBaseRef.current);
+    dirtyRef.current = stillDirty;
     setUndoStack(nextUndo);
     setRedoStack(remaining);
     setDraft(target);
-    draftRef.current = target;
-    setDirty(true);
-    dirtyRef.current = true;
-    scheduleSettle();
-  }, [now, options.editable, scheduleSettle, undoLimit]);
+    setDirty(stillDirty);
+    if (stillDirty) scheduleSettle();
+    else clearTimer();
+  }, [clearTimer, now, options.editable, scheduleSettle, undoLimit]);
 
   const discard = useCallback(() => {
     clearTimer();
     pendingFlushRef.current = false;
     lastCoalesceRef.current = undefined;
+    lastLocalCommitSequenceRef.current = undefined;
     sequenceRef.current = options.baseSequence;
+    committedBaseRef.current = options.baseValue;
     setDraft(options.baseValue);
     draftRef.current = options.baseValue;
     undoStackRef.current = [];
