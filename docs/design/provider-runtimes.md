@@ -3079,6 +3079,14 @@ variable for the agent's data folder (`GEMINI_CLI_HOME`, `COPILOT_HOME`,
 `VIBE_HOME` and the like) applies on either home, and is what keeps the
 agent's sessions in one place.
 
+The managed home sits under Octant's provider data, which every confined
+launch is denied but for its own account home; the launch names the managed
+home as its own account path, so it is reopened even when it is also the bound
+root. A readiness check binds it as the root, and a bound root is never counted
+as an account home, so before this Mistral Vibe could not start under the
+check ("PermissionError: [Errno 1] Operation not permitted", Vibe 3.1.5,
+2026-12-01) and never passed one.
+
 Rationale for the third condition: one thread alternates between the two
 homes (plan then act, act then plan, a level that adds a sandbox, a thread
 older than this rule). An agent whose sessions follow `HOME` or an XDG folder

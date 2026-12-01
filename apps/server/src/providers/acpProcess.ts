@@ -996,6 +996,13 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
                 profile.process.requiresChildServer === true ||
                 readsLoginKeychain,
               additionalWriteRoots: [managedHome, ...hostAuthentication.writePaths],
+              // The managed home is this agent's account home under Octant's
+              // provider data, which every launch is denied but for its own.
+              // Named here, it is reopened even when it is also the bound root,
+              // as the connection check binds it: Mistral Vibe 3.1.5 otherwise
+              // died reading its own working folder ("PermissionError: [Errno
+              // 1] Operation not permitted").
+              ownAccountPaths: [managedHome],
               ...(platform === "linux" && credentialFiles.length > 0
                 ? { guardedReadFiles: credentialFiles }
                 : {}),
