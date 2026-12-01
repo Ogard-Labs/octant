@@ -49,6 +49,11 @@ import { ComposerInput, type ComposerInputElement } from "../composer/ComposerIn
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
 import { MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/chat";
 import { MAX_COMPOSER_ATTACHMENT_BYTES } from "./composerAttachmentCapability";
+import {
+  attachmentCountRefusal,
+  attachmentTotalRefusal,
+  fitAttachmentImage,
+} from "../composer/attachmentImageFit";
 
 export interface ChatWelcomeProps {
   /**
@@ -102,6 +107,41 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   const typedScope = useNewTaskTypedScope();
   const [attachmentNotice, setAttachmentNotice] = useState<string>();
   const [stagedFiles, setStagedFiles] = useState<ReadonlyArray<File>>([]);
+  // The files as staged now, read by a picture whose scaling ends after the
+  // last render, and the pictures still being scaled down.
+  const stagedRef = useRef(stagedFiles);
+  stagedRef.current = stagedFiles;
+  const scaling = useRef(new Set<Promise<void>>());
+  // A file chosen here goes by the rules every composer applies to a message:
+  // at most MAX_CHAT_TURN_ATTACHMENTS files, a large picture scaled down first,
+  // and the files together within the message's total. This composer staged
+  // every file as chosen, so the host refused the first message instead.
+  const stageFile = (file: File) => {
+    const name = pastedImageName(file);
+    if (file.size === 0 || file.size > MAX_COMPOSER_ATTACHMENT_BYTES) {
+      setAttachmentNotice(`${name} is ${file.size === 0 ? "empty" : "too large to attach"}.`);
+      return;
+    }
+    if (stagedRef.current.length + scaling.current.size >= MAX_CHAT_TURN_ATTACHMENTS) {
+      setAttachmentNotice(attachmentCountRefusal(MAX_CHAT_TURN_ATTACHMENTS));
+      return;
+    }
+    setAttachmentNotice(undefined);
+    const fitted = fitAttachmentImage(file).then((sent) => {
+      scaling.current.delete(fitted);
+      const refusal = attachmentTotalRefusal(
+        stagedRef.current.reduce((bytes, staged) => bytes + staged.size, 0),
+        { name, size: sent.size },
+      );
+      if (refusal !== undefined) {
+        setAttachmentNotice(refusal);
+        return;
+      }
+      stagedRef.current = [...stagedRef.current, sent];
+      setStagedFiles(stagedRef.current);
+    });
+    scaling.current.add(fitted);
+  };
   // This composer has no suggestion list, so a capability token typed here can
   // only ever leave as unattached prose; the refusal says where one attaches.
   const slash = useComposerSlashCommands({
@@ -169,6 +209,13 @@ export function ChatWelcome(props: ChatWelcomeProps) {
 
   const submit = useCallback(() => {
     if (!canSubmit) return;
+    // A picture still being scaled down is waited for, so it leaves with this
+    // message rather than staying behind for the next one.
+    if (scaling.current.size > 0) {
+      void Promise.allSettled([...scaling.current]).then(() => submit());
+      return;
+    }
+    const stagedFiles = stagedRef.current;
     const onCreateChat = withTypedSend(props.onCreateChat, typedScope, trimmed);
     const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
       receipt.selection === undefined ? [] : [receipt.selection],
@@ -389,10 +436,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                 <ComposerAttachButton
                   busy={!ready || props.creating === true}
                   onRefused={setAttachmentNotice}
-                  onFileSelected={(file) => {
-                    setAttachmentNotice(undefined);
-                    setStagedFiles((current) => [...current, file]);
-                  }}
+                  onFileSelected={stageFile}
                 />
               ),
               leading: <></>,
