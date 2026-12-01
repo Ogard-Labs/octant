@@ -547,7 +547,7 @@ describe("ThreadComposer", () => {
     expect(container.querySelector(".composer-field__attach")).toBeNull();
     // The composer is its frame alone, and the frame holds the notice cards
     // (none here, so the group is empty and takes no room), the box and the
-    // line under it.
+    // line under it. A thread with no queue adds nothing above them.
     expect(frame?.children).toHaveLength(1);
     const inner = frame?.children[0];
     expect(inner).toHaveClass("composer-frame");
@@ -561,6 +561,29 @@ describe("ThreadComposer", () => {
     expect(inner?.children[3]).toBe(container.querySelector(".composer-under"));
     expect(inner?.children[3]?.children).toHaveLength(1);
     expect(inner?.children[3]?.children[0]).toBe(container.querySelector(".composer-row"));
+  });
+
+  it("keeps the thread's queued messages on the page above the box, never inside it", () => {
+    const { container } = render(
+      <ThreadComposer
+        presentation="follow-up"
+        input={<textarea aria-label="Message" className="composer-input" />}
+        queue={<section aria-label="Message queue">2 queued</section>}
+        row={{ actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } } }}
+      />,
+    );
+    const surface = container.querySelector(".thread-composer__surface");
+    const queue = screen.getByRole("region", { name: "Message queue" });
+    expect(surface).toContainElement(screen.getByRole("textbox", { name: "Message" }));
+    expect(surface).not.toContainElement(queue);
+    // The queue is a row of the frame itself, above the notice cards.
+    expect(queue.parentElement).toHaveClass("composer-frame");
+    expect(queue.nextElementSibling).toBe(container.querySelector(".composer-notices"));
+    expect(
+      queue.compareDocumentPosition(surface as Element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    // A queue above the box is not a longer message: the box keeps its one row.
+    expect(surface).toHaveAttribute("data-shape", "pill");
   });
 
   it("keeps the message label a direct child of the prompt cell so the input stays full width", () => {

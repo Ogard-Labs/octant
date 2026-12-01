@@ -152,10 +152,10 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".code-block__pre .mtk1",
   },
   {
-    // A stopped turn over a held queue, opened to its rows and their controls.
+    // A stopped turn over a held queue: its messages as waiting bubbles with
+    // their controls, and the line that says why the queue is held.
     id: "message-queue",
     narrow: true,
-    open: ".thread-message-queue__toggle",
   },
   // The start screen's card grid: CI failures as list rows with their action.
   { id: "home-cards", narrow: true },

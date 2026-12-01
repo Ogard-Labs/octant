@@ -253,11 +253,9 @@ nothing, a journal written before the host kept the argument, and a Work
 approval, which names no call, ask without a well. Follow-up composers use one compact
 hairline message surface across Chat, Work, and Code. Feedback above the toolbar
 appears only when it has content; empty feedback consumes no space. A held
-message queue with items still waiting says **Follow-up paused** on its header
-line above the composer, a pause mark and the two words in the warning ink
-beside the count, with the queue's one **Resume** control at the line's
-trailing edge; the specific hold sentence stands under that line whether or
-not the queue is open. Long notices
+message queue says why in one quiet line above the box, ending in **Resume
+queue**, the queue's one resume control ([Message queue and
+Stop](#message-queue-and-stop)). Long notices
 remain accessible and scrollable. The access menu holds the optional provider
 approval-review choice and starting-profile detail. The Code checkout strip is
 attached underneath, rather than floating above the input. It keeps its height
@@ -1372,21 +1370,27 @@ While a turn runs, its composer keeps a send action that says what it will do
 **Queue for the next turn**, by this client's **While a turn runs** setting)
 and shows a
 **Stop turn** control beside it; that control stays disabled until the host has
-admitted the turn. Accepted messages appear in the queue count. The idle action
+admitted the turn. The idle action
 sends normally when there are no pending messages or queue holds.
 
-Accepted messages appear in a compact, initially collapsed queue above the
-composer in Chat, Work and Code. It stands on the page on the composer's own
-edges and draws no box: inside the composer's box it read as a card within
-the composer, and an empty prompt under it grew to the tall layout
-(maintainer request, 2026-11-30). Its header line shows the message count and
-status and ends in one control, **Pause** or **Resume**; expanding it reveals
-the waiting messages as rows, each with its place in line, its text cut to
-three lines, and its actions as 24px icon buttons at the trailing edge (Edit,
-Move up, Move down, Send now, Remove), every one named for assistive
-technology and in its tooltip. An action that cannot act keeps its place and
-is dimmed, so a row never rearranges. Editing a message opens a field in its
-row with Cancel and Save. A held reason remains visible when collapsed. Controls operate on the
+Accepted messages stand above the composer in Chat, Work and Code, on the
+page and never inside the composer's box, which holds only the message being
+written (maintainer request, 2026-11-30: inside the box, three queued
+messages and their controls made it a panel five rows tall with the prompt as
+its last line). Each waiting message is drawn where it will be sent: a
+person's bubble at the trailing edge, at the sent bubble's measure and type,
+with a dashed edge and no fill while it waits, and always shown. Under each
+bubble, at its trailing edge, one quiet row says what the message waits on
+and holds its controls: **Send now** in words with the send arrow (Work and
+Code), then Edit, Move up, Move down and Remove as icon buttons, each with its
+label and tooltip; the move controls show only when more than one message
+waits. Edit turns the bubble into a field in place with **Save message** and
+**Cancel edit**. Below the bubbles one quiet line speaks for the queue as a
+whole: the reason it is held, ending in **Resume queue**, or **Pause queue**
+when more than one message waits; a single unheld message has no such line.
+The waiting messages scroll in place past about 40% of the window's height.
+The thread's waiting line and its saved-session row stand above them, and all
+of it above any notice card. Controls operate on the
 host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without
@@ -1507,8 +1511,8 @@ turn starts. The rules are in
 ## Background work
 
 An idle Work or Code thread says everything it still runs or waits on in one
-quiet line above the message queue, in the composer (maintainer decision,
-2026-11-26): a terminal mark, what the thread is doing ("Waiting", "Waiting on
+quiet line above the message queue, on the page above the composer's box
+(maintainer decision, 2026-11-26; out of the box, 2026-11-30): a terminal mark, what the thread is doing ("Waiting", "Waiting on
 1 wake-up, 1 agent", "Running 2 tasks"), then its entries as one muted,
 comma-separated list that ends in an ellipsis when it runs out of room (each
 entry's full text on hover), and **Details** plus a single inline action when

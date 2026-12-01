@@ -144,7 +144,9 @@ describe("Work host queue", () => {
     expect(screen.queryByAltText("first.png")).not.toBeInTheDocument();
     expect(screen.getByAltText("later.png")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-    expect(await screen.findByRole("button", { name: "2 queued" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem", { name: /^Queued message/ })).toHaveLength(2),
+    );
     unmount();
     expect(clients.turnClient.startFirstTurn).not.toHaveBeenCalled();
     expect(clients.turnClient.discardAttachment).not.toHaveBeenCalled();

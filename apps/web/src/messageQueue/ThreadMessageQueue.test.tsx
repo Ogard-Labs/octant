@@ -10,8 +10,8 @@ import { useThreadMessageQueue } from "./useThreadMessageQueue";
 import { queueTestHost } from "./queueTestHost.test-fixture";
 
 const threadId = "11111111-1111-4111-8111-111111111111";
-describe("compact message queue controls", () => {
-  it("keeps messages collapsed, then exposes keyboard-operable edits, ordering, removal and pause", async () => {
+describe("message queue controls", () => {
+  it("shows each waiting message with keyboard-operable edits, ordering, removal and pause", async () => {
     const user = userEvent.setup();
     const host = queueTestHost();
     for (const [index, prompt] of ["First", "Second"].entries())
@@ -33,14 +33,10 @@ describe("compact message queue controls", () => {
       );
     }
     render(<Harness />);
-    const toggle = await screen.findByRole("button", { name: "2 queued" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("First")).not.toBeVisible();
-    toggle.focus();
+    // A waiting message is read without opening anything.
+    expect(await screen.findByText("First")).toBeVisible();
+    screen.getByRole("button", { name: "Move queued message 2 up" }).focus();
     await user.keyboard("{Enter}");
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("First")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Move queued message 2 up" }));
     await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
     await user.click(screen.getByRole("button", { name: "Edit queued message 1" }));
     const editor = screen.getByRole("textbox", { name: "Edit queued message 1" });
@@ -48,18 +44,24 @@ describe("compact message queue controls", () => {
     await user.type(editor, "Changed");
     await user.click(screen.getByRole("button", { name: "Save message" }));
     expect(await screen.findByText("Changed")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Remove queued message 2" }));
-    expect(await screen.findByRole("button", { name: "1 queued" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Pause queue" }));
-    expect(await screen.findByRole("button", { name: "Resume queue" })).toBeVisible();
+    // A paused queue says so and has one Resume.
+    expect(await screen.findByText(/The queue is paused/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Pause queue" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Resume queue" }));
     expect(await screen.findByRole("button", { name: "Pause queue" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Remove queued message 2" }));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
+    // One waiting message is its bubble and its own controls: no order to
+    // change and no line for the queue.
+    expect(screen.queryByRole("button", { name: /^Move queued message/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pause queue" })).not.toBeInTheDocument();
     expect(host.execute.mock.calls.map(([command]) => command.kind)).toEqual([
       "reorder",
       "edit",
-      "remove",
       "pause",
       "resume",
+      "remove",
     ]);
     // The person typed the new text into the editor, so the edit claims it.
     expect(host.execute.mock.calls[1]?.[0]).toMatchObject({
@@ -102,7 +104,7 @@ describe("compact message queue controls", () => {
     rerender(<ThreadMessageQueue connectionLost queue={lost} showUnavailable />);
     expect(screen.queryByText(/unavailable/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Check queue" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pause queue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove queued message 1" })).toBeDisabled();
     expect(screen.getByRole("region", { name: "Message queue" })).toHaveAttribute(
       "data-connection",
       "lost",
@@ -143,7 +145,7 @@ describe("compact message queue controls", () => {
       );
     }
     render(<Harness />);
-    await user.click(await screen.findByRole("button", { name: "2 queued · 1 active" }));
+    expect(await screen.findByText("Accepted on this computer")).toBeVisible();
     expect(screen.getByRole("button", { name: "Edit queued message 1" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Move queued message 3 up" }));
     expect(host.execute.mock.calls[0]?.[0]).toEqual(
@@ -178,8 +180,7 @@ describe("compact message queue controls", () => {
       );
     }
     render(<Harness />);
-    await user.click(await screen.findByRole("button", { name: /3 queued/ }));
-    expect(screen.getByText("Sending into the running turn")).toBeInTheDocument();
+    expect(await screen.findByText("Sending into the running turn")).toBeVisible();
     expect(screen.getByRole("button", { name: "Edit queued message 1" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Remove queued message 1" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move queued message 1 down" })).toBeDisabled();
@@ -212,8 +213,7 @@ describe("compact message queue controls", () => {
       );
     }
     render(<Harness />);
-    await user.click(await screen.findByRole("button", { name: "1 queued" }));
-    await user.click(screen.getByRole("button", { name: "Edit queued message 1" }));
+    await user.click(await screen.findByRole("button", { name: "Edit queued message 1" }));
     await user.type(screen.getByRole("textbox", { name: "Edit queued message 1" }), " locally");
     host.apply(
       decodeThreadMessageQueueCommand({
@@ -236,7 +236,7 @@ describe("compact message queue controls", () => {
     expect(host.execute).not.toHaveBeenCalled();
   });
 
-  it("shows Follow-up paused and one Resume control on a held queue without opening the disclosure", async () => {
+  it("says why a held queue waits and resumes it from its one control", async () => {
     const user = userEvent.setup();
     const host = queueTestHost();
     host.apply(
@@ -265,19 +265,14 @@ describe("compact message queue controls", () => {
       );
     }
     render(<Harness />);
-    expect(await screen.findByText("Follow-up paused")).toBeVisible();
-    const toggle = screen.getByRole("button", { name: /queued/ });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("Waiting")).not.toBeVisible();
-    // One control answers the held queue; a chip with its own Resume once
-    // stood above a second "Resume queue" button.
-    expect(screen.getAllByRole("button", { name: /resume/i })).toHaveLength(1);
+    expect(await screen.findByText(/The queue is paused/)).toBeVisible();
+    expect(screen.getByText("Waiting")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Resume queue" }));
     expect(host.execute.mock.calls.map(([command]) => command.kind)).toEqual(["resume"]);
-    await waitFor(() => expect(screen.queryByText("Follow-up paused")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/The queue is paused/)).not.toBeInTheDocument());
   });
 
-  it("keeps the hold sentence in the disclosure after Stop", async () => {
+  it("says the last turn was stopped beside the message still waiting", async () => {
     const host = queueTestHost();
     const snapshot = decodeThreadMessageQueueSnapshot({
       scope: { mode: "chat", threadId },
@@ -303,12 +298,9 @@ describe("compact message queue controls", () => {
       );
     }
     render(<Harness />);
-    expect(await screen.findByText("Follow-up paused")).toBeVisible();
-    expect(screen.getByText(/The last turn was stopped/)).toBeVisible();
-    expect(screen.getByRole("button", { name: /queued/ })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    expect(await screen.findByText(/The last turn was stopped/)).toBeVisible();
+    expect(screen.getByText("Waiting")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Resume queue" })).toBeEnabled();
   });
 
   it("renders nothing for an empty unheld queue", () => {
@@ -334,10 +326,9 @@ describe("compact message queue controls", () => {
       />,
     );
     expect(screen.queryByRole("region", { name: "Message queue" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Follow-up paused")).not.toBeInTheDocument();
   });
 
-  it("keeps a restart hold visible while the messages are collapsed", async () => {
+  it("keeps a restart hold visible when no message waits", async () => {
     const host = queueTestHost();
     host.read.mockImplementation(async (scope) => ({
       ...host.snapshot(scope),
@@ -352,10 +343,8 @@ describe("compact message queue controls", () => {
     }
     render(<Harness />);
     expect(await screen.findByText(/Octant restarted/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "0 queued" })).toHaveAttribute(
-      "aria-expanded",
-      "false",
-    );
+    expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume queue" })).toBeVisible();
   });
   it("Send now on a waiting Work message asks the host to send it into the running turn", async () => {
     const user = userEvent.setup();
@@ -380,8 +369,7 @@ describe("compact message queue controls", () => {
       );
     }
     render(<Harness />);
-    await user.click(await screen.findByRole("button", { name: "1 queued" }));
-    expect(screen.getByText("Waits for the next turn")).toBeVisible();
+    expect(await screen.findByText("Waits for the next turn")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Send queued message 1 now" }));
     await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
     expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ kind: "send-now", messageId });
@@ -409,7 +397,7 @@ describe("compact message queue controls", () => {
       );
     }
     render(<Harness />);
-    await user.click(await screen.findByRole("button", { name: "1 queued" }));
+    expect(await screen.findByRole("button", { name: "Edit queued message 1" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send queued message 1 now" })).toBeNull();
   });
 });

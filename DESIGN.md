@@ -1914,7 +1914,7 @@ narrowest pane's width.
   (`--oct-shadow-rest`). It is a calm rounded rectangle at `--oct-radius-lg`
   (16px) at every height, never a pill: 44px tall at one row
   (`data-shape="pill"` names that layout, not the corner); once the prompt grows
-  past one line, or a queue or chips stand above it, the prompt takes the full
+  past one line, or chips stand above it, the prompt takes the full
   width on top with the controls in one row along the bottom: attach at the
   leading edge, the microphone and send at the trailing edge. A grown box
   returns to one row only when the prompt is empty, so the wider layout cannot
@@ -2454,7 +2454,7 @@ child's result line and the composer's folded card). The surface scenes
 settled turn with its steps opened, a markdown reply with a list, inline code
 and a code block, the files it changed and its finished receipt, then a turn
 still running a command, drawn at its top and at its end; and a stopped turn
-over a held message queue, opened to its rows), the area under a start screen's
+over a held message queue, its messages as waiting bubbles), the area under a start screen's
 composer (two list sections, then CI failures in the grid), and the Terminal,
 Files, Review and Browser panes, each from the real pane over fixed answers
 with no host (the terminal replays a coloured session, Files opens a file from
