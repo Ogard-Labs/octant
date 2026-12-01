@@ -109,6 +109,16 @@ describe("authenticated product route dispatch", () => {
         }),
       ),
     ).toBe("project.overview.read");
+    // A picture of what a thread was sent is a read of that thread.
+    for (const path of [
+      "/api/chat/attachments/a/picture?size=small",
+      "/api/work/attachments/picture?size=small",
+      "/api/code/attachments/picture?size=small",
+    ]) {
+      expect(classifyProductAction(new Request(`https://octant.example${path}`))).toBe(
+        "project.overview.read",
+      );
+    }
     // Local servers is its own catalogued authority, not a Code turn.
     expect(
       classifyProductAction(

@@ -3902,10 +3902,11 @@ Status: Built. Since: 2026-10-26 (revised 2026-11-28). Detail: [Mobile maturity:
 The phone can attach a camera photo, library image or file, and dictate a prompt, with all processing on the host.
 
 - The host strips location and identifying metadata from every uploaded image before it is stored or sent to a provider.
+- A picture sent with a message shows as a picture in the phone's transcript and opens larger on a tap (maintainer request, 2026-11-30). The computer makes the smaller picture from the attachment's pixels, without its metadata, behind the attachment's own read in each mode; the phone never fetches the original and writes no picture to disk.
 - Voice is transcribed on the host's Voice endpoint, never the phone's recognizer, with no audio kept. The phone requests no location access.
 - Owed checks: physical-device passes.
 
-Status: Built. Since: 2026-10-26. Detail: [Mobile maturity: capture](mobile-maturity.md#capture) and [voice](mobile-maturity.md#voice).
+Status: Built. Since: 2026-10-26 (revised 2026-11-30). Detail: [Mobile maturity: capture](mobile-maturity.md#capture) and [voice](mobile-maturity.md#voice).
 
 ### Sharing into Octant from other apps
 

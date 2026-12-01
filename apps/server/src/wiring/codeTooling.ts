@@ -1,4 +1,5 @@
 import type { PersonSentTurns } from "../usage/usageLimitDefaults";
+import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { terminalShellFor } from "../code/terminalShell";
 import {
@@ -1175,6 +1176,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     };
     const codeRoutes = createCodeRouteHandler({
       service: routeCodeService,
+      attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
       notePersonSentTurn: (operationId) => deps.personSentTurns.note("code", operationId),
       homeActivity: codeHomeActivity,
       checkoutSubmodules: {

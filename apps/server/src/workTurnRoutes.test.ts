@@ -62,6 +62,63 @@ describe("Work turn attachment routes", () => {
     expect(discardAttachment).toHaveBeenCalledWith(windowId, threadId, attachmentId);
   });
 
+  it("answers a smaller picture of an attachment only through the read its thread allows", async () => {
+    const stored = new Uint8Array([1, 2, 3]);
+    const readAttachment = vi.fn(async () => stored);
+    const picture = { mediaType: "image/jpeg", bytes: new Uint8Array([9, 9]), width: 2, height: 1 };
+    const read = vi.fn(async (): Promise<typeof picture | undefined> => picture);
+    const route = routeFixture({ readAttachment }, { attachmentPictures: { read } });
+    const digest = "a".repeat(64);
+    const path = `/api/work/attachments/picture?thread=${threadId}&attachment=${attachmentId}&mediaType=image%2Fpng&byteLength=3&digest=${digest}`;
+
+    const response = await route(request(`${path}&size=small`));
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-type")).toBe("image/jpeg");
+    expect(response?.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await response!.arrayBuffer())).toEqual(picture.bytes);
+    expect(readAttachment).toHaveBeenCalledWith(windowId, threadId, {
+      attachmentId,
+      byteLength: 3,
+      digest,
+    });
+    expect(read).toHaveBeenCalledWith({
+      bytes: stored,
+      digest,
+      mediaType: "image/png",
+      size: "small",
+    });
+
+    readAttachment.mockClear();
+    expect((await route(request(`${path}&size=original`)))?.status).toBe(400);
+    expect((await route(request(path)))?.status).toBe(400);
+    expect((await route(request(`${path}&size=small`, { method: "POST" })))?.status).toBe(400);
+    expect(
+      (
+        await route(
+          new Request(`http://127.0.0.1${path}&size=small`, { headers: { origin: "null" } }),
+        )
+      )?.status,
+    ).not.toBe(200);
+    expect(readAttachment).not.toHaveBeenCalled();
+
+    // A thread this caller may not read is refused before anything is drawn.
+    read.mockClear();
+    readAttachment.mockRejectedValueOnce(
+      new WorkTurnServiceError({
+        category: "unauthorized",
+        message: "Work thread is unavailable for this window.",
+      }),
+    );
+    expect((await route(request(`${path}&size=small`)))?.status).toBe(401);
+    expect(read).not.toHaveBeenCalled();
+
+    read.mockResolvedValueOnce(undefined);
+    expect((await route(request(`${path}&size=large`)))?.status).toBe(404);
+    expect((await routeFixture({ readAttachment })(request(`${path}&size=small`)))?.status).toBe(
+      503,
+    );
+  });
+
   it("does not stage an attachment without a window capability", async () => {
     const stageAttachment = vi.fn();
     const route = routeFixture({ stageAttachment });

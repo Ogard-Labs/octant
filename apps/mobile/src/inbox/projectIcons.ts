@@ -30,7 +30,8 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-function base64(bytes: Uint8Array): string {
+/** Bytes as base64, for a picture held as a data address. */
+export function base64(bytes: Uint8Array): string {
   let text = "";
   for (let at = 0; at < bytes.length; at += 8_192)
     text += String.fromCharCode(...bytes.subarray(at, at + 8_192));

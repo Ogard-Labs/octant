@@ -277,6 +277,7 @@ export const MOBILE_COPY = {
   working: "Working",
   handoffWarning: "Some attachments were left out when the computer switched providers.",
   attachmentLabel: "Attachment",
+  attachmentPreview: (name: string) => `Preview ${name}`,
   citationLabel: "Source",
   workListLabel: "Work",
   workRemaining: "remaining",

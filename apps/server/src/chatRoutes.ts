@@ -23,6 +23,12 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
+import {
+  attachmentPictureResponse,
+  decodeAttachmentPictureSize,
+  type AttachmentPictures,
+  type AttachmentPictureSize,
+} from "./image/attachmentPicture";
 import { ChatServiceError, type ChatService } from "./chat/chatService";
 import { isLoopbackHostname } from "./shellRoutes";
 import { eventActorForPrincipal } from "./principalEventActor";
@@ -54,6 +60,8 @@ export interface ChatRouteDependencies {
    */
   readonly notePersonSentTurn?: (turnId: string, attemptId: string) => void;
   readonly windowAuthorityStore: WindowAuthorityStore;
+  /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
+  readonly attachmentPictures?: AttachmentPictures;
   readonly maxJsonBodySize?: number;
   readonly maxAttachmentBodySize?: number;
   readonly now?: () => number;
@@ -110,10 +118,12 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
     const eventsMatch = /^\/api\/chat\/threads\/([^/]+)\/events$/.exec(url.pathname);
     const windowMatch = /^\/api\/chat\/threads\/([^/]+)\/window$/.exec(url.pathname);
     const attachmentMatch = /^\/api\/chat\/attachments\/([^/]+)$/.exec(url.pathname);
+    const pictureMatch = /^\/api\/chat\/attachments\/([^/]+)\/picture$/.exec(url.pathname);
     const isThread = threadMatch !== null;
     const isEvents = eventsMatch !== null;
     const isWindow = windowMatch !== null;
     const isAttachmentRead = attachmentMatch !== null;
+    const isAttachmentPicture = pictureMatch !== null;
     if (
       !isBootstrap &&
       !isNavigation &&
@@ -124,7 +134,8 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       !isThread &&
       !isEvents &&
       !isWindow &&
-      !isAttachmentRead
+      !isAttachmentRead &&
+      !isAttachmentPicture
     ) {
       return undefined;
     }
@@ -541,6 +552,51 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             "content-length": String(bytes.byteLength),
           },
         });
+      }
+      if (isAttachmentPicture) {
+        const invalid = (message: string) =>
+          failureResponse({ category: "invalid", message }, 400, origin);
+        if (request.method !== "GET") return invalid("Chat request is invalid.");
+        // The size and nothing else: the thread is named in its header, as
+        // for the attachment itself.
+        let size: AttachmentPictureSize;
+        try {
+          if ([...url.searchParams.keys()].join() !== "size") throw new Error("query");
+          size = decodeAttachmentPictureSize(url.searchParams.get("size"));
+        } catch {
+          return invalid("Chat request is invalid.");
+        }
+        let attachmentId;
+        let threadId: ChatThreadId;
+        try {
+          attachmentId = decodeChatAttachmentId(decodeURIComponent(pictureMatch?.[1] ?? ""));
+          threadId = decodeStrictThreadHeader(request.headers.get("x-octant-chat-thread-id"));
+        } catch {
+          return invalid("Chat attachment reference is invalid.");
+        }
+        if (dependencies.attachmentPictures === undefined) {
+          return failureResponse(
+            { category: "unavailable", message: "Chat attachment pictures are unavailable." },
+            503,
+            origin,
+          );
+        }
+        // The attachment's own read: the thread must be one that can be read
+        // and own a finalized attachment of this name, and the stored bytes
+        // must match its record.
+        const bytes = await dependencies.service.readAttachment(threadId, attachmentId);
+        const metadata = findAttachmentMetadata(dependencies.service.read(threadId), attachmentId);
+        return attachmentPictureResponse(
+          metadata === undefined
+            ? undefined
+            : await dependencies.attachmentPictures.read({
+                bytes,
+                digest: metadata.digest,
+                mediaType: metadata.mediaType,
+                size,
+              }),
+          Object.fromEntries(corsHeaders(origin).entries()),
+        );
       }
       return undefined;
     } catch (error) {

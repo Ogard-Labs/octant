@@ -148,7 +148,7 @@ These rules hold for every phase and are not reopened by any slice:
 | Push policy | `packages/domain/src/pushLabelPolicy.ts` and `packages/domain/src/pushNotificationPolicy.ts` enforce the single branded `CheckedPushMessageV2` builder under [decision M2](#maintainer-decisions) (closed status words and computer label; thread/project/automation names only for a phone that opted in; every free-text field checked against secret patterns and exact held host secrets, failing closed to a generic placeholder if the check cannot run), deduplication keys, per-device rate limit, and urgency |
 | Push on the host | `GET`/`PUT`/`DELETE /api/remote/auth/push-token`, `GET /api/remote/auth/push-deliveries` (64 KiB cap, no query params, principal-scoped, rebuildable `push_delivery_recent` projection bounded to 7 days and 100 entries excluding `destination-gone`, cleared when a thread is purged), and `PUT`/`DELETE /api/remote/auth/live-status-token` (`remoteHttpAuthentication.ts`, agent grants refused) store v2 alert and per-computer live-status registrations per `{hostId, deviceId}` in owner-only `remote/push-registrations.json` (`apps/server/src/remote/pushNotificationTokenStore.ts`), clearing legacy v1 records on upgrade and dropping every token on revoke or sign-out (sending a best-effort Live Activity `end` first). Any host sends directly to APNs (alerts and `liveactivity` push type on `<bundleId>.push-type.liveactivity`) and FCM (alerts and data-only live status with no `collapse_key`) (`apps/server/src/push/directPushSenders.ts`, `pushSenderService.ts`, `pushSenderRoutes.ts`, `remote/push-sender-setting.json`, off by default) via Settings › General › Phone notifications; ordinary threads (`threadNotificationDeliveryService.ts`), live status (`liveStatusDeliveryService.ts`: skips unchanged state, priority 10 at once max 12/hr for urgent, priority 5 max every 30s for working/done, 10m stale refreshed at 8m while working, end at 7h 45m), and Automation runs (`automationNotificationDeliveryService.ts`, delivering to all standing phones and journaling `remote.push-delivery-recorded@1` for runs with a `threadId`) check every free-text field against `heldSecretValues.ts` before sending. Spokes whose hub grant ticks Push hand checked v2 messages to their hub (`hub/pushService.ts`), which re-checks every free-text field before sending directly with its own credentials |
 | Push on the phone | `enablePhoneNotifications.ts` checks host v2 push status (`GET /api/remote/auth/push-token`; older hosts returning 404/405 clear stale registrations and show "Update Octant on <computer>") and registers the phone's platform token directly with each computer, with **Show thread names** and per-computer **Live status** off by default (`PushNotificationsPanel.tsx`, `liveStatusPreferences.ts`); removing a computer, revoking, or signing out clears notifications, ends Live Activities / ongoing notifications, deletes live-status tokens, and drops widget rows immediately. The in-tree `octant-push` module (`apps/mobile/modules/octant-push`) is the native port (`mobileNotificationPort.native.ts`): system permission, Apple/Firebase token, keyless iOS notification service extension (`OctantNotificationService`), iOS Agent Activity widget & Live Activity extension (`OctantStatusWidgetExtension`, Home Screen small/medium, Lock Screen rectangular, Dynamic Island compact/minimal/expanded; snapshots stored under App Group `group.app.octant.mobile.status` `Library/Caches/` with `isExcludedFromBackup = true` on every write; unfinished rows read `"Out of date"` at 10 minutes), Android direct FCM v2 alert & ongoing notification / Android 16+ Live Update receiver (`DirectNotification.kt`, `LiveStatusNotification.kt`, `OctantMessagingService.kt`, scheduling a stale-deadline redraw at `staleAt`), and Home Screen quick actions (**New chat** and **Inbox** via iOS `UIApplicationShortcutItems` and Android `shortcuts.xml`, opening behind the normal vault gate with zero mutating actions). Inbox renders **Recent notifications** below "Needs you", merged across connected computers newest first with titles read strictly from the phone's own session (`"No longer available"` for removed threads) and honest notices for stale or non-pushing hosts (`apps/mobile/src/inbox/recentNotifications.ts`) |
-| Capture | Chat, Work, and Code threads attach a camera photo, a library image, an explicit clipboard image paste ("Paste image" in `AttachSourceSheet.tsx`, never peeking in the background), or a document-picker file (`apps/mobile/src/inbox/thread/pickAttachment.ts`, `useThreadAttachments.ts`) through each mode's own attachment route (`packages/client-runtime/src/mobileAttachmentClient.ts`), offered only for media the thread's model takes. Every mode accepts a file of any type from a paired device within the 10 MiB bound (`remoteRoutePolicy.ts`), and the host removes image metadata from every paired image upload before a route sees it (`apps/server/src/attachments/imageMetadataRemoval.ts`, applied in `authenticatedProductRoutes.ts`). The camera and photo-library permission strings name both uses; the physical-device camera pass is a maintainer gate |
+| Capture | Chat, Work, and Code threads attach a camera photo, a library image, an explicit clipboard image paste ("Paste image" in `AttachSourceSheet.tsx`, never peeking in the background), or a document-picker file (`apps/mobile/src/inbox/thread/pickAttachment.ts`, `useThreadAttachments.ts`) through each mode's own attachment route (`packages/client-runtime/src/mobileAttachmentClient.ts`), offered only for media the thread's model takes. Every mode accepts a file of any type from a paired device within the 10 MiB bound (`remoteRoutePolicy.ts`), and the host removes image metadata from every paired image upload before a route sees it (`apps/server/src/attachments/imageMetadataRemoval.ts`, applied in `authenticatedProductRoutes.ts`). A picture sent with a message shows as a picture under it in all three modes and opens larger on a tap (`SentAttachments.tsx`), from a smaller picture its computer makes (`apps/server/src/image/attachmentPicture.ts`); any other file shows its name. The camera and photo-library permission strings name both uses; the physical-device camera pass is a maintainer gate |
 | Share into Octant | Text, links, images, and files shared from other apps on iOS (`OctantShareExtension` share extension in `apps/mobile/modules/octant-share/share-extension/`, App Group `group.app.octant.mobile.share` only, no Keychain group, saves and says `"Saved. Open Octant to send."`) and Android (`ShareReceiverActivity` with `SEND` / `SEND_MULTIPLE` intent filters and no extra permission, opening bare `octant://share`) are staged locally and validated by strict `ShareManifestV1`, UUID folder, non-symlink regular-file checks, matching sizes, and byte-level MIME recheck (`apps/mobile/src/share/`). `SendToSheet.tsx` opens behind `AppVaultGate` over `MobileSessionContext`, lists paired computers (disabling stale, unreachable, and restricted ones with the reason), offers New chat (creating the thread only on Send), open threads, and the `ShareDestination` union (`new-chat \| thread \| bot`), populates the composer without auto-sending or marking text typed, uploads via `useThreadAttachments.ts` and the existing mode attachment routes, and cleans up after sending, on Discard, after one day, and when the last computer is removed. Physical-device share passes on iPhone and Android are maintainer gates |
 | Voice | The listener forwards `/api/speech/status` and `/api/speech/transcriptions` to a paired device and never `/api/speech/synthesis`; `speechRoutes.ts` holds each device to its own budget and clip bound, as [Voice](#voice) describes. The phone composers draw a microphone only while the host reports transcription `ready` (`apps/mobile/src/voice/`), recording through `expo-audio`; `app.config.ts` names the one microphone use |
 | Reply detail | The phone draws a thread at its own Reply detail level, else the host's default ([DESIGN.md: Transcript](thread-view.md#transcript)): `useThreadReplyDetail.ts` reads `GET /api/reply-detail` (`replyDetailRoutes.ts`, `settings.read-non-secret`, read-only) when a thread opens and when the app returns to the foreground, and draws Low until it answers. The reasoning panel opens at High and shows its first line at Medium; a settled run of tool calls folds behind "N tool calls" at Low, and a finished call's detail opens at High (`apps/mobile/src/ui/replyDetailPresentation.ts`, `ToolActivity.tsx`). The phone cannot change a level. |
@@ -575,6 +575,14 @@ hands checked v2 messages to its hub:
   from every image a paired device uploads before it is stored or sent to a
   provider, and keeps the existing type sniffing and size bounds. The phone
   keeps no copy beyond the upload.
+- A picture sent with a message shows as a picture under that message in
+  Chat, Work, and Code, a square 112 points across whether or not it has
+  arrived, and a tap opens it larger. Before, a row showed a file's name in
+  Chat and nothing in Work and Code, and one screenshot could not be told
+  from the next (maintainer request, 2026-11-30). A file that is not a
+  picture and a picture its computer cannot read show the name. The phone
+  holds the pictures it has drawn in memory
+  while the app runs, 24 MiB of them at most, and writes none to disk.
 
 #### Capture rules
 
@@ -587,6 +595,37 @@ hands checked v2 messages to its hub:
   WebP, GIF). Staging a Work attachment is the Work turn action and a Code
   attachment the Code turn action; the route still checks the thread's own
   authority. No other product route takes an image.
+- The phone never fetches an attachment to draw it. Each mode answers a
+  smaller picture of one of its image attachments:
+  `GET /api/chat/attachments/:id/picture?size=` with the thread in the mode's
+  thread header, and `GET /api/work/attachments/picture` and
+  `GET /api/code/attachments/picture` with the thread, the attachment, and
+  the size, type, and digest the thread recorded. `size` is `small` (384
+  pixels on the long edge, for a transcript) or `large` (1,600, for the
+  opened view). Each route first makes the read its mode already has for the
+  attachment: Chat's thread must be one that can be read and own the
+  finalized attachment, Work's thread must be one the caller may read, and
+  Code's Project must be one the caller may reach; then the stored bytes must
+  match their digest. A paired device reaches the three as it reaches every
+  read under its mode's prefix, and they classify as reading the thread.
+  Hard line: a route a paired device can call serves only thread content
+  that device may already read, at a bounded size.
+- The picture is made from the attachment's pixels alone
+  (`apps/server/src/image/attachmentPicture.ts`): it keeps the picture's
+  proportions, is never larger than its source, stands the way a JPEG's
+  orientation tag says, and carries none of the source's metadata. One
+  without transparency is a JPEG and one with any is a PNG. The host reads
+  PNG, JPEG, WebP, and a GIF's first frame; any other type, bytes that are
+  not the type named, and a picture past 24 million pixels have no picture
+  and answer 404; the size is read from the file's header before any decoder
+  is handed it. On a Mac the system's image tool shrinks a large source
+  first, in its own process, so a 12-megapixel photo does not hold the host
+  for the second its JavaScript decode takes; on Windows and Linux the
+  JavaScript decoders read the source, and a large photo holds the host for
+  that decode once. Pictures are made one at a time and kept in the host's
+  memory by digest and size, 32 MiB of them; nothing is written beside an
+  attachment, whose folder stays read-only. A kept picture is answered only
+  after the caller's own read of the attachment, never from a digest alone.
 - A paired upload is at most 10 MiB in every mode, the Work and Code bound,
   even though Chat at the host takes 25 MiB: the listener holds the whole body
   to check the device's proof before forwarding it, so the bound is what a

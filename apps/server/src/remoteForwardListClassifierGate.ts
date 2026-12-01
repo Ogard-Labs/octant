@@ -45,6 +45,13 @@ const PRODUCT_PROBES = [
   { path: "/api/chat/bootstrap", method: "GET" },
   { path: "/api/chat/commands", method: "POST" },
   { path: "/api/chat/attachments", method: "POST" },
+  // The smaller picture of an attachment, which a phone's transcript draws.
+  {
+    path: "/api/chat/attachments/00000000-0000-4000-8000-000000000001/picture?size=small",
+    method: "GET",
+  },
+  { path: "/api/work/attachments/picture?size=small", method: "GET" },
+  { path: "/api/code/attachments/picture?size=small", method: "GET" },
   { path: "/api/code/board", method: "POST" },
   { path: "/api/work/board", method: "POST" },
   { path: "/api/chat/transcript-search?q=release", method: "GET" },

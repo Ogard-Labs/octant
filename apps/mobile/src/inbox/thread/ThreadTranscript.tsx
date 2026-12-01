@@ -36,6 +36,7 @@ import {
 import { TurnActivityView, TurnFilesView } from "./TurnActivityView";
 import { ThreadWorkShelf } from "../../ui/ThreadWorkShelf";
 import { placeAttachments } from "./attachmentPlacement";
+import { SentAttachments, type SentAttachmentSource } from "./SentAttachments";
 import type { useChatThread } from "./useChatThread";
 
 type ChatThread = ReturnType<typeof useChatThread>;
@@ -64,6 +65,8 @@ export interface ThreadTranscriptProps {
    * of a Code provider turn.
    */
   readonly focus?: { readonly turnId: string };
+  /** Where the thread's attachments are read for their pictures; absent, each shows its name. */
+  readonly attachments?: SentAttachmentSource | undefined;
 }
 
 export interface TranscriptRow {
@@ -258,26 +261,43 @@ export function useThreadTranscriptRows(
     [messages, view],
   );
   const attachmentChips = (attachments: ReadonlyArray<ChatAttachment>, user: boolean) => (
-    <View style={[styles.chipRow, user ? styles.chipRowUser : null]}>
-      {attachments.map((attachment) => (
-        <View
-          accessibilityLabel={`${MOBILE_COPY.attachmentLabel}: ${attachment.displayName}`}
-          key={String(attachment.id)}
-          style={styles.chip}
-          testID={`mobile-attachment-${String(attachment.id)}`}
-        >
-          <Icon
-            color={colors.textTertiary}
-            name={attachment.mediaType.startsWith("image/") ? "image-outline" : "document-outline"}
-            size={13}
-          />
-          <Text numberOfLines={1} style={styles.chipLabel}>
-            {attachment.displayName}
-          </Text>
-        </View>
-      ))}
-    </View>
+    <SentAttachments
+      attachments={attachments.map((attachment) => ({
+        id: String(attachment.id),
+        displayName: attachment.displayName,
+        mediaType: attachment.mediaType,
+        byteLength: attachment.byteLength,
+        digest: attachment.digest,
+      }))}
+      source={props.attachments}
+      user={user}
+    />
   );
+  /** What a Work or Code turn's message was sent with, under that message. */
+  const sentWithTurn = (
+    attachments:
+      | ReadonlyArray<{
+          readonly attachmentId: unknown;
+          readonly displayName: string;
+          readonly mediaType: string;
+          readonly byteLength: number;
+          readonly digest: string;
+        }>
+      | undefined,
+  ) =>
+    attachments === undefined || attachments.length === 0 ? null : (
+      <SentAttachments
+        attachments={attachments.map((attachment) => ({
+          id: String(attachment.attachmentId),
+          displayName: attachment.displayName,
+          mediaType: attachment.mediaType,
+          byteLength: attachment.byteLength,
+          digest: attachment.digest,
+        }))}
+        source={props.attachments}
+        user
+      />
+    );
   const looseAttachments = attachmentsByMessage.get("") ?? [];
   const focusContentId =
     props.focus === undefined || view === undefined
@@ -316,6 +336,7 @@ export function useThreadTranscriptRows(
             testID={`mobile-work-prompt-${String(turn.turnId)}`}
             turnActions={props.turnActionsFor(mobileWorkTurnTargets(workTurns, index, "user"))}
           />
+          {sentWithTurn(turn.attachments)}
           <TurnActivityView
             activity={workTurnActivity(turn)}
             live={isLiveWorkTurn(turn)}
@@ -394,6 +415,7 @@ export function useThreadTranscriptRows(
               )}
             />
           )}
+          {sentWithTurn(turn.attachments)}
           <TurnActivityView
             activity={codeTurnActivity(turn)}
             live={turn.status === "waiting"}

@@ -37,6 +37,12 @@ import {
   retainRouteAdmissionCurrent,
 } from "./principalRouteContext";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
+import {
+  attachmentPictureResponse,
+  decodeAttachmentPictureSize,
+  type AttachmentPictures,
+  type AttachmentPictureSize,
+} from "./image/attachmentPicture";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import { WorkTurnServiceError, type WorkTurnStartOptions } from "./work/workTurnService";
@@ -90,6 +96,15 @@ export interface WorkTurnRouteService {
     threadId: WorkThreadId,
     attachmentId: WorkAttachmentId,
   ) => Promise<void>;
+  readonly readAttachment?: (
+    windowId: WindowId,
+    threadId: WorkThreadId,
+    reference: {
+      readonly attachmentId: WorkAttachmentId;
+      readonly byteLength: number;
+      readonly digest: string;
+    },
+  ) => Promise<Uint8Array>;
 }
 
 export interface WorkTurnRouteDependencies {
@@ -101,6 +116,8 @@ export interface WorkTurnRouteDependencies {
    */
   readonly notePersonSentTurn?: (turnId: string) => void;
   readonly windowAuthorityStore: WindowAuthorityStore;
+  /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
+  readonly attachmentPictures?: AttachmentPictures;
   readonly maxJsonBodySize?: number;
   readonly maxFileBodySize?: number;
   readonly now?: () => number;
@@ -155,9 +172,48 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     throw new WorkTurnRouteRejected("Work turn request is invalid.", 400);
   }
 
+  async function handleAttachmentPicture(
+    request: Request,
+    url: URL,
+    authenticatedWindowId: WindowId,
+    origin: string | null,
+  ): Promise<Response> {
+    const service = dependencies.service;
+    if (service.readAttachment === undefined || dependencies.attachmentPictures === undefined) {
+      return failureResponse(
+        { category: "unavailable", message: "Work attachments are unavailable." },
+        503,
+        origin,
+      );
+    }
+    if (request.method !== "GET") {
+      throw new WorkTurnRouteRejected("Work turn request is invalid.", 400);
+    }
+    const identity = readAttachmentIdentity(url);
+    // The thread's own check, then the stored bytes against the digest.
+    const bytes = await service.readAttachment(authenticatedWindowId, identity.threadId, {
+      attachmentId: identity.attachmentId,
+      byteLength: identity.byteLength,
+      digest: identity.digest,
+    });
+    return attachmentPictureResponse(
+      await dependencies.attachmentPictures.read({
+        bytes,
+        digest: identity.digest,
+        mediaType: identity.mediaType,
+        size: identity.size,
+      }),
+      corsHeaders(origin),
+    );
+  }
+
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/work/turns") && url.pathname !== "/api/work/attachments") {
+    if (
+      !url.pathname.startsWith("/api/work/turns") &&
+      url.pathname !== "/api/work/attachments" &&
+      url.pathname !== "/api/work/attachments/picture"
+    ) {
       return undefined;
     }
     const origin = request.headers.get("origin");
@@ -180,6 +236,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     }
 
     const isAttachment = url.pathname === "/api/work/attachments";
+    const isAttachmentPicture = url.pathname === "/api/work/attachments/picture";
     const isStart = url.pathname === "/api/work/turns" && request.method === "POST";
     const isCancel = url.pathname === "/api/work/turns/cancel" && request.method === "POST";
     const isRewind = url.pathname === "/api/work/turns/rewind" && request.method === "POST";
@@ -193,6 +250,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     const isStream = streamMatch !== null && request.method === "GET";
     if (
       !isAttachment &&
+      !isAttachmentPicture &&
       !isStart &&
       !isCancel &&
       !isRewind &&
@@ -239,6 +297,9 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     try {
       if (isAttachment) {
         return await handleAttachment(request, url, authenticatedWindowId, origin);
+      }
+      if (isAttachmentPicture) {
+        return await handleAttachmentPicture(request, url, authenticatedWindowId, origin);
       }
       if (isLookup) {
         if (url.search !== "") {
@@ -625,6 +686,38 @@ function readAttachmentUpload(request: Request): {
     };
   } catch {
     throw new WorkTurnRouteRejected("Work attachment metadata is invalid.", 400);
+  }
+}
+
+function readAttachmentIdentity(url: URL): {
+  readonly threadId: WorkThreadId;
+  readonly attachmentId: WorkAttachmentId;
+  readonly mediaType: WorkAttachmentMediaType;
+  readonly byteLength: number;
+  readonly digest: string;
+  readonly size: AttachmentPictureSize;
+} {
+  const byteLength = Number(url.searchParams.get("byteLength") ?? "");
+  const digest = url.searchParams.get("digest") ?? "";
+  if (
+    !Number.isSafeInteger(byteLength) ||
+    byteLength <= 0 ||
+    byteLength > MAX_WORK_ATTACHMENT_BYTES ||
+    !/^[a-f0-9]{64}$/.test(digest)
+  ) {
+    throw new WorkTurnRouteRejected("Work attachment reference is invalid.", 400);
+  }
+  const target = readAttachmentTarget(url);
+  try {
+    return {
+      ...target,
+      mediaType: decodeWorkAttachmentMediaType(url.searchParams.get("mediaType") ?? ""),
+      byteLength,
+      digest,
+      size: decodeAttachmentPictureSize(url.searchParams.get("size")),
+    };
+  } catch {
+    throw new WorkTurnRouteRejected("Work attachment reference is invalid.", 400);
   }
 }
 
