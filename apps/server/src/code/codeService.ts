@@ -1111,7 +1111,9 @@ export interface CodeServiceOptions {
     readonly projectId: ProjectId;
     readonly threadId: CodeThreadId;
   }) => Promise<void>;
-  readonly waitForThreadChange?: (signal: AbortSignal) => Promise<void>;
+  readonly waitForThreadChange?: (
+    signal: AbortSignal,
+  ) => Promise<void | import("../machineChangeFeed").MachineChangeWaitOutcome>;
   readonly issueContext?: GithubIssueContextPort;
   /** Whether a move holds a thread; a held thread takes no command. */
   readonly moveHold?: (threadId: string) => boolean;
@@ -4624,7 +4626,7 @@ export class CodeService {
       });
       if (events.length === 0) {
         if (signal === undefined || this.#waitForThreadChange === undefined) break;
-        await this.#waitForThreadChange(signal);
+        if (!(await this.#awaitThreadChange(signal))) break;
         continue;
       }
       for (const event of events) {
@@ -4639,8 +4641,35 @@ export class CodeService {
       }
       if (events.length < 100) {
         if (signal === undefined || this.#waitForThreadChange === undefined) break;
-        await this.#waitForThreadChange(signal);
+        if (!(await this.#awaitThreadChange(signal))) break;
       }
+    }
+  }
+
+  async #awaitThreadChange(signal: AbortSignal): Promise<boolean> {
+    if (this.#waitForThreadChange === undefined || signal.aborted) return false;
+    try {
+      const outcome = await this.#waitForThreadChange(signal);
+      if (outcome === "closed" || outcome === "aborted") return false;
+      if (outcome === "capacity") {
+        await new Promise<void>((resolve) => {
+          if (signal.aborted) {
+            resolve();
+            return;
+          }
+          const finish = () => {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", finish);
+            resolve();
+          };
+          const timer = setTimeout(finish, 250);
+          timer.unref?.();
+          signal.addEventListener("abort", finish, { once: true });
+        });
+      }
+      return !signal.aborted;
+    } catch {
+      return false;
     }
   }
 

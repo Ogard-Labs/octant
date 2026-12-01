@@ -80,6 +80,28 @@ const LIVE_STATUS_TRIGGER_EVENTS: ReadonlySet<string> = new Set([
   "native-harness-question-settled@1",
 ]);
 
+const CODE_LIVE_STATUS_EVENT_KINDS: ReadonlySet<string> = new Set([
+  "conversation-turn-started",
+  "operation-state",
+  "terminal-state-changed",
+  "approval-requested",
+  "input-requested",
+  "operation-result",
+]);
+
+function eventAffectsLiveStatus(event: {
+  readonly eventName: string;
+  readonly payload?: unknown;
+}): boolean {
+  if (!LIVE_STATUS_TRIGGER_EVENTS.has(event.eventName)) return false;
+  if (event.eventName !== "code.operation-event-recorded@1") return true;
+  if (typeof event.payload !== "object" || event.payload === null) return true;
+  const inner = Reflect.get(event.payload, "event");
+  if (typeof inner !== "object" || inner === null) return true;
+  const kind = Reflect.get(inner, "kind");
+  return typeof kind !== "string" || CODE_LIVE_STATUS_EVENT_KINDS.has(kind);
+}
+
 function deviceKeyOf(hostId: string, deviceId: string): string {
   return `${hostId}\0${deviceId}`;
 }
@@ -95,6 +117,7 @@ export class LiveStatusDeliveryService {
   readonly #onError: ((message: string) => void) | undefined;
   readonly #states = new Map<string, DeviceActivityState>();
   #queue: Promise<void> = Promise.resolve();
+  #refreshAllPending = false;
   #sequence = 0;
   #stopped = false;
 
@@ -111,17 +134,20 @@ export class LiveStatusDeliveryService {
 
   /** Journal hook: schedules a live-status refresh when thread activity changes. */
   onCommittedAppend(append: {
-    readonly events: ReadonlyArray<{ readonly eventName: string }>;
+    readonly events: ReadonlyArray<{ readonly eventName: string; readonly payload?: unknown }>;
   }): void {
     if (this.#stopped) return;
-    if (!append.events.some((event) => LIVE_STATUS_TRIGGER_EVENTS.has(event.eventName))) return;
+    if (!append.events.some(eventAffectsLiveStatus)) return;
     this.refreshAll();
   }
 
-  /** Refreshes every device that opted into live status. */
+  /** Refreshes every device that opted into live status, coalescing bursts. */
   refreshAll(): void {
-    if (this.#stopped) return;
+    if (this.#stopped || this.#refreshAllPending) return;
+    this.#refreshAllPending = true;
     this.#enqueue(async () => {
+      this.#refreshAllPending = false;
+      if (this.#stopped) return;
       if (this.#transport.providerDelivery() !== "available") return;
       const destinations = this.#registrations.listLiveStatusDestinations();
       if (destinations.length === 0) return;

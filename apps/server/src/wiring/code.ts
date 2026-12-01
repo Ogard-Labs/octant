@@ -1669,7 +1669,8 @@ export function wireCode(deps: CodeDependencies) {
           },
           onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),
           onThreadArchived: (threadId) => void archivedWorktrees.reclaimOnArchive(threadId),
-          waitForThreadChange: (signal) => machineChangeFeed.waitFor("code-navigation", signal),
+          waitForThreadChange: (signal) =>
+            machineChangeFeed.waitForOutcome("code-navigation", signal),
           probeProvider: (providerInstanceId) => probeProviderForThreads(providerInstanceId),
           isProviderModelAllowed: isCodeProviderModelAllowed,
           issueContext: githubIssueContextService,

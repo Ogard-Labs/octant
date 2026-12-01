@@ -356,4 +356,58 @@ describe("LiveStatusDeliveryService", () => {
       cleanup();
     }
   });
+
+  it("coalesces bursts of refreshAll calls and ignores non-state code operation delta events", async () => {
+    const { store, cleanup } = makeStore();
+    try {
+      let reads = 0;
+      const transport: PushDeliveryTransport = {
+        providerDelivery: () => "available",
+        deliver: async () => ({ status: "delivered" }),
+      };
+
+      store.registerLiveStatus({
+        hostId,
+        deviceId,
+        platform: "ios",
+        activityToken: "abcdef0123456789",
+        threadTitles: false,
+        now: "2026-11-28T12:00:00.000Z",
+      });
+
+      const service = new LiveStatusDeliveryService({
+        registrations: store,
+        transport,
+        hasStanding: () => true,
+        readSnapshot: () => {
+          reads += 1;
+          return {
+            counts: { needsYou: 0, failed: 0, working: 1, done: 0 },
+            rows: [makeRow("t-burst", "working")],
+          };
+        },
+        computerLabel: () => "Studio Mac",
+        readHeldSecrets: async () => ({ status: "ready", values: [] }),
+        now: () => Date.parse("2026-11-28T12:00:00.000Z"),
+      });
+
+      service.onCommittedAppend({
+        events: [
+          {
+            eventName: "code.operation-event-recorded@1",
+            payload: { event: { kind: "assistant-delta" } },
+          },
+        ],
+      });
+      await service.flush();
+      expect(reads).toBe(0);
+
+      for (let i = 0; i < 50; i += 1) service.refreshAll();
+      await service.flush();
+      expect(reads).toBe(1);
+      service.stop();
+    } finally {
+      cleanup();
+    }
+  });
 });

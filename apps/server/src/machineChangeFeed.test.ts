@@ -643,4 +643,46 @@ describe("MachineChangeFeed", () => {
     });
     controller.abort();
   });
+
+  it("reports capacity instead of changed when all shared feed slots are occupied", async () => {
+    const feed = new MachineChangeFeed();
+    const controllers: AbortController[] = [];
+    const streams: AsyncGenerator<unknown>[] = [];
+    try {
+      for (let i = 0; i < 32; i += 1) {
+        const c = new AbortController();
+        controllers.push(c);
+        const s = feed.subscribe({ afterSequence: 0, signal: c.signal });
+        streams.push(s);
+        // Advance generator up to its first await so the subscriber slot is held.
+        void s.next();
+      }
+      const waiter = new AbortController();
+      await expect(feed.waitForOutcome("chat-navigation", waiter.signal)).resolves.toBe("capacity");
+    } finally {
+      for (const c of controllers) c.abort();
+      await Promise.all(streams.map((s) => s.return(undefined)));
+    }
+  });
+
+  it("wakes internal chat waiters on streamed response deltas without broadcasting chat-navigation externally", async () => {
+    const feed = new MachineChangeFeed();
+    const externalAbort = new AbortController();
+    const internalAbort = new AbortController();
+    const external = feed.subscribe({ afterSequence: 0, signal: externalAbort.signal });
+    const wait = feed.waitForOutcome("chat-navigation", internalAbort.signal);
+
+    feed.publishCommitted({
+      events: [
+        { aggregateType: "chat-thread", eventName: "chat.attempt-response-appended@1" },
+        { aggregateType: "chat-thread", eventName: "chat.attempt-tool-step@1" },
+      ],
+    });
+
+    await expect(wait).resolves.toBe("changed");
+    expect(feed.head()).toBe(0);
+
+    externalAbort.abort();
+    await expect(external.next()).resolves.toMatchObject({ done: true });
+  });
 });
