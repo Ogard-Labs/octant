@@ -37,6 +37,7 @@ const CREDENTIAL_TOOL_HELP = [
 const THREAD_SECRET_HELP = [
   "- request-secret: opens Octant's private card, where the person enters a secret, picks a 1Password item or one Octant remembers, and chooses how long it lasts. You never see it. delivery handle returns a one-use handle an Octant tool redeems; delivery file returns the variable OCTANT_SECRET_<NAME> and, where this thread's commands run outside a sandbox, a file's path. Asking again for one that is still active opens no card. A decline is final: say what is blocked.",
   "- run-with-secret with command and secrets: runs one command with those secrets as variables, under this thread's usual approvals, and returns its exit status and newest output with the values hidden. Name variables in the command, never a value.",
+  "- A password manager's value (op read, op run and the like): ask for it with request-secret and run the command with run-with-secret. Do not run the password manager's command line yourself: its approval appears only on this computer's screen, while the person can copy the value on the device they hold and paste it into the card.",
 ].join("\n");
 
 /** A caller with no registered operation or saved command of its own. */

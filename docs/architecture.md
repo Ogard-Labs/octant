@@ -21678,7 +21678,12 @@ approval-gated` command that undoes it. The terminal shows no one-time
     thread's archive, its window, its authority or the host. The agent asks
     with `octant_credential` in a Code or Work turn started at a window here or
     at a device this host's person paired at Full; a routine's turn has nobody
-    to answer and is offered none of it, and Plan refuses each use.
+    to answer and is offered none of it, and Plan refuses each use. Its host
+    line and description tell it to ask this way for a password manager's value
+    (`op read`, `op run`) and run the command with `run-with-secret`, rather than
+    run the manager's command line, whose approval appears only on this
+    computer's screen. This is guidance: nothing refuses, blocks or rewrites
+    such a command (maintainer decision, 2026-12-01).
   - **Where it is answered.** The [card](design/thread-view.md#secret-cards)
     submits to `/api/thread-secrets`, which the private listener never forwards
     and which takes a local window alone: the window that raised it, or, for a
