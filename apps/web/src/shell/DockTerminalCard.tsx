@@ -5,7 +5,7 @@ import {
   type CodeCheckoutId,
   type CodeThreadId,
 } from "@octant/contracts/code";
-import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { waitForReconnect } from "../lib/waitForReconnect";
 import { waitUntilDocumentVisible } from "../polling/documentVisibility";
 import type { XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
@@ -79,6 +79,10 @@ export function DockTerminalCard(props: {
   // stream's loop, which outlives any one render.
   const engaged = useRef(false);
   const typography = useTypographyProjection("terminal");
+  const miniTypography = useMemo(
+    () => ({ ...typography, fontSize: MINI_TERMINAL_FONT_SIZE }),
+    [typography],
+  );
   const { checkoutId, client, threadId } = props;
   // A card with no shell to follow looks once more when it is seen again: the
   // window becoming visible, the pointer or the keyboard arriving, or Show. The
@@ -274,7 +278,7 @@ export function DockTerminalCard(props: {
               onData={ignore}
               onResize={ignore}
               output={tail.output}
-              typography={{ ...typography, fontSize: MINI_TERMINAL_FONT_SIZE }}
+              typography={miniTypography}
             />
           </Suspense>
         </div>

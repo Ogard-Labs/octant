@@ -1,5 +1,80 @@
 import type { ChatEventFrame, ChatThreadView } from "@octant/contracts/chat";
 
+interface PrefixIdIndex {
+  readonly indexById: Map<string, number>;
+  length: number;
+}
+
+const contentIndexCache = new WeakMap<ChatThreadView["contents"], PrefixIdIndex>();
+const responseRefIndexCache = new WeakMap<
+  ChatThreadView["turns"][number]["attempts"][number]["responseRefs"],
+  PrefixIdIndex
+>();
+
+function getOrBuildIndex<T>(
+  cache: WeakMap<ReadonlyArray<T>, PrefixIdIndex>,
+  list: ReadonlyArray<T>,
+  idOf: (item: T) => string,
+): PrefixIdIndex {
+  const existing = cache.get(list);
+  if (existing !== undefined) return existing;
+  const indexById = new Map<string, number>();
+  for (let index = 0; index < list.length; index += 1) {
+    const item = list[index];
+    if (item === undefined) continue;
+    const id = idOf(item);
+    if (!indexById.has(id)) indexById.set(id, index);
+  }
+  const built: PrefixIdIndex = { indexById, length: list.length };
+  cache.set(list, built);
+  return built;
+}
+
+function hasId<T>(
+  cache: WeakMap<ReadonlyArray<T>, PrefixIdIndex>,
+  list: ReadonlyArray<T>,
+  id: string,
+  idOf: (item: T) => string,
+): boolean {
+  const entry = getOrBuildIndex(cache, list, idOf);
+  const at = entry.indexById.get(id);
+  return at !== undefined && at < list.length;
+}
+
+/**
+ * Append `added` to `previous` and transfer the prefix index in O(added.length)
+ * along linear streaming chains while keeping earlier immutable snapshots exact.
+ */
+function appendIndexed<T>(
+  cache: WeakMap<ReadonlyArray<T>, PrefixIdIndex>,
+  previous: ReadonlyArray<T>,
+  added: ReadonlyArray<T>,
+  idOf: (item: T) => string,
+): ReadonlyArray<T> {
+  if (added.length === 0) return previous;
+  const previousIndex = getOrBuildIndex(cache, previous, idOf);
+  const next = [...previous, ...added];
+  if (previousIndex.length === previous.length) {
+    for (let offset = 0; offset < added.length; offset += 1) {
+      const item = added[offset];
+      if (item === undefined) continue;
+      const id = idOf(item);
+      if (!previousIndex.indexById.has(id)) {
+        previousIndex.indexById.set(id, previous.length + offset);
+      }
+    }
+    previousIndex.length = next.length;
+    cache.set(next, previousIndex);
+  }
+  return next;
+}
+
+const contentIdOf = (content: ChatThreadView["contents"][number]): string =>
+  String(content.contentId);
+const responseRefIdOf = (
+  reference: ChatThreadView["turns"][number]["attempts"][number]["responseRefs"][number],
+): string => String(reference.contentId);
+
 /**
  * Grow the thread view in place from a streamed `attempt-updated`,
  * `attempt-response-appended` or `attempt-tool-step` frame.
@@ -43,8 +118,11 @@ export function applyChatAttemptFrame(
     // moved lastSequence backwards.
     if (
       frame.sequence <= view.lastSequence ||
-      attempt.responseRefs.some(
-        (reference) => String(reference.contentId) === String(event.responseRef.contentId),
+      hasId(
+        responseRefIndexCache,
+        attempt.responseRefs,
+        String(event.responseRef.contentId),
+        responseRefIdOf,
       )
     ) {
       return view;
@@ -52,17 +130,23 @@ export function applyChatAttemptFrame(
     const attempts = turn.attempts.slice();
     attempts[attemptIndex] = {
       ...attempt,
-      responseRefs: [...attempt.responseRefs, event.responseRef],
+      responseRefs: appendIndexed(
+        responseRefIndexCache,
+        attempt.responseRefs,
+        [event.responseRef],
+        responseRefIdOf,
+      ),
       updatedAt: event.updatedAt,
     };
     const turns = view.turns.slice();
     turns[turnIndex] = { ...turn, attempts };
-    const known = new Set(view.contents.map((content) => String(content.contentId)));
-    const added = (frame.contents ?? []).filter((content) => !known.has(String(content.contentId)));
+    const added = (frame.contents ?? []).filter(
+      (content) => !hasId(contentIndexCache, view.contents, String(content.contentId), contentIdOf),
+    );
     return {
       ...view,
       turns,
-      contents: added.length === 0 ? view.contents : [...view.contents, ...added],
+      contents: appendIndexed(contentIndexCache, view.contents, added, contentIdOf),
       lastSequence: frame.sequence,
     };
   }
@@ -146,14 +230,27 @@ export function applyChatAttemptFrame(
   const turn = view.turns[turnIndex];
   if (turn === undefined) return undefined;
 
-  const known = new Set(view.contents.map((content) => String(content.contentId)));
-  const added = (frame.contents ?? []).filter((content) => !known.has(String(content.contentId)));
-  for (const content of added) known.add(String(content.contentId));
+  const added: Array<ChatThreadView["contents"][number]> = [];
+  const addedIds = new Set<string>();
+  for (const content of frame.contents ?? []) {
+    const id = String(content.contentId);
+    if (!hasId(contentIndexCache, view.contents, id, contentIdOf) && !addedIds.has(id)) {
+      addedIds.add(id);
+      added.push(content);
+    }
+  }
   const references =
     attempt.researchRef === undefined
       ? attempt.responseRefs
       : [...attempt.responseRefs, attempt.researchRef];
-  if (references.some((reference) => !known.has(String(reference.contentId)))) return undefined;
+  if (
+    references.some((reference) => {
+      const id = String(reference.contentId);
+      return !addedIds.has(id) && !hasId(contentIndexCache, view.contents, id, contentIdOf);
+    })
+  ) {
+    return undefined;
+  }
 
   const attemptIndex = turn.attempts.findIndex(
     (candidate) => String(candidate.id) === String(attempt.id),
@@ -166,7 +263,7 @@ export function applyChatAttemptFrame(
   return {
     ...view,
     turns,
-    contents: added.length === 0 ? view.contents : [...view.contents, ...added],
+    contents: appendIndexed(contentIndexCache, view.contents, added, contentIdOf),
     lastSequence: frame.sequence,
   };
 }

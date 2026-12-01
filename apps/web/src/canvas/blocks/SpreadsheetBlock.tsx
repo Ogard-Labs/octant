@@ -22,7 +22,15 @@ import {
   renameSpreadsheetSheetInBlock,
   spreadsheetCellDisplayValue,
 } from "@octant/domain";
-import { useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
@@ -45,6 +53,25 @@ function parseUserCellInput(raw: string): CanvasSpreadsheetCellValue {
   return raw;
 }
 
+const currencyFormatters = new Map<string, Intl.NumberFormat | null>();
+
+function getCurrencyFormatter(code: string): Intl.NumberFormat | null {
+  const cached = currencyFormatters.get(code);
+  if (cached !== undefined) return cached;
+  try {
+    const formatter = new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: code,
+      maximumFractionDigits: 2,
+    });
+    currencyFormatters.set(code, formatter);
+    return formatter;
+  } catch {
+    currencyFormatters.set(code, null);
+    return null;
+  }
+}
+
 function formatDisplayCell(
   value: CanvasScalar,
   column: CanvasSpreadsheetColumn | undefined,
@@ -56,20 +83,96 @@ function formatDisplayCell(
       return `${(value * 100).toFixed(1)}%`;
     }
     if (column?.type === "currency") {
-      try {
-        return new Intl.NumberFormat(undefined, {
-          style: "currency",
-          currency: column.currencyCode ?? "USD",
-          maximumFractionDigits: 2,
-        }).format(value);
-      } catch {
-        return `${column.currencyCode ?? "$"} ${value.toLocaleString()}`;
-      }
+      const code = column.currencyCode ?? "USD";
+      const formatter = getCurrencyFormatter(code);
+      return formatter !== null
+        ? formatter.format(value)
+        : `${column.currencyCode ?? "$"} ${value.toLocaleString()}`;
     }
     return value.toLocaleString();
   }
   return value;
 }
+
+const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
+  readonly row: CanvasSpreadsheetRow;
+  readonly rowIdx: number;
+  readonly columns: ReadonlyArray<CanvasSpreadsheetColumn>;
+  readonly conditionalFormats: CanvasSpreadsheetSheet["conditionalFormats"];
+  readonly editable: boolean;
+  readonly selectedCol: number | undefined;
+  readonly editingValue: string | undefined;
+  readonly onSelectCell: (rowIdx: number, colIdx: number) => void;
+  readonly onBeginEdit: (
+    rowIdx: number,
+    colIdx: number,
+    cell: CanvasSpreadsheetCellValue | undefined,
+  ) => void;
+  readonly onGridKeyDown: (
+    event: KeyboardEvent<HTMLTableCellElement>,
+    rowIdx: number,
+    colIdx: number,
+  ) => void;
+  readonly onDraftChange: (value: string) => void;
+  readonly onCommitEdit: (rowIdx: number, colIdx: number, value: string) => void;
+}) {
+  const { row, rowIdx, columns, conditionalFormats, editable, selectedCol, editingValue } = props;
+  return (
+    <tr>
+      <th scope="row">{rowIdx + 1}</th>
+      {columns.map((col, colIdx) => {
+        const cell = row.cells[colIdx];
+        const display = spreadsheetCellDisplayValue(cell);
+        const isSelected = selectedCol === colIdx;
+        const isError = cell !== undefined && isFormulaCell(cell) && cell.error !== undefined;
+        const cond = evaluateSpreadsheetConditionalFormat(
+          display,
+          colIdx,
+          rowIdx,
+          conditionalFormats,
+        );
+        return (
+          <td
+            key={`${row.id}-${col.id}`}
+            aria-selected={isSelected}
+            className={[
+              "canvas-spreadsheet__cell",
+              isSelected ? "canvas-spreadsheet__cell--selected" : "",
+              isError ? "canvas-spreadsheet__cell--error" : "",
+              cond !== undefined ? `canvas-spreadsheet__cell--${cond.tone}` : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            data-cell={`${indexToColumnLetters(colIdx)}${String(rowIdx + 1)}`}
+            data-tone={cond?.tone}
+            onClick={() => props.onSelectCell(rowIdx, colIdx)}
+            onDoubleClick={() => props.onBeginEdit(rowIdx, colIdx, cell)}
+            onKeyDown={(event) => props.onGridKeyDown(event, rowIdx, colIdx)}
+            tabIndex={isSelected ? 0 : -1}
+          >
+            {isSelected && editingValue !== undefined && editable ? (
+              <OctantInput
+                aria-label={`Edit cell ${indexToColumnLetters(colIdx)}${String(rowIdx + 1)}`}
+                autoFocus
+                className="canvas-spreadsheet__cell-input"
+                onBlur={() => props.onCommitEdit(rowIdx, colIdx, editingValue)}
+                onChange={(event) => props.onDraftChange(event.target.value)}
+                value={editingValue}
+              />
+            ) : (
+              <>
+                <span>{formatDisplayCell(display, col)}</span>
+                {cond?.badge === undefined ? null : (
+                  <span className="canvas-spreadsheet__badge">{cond.badge}</span>
+                )}
+              </>
+            )}
+          </td>
+        );
+      })}
+    </tr>
+  );
+});
 
 function rawCellEditorValue(cell: CanvasSpreadsheetCellValue | undefined): string {
   if (cell === undefined || cell === null) return "";
@@ -110,15 +213,12 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     evaluated.sheets.find((sheet) => String(sheet.sheetId) === activeSheetId) ??
     evaluated.sheets[0];
 
-  if (activeSheet === undefined) return null;
-
   const editable = editRuntime !== undefined;
-  const clampedRow = Math.max(0, Math.min(selected.row, Math.max(0, activeSheet.rows.length - 1)));
-  const clampedCol = Math.max(
-    0,
-    Math.min(selected.col, Math.max(0, activeSheet.columns.length - 1)),
-  );
-  const activeCell = activeSheet.rows[clampedRow]?.cells[clampedCol];
+  const rowCount = activeSheet?.rows.length ?? 0;
+  const colCount = activeSheet?.columns.length ?? 0;
+  const clampedRow = Math.max(0, Math.min(selected.row, Math.max(0, rowCount - 1)));
+  const clampedCol = Math.max(0, Math.min(selected.col, Math.max(0, colCount - 1)));
+  const activeCell = activeSheet?.rows[clampedRow]?.cells[clampedCol];
   const activeAddress = `${indexToColumnLetters(clampedCol)}${String(clampedRow + 1)}`;
   const formulaBarValue = formulaDraft ?? rawCellEditorValue(activeCell);
 
@@ -131,6 +231,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     updater: (sheet: CanvasSpreadsheetSheet) => CanvasSpreadsheetSheet,
     coalesceKey?: string,
   ) => {
+    if (activeSheet === undefined) return;
     const nextSheets = block.sheets.map((sheet) =>
       String(sheet.sheetId) === String(activeSheet.sheetId) ? updater(sheet) : sheet,
     );
@@ -140,6 +241,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   };
 
   const commitCellValue = (rowIdx: number, colIdx: number, raw: string) => {
+    if (activeSheet === undefined) return;
     const parsed = parseUserCellInput(raw);
     updateActiveSheet(
       (sheet) => ({
@@ -157,48 +259,86 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     setEditingCell(false);
   };
 
-  const handleGridKeyDown = (
-    event: KeyboardEvent<HTMLTableCellElement>,
-    rowIdx: number,
-    colIdx: number,
-  ) => {
-    if (editingCell) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setFormulaDraft(undefined);
-        setEditingCell(false);
-      } else if (event.key === "Enter") {
-        event.preventDefault();
-        commitCellValue(rowIdx, colIdx, formulaBarValue);
-        const nextRow = Math.min(rowIdx + 1, Math.max(0, activeSheet.rows.length - 1));
-        selectAndFocus(nextRow, colIdx);
-      }
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      selectAndFocus(Math.min(rowIdx + 1, Math.max(0, activeSheet.rows.length - 1)), colIdx);
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      selectAndFocus(Math.max(rowIdx - 1, 0), colIdx);
-    } else if (event.key === "ArrowRight" || event.key === "Tab") {
-      event.preventDefault();
-      const nextCol = event.shiftKey
-        ? Math.max(colIdx - 1, 0)
-        : Math.min(colIdx + 1, Math.max(0, activeSheet.columns.length - 1));
-      selectAndFocus(rowIdx, nextCol);
-    } else if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      selectAndFocus(rowIdx, Math.max(colIdx - 1, 0));
-    } else if (event.key === "Enter" && editable) {
-      event.preventDefault();
-      setFormulaDraft(rawCellEditorValue(activeSheet.rows[rowIdx]?.cells[colIdx]));
-      setEditingCell(true);
-    } else if ((event.key === "Backspace" || event.key === "Delete") && editable) {
-      event.preventDefault();
-      commitCellValue(rowIdx, colIdx, "");
-    }
+  const activeSheetRef = useRef(activeSheet);
+  activeSheetRef.current = activeSheet;
+  const gridHandlersRef = useRef({
+    editable,
+    editingCell,
+    formulaBarValue,
+    commitCellValue,
+    selectAndFocus,
+  });
+  gridHandlersRef.current = {
+    editable,
+    editingCell,
+    formulaBarValue,
+    commitCellValue,
+    selectAndFocus,
   };
+  const onSelectCell = useCallback((rowIdx: number, colIdx: number) => {
+    setSelected({ row: rowIdx, col: colIdx });
+    setFormulaDraft(undefined);
+    setEditingCell(false);
+  }, []);
+  const onBeginEdit = useCallback(
+    (rowIdx: number, colIdx: number, cell: CanvasSpreadsheetCellValue | undefined) => {
+      if (!gridHandlersRef.current.editable) return;
+      setSelected({ row: rowIdx, col: colIdx });
+      setFormulaDraft(rawCellEditorValue(cell));
+      setEditingCell(true);
+    },
+    [],
+  );
+  const onGridKeyDownStable = useCallback(
+    (event: KeyboardEvent<HTMLTableCellElement>, rowIdx: number, colIdx: number) => {
+      const sheet = activeSheetRef.current;
+      if (sheet === undefined) return;
+      const state = gridHandlersRef.current;
+      if (state.editingCell) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setFormulaDraft(undefined);
+          setEditingCell(false);
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          state.commitCellValue(rowIdx, colIdx, state.formulaBarValue);
+          const nextRow = Math.min(rowIdx + 1, Math.max(0, sheet.rows.length - 1));
+          state.selectAndFocus(nextRow, colIdx);
+        }
+        return;
+      }
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        state.selectAndFocus(Math.min(rowIdx + 1, Math.max(0, sheet.rows.length - 1)), colIdx);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        state.selectAndFocus(Math.max(rowIdx - 1, 0), colIdx);
+      } else if (event.key === "ArrowRight" || event.key === "Tab") {
+        event.preventDefault();
+        const nextCol = event.shiftKey
+          ? Math.max(colIdx - 1, 0)
+          : Math.min(colIdx + 1, Math.max(0, sheet.columns.length - 1));
+        state.selectAndFocus(rowIdx, nextCol);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        state.selectAndFocus(rowIdx, Math.max(colIdx - 1, 0));
+      } else if (event.key === "Enter" && state.editable) {
+        event.preventDefault();
+        setFormulaDraft(rawCellEditorValue(sheet.rows[rowIdx]?.cells[colIdx]));
+        setEditingCell(true);
+      } else if ((event.key === "Backspace" || event.key === "Delete") && state.editable) {
+        event.preventDefault();
+        state.commitCellValue(rowIdx, colIdx, "");
+      }
+    },
+    [],
+  );
+  const onDraftChangeStable = useCallback((value: string) => setFormulaDraft(value), []);
+  const onCommitEditStable = useCallback((rowIdx: number, colIdx: number, value: string) => {
+    gridHandlersRef.current.commitCellValue(rowIdx, colIdx, value);
+  }, []);
+
+  if (activeSheet === undefined) return null;
 
   const handlePaste = (event: ClipboardEvent<HTMLTableSectionElement>) => {
     if (!editable) return;
@@ -377,72 +517,21 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
           </thead>
           <tbody ref={tbodyRef} onPaste={handlePaste}>
             {activeSheet.rows.map((row, rowIdx) => (
-              <tr key={row.id}>
-                <th scope="row">{rowIdx + 1}</th>
-                {activeSheet.columns.map((col, colIdx) => {
-                  const cell = row.cells[colIdx];
-                  const display = spreadsheetCellDisplayValue(cell);
-                  const isSelected = rowIdx === clampedRow && colIdx === clampedCol;
-                  const isError =
-                    isFormulaCell(cell ?? null) &&
-                    cell !== undefined &&
-                    isFormulaCell(cell) &&
-                    cell.error !== undefined;
-                  const cond = evaluateSpreadsheetConditionalFormat(
-                    display,
-                    colIdx,
-                    rowIdx,
-                    activeSheet.conditionalFormats,
-                  );
-                  return (
-                    <td
-                      key={`${row.id}-${col.id}`}
-                      aria-selected={isSelected}
-                      className={[
-                        "canvas-spreadsheet__cell",
-                        isSelected ? "canvas-spreadsheet__cell--selected" : "",
-                        isError ? "canvas-spreadsheet__cell--error" : "",
-                        cond !== undefined ? `canvas-spreadsheet__cell--${cond.tone}` : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      data-cell={`${indexToColumnLetters(colIdx)}${String(rowIdx + 1)}`}
-                      data-tone={cond?.tone}
-                      onClick={() => {
-                        setSelected({ row: rowIdx, col: colIdx });
-                        setFormulaDraft(undefined);
-                        setEditingCell(false);
-                      }}
-                      onDoubleClick={() => {
-                        if (!editable) return;
-                        setSelected({ row: rowIdx, col: colIdx });
-                        setFormulaDraft(rawCellEditorValue(cell));
-                        setEditingCell(true);
-                      }}
-                      onKeyDown={(event) => handleGridKeyDown(event, rowIdx, colIdx)}
-                      tabIndex={isSelected ? 0 : -1}
-                    >
-                      {isSelected && editingCell && editable ? (
-                        <OctantInput
-                          aria-label={`Edit cell ${indexToColumnLetters(colIdx)}${String(rowIdx + 1)}`}
-                          autoFocus
-                          className="canvas-spreadsheet__cell-input"
-                          onBlur={() => commitCellValue(rowIdx, colIdx, formulaBarValue)}
-                          onChange={(event) => setFormulaDraft(event.target.value)}
-                          value={formulaBarValue}
-                        />
-                      ) : (
-                        <>
-                          <span>{formatDisplayCell(display, col)}</span>
-                          {cond?.badge === undefined ? null : (
-                            <span className="canvas-spreadsheet__badge">{cond.badge}</span>
-                          )}
-                        </>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
+              <SpreadsheetRowView
+                columns={activeSheet.columns}
+                conditionalFormats={activeSheet.conditionalFormats}
+                editable={editable}
+                editingValue={rowIdx === clampedRow && editingCell ? formulaBarValue : undefined}
+                key={row.id}
+                onBeginEdit={onBeginEdit}
+                onCommitEdit={onCommitEditStable}
+                onDraftChange={onDraftChangeStable}
+                onGridKeyDown={onGridKeyDownStable}
+                onSelectCell={onSelectCell}
+                row={row}
+                rowIdx={rowIdx}
+                selectedCol={rowIdx === clampedRow ? clampedCol : undefined}
+              />
             ))}
           </tbody>
         </table>

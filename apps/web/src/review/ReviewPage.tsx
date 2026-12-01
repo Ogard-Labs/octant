@@ -930,6 +930,7 @@ function DiffFiles(props: {
   readonly onSelectFile: (id: string) => void;
 }) {
   const selected = props.files.find((file) => file.id === props.fileId) ?? props.files[0];
+  const selectedFiles = useMemo(() => (selected === undefined ? [] : [selected]), [selected]);
   if (selected === undefined)
     return <p className="oct-meta">This checkout has no textual changes.</p>;
   return (
@@ -961,7 +962,7 @@ function DiffFiles(props: {
           </li>
         ))}
       </ul>
-      <UnifiedDiffList files={[selected]} />
+      <UnifiedDiffList files={selectedFiles} />
     </>
   );
 }

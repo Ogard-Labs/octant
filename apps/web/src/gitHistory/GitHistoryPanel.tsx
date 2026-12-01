@@ -18,6 +18,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
  * the toolbar and the status line start.
  */
 const GRAPH_INSET = 16;
+const EMPTY_COMMITS: GitHistoryPage["commits"] = [];
 
 export interface GitHistoryPanelProps {
   readonly reader: GitHistoryReader;
@@ -118,9 +119,15 @@ function BoundHistory(props: GitHistoryPanelProps) {
     }
   }
 
-  const commits = page?.commits ?? [];
-  const graph = useMemo(() => layoutCommitGraph(commits), [commits]);
-  const lanes = Math.max(1, ...graph.map((row) => row.width));
+  const commits = page?.commits ?? EMPTY_COMMITS;
+  const { graph, lanes } = useMemo(() => {
+    const laidOut = layoutCommitGraph(commits);
+    let maxWidth = 1;
+    for (const row of laidOut) {
+      if (row.width > maxWidth) maxWidth = row.width;
+    }
+    return { graph: laidOut, lanes: maxWidth };
+  }, [commits]);
   const graphWidth = search === "" ? Math.min(160, Math.max(40, lanes * 14 + GRAPH_INSET + 8)) : 40;
   const spacing = Math.min(14, (graphWidth - GRAPH_INSET - 8) / Math.max(1, lanes - 1));
   const virtual = useVirtualizer({
@@ -142,16 +149,19 @@ function BoundHistory(props: GitHistoryPanelProps) {
     }
   }, [selected, rows]);
 
-  const options = [
-    { id: "HEAD", label: "Current branch" },
-    { id: "", label: "All branches" },
-    ...(page?.refs ?? []).map((ref) => ({
-      id: ref.name,
-      label:
-        ref.name.replace(/^refs\/(heads|remotes|tags)\//, "") +
-        (ref.kind === "tag" ? " (tag)" : ""),
-    })),
-  ];
+  const options = useMemo(
+    () => [
+      { id: "HEAD", label: "Current branch" },
+      { id: "", label: "All branches" },
+      ...(page?.refs ?? []).map((ref) => ({
+        id: ref.name,
+        label:
+          ref.name.replace(/^refs\/(heads|remotes|tags)\//, "") +
+          (ref.kind === "tag" ? " (tag)" : ""),
+      })),
+    ],
+    [page?.refs],
+  );
   return (
     <section className="git-history" aria-label="Git history">
       <div className="git-history__list" hidden={selected !== undefined}>

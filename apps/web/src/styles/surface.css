@@ -1102,8 +1102,8 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   transform-origin: center;
 }
 
-.app-backdrop__flowing[data-engine="webgl"] .app-backdrop__flowing-fallback,
-.app-backdrop__flowing[data-engine="webgl"] .app-backdrop__flowing-grain {
+.app-backdrop__flowing[data-engine="webgl"]
+  :is(.app-backdrop__flowing-fallback, .app-backdrop__flowing-grain) {
   display: none;
 }
 
@@ -1111,9 +1111,12 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   display: none;
 }
 
-.app-backdrop__flowing[data-engine="css"][data-animated="true"] .app-backdrop__flowing-fallback {
-  animation: octant-flowing-drift var(--oct-motion-flowing) ease-in-out infinite alternate;
-  will-change: transform;
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-octant-reduced-motion="true"])
+    .app-backdrop__flowing[data-engine="css"][data-animated="true"]
+    .app-backdrop__flowing-fallback {
+    animation: octant-flowing-drift var(--oct-motion-flowing) ease-in-out infinite alternate;
+  }
 }
 
 .app-backdrop__flowing-grain {
@@ -1122,16 +1125,6 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   background-size: 80px 80px;
   mix-blend-mode: overlay;
   pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-backdrop__flowing .app-backdrop__flowing-fallback {
-    animation: none;
-  }
-}
-
-html[data-octant-reduced-motion="true"] .app-backdrop__flowing .app-backdrop__flowing-fallback {
-  animation: none;
 }
 
 @keyframes octant-flowing-drift {

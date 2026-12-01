@@ -2338,17 +2338,40 @@ function LaunchedShell(
       pendingRequests.refresh();
     });
   };
-  const needsYouSource =
-    pendingRequestClient === undefined
-      ? undefined
-      : {
-          requests: pendingRequests.requests,
-          refresh: pendingRequests.refresh,
-          onOpenThread: openCommandThread,
-          onAnswerApproval: answerNeedsYouApproval,
-          onAnswerDecision: answerNeedsYouDecision,
-          onOpenSubagentRequest: openSubagentRequest,
-        };
+  const needsYouHandlersRef = useRef({
+    onOpenThread: openCommandThread,
+    onAnswerApproval: answerNeedsYouApproval,
+    onAnswerDecision: answerNeedsYouDecision,
+    onOpenSubagentRequest: openSubagentRequest,
+  });
+  needsYouHandlersRef.current = {
+    onOpenThread: openCommandThread,
+    onAnswerApproval: answerNeedsYouApproval,
+    onAnswerDecision: answerNeedsYouDecision,
+    onOpenSubagentRequest: openSubagentRequest,
+  };
+  const needsYouSource = useMemo(
+    () =>
+      pendingRequestClient === undefined
+        ? undefined
+        : {
+            requests: pendingRequests.requests,
+            refresh: pendingRequests.refresh,
+            onOpenThread: (target: Parameters<typeof openCommandThread>[0]) =>
+              needsYouHandlersRef.current.onOpenThread(target),
+            onAnswerApproval: (
+              request: Parameters<typeof answerNeedsYouApproval>[0],
+              decision: Parameters<typeof answerNeedsYouApproval>[1],
+            ) => needsYouHandlersRef.current.onAnswerApproval(request, decision),
+            onAnswerDecision: (
+              request: Parameters<typeof answerNeedsYouDecision>[0],
+              option: Parameters<typeof answerNeedsYouDecision>[1],
+            ) => needsYouHandlersRef.current.onAnswerDecision(request, option),
+            onOpenSubagentRequest: (request: Parameters<typeof openSubagentRequest>[0]) =>
+              needsYouHandlersRef.current.onOpenSubagentRequest(request),
+          },
+    [pendingRequestClient, pendingRequests.refresh, pendingRequests.requests],
+  );
   const [updateReadyNotice, dismissUpdateReadyNotice] = useAppUpdateReadyNotice(
     props.hostBridge?.subscribeAppUpdateState,
   );
@@ -11118,6 +11141,14 @@ function LaunchedShell(
     </>
   );
 
+  const benchmarkAdviceValue = useMemo(
+    () => ({
+      client: launchedClients.benchmarksClient,
+      projects: projectController.allProjects,
+    }),
+    [launchedClients.benchmarksClient, projectController.allProjects],
+  );
+
   return (
     <WindowNoticeContext.Provider value={setThreadExportNotice}>
       <AgentThreadAttributionProvider client={launchedClients.agentGrantClient}>
@@ -11430,12 +11461,9 @@ function LaunchedShell(
                                                                         value={paneDockTools}
                                                                       >
                                                                         <BenchmarkAdviceContext.Provider
-                                                                          value={{
-                                                                            client:
-                                                                              launchedClients.benchmarksClient,
-                                                                            projects:
-                                                                              projectController.allProjects,
-                                                                          }}
+                                                                          value={
+                                                                            benchmarkAdviceValue
+                                                                          }
                                                                         >
                                                                           <TerminalShellContext.Provider
                                                                             value={terminalShell}

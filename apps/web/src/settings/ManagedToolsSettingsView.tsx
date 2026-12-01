@@ -4,6 +4,7 @@ import {
   type ManagedToolStatus,
   type ManagedToolsStatus,
 } from "@octant/contracts/managed-tooling";
+import { samePollingData } from "../polling/samePollingData";
 import { getInjectedHostBridge, type OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -45,25 +46,36 @@ export function ManagedToolsSettingsView(props: {
   const mounted = useRef(false);
   const revision = useRef(0);
   const inFlight = useRef(false);
+  const pollInFlight = useRef(false);
   useEffect(() => {
     mounted.current = true;
     let active = true;
     const read = async () => {
-      if (!active || inFlight.current || document.visibilityState === "hidden") return;
+      if (
+        !active ||
+        inFlight.current ||
+        pollInFlight.current ||
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
       if (bridge?.getManagedToolsStatus === undefined) {
         setError("Managed tools require the Octant desktop app.");
         return;
       }
+      pollInFlight.current = true;
       const request = ++revision.current;
       try {
         const next = decodeManagedToolsStatus(await bridge.getManagedToolsStatus());
         if (active && request === revision.current) {
-          setStatus(next);
+          setStatus((current) => (samePollingData(current, next) ? current : next));
           setError(undefined);
         }
       } catch {
         if (active && request === revision.current)
           setError("Managed tool status is unavailable. Try rechecking.");
+      } finally {
+        pollInFlight.current = false;
       }
     };
     void read();

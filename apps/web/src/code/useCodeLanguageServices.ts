@@ -577,6 +577,9 @@ export function useCodeLanguageServices(
             controller.signal,
           );
         } catch {
+          if (controller.signal.aborted && pendingReferenceSync.current === attempt) {
+            pendingReferenceSync.current = undefined;
+          }
           return current() ? reloadRequired() : stopped();
         }
         // Cancelling the query does not undo an already-applied memory sync.

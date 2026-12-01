@@ -25,12 +25,34 @@ function threadKey(threadId: string): string {
   return String(threadId);
 }
 
+const lineageIndexCache = new WeakMap<
+  ReadonlyArray<LineageThread>,
+  ReadonlyMap<string, LineageThread>
+>();
+const lineageParentIdsCache = new WeakMap<ReadonlyArray<LineageThread>, ReadonlySet<string>>();
+
 function indexById(threads: ReadonlyArray<LineageThread>): ReadonlyMap<string, LineageThread> {
+  const cached = lineageIndexCache.get(threads);
+  if (cached !== undefined) return cached;
   const byId = new Map<string, LineageThread>();
   for (const thread of threads) {
     byId.set(threadKey(thread.threadId), thread);
   }
+  lineageIndexCache.set(threads, byId);
   return byId;
+}
+
+function parentIdsIn(threads: ReadonlyArray<LineageThread>): ReadonlySet<string> {
+  const cached = lineageParentIdsCache.get(threads);
+  if (cached !== undefined) return cached;
+  const parents = new Set<string>();
+  for (const thread of threads) {
+    if (thread.lineageParentThreadId !== undefined) {
+      parents.add(threadKey(thread.lineageParentThreadId));
+    }
+  }
+  lineageParentIdsCache.set(threads, parents);
+  return parents;
 }
 
 /**
@@ -98,12 +120,7 @@ export function threadHasLineage(
   threads: ReadonlyArray<LineageThread>,
 ): boolean {
   if (thread.lineageParentThreadId !== undefined) return true;
-  const id = threadKey(thread.threadId);
-  return threads.some(
-    (candidate) =>
-      candidate.lineageParentThreadId !== undefined &&
-      threadKey(candidate.lineageParentThreadId) === id,
-  );
+  return parentIdsIn(threads).has(threadKey(thread.threadId));
 }
 
 /** Title of a visible parent, or absent when the parent is no longer in the list. */

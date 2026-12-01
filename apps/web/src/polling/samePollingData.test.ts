@@ -21,4 +21,13 @@ describe("samePollingData", () => {
     expect(samePollingData(["ready", "waiting"], ["ready", "waiting"])).toBe(true);
     expect(samePollingData(["ready"], ["waiting"])).toBe(false);
   });
+
+  it("distinguishes Date, Set, and Map values by their contents", () => {
+    expect(samePollingData(new Date(1000), new Date(1000))).toBe(true);
+    expect(samePollingData(new Date(1000), new Date(2000))).toBe(false);
+    expect(samePollingData(new Set(["a", "b"]), new Set(["a", "b"]))).toBe(true);
+    expect(samePollingData(new Set(["a"]), new Set(["b"]))).toBe(false);
+    expect(samePollingData(new Map([["a", 1]]), new Map([["a", 1]]))).toBe(true);
+    expect(samePollingData(new Map([["a", 1]]), new Map([["a", 2]]))).toBe(false);
+  });
 });

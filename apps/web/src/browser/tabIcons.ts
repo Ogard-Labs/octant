@@ -3,6 +3,7 @@ import type {
   BrowserSurfaceTabIcon,
   BrowserSurfaceTabIconsRequest,
 } from "@octant/contracts/desktop-bridge";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { OctantHostBridge } from "../shell/hostBridge";
 
 /**
@@ -143,20 +144,26 @@ export function useBrowserSurfaceTabIcons(input: {
         // and nothing is acked or rendered until all contexts answered and
         // this poll is still current — a cancelled read acks nothing.
         const staged = new Map(held);
-        for (const contextId of contextIds) {
-          const prior = staged.get(contextId);
-          const known = [...(prior?.known ?? new Map<string, BrowserTabIconMemory>())]
-            .slice(0, TAB_ICONS_KNOWN_LIMIT)
-            .map(([tabId, memory]) => ({ tabId, revision: memory.revision }));
-          const request: BrowserSurfaceTabIconsRequest = { contextId, known, threadId };
-          let rows: ReadonlyArray<BrowserSurfaceTabIcon> | undefined;
-          try {
-            rows = await read(request);
-          } catch {
-            // A failed call is transient: keep the last icons until a read
-            // answers. Only a refusal (undefined) drops them.
-            continue;
-          }
+        const results = await Promise.all(
+          contextIds.map(async (contextId) => {
+            const prior = staged.get(contextId);
+            const known = [...(prior?.known ?? new Map<string, BrowserTabIconMemory>())]
+              .slice(0, TAB_ICONS_KNOWN_LIMIT)
+              .map(([tabId, memory]) => ({ tabId, revision: memory.revision }));
+            const request: BrowserSurfaceTabIconsRequest = { contextId, known, threadId };
+            try {
+              const rows = await read(request);
+              return { contextId, prior, status: "ok" as const, rows };
+            } catch {
+              // A failed call is transient: keep the last icons until a read
+              // answers. Only a refusal (undefined) drops them.
+              return { contextId, prior, status: "error" as const };
+            }
+          }),
+        );
+        for (const outcome of results) {
+          if (outcome.status === "error") continue;
+          const { contextId, prior, rows } = outcome;
           if (rows === undefined) {
             // The host refused: this window does not own the context any
             // more, and last-owner icons are not its to keep showing.
@@ -211,11 +218,12 @@ export function useBrowserSurfaceTabIcons(input: {
         inFlight = false;
       }
     };
-    void refresh();
-    const timer = setInterval(() => void refresh(), TAB_ICONS_POLL_MS);
+    const stop = scheduleVisibleInterval(() => void refresh(), TAB_ICONS_POLL_MS, {
+      runImmediately: true,
+    });
     return () => {
       current = false;
-      clearInterval(timer);
+      stop();
     };
   }, [contextIdsKey, hostBridge, refreshKey, threadId]);
 

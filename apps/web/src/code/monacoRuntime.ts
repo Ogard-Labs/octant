@@ -28,10 +28,13 @@ interface ModelLease {
   readonly disposeWhenUnused: boolean;
   readonly model: monaco.editor.ITextModel;
   controlledUpdateDepth: number;
+  lastKnownValue?: string;
+  lastKnownVersionId?: number;
   references: number;
 }
 
 const modelLeases = new Map<string, ModelLease>();
+let diffModelNonce = 0;
 
 export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
   installMonacoEnvironment();
@@ -92,7 +95,12 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
       ? undefined
       : installBreakpointGutter(editor, options.onToggleBreakpoint);
   const change = lease.model.onDidChangeContent(() => {
-    if (lease.controlledUpdateDepth === 0) options.onChange(lease.model.getValue(undefined, true));
+    if (lease.controlledUpdateDepth === 0) {
+      const value = lease.model.getValue(undefined, true);
+      lease.lastKnownValue = value;
+      lease.lastKnownVersionId = lease.model.getAlternativeVersionId();
+      options.onChange(value);
+    }
   });
   const bridge = options.languageBridge;
   if (bridge !== undefined) {
@@ -508,39 +516,48 @@ export const mountDiff: MonacoDiffRuntime["mountDiff"] = (element, options) => {
   if (base.scheme !== "octant-code") throw new Error("Monaco model URI must be Octant-owned.");
   const typography = options.typography ?? DEFAULT_EDITOR_TYPOGRAPHY;
   applyEditorColors(options.colors ?? DEFAULT_EDITOR_COLORS);
+  const nonce = ++diffModelNonce;
   const original = monaco.editor.createModel(
     options.original,
     options.language,
-    base.with({ path: `${base.path}/original` }),
+    base.with({ path: `${base.path}/diff-${String(nonce)}/original` }),
   );
   const modified = monaco.editor.createModel(
     options.modified,
     options.language,
-    base.with({ path: `${base.path}/modified` }),
+    base.with({ path: `${base.path}/diff-${String(nonce)}/modified` }),
   );
-  const editor = monaco.editor.createDiffEditor(element, {
-    automaticLayout: true,
-    readOnly: true,
-    originalEditable: false,
-    renderSideBySide: options.renderSideBySide,
-    ...(options.ignoreTrimWhitespace === undefined
-      ? {}
-      : { ignoreTrimWhitespace: options.ignoreTrimWhitespace }),
-    fontFamily: typography.fontFamily,
-    fontSize: typography.fontSize,
-    fontWeight: `${typography.fontWeight}`,
-    lineHeight: typography.lineHeight,
-    fontLigatures: typography.fontLigatures,
-    minimap: { enabled: false },
-    ...editorScrollbarOptions(),
-    // The comparison kept a 30px strip down its right edge for a map of the
-    // changes, painted whether or not anything scrolled. No pane keeps a
-    // strip there; the changes stay marked on their lines and in the gutter.
-    renderOverviewRuler: false,
-    theme: OCTANT_EDITOR_THEME,
-  });
-  const viewModel = editor.createViewModel({ original, modified });
-  editor.setModel(viewModel);
+  let editor: monaco.editor.IStandaloneDiffEditor;
+  let viewModel: monaco.editor.IDiffEditorViewModel;
+  try {
+    editor = monaco.editor.createDiffEditor(element, {
+      automaticLayout: true,
+      readOnly: true,
+      originalEditable: false,
+      renderSideBySide: options.renderSideBySide,
+      ...(options.ignoreTrimWhitespace === undefined
+        ? {}
+        : { ignoreTrimWhitespace: options.ignoreTrimWhitespace }),
+      fontFamily: typography.fontFamily,
+      fontSize: typography.fontSize,
+      fontWeight: `${typography.fontWeight}`,
+      lineHeight: typography.lineHeight,
+      fontLigatures: typography.fontLigatures,
+      minimap: { enabled: false },
+      ...editorScrollbarOptions(),
+      // The comparison kept a 30px strip down its right edge for a map of the
+      // changes, painted whether or not anything scrolled. No pane keeps a
+      // strip there; the changes stay marked on their lines and in the gutter.
+      renderOverviewRuler: false,
+      theme: OCTANT_EDITOR_THEME,
+    });
+    viewModel = editor.createViewModel({ original, modified });
+    editor.setModel(viewModel);
+  } catch (error) {
+    original.dispose();
+    modified.dispose();
+    throw error;
+  }
   const disposeOriginalMenu = installNativeEditorMenu(editor.getOriginalEditor());
   const disposeModifiedMenu = installNativeEditorMenu(editor.getModifiedEditor());
   const lineSelections =
@@ -731,10 +748,18 @@ function releaseModelLease(key: string, lease: ModelLease): void {
 }
 
 function setControlledValue(lease: ModelLease, value: string): void {
-  if (lease.model.getValue(undefined, true) === value) return;
+  const versionId = lease.model.getAlternativeVersionId();
+  if (lease.lastKnownVersionId === versionId && lease.lastKnownValue === value) return;
+  if (lease.model.getValue(undefined, true) === value) {
+    lease.lastKnownValue = value;
+    lease.lastKnownVersionId = versionId;
+    return;
+  }
   lease.controlledUpdateDepth += 1;
   try {
     lease.model.setValue(value);
+    lease.lastKnownValue = value;
+    lease.lastKnownVersionId = lease.model.getAlternativeVersionId();
   } finally {
     lease.controlledUpdateDepth -= 1;
   }

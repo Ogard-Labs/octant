@@ -21,6 +21,7 @@ import { decodeDesktopPaneRequest } from "@octant/contracts";
 import { Clock, Monitor, Power, RotateCw } from "../ui/icons";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { samePollingData } from "../polling/samePollingData";
 import { DeviceLine } from "../device/DeviceLine";
 import { DeviceSpinner } from "../device/DeviceStage";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -100,6 +101,7 @@ export function DesktopPane(props: {
   const [confirmStart, setConfirmStart] = useState<StartToConfirm>();
   const [shown, setShown] = useState<Shown>();
   const mounted = useRef(true);
+  const refreshSeq = useRef(0);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -113,18 +115,21 @@ export function DesktopPane(props: {
   );
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
     try {
       const answer = await ask({ kind: "overview", threadId });
-      if (!mounted.current) return;
+      if (!mounted.current || seq !== refreshSeq.current) return;
       if (answer.status === "overview") {
-        setOverview(answer);
+        setOverview((current) => (samePollingData(current, answer) ? current : answer));
         setFailure(undefined);
       } else if (answer.status === "refused") {
         setOverview(undefined);
         setFailure(startRefusalMessage(answer.reason));
       }
     } catch {
-      if (mounted.current) setFailure("This computer could not be reached.");
+      if (mounted.current && seq === refreshSeq.current) {
+        setFailure("This computer could not be reached.");
+      }
     }
   }, [ask, threadId]);
 
@@ -873,9 +878,20 @@ function DesktopScreen(props: {
         }
         const interval =
           document.visibilityState === "visible" ? FRAME_INTERVAL_MS : HIDDEN_FRAME_INTERVAL_MS;
-        await new Promise((resolve) =>
-          setTimeout(resolve, Math.max(0, interval - (Date.now() - started))),
-        );
+        await new Promise<void>((resolve) => {
+          const finish = () => {
+            clearTimeout(timer);
+            controller.signal.removeEventListener("abort", finish);
+            document.removeEventListener("visibilitychange", onVisible);
+            resolve();
+          };
+          const onVisible = () => {
+            if (document.visibilityState === "visible") finish();
+          };
+          const timer = setTimeout(finish, Math.max(0, interval - (Date.now() - started)));
+          controller.signal.addEventListener("abort", finish, { once: true });
+          document.addEventListener("visibilitychange", onVisible);
+        });
       }
     };
     void next();

@@ -143,14 +143,34 @@ function isBrowserLocalStorage(storage: ComposerDraftStorage | undefined): boole
   }
 }
 
+export interface ComposerThreadDraftStoreOptions {
+  /**
+   * Delay before flushing serialized drafts to `localStorage`. Defaults to 250 ms
+   * for live browser storage outside tests so typing stays off the synchronous
+   * JSON serialization hot path, and 0 ms for injected test storage.
+   */
+  readonly persistDebounceMs?: number;
+}
+
+const DEFAULT_PERSIST_DEBOUNCE_MS = 250;
+
 export function createComposerThreadDraftStore(
   storage: ComposerDraftStorage | undefined = defaultComposerDraftStorage(),
+  options?: ComposerThreadDraftStoreOptions,
 ): ComposerThreadDraftStore {
+  const persistDebounceMs =
+    options?.persistDebounceMs ??
+    (isBrowserLocalStorage(storage) && import.meta.env.MODE !== "test"
+      ? DEFAULT_PERSIST_DEBOUNCE_MS
+      : 0);
   let snapshot: ReadonlyMap<string, ComposerThreadDraft> = loadSnapshot(storage);
   let persistError: string | undefined;
   let unpersisted = false;
   // Keys whose latest local edit has not reached storage, including clears.
   const unpersistedKeys = new Set<string>();
+  let pendingPersistTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingPersistDirty = false;
+  const pendingChangedKeys = new Set<string>();
   let listenVersion = 0;
   const revisions = new Map<string, number>();
   const listeners = new Set<() => void>();
@@ -183,17 +203,50 @@ export function createComposerThreadDraftStore(
   const STORAGE_REREAD_WINDOW_MS = 250;
   let lastStorageMergeAt = 0;
 
+  function flushPendingPersist(): ComposerDraftPersistResult {
+    if (pendingPersistTimer !== undefined) {
+      clearTimeout(pendingPersistTimer);
+      pendingPersistTimer = undefined;
+    }
+    if (!pendingPersistDirty) {
+      return persistError === undefined
+        ? { status: "ok" }
+        : { status: "unpersisted", reason: "write-failed" };
+    }
+    pendingPersistDirty = false;
+    const keys = [...pendingChangedKeys];
+    pendingChangedKeys.clear();
+    const persist = persistSnapshot(storage, snapshot);
+    const previousError = persistError;
+    if (persist.status === "ok") {
+      unpersisted = false;
+      unpersistedKeys.clear();
+      persistError = undefined;
+    } else {
+      unpersisted = true;
+      for (const key of keys) unpersistedKeys.add(key);
+      persistError =
+        persist.reason === "remove-failed"
+          ? COMPOSER_DRAFT_REMOVE_FAILED_NOTE
+          : COMPOSER_DRAFT_WRITE_FAILED_NOTE;
+    }
+    if (persistError !== previousError) notify();
+    return persist;
+  }
+
   function persistMerged(
     mutate: (next: Map<string, ComposerThreadDraft>) => ReadonlyArray<string>,
     forceRead = false,
+    immediate = false,
   ): ComposerDraftPersistResult {
     const now = Date.now();
     const reread = forceRead || unpersisted || now - lastStorageMergeAt >= STORAGE_REREAD_WINDOW_MS;
     const next = reread ? new Map(loadSnapshot(storage)) : new Map(snapshot);
     if (reread) {
       lastStorageMergeAt = now;
-      if (unpersisted) {
-        for (const key of unpersistedKeys) {
+      if (unpersisted || pendingPersistDirty) {
+        const localKeys = new Set([...unpersistedKeys, ...pendingChangedKeys]);
+        for (const key of localKeys) {
           const draft = snapshot.get(key);
           if (draft === undefined) next.delete(key);
           else next.set(key, draft);
@@ -201,21 +254,45 @@ export function createComposerThreadDraftStore(
       }
     }
     const changedKeys = mutate(next);
-    if (changedKeys.length === 0 && snapshotsEqual(snapshot, next) && !unpersisted) {
+    if (
+      changedKeys.length === 0 &&
+      snapshotsEqual(snapshot, next) &&
+      !unpersisted &&
+      !pendingPersistDirty
+    ) {
       return persistError === undefined
         ? { status: "ok" }
         : { status: "unpersisted", reason: "write-failed" };
     }
     for (const key of changedKeys) bump(key);
-    const persist = persistSnapshot(storage, next);
     snapshot = next.size === 0 ? EMPTY_SNAPSHOT : next;
+    if (!immediate && persistDebounceMs > 0) {
+      pendingPersistDirty = true;
+      for (const key of changedKeys) pendingChangedKeys.add(key);
+      if (pendingPersistTimer !== undefined) clearTimeout(pendingPersistTimer);
+      pendingPersistTimer = setTimeout(() => {
+        pendingPersistTimer = undefined;
+        flushPendingPersist();
+      }, persistDebounceMs);
+      notify();
+      return { status: "ok" };
+    }
+    if (pendingPersistTimer !== undefined) {
+      clearTimeout(pendingPersistTimer);
+      pendingPersistTimer = undefined;
+    }
+    pendingPersistDirty = false;
+    for (const key of changedKeys) pendingChangedKeys.add(key);
+    const allChanged = [...pendingChangedKeys];
+    pendingChangedKeys.clear();
+    const persist = persistSnapshot(storage, snapshot);
     if (persist.status === "ok") {
       unpersisted = false;
       unpersistedKeys.clear();
       persistError = undefined;
     } else {
       unpersisted = true;
-      for (const key of changedKeys) unpersistedKeys.add(key);
+      for (const key of allChanged) unpersistedKeys.add(key);
       persistError =
         persist.reason === "remove-failed"
           ? COMPOSER_DRAFT_REMOVE_FAILED_NOTE
@@ -228,8 +305,9 @@ export function createComposerThreadDraftStore(
   function reloadFromStorage(): void {
     const incoming = loadSnapshot(storage);
     const next = new Map(incoming);
-    if (unpersisted) {
-      for (const key of unpersistedKeys) {
+    if (unpersisted || pendingPersistDirty) {
+      const localKeys = new Set([...unpersistedKeys, ...pendingChangedKeys]);
+      for (const key of localKeys) {
         const draft = snapshot.get(key);
         if (draft === undefined) next.delete(key);
         else next.set(key, draft);
@@ -267,8 +345,19 @@ export function createComposerThreadDraftStore(
     reloadFromStorage();
   }
 
+  function onVisibilityChange(): void {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      flushPendingPersist();
+    }
+  }
+
   if (typeof window !== "undefined" && isBrowserLocalStorage(storage)) {
     window.addEventListener("storage", onStorage);
+    window.addEventListener("pagehide", flushPendingPersist);
+    window.addEventListener("beforeunload", flushPendingPersist);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
   }
 
   return {
@@ -445,11 +534,15 @@ export function createComposerThreadDraftStore(
       const key = composerDraftRecordKey(mode, threadId);
       const receiptSaved =
         !snapshot.has(key) || markQueueDraftChanged(mode, threadId, asQueueReceiptStorage(storage));
-      const result = persistMerged((next) => {
-        if (!next.has(key) && !snapshot.has(key)) return [];
-        next.delete(key);
-        return [key];
-      });
+      const result = persistMerged(
+        (next) => {
+          if (!next.has(key) && !snapshot.has(key)) return [];
+          next.delete(key);
+          return [key];
+        },
+        false,
+        true,
+      );
       if (!receiptSaved) {
         persistError = COMPOSER_DRAFT_REMOVE_FAILED_NOTE;
         notify();
@@ -470,41 +563,53 @@ export function createComposerThreadDraftStore(
       const refused = purgeReceipts((scope) => scope.threadId !== threadId);
       if (refused !== undefined) return refused;
       const suffix = `:${threadId}`;
-      return persistMerged((next) => {
-        const changed: string[] = [];
-        for (const key of new Set([...next.keys(), ...snapshot.keys()])) {
-          if (!key.endsWith(suffix)) continue;
-          next.delete(key);
-          changed.push(key);
-        }
-        return changed;
-      });
+      return persistMerged(
+        (next) => {
+          const changed: string[] = [];
+          for (const key of new Set([...next.keys(), ...snapshot.keys()])) {
+            if (!key.endsWith(suffix)) continue;
+            next.delete(key);
+            changed.push(key);
+          }
+          return changed;
+        },
+        false,
+        true,
+      );
     },
     dropUnknownThreads: (mode, knownThreadIds) => {
       const prefix = `${mode}:`;
       const known = new Set(knownThreadIds);
       const refused = purgeReceipts((scope) => scope.mode !== mode || known.has(scope.threadId));
       if (refused !== undefined) return refused;
-      return persistMerged((next) => {
-        const changed: string[] = [];
-        for (const key of new Set([...next.keys(), ...snapshot.keys()])) {
-          if (!key.startsWith(prefix)) continue;
-          const threadId = key.slice(prefix.length);
-          if (threadId === "" || known.has(threadId)) continue;
-          next.delete(key);
-          changed.push(key);
-        }
-        return changed;
-      });
+      return persistMerged(
+        (next) => {
+          const changed: string[] = [];
+          for (const key of new Set([...next.keys(), ...snapshot.keys()])) {
+            if (!key.startsWith(prefix)) continue;
+            const threadId = key.slice(prefix.length);
+            if (threadId === "" || known.has(threadId)) continue;
+            next.delete(key);
+            changed.push(key);
+          }
+          return changed;
+        },
+        false,
+        true,
+      );
     },
     clearAll: () => {
       const refused = purgeReceipts(() => false);
       if (refused !== undefined) return refused;
-      return persistMerged((next) => {
-        const changed = [...new Set([...next.keys(), ...snapshot.keys()])];
-        next.clear();
-        return changed;
-      });
+      return persistMerged(
+        (next) => {
+          const changed = [...new Set([...next.keys(), ...snapshot.keys()])];
+          next.clear();
+          return changed;
+        },
+        false,
+        true,
+      );
     },
     revision: (mode, threadId) => revisions.get(composerDraftRecordKey(mode, threadId)) ?? 0,
     persistError: () => persistError,

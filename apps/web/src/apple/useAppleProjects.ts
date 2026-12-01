@@ -42,6 +42,16 @@ export function useAppleProjects(
   const controller = useCodeFileListingController({
     enabled: options.threadId !== undefined && options.checkoutId !== undefined,
     watch: true,
+    // Only reload the checkout listing when a root-level Xcode project or
+    // workspace changes (or when the watcher drops paths), instead of walking
+    // the full repository on every source edit.
+    shouldReloadOnChange: (notice) =>
+      notice.paths.length === 0 ||
+      notice.paths.some((path) => {
+        const raw = String(path);
+        const top = raw.split("/")[0] ?? raw;
+        return APPLE_PROJECT_SUFFIXES.some((suffix) => top.endsWith(suffix));
+      }),
     ...(options.client === undefined ? {} : { client: options.client }),
     ...(options.threadId === undefined ? {} : { threadId: options.threadId }),
     ...(options.checkoutId === undefined ? {} : { checkoutId: options.checkoutId }),

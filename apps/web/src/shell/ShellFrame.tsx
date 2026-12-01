@@ -175,27 +175,36 @@ function useClosingSidebarCopy(
     readonly left: number;
     readonly width: number;
   } | null>(null);
-  // Every commit while the sidebar is open and still, so a dragged width is the
-  // width the copy keeps.
+  // Observe the open sidebar only when open and still, avoiding forced layout
+  // measurements on every unrelated commit while still capturing dragged widths.
   useLayoutEffect(() => {
-    if (collapsed || sliding) return;
+    if (collapsed || sliding) return undefined;
     const node = shell.current?.querySelector<HTMLElement>(
       ":scope > .sidebar[data-octant-sidebar]",
     );
-    lastOpen.current =
-      node === null || node === undefined
-        ? null
-        : {
-            node,
-            left: Number.parseFloat(getComputedStyle(node).marginLeft) || 0,
-            width: node.getBoundingClientRect().width,
-          };
-  });
+    if (node === null || node === undefined) {
+      lastOpen.current = null;
+      return undefined;
+    }
+    const measure = () => {
+      lastOpen.current = {
+        node,
+        left: Number.parseFloat(getComputedStyle(node).marginLeft) || 0,
+        width: node.getBoundingClientRect().width,
+      };
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [shell, collapsed, sliding]);
   useLayoutEffect(() => {
     const frame = shell.current;
     const open = lastOpen.current;
     if (frame === null || !collapsed || !sliding || open === null) return undefined;
     const copy = open.node.cloneNode(true) as HTMLElement;
+    lastOpen.current = null;
     copy.removeAttribute("data-octant-sidebar");
     copy.setAttribute("data-octant-sidebar-ghost", "");
     copy.setAttribute("aria-hidden", "true");

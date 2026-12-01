@@ -14,6 +14,29 @@ export function samePollingData(left: unknown, right: unknown): boolean {
     }
     return left.every((value, index) => samePollingData(value, right[index]));
   }
+  if (left instanceof Date || right instanceof Date) {
+    return (
+      left instanceof Date && right instanceof Date && Object.is(left.getTime(), right.getTime())
+    );
+  }
+  if (left instanceof Set || right instanceof Set) {
+    if (!(left instanceof Set) || !(right instanceof Set) || left.size !== right.size) {
+      return false;
+    }
+    for (const value of left) {
+      if (!right.has(value)) return false;
+    }
+    return true;
+  }
+  if (left instanceof Map || right instanceof Map) {
+    if (!(left instanceof Map) || !(right instanceof Map) || left.size !== right.size) {
+      return false;
+    }
+    for (const [key, value] of left) {
+      if (!right.has(key) || !samePollingData(value, right.get(key))) return false;
+    }
+    return true;
+  }
   if (!isRecord(left) || !isRecord(right)) return false;
   const leftRecord = left;
   const rightRecord = right;

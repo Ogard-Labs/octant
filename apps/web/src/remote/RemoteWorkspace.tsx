@@ -732,7 +732,10 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
       return;
     }
     let cancelled = false;
+    let inFlight = false;
     const refreshActScope = () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
       try {
         void props.clients.project
           .bootstrap()
@@ -743,25 +746,45 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
                 .filter((project) => project.type === "code" && project.lifecycle === "active")
                 .map((project) => String(project.id)),
             );
-            setActProjectIds(ids);
+            setActProjectIds((current) => {
+              if (
+                current !== undefined &&
+                current.size === ids.size &&
+                [...ids].every((id) => current.has(id))
+              ) {
+                return current;
+              }
+              return ids;
+            });
           })
           .catch(() => {
             if (!cancelled) setActProjectIds(undefined);
+          })
+          .finally(() => {
+            inFlight = false;
           });
       } catch {
+        inFlight = false;
         if (!cancelled) setActProjectIds(undefined);
       }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshActScope();
     };
     refreshActScope();
     // Re-read the Act scope while a thread stays open (matching the code
     // navigation refresh interval) and on window focus so adding or removing
     // the open Project from Act updates Watching mode without reconnecting.
-    const interval = window.setInterval(refreshActScope, 5_000);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") refreshActScope();
+    }, 5_000);
     window.addEventListener("focus", refreshActScope);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
       window.removeEventListener("focus", refreshActScope);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [props.actsAsHostPerson, props.clients.project, props.connected, props.readOnly]);
   const controller = useCodeController({

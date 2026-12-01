@@ -11,14 +11,16 @@
   background: var(--oct-success);
 }
 
-.device-dot[data-dot="running"]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: color-mix(in oklab, var(--oct-success) 45%, transparent);
-  pointer-events: none;
-  animation: device-dot-pulse var(--oct-motion-pulse) ease-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-octant-reduced-motion="true"]) .device-dot[data-dot="running"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--oct-success);
+    pointer-events: none;
+    animation: device-dot-pulse var(--oct-motion-pulse) ease-out infinite;
+  }
 }
 
 .device-dot[data-dot="busy"] {
@@ -32,23 +34,11 @@
 @keyframes device-dot-pulse {
   0% {
     transform: scale(1);
-    opacity: 0.9;
+    opacity: 0.45;
   }
   70%,
   100% {
     transform: scale(2.4);
     opacity: 0;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .device-dot[data-dot="running"]::after {
-    animation: none;
-    opacity: 0;
-  }
-}
-
-html[data-octant-reduced-motion="true"] .device-dot[data-dot="running"]::after {
-  animation: none;
-  opacity: 0;
 }

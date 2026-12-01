@@ -723,9 +723,9 @@ export function ChatComposer(props: ChatComposerProps) {
       className="composer-input window-no-drag"
       onChange={(event) => {
         setSendError(undefined);
-        props.onDraftChange(event.currentTarget.value);
-        rememberCaret(event.currentTarget.selectionStart);
-        syncTokens(event.currentTarget.value, event.currentTarget.selectionStart);
+        const caret = event.currentTarget.selectionStart;
+        props.onDraftChange(event.currentTarget.value, caret ?? undefined);
+        syncTokens(event.currentTarget.value, caret);
       }}
       onClick={(event) => {
         rememberCaret(event.currentTarget.selectionStart);

@@ -103,6 +103,14 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const outputSink = useRef<TerminalOutputSink | undefined>(undefined);
   const operationQueue = useRef(Promise.resolve());
   const pendingWrite = useRef<{ terminalId: CodeTerminalId; data: string } | undefined>(undefined);
+  const pendingResize = useRef<
+    | { readonly terminalId: CodeTerminalId; readonly columns: number; readonly rows: number }
+    | undefined
+  >(undefined);
+  const resizeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastResized = useRef<string | undefined>(undefined);
+  const latestTerminalId = useRef(result.terminalId);
+  latestTerminalId.current = result.terminalId;
   const queuedWrites = useRef(0);
   const coalesceScheduled = useRef(false);
   const wakeReplay = useRef<(() => void) | undefined>(undefined);
@@ -128,6 +136,16 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     !browserOn;
 
   useEffect(() => setResult(props.result), [props.result]);
+
+  useEffect(
+    () => () => {
+      if (resizeTimer.current !== undefined) {
+        clearTimeout(resizeTimer.current);
+        resizeTimer.current = undefined;
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -403,7 +421,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
 
   const enqueueWrite = (data: string) => {
     if (data === "") return;
-    const terminalId = props.result.terminalId;
+    const terminalId = latestTerminalId.current;
     if (isCoalescableTerminalWrite(data)) {
       const buffered = pendingWrite.current;
       if (buffered !== undefined && String(buffered.terminalId) !== String(terminalId)) {
@@ -424,8 +442,22 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   };
 
   const enqueueResize = (columns: number, rows: number) => {
-    flushPendingWrite();
-    enqueueOperation(props.result.terminalId, "resize", [columns, rows]);
+    const terminalId = latestTerminalId.current;
+    const key = `${String(terminalId)}:${String(columns)}x${String(rows)}`;
+    if (lastResized.current === key) return;
+    pendingResize.current = { terminalId, columns, rows };
+    if (resizeTimer.current !== undefined) clearTimeout(resizeTimer.current);
+    resizeTimer.current = setTimeout(() => {
+      resizeTimer.current = undefined;
+      const next = pendingResize.current;
+      pendingResize.current = undefined;
+      if (next === undefined) return;
+      const nextKey = `${String(next.terminalId)}:${String(next.columns)}x${String(next.rows)}`;
+      if (lastResized.current === nextKey) return;
+      lastResized.current = nextKey;
+      flushPendingWrite();
+      enqueueOperation(next.terminalId, "resize", [next.columns, next.rows]);
+    }, 80);
   };
 
   const control = async (action: "restart" | "stop") => {

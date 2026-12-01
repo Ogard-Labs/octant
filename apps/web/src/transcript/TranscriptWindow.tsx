@@ -3,6 +3,7 @@ import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import type { ContextSubjectRef } from "@octant/contracts/context";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -292,6 +293,20 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     scrollToFn: scrollTranscriptTo,
   });
 
+  const hasLead = props.lead !== undefined && props.lead !== null && props.lead !== false;
+  const hasTrail = props.trail !== undefined && props.trail !== null && props.trail !== false;
+  const lastScrollTopRef = useRef<number | undefined>(undefined);
+  const virtualizerRef = useRef(virtualizer);
+  virtualizerRef.current = virtualizer;
+  const measureRow = useCallback((node: HTMLElement | null) => {
+    if (node !== null && !measuredRowsRef.current.has(node)) {
+      measuredRowsRef.current.add(node);
+      for (const details of node.querySelectorAll<HTMLDetailsElement>("details[open]"))
+        initiallyOpenDisclosuresRef.current.add(details);
+    }
+    virtualizerRef.current.measureElement(node);
+  }, []);
+
   useLayoutEffect(() => {
     const list = listRef.current;
     const scroll = scrollElementRef.current;
@@ -312,7 +327,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     if (leadRef.current !== null) observer.observe(leadRef.current);
     if (trailRef.current !== null) observer.observe(trailRef.current);
     return () => observer.disconnect();
-  }, [align, items.length, props.lead, props.trail]);
+  }, [align, hasLead, hasTrail]);
 
   useLayoutEffect(() => {
     return () => {
@@ -764,7 +779,12 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   function onScroll(): void {
     const scroll = scrollElementRef.current;
     if (scroll === null) return;
-    followingRef.current = follows && isAtContentEnd(scroll);
+    const previousTop = lastScrollTopRef.current;
+    lastScrollTopRef.current = scroll.scrollTop;
+    const distanceFromEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight;
+    const scrolledUpward =
+      previousTop !== undefined && scroll.scrollTop < previousTop - 2 && distanceFromEnd > 4;
+    followingRef.current = follows && !scrolledUpward && distanceFromEnd <= FOLLOW_THRESHOLD_PX;
     setAwayFromEnd(follows && !followingRef.current);
     if (firstKeyRef.current !== undefined)
       viewStore?.write(`transcript:${restoreKey}`, {
@@ -798,14 +818,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
             data-index={virtualItem.index}
             data-transcript-row=""
             key={virtualItem.key}
-            ref={(node: HTMLElement | null) => {
-              if (node !== null && !measuredRowsRef.current.has(node)) {
-                measuredRowsRef.current.add(node);
-                for (const details of node.querySelectorAll<HTMLDetailsElement>("details[open]"))
-                  initiallyOpenDisclosuresRef.current.add(details);
-              }
-              virtualizer.measureElement(node);
-            }}
+            ref={measureRow}
             style={{
               left: 0,
               position: "absolute",

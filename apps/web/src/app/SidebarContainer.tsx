@@ -618,6 +618,26 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     hostBridge !== undefined && isApplePlatform()
       ? describeChord({ key: ",", mod: true, alt: false, shift: false }, true)
       : undefined;
+  const resolvedProjectsRowLayout = useMemo(
+    () =>
+      resolveSidebarRowLayouts({
+        sidebarRowLayouts: settings.sidebarRowLayouts,
+        sidebarRowProperties: settings.sidebarRowProperties,
+        showThreadProviderIcons: settings.showThreadProviderIcons,
+      }).projects,
+    [settings.showThreadProviderIcons, settings.sidebarRowLayouts, settings.sidebarRowProperties],
+  );
+  const projectViewEnvironmentOptions = useMemo(
+    () => projectViewEnvironmentOptionsFromHosts(hosts),
+    [hosts],
+  );
+  const railPins = useMemo(
+    () => ({
+      pinnedIds: new Set(railPinnedProjects.map((project) => String(project.id))),
+      onChange: setRailPin,
+    }),
+    [railPinnedProjects, setRailPin],
+  );
 
   return (
     <>
@@ -799,15 +819,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 </OctantButton>
               </OctantAlert>
             ) : (
-              <SidebarRowLayoutContext.Provider
-                value={
-                  resolveSidebarRowLayouts({
-                    sidebarRowLayouts: settings.sidebarRowLayouts,
-                    sidebarRowProperties: settings.sidebarRowProperties,
-                    showThreadProviderIcons: settings.showThreadProviderIcons,
-                  }).projects
-                }
-              >
+              <SidebarRowLayoutContext.Provider value={resolvedProjectsRowLayout}>
                 <SidebarRowPropertiesContext.Provider
                   value={settings.sidebarRowProperties.projects}
                 >
@@ -820,16 +832,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                         projectViewSwitcherPresentation: presentation,
                       })
                     }
-                    projectViewEnvironmentOptions={projectViewEnvironmentOptionsFromHosts(hosts)}
+                    projectViewEnvironmentOptions={projectViewEnvironmentOptions}
                     activityMode={activeMode === "code" ? "code" : "work"}
                     {...(sidebarFilterQuery === "" ? {} : { searchQuery: sidebarFilterQuery })}
                     {...(sidebarListRequest === undefined
                       ? {}
                       : { listRequest: sidebarListRequest })}
-                    railPins={{
-                      pinnedIds: new Set(railPinnedProjects.map((project) => String(project.id))),
-                      onChange: setRailPin,
-                    }}
+                    railPins={railPins}
                     rowProperties={settings.sidebarRowProperties}
                     onRowPropertiesChange={(sidebarRowProperties) => {
                       void updateSettings({ sidebarRowProperties });

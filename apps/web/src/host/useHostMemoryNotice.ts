@@ -1,4 +1,5 @@
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { samePollingData } from "../polling/samePollingData";
 import { useCallback, useEffect, useState } from "react";
 import {
   hostMemoryNotices,
@@ -54,7 +55,10 @@ export function useHostMemoryNotice(
     const read = () => {
       client.status().then(
         (status) => {
-          if (!cancelled) setNotices(hostMemoryNotices(status.memory));
+          if (!cancelled) {
+            const next = hostMemoryNotices(status.memory);
+            setNotices((current) => (samePollingData(current, next) ? current : next));
+          }
         },
         () => undefined,
       );
