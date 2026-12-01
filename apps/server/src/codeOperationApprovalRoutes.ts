@@ -19,6 +19,7 @@ import {
 } from "./clientPrincipal";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import { CodeOperationApprovalUnavailableError } from "./code/codeOperationApprovalStore";
+import { appleActionActingAs } from "./appleToolchainRoutes";
 
 const MAX_BODY_BYTES = 1_048_576;
 
@@ -162,6 +163,7 @@ export function createDeviceCodeOperationApprovalRouteHandler(options: {
       return failure("invalid", 400);
     }
     let scopeId: WindowId;
+    let principal: ClientPrincipal;
     try {
       const context = authenticateRoutePrincipal({
         request,
@@ -170,6 +172,7 @@ export function createDeviceCodeOperationApprovalRouteHandler(options: {
       });
       if (!deviceConfirmsOwnActions(context.principal)) return failure("unauthorized", 403);
       scopeId = context.scopeId;
+      principal = context.principal;
     } catch (error) {
       return failure(error instanceof WindowAuthorityError ? "unauthorized" : "invalid", 401);
     }
@@ -178,15 +181,24 @@ export function createDeviceCodeOperationApprovalRouteHandler(options: {
       if (bytes.byteLength > MAX_BODY_BYTES) return failure("invalid", 413);
       const body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
       if (step === "prepare") {
-        const approvalRequest = decodeCodeOperationApprovalRequest(body);
+        const asked = decodeCodeOperationApprovalRequest(body);
         // A device confirms a Code operation or a Simulator action. Raising a
         // thread to Full access keeps its own path.
-        if (
-          approvalRequest.effect.kind !== "operation" &&
-          approvalRequest.effect.kind !== "apple-action"
-        ) {
+        if (asked.effect.kind !== "operation" && asked.effect.kind !== "apple-action") {
           return failure("unauthorized", 403);
         }
+        // The Simulator route records the device as the action's actor before
+        // it checks the approval, so the approval names the device too; one
+        // prepared for the actor the pane sent would never match.
+        const approvalRequest: CodeOperationApprovalRequest =
+          asked.effect.kind === "apple-action"
+            ? {
+                effect: {
+                  kind: "apple-action",
+                  request: appleActionActingAs(asked.effect.request, principal),
+                },
+              }
+            : asked;
         const challenge = await options.prepare(scopeId, approvalRequest);
         return challenge === undefined
           ? failure("unauthorized", 403)

@@ -1,4 +1,5 @@
 import {
+  decodeAppleActionRequest,
   decodeAppleArtifactRequest,
   decodeAppleRpcEnvelope,
   decodeAppleRuntimeSnapshot,
@@ -247,17 +248,22 @@ export function createAppleToolchainRouteHandler(dependencies: AppleToolchainRou
  * A paired device's Simulator action is recorded as that device, whatever
  * its body says: the pane names the person at a window, and a device must
  * not be journaled as them. A window's own request keeps the actor it sent.
+ * The actor is part of the action an approval is bound to, so a device's
+ * approval is prepared from the request this returns as well.
  */
+export function appleActionActingAs(
+  request: AppleActionRequest,
+  principal: ClientPrincipal,
+): AppleActionRequest {
+  if (principal.kind !== "remote-device") return request;
+  if (!("requestedBy" in request) || request.requestedBy === undefined) return request;
+  return decodeAppleActionRequest({ ...request, requestedBy: eventActorForPrincipal(principal) });
+}
+
 function actingAs(envelope: AppleRpcEnvelope, principal: ClientPrincipal): AppleRpcEnvelope {
-  if (principal.kind !== "remote-device" || envelope.kind !== "apple-action-request") {
-    return envelope;
-  }
-  const request = envelope.request;
-  if (!("requestedBy" in request) || request.requestedBy === undefined) return envelope;
-  return decodeAppleRpcEnvelope({
-    ...envelope,
-    request: { ...request, requestedBy: eventActorForPrincipal(principal) },
-  });
+  if (envelope.kind !== "apple-action-request") return envelope;
+  const request = appleActionActingAs(envelope.request, principal);
+  return request === envelope.request ? envelope : { ...envelope, request };
 }
 
 async function handleScreenStreamRequest(input: {
