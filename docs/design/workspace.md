@@ -3117,7 +3117,9 @@ message, or the setting with its value now and the value asked for. **Send**,
 **Stop thread** or **Change setting** does it as the person; **Decline** ends
 the ask (maintainer decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
-providers and grants it says where in Settings to go.
+providers and grants it opens the Settings page instead. Asked to show a
+thread or a Settings page, Navigator opens it in the window at once, with no
+card, and the window leaves Navigator to show it.
 Inside Zen the chord and the palette entry open Zen's Navigator panel, which
 shows the same conversation once Zen has bound it to the space (maintainer
 decision, 2026-11-30). Rationale: the row was hidden until a model was set in

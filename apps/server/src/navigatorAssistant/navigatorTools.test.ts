@@ -9,6 +9,7 @@ import {
 } from "@octant/contracts";
 import { SIBLING_THREAD_UNREACHABLE, defaultShellSettings } from "@octant/domain";
 import { describe, expect, it } from "vitest";
+import { NavigatorOpenRequests, type NavigatorOpenTarget } from "./navigatorOpenRequests";
 import { NavigatorProposalService } from "./navigatorProposalService";
 import { createNavigatorTools, type NavigatorThreadTarget } from "./navigatorTools";
 
@@ -33,6 +34,7 @@ function harness() {
   };
   const sent: Array<{ windowId: string; threadId: string; prompt: string }> = [];
   const stopped: string[] = [];
+  const opened: NavigatorOpenTarget[] = [];
   const tools = createNavigatorTools({
     windowId,
     threadId: navigatorThread,
@@ -62,6 +64,11 @@ function harness() {
       state.version += 1;
     },
     outsideContent: () => undefined,
+    requestOpen: (open) => {
+      if (opened.length >= 2) return false;
+      opened.push(open);
+      return true;
+    },
   });
   const call = (input: unknown) =>
     tools.execute({ name: NAVIGATOR_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -72,7 +79,7 @@ function harness() {
     if (proposal === undefined) throw new Error("No proposal is waiting.");
     return proposal;
   };
-  return { call, proposals, state, sent, stopped, waiting };
+  return { call, proposals, state, sent, stopped, opened, waiting };
 }
 
 describe("Navigator's tool", () => {
@@ -226,6 +233,52 @@ describe("Navigator's tool", () => {
     ).toMatchObject({ kind: "navigator-proposal-not-applied" });
     expect(state.version).toBe(3);
     expect((await asked).result).toMatchObject({ status: "not-applied" });
+  });
+
+  it("shows a thread or a Settings page in the person's window at once, with no card", async () => {
+    const { call, proposals, opened, state } = harness();
+
+    expect((await call({ operation: "open-thread", reference })).result).toMatchObject({
+      status: "opening",
+    });
+    expect((await call({ operation: "open-settings", section: "access" })).result).toMatchObject({
+      status: "opening",
+    });
+    expect(opened).toEqual([
+      { kind: "open-thread", mode: "code", threadId: target.threadId },
+      { kind: "open-settings", target: { section: "access" } },
+    ]);
+    expect(proposals.list(windowId)).toEqual([]);
+
+    // A page Settings does not have, a thread out of view, and a window that
+    // has not shown the last requests are refused.
+    expect(await call({ operation: "open-settings", section: "nowhere" })).toMatchObject({
+      isError: true,
+    });
+    expect(await call({ operation: "open-settings", section: "access" })).toMatchObject({
+      isError: true,
+    });
+    state.reachable = false;
+    expect(await call({ operation: "open-thread", reference })).toEqual({
+      result: { status: "refused", message: SIBLING_THREAD_UNREACHABLE },
+      isError: true,
+    });
+    expect(opened).toHaveLength(2);
+  });
+
+  it("hands a window what Navigator asked it to show once, and drops what nobody took", () => {
+    let now = 0;
+    const opens = new NavigatorOpenRequests({ uuid: randomUUID, now: () => now });
+    const thread = { kind: "open-thread", mode: "code", threadId: target.threadId } as const;
+
+    expect(opens.request(windowId, thread)).toBe(true);
+    expect(opens.take(otherWindow)).toEqual([]);
+    expect(opens.take(windowId)).toMatchObject([thread]);
+    expect(opens.take(windowId)).toEqual([]);
+
+    opens.request(windowId, thread);
+    now = 61_000;
+    expect(opens.take(windowId)).toEqual([]);
   });
 
   it("withdraws a waiting card when the turn stops or the window goes away", async () => {

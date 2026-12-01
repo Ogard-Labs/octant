@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import { NavigatorProposalService } from "./navigatorProposalService";
 import {
   decodeChatThreadId,
@@ -94,6 +95,7 @@ function handler(input: {
     handle: createNavigatorAssistantRouteHandler({
       service,
       proposals,
+      opens: new NavigatorOpenRequests({ uuid: randomUUID, now: () => 0 }),
       windowAuthorityStore: authStore(),
       authorizeWindow,
     }),

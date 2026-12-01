@@ -166,4 +166,5 @@ export function navigatorConversation(requested: string[] = []): NavigatorConver
 export const noNavigatorProposals = {
   listProposals: async () => [],
   decideProposal: async () => ({ kind: "navigator-proposal-gone" as const }),
+  takeOpens: async () => [],
 };

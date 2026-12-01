@@ -6548,6 +6548,10 @@ it creates a worker thread, under the rules in
   reads threads in every Project, so text planted in one could ask it to
   steer another; with the person reading the exact words before they are
   sent, that text reaches no thread on Navigator's word.
+  `open-thread` and `open-settings` ask for nothing, because showing changes
+  nothing: the host holds the request for the window that sent the turn, that
+  window takes it once and opens the thread or the Settings page through its
+  own navigation, and a request no window takes within a minute is dropped.
   `read-settings` returns, and `change-setting` accepts, only a closed list of
   settings for how the app looks and how threads behave
   (`NAVIGATOR_MANAGED_SETTINGS`). Access levels, limits on agents, remembered

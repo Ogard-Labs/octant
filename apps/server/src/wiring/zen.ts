@@ -33,6 +33,7 @@ import {
   navigatorThreadTools,
   resolveNavigatorThread,
 } from "../siblingThreads/navigatorThreadSource";
+import { NavigatorOpenRequests } from "../navigatorAssistant/navigatorOpenRequests";
 import { NavigatorProposalService } from "../navigatorAssistant/navigatorProposalService";
 import { createNavigatorTools, type NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
 import { readApprovalOutsideContent } from "../context/externalContentTaintProjection";
@@ -386,7 +387,16 @@ export function wireZen(deps: ZenDependencies) {
     now: Date.now,
     onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
   });
-  onWindowRevoked((windowId) => navigatorProposals.revokeWindow(windowId));
+  // What Navigator asked a window to show, until that window takes it.
+  const navigatorOpens = new NavigatorOpenRequests({
+    uuid: randomUUID,
+    now: Date.now,
+    onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+  });
+  onWindowRevoked((windowId) => {
+    navigatorProposals.revokeWindow(windowId);
+    navigatorOpens.revokeWindow(windowId);
+  });
   contributeChatTools(
     (windowId, thread) => {
       const own = navigatorThreadId();
@@ -428,6 +438,7 @@ export function wireZen(deps: ZenDependencies) {
           });
         },
         outsideContent: () => readApprovalOutsideContent(persistence.connection, String(thread.id)),
+        requestOpen: (target) => navigatorOpens.request(windowId, target),
       });
     },
     { results: "host-answers" },
@@ -435,6 +446,7 @@ export function wireZen(deps: ZenDependencies) {
   const navigatorAssistantRoutes = createNavigatorAssistantRouteHandler({
     service: navigatorAssistantService,
     proposals: navigatorProposals,
+    opens: navigatorOpens,
     windowAuthorityStore,
     // Navigator is host-owned, so there is no thread or Project target to
     // authorize; what must be proven is that the authenticated window is a

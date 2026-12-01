@@ -2,12 +2,15 @@ import {
   MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH,
   MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH,
   NAVIGATOR_TOOL_NAME,
+  SettingsSectionId,
+  decodeSettingsDeepLink,
   decodeShellSettings,
   type AggregateVersion,
   type ApprovalOutsideContent,
   type ChatThreadId,
   type NavigatorProposalAction,
   type ProviderToolDefinition,
+  type SettingsDeepLink,
   type ShellSettings,
   type WindowId,
 } from "@octant/contracts";
@@ -18,6 +21,7 @@ import {
 } from "@octant/domain";
 import type { AppManagedToolSet } from "../chat/chatTurnRunner";
 import { withToolFamilyHelp } from "../providers/appManagedToolSet";
+import type { NavigatorOpenTarget } from "./navigatorOpenRequests";
 import type {
   NavigatorProposalApplied,
   NavigatorProposalOutcome,
@@ -76,24 +80,39 @@ export interface NavigatorToolsInput {
   }) => void;
   /** What Navigator's conversation has read from outside, for the card to say. */
   readonly outsideContent: () => ApprovalOutsideContent | undefined;
+  /**
+   * Asks the window that sent this turn to show a thread or a Settings page.
+   * False when that window already has too many unshown requests.
+   */
+  readonly requestOpen: (target: NavigatorOpenTarget) => boolean;
 }
 
-const OPERATIONS = ["message-thread", "stop-thread", "read-settings", "change-setting"] as const;
+const OPERATIONS = [
+  "message-thread",
+  "stop-thread",
+  "read-settings",
+  "change-setting",
+  "open-thread",
+  "open-settings",
+] as const;
+
+const NOT_SHOWN_YET = "Their window has not shown what you already asked it to open.";
 
 const HELP = [
-  "Every operation but read-settings shows the person a card and waits for their answer; nothing happens unless they confirm, and a decline is final, so do not ask again.",
+  "message-thread, stop-thread and change-setting each show the person a card and wait for their answer; nothing happens unless they confirm, and a decline is final, so do not ask again.",
   `message-thread takes reference (from octant_threads list) and message (at most ${String(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)} characters): once confirmed it is sent into that thread as the person's own message and starts a turn there. A thread that is working may not take it.`,
   "stop-thread takes reference and, once confirmed, stops that thread's running turn and the helpers it started.",
   "read-settings returns the app settings you may ask to change, each with its value now.",
   "change-setting takes setting (a key read-settings returned) and value (the whole new value as JSON); the answer says when the value does not fit the setting.",
-  "Anything else in Settings, such as access levels, limits on agents, providers, grants and updates, is changed by the person in Settings; say where instead of asking.",
+  "open-thread takes reference and shows that thread in the person's window; open-settings takes section and shows that Settings page. Neither asks, since showing changes nothing; use them when the person asks to see something.",
+  "Anything else in Settings, such as access levels, limits on agents, providers, grants and updates, is changed by the person in Settings; open the page with open-settings instead of asking.",
 ].join(" ");
 
 export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
   name: NAVIGATOR_TOOL_NAME,
   // The detail is in `help`, so the turn's standing prompt carries only this.
   description:
-    "Ask the person to let you act for them in Octant: message-thread and stop-thread (reference from octant_threads list), change-setting (a key read-settings returned). Each ask shows them a card and waits; nothing happens unless they confirm, and a decline is final. Call help first.",
+    "Act for the person in Octant. message-thread and stop-thread (reference from octant_threads list) and change-setting (a key read-settings returned) show them a card and wait; nothing happens unless they confirm, and a decline is final. open-thread and open-settings show a thread or a Settings page in their window at once. Call help first.",
   inputSchema: {
     type: "object",
     properties: {
@@ -102,7 +121,7 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
         type: "string",
         maxLength: 160,
         description:
-          "For message-thread and stop-thread: a reference octant_threads list returned.",
+          "For message-thread, stop-thread and open-thread: a reference octant_threads list returned.",
       },
       message: {
         type: "string",
@@ -114,6 +133,11 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
         description: "For change-setting: the setting's key.",
       },
       value: { description: "For change-setting: the new value." },
+      section: {
+        type: "string",
+        enum: [...SettingsSectionId.literals],
+        description: "For open-settings: the Settings page.",
+      },
     },
     required: ["operation"],
     additionalProperties: false,
@@ -204,7 +228,32 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
       } catch {
         return refused("The tool input is invalid.");
       }
-      const { operation, reference, message, setting } = fields;
+      const { operation, reference, message, setting, section } = fields;
+
+      if (operation === "open-settings") {
+        let target: SettingsDeepLink;
+        try {
+          target = decodeSettingsDeepLink({ section });
+        } catch {
+          return refused(`section must be one of ${SettingsSectionId.literals.join(", ")}.`);
+        }
+        return input.requestOpen({ kind: "open-settings", target })
+          ? { result: { status: "opening", message: "That Settings page is opening." } }
+          : refused(NOT_SHOWN_YET);
+      }
+
+      if (operation === "open-thread") {
+        if (typeof reference !== "string") return refused("reference is required.");
+        const target = input.resolveThread(reference);
+        if (target === undefined) return refused(SIBLING_THREAD_UNREACHABLE);
+        return input.requestOpen({
+          kind: "open-thread",
+          mode: target.mode,
+          threadId: target.threadId,
+        })
+          ? { result: { status: "opening", message: "That thread is opening in their window." } }
+          : refused(NOT_SHOWN_YET);
+      }
 
       if (operation === "read-settings") {
         return {

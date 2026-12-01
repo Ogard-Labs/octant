@@ -4785,7 +4785,15 @@ function LaunchedShell(
   // A window with no Navigator client has nothing to open; every other state,
   // the one with no model chosen included, is somewhere the person can act.
   const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
-  const navigatorAsks = useNavigatorAsks(navigatorAssistantClient);
+  // Navigator shows a thread or a Settings page by asking this window to; the
+  // window leaves Navigator and opens it the way a click would.
+  const navigatorAsks = useNavigatorAsks(navigatorAssistantClient, (open) => {
+    if (zen.active) zen.exitZen();
+    else setNavigatorOpen(false);
+    if (open.kind === "open-settings") void controller.openSettings(open.target);
+    else if (open.mode === "code") selectCodeThread(open.threadId);
+    else selectWorkThread(open.threadId);
+  });
   // Inside Zen the shell is covered, and Zen's own Navigator panel is the
   // front on the same conversation.
   const openNavigatorHere = () => {

@@ -237,6 +237,40 @@ export const NavigatorProposalDecisionResult = Schema.Union([
 ]);
 export type NavigatorProposalDecisionResult = typeof NavigatorProposalDecisionResult.Type;
 
+/** How many things Navigator may have asked one window to show and not yet shown. */
+export const MAX_PENDING_NAVIGATOR_OPENS = 8;
+
+/**
+ * Something Navigator asked the window that sent its turn to show: one of the
+ * person's threads, or a Settings page. Showing changes nothing, so it waits
+ * for no answer; the window takes each request once and opens it.
+ */
+export const NavigatorOpenRequest = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("open-thread"),
+    requestId: GuidString,
+    mode: Schema.Literals(["work", "code"]),
+    threadId: GuidString,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("open-settings"),
+    requestId: GuidString,
+    target: SettingsDeepLink,
+  }),
+]);
+export type NavigatorOpenRequest = typeof NavigatorOpenRequest.Type;
+
+export const NavigatorOpenRequestList = Schema.Struct({
+  kind: Schema.Literal("navigator-open-list"),
+  opens: Schema.Array(NavigatorOpenRequest).check(Schema.isMaxLength(MAX_PENDING_NAVIGATOR_OPENS)),
+});
+export type NavigatorOpenRequestList = typeof NavigatorOpenRequestList.Type;
+
+export const decodeNavigatorOpenRequest = Schema.decodeUnknownSync(
+  NavigatorOpenRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
 export const decodeNavigatorProposal = Schema.decodeUnknownSync(
   NavigatorProposal,
   STRICT_DECODE_OPTIONS,

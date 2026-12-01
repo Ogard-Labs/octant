@@ -2,6 +2,8 @@ import {
   type NavigatorAssistantCommand,
   NavigatorAssistantCommandResult,
   NavigatorAssistantSnapshot,
+  type NavigatorOpenRequest,
+  NavigatorOpenRequestList,
   type NavigatorProposal,
   type NavigatorProposalDecision,
   NavigatorProposalDecisionResult,
@@ -27,6 +29,8 @@ export interface NavigatorAssistantClient {
   listProposals(signal?: AbortSignal): Promise<ReadonlyArray<NavigatorProposal>>;
   /** The person's answer to one ask. Only a confirm makes the host act. */
   decideProposal(decision: NavigatorProposalDecision): Promise<NavigatorProposalDecisionResult>;
+  /** What Navigator asked this window to show. Each is handed over once; the window opens it. */
+  takeOpens(signal?: AbortSignal): Promise<ReadonlyArray<NavigatorOpenRequest>>;
 }
 
 /**
@@ -129,6 +133,20 @@ export function createNavigatorAssistantClient(
         "Your answer could not be sent.",
       );
       return decodeHostAnswer(NavigatorProposalDecisionResult)(body);
+    },
+
+    async takeOpens(signal) {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/opens/take", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { "x-octant-window-capability": options.windowCapability },
+          ...(signal === undefined ? {} : { signal }),
+        },
+        "Navigator is unavailable.",
+      );
+      return decodeHostAnswer(NavigatorOpenRequestList)(body).opens;
     },
   };
 }
