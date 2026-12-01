@@ -119,7 +119,7 @@ export function terminalCompletion(
 }
 
 function powerShellCompletion(command: string, marker: string): string {
-  return [
+  const script = [
     "$octantOk = $null; $octantLastError = $Error[0]; $octantLastExit = $global:LASTEXITCODE; $octantCommand = {",
     command,
     "$octantOk = $?",
@@ -158,5 +158,10 @@ function powerShellCompletion(command: string, marker: string): string {
     "}",
     "return 1",
     `}; $octantCommand = $null; [Console]::WriteLine("octant=${marker};exit=$octantExit")`,
-  ].join("\r");
+  ].join("\r\n");
+  // ConPTY and PSReadLine can leave a pasted block of physical lines at the
+  // continuation prompt even after Enter. Submit one line and restore the
+  // script's line breaks inside the shell, in the terminal's current scope.
+  const encoded = Buffer.from(script, "utf8").toString("base64");
+  return `. ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))))`;
 }

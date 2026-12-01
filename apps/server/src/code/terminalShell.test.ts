@@ -75,7 +75,7 @@ describe("how a terminal command says it finished", () => {
       .map((token) => `\u001b[93m${token}\u001b[0m`)
       .join(" ")}\r\n`;
 
-  it.each(["/bin/zsh", powershell, pwsh, cmd])(
+  it.each(["/bin/zsh", cmd])(
     "types %s's completion in the same input as the command, so a program reading its input cannot take it",
     (shell) => {
       const typed = terminalCompletion(shell, marker).wrap("npm run dev");
@@ -102,12 +102,19 @@ describe("how a terminal command says it finished", () => {
     (shell) => {
       const { wrap, pattern } = terminalCompletion(shell, marker);
       const typed = wrap("cmd /c exit 7");
+      const payload =
+        /^\. \(\[scriptblock\]::Create\(\[Text.Encoding\]::UTF8\.GetString\(\[Convert\]::FromBase64String\('([A-Za-z0-9+/=]+)'\)\)\)\)$/u.exec(
+          typed,
+        )?.[1];
+      expect(typed).not.toMatch(/[\r\n]/u);
+      expect(payload).toBeDefined();
+      const script = Buffer.from(payload ?? "", "base64").toString("utf8");
       expect(typed).not.toContain("printf");
-      expect(typed).toContain("{\rcmd /c exit 7\r$octantOk = $?\r}; . $octantCommand;");
+      expect(script).toContain("{\r\ncmd /c exit 7\r\n$octantOk = $?\r\n}; . $octantCommand;");
       // A later command still reads what the last program left.
-      expect(typed).not.toMatch(/\$(global:)?LASTEXITCODE\s*=[^=]/);
+      expect(script).not.toMatch(/\$(global:)?LASTEXITCODE\s*=[^=]/);
       // Plain text ending its line: a Windows 10 console host may drop an OSC sequence.
-      expect(typed).toContain(`[Console]::WriteLine("octant=${marker};exit=$octantExit")`);
+      expect(script).toContain(`[Console]::WriteLine("octant=${marker};exit=$octantExit")`);
       const echoed = colouredEcho(typed);
       expect(codes(echoed, pattern)).toEqual([]);
       expect(codes(`${echoed}octant=${marker};exit=7\r\nPS C:\\work> `, pattern)).toEqual(["7"]);
@@ -139,7 +146,6 @@ describe("how a terminal command says it finished", () => {
 
   it.each([
     ["/bin/zsh", "ls # list the folder"],
-    [powershell, "Get-Location # Show the working directory"],
     [cmd, "cd & rem show the folder"],
   ])(
     "keeps %s's command on its own line, so a trailing comment hides nothing after it",

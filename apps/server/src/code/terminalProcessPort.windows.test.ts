@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { WINDOWS_SANDBOX_OPERATION_REFUSAL } from "@octant/domain/guardrail-policy";
 import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it, onTestFailed, vi } from "vitest";
+import { childProcessEnvironment } from "../childProcessEnvironment";
 import { persistProcessReceipt } from "../process/nodeOwnedProcessReceipt";
 import { ProcessConfinementError } from "../process/seatbeltProfile";
 import { windowsSystemProgram } from "../process/windowsProcessTree";
@@ -342,24 +343,20 @@ describe("a Code terminal on a Windows host", () => {
     180_000,
   );
 
-  it.runIf(process.platform === "win32")(
-    "reports the final native failure and a clean return from a live terminal",
-    async () => {
+  it.runIf(process.platform === "win32").each(["powershell", "pwsh"] as const)(
+    "reports the final native failure and a clean return from a live %s terminal",
+    async (windowsShell) => {
       logSurvivingShells();
       const directory = mkdtempSync(join(tmpdir(), "octant-windows-terminal-"));
       directories.push(directory);
-      const shell = terminalShellFor({ platform: "win32", windowsShell: undefined });
+      const shell = terminalShellFor({ platform: "win32", windowsShell });
       const handle = new TerminalProcessPort({
         receiptDirectory: join(directory, "receipts"),
       }).start({
         shell,
         cwd: directory,
         stateScope: "windows-terminal-completion",
-        environment: {
-          SYSTEMROOT: process.env.SystemRoot ?? "C:\\Windows",
-          PATH: process.env.PATH ?? "",
-          USERPROFILE: process.env.USERPROFILE ?? directory,
-        },
+        environment: childProcessEnvironment(process.env),
         columns: 80,
         rows: 24,
         executionPolicy: "full-access",
@@ -371,13 +368,19 @@ describe("a Code terminal on a Windows host", () => {
       });
       try {
         await handle.receiptReady;
+        const startup = terminalCompletion(shell, "octant-live-startup");
+        handle.write('[Console]::WriteLine("octant=octant-live-startup;exit=$([int]0)")\r');
+        await vi.waitFor(() => expect([...transcript.matchAll(startup.pattern)]).toHaveLength(1), {
+          timeout: 15_000,
+        });
+        const cmd = windowsSystemProgram("cmd.exe").replaceAll("'", "''");
         for (const [marker, command, expected] of [
           [
             "octant-live-native",
-            "Get-Item variable:__octant_missing -ErrorAction Continue; cmd.exe /d /c exit 37",
+            `Get-Item variable:__octant_missing -ErrorAction Continue\n& '${cmd}' /d /c "exit /b 37"`,
             "37",
           ],
-          ["octant-live-return", "Write-Output returned; return", "0"],
+          ["octant-live-return", "Write-Output returned; return # Leave the script block", "0"],
         ] as const) {
           const { wrap, pattern } = terminalCompletion(shell, marker);
           handle.write(`${wrap(command)}\r`);
