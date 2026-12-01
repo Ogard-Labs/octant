@@ -114,6 +114,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   const scaling = useRef(new Set<Promise<void>>());
   const [picturesScaling, setPicturesScaling] = useState(0);
   const sendAwaitingScaling = useRef(false);
+  const latestSubmit = useRef<() => void>(() => {});
   // A file chosen here goes by the rules every composer applies to a message:
   // at most MAX_CHAT_TURN_ATTACHMENTS files, a large picture scaled down first,
   // and the files together within the message's total. This composer staged
@@ -219,13 +220,15 @@ export function ChatWelcome(props: ChatWelcomeProps) {
     // A picture still being scaled down is waited for, so it leaves with this
     // message rather than staying behind for the next one. One send waits:
     // each waiting one sent once scaling ended, so pressing Send twice
-    // started two chats with the same first message.
+    // started two chats with the same first message. It sends the draft as
+    // it stands then: sending the text as it was when Send was pressed lost
+    // what was typed meanwhile, since starting the chat clears the draft.
     if (scaling.current.size > 0) {
       if (sendAwaitingScaling.current) return;
       sendAwaitingScaling.current = true;
       void Promise.allSettled(scaling.current).then(() => {
         sendAwaitingScaling.current = false;
-        submit();
+        latestSubmit.current();
       });
       return;
     }
@@ -260,6 +263,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
     } else if (options === undefined) onCreateChat(trimmed);
     else onCreateChat(trimmed, options);
   }, [canSubmit, extensionDraft, props, trimmed, modelOptionValues, stagedFiles, typedScope]);
+  latestSubmit.current = submit;
 
   function handleKeyDown(event: KeyboardEvent<ComposerInputElement>) {
     if (atMenu.handleKeyDown(event)) return;

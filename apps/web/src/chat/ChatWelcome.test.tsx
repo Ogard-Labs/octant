@@ -336,6 +336,28 @@ describe("ChatWelcome", () => {
     expect(onCreateChat).toHaveBeenCalledTimes(1);
   });
 
+  it("sends the message as it stands once a picture is scaled, with what was typed while waiting", async () => {
+    let finishScaling: (file: File) => void = () => {};
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishScaling = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    const onCreateChat = vi.fn();
+    render(<ChatWelcome onCreateChat={onCreateChat} />);
+    const message = screen.getByRole("textbox", { name: "First message" });
+
+    await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
+    await user.type(message, "What is this?{Enter}");
+    await user.type(message, " And the colours?");
+    finishScaling(picture("screen.png", 2));
+
+    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
+    expect(onCreateChat.mock.calls[0]?.[0]).toBe("What is this? And the colours?");
+  });
+
   it("holds the draft in place while a picture is still being scaled down", async () => {
     let finishScaling: (file: File) => void = () => {};
     vi.mocked(fitAttachmentImage).mockImplementation(
