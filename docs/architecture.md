@@ -17954,10 +17954,12 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   and signed-in page snapshots, Provider OAuth/Cloud IAM/tooling/integration
   authentication routes, Code and Work live tasks and native session adoption,
   Project memory proposals, and replica store settings and membership
-  (maintainer decision, 2026-11-19). Each is journaled with the device as the
+  (maintainer decision, 2026-11-19), and a site login permission and fill on
+  the Browser page the device holds (`/api/browser/credential-use`;
+  maintainer decision, 2026-12-01). Each is journaled with the device as the
   actor. Native-only hardware acts stay local-window-only (`/api/desktop/*`,
   `/api/secret-stores/*`, Keychain browser cookie import,
-  `/api/browser/credential-use`, Finder/external-editor Preview handoff,
+  Finder/external-editor Preview handoff,
   host-speaker read-aloud, native file-picker receipts, and desktop Browser
   pane mouse input). The paired browser offers the Project terminal and
   Private page under **Project tools** in Work and Code, as a list of the
@@ -20685,7 +20687,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
     secret a window on the host holds and whose native controls (a folder
     picker, an external editor) exist only there; a window's own shell (its bootstrap, workspace commands and local sessions); linking a secret store and
     pointing a key at it, which are acts at the machine; pointing a runtime at an executable, which goes through the host's native file picker; choosing a new skill folder or a local plugin folder, which goes through the host's native folder picker; the replica store and its membership; and the whole host's
-    export, bulk data with no bound for a remote caller. Importing cookies from the host's Keychain into a Browser profile and a server Project's port forward, which listens on the host's own loopback, stay with a window too. Not built yet: the list of ports a server serves, which a preview picks from (`/api/server-project-listeners`); and granting a site login permission in the Browser (`/api/browser/credential-use`) are not open to a person-paired device either. Removing a provider together with its key is not offered to a device, which removes the provider and then the key.
+    export, bulk data with no bound for a remote caller. Importing cookies from the host's Keychain into a Browser profile and a server Project's port forward, which listens on the host's own loopback, stay with a window too. Not built yet: the list of ports a server serves, which a preview picks from (`/api/server-project-listeners`), is not open to a person-paired device either. Granting a site login permission in the Browser (`/api/browser/credential-use`) is open to such a device for the page it holds; linking or unlocking the store it reads stays at the machine. Removing a provider together with its key is not offered to a device, which removes the provider and then the key.
   - **The journal names the device.** A person-paired device's change is
     journaled with the device as its actor (`remote-device`, its id), resolved
     once from the authenticated principal and never from the request; a local
@@ -21883,15 +21885,30 @@ approval-gated` command that undoes it. The terminal shows no one-time
   - **Browser credential-use permission.** Vendor partner autofill access for
     Octant is unverified and is not assumed or required by this CLI-backed
     binding. No partner signup or extension compatibility is implied.
-    A local window or, not built yet, a paired device may review a selected
+    A local window, or a device that acts as the person and holds the page's
+    paired lease (maintainer decision, 2026-12-01), may review a selected
     1Password account/vault/item and record a distinct
     `browser-credential-grant`, never an OAuth identity or a store unlock.
     The Browser derives the owning task, Project, profile and exact HTTPS
     origin, including port, from a live native context. Review and save need
     its sign-in or take-over hold. This first binding supports only the top
-    frame; iframe targets, unattended callers and headless contexts are refused,
-    and today paired clients are too. Arbitrary page scripts remain a separate
-    capability.
+    frame; iframe targets, unattended callers and headless contexts are
+    refused, as are a device paired below Full, any other hub member, an agent
+    grant and a device that does not hold the page. A device's review and fill
+    plan are bound to its device id, session and credential generation; its
+    answers name only the page's own site among the item's saved websites; and
+    its records name it as the envelope actor, with its scope id as
+    `windowId`. Arbitrary page scripts remain a separate capability.
+    The person picks the item from the saved logins for the page's exact
+    origin. The broker runs `op account list`, then for each account
+    `op account get` and one `op item list --categories Login`, with ids alone
+    as arguments, and keeps an item only when its saved websites include that
+    origin and a review would accept them (one to eight plain HTTPS
+    addresses). It returns the account's name, the vault's name, the item's
+    title and the three ids, at most 20 with a mark when more exist, and drops
+    every user name, field, other website and item saved for another site. It
+    answers only while the store is linked and unlocked, and an unlink or
+    relink meanwhile shows nothing. A window may type the three ids instead.
     The broker requests only the selected item with explicit `--account` and
     `--vault` IDs. CLI item JSON may contain concealed values; the adapter
     projects only IDs, bounded title, item version and saved HTTPS origins.

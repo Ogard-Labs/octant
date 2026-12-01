@@ -1080,9 +1080,17 @@ needed.
   built under [A paired device holds the page](#a-paired-device-holds-the-page);
   a roster-only or restricted device's turn keeps `sign-in-needs-this-computer`).
 - While a native page is held for sign-in or take-over, **Login permission**
-  lets the person review one 1Password account/vault/item by immutable IDs.
-  The review names the exact HTTPS origin and port, top frame, profile and
-  Project/task scope before **Allow selected item** records permission.
+  lists the saved logins 1Password keeps for the page's exact HTTPS origin
+  and port, by title, vault and account, and lets the person review one. The
+  host lists each signed-in account's Login items once and keeps only the ids
+  and names of items whose saved websites include that origin: never a field,
+  a value, a reference, a user name, another saved website, or anything about
+  items saved for other sites. At most 20 are listed, with a mark when more
+  exist, and only while the store is linked and unlocked; a locked or
+  unlinked store is refused as such. A window may instead type the item's
+  three immutable ids. The review names the exact HTTPS origin and port, top
+  frame, profile, Project/task scope and the eight-hour end before **Allow
+  selected item** records permission.
   **Revoke permission** removes it. This records no authentication result,
   grants no iframe or script access. Saving permission fills nothing.
   **Review login form** names the selected fields and exact submission/return
@@ -1357,13 +1365,32 @@ control path was removed with this build.
   typed; that residual is the same as at a window.
 - **Credentials.** Octant's Browser offers no saved-password autofill of its
   own, so nothing autofills into a frame. Brokered 1Password fill is the
-  person's act and a device may start it as a window does, through **Login
-  permission**, **Review login form**, **Fill selected fields** and **Submit
-  sign-in form** on the device: the reviews show item names and the exact
-  sites, and values stay in the broker; frames are withheld from the start of
-  private custody until it is released, so a filled value is never captured
-  in a frame before the page masks it. Linking a secret store stays an act at
-  the machine.
+  person's act, and a device that acts as the person (paired at Full, or an
+  owner device the host honors) starts it on the page it holds as a window
+  does (maintainer decision, 2026-12-01): `/api/browser/credential-use`
+  answers it for the list of saved logins, **Login permission**, revoke,
+  **Review login form**, **Fill selected fields** and **Submit sign-in
+  form**. The paired browser shows the window's dialog with the list in place
+  of typed ids; the phone shows **Sign in with a saved login** on the held
+  page. The route checks that this device's session holds the lease on that
+  page; a device paired below Full, any other hub member, an agent grant and
+  a device that does not hold the page are refused before anything runs.
+  - A device's review and fill plan are bound to its device id, session and
+    credential generation, as a flow review is: a review made in one session
+    is not allowed from another, and a revoked or re-paired device's pending
+    ones match nothing. The permission itself keeps the window's rules
+    (memory only, eight hours, this site, profile and scope).
+  - A device is shown only the page's own site among the item's saved
+    websites; the host keeps and checks the whole record. Values stay in host
+    custody and the host types them into the page; frames are withheld from
+    the start of private custody until it is released, so a filled value is
+    never captured in a frame before the page masks it.
+  - The journal records the same `browser-credential.*` events as at a
+    window, with the device as the envelope actor and its scope id in
+    `windowId`.
+  - Linking, unlocking or changing a secret store stays an act at the
+    machine; `/api/secret-stores/*` and the secret card's store browse stay
+    window-only.
 - **Private pages.** A Private page takes the same lease under the same
   navigation guards as a window; its sign-in lasts as long as the page.
 - **`sign-in` from a device.** A device's turn may ask for a sign-in: the card
