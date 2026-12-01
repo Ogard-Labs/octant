@@ -150,7 +150,7 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
     setPlan(result);
     setPlanState("review");
   };
-  const useFill = async () => {
+  const runFill = async () => {
     if (plan === undefined) return;
     const result = await send({
       kind:
@@ -237,9 +237,9 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
         </Text>
         <View style={styles.actions}>
           {planState === "review"
-            ? action("Fill selected fields", "mobile-saved-login-fill", () => void useFill())
+            ? action("Fill selected fields", "mobile-saved-login-fill", () => void runFill())
             : planState === "filled"
-              ? action("Submit sign-in form", "mobile-saved-login-submit", () => void useFill())
+              ? action("Submit sign-in form", "mobile-saved-login-submit", () => void runFill())
               : action("Done", "mobile-saved-login-done", close, false)}
         </View>
       </>

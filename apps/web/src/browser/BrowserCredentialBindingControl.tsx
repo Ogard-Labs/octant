@@ -455,7 +455,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                         <p className="break-all">Saved logins for {listed.topOrigin}</p>
                         <OctantRadioGroup
                           aria-label="Saved logins for this site"
-                          className="flex flex-col items-stretch gap-1"
+                          className="flex flex-col gap-1"
                           value={chosen}
                           onValueChange={setChosen}
                         >

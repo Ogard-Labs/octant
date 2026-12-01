@@ -817,6 +817,9 @@ describe("Login permission from a device that acts as the person", () => {
     );
     const f = deviceFixture({
       fill: {
+        // The native page answers to the window that owns it, also when the
+        // device holding its lease asks.
+        owner: (_scope, target) => ({ windowId, threadId: target.threadId }),
         prepare: async () => {
           const result = decodeBrowserCredentialNativeResult({
             status: "prepared",
@@ -863,6 +866,12 @@ describe("Login permission from a device that acts as the person", () => {
     expect(
       await f.run({ kind: "confirm-browser-credential-fill", planId: plan.planId }, device("s1")),
     ).toMatchObject({ kind: "browser-credential-fill-outcome", status: "filled" });
+    expect(
+      host.mock.calls.map(([command]) => [command.kind, String(command.owner.windowId)]),
+    ).toEqual([
+      ["stage-browser-credential-fill", String(windowId)],
+      ["commit-browser-credential-fill", String(windowId)],
+    ]);
     expect(f.record).toHaveBeenLastCalledWith(
       expect.objectContaining({ name: "browser-credential.fill-recorded", windowId: deviceScope }),
       actor,

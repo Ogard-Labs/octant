@@ -34,6 +34,15 @@ export type BrowserCredentialCurrentTarget =
 
 export interface BrowserCredentialUseOptions {
   readonly fill?: {
+    /**
+     * The native page's owner, which the desktop checks on every fill step:
+     * the window that owns the page, also when the device holding its lease
+     * asks under its own scope. Absent means the caller's own scope.
+     */
+    readonly owner?: (
+      windowId: WindowId,
+      target: BrowserCredentialTarget,
+    ) => BrowserCredentialFillOwner;
     readonly prepare: (
       windowId: WindowId,
       target: BrowserCredentialTarget,
@@ -115,6 +124,11 @@ function pageSiteOnly(result: BrowserCredentialResult): BrowserCredentialResult 
   }
 }
 
+export interface BrowserCredentialFillOwner {
+  readonly windowId: WindowId;
+  readonly threadId: BrowserCredentialTarget["threadId"];
+}
+
 export interface BrowserCredentialFillLease {
   readonly kind: "held";
   readonly signal: AbortSignal;
@@ -171,6 +185,8 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
       : result;
   };
   const same = (left: object, right: object) => JSON.stringify(left) === JSON.stringify(right);
+  const fillOwner = (windowId: WindowId, target: BrowserCredentialTarget) =>
+    options.fill?.owner?.(windowId, target) ?? { windowId, threadId: target.threadId };
   const stale = () =>
     browserCredentialRefusal(
       "stale",
@@ -305,7 +321,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
             decodeBrowserCredentialHostCommand({
               kind: "cancel-browser-credential-fill",
               contextId: plan.target.contextId,
-              owner: { windowId, threadId: plan.target.threadId },
+              owner: fillOwner(windowId, plan.target),
               planId: command.planId,
             }),
           );
@@ -438,7 +454,7 @@ export function createBrowserCredentialUseService(options: BrowserCredentialUseO
     signal?.addEventListener("abort", abort, { once: true });
     lease.signal.addEventListener("abort", abort, { once: true });
     if (signal?.aborted || lease.signal.aborted) abort();
-    const owner = { windowId, threadId: plan.target.threadId };
+    const owner = fillOwner(windowId, plan.target);
     const hostCommand = (
       kind: "stage-browser-credential-fill" | "cancel-browser-credential-fill",
       metadata = false,
