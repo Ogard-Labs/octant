@@ -58,6 +58,37 @@ function renderPrompt(extensionClient: ExtensionClient) {
 }
 
 describe("ExtensionToolApprovalPrompt", () => {
+  it("sends a Google-provided approval as the vendor choice", async () => {
+    const user = userEvent.setup();
+    const extensionClient = client([
+      approval({
+        answerCovers: "call",
+        rememberable: false,
+        googleApproval: {
+          title: "Send this message?",
+          message: "To named recipients on the workspace account",
+          choices: [
+            { choice: "DENY_ONCE", label: "Decline" },
+            { choice: "ALLOW_ONCE", label: "Allow once" },
+            { choice: "ALLOW_AUDIENCE_ALWAYS", label: "Always allow for these recipients" },
+          ],
+        },
+      }),
+    ]);
+    renderPrompt(extensionClient);
+    const card = await screen.findByRole("group", { name: "Extension tool approval" });
+    expect(card).toHaveTextContent("Google Workspace is asking for confirmation");
+    expect(card).toHaveTextContent("To named recipients on the workspace account");
+    await user.click(
+      within(card).getByRole("button", { name: "Always allow for these recipients" }),
+    );
+    expect(extensionClient.decideToolApproval).toHaveBeenCalledWith({
+      approvalId,
+      decision: "approved",
+      googleChoice: "ALLOW_AUDIENCE_ALWAYS",
+    });
+  });
+
   it("says why a marked thread's server is asked about again and names what marked it", async () => {
     renderPrompt(
       client([

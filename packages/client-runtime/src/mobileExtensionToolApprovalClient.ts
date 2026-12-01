@@ -1,6 +1,7 @@
 import {
   ExtensionToolApprovalList,
   decodeExtensionToolApprovalDecision,
+  type GoogleToolApprovalChoice,
 } from "@octant/contracts/extension-rpc";
 import { decodeHostAnswer } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -40,11 +41,13 @@ export async function decideMobileExtensionToolApproval(input: {
   readonly approvalId: string;
   readonly decision: "approved" | "denied";
   readonly remember?: boolean;
+  readonly googleChoice?: GoogleToolApprovalChoice;
 }): Promise<"accepted" | "refused"> {
   const decision = decodeExtensionToolApprovalDecision({
     approvalId: input.approvalId,
     decision: input.decision,
     ...(input.remember === true ? { remember: true } : {}),
+    ...(input.googleChoice === undefined ? {} : { googleChoice: input.googleChoice }),
   });
   const response = await input.transport.authenticatedFetch({
     method: "POST",

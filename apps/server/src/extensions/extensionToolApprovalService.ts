@@ -4,6 +4,8 @@ import {
   decodeExtensionToolApproval,
   type ExtensionToolApproval,
   type ExtensionToolApprovalDecision,
+  type GoogleToolApproval,
+  type GoogleToolApprovalChoice,
 } from "@octant/contracts/extension-rpc";
 
 /**
@@ -25,6 +27,7 @@ interface PendingApproval {
   readonly windowId: WindowId;
   readonly remember?: (scope: "tool" | "server", actor?: EventActor) => boolean;
   readonly approvedBy?: (actor: EventActor | undefined) => void;
+  readonly googleDecision?: (choice: GoogleToolApprovalChoice) => void;
   readonly resolve: (approved: boolean) => void;
   readonly signal?: AbortSignal;
   readonly onAbort?: () => void;
@@ -117,6 +120,10 @@ export class ExtensionToolApprovalService {
      * keeps is journaled as that person's device or window.
      */
     readonly approvedBy?: (actor: EventActor | undefined) => void;
+    readonly google?: {
+      readonly approval: GoogleToolApproval;
+      readonly decide: (choice: GoogleToolApprovalChoice) => void;
+    };
     readonly signal?: AbortSignal;
   }): Promise<boolean> {
     if (input.signal?.aborted) return Promise.resolve(false);
@@ -137,6 +144,7 @@ export class ExtensionToolApprovalService {
       rememberable: input.remember !== undefined,
       ...(input.answerCovers === undefined ? {} : { answerCovers: input.answerCovers }),
       ...(input.outsideContent === undefined ? {} : { outsideContent: input.outsideContent }),
+      ...(input.google === undefined ? {} : { googleApproval: input.google.approval }),
     });
     return new Promise<boolean>((resolve) => {
       const settle = (approved: boolean) => {
@@ -155,6 +163,7 @@ export class ExtensionToolApprovalService {
         windowId: input.windowId,
         ...(input.remember === undefined ? {} : { remember: input.remember }),
         ...(input.approvedBy === undefined ? {} : { approvedBy: input.approvedBy }),
+        ...(input.google === undefined ? {} : { googleDecision: input.google.decide }),
         resolve: settle,
         ...(input.signal === undefined ? {} : { signal: input.signal }),
         ...(onAbort === undefined ? {} : { onAbort }),
@@ -178,6 +187,22 @@ export class ExtensionToolApprovalService {
   ): boolean {
     const pending = this.#pending.get(decision.approvalId);
     if (pending === undefined || !this.#answerableBy(pending, answerer)) return false;
+    const googleApproval = pending.view.googleApproval;
+    if (googleApproval !== undefined) {
+      const choice =
+        decision.googleChoice ?? (decision.decision === "approved" ? "ALLOW_ONCE" : "DENY_ONCE");
+      if (
+        decision.remember === true ||
+        !googleApproval.choices.some((option) => option.choice === choice) ||
+        (choice === "DENY_ONCE") !== (decision.decision === "denied") ||
+        (choice !== "DENY_ONCE" && choice !== "ALLOW_ONCE" && !actsAsHostPerson(answerer.kind))
+      )
+        return false;
+      pending.googleDecision?.(choice);
+      pending.resolve(decision.decision === "approved");
+      return true;
+    }
+    if (decision.googleChoice !== undefined) return false;
     if (decision.remember === true) {
       // A remembered approval grows only from the host's own person: the local
       // window whose own turn raised the prompt, or a device they paired,

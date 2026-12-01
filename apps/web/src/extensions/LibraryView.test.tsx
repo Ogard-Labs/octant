@@ -91,7 +91,7 @@ describe("the library view", () => {
     };
     const access = vi.fn(async (input: ConnectorAccessRequest) => ({
       kind: "access" as const,
-      mode: input.kind === "read" ? ("ask" as const) : input.mode,
+      mode: input.kind === "set" ? input.mode : ("ask" as const),
       revision: input.kind === "read" ? 1 : 2,
       binding,
       needsConfirmation: false,

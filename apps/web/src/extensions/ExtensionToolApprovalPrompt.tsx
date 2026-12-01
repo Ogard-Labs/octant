@@ -1,6 +1,9 @@
 import { Plug } from "../ui/icons";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
-import type { ExtensionToolApproval } from "@octant/contracts/extension-rpc";
+import type {
+  ExtensionToolApproval,
+  GoogleToolApprovalChoice,
+} from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useState } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
@@ -92,6 +95,7 @@ export function ExtensionToolApprovalPrompt(props: {
   // once, so approving there covers all its tools; a marked thread's network
   // server is asked about once more, for that thread.
   const covers = pending.answerCovers ?? "call";
+  const googleApproval = pending.googleApproval;
   // Narrowing the answer to one tool is recorded as a grant, which the host
   // takes from a local window and a device its own person paired, so it is
   // not offered to any other session.
@@ -101,7 +105,11 @@ export function ExtensionToolApprovalPrompt(props: {
   const where =
     pending.projectId !== undefined ? "in this Project" : "in Chat threads outside a Project";
 
-  async function decide(decision: "approved" | "denied", remember?: "tool") {
+  async function decide(
+    decision: "approved" | "denied",
+    remember?: "tool",
+    googleChoice?: GoogleToolApprovalChoice,
+  ) {
     if (pending === undefined || client === undefined || busy) return;
     setBusy(true);
     setMessage(undefined);
@@ -110,6 +118,7 @@ export function ExtensionToolApprovalPrompt(props: {
         approvalId: pending.approvalId,
         decision,
         ...(remember === undefined ? {} : { remember: true }),
+        ...(googleChoice === undefined ? {} : { googleChoice }),
       });
       setApprovals((current) =>
         current.filter((approval) => approval.approvalId !== pending.approvalId),
@@ -127,40 +136,62 @@ export function ExtensionToolApprovalPrompt(props: {
   return (
     <OctantApprovalCard
       actions={
-        <>
-          <OctantButton
-            disabled={busy}
-            onClick={() => void decide("denied")}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Deny
-          </OctantButton>
-          {canNarrow ? (
+        googleApproval !== undefined ? (
+          googleApproval.choices
+            .filter(
+              ({ choice }) =>
+                choice === "ALLOW_ONCE" || choice === "DENY_ONCE" || client.toolGrantsAvailable,
+            )
+            .map(({ choice, label }) => (
+              <OctantButton
+                disabled={busy}
+                key={choice}
+                onClick={() =>
+                  void decide(choice === "DENY_ONCE" ? "denied" : "approved", undefined, choice)
+                }
+                size="sm"
+                type="button"
+                variant={choice === "ALLOW_ONCE" ? "default" : "secondary"}
+              >
+                {label}
+              </OctantButton>
+            ))
+        ) : (
+          <>
             <OctantButton
               disabled={busy}
-              onClick={() => void decide("approved", "tool")}
+              onClick={() => void decide("denied")}
               size="sm"
               type="button"
               variant="secondary"
             >
-              Allow only this tool
+              Deny
             </OctantButton>
-          ) : null}
-          <OctantButton
-            disabled={busy}
-            onClick={() => void decide("approved")}
-            size="sm"
-            type="button"
-          >
-            {covers === "server"
-              ? "Allow all tools of this server"
-              : covers === "server-on-thread"
-                ? "Allow this server in this thread"
-                : "Approve once"}
-          </OctantButton>
-        </>
+            {canNarrow ? (
+              <OctantButton
+                disabled={busy}
+                onClick={() => void decide("approved", "tool")}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Allow only this tool
+              </OctantButton>
+            ) : null}
+            <OctantButton
+              disabled={busy}
+              onClick={() => void decide("approved")}
+              size="sm"
+              type="button"
+            >
+              {covers === "server"
+                ? "Allow all tools of this server"
+                : covers === "server-on-thread"
+                  ? "Allow this server in this thread"
+                  : "Approve once"}
+            </OctantButton>
+          </>
+        )
       }
       className={props.className}
       context={
@@ -169,19 +200,25 @@ export function ExtensionToolApprovalPrompt(props: {
         )
       }
       detail={
-        covers === "server"
-          ? `${server} Octant asks about a server once: allowing lets every tool of this server run ${where} without asking, until an update comes from a different publisher or source, asks for more, or is rolled back.`
-          : covers === "server-on-thread"
-            ? `${server} This thread has read outside content, and this server can send what the thread has read over the network. Allowing lets its tools run for the rest of this thread without asking.`
-            : server
+        googleApproval !== undefined
+          ? "Google Workspace is asking for confirmation."
+          : covers === "server"
+            ? `${server} Octant asks about a server once: allowing lets every tool of this server run ${where} without asking, until an update comes from a different publisher or source, asks for more, or is rolled back.`
+            : covers === "server-on-thread"
+              ? `${server} This thread has read outside content, and this server can send what the thread has read over the network. Allowing lets its tools run for the rest of this thread without asking.`
+              : server
       }
       error={message}
       icon={Plug}
       label="Extension tool approval"
-      summary={`Allow ${pending.mcpToolName} from ${pluginName ?? UNNAMED_PLUGIN}?`}
+      summary={
+        googleApproval?.title ??
+        `Allow ${pending.mcpToolName} from ${pluginName ?? UNNAMED_PLUGIN}?`
+      }
     >
       <code className="approval-row__code">
-        {pending.inputJson === "" ? "(empty input)" : pending.inputJson}
+        {googleApproval?.message ??
+          (pending.inputJson === "" ? "(empty input)" : pending.inputJson)}
       </code>
     </OctantApprovalCard>
   );

@@ -659,6 +659,7 @@ export function startOctantServer(
     });
     const {
       agentPluginMcpSessionManager,
+      allowsConnectorHistory,
       bindCodeToolHost,
       githubRoutineEventSources,
       chatAttachmentStore,
@@ -1182,6 +1183,7 @@ export function startOctantServer(
       onCodeTurnCancelled,
       terminalProcessPort,
     } = yield* wireCodeRuntime({
+      allowsConnectorHistory,
       threadFollowUpSuggestions,
       isPairedDeviceSessionCurrent,
       narrationForTurn,
@@ -1419,6 +1421,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      allowsConnectorHistory,
       gitObservationPort,
       projectService,
       trackerMentionTrackers,
@@ -1520,6 +1523,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      allowsConnectorHistory,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
       threadUnfinishedWorkHost,

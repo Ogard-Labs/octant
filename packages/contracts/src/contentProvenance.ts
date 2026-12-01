@@ -35,6 +35,13 @@ export type ContentOrigin = typeof ContentOrigin.Type;
 export const ContentProvenance = Schema.Struct({
   origin: ContentOrigin,
   sourceLabel: opaqueLabel,
+  /** Host-attested catalog connection. Older MCP ingestions have no binding proof. */
+  connectorSource: Schema.optional(
+    Schema.Union([
+      Schema.Literals(["unmanaged-mcp", "unverified-connector"]),
+      Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
+    ]),
+  ),
 });
 export type ContentProvenance = typeof ContentProvenance.Type;
 

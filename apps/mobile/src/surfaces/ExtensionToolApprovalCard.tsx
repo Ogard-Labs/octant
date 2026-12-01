@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+import type { GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
@@ -64,10 +65,15 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
   if (pending === undefined) return null;
 
   const covers = pending.answerCovers ?? "call";
+  const googleApproval = pending.googleApproval;
   // Narrowing to one tool is recorded as a grant, which the host takes only
   // from a session acting as its own person, so it is offered to no other.
   const canNarrow = covers === "server" && props.actsAsHostPerson === true;
-  const decide = async (decision: "approved" | "denied", narrowToTool = false) => {
+  const decide = async (
+    decision: "approved" | "denied",
+    narrowToTool = false,
+    googleChoice?: GoogleToolApprovalChoice,
+  ) => {
     if (props.watchingOnly === true || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
@@ -78,6 +84,7 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
           approvalId: String(pending.approvalId),
           decision,
           ...(narrowToTool ? { remember: true } : {}),
+          ...(googleChoice === undefined ? {} : { googleChoice }),
         });
       // Denying is the safe direction, so only Allow asks for confirmation.
       const outcome: ConfirmedSendResult<Awaited<ReturnType<typeof send>>> =
@@ -102,7 +109,8 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
     }
   };
 
-  const input = pending.inputJson === "" ? "(empty input)" : pending.inputJson;
+  const input =
+    googleApproval?.message ?? (pending.inputJson === "" ? "(empty input)" : pending.inputJson);
   // The clamp hides lines the host sent; offer the rest only when there is a rest.
   const clamped = input.split("\n").length > INPUT_LINES || input.length > INPUT_LINES * 40;
 
@@ -113,10 +121,12 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
         testID="mobile-extension-tool-approval"
       >
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-          Allow {pending.mcpToolName}?
+          {googleApproval?.title ?? `Allow ${pending.mcpToolName}?`}
         </Text>
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          Server: {pending.serverName}.
+          {googleApproval === undefined
+            ? `Server: ${pending.serverName}.`
+            : "Google Workspace is asking for confirmation."}
         </Text>
         <Text
           numberOfLines={expanded ? undefined : INPUT_LINES}
@@ -150,11 +160,12 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
         {props.watchingOnly === true ? null : (
           <ApprovalDecisionButtons
             allowLabel={
-              covers === "server"
+              googleApproval?.choices.find(({ choice }) => choice === "ALLOW_ONCE")?.label ??
+              (covers === "server"
                 ? MOBILE_COPY.toolApprovalAllowServer
                 : covers === "server-on-thread"
                   ? MOBILE_COPY.toolApprovalAllowServerOnThread
-                  : undefined
+                  : undefined)
             }
             busy={busy}
             narrower={
@@ -169,6 +180,23 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
             onDeny={() => void decide("denied")}
           />
         )}
+        {props.watchingOnly === true || props.actsAsHostPerson !== true
+          ? null
+          : googleApproval?.choices
+              .filter(({ choice }) => choice !== "ALLOW_ONCE" && choice !== "DENY_ONCE")
+              .map(({ choice, label }) => (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  hitSlop={8}
+                  key={choice}
+                  onPress={() => void decide("approved", false, choice)}
+                >
+                  <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              ))}
         {resource.error === undefined ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
             {MOBILE_COPY.approvalReconnecting}

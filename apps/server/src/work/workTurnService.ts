@@ -11,6 +11,11 @@ import type { OctantInstructionsBlock } from "../octantInstructions/octantInstru
 import type { ConversationInputReceipt } from "@octant/contracts/conversation-inputs";
 import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
+import {
+  CONNECTOR_HISTORY_HANDOFF_REFUSAL,
+  connectorHistoryHandoffRefusal,
+  type ConnectorHistoryAccess,
+} from "../extensions/connectorHistoryHandoff";
 import type { AccountSessionCarrier } from "../providers/accountSessionCarry";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
 import { SIDE_CHAT_RETURN_UNAVAILABLE, type SideChatReturnResolver } from "../chat/sideChatReturn";
@@ -490,6 +495,7 @@ export interface WorkTurnServiceDependencies {
    * sending the prompt with its pictures quietly removed.
    */
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
+  readonly allowsConnectorHistory?: ConnectorHistoryAccess;
   /** Carries a thread's session to another account of the same provider after a move. */
   readonly accountSessionCarrier?: AccountSessionCarrier;
   readonly platform?: NodeJS.Platform;
@@ -807,6 +813,7 @@ export class WorkTurnService {
   readonly #resolveDriver: WorkTurnServiceDependencies["resolveDriver"];
   readonly #attachments: WorkAttachmentStore | undefined;
   readonly #conversationInputTransfer: WorkTurnServiceDependencies["conversationInputTransfer"];
+  readonly #allowsConnectorHistory: ConnectorHistoryAccess | undefined;
   readonly #accountSessionCarrier: WorkTurnServiceDependencies["accountSessionCarrier"];
   readonly #supportsAttachments: WorkTurnServiceDependencies["supportsAttachments"];
   readonly #takesFileNatively: WorkTurnServiceDependencies["takesFileNatively"];
@@ -888,6 +895,7 @@ export class WorkTurnService {
     this.#resolveDriver = dependencies.resolveDriver;
     this.#attachments = dependencies.attachments;
     this.#conversationInputTransfer = dependencies.conversationInputTransfer;
+    this.#allowsConnectorHistory = dependencies.allowsConnectorHistory;
     this.#accountSessionCarrier = dependencies.accountSessionCarrier;
     this.#supportsAttachments = dependencies.supportsAttachments;
     this.#takesFileNatively = dependencies.takesFileNatively;
@@ -2087,6 +2095,35 @@ export class WorkTurnService {
       const nativeConversation = driver.conversationOwnership === "provider";
       const resumableHost = driver.conversationOwnership === "host-resumable";
       const latest = this.#projection.latestForThread(command.threadId);
+      const earlierProvider =
+        latest?.handoff?.reason === "provider-switch" && latest.status !== "completed"
+          ? latest.handoff.previousProviderInstanceId
+          : latest?.authority.providerInstanceId;
+      const destination = String(command.authority.providerInstanceId);
+      const carriedSources =
+        earlierProvider === destination
+          ? []
+          : [
+              ...new Set(
+                this.#projection
+                  .listForThread(command.threadId)
+                  .flatMap((turn) =>
+                    turn.carriedFrom === undefined ? [] : [String(turn.carriedFrom.threadId)],
+                  ),
+              ),
+            ];
+      const connectorHistoryCurrent = () =>
+        [String(command.threadId), ...carriedSources].every(
+          (source) =>
+            connectorHistoryHandoffRefusal(
+              this.#allowsConnectorHistory,
+              source,
+              earlierProvider,
+              destination,
+            ) === undefined,
+        );
+      if (!connectorHistoryCurrent())
+        throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);
       const accountMove = await this.#carryMovedAccountSession(
         command,
         latest,
@@ -2600,6 +2637,8 @@ export class WorkTurnService {
       }
 
       // Context and attachment reads can outlive the host's queue admission.
+      if (!connectorHistoryCurrent())
+        throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);
       if (markedWhilePreparing || options?.admissionCurrent?.() === false) {
         if (markedWhilePreparing) {
           throw this.#failure("invalid", WORK_THREAD_MARKED_DONE_TURN_REFUSAL);
@@ -2800,7 +2839,10 @@ export class WorkTurnService {
         agentMessageIds: agentMessages.map((message) => message.messageId),
         ...(options?.runtimeTurn === true ? { runtimeTurn: true as const } : {}),
         admissionCurrent: () =>
-          folderCurrent() && options?.admissionCurrent?.() !== false && inputsCurrent?.() !== false,
+          folderCurrent() &&
+          options?.admissionCurrent?.() !== false &&
+          inputsCurrent?.() !== false &&
+          connectorHistoryCurrent(),
         ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
         signal: controller.signal,
       }).finally(() => {

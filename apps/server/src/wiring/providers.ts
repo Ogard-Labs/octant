@@ -273,8 +273,15 @@ import type {
   McpServerSignInView,
 } from "@octant/contracts/extension-rpc";
 import { LocalPluginImportReceiptStore } from "../extensions/localPluginImportReceiptStore";
-import { createExtensionToolCallAuthorizer } from "../extensions/extensionToolCallAuthorizer";
-import { ConnectorAccessStore } from "../extensions/connectorAccessStore";
+import {
+  askForGoogleToolApproval,
+  createExtensionToolCallAuthorizer,
+} from "../extensions/extensionToolCallAuthorizer";
+import {
+  ConnectorAccessStore,
+  type ConnectorAccessTarget,
+} from "../extensions/connectorAccessStore";
+import { connectorHistoryAdmitsProvider } from "../extensions/connectorHistoryHandoff";
 import { ExtensionToolGrantStore } from "../extensions/extensionToolGrantStore";
 import {
   readExtensionRecord,
@@ -1300,56 +1307,104 @@ export function wireProviders(deps: ProvidersDependencies) {
       clock: () => new Date().toISOString(),
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     });
+    const readConnectorConnection = async ({ extensionId, componentId }: ConnectorAccessTarget) => {
+      const record = readExtensionRecord(persistence.connection, extensionId);
+      const manifest = record?.current;
+      if (
+        record === undefined ||
+        record.tombstoned ||
+        manifest === undefined ||
+        !("sourceRef" in manifest.source) ||
+        !manifest.components.some(
+          (component) => component.kind === "mcp-server" && String(component.id) === componentId,
+        )
+      )
+        return undefined;
+      const sourceRef = manifest.source.sourceRef;
+      const connector = userAddedMcpServers.catalogConnector(sourceRef);
+      const local = userAddedMcpServers.localSetupId(sourceRef);
+      if (connector === undefined && local === undefined) return undefined;
+      const consent =
+        connector?.auth.kind === "sign-in"
+          ? await mcpServerSignInHolder.current?.standingAccessIdentity(extensionId, componentId)
+          : undefined;
+      if (connector?.auth.kind === "sign-in" && consent === undefined) return {};
+      if (
+        readExtensionRecord(persistence.connection, extensionId)?.activationVersion !==
+        record.activationVersion
+      )
+        return {};
+      const digest = createHash("sha256")
+        .update(
+          JSON.stringify([
+            sourceRef,
+            manifest.digest,
+            record.grantsEnded?.sequence,
+            connector?.id ?? local,
+            consent,
+          ]),
+        )
+        .digest("hex");
+      return { binding: `sha256:${digest}` };
+    };
     const connectorAccess = new ConnectorAccessStore({
       journal: persistence.journal,
       uuid: randomUUID,
       now: () => decodeUtcTimestamp(new Date().toISOString()),
-      readConnection: async ({ extensionId, componentId }) => {
-        const record = readExtensionRecord(persistence.connection, extensionId);
-        const manifest = record?.current;
-        if (
-          record === undefined ||
-          record.tombstoned ||
-          manifest === undefined ||
-          !("sourceRef" in manifest.source) ||
-          !manifest.components.some(
-            (component) => component.kind === "mcp-server" && String(component.id) === componentId,
-          )
-        )
-          return undefined;
-        const sourceRef = manifest.source.sourceRef;
-        const connector = userAddedMcpServers.catalogConnector(sourceRef);
-        const local = userAddedMcpServers.localSetupId(sourceRef);
-        if (connector === undefined && local === undefined) return undefined;
-        const consent =
-          connector?.auth.kind === "sign-in"
-            ? await mcpServerSignInHolder.current?.standingAccessIdentity(extensionId, componentId)
-            : undefined;
-        if (connector?.auth.kind === "sign-in" && consent === undefined) return {};
-        if (
-          readExtensionRecord(persistence.connection, extensionId)?.activationVersion !==
-          record.activationVersion
-        )
-          return {};
-        const digest = createHash("sha256")
-          .update(
-            JSON.stringify([
-              sourceRef,
-              manifest.digest,
-              record.grantsEnded?.sequence,
-              connector?.id ?? local,
-              consent,
-            ]),
-          )
-          .digest("hex");
-        return { binding: `sha256:${digest}` };
-      },
+      readConnection: readConnectorConnection,
+      providerDestinations: () =>
+        persistence
+          .readProviderInstances()
+          .filter((instance) => instance.enabled)
+          .map((instance) => ({ id: instance.id, label: instance.displayName.slice(0, 256) })),
     });
+    const allowsConnectorHistory = (threadId: string, providerInstanceId: string): boolean => {
+      const seen = new Set<string>();
+      let source: string | undefined = threadId;
+      while (source !== undefined) {
+        if (seen.has(source) || seen.size >= 64) return false;
+        seen.add(source);
+        if (
+          !connectorHistoryAdmitsProvider(
+            persistence.connection,
+            source,
+            providerInstanceId,
+            (binding, provider) => connectorAccess.admitsProviderHistory(binding, provider),
+          )
+        )
+          return false;
+        const chat = persistence.readChatThread(decodeChatThreadId(source));
+        const ancestor: string | undefined =
+          chat === undefined
+            ? persistence.readCodeThread(decodeCodeThreadId(source))?.forkedFrom?.threadId
+            : chat.branchedFrom?.threadId;
+        source = ancestor === undefined ? undefined : String(ancestor);
+      }
+      return true;
+    };
     const agentPluginMcpSessionManager =
       options.agentPluginMcpSessionManager ??
       new AgentPluginMcpSessionManager({
         store: extensionPackageStore,
         connectorCallsOff: async (target) => (await connectorAccess.modeFor(target)) === "off",
+        connectorResultSource: async (target) => {
+          try {
+            const connection = await readConnectorConnection(target);
+            if (connection !== undefined) return connection.binding ?? "unverified-connector";
+            const record = readExtensionRecord(persistence.connection, target.extensionId);
+            return record?.tombstoned === false &&
+              record.current?.components.some(
+                (component) =>
+                  component.kind === "mcp-server" && String(component.id) === target.componentId,
+              ) === true
+              ? "unmanaged-mcp"
+              : "unverified-connector";
+          } catch {
+            return "unverified-connector";
+          }
+        },
+        authorizeGoogleToolCall: (call, approval) =>
+          askForGoogleToolApproval(extensionToolApprovalService, call, approval),
         authorizeToolCall: createExtensionToolCallAuthorizer({
           grants: extensionToolGrantStore,
           approvals: extensionToolApprovalService,
@@ -1695,9 +1750,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           signInOrUnavailable(extensionId, componentId, (signIn) =>
             signIn.status(extensionId, componentId, principalKind, device),
           ),
-        begin: (extensionId, componentId, principalKind, actor, device) =>
+        begin: (extensionId, componentId, principalKind, actor, device, googleAccess) =>
           signInOrUnavailable(extensionId, componentId, (signIn) =>
-            signIn.begin(extensionId, componentId, principalKind, actor, device),
+            signIn.begin(extensionId, componentId, principalKind, actor, device, googleAccess),
           ),
         poll: (extensionId, componentId, attemptId, principalKind, device) =>
           signInOrUnavailable(extensionId, componentId, (signIn) =>
@@ -2997,6 +3052,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       providerAvailabilityMarks,
       bindCodeToolHost,
       agentPluginMcpSessionManager,
+      allowsConnectorHistory,
       githubRoutineEventSources: githubRoutineEventSources(() => mcpServerSignInHolder.current),
       chatAttachmentStore,
       chatDataDirectory,

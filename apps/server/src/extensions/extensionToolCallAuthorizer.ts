@@ -4,6 +4,7 @@ import {
 } from "@octant/domain/extension-tool-grant-policy";
 import type { ApprovalOutsideContent, EventActor, WindowId } from "@octant/contracts";
 import type { ConnectorAccessMode } from "@octant/contracts/extension-events";
+import type { GoogleToolApproval, GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
 import type { ExtensionToolGrantSubject } from "../persistence/extensionToolGrantProjection";
 import type { ExtensionToolCall } from "./agentPluginMcpSessionManager";
 import type { ExtensionToolApprovalService } from "./extensionToolApprovalService";
@@ -252,4 +253,28 @@ function offeredBinding(call: ExtensionToolCall) {
     digest: call.digest,
     definitionDigest: call.definitionDigest,
   };
+}
+
+/** A Google answer is submitted to that service for this call, outside Octant's remembered grants. */
+export async function askForGoogleToolApproval(
+  approvals: Pick<ExtensionToolApprovalService, "request">,
+  call: ExtensionToolCall,
+  approval: GoogleToolApproval,
+): Promise<GoogleToolApprovalChoice | undefined> {
+  let choice: GoogleToolApprovalChoice | undefined;
+  await whileAwaitingToolApproval(() =>
+    approvals.request({
+      ...call,
+      threadId: call.thread.id,
+      ...(call.thread.projectId === undefined ? {} : { projectId: call.thread.projectId }),
+      answerCovers: "call",
+      google: {
+        approval,
+        decide: (answer) => {
+          choice = answer;
+        },
+      },
+    }),
+  );
+  return choice;
 }

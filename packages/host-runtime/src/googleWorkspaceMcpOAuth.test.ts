@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   GOOGLE_WORKSPACE_MCP_OAUTH,
   googleWorkspaceMcpScopeMatches,
+  googleWorkspaceMcpScopeAccess,
   isGoogleWorkspaceMcpDescriptorBinding,
 } from "./googleWorkspaceMcpOAuth";
 
@@ -44,5 +45,15 @@ describe("Google Workspace broker binding", () => {
       expect(googleWorkspaceMcpScopeMatches(binding.resource, scope)).toBe(false);
     }
     expect(googleWorkspaceMcpScopeMatches(binding.resource, binding.scopes.join(" "))).toBe(true);
+  });
+
+  it("matches the chosen access and rejects a token that silently gains or loses write scope", () => {
+    const read = binding.scopes.join(" ");
+    const write = `${read} https://www.googleapis.com/auth/gmail.compose`;
+    expect(googleWorkspaceMcpScopeAccess(binding.resource, read)).toBe("read-only");
+    expect(googleWorkspaceMcpScopeAccess(binding.resource, write)).toBe("read-write");
+    expect(googleWorkspaceMcpScopeMatches(binding.resource, write, "read-only")).toBe(false);
+    expect(googleWorkspaceMcpScopeMatches(binding.resource, read, "read-write")).toBe(false);
+    expect(googleWorkspaceMcpScopeMatches(binding.resource, write, "read-write")).toBe(true);
   });
 });

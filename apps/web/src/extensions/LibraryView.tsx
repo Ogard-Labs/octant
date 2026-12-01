@@ -1,5 +1,5 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { PAPER_LOCAL_SETUP } from "@octant/domain";
+import { googleWorkspaceServiceForResource, PAPER_LOCAL_SETUP } from "@octant/domain";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { decodeConnectorAccessRequest } from "@octant/contracts/extension-rpc";
 import type {
@@ -845,17 +845,24 @@ function ConnectorAccessControl({
     return () => controller.abort();
   }, [access, attempt, extensionId, componentId]);
 
-  async function choose(mode: (typeof CONNECTOR_ACCESS_CHOICES)[number]["mode"]) {
+  async function save(
+    change:
+      | { readonly kind: "set"; readonly mode: (typeof CONNECTOR_ACCESS_CHOICES)[number]["mode"] }
+      | {
+          readonly kind: "set-provider-destination";
+          readonly providerInstanceId: string;
+          readonly allowed: boolean;
+        },
+  ) {
     if (view?.kind !== "access" || saving) return;
     setSaving(true);
     setProblem(undefined);
     try {
       const result = await access(
         decodeConnectorAccessRequest({
-          kind: "set",
+          ...change,
           extensionId,
           componentId,
-          mode,
           revision: view.revision,
           ...(view.binding === undefined ? {} : { binding: view.binding }),
         }),
@@ -904,7 +911,7 @@ function ConnectorAccessControl({
                 aria-pressed={!view.needsConfirmation && view.mode === mode}
                 disabled={disabled || saving || (mode === "allow" && view.binding === undefined)}
                 key={mode}
-                onClick={() => void choose(mode)}
+                onClick={() => void save({ kind: "set", mode })}
                 size="sm"
                 type="button"
                 variant="outline"
@@ -913,6 +920,38 @@ function ConnectorAccessControl({
               </OctantButton>
             ))}
           </div>
+          {view.destinations === undefined || view.destinations.length === 0 ? null : (
+            <>
+              <p className="oct-meta">
+                Allow these providers to receive earlier connector data when you switch a task.
+              </p>
+              <div
+                className="library-detail__actions"
+                role="group"
+                aria-label="Provider access to earlier connector data"
+              >
+                {view.destinations.map(({ id, label, allowed }) => (
+                  <OctantButton
+                    aria-pressed={allowed}
+                    disabled={disabled || saving || view.needsConfirmation}
+                    key={id}
+                    onClick={() =>
+                      void save({
+                        kind: "set-provider-destination",
+                        providerInstanceId: String(id),
+                        allowed: !allowed,
+                      })
+                    }
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {label}
+                  </OctantButton>
+                ))}
+              </div>
+            </>
+          )}
         </>
       ) : null}
       {view?.kind === "refused" ? (
@@ -958,6 +997,8 @@ function LibraryDetail(props: LibraryDetailProps) {
   const abilities = capabilities === undefined ? item.abilities : abilitiesFor(capabilities);
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
+  const google =
+    item.address === undefined ? undefined : googleWorkspaceServiceForResource(item.address);
   const connectionChanged = () => {
     setAccessReload((previous) => previous + 1);
     props.onConnectionChanged();
@@ -1188,6 +1229,7 @@ function LibraryDetail(props: LibraryDetailProps) {
               : {})}
             client={props.connectClient}
             componentId={signInComponent}
+            {...(google === undefined ? {} : { googleWriteLabel: google.writeLabel })}
             disabled={props.disabled}
             extensionId={signInExtension}
             onChanged={connectionChanged}

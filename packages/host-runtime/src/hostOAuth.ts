@@ -37,8 +37,10 @@ import {
   type GithubActionsSourceResult,
 } from "./githubActionsSource";
 import type { McpOAuthAccount } from "./mcpOAuthAccount";
+import type { GoogleWorkspaceAccess } from "@octant/domain";
 import {
   GOOGLE_WORKSPACE_MCP_OAUTH,
+  googleWorkspaceMcpScopeAccess,
   googleWorkspaceMcpScopes,
   googleWorkspaceMcpScopeMatches,
   isGoogleWorkspaceMcpDescriptorBinding,
@@ -630,6 +632,7 @@ export async function exchangeAuthorizationCode(input: {
   readonly dialect?: HostOAuthDialect;
   /** MCP authorization dialect: the resource the exchange names (RFC 8707). */
   readonly resource?: string;
+  readonly googleAccess?: GoogleWorkspaceAccess;
   readonly mcpTransportUrl?: string;
   readonly mcpIssuer?: string;
   readonly mcpPermissionProfile?: GithubMcpPermissionProfile;
@@ -750,6 +753,7 @@ export async function exchangeAuthorizationCode(input: {
     generation: 0,
     codeExchange: true,
     ...(input.resource === undefined ? {} : { resource: input.resource }),
+    ...(input.googleAccess === undefined ? {} : { googleAccess: input.googleAccess }),
     ...(isMcpDialect(input.dialect) ? { refreshTokenOptional: true } : {}),
     ...(input.dialect === SLACK_MCP_DIALECT || input.dialect === GITHUB_MCP_DIALECT
       ? { tokenDialect: input.dialect }
@@ -2519,6 +2523,10 @@ export function createHostOAuthRuntime(options: {
         issuedClientId = returned;
       }
     }
+    const googleAccess = googleWorkspaceMcpScopeAccess(
+      session.descriptor.resource,
+      session.descriptor.scopes.join(" "),
+    );
     const exchanged = await exchangeAuthorizationCode({
       ...(session.descriptor.clientAuthentication === undefined
         ? {}
@@ -2538,6 +2546,7 @@ export function createHostOAuthRuntime(options: {
       ...(session.descriptor.resource === undefined
         ? {}
         : { resource: session.descriptor.resource }),
+      ...(googleAccess === undefined ? {} : { googleAccess }),
       ...(session.descriptor.mcpTransportUrl === undefined
         ? {}
         : { mcpTransportUrl: session.descriptor.mcpTransportUrl }),
@@ -3227,6 +3236,7 @@ export function createHostOAuthRuntime(options: {
         return { kind: "unavailable" };
       }
     }
+    const googleAccess = googleWorkspaceMcpScopeAccess(current.resource, current.scope);
     const exchanged = await requestTokens({
       fetch: fetchImpl,
       now,
@@ -3244,6 +3254,7 @@ export function createHostOAuthRuntime(options: {
       generation,
       codeExchange: false,
       ...(current.resource === undefined ? {} : { resource: current.resource }),
+      ...(googleAccess === undefined ? {} : { googleAccess }),
       ...(current.dialect === SLACK_MCP_DIALECT || current.dialect === GITHUB_MCP_DIALECT
         ? { tokenDialect: current.dialect }
         : {}),
@@ -3783,6 +3794,7 @@ async function requestTokens(input: {
   readonly codeExchange: boolean;
   /** MCP authorization dialect: kept on the grant so a refresh names it again. */
   readonly resource?: string;
+  readonly googleAccess?: GoogleWorkspaceAccess;
   readonly mcpTransportUrl?: string;
   readonly mcpIssuer?: string;
   readonly mcpPermissionProfile?: GithubMcpPermissionProfile;
@@ -3798,7 +3810,8 @@ async function requestTokens(input: {
     body: Readonly<Record<string, unknown>>,
   ) => TokenRequestResult;
 }): Promise<TokenRequestResult> {
-  const google = googleWorkspaceMcpScopes(input.resource) !== undefined;
+  const expectedGoogleScopes = googleWorkspaceMcpScopes(input.resource, input.googleAccess);
+  const google = expectedGoogleScopes !== undefined;
   if (google && !isGoogleWorkspaceMcpGrantBinding(input))
     return { kind: "refused", reason: "exchange-refused" };
   if (input.tokenDialect === SLACK_MCP_DIALECT && !isSlackMcpUserGrantBinding(input))
@@ -3882,11 +3895,11 @@ async function requestTokens(input: {
   // report it; a present malformed or widened scope never inherits permission.
   const googleScope =
     google && !input.codeExchange && body.scope === undefined
-      ? (googleWorkspaceMcpScopes(input.resource)?.join(" ") ?? "")
+      ? expectedGoogleScopes.join(" ")
       : (stringField(body, "scope") ?? "");
   if (
     google &&
-    (!googleWorkspaceMcpScopeMatches(input.resource, googleScope) ||
+    (!googleWorkspaceMcpScopeMatches(input.resource, googleScope, input.googleAccess) ||
       stringField(body, "token_type")?.toLowerCase() !== "bearer")
   )
     return { kind: "refused", reason: "exchange-refused" };
@@ -4154,7 +4167,7 @@ function decodeGrant(raw: string): StoredGrant {
       !isGoogleWorkspaceMcpGrantBinding(mcpBinding) ||
       typeof resource !== "string" ||
       typeof scope !== "string" ||
-      !googleWorkspaceMcpScopeMatches(resource, scope))
+      googleWorkspaceMcpScopeAccess(resource, scope) === undefined)
   )
     throw new CredentialStoreFailure("invalid");
   if (

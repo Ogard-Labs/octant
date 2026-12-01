@@ -182,6 +182,7 @@ import { ChatService, ChatServiceError, type ChatServiceOptions } from "./chatSe
 import { createCheckpointChatPort } from "../checkpoint/threadCheckpointPorts";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
+import { connectorHistoryAdmitsProvider } from "../extensions/connectorHistoryHandoff";
 import {
   ExternalContentTaintProjection,
   readThreadExternalContentTaint,
@@ -329,6 +330,7 @@ function openFixture(options?: {
   readonly verifyModelToolsOnFirstUse?: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly inputTransfer?: (directory: string) => Pick<ConversationInputTransfer, "prepare">;
   readonly accountSessionCarrier?: ChatServiceOptions["accountSessionCarrier"];
+  readonly allowsConnectorHistory?: ChatServiceOptions["allowsConnectorHistory"];
   readonly beforeAttachmentPurge?: (threadId: ChatThreadId) => Promise<void>;
   readonly nativeConversation?: boolean;
   readonly toolCatalogContinuation?: ProviderDriver["toolCatalogContinuation"];
@@ -831,6 +833,9 @@ function openFixture(options?: {
     ...(options?.accountSessionCarrier === undefined
       ? {}
       : { accountSessionCarrier: options.accountSessionCarrier }),
+    ...(options?.allowsConnectorHistory === undefined
+      ? {}
+      : { allowsConnectorHistory: options.allowsConnectorHistory }),
     ...(options?.inputTransfer === undefined
       ? {}
       : { conversationInputTransfer: options.inputTransfer(dataDirectory) }),
@@ -13976,6 +13981,76 @@ describe("handing a Chat conversation to a new provider session", () => {
         (block) => block.kind === "user-message" || block.kind === "assistant-message",
       ),
     ).toHaveLength(2);
+  });
+
+  it("keeps connector-derived conversation out of a provider until that destination is allowed", async () => {
+    const binding = `sha256:${"a".repeat(64)}`;
+    const allowed = new Set<string>();
+    let revokeWhilePreparing = false;
+    const fixture = openMoving({
+      nativeConversationFor: ownsConversation,
+      contextFacts: {
+        observeModelLimits: ({ instanceId }) =>
+          Effect.sync(() => {
+            if (revokeWhilePreparing) allowed.delete(String(instanceId));
+            return [];
+          }),
+        observeServiceLimits: ({ instanceId }) =>
+          Effect.succeed(
+            decodeProviderServiceLimits({
+              providerInstanceId: instanceId,
+              scope: "provider-instance",
+              requests: { status: "unavailable" },
+              tokens: { status: "unavailable" },
+              concurrency: { status: "unavailable" },
+              retry: { status: "inactive" },
+              quota: "unknown",
+              source: "runtime-reported",
+              confidence: "medium",
+              updatedAt: now,
+            }),
+          ),
+      },
+      allowsConnectorHistory: (threadId, providerId): boolean =>
+        connectorHistoryAdmitsProvider(
+          fixture.persistence.connection,
+          threadId,
+          providerId,
+          (source, destination) => source === binding && allowed.has(destination),
+        ),
+    });
+    const threadId = await answeredThread(fixture);
+    expect(
+      fixture.ingestions.record({
+        threadId,
+        provenance: { origin: "tool-result", sourceLabel: "mcp-tool", connectorSource: binding },
+        contentReference: "fixture-connector-result",
+        correlationId: crypto.randomUUID(),
+        authorized: true,
+      }),
+    ).toMatchObject({ kind: "recorded" });
+
+    await moveTo(fixture, threadId, otherNative);
+    await expect(sendFollowUp(fixture, threadId)).rejects.toThrow("no permission to receive");
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(1);
+    expect(fixture.fakeDriver.acquireInputs).toHaveLength(1);
+    allowed.add(otherNative);
+    revokeWhilePreparing = true;
+    await expect(sendFollowUp(fixture, threadId)).rejects.toThrow("no permission to receive");
+    expect(fixture.fakeDriver.acquireInputs).toHaveLength(1);
+    revokeWhilePreparing = false;
+    allowed.add(otherNative);
+    await sendFollowUp(fixture, threadId);
+    expect(JSON.stringify(fixture.fakeDriver.sentTurns.at(-1)?.context)).toContain(
+      "Remember the walrus",
+    );
+
+    await moveTo(fixture, threadId, native);
+    await expect(sendFollowUp(fixture, threadId)).rejects.toThrow("no permission to receive");
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(2);
+    allowed.add(native);
+    await sendFollowUp(fixture, threadId);
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(3);
   });
 
   describe("moving a thread to another account", () => {

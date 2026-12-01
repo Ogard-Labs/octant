@@ -8,6 +8,11 @@ import type { TurnAcceptance } from "../hostDrain";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
+import {
+  CONNECTOR_HISTORY_HANDOFF_REFUSAL,
+  connectorHistoryHandoffRefusal,
+  type ConnectorHistoryAccess,
+} from "../extensions/connectorHistoryHandoff";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
 import { describedImageText, validateQuestionnaireAnswer } from "@octant/domain";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
@@ -779,6 +784,7 @@ export interface ChatServiceOptions {
   /** A side task or child run the thread started that is not done, which holds every settle. */
   readonly unfinishedWork?: (threadId: string) => ThreadUnfinishedWork | undefined;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
+  readonly allowsConnectorHistory?: ConnectorHistoryAccess;
   /**
    * Carries a thread's session to another account of the same provider on the
    * first turn after a move; absent, every such move hands over as text.
@@ -1301,6 +1307,7 @@ export class ChatService {
     ChatServiceOptions["gatherMultiModelRuntimeFacts"]
   >;
   readonly #conversationInputTransfer: ChatServiceOptions["conversationInputTransfer"];
+  readonly #allowsConnectorHistory: ConnectorHistoryAccess | undefined;
   readonly #accountSessionCarrier: ChatServiceOptions["accountSessionCarrier"];
   readonly #attachmentStore: ChatAttachmentStore;
   readonly #beforeAttachmentPurge: ChatServiceOptions["beforeAttachmentPurge"];
@@ -1381,6 +1388,7 @@ export class ChatService {
     this.#attachmentStore =
       options.attachmentStore ?? new ChatAttachmentStore(options.dataDirectory);
     this.#conversationInputTransfer = options.conversationInputTransfer;
+    this.#allowsConnectorHistory = options.allowsConnectorHistory;
     this.#accountSessionCarrier = options.accountSessionCarrier;
     this.#beforeAttachmentPurge = options.beforeAttachmentPurge;
     this.#scratchStore = new ChatScratchStore(options.dataDirectory);
@@ -5559,6 +5567,25 @@ export class ChatService {
     );
     let toolsPrepared = false;
     try {
+      const earlierProvider =
+        previous?.handoff?.reason === "provider-switch" && previous.outcome !== "completed"
+          ? previous.handoff.previousProviderInstanceId
+          : previous?.providerInstanceId;
+      const connectorHistoryCurrent = () =>
+        connectorHistoryHandoffRefusal(
+          this.#allowsConnectorHistory,
+          String(thread.id),
+          earlierProvider,
+          String(thread.providerInstanceId),
+        ) === undefined;
+      const assertConnectorHistoryCurrent = () => {
+        if (!connectorHistoryCurrent())
+          throw new ChatServiceError({
+            category: "unauthorized",
+            message: CONNECTOR_HISTORY_HANDOFF_REFUSAL,
+          });
+      };
+      assertConnectorHistoryCurrent();
       const branchWithoutSession =
         thread.branchedFrom !== undefined &&
         previousTurn !== undefined &&
@@ -5938,13 +5965,21 @@ export class ChatService {
             : sideChatSourceContext,
         );
       }
+      // Planning may await provider facts or attachment reads before sharing
+      // earlier context with a compactor or the new session.
+      assertConnectorHistoryCurrent();
       const maintained = nativeConversation
         ? context
         : await this.#compactDroppedConversation(thread, context, driver, providerInstanceId);
+      assertConnectorHistoryCurrent();
       toolsPrepared = true;
       return {
         executionThread: thread,
-        ...(inputsCurrent === undefined ? {} : { inputsCurrent }),
+        ...(inputsCurrent === undefined &&
+        (this.#allowsConnectorHistory === undefined ||
+          String(thread.providerInstanceId) === earlierProvider)
+          ? {}
+          : { inputsCurrent: () => connectorHistoryCurrent() && inputsCurrent?.() !== false }),
         ...(inputReceipt === undefined ? {} : { inputReceipt }),
         ...(described === undefined
           ? {}
@@ -6091,7 +6126,9 @@ export class ChatService {
             decodeProviderInstanceId(preference.providerInstanceId),
           );
     const fallbackRefusedForAutoRouting =
-      personalSignInRefusals(fallbackInstance)?.refusesAutomaticCrossModelRouting !== undefined;
+      personalSignInRefusals(fallbackInstance)?.refusesAutomaticCrossModelRouting !== undefined ||
+      (fallbackInstance !== undefined &&
+        this.#allowsConnectorHistory?.(String(thread.id), String(fallbackInstance.id)) === false);
     if (
       preference !== undefined &&
       String(preference.providerInstanceId) !== String(providerInstanceId) &&

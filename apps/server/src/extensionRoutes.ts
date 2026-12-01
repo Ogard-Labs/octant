@@ -5,6 +5,7 @@ import {
   principalIsHubIntroduced,
 } from "./clientPrincipal";
 import { actsAsHostPerson, type PrincipalKind } from "@octant/domain/remote-access-policy";
+import type { GoogleWorkspaceAccess } from "@octant/domain";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import type { McpOAuthClientRegistration } from "@octant/contracts/host-oauth";
 import { CodeWorktreeLocation } from "@octant/contracts/code";
@@ -122,6 +123,7 @@ export function createExtensionRouteHandler(options: {
       principalKind: PrincipalKind,
       actor?: EventActor,
       device?: McpSignInDeviceBinding,
+      googleAccess?: GoogleWorkspaceAccess,
     ): Promise<McpServerSignInView>;
     poll(
       extensionId: string,
@@ -792,15 +794,29 @@ export function createExtensionRouteHandler(options: {
         }
         if (signIn.kind === "begin") {
           return response(
-            device === undefined
-              ? await options.mcpServerSignIn.begin(extensionId, componentId, principalKind, actor)
-              : await options.mcpServerSignIn.begin(
+            signIn.googleAccess !== undefined
+              ? await options.mcpServerSignIn.begin(
                   extensionId,
                   componentId,
                   principalKind,
                   actor,
                   device,
-                ),
+                  signIn.googleAccess,
+                )
+              : device === undefined
+                ? await options.mcpServerSignIn.begin(
+                    extensionId,
+                    componentId,
+                    principalKind,
+                    actor,
+                  )
+                : await options.mcpServerSignIn.begin(
+                    extensionId,
+                    componentId,
+                    principalKind,
+                    actor,
+                    device,
+                  ),
             200,
             origin,
           );

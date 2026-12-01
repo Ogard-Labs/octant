@@ -1,7 +1,10 @@
 import type { Readable, Writable } from "node:stream";
 import type { AgentPluginsMcpLaunchSpec } from "@octant/plugin-host/agent-plugins";
+import { googleWorkspaceServiceForResource } from "@octant/domain";
+import type { GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
 import { readBoundedResponseBody } from "./boundedResponseBody";
 import { bearerResourceMetadata } from "./mcpAuthenticationChallenge";
+import { GOOGLE_MCP_PROTOCOL, GOOGLE_MCP_REQUEST_METADATA } from "./googleMcpForm";
 
 export class McpHttpStatusError extends Error {
   constructor(
@@ -37,7 +40,13 @@ export interface AgentPluginMcpSession {
   readonly transport: "stdio" | "streamable-http";
   readonly name: string;
   readonly tools: ReadonlyArray<McpToolDefinition>;
-  callTool(name: string, args: unknown, signal?: AbortSignal): Promise<unknown>;
+  readonly googleApproval?: true;
+  callTool(
+    name: string,
+    args: unknown,
+    signal?: AbortSignal,
+    continuation?: { readonly requestState: string; readonly choice: GoogleToolApprovalChoice },
+  ): Promise<unknown>;
   close(): Promise<void>;
 }
 
@@ -132,13 +141,40 @@ async function connectStreamableHttp(
     onTransportClosed,
   );
   try {
-    const tools = await initializeAndListTools(transport, signal);
+    const google = googleWorkspaceServiceForResource(launch.url) !== undefined;
+    if (google) {
+      transport.setProtocolVersion(GOOGLE_MCP_PROTOCOL);
+      await transport.request("server/discover", {}, signal);
+    }
+    const tools = google
+      ? await listMcpTools(transport, signal, GOOGLE_MCP_REQUEST_METADATA)
+      : await initializeAndListTools(transport, signal);
     return {
       transport: "streamable-http",
       name: launch.name,
       tools,
-      callTool: (name, args, callSignal) =>
-        transport.request("tools/call", { name, arguments: args ?? {} }, callSignal),
+      ...(google ? { googleApproval: true as const } : {}),
+      callTool: (name, args, callSignal, continuation) =>
+        transport.request(
+          "tools/call",
+          {
+            name,
+            arguments: args ?? {},
+            ...(google ? { _meta: GOOGLE_MCP_REQUEST_METADATA } : {}),
+            ...(google && continuation !== undefined
+              ? {
+                  requestState: continuation.requestState,
+                  inputResponses: {
+                    approval_choice: {
+                      action: "accept",
+                      content: { approval_choice: continuation.choice },
+                    },
+                  },
+                }
+              : {}),
+          },
+          callSignal,
+        ),
       close: async () => transport.close(),
     };
   } catch (error) {
@@ -167,13 +203,24 @@ async function initializeAndListTools(
       : "2025-03-26";
   transport.setProtocolVersion?.(negotiatedProtocolVersion);
   await transport.notify("notifications/initialized", {}, signal);
+  return listMcpTools(transport, signal);
+}
+
+async function listMcpTools(
+  transport: JsonRpcTransport,
+  signal: AbortSignal | undefined,
+  metadata?: Readonly<Record<string, unknown>>,
+): Promise<McpToolDefinition[]> {
   const tools: Array<{ name?: unknown; description?: unknown; inputSchema?: unknown }> = [];
   const seenCursors = new Set<string>();
   let cursor: string | undefined;
   for (let page = 0; page < MAX_MCP_TOOL_PAGES; page += 1) {
     const listed = (await transport.request(
       "tools/list",
-      cursor === undefined ? {} : { cursor },
+      {
+        ...(cursor === undefined ? {} : { cursor }),
+        ...(metadata === undefined ? {} : { _meta: metadata }),
+      },
       signal,
     )) as {
       tools?: Array<{ name?: unknown; description?: unknown; inputSchema?: unknown }>;
@@ -452,7 +499,7 @@ class StreamableHttpJsonRpcTransport implements JsonRpcTransport {
       throw new McpHttpStatusError(
         response.status,
         response.status === 401 &&
-          message.method === "initialize" &&
+          (message.method === "initialize" || message.method === "server/discover") &&
           bearerResourceMetadata(response.headers.get("www-authenticate")) !== undefined,
       );
     }

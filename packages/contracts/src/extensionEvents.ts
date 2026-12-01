@@ -12,6 +12,7 @@ import {
 } from "./extensions";
 import { ProjectId } from "./projects";
 import { ToolExtensionId } from "./toolActions";
+import { ProviderInstanceId } from "./providers";
 
 const versionedPackage = {
   packageId: ExtensionPackageId,
@@ -204,8 +205,11 @@ export const CONNECTOR_ACCESS_CHANGED = "extension.connector-access-changed@1";
 export const ConnectorAccessChanged = Schema.Struct({
   extensionId: ToolExtensionId,
   componentId: ExtensionComponentId,
-  mode: ConnectorAccessMode,
+  mode: Schema.optional(ConnectorAccessMode),
   binding: Schema.optional(ConnectorAccessBinding),
+  providerDestinations: Schema.optional(
+    Schema.Array(ProviderInstanceId).check(Schema.isMaxLength(128)),
+  ),
 });
 export type ConnectorAccessChanged = typeof ConnectorAccessChanged.Type;
 

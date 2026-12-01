@@ -2016,12 +2016,13 @@ A person connects an MCP server from Settings, in a local window or on a device 
 - Reading connection states never connects, signs in or lists tools. Reconnect clears sessions so the next authorized task connects fresh, and is the person's act from a local window or a person-paired device; a failed call is never replayed.
 - A Project pin offers a plugin on every turn. Tool access follows [MCP tool approvals](#mcp-tool-approvals) and the owner's saved catalog connection choice.
 - Agent access is chosen once in the shared connection detail. Allow covers supported interactive calls within the exact installed route and consent grant. Ask applies at Full access. Off withdraws the managed connector, sessions and pending approvals. Reconnect with the same authority retains Allow. A changed binding requires a fresh choice. Plan, Strict, Project and service rules still apply, and routines need their own authority.
+- Provider accounts allowed in the connection detail can receive earlier connector data when switching a task. A provider that lacks permission requires a fresh conversation. The journal keeps the connection binding for this decision even after an outside-content warning is cleared.
 - Hosted-server sign-in uses the protocol's authorization flow with PKCE, and the grant lives in the broker; a person-paired device starts and finishes one as a local window does ([Connector sign-in finished from a paired device](#connector-sign-in-finished-from-a-paired-device)). Paired devices cannot prepare or save client setup. Vendor consent, permissions and admin restrictions stay authoritative, and no scope, shared secret or hosted service is invented.
 - A person may add or remove a server, marketplace or plugin on one Claude Code or Codex account only by Octant running that program's own command, shown exactly first and run once from the window that asked (time limit in Settings › Limits; maintainer decision, 2026-11-21). It is refused on a paired device, unreachable to an agent, runs with no shell, and a secret is never an argument.
 
 Not built yet:
 
-- Google lists Gmail, Drive and Calendar as generally available. The signed-in account check, scope verification and any applicable restricted-data review remain separate from catalog discovery.
+- Gmail, Drive and Calendar offer independent read-only or read and write consent. The broker enforces the selected scope on initial consent and refresh. Google's own decisions stay in force under standing Allow. Signed-in acceptance and any applicable restricted-data review remain open.
 - Live vendor acceptance of the shared sign-in foundation, public-none compatibility, and GitHub MCP tool support: not yet run.
 - Automatic routine occurrences, durable catch-up, gap and loop composition, and live acceptance in the GitHub Actions reader: not built in that reader.
 

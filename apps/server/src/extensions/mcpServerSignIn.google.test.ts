@@ -54,7 +54,10 @@ async function googleConnection(
       return Response.json({
         resource: options.resourceClaim ?? resource,
         authorization_servers: [options.issuer ?? "https://accounts.google.com/"],
-        scopes_supported: GOOGLE_WORKSPACE_SERVICES.flatMap((service) => service.scopes).concat([
+        scopes_supported: GOOGLE_WORKSPACE_SERVICES.flatMap((service) => [
+          ...service.scopes,
+          ...service.writeScopes,
+        ]).concat([
           "https://mail.google.com/",
           "https://www.googleapis.com/auth/drive",
           "https://www.googleapis.com/auth/calendar",
@@ -128,6 +131,34 @@ describe("Google Workspace read-only connections", () => {
         clientId: "123-test.apps.googleusercontent.com",
       });
       expect(begun[0]?.clientAuthentication).toBeUndefined();
+    },
+  );
+
+  it.each(GOOGLE_WORKSPACE_SERVICES)(
+    "requests the exact $displayName write scopes after a person's choice",
+    async (profile) => {
+      const { service, begun } = await googleConnection(profile.resource);
+      await service.configureClient(
+        {
+          kind: "registered",
+          resource: profile.resource,
+          issuer: "https://accounts.google.com",
+          clientId: "123-test.apps.googleusercontent.com",
+          redirectPort: 43125,
+        },
+        "local-window",
+      );
+      expect(
+        await service.begin(
+          EXTENSION,
+          "google",
+          "local-window",
+          undefined,
+          undefined,
+          "read-write",
+        ),
+      ).toMatchObject({ kind: "awaiting-consent" });
+      expect(begun[0]).toMatchObject({ scopes: profile.writeScopes });
     },
   );
 

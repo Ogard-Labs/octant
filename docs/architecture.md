@@ -15006,7 +15006,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   resolved, or the server receives the call. Validation never coerces or
   rewrites arguments. An advertised draft-07, 2019-09, or 2020-12 dialect
   selects the matching validator; an absent dialect uses 2020-12, and any
-  unsupported dialect omits the tool. A saved catalog [Agent access choice](#extensions-and-skills)
+  unsupported dialect omits the tool. A saved catalog Agent access choice
   takes precedence over ordinary remembered approvals and the Full access
   shortcut for that managed component.
   - A grant grows only through that answer from a person, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12). No route, command,
@@ -15632,6 +15632,15 @@ uninstall, rollback or trust withdrawal holds a stale Allow until the person
 chooses again. The Settings route validates the binding and revision and
 admits only the host's person. Credential values and connector content stay
 out of these events.
+
+The same detail controls which provider accounts can receive earlier
+connector data when switching a task. The host records the binding behind
+each managed connector result before the model receives it. It checks the
+destination against the bindings present in the conversation and its
+inherited history before sending text, summaries or context to another
+provider. A destination without permission, or earlier MCP data whose
+connection cannot be proved, requires a fresh conversation. Clearing an
+outside-content warning leaves this data boundary in force.
 An entry that needs an app the person registers also carries numbered
 `setupSteps`, shown beside Client setup before sign-in: the vendor's part,
 worded only from what the entry and its linked guide already say, then
@@ -15653,8 +15662,8 @@ Composio documents its standard cloud as US hosted and determines its
 retention. The entry discloses that path before sign-in. The sign-in grant to
 Composio itself lives in the credential broker like any other. Zapier likewise
 discloses that requests and results pass through Zapier and that the
-configured apps and actions determine reach. Per-call approvals,
-taint rules and the confined launch apply unchanged. No Composio API key
+configured apps and actions determine reach. The saved connection choice and
+the task's authority apply to these gateway routes. No Composio API key
 entry exists: the sign-in covers personal and organization accounts alike,
 chosen on Composio's side.
 
@@ -16315,15 +16324,24 @@ never leave the host's credential broker either way.
   verification step, so the device always shows the issuer's host name beside
   the user code.
 
-**Google Workspace connectors.** Gmail, Drive and Calendar are three
-separate read-only MCP connections at Google's documented `/mcp/v1` endpoints.
-Each requires its own account consent and selects only that service's read
-scopes; advertised resource scopes never select a scope union. Gmail cannot
-draft, send, label or delete mail; Drive cannot create, modify, share or delete
-files; Calendar cannot change events or send replies. The Library and Client
-setup explain these limits before consent. A selected connection uses the
-ordinary extension activation, provider capability and per-tool task authority.
-Neither setup nor consent enables another service or provider feature.
+**Google Workspace connectors.** Gmail, Drive and Calendar are separate
+connections at Google's documented `/mcp/v1` endpoints. Each service has its
+own account consent and offers read-only or read and write permissions. Gmail
+adds drafts and sending through `gmail.compose`. Drive adds changes to files
+authorized for the app through `drive.file`. Calendar adds event changes
+through `calendar.events`. The host requests and checks the exact selected
+scope set whether Google advertises fewer, the same or more scopes. Earlier
+read-only grants retain their scope and adding write scope requires fresh
+consent. Plan requires a read-only Google grant.
+
+Google evaluates each requested action. When its server requires confirmation,
+the host shows the vendor's action details and offered choices, including
+persistent choices when the service permits them. One response carries the
+same tool and arguments and the original opaque state, after the host checks
+the session, account and access again. The state stays in memory on the host.
+Session retirement withdraws the request. A lost or interrupted response can
+leave an uncertain outcome, so the host never retries it automatically.
+See [Google Workspace tool confirmations](https://developers.google.com/workspace/guides/mcp-elicitation).
 
 Google's documented native contract is an agentic **Desktop app** public
 client, PKCE S256, system-browser account selection and a local loopback
@@ -16353,7 +16371,7 @@ required data security review remain separate from endpoint discovery or an
 OAuth exchange. See the [Workspace setup guide](https://developers.google.com/workspace/guides/configure-mcp-servers),
 [native client rules](https://developers.google.com/identity/protocols/oauth2/native-app),
 and the
-[user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/advanced/google-workspace.md).
+[user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/integrations/google-workspace.md).
 
 **Computer use plugin.** The bundled Computer component supplies
 `octant_computer` through the provider's existing app-managed tool transport on

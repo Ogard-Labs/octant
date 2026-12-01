@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import {
   decodeEventActor,
+  decodeProviderInstanceId,
   decodeUtcTimestamp,
   decodeWindowId,
   type WindowId,
@@ -47,7 +48,11 @@ import {
 } from "./agentPluginMcpSessionManager";
 import { ExtensionToolApprovalService } from "./extensionToolApprovalService";
 import { ConnectorAccessStore } from "./connectorAccessStore";
-import { createExtensionToolCallAuthorizer } from "./extensionToolCallAuthorizer";
+import { connectorHistoryAdmitsProvider } from "./connectorHistoryHandoff";
+import {
+  askForGoogleToolApproval,
+  createExtensionToolCallAuthorizer,
+} from "./extensionToolCallAuthorizer";
 import { ExtensionToolGrantStore } from "./extensionToolGrantStore";
 
 const now = "2026-10-12T10:00:00.000Z";
@@ -60,6 +65,8 @@ const threadOne = "73000000-0000-4000-8000-000000000001";
 const threadTwo = "73000000-0000-4000-8000-000000000002";
 const threadThree = "73000000-0000-4000-8000-000000000003";
 const threadFour = "73000000-0000-4000-8000-000000000004";
+const historyProvider = decodeProviderInstanceId("75000000-0000-4000-8000-000000000001");
+const otherHistoryProvider = decodeProviderInstanceId("75000000-0000-4000-8000-000000000002");
 const windowId = decodeWindowId("74000000-0000-4000-8000-000000000001");
 const pairedDevice = decodeWindowId("74000000-0000-4000-8000-0000000000d1");
 const isPairedDeviceScope = (scope: WindowId) => String(scope) === String(pairedDevice);
@@ -103,6 +110,7 @@ function openHost(
     /** The run of same-source updates the host journaled for each unsigned version, by version. */
     readonly updateLines?: Readonly<Record<string, string>>;
     readonly connectorBinding?: () => string | undefined;
+    readonly google?: { readonly resource: string; readonly tool: string };
   } = {},
 ) {
   const connection = openSqlite(join(directory, "octant.sqlite3"));
@@ -140,6 +148,7 @@ function openHost(
     journal,
     uuid: randomUUID,
     now: () => decodeUtcTimestamp(now),
+    providerDestinations: () => [{ id: historyProvider, label: "Destination" }],
     readConnection: async () => {
       const binding = options.connectorBinding?.();
       return binding === undefined ? {} : { binding };
@@ -149,11 +158,39 @@ function openHost(
     tools: [
       { name: "search", description: "Search notes.", inputSchema: { type: "object" } },
       { name: "delete", description: "Delete a note.", inputSchema: { type: "object" } },
+      ...(options.google === undefined
+        ? []
+        : [{ name: options.google.tool, inputSchema: { type: "object" } }]),
     ] as ReadonlyArray<ListedTool>,
     calls: [] as Array<string>,
+    googleRequests: [] as Array<Record<string, unknown>>,
   };
-  const answerRpc = (message: { method?: string; id?: number; params?: { name?: string } }) => {
-    if (message.method === "tools/call") server.calls.push(message.params?.name ?? "");
+  const answerRpc = (message: {
+    method?: string;
+    id?: number;
+    params?: Record<string, unknown>;
+  }) => {
+    if (message.method === "tools/call" && typeof message.params?.name === "string")
+      server.calls.push(message.params.name);
+    if (
+      options.google !== undefined &&
+      message.method === "tools/call" &&
+      message.params?.name === options.google.tool
+    ) {
+      const params = message.params;
+      server.googleRequests.push(params);
+      return {
+        jsonrpc: "2.0",
+        id: message.id,
+        result:
+          params.requestState === undefined
+            ? googleConfirmation
+            : {
+                resultType: "complete",
+                content: [{ type: "text", text: "Google completed the action." }],
+              },
+      };
+    }
     return {
       jsonrpc: "2.0",
       id: message.id,
@@ -178,6 +215,22 @@ function openHost(
   const transport = options.transport ?? "streamable-http";
   const manager = new AgentPluginMcpSessionManager({
     connectorCallsOff: async (target) => (await connectorAccess.modeFor(target)) === "off",
+    ...(options.connectorBinding === undefined
+      ? {}
+      : {
+          connectorResultSource: async () => options.connectorBinding?.() ?? "unverified-connector",
+        }),
+    authorizeGoogleToolCall: (call, approval) =>
+      askForGoogleToolApproval(approvals, call, approval),
+    ...(options.google === undefined
+      ? {}
+      : {
+          isUserAddedSource: () => true,
+          bindUserAddedAuthentication: async () => ({
+            check: async () => "unchanged" as const,
+            rejected: async () => undefined,
+          }),
+        }),
     store: {
       contentRoot: () => "/tmp/plugin",
       pluginDataRoot: () => "/tmp/plugin-data",
@@ -188,7 +241,10 @@ function openHost(
             notes:
               transport === "stdio"
                 ? { type: "stdio", command: "./server" }
-                : { type: "streamable-http", url: "https://example.test/mcp" },
+                : {
+                    type: "streamable-http",
+                    url: options.google?.resource ?? "https://example.test/mcp",
+                  },
           },
         }),
     },
@@ -339,6 +395,28 @@ function openHost(
       (current) => manager.invalidateAuthentication(current.extensionId, current.componentId),
     );
   }
+  async function allowDestination(allowed: boolean) {
+    const view = await accessView();
+    if (view.kind !== "access" || view.binding === undefined)
+      throw new Error("Expected an active connection");
+    return connectorAccess.execute(
+      decodeConnectorAccessRequest({
+        kind: "set-provider-destination",
+        ...target,
+        binding: view.binding,
+        revision: view.revision,
+        providerInstanceId: historyProvider,
+        allowed,
+      }),
+      owner,
+      async () => undefined,
+    );
+  }
+  function canReceive(threadId: string, provider: string) {
+    return connectorHistoryAdmitsProvider(connection, threadId, provider, (binding, destination) =>
+      connectorAccess.admitsProviderHistory(binding, destination),
+    );
+  }
 
   return {
     connection,
@@ -354,6 +432,8 @@ function openHost(
     unprompted,
     accessView,
     setAccess,
+    allowDestination,
+    canReceive,
     close,
   };
 }
@@ -405,6 +485,32 @@ function effectiveSnapshot(
 }
 
 const installedDigest = `sha256:${"c".repeat(64)}`;
+
+const googleConfirmation = {
+  resultType: "input_required",
+  requestState: "host-only-vendor-continuation",
+  inputRequests: {
+    approval_choice: {
+      method: "elicitation/create",
+      params: {
+        mode: "form",
+        message: "This fixture operation needs confirmation.",
+        requestedSchema: {
+          type: "object",
+          required: ["approval_choice"],
+          properties: {
+            approval_choice: {
+              type: "string",
+              title: "Allow this fixture operation?",
+              enum: ["ALLOW_ONCE", "ALLOW_AUDIENCE_ALWAYS", "DENY_ONCE"],
+              enumNames: ["Allow once", "Always allow for these recipients", "Don't allow"],
+            },
+          },
+        },
+      },
+    },
+  },
+};
 
 /** The package lifecycle as the journal holds it, without the lifecycle service's other work. */
 function lifecycle(host: ReturnType<typeof openHost>) {
@@ -492,6 +598,90 @@ async function rememberSearch(host: ReturnType<typeof openHost>) {
 }
 
 describe("a connector with a saved access choice", () => {
+  it("retains the chosen provider destination across restart and applies a later revocation", async () => {
+    const directory = temporaryDirectory();
+    const connectorBinding = () => `sha256:${"a".repeat(64)}`;
+    const host = openHost(directory, { connectorBinding });
+    await host.setAccess("allow");
+    await host.unprompted({ threadId: threadOne, projectId: projectA });
+    expect(host.canReceive(threadOne, historyProvider)).toBe(false);
+    expect(await host.allowDestination(true)).toMatchObject({
+      destinations: [{ id: historyProvider, allowed: true }],
+    });
+    expect(host.canReceive(threadOne, historyProvider)).toBe(true);
+    expect(host.canReceive(threadOne, otherHistoryProvider)).toBe(false);
+    await host.close();
+    const restarted = openHost(directory, { connectorBinding });
+    expect(restarted.canReceive(threadOne, historyProvider)).toBe(true);
+    await restarted.allowDestination(false);
+    expect(restarted.canReceive(threadOne, historyProvider)).toBe(false);
+  });
+
+  it.each([
+    ["https://gmailmcp.googleapis.com/mcp/v1", "send_message"],
+    ["https://drivemcp.googleapis.com/mcp/v1", "update_file"],
+    ["https://calendarmcp.googleapis.com/mcp/v1", "create_event"],
+  ])(
+    "holds a write for the vendor's decision on %s even under standing Allow",
+    async (resource, tool) => {
+      const host = openHost(temporaryDirectory(), {
+        connectorBinding: () => `sha256:${"a".repeat(64)}`,
+        google: { resource, tool },
+      });
+      await host.setAccess("allow");
+      const running = host.call({ threadId: threadOne, projectId: projectA, tool });
+      const pending = await host.prompt();
+      expect(pending.googleApproval?.title).toBe("Allow this fixture operation?");
+      expect(JSON.stringify(pending)).not.toContain(googleConfirmation.requestState);
+      const first = host.server.googleRequests[0];
+      expect(first).toMatchObject({
+        name: tool,
+        arguments: { q: "plan" },
+        _meta: { "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } } },
+      });
+      expect(
+        host.approvals.decide(atWindow, {
+          approvalId: pending.approvalId,
+          decision: "approved",
+          googleChoice: "ALLOW_OWNER_ALWAYS",
+        }),
+      ).toBe(false);
+      expect(host.server.googleRequests).toHaveLength(1);
+      expect(
+        host.approvals.decide(atWindow, {
+          approvalId: pending.approvalId,
+          decision: "approved",
+          googleChoice: "ALLOW_AUDIENCE_ALWAYS",
+        }),
+      ).toBe(true);
+      const result = await running;
+      expect(JSON.stringify(result)).toContain("Google completed the action");
+      expect(JSON.stringify(result)).not.toContain(googleConfirmation.requestState);
+      expect(host.server.googleRequests).toEqual([
+        first,
+        {
+          ...first,
+          requestState: googleConfirmation.requestState,
+          inputResponses: {
+            approval_choice: {
+              action: "accept",
+              content: {
+                approval_choice: "ALLOW_AUDIENCE_ALWAYS",
+              },
+            },
+          },
+        },
+      ]);
+
+      const interrupted = host.call({ threadId: threadTwo, projectId: projectA, tool });
+      expect((await host.prompt()).googleApproval).toBeDefined();
+      await host.setAccess("off");
+      expect(await interrupted).toMatchObject({ isError: true });
+      expect(host.approvals.list(atWindow)).toEqual([]);
+      expect(host.server.googleRequests).toHaveLength(3);
+    },
+  );
+
   it("covers different tools across Projects and reconnects until the bound connection changes", async () => {
     const directory = temporaryDirectory();
     let binding = `sha256:${"a".repeat(64)}`;

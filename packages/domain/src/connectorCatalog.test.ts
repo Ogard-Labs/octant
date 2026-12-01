@@ -99,7 +99,7 @@ describe("the connectors catalog", () => {
     expect(featuredConnectors().map((entry) => entry.id)).not.toContain("box");
   });
 
-  it("lists generally available Google services with separate read-only consent", () => {
+  it("lists generally available Google services with separate consent", () => {
     const google = connectorCatalog().filter((entry) => entry.id.startsWith("google-"));
     expect(google).toHaveLength(3);
     expect(google.map((entry) => entry.displayName)).toEqual([
@@ -112,7 +112,7 @@ describe("the connectors catalog", () => {
       expect(entry.auth).toMatchObject({
         kind: "sign-in",
         clientSetup: "registered",
-        permissionNotice: expect.stringContaining("Cannot"),
+        permissionNotice: expect.stringContaining("OAuth client"),
       });
     }
     expect(featuredConnectors().some((entry) => entry.id.startsWith("google-"))).toBe(false);
@@ -225,7 +225,7 @@ describe("the connectors catalog", () => {
     for (const entry of registered) {
       const steps = entry.auth.kind === "sign-in" ? (entry.auth.setupSteps ?? []) : [];
       expect(steps.length, entry.id).toBeGreaterThanOrEqual(3);
-      expect(steps.at(-1), entry.id).toMatch(/Sign in/);
+      expect(steps.at(-1), entry.id).toMatch(/sign in/i);
     }
   });
 });
