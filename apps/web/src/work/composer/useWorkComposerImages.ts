@@ -102,10 +102,14 @@ function stagePersistedFiles(files: ReadonlyArray<File>): ReadonlyArray<StagedWo
 const NO_IMAGES: ReadonlyArray<File> = [];
 
 /**
- * Pictures any Work composer is still scaling down. A draft's total counts a
- * file once it is settled; one still being scaled is judged when it is done.
+ * Pictures any Work composer is still scaling down, with the wait for each.
+ * A draft's total counts a file once it is settled, and every composer that
+ * shows it (a remount, another pane on the same draft) waits for it before
+ * sending, not only the one that attached it.
  */
-const scalingFiles = new WeakSet<File>();
+const scalingFiles = new WeakMap<File, Promise<void>>();
+/** What became of a scaled picture: the copy that is sent, or refused. */
+const scaledAs = new WeakMap<File, File | "refused">();
 const emptySubscribe = () => () => {};
 
 function sameDraftFiles(left: ReadonlyArray<File>, right: ReadonlyArray<File>): boolean {
@@ -228,7 +232,6 @@ export function useWorkComposerImages(): WorkComposerImages {
         // The draft this picture was attached to; the composer may show
         // another by the time it is scaled.
         const ownerScope = scope;
-        scalingFiles.add(file);
         const scaling = fitAttachmentImage(file).then((fitted) => {
           fitting.current.delete(id);
           scalingFiles.delete(file);
@@ -250,6 +253,7 @@ export function useWorkComposerImages(): WorkComposerImages {
                   .reduce((bytes, each) => bytes + each.size, 0),
                 fitted,
               ) !== undefined;
+            scaledAs.set(file, refused ? "refused" : fitted);
             drafts.writeImages(
               ownerScope,
               refused ? others : stored.map((each) => (each === file ? fitted : each)),
@@ -265,10 +269,11 @@ export function useWorkComposerImages(): WorkComposerImages {
                 ? `${entry.displayName} is too large to attach.`
                 : attachmentTotalRefusal(
                     others
-                      .filter((other) => !fitting.current.has(other.id))
+                      .filter((other) => !scalingFiles.has(other.file))
                       .reduce((bytes, other) => bytes + other.file.size, 0),
                     { name: entry.displayName, size: fitted.size },
                   );
+            scaledAs.set(file, settled === undefined ? fitted : "refused");
             if (settled !== undefined) {
               forget(entry.previewUrl);
               setMessage(settled);
@@ -282,6 +287,7 @@ export function useWorkComposerImages(): WorkComposerImages {
           });
         });
         fitting.current.set(id, scaling);
+        scalingFiles.set(file, scaling);
       }
       return attached ? undefined : refusal;
     },
@@ -307,12 +313,20 @@ export function useWorkComposerImages(): WorkComposerImages {
   );
 
   const whenScaled = useCallback((): Promise<void> | undefined => {
-    if (fitting.current.size === 0) return undefined;
+    // This composer's own scalings, and any other composer's of a file shown here.
+    const pending = (): ReadonlyArray<Promise<void>> => [
+      ...fitting.current.values(),
+      ...current.current.flatMap((entry) => {
+        const scaling = scalingFiles.get(entry.file);
+        return scaling === undefined ? [] : [scaling];
+      }),
+    ];
+    if (pending().length === 0) return undefined;
     // A picture attached while waiting is waited for too, and each only once.
     const waited = new Set<Promise<void>>();
     const drain = async (): Promise<void> => {
       for (;;) {
-        const open = [...fitting.current.values()].filter((scaling) => !waited.has(scaling));
+        const open = pending().filter((scaling) => !waited.has(scaling));
         if (open.length === 0) return;
         for (const scaling of open) waited.add(scaling);
         await Promise.allSettled(open);
@@ -321,8 +335,14 @@ export function useWorkComposerImages(): WorkComposerImages {
     return drain();
   }, []);
 
+  // A chip may still hold an original another composer has since scaled or
+  // refused, until the draft's new files reach this one; what is sent is what
+  // the verdict left.
   const filesForSend = useCallback((): ReadonlyArray<File> => {
-    return current.current.map((entry) => entry.file);
+    return current.current.flatMap((entry) => {
+      const settled = scaledAs.get(entry.file);
+      return settled === "refused" ? [] : [settled ?? entry.file];
+    });
   }, []);
 
   const clearAfterAccepted = useCallback(() => {
@@ -383,7 +403,11 @@ export function useWorkComposerImages(): WorkComposerImages {
     consume: (files) =>
       apply((list) =>
         list.filter((entry) => {
-          if (!files.includes(entry.file)) return true;
+          const settled = scaledAs.get(entry.file);
+          const sent =
+            files.includes(entry.file) ||
+            (settled !== undefined && settled !== "refused" && files.includes(settled));
+          if (!sent) return true;
           forget(entry.previewUrl);
           return false;
         }),

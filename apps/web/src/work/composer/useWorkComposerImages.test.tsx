@@ -375,6 +375,41 @@ describe("useWorkComposerImages", () => {
     expectSameFiles(drafts.readImages("work-overview:a"), [notes]);
   });
 
+  it("makes a composer that reopened a draft wait for a picture still being scaled, and send what it became", async () => {
+    const finish = new Map<string, (file: File) => void>();
+    vi.mocked(fitAttachmentImage).mockImplementation(
+      (file) => new Promise((resolve) => finish.set(file.name, resolve)),
+    );
+    const drafts = createNewTaskDrafts();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value="work-overview:a">
+          {children}
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
+    );
+    const first = renderHook(() => useWorkComposerImages(), { wrapper });
+    act(() => {
+      first.result.current.attach([
+        sized("fits.png", 25 * MIB),
+        sized("still-too-large.png", 30 * MIB),
+      ]);
+    });
+    first.unmount();
+
+    const second = renderHook(() => useWorkComposerImages(), { wrapper });
+    const scaling = second.result.current.whenScaled();
+    expect(scaling).toBeDefined();
+    const scaled = sized("fits.png", MIB);
+    await act(async () => {
+      finish.get("fits.png")?.(scaled);
+      finish.get("still-too-large.png")?.(sized("still-too-large.png", 12 * MIB));
+      await scaling;
+    });
+
+    expectSameFiles(second.result.current.filesForSend(), [scaled]);
+  });
+
   it("does not keep attachments after the draft scope changes", () => {
     const drafts = createNewTaskDrafts();
     drafts.writeImages("work-overview:a", [
