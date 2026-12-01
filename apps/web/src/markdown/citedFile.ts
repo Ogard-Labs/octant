@@ -27,7 +27,7 @@ export function citedFileFromHref(href: string): CitedFile | undefined {
   if (target.startsWith("file://")) {
     target = target.slice("file://".length);
     if (!target.startsWith("/")) return undefined;
-  } else if (target.startsWith("//") || URL_SCHEME.test(target)) {
+  } else if (target.startsWith("//") || startsWithScheme(target)) {
     return undefined;
   }
   try {
@@ -45,8 +45,24 @@ export function citedFileFromHref(href: string): CitedFile | undefined {
  */
 export function citedFileFromCode(text: string): CitedFile | undefined {
   const target = text.trim();
-  if (/\s/u.test(target) || URL_SCHEME.test(target)) return undefined;
+  if (/\s/u.test(target) || startsWithScheme(target)) return undefined;
   return citedFile(target, { requireFolder: true });
+}
+
+/**
+ * `README.md:42` and `Makefile:12` match the scheme pattern as `mailto:` does,
+ * but they name a file: their first colon starts a line suffix, and the name
+ * before it has an extension or a capital letter. A scheme is written in
+ * lowercase (RFC 3986) and the common ones carry no dot, so `tel:123` stays
+ * a phone link rather than a file named `tel`.
+ */
+function startsWithScheme(target: string): boolean {
+  const scheme = URL_SCHEME.exec(target);
+  if (scheme === null) return false;
+  const name = scheme[0].slice(0, -1);
+  const suffix = LINE_SUFFIX.exec(target);
+  const colonStartsLine = suffix !== null && suffix.index === name.length;
+  return !(colonStartsLine && (FILE_EXTENSION.test(name) || /[A-Z]/u.test(name)));
 }
 
 function citedFile(

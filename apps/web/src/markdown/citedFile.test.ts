@@ -23,6 +23,16 @@ describe("a file a reply links", () => {
     });
   });
 
+  it("reads a bare file name with a line as a file, not as a URI scheme", () => {
+    expect(citedFileFromHref("Makefile:12")).toEqual({ path: "Makefile", line: 12 });
+    expect(citedFileFromHref("README.md:42")).toEqual({ path: "README.md", line: 42 });
+    expect(citedFileFromHref("package.json:3:5")).toEqual({
+      path: "package.json",
+      line: 3,
+      column: 5,
+    });
+  });
+
   it("decodes a percent-encoded path, as a link with a space in it arrives", () => {
     expect(citedFileFromHref("/Users/me/My%20Project/app.ts")).toEqual({
       path: "/Users/me/My Project/app.ts",
@@ -35,6 +45,10 @@ describe("a file a reply links", () => {
       "//example.com/a.ts",
       "mailto:me@example.com",
       "javascript:alert(1)",
+      "data:text/html,<b>hi</b>",
+      "tel:123",
+      "vscode://file/Users/me/a.ts:12",
+      "https://example.com/a.ts:12",
       "#heading",
       "docs/guide",
       "src/",
