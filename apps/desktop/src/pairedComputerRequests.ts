@@ -182,6 +182,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   // remote host refuses every restricted, hub-introduced, or agent session.
   { method: "POST", path: "/api/host-control/update" },
   { method: "GET", path: "/api/pending-requests" },
+  { method: "GET", path: "/api/active-work" },
   // Listing and answering a thread's MCP tool approvals, which Needs you opens
   // there; the host answers only its own person's device.
   { method: "POST", path: "/api/extensions/tool-approvals" },

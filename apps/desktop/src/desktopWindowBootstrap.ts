@@ -187,10 +187,12 @@ function safeOrigin(value: string): string | undefined {
     return undefined;
   }
 }
+const packagedRendererNavigationPolicy = createRendererNavigationPolicy({
+  packagedRendererPath: resolve(
+    fileURLToPath(new URL("../../../apps/web/dist/index.html", import.meta.url)),
+  ),
+});
+
 function isPackagedRendererUrl(value: string): boolean {
-  return createRendererNavigationPolicy({
-    packagedRendererPath: resolve(
-      fileURLToPath(new URL("../../../apps/web/dist/index.html", import.meta.url)),
-    ),
-  }).allows(value);
+  return packagedRendererNavigationPolicy.allows(value);
 }

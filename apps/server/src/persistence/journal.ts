@@ -817,7 +817,7 @@ export class Journal {
         }
         let afterSequence = 0;
         while (afterSequence < head) {
-          const batch = this.replay({ afterSequence, limit: 1_000 });
+          const batch = this.replay(decodeReplayCursor({ afterSequence, limit: 1_000 }));
           if (batch.length === 0) break;
           for (const event of batch) {
             if (event.globalSequence > head) break;

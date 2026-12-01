@@ -363,7 +363,7 @@ describe("LiveStatusDeliveryService", () => {
       let reads = 0;
       const transport: PushDeliveryTransport = {
         providerDelivery: () => "available",
-        deliver: async () => ({ status: "delivered" }),
+        send: async () => ({ kind: "delivered" }),
       };
 
       store.registerLiveStatus({

@@ -220,7 +220,7 @@ export class MachineChangeFeed {
       }
       subscriber.resolve?.();
     }
-    this.#wakeWaiters(frame.topics);
+    if (frame.kind === "changed") this.#wakeWaiters(frame.topics);
   }
 
   #wakeWaiters(topics: ReadonlyArray<MachineChangeTopic>): void {

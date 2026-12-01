@@ -178,21 +178,57 @@ function transportOf(header: string | null): AndroidScreenTransport | undefined 
 
 async function* framesOf(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
   const reader = stream.getReader();
-  let buffered = new Uint8Array(0);
+  const chunks: Uint8Array[] = [];
+  let headOffset = 0;
+  let bufferedBytes = 0;
+
+  const peekByte = (index: number): number => {
+    let remaining = index + headOffset;
+    for (const chunk of chunks) {
+      if (remaining < chunk.byteLength) return chunk[remaining] ?? 0;
+      remaining -= chunk.byteLength;
+    }
+    return 0;
+  };
+
+  const consume = (byteCount: number, target?: Uint8Array): void => {
+    let left = byteCount;
+    let written = 0;
+    while (left > 0) {
+      const head = chunks[0];
+      if (head === undefined) break;
+      const available = head.byteLength - headOffset;
+      const take = Math.min(available, left);
+      if (target !== undefined) {
+        target.set(head.subarray(headOffset, headOffset + take), written);
+        written += take;
+      }
+      headOffset += take;
+      bufferedBytes -= take;
+      left -= take;
+      if (headOffset >= head.byteLength) {
+        chunks.shift();
+        headOffset = 0;
+      }
+    }
+  };
+
   try {
     for (;;) {
       const next = await reader.read();
       if (next.done) return;
-      const joined = new Uint8Array(buffered.length + next.value.length);
-      joined.set(buffered);
-      joined.set(next.value, buffered.length);
-      buffered = joined;
-      while (buffered.length >= 4) {
-        const length = new DataView(buffered.buffer, buffered.byteOffset, 4).getUint32(0);
+      if (next.value.byteLength === 0) continue;
+      chunks.push(next.value);
+      bufferedBytes += next.value.byteLength;
+      while (bufferedBytes >= 4) {
+        const length =
+          ((peekByte(0) << 24) | (peekByte(1) << 16) | (peekByte(2) << 8) | peekByte(3)) >>> 0;
         if (length > MAXIMUM_FRAME_BYTES) return;
-        if (buffered.length < length + 4) break;
-        yield buffered.slice(4, length + 4);
-        buffered = buffered.slice(length + 4);
+        if (bufferedBytes < length + 4) break;
+        consume(4);
+        const frame = new Uint8Array(length);
+        consume(length, frame);
+        yield frame;
       }
     }
   } catch {

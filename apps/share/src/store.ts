@@ -183,6 +183,19 @@ export class ShareStore {
   readonly #randomBytes: RandomBytes;
   readonly #maxTotalBytes: number;
   /**
+   * Lightweight in-memory metadata per stored share so startup accounting and
+   * hourly expiry sweeps avoid re-reading and decoding full multi-MB payloads.
+   */
+  readonly #entries = new Map<
+    string,
+    {
+      readonly byteLength: number;
+      readonly expiresAt: string | null;
+      readonly ownerSecretHash: string;
+      readonly hasCreation: boolean;
+    }
+  >();
+  /**
    * The shares whose whole file this process has read or written. Their
    * images may be served from their heads; any other share's document might
    * be one this version cannot read, whose page and owner routes answer 404
@@ -219,7 +232,15 @@ export class ShareStore {
         continue;
       }
       const share = this.#readShare(id);
-      if (share !== undefined) this.#totalBytes += share.byteLength;
+      if (share !== undefined) {
+        this.#entries.set(id, {
+          byteLength: share.byteLength,
+          expiresAt: share.expiresAt,
+          ownerSecretHash: share.ownerSecretHash,
+          hasCreation: share.creation !== undefined,
+        });
+        this.#totalBytes += share.byteLength;
+      }
     }
   }
 
@@ -393,13 +414,22 @@ export class ShareStore {
   /** Deletes expired payloads, leaving "expired" tombstones, and tombstones past their retention. */
   sweep(): void {
     const now = this.#clock();
+    const onDisk = new Set<string>();
     for (const name of readdirSync(this.#directory("shares"))) {
       if (!name.endsWith(".json")) continue;
       const id = name.slice(0, -".json".length);
-      const share = this.#readShare(id);
-      if (share?.expiresAt != null && Date.parse(share.expiresAt) <= now) {
-        this.#remove(id, share, "expired");
+      onDisk.add(id);
+      let entry = this.#entries.get(id);
+      if (entry === undefined) {
+        entry = this.#readShareSummary(id);
+        if (entry !== undefined) this.#entries.set(id, entry);
       }
+      if (entry?.expiresAt != null && Date.parse(entry.expiresAt) <= now) {
+        this.#removeSummary(id, entry, "expired");
+      }
+    }
+    for (const id of [...this.#entries.keys()]) {
+      if (!onDisk.has(id)) this.#entries.delete(id);
     }
     for (const name of readdirSync(this.#directory("tombstones"))) {
       if (!name.endsWith(".json")) continue;
@@ -479,24 +509,79 @@ export class ShareStore {
     return { status: "gone", tombstone };
   }
 
-  #remove(id: string, share: StoredShare, reason: TombstoneReason): void {
+  #readShareSummary(id: string):
+    | {
+        readonly byteLength: number;
+        readonly expiresAt: string | null;
+        readonly ownerSecretHash: string;
+        readonly hasCreation: boolean;
+      }
+    | undefined {
+    const head = withShareHead(this.#sharePath(id), ({ terms: stored }) => readShareTerms(stored));
+    if (head.status === "read") {
+      if (head.value === undefined) return undefined;
+      return {
+        byteLength: head.value.byteLength,
+        expiresAt: head.value.expiresAt,
+        ownerSecretHash: head.value.ownerSecretHash,
+        hasCreation: head.value.creation !== undefined,
+      };
+    }
+    const share = this.#readShare(id);
+    if (share === undefined) return undefined;
+    return {
+      byteLength: share.byteLength,
+      expiresAt: share.expiresAt,
+      ownerSecretHash: share.ownerSecretHash,
+      hasCreation: share.creation !== undefined,
+    };
+  }
+
+  #removeSummary(
+    id: string,
+    summary: {
+      readonly byteLength: number;
+      readonly ownerSecretHash: string;
+      readonly hasCreation: boolean;
+    },
+    reason: TombstoneReason,
+  ): void {
     this.#writeAtomic(
       this.#tombstonePath(id),
       JSON.stringify({
         goneAt: this.iso(),
         reason,
-        ...(share.creation === undefined ? {} : { ownerSecretHash: share.ownerSecretHash }),
+        ...(summary.hasCreation ? { ownerSecretHash: summary.ownerSecretHash } : {}),
       } satisfies Tombstone),
     );
     rmSync(this.#sharePath(id), { force: true });
     this.#readable.delete(id);
+    this.#entries.delete(id);
     rmSync(this.#viewsPath(id), { force: true });
-    this.#totalBytes = Math.max(0, this.#totalBytes - share.byteLength);
+    this.#totalBytes = Math.max(0, this.#totalBytes - summary.byteLength);
+  }
+
+  #remove(id: string, share: StoredShare, reason: TombstoneReason): void {
+    this.#removeSummary(
+      id,
+      {
+        byteLength: share.byteLength,
+        ownerSecretHash: share.ownerSecretHash,
+        hasCreation: share.creation !== undefined,
+      },
+      reason,
+    );
   }
 
   #writeShare(id: string, share: StoredShare): void {
     this.#writeAtomic(this.#sharePath(id), encodeShareFile(share));
     this.#readable.add(id);
+    this.#entries.set(id, {
+      byteLength: share.byteLength,
+      expiresAt: share.expiresAt,
+      ownerSecretHash: share.ownerSecretHash,
+      hasCreation: share.creation !== undefined,
+    });
   }
 
   #writeAtomic(path: string, content: string): void {

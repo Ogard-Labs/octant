@@ -251,6 +251,30 @@ describe("createRequestCoordinator", () => {
       status: 401,
     });
   });
+
+  it("does not buffer long-lived /stream responses through singleflight", async () => {
+    let closeStream!: () => void;
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode("event: open\n\n"));
+              closeStream = () => controller.close();
+            },
+          }),
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    const coordinated = createRequestCoordinator({
+      fetch: fetch as typeof globalThis.fetch,
+    });
+
+    const response = await coordinated("http://127.0.0.1/api/agent-runs/conversation/stream");
+    expect(response.status).toBe(200);
+    expect(response.body).not.toBeNull();
+    closeStream();
+  });
 });
 
 function deferred<T>() {
