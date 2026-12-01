@@ -1664,15 +1664,21 @@ function LaunchedShell(
     if (!sidebarIsDrawer || !sidebarDrawerOpen) return;
     const close = () => setSidebarCollapsedPersistent(true);
     const onKeyDown = (event: KeyboardEvent) => {
-      // A menu or dialog opened from the drawer takes Escape first.
+      // A menu, listbox, or dialog opened from the drawer takes Escape first.
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector("[role='dialog'], [role='menu']") !== null) return;
+      if (document.querySelector("[role='dialog'], [role='menu'], [role='listbox']") !== null) {
+        return;
+      }
       close();
     };
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest(".shell-frame > .sidebar, [role='menu'], [role='dialog']") !== null) {
+      if (
+        target.closest(
+          ".shell-frame > .sidebar, [role='menu'], [role='dialog'], [role='listbox'], [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
+        ) !== null
+      ) {
         return;
       }
       close();
@@ -10187,6 +10193,7 @@ function LaunchedShell(
           contextSidebarWidth={dockPresentationWidth}
           bottomPanelHeight={bottomPanelHeight}
           bottomPanelOpen={bottomPanelPresentedOpen}
+          sidebarDrawerOpen={sidebarIsDrawer && sidebarDrawerOpen}
           material={material}
           onCommitSidebarWidth={(width) => {
             setPreviewSidebarWidth(width);
@@ -11185,12 +11192,14 @@ function LaunchedShell(
                               {todoQuickAddOpen ? (
                                 <TodoQuickAddDialog
                                   list={todoList}
+                                  listKey={todoListChoiceKey}
                                   {...(todoThisHostId === undefined
                                     ? {}
                                     : { thisHostId: todoThisHostId })}
                                   onClose={() => setTodoQuickAddOpen(false)}
                                   open
                                   projects={todoProjects}
+                                  readOnly={todoListReadOnly}
                                 />
                               ) : null}
                               {projectActionRun === undefined ? null : (

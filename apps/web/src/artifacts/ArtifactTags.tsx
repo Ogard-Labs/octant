@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Plus, X } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -23,7 +23,19 @@ export function ArtifactTags(props: ArtifactTagsProps) {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef(false);
   const canChange = props.onAdd !== undefined || props.onRemove !== undefined;
+
+  useEffect(() => {
+    if (adding) {
+      inputRef.current?.focus();
+    } else if (restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      addButtonRef.current?.focus();
+    }
+  }, [adding]);
 
   const submit = () => {
     const tag = draft.trim();
@@ -66,10 +78,12 @@ export function ArtifactTags(props: ArtifactTagsProps) {
               if (event.key === "Enter") submit();
               if (event.key === "Escape") {
                 setDraft("");
+                restoreFocusRef.current = true;
                 setAdding(false);
               }
             }}
             placeholder="Tag name"
+            ref={inputRef}
             type="text"
             unstyled
             value={draft}
@@ -82,6 +96,7 @@ export function ArtifactTags(props: ArtifactTagsProps) {
         <OctantButton
           className="artifact-tags__chip-add"
           onClick={() => setAdding(true)}
+          ref={addButtonRef}
           size="sm"
           type="button"
           variant="ghost"

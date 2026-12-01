@@ -2806,7 +2806,6 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
     prepare: (window, closeAuthority) => {
       installNativeEditingMenus(window);
       mainWindow = window;
-      if (state.maximized) window.maximize();
       projectRootPicker = createProjectRootPicker<BrowserWindow>({
         brokerHeaders: desktopBrokerHeaders,
         dialog: {
@@ -3005,6 +3004,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       });
       window.once("ready-to-show", () => {
         markHostInteraction("native-window", "ready-to-show");
+        if (state.maximized) window.maximize();
         window.show();
       });
       reportWindowFullScreen(window);
@@ -3130,10 +3130,33 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
     prefersReducedTransparency: nativeTheme.prefersReducedTransparency,
     highContrast: nativeTheme.shouldUseHighContrastColors,
   });
-  const state = centeredNativeWindowState(
-    screen.getAllDisplays().map(({ workArea }) => workArea),
+  const displays = screen.getAllDisplays();
+  const baseState = centeredNativeWindowState(
+    displays.map(({ workArea }) => workArea),
     windowId,
   );
+  const referenceWindow = BrowserWindow.getFocusedWindow() ?? mainWindow;
+  const bounds = (() => {
+    if (
+      referenceWindow === undefined ||
+      referenceWindow === null ||
+      referenceWindow.isDestroyed()
+    ) {
+      return baseState.bounds;
+    }
+    const refBounds = referenceWindow.getBounds();
+    const display = screen.getDisplayMatching(refBounds);
+    const workArea = display.workArea;
+    const width = Math.min(baseState.bounds.width, workArea.width);
+    const height = Math.min(baseState.bounds.height, workArea.height);
+    const cascadeStep = 28;
+    const maxX = workArea.x + Math.max(0, workArea.width - width);
+    const maxY = workArea.y + Math.max(0, workArea.height - height);
+    const x = Math.min(Math.max(workArea.x, refBounds.x + cascadeStep), maxX);
+    const y = Math.min(Math.max(workArea.y, refBounds.y + cascadeStep), maxY);
+    return { x, y, width, height };
+  })();
+  const state = { ...baseState, bounds };
   const lifecycle = createProjectWindowAuthorityLifecycle();
   secondaryWindowLifecycles.add(lifecycle);
   const preparationCleanup = createProjectWindowPreparationCleanup();
@@ -3910,15 +3933,20 @@ async function readPersistedHostIdentityFingerprint(): Promise<string | undefine
 }
 
 /**
- * Each Octant window reports the threads waiting on the user; the dock badge is
- * per-application, so the counts are summed and cleared when a window closes.
+ * Each Octant window reports the threads waiting on the user for this host;
+ * windows share the same host state, so the dock badge uses the maximum count
+ * rather than summing duplicate counts across open windows.
  */
 const attentionBadgeCounts = new Map<number, number>();
+/** Retain live Notification instances until clicked or closed so GC cannot drop handlers. */
+const activeAttentionNotifications = new Set<Notification>();
 
 function applyAttentionBadge(): void {
-  let total = 0;
-  for (const count of attentionBadgeCounts.values()) total += count;
-  app.dock?.setBadge(attentionBadgeLabel(total));
+  let maxCount = 0;
+  for (const count of attentionBadgeCounts.values()) {
+    if (count > maxCount) maxCount = count;
+  }
+  app.dock?.setBadge(attentionBadgeLabel(maxCount));
 }
 
 function forgetAttentionBadge(windowId: number): void {
@@ -4099,8 +4127,13 @@ function installIpcHandlers(): void {
       body: presentation.body,
       silent: presentation.silent,
     });
+    activeAttentionNotifications.add(notification);
+    const release = () => activeAttentionNotifications.delete(notification);
+    notification.once("close", release);
     notification.on("click", () => {
+      release();
       if (window.isDestroyed()) return;
+      if (process.platform === "darwin") app.focus({ steal: true });
       if (window.isMinimized()) window.restore();
       window.show();
       window.focus();

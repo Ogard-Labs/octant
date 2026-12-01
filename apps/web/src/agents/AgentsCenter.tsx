@@ -16,7 +16,7 @@ import {
 import type { AgentMessageClient } from "@octant/client-runtime/agent-message-client";
 import { ActiveWorkView, type ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
 import { Bot, Ellipsis, Search } from "../ui/icons";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
@@ -490,12 +490,18 @@ function AgentsCenterListBody(props: {
             summary.resultAcknowledgement.required && !summary.resultAcknowledgement.acknowledged;
           const usage = usageCell(summary);
           const runTime = runTimeCell(summary, now);
+          const selected = controller.selectedId === String(summary.runId);
           return (
-            <li className="surface-table__row agents-center-row" key={String(summary.runId)}>
+            <li
+              className="surface-table__row agents-center-row"
+              data-selected={selected ? "true" : undefined}
+              key={String(summary.runId)}
+            >
               <OctantButton
                 // Named for the task alone; where it ran, its state and its
                 // figures are the description, so a screen reader hears the
                 // name first and the rest after.
+                aria-current={selected ? "true" : undefined}
                 aria-describedby={`${rowId}-where ${rowId}-state ${rowId}-started ${rowId}-time ${rowId}-usage`}
                 aria-label={summary.task}
                 className="surface-table__open surface-table__open--cells surface-table__open--top agents-center-row__open"
@@ -616,6 +622,7 @@ function AgentsCenterDetail(props: {
   readonly projectNames: ReadonlyMap<string, string>;
   readonly providerLabels: ReadonlyMap<string, string>;
 }) {
+  const steerId = useId();
   const [steerMessage, setSteerMessage] = useState("");
   const [confirmingStop, setConfirmingStop] = useState(false);
   const { lifecycleStatus } = props.summary;
@@ -768,30 +775,35 @@ function AgentsCenterDetail(props: {
       ) : null}
 
       {lifecycleStatus === "running" || lifecycleStatus === "waiting" ? (
-        <label className="agents-center-detail__steer">
-          <span>Steer message</span>
+        <form
+          className="agents-center-detail__steer"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            const trimmed = steerMessage.trim();
+            if (trimmed === "") return;
+            void props.controls
+              .steer({
+                runId: String(props.summary.runId),
+                version: props.summary.version,
+                message: trimmed,
+              })
+              .then((message) => {
+                if (message !== undefined) props.controller.setNotice(message);
+                else setSteerMessage("");
+              });
+          }}
+        >
+          <label htmlFor={steerId}>Steer message</label>
           <OctantInput
+            id={steerId}
             onChange={(event) => setSteerMessage(event.target.value)}
             value={steerMessage}
           />
-          <OctantButton
-            onClick={() =>
-              void props.controls
-                .steer({
-                  runId: String(props.summary.runId),
-                  version: props.summary.version,
-                  message: steerMessage,
-                })
-                .then((message) => {
-                  if (message !== undefined) props.controller.setNotice(message);
-                })
-            }
-            type="button"
-            variant="secondary"
-          >
+          <OctantButton disabled={steerMessage.trim() === ""} type="submit" variant="secondary">
             Steer
           </OctantButton>
-        </label>
+        </form>
       ) : null}
 
       <dl className="agents-center-detail__facts">

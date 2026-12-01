@@ -18,6 +18,7 @@ import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { ArtifactCard } from "./ArtifactCard";
 import { ArtifactTableHead, ArtifactTableRow } from "./ArtifactTableRow";
+import { ArtifactTags } from "./ArtifactTags";
 import { ClaudePageCard, type ClaudePageActions } from "./ClaudePageCard";
 import { SyncedArtifactCard } from "./SyncedArtifactCard";
 import type { ArtifactLibraryFilters } from "./useArtifactLibrary";
@@ -727,28 +728,17 @@ function MediaArtifactCard(props: {
           <strong className="artifact-card__title">{props.title}</strong>
         </div>
         <p className="oct-meta">{props.meta}</p>
-        {props.tags.length === 0 ? null : (
-          <div className="artifact-card__tags">
-            {props.tags.map((tag) => (
-              <span className="artifact-card__tag" key={tag}>
-                {tag}
-                {props.onTagRemove === undefined ? null : (
-                  <OctantButton
-                    aria-label={`Remove tag ${tag}`}
-                    className="artifact-card__tag-remove"
-                    onClick={() => props.onTagRemove?.(props.target, tag)}
-                    size="sm"
-                    type="button"
-                    variant="bare"
-                  >
-                    ×
-                  </OctantButton>
-                )}
-              </span>
-            ))}
-          </div>
-        )}
       </div>
+      <ArtifactTags
+        {...(props.onTagAdd === undefined
+          ? {}
+          : { onAdd: (tag) => props.onTagAdd?.(props.target, tag) })}
+        {...(props.onTagRemove === undefined
+          ? {}
+          : { onRemove: (tag) => props.onTagRemove?.(props.target, tag) })}
+        tags={props.tags}
+        variant="card"
+      />
     </li>
   );
 }

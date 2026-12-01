@@ -5,6 +5,7 @@ import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { TodoQuickAdd } from "./TodoQuickAdd";
+import { holdUnsentTodo } from "./TodosView";
 import { todoProjectChoices, type TodoProjectSource } from "./todoListModel";
 import type { TodoList } from "./useTodoList";
 
@@ -19,6 +20,9 @@ export function TodoQuickAddDialog(props: {
   readonly onClose: () => void;
   /** This host's own id, which names its Projects. */
   readonly thisHostId?: StableHostId;
+  /** When the list host cannot be reached, hold the draft locally like the To-dos page does. */
+  readonly readOnly?: boolean;
+  readonly listKey?: string;
 }) {
   const hostId =
     props.thisHostId ??
@@ -28,6 +32,8 @@ export function TodoQuickAddDialog(props: {
     [hostId, props.projects],
   );
   const input = useRef<HTMLInputElement>(null);
+  const readOnly = props.readOnly === true;
+  const draftsKey = props.listKey ?? "this-host";
   return (
     <OctantDialog
       className="todo-quick-add-dialog"
@@ -39,7 +45,13 @@ export function TodoQuickAddDialog(props: {
       <TodoQuickAdd
         inputRef={input}
         onAdded={props.onClose}
-        onChange={props.list.change}
+        onChange={async (command) => {
+          if (!readOnly) return props.list.change(command);
+          if (command.kind === "add-todo") {
+            holdUnsentTodo(draftsKey, { command, title: command.title });
+          }
+          return { status: "saved" };
+        }}
         projects={choices}
       />
     </OctantDialog>

@@ -22,6 +22,52 @@
   gap: var(--oct-space-2);
 }
 
+.todo-quick-add__row {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.todo-quick-add__row .todo-quick-add__input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.todo-quick-add__submit {
+  flex: 0 0 auto;
+}
+
+.todo-unsent {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin-block-end: var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface-warm);
+}
+
+.todo-unsent__list {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-unsent__row {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.todo-unsent__row > .oct-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .todo-quick-add__problem {
   margin: 0;
 }
@@ -124,8 +170,10 @@
   padding: var(--oct-space-1) var(--oct-space-2);
 }
 
-/* A round check, the to-do's own mark: done fills it. */
+/* A round check, the to-do's own mark: done fills it. The visual mark stays
+   16px while its pseudo-element expands the pointer/touch target to 28px. */
 .todo-row__check {
+  position: relative;
   display: grid;
   flex: 0 0 auto;
   width: 16px;
@@ -136,6 +184,12 @@
   border-radius: var(--oct-radius-pill);
   background: transparent;
   color: var(--primary-foreground);
+}
+
+.todo-row__check::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 
 .todo-row__check[aria-checked="true"] {
@@ -251,8 +305,11 @@
 }
 
 .todo-chip__remove {
+  min-width: 20px;
+  min-height: 20px;
   width: auto;
   height: auto;
+  margin-inline-end: -4px;
 }
 
 /* The to-do a new-thread draft was started from, beside Create from. */

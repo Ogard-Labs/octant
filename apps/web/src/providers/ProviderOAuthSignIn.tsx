@@ -44,6 +44,7 @@ export interface ProviderOAuthSignInProps {
   readonly onUseApiKey?: () => void;
   readonly onCheckSignIn?: () => void;
   readonly onCheckStatus?: () => void;
+  readonly onOpenUrl?: (url: string) => void;
   readonly onSignOut: () => void;
   readonly onSignOutLocally: () => void;
 }
@@ -114,7 +115,24 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
           {props.state.href === undefined ? null : (
             <>
               {" "}
-              <a href={props.state.href} rel="noreferrer">
+              <a
+                href={props.state.href}
+                onClick={
+                  props.onOpenUrl === undefined
+                    ? undefined
+                    : (event) => {
+                        if (
+                          props.state.kind !== "awaiting-consent" ||
+                          props.state.href === undefined
+                        )
+                          return;
+                        event.preventDefault();
+                        props.onOpenUrl?.(props.state.href);
+                      }
+                }
+                rel="noopener noreferrer"
+                target="_blank"
+              >
                 Open the sign-in page
               </a>
             </>
@@ -127,7 +145,7 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
           onClick={props.onCheckSignIn}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           I've finished in the browser
         </OctantButton>
@@ -138,7 +156,7 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
           onClick={props.onCheckStatus}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Check sign-in status
         </OctantButton>
@@ -163,7 +181,7 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
           onClick={props.onUseApiKey}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Use an API key
         </OctantButton>
@@ -192,7 +210,7 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
           onClick={props.onSignOutLocally}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Sign out on this computer only
         </OctantButton>
@@ -406,6 +424,7 @@ export function ProviderOAuthSignInPanel(props: {
       {...(props.signInLabel === undefined ? {} : { signInLabel: props.signInLabel })}
       {...(props.localSignOut === true ? { localSignOut: true } : {})}
       onSignIn={signIn}
+      {...(openUrl === undefined ? {} : { onOpenUrl: openUrl })}
       onCheckSignIn={() => checkSignIn(true)}
       onCheckStatus={() => {
         setState({ kind: "checking" });
@@ -426,8 +445,7 @@ export function ProviderOAuthSignInPanel(props: {
         })
           .catch(() => undefined)
           .then((result) => {
-            if (result === undefined || result.kind === "refused")
-              setState({ kind: "check-failed" });
+            if (result === undefined) setState({ kind: "check-failed" });
             else apply(result, setState, setTermsRequired, setAttemptId);
           });
       }}
@@ -440,8 +458,7 @@ export function ProviderOAuthSignInPanel(props: {
         })
           .catch(() => undefined)
           .then((result) => {
-            if (result === undefined || result.kind === "refused")
-              setState({ kind: "check-failed" });
+            if (result === undefined) setState({ kind: "check-failed" });
             else apply(result, setState, setTermsRequired, setAttemptId);
           });
       }}

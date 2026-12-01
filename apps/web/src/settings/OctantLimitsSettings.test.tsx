@@ -14,11 +14,12 @@ describe("Octant's own limits in Settings", () => {
         settings={defaultShellSettings()}
       />,
     );
-    await userEvent.click(
-      screen.getByRole("button", { name: "Increase Coordinators per Project" }),
-    );
+    const user = userEvent.setup();
+    const coordinators = screen.getByRole("spinbutton", { name: "Coordinators per Project" });
+    await user.clear(coordinators);
+    await user.type(coordinators, "5");
     expect(onSettingsChange).toHaveBeenLastCalledWith({ coordinatorsPerProject: 5 });
-    await userEvent.click(
+    await user.click(
       screen.getByRole("switch", { name: "Start agent-created automations active at Full access" }),
     );
     expect(onSettingsChange).toHaveBeenLastCalledWith({
@@ -76,14 +77,21 @@ describe("Octant's own limits in Settings", () => {
         settings={defaultShellSettings()}
       />,
     );
-    const steps: ReadonlyArray<readonly [string, Record<string, number>]> = [
-      ["Denials in a row before you decide", { shieldDenialsInARow: 4 }],
-      ["Denials per thread before you decide", { shieldDenialsPerThread: 21 }],
-      ["Latest a follow-up still runs, in hours", { followUpLatenessLimitHours: 25 }],
-      ["Time to run a shown provider command, in minutes", { toolingCommandConfirmMinutes: 11 }],
+    const user = userEvent.setup();
+    const steps: ReadonlyArray<readonly [string, string, Record<string, number>]> = [
+      ["Denials in a row before you decide", "4", { shieldDenialsInARow: 4 }],
+      ["Denials per thread before you decide", "21", { shieldDenialsPerThread: 21 }],
+      ["Latest a follow-up still runs, in hours", "25", { followUpLatenessLimitHours: 25 }],
+      [
+        "Time to run a shown provider command, in minutes",
+        "11",
+        { toolingCommandConfirmMinutes: 11 },
+      ],
     ];
-    for (const [label, patch] of steps) {
-      await userEvent.click(screen.getByRole("button", { name: `Increase ${label}` }));
+    for (const [label, nextValue, patch] of steps) {
+      const input = screen.getByRole("spinbutton", { name: label });
+      await user.clear(input);
+      await user.type(input, nextValue);
       expect(onSettingsChange).toHaveBeenLastCalledWith(patch);
     }
   });
@@ -106,24 +114,21 @@ describe("Octant's own limits in Settings", () => {
     expect(screen.getAllByText("Outside Strict there is no limit.")).toHaveLength(3);
     expect(screen.getByText(/^Outside Strict there is no wait limit\./)).toBeTruthy();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Increase Thread messages per turn" }),
-    );
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ threadMessagesPerTurn: 4 });
+    const user = userEvent.setup();
+    for (const [label, nextValue, patch] of [
+      ["Thread messages per turn", "4", { threadMessagesPerTurn: 4 }],
+      ["Sibling thread reads per turn", "9", { siblingThreadReadsPerTurn: 9 }],
+      ["Sibling thread waits per turn", "5", { siblingThreadWaitsPerTurn: 5 }],
+    ] as const) {
+      const input = screen.getByRole("spinbutton", { name: label });
+      await user.clear(input);
+      await user.type(input, nextValue);
+      expect(onSettingsChange).toHaveBeenLastCalledWith(patch);
+    }
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Increase Sibling thread reads per turn" }),
-    );
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ siblingThreadReadsPerTurn: 9 });
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Increase Sibling thread waits per turn" }),
-    );
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ siblingThreadWaitsPerTurn: 5 });
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "Increase Longest Browser wait, in minutes" }),
-    );
+    const waitInput = screen.getByRole("spinbutton", { name: "Longest Browser wait, in minutes" });
+    await user.clear(waitInput);
+    await user.type(waitInput, "11");
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserWaitLimitMinutes: 11 });
   });
 });

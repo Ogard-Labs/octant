@@ -12,10 +12,11 @@ import type {
   LinearIssueRow,
 } from "@octant/contracts/linear-issues";
 import { decodeLinearIssueListInput } from "@octant/contracts/linear-issues";
-import { CircleDot, Search, X } from "../ui/icons";
+import { ArrowLeft, CircleDot, Search, X } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { failureMessage } from "../lib/failureMessage";
+import { Markdown } from "../markdown/Markdown";
 import { linearAccountDisplayLabel, readyLinearAccounts } from "./linearIssuesReadAvailable";
 import { SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantBadge } from "../ui/base/OctantBadge";
@@ -350,96 +351,112 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
 
       {page === undefined ? null : (
         <div className="linear-issues__panes">
-          <div className="linear-issues__list-pane">
-            {page.rows.length === 0 ? (
-              <OctantEmptyRoot role="status">
-                <OctantEmptyHeader className="col-span-2">
-                  <OctantEmptyTitle>
-                    {debouncedSearch.trim() === "" && isEmptyFilter(query.filter)
-                      ? "No issues in this workspace."
-                      : "No issues match this search."}
-                  </OctantEmptyTitle>
-                </OctantEmptyHeader>
-                {debouncedSearch.trim() === "" && isEmptyFilter(query.filter) ? null : (
-                  <OctantEmptyContent className="col-span-2 col-start-1">
-                    <OctantButton
-                      onClick={() => {
-                        setSearch("");
-                        setTeamId(ALL);
-                        setStateId(ALL);
-                        setAssigneeId(ALL);
-                        setProjectId(ALL);
-                      }}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Clear filters
-                    </OctantButton>
-                  </OctantEmptyContent>
-                )}
-              </OctantEmptyRoot>
-            ) : (
-              <ul className="linear-issues__list">
-                {page.rows.map((row) => (
-                  <li key={row.id}>
-                    <OctantButton
-                      aria-pressed={selectedId === row.id}
-                      className="linear-issues__row"
-                      onClick={() => void openIssue(row)}
-                      type="button"
-                      variant="bare"
-                    >
-                      <CircleDot aria-hidden="true" className="linear-issues__icon" size={16} />
-                      <div className="linear-issues__row-content">
-                        <div className="linear-issues__title-line">
-                          <span className="linear-issues__identifier">{row.identifier}</span>
-                          <span className="linear-issues__title">{row.title}</span>
+          {props.isNarrow === true && detail.status !== "idle" ? null : (
+            <div className="linear-issues__list-pane">
+              {page.rows.length === 0 ? (
+                <OctantEmptyRoot role="status">
+                  <OctantEmptyHeader className="col-span-2">
+                    <OctantEmptyTitle>
+                      {debouncedSearch.trim() === "" && isEmptyFilter(query.filter)
+                        ? "No issues in this workspace."
+                        : "No issues match this search."}
+                    </OctantEmptyTitle>
+                  </OctantEmptyHeader>
+                  {debouncedSearch.trim() === "" && isEmptyFilter(query.filter) ? null : (
+                    <OctantEmptyContent className="col-span-2 col-start-1">
+                      <OctantButton
+                        onClick={() => {
+                          setSearch("");
+                          setTeamId(ALL);
+                          setStateId(ALL);
+                          setAssigneeId(ALL);
+                          setProjectId(ALL);
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Clear filters
+                      </OctantButton>
+                    </OctantEmptyContent>
+                  )}
+                </OctantEmptyRoot>
+              ) : (
+                <ul className="linear-issues__list">
+                  {page.rows.map((row) => (
+                    <li key={row.id}>
+                      <OctantButton
+                        aria-pressed={selectedId === row.id}
+                        className="linear-issues__row"
+                        onClick={() => void openIssue(row)}
+                        type="button"
+                        variant="bare"
+                      >
+                        <CircleDot aria-hidden="true" className="linear-issues__icon" size={16} />
+                        <div className="linear-issues__row-content">
+                          <div className="linear-issues__title-line">
+                            <span className="linear-issues__identifier">{row.identifier}</span>
+                            <span className="linear-issues__title">{row.title}</span>
+                          </div>
+                          <div className="linear-issues__meta">
+                            <OctantBadge variant="secondary">{row.state.name}</OctantBadge>
+                            <span>{row.assignee ?? "Unassigned"}</span>
+                          </div>
                         </div>
-                        <div className="linear-issues__meta">
-                          <OctantBadge variant="secondary">{row.state.name}</OctantBadge>
-                          <span>{row.assignee ?? "Unassigned"}</span>
-                        </div>
-                      </div>
-                    </OctantButton>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {list.status === "error" && page !== undefined ? (
-              <OctantAlert className="linear-issues__status" tone="warning">
-                {list.message}
-              </OctantAlert>
-            ) : null}
-            {page.hasNextPage ? (
-              <OctantButton
-                disabled={list.status === "loading-more"}
-                onClick={() => void loadMore()}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {list.status === "loading-more" ? "Loading…" : "Load more"}
-              </OctantButton>
-            ) : null}
-          </div>
-          <div className="linear-issues__detail-pane">
-            {detail.status === "idle" ? (
-              <p className="linear-issues__status">Select an issue to read its description.</p>
-            ) : null}
-            {detail.status === "loading" ? (
-              <OctantEmpty eyebrow="Linear" state="loading" title="Loading issue" />
-            ) : null}
-            {detail.status === "error" ? (
-              <OctantEmpty
-                eyebrow="Linear"
-                message={detail.message}
-                state="warning"
-                title="Issue unavailable"
-              />
-            ) : null}
-            {detail.status === "ready" ? <IssueDetail detail={detail.detail} /> : null}
-          </div>
+                      </OctantButton>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {list.status === "error" && page !== undefined ? (
+                <OctantAlert className="linear-issues__status" tone="warning">
+                  {list.message}
+                </OctantAlert>
+              ) : null}
+              {page.hasNextPage ? (
+                <OctantButton
+                  disabled={list.status === "loading-more"}
+                  onClick={() => void loadMore()}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {list.status === "loading-more" ? "Loading…" : "Load more"}
+                </OctantButton>
+              ) : null}
+            </div>
+          )}
+          {props.isNarrow === true && detail.status === "idle" ? null : (
+            <div className="linear-issues__detail-pane">
+              {props.isNarrow === true ? (
+                <OctantButton
+                  className="linear-issues__back"
+                  onClick={() => setDetail({ status: "idle" })}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <ArrowLeft aria-hidden="true" size={14} />
+                  Back to issues
+                </OctantButton>
+              ) : null}
+              {detail.status === "idle" ? (
+                <p className="linear-issues__status">Select an issue to read its description.</p>
+              ) : null}
+              {detail.status === "loading" ? (
+                <OctantEmpty eyebrow="Linear" state="loading" title="Loading issue" />
+              ) : null}
+              {detail.status === "error" ? (
+                <OctantEmpty
+                  eyebrow="Linear"
+                  message={detail.message}
+                  state="warning"
+                  title="Issue unavailable"
+                />
+              ) : null}
+              {detail.status === "ready" ? <IssueDetail detail={detail.detail} /> : null}
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -463,7 +480,7 @@ function IssueDetail(props: { readonly detail: LinearIssueDetail }) {
       {props.detail.description === "" ? (
         <p className="linear-issues__status">No description.</p>
       ) : (
-        <p className="linear-issues__description">{props.detail.description}</p>
+        <Markdown body={props.detail.description} className="linear-issues__description" skipHtml />
       )}
       {props.detail.descriptionTruncated ? (
         <p className="linear-issues__status">Description truncated. Open in Linear for the rest.</p>

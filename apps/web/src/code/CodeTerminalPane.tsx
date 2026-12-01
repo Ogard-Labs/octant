@@ -591,7 +591,39 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     props.onAddSelectionToChat?.(selected);
   };
 
+  const copySelection = async () => {
+    const selected = readSelection.current?.() ?? "";
+    if (selected === "") {
+      setNotice("Select terminal output first to copy.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(selected);
+      setNotice("Copied selection.");
+    } catch {
+      setFailure("Could not copy selection to clipboard.");
+    }
+  };
+
+  const pasteClipboard = async () => {
+    if (!interactive) return;
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text !== "") enqueueWrite(text);
+    } catch {
+      setFailure("Could not read clipboard for paste.");
+    }
+  };
+
+  const clearOutput = () => {
+    outputSink.current?.replace("");
+    setNotice(undefined);
+  };
+
   const actions = [
+    { value: "copy", label: "Copy" },
+    ...(interactive ? [{ value: "paste", label: "Paste" }] : []),
+    { value: "clear", label: "Clear" },
     ...(props.onAddSelectionToChat === undefined
       ? []
       : [{ value: "add-selection", label: "Add selection to chat" }]),
@@ -619,7 +651,10 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         }))),
   ];
   const selectAction = (value: string) => {
-    if (value === "add-selection") addSelectionToChat();
+    if (value === "copy") void copySelection();
+    else if (value === "paste") void pasteClipboard();
+    else if (value === "clear") clearOutput();
+    else if (value === "add-selection") addSelectionToChat();
     else if (value === "pin") props.onPinTerminal?.();
     else if (value === "new") props.onOpenAnotherTerminal?.();
     else if (value === "provider") props.onOpenProviderTerminal?.open();
@@ -668,14 +703,10 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
       ) : (
         <div className="code-delivery-pane__notice code-terminal-pane__ended">
           <p role="status">{terminalState(result)}</p>
-          {/* A shell a host restart ended is offered back in one click. The
-              click is an ordinary start under the thread's posture as it is
-              now, with a fresh terminal id and no Browser grant, so nothing the
-              old shell held is replayed and the host refuses it as it would any
-              start. */}
-          {result.state === "interrupted" &&
-          props.restart !== undefined &&
-          props.executionPolicy !== "plan" ? (
+          {/* Any ended shell (exited, failed, or interrupted) offers a direct
+              one-click restart under the thread's current posture, with a fresh
+              terminal id and no Browser grant. */}
+          {props.restart !== undefined && props.executionPolicy !== "plan" ? (
             <OctantButton
               onClick={() => void control("restart")}
               size="sm"

@@ -592,6 +592,10 @@ p {
   outline: 2px solid var(--oct-focus-edge);
   outline-offset: -2px;
 }
+.code-board__status-option:has(:focus-visible) > span {
+  outline: 2px solid var(--oct-focus-edge);
+  outline-offset: -2px;
+}
 
 /* A filled accent control inverts the edge so it stays visible on its own
    fill: the primary button, a checked switch, a checked checkbox. Declared

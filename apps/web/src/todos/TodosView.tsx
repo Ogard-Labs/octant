@@ -125,12 +125,7 @@ export function TodosView(props: TodosPageProps) {
   // Every write starts from what storage holds now, not from this window's
   // copy: two windows holding drafts for one list must not erase each other's.
   const holdUnsent = (draft: UnsentTodo) => {
-    const stored = readUnsentTodos(draftsKey);
-    const next = stored.some((held) => String(held.command.todoId) === String(draft.command.todoId))
-      ? stored
-      : [...stored, draft];
-    writeUnsentTodos(draftsKey, next);
-    setUnsent(next);
+    setUnsent(holdUnsentTodo(draftsKey, draft));
   };
   const dropUnsent = (todoId: string) => {
     const next = readUnsentTodos(draftsKey).filter(
@@ -140,13 +135,16 @@ export function TodosView(props: TodosPageProps) {
     setUnsent(next);
   };
   useEffect(() => {
+    const sync = () => setUnsent(readUnsentTodos(draftsKey));
     const follow = (event: StorageEvent) => {
-      if (event.key === null || event.key === unsentStorageKey(draftsKey)) {
-        setUnsent(readUnsentTodos(draftsKey));
-      }
+      if (event.key === null || event.key === unsentStorageKey(draftsKey)) sync();
     };
+    const unsubscribe = subscribeUnsentTodos(draftsKey, sync);
     globalThis.addEventListener("storage", follow);
-    return () => globalThis.removeEventListener("storage", follow);
+    return () => {
+      unsubscribe();
+      globalThis.removeEventListener("storage", follow);
+    };
   }, [draftsKey]);
   const choices = useMemo(
     () => todoProjectChoices(localHostId, props.projects),
@@ -537,7 +535,6 @@ function TodoRow(props: TodoRowProps) {
         <OctantButton
           aria-expanded={props.selected}
           className="todo-row__open"
-          disabled={props.readOnly}
           onClick={props.onSelect}
           type="button"
           variant="bare"
@@ -613,6 +610,7 @@ function TodoRow(props: TodoRowProps) {
           onClose={props.onSelect}
           onSend={props.onSend}
           projects={props.projects}
+          readOnly={props.readOnly}
           todo={todo}
         />
       ) : null}
@@ -646,6 +644,7 @@ function TodoEditor(props: {
   readonly projects: ReadonlyArray<TodoProjectSource>;
   readonly onSend: (command: TodoCommand) => Promise<TodoChangeOutcome>;
   readonly onClose: () => void;
+  readonly readOnly: boolean;
 }) {
   const { todo } = props;
   const [title, setTitle] = useState(todo.title);
@@ -752,7 +751,7 @@ function TodoEditor(props: {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        if (!props.readOnly) void save();
       }}
     >
       {conflict ? (
@@ -767,6 +766,7 @@ function TodoEditor(props: {
         <OctantInput
           maxLength={TODO_TITLE_MAX_CHARACTERS}
           onChange={(event) => setTitle(event.target.value)}
+          readOnly={props.readOnly}
           value={title}
         />
       </label>
@@ -775,13 +775,18 @@ function TodoEditor(props: {
         <OctantTextarea
           maxLength={TODO_NOTES_MAX_CHARACTERS}
           onChange={(event) => setNotes(event.target.value)}
+          readOnly={props.readOnly}
           rows={3}
           value={notes}
         />
       </label>
       <label className="todo-editor__field">
         <span className="oct-row-detail">Tags, separated by commas</span>
-        <OctantInput onChange={(event) => setTagText(event.target.value)} value={tagText} />
+        <OctantInput
+          onChange={(event) => setTagText(event.target.value)}
+          readOnly={props.readOnly}
+          value={tagText}
+        />
       </label>
       {editable.length === 0 ? null : (
         <fieldset className="todo-editor__projects">
@@ -792,6 +797,7 @@ function TodoEditor(props: {
               <label className="todo-editor__project" key={key}>
                 <OctantCheckbox
                   checked={projectKeys.has(key)}
+                  disabled={props.readOnly}
                   onChange={(event) => {
                     const next = new Set(projectKeys);
                     if (event.target.checked) next.add(key);
@@ -808,11 +814,13 @@ function TodoEditor(props: {
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="todo-editor__actions">
         <OctantButton onClick={props.onClose} size="sm" type="button" variant="ghost">
-          Cancel
+          {props.readOnly ? "Close" : "Cancel"}
         </OctantButton>
-        <OctantButton disabled={busy} size="sm" type="submit">
-          Save
-        </OctantButton>
+        {props.readOnly ? null : (
+          <OctantButton disabled={busy} size="sm" type="submit">
+            Save
+          </OctantButton>
+        )}
       </div>
     </form>
   );
@@ -967,9 +975,35 @@ function TodoThreadLine(props: {
 }
 
 /** A quick add held on this device while the list host could not be reached. */
-interface UnsentTodo {
+export interface UnsentTodo {
   readonly command: Extract<TodoCommand, { kind: "add-todo" }>;
   readonly title: string;
+}
+
+const unsentListeners = new Map<string, Set<() => void>>();
+
+function subscribeUnsentTodos(listKey: string, listener: () => void): () => void {
+  const listeners = unsentListeners.get(listKey) ?? new Set<() => void>();
+  listeners.add(listener);
+  unsentListeners.set(listKey, listeners);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) unsentListeners.delete(listKey);
+  };
+}
+
+function notifyUnsentTodos(listKey: string): void {
+  for (const listener of unsentListeners.get(listKey) ?? []) listener();
+}
+
+export function holdUnsentTodo(listKey: string, draft: UnsentTodo): ReadonlyArray<UnsentTodo> {
+  const stored = readUnsentTodos(listKey);
+  const next = stored.some((held) => String(held.command.todoId) === String(draft.command.todoId))
+    ? stored
+    : [...stored, draft];
+  writeUnsentTodos(listKey, next);
+  notifyUnsentTodos(listKey);
+  return next;
 }
 
 function unsentStorageKey(listKey: string): string {
