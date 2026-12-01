@@ -184,6 +184,7 @@ export function ThemeSettingsProvider(props: {
   );
 
   const systemIncreasedContrast = useMediaQueryMatches(SYSTEM_INCREASED_CONTRAST);
+  const systemReducedTransparency = useMediaQueryMatches("(prefers-reduced-transparency: reduce)");
   // Either trigger publishes the one attribute every high-contrast rule keys
   // off, so the in-app toggle and the system preference draw the same rules.
   // The setting alone used to set the attribute while the rules sat under the
@@ -291,7 +292,9 @@ export function ThemeSettingsProvider(props: {
       }
       if (rememberMode) rememberThemeMode(accessible.mode);
       root.dataset.octantReducedMotion = String(accessible.reducedMotion);
-      root.dataset.octantReducedTransparency = String(accessible.reducedTransparency);
+      root.dataset.octantReducedTransparency = String(
+        accessible.reducedTransparency || systemReducedTransparency,
+      );
       // Increased contrast keeps the monochrome chrome: colour as decoration is
       // the first thing that setting exists to take away. "default" and the
       // retired "vivid" both draw the colour look.
@@ -338,7 +341,7 @@ export function ThemeSettingsProvider(props: {
       leave(mountedPaints, paint);
       mountedPaints.at(-1)?.();
     };
-  }, [applied, increasedContrast, rememberMode]);
+  }, [applied, increasedContrast, rememberMode, systemReducedTransparency]);
   const resolved = applied?.resolved;
   const editorColors = useMemo(
     () =>

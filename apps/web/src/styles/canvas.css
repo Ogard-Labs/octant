@@ -5223,6 +5223,10 @@
   animation: octant-agent-editing-pulse var(--oct-motion-pulse) ease-in-out infinite;
 }
 
+html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
+  animation: none;
+}
+
 @keyframes octant-agent-editing-pulse {
   0%,
   100% {

@@ -319,7 +319,7 @@ function MarkdownTaskInput(props: {
   if (onToggle !== undefined) {
     return (
       <OctantCheckbox
-        aria-label="Task item"
+        aria-label="Checklist item"
         checked={Boolean(props.checked)}
         className={props.className}
         disabled={false}
@@ -329,7 +329,7 @@ function MarkdownTaskInput(props: {
   }
   return (
     <OctantCheckbox
-      aria-label="Task item"
+      aria-label="Checklist item"
       checked={Boolean(props.checked)}
       className={props.className}
       disabled={props.disabled ?? true}

@@ -150,38 +150,38 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
           >
             <SelectPopup>
               {segmentOptions(props.options).map((segment, index) => {
-                const items = segment.options.map((option) => (
-                  <SelectItem
-                    disabled={option.disabled}
-                    key={encodeSelectValue(option.id)}
-                    value={encodeSelectValue(option.id)}
-                    // The option is still named by its label alone; the reason
-                    // is its description, not part of its name.
-                    {...(option.disabledReason === undefined
-                      ? {}
-                      : {
-                          "aria-label": option.label,
-                          "aria-describedby": `${reasonIdPrefix}-${encodeSelectValue(option.id)}`,
-                        })}
-                  >
-                    {/* A disabled option says why on a second line, where a
+                const items = segment.options.map((option, optionIndex) => {
+                  const reasonId = `${reasonIdPrefix}-${String(index)}-${String(optionIndex)}`;
+                  return (
+                    <SelectItem
+                      disabled={option.disabled}
+                      key={encodeSelectValue(option.id)}
+                      value={encodeSelectValue(option.id)}
+                      // The option is still named by its label alone; the reason
+                      // is its description, not part of its name.
+                      {...(option.disabledReason === undefined
+                        ? {}
+                        : {
+                            "aria-label": option.label,
+                            "aria-describedby": reasonId,
+                          })}
+                    >
+                      {/* A disabled option says why on a second line, where a
                         pointer-less reader sees it too; a native title showed
                         only on hover. */}
-                    {option.disabledReason !== undefined ? (
-                      <>
-                        <span className="block truncate">{option.label}</span>
-                        <span
-                          className="block whitespace-normal oct-menu-detail"
-                          id={`${reasonIdPrefix}-${encodeSelectValue(option.id)}`}
-                        >
-                          {option.disabledReason}
-                        </span>
-                      </>
-                    ) : (
-                      option.label
-                    )}
-                  </SelectItem>
-                ));
+                      {option.disabledReason !== undefined ? (
+                        <>
+                          <span className="block truncate">{option.label}</span>
+                          <span className="block whitespace-normal oct-menu-detail" id={reasonId}>
+                            {option.disabledReason}
+                          </span>
+                        </>
+                      ) : (
+                        option.label
+                      )}
+                    </SelectItem>
+                  );
+                });
                 if (segment.group === undefined) {
                   return <Fragment key={`ungrouped-${index}`}>{items}</Fragment>;
                 }

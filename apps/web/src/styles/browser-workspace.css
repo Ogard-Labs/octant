@@ -408,7 +408,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  outline: 0;
 }
 
 /* ─── the Browser's empty and error states are left-aligned lines ─────── */

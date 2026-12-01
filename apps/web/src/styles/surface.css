@@ -1128,6 +1128,12 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   }
 }
 
+html[data-octant-reduced-motion="true"]
+  .app-backdrop__flowing[data-engine="css"][data-animated="true"]
+  .app-backdrop__flowing-fallback {
+  animation: none;
+}
+
 @keyframes octant-flowing-drift {
   from {
     background-position:

@@ -78,7 +78,7 @@ export function EmptyDescription({ className, ...props }: ComponentProps<"p">) {
   return (
     <p
       className={cn(
-        "m-0 mt-1 max-w-[420px] text-[13px] leading-relaxed text-muted-foreground",
+        "m-0 mt-1 max-w-[420px] text-(--oct-text-detail) leading-relaxed text-muted-foreground",
         className,
       )}
       data-slot="empty-description"

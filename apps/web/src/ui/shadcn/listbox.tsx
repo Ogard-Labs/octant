@@ -114,8 +114,12 @@ export function useListboxController(options: ListboxControllerOptions): Listbox
   const [uncontrolledIndex, setUncontrolledIndex] = useState(options.initialActiveIndex ?? 0);
   const controlled = options.activeIndex !== undefined;
   const rawIndex = controlled ? options.activeIndex : uncontrolledIndex;
-  const activeIndex =
+  const clampedIndex =
     options.count === 0 ? -1 : rawIndex < 0 ? -1 : Math.min(rawIndex, options.count - 1);
+  const activeIndex =
+    clampedIndex >= 0 && options.isIndexDisabled?.(clampedIndex) === true
+      ? findEdgeEnabledIndex(options.count, "first", options.isIndexDisabled)
+      : clampedIndex;
 
   const typeaheadRef = useRef<{ buffer: string; timer: ReturnType<typeof setTimeout> | undefined }>(
     { buffer: "", timer: undefined },
@@ -223,7 +227,11 @@ export function useListboxController(options: ListboxControllerOptions): Listbox
         (options.allowTabActivate === true && event.key === "Tab" && !event.shiftKey) ||
         (spaceAllowed && event.key === " ")
       ) {
-        if (activeIndex >= 0 && options.onActivate !== undefined) {
+        if (
+          activeIndex >= 0 &&
+          options.isIndexDisabled?.(activeIndex) !== true &&
+          options.onActivate !== undefined
+        ) {
           event.preventDefault();
           options.onActivate(activeIndex);
           return true;
@@ -372,7 +380,9 @@ export function Listbox({
       );
       if (enabled.length === 0) return;
 
-      const currentIndex = enabled.findIndex((item) => item === event.target);
+      const targetItem =
+        event.target instanceof Element ? event.target.closest<HTMLElement>(itemSelector) : null;
+      const currentIndex = targetItem === null ? -1 : enabled.indexOf(targetItem);
       if (currentIndex < 0) return;
 
       const nextKey = orientation === "horizontal" ? "ArrowRight" : "ArrowDown";
@@ -518,6 +528,7 @@ export function ListboxOption({
         data-active={resolvedDataActive}
         data-slot="listbox-option"
         role="option"
+        {...(disabled === true ? { "aria-disabled": "true" } : {})}
         {...(tabIndex === undefined ? {} : { tabIndex })}
         {...rest}
       >
@@ -534,6 +545,7 @@ export function ListboxOption({
         data-active={resolvedDataActive}
         data-slot="listbox-option"
         role="option"
+        {...(disabled === true ? { "aria-disabled": "true" } : {})}
         {...(tabIndex === undefined ? {} : { tabIndex })}
         {...rest}
       >

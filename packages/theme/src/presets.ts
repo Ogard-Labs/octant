@@ -92,10 +92,9 @@ const DARK_OCTANT_TOKENS: Readonly<Record<string, string>> = {
   "border-strong": "#494844",
   "divider-strong": "#898883",
   "text-primary": "#f2f1ed",
-  "text-secondary": "#959490",
-  // 4.8:1 on the control fill, the darkest ground meta text sits on. The
-  // earlier #84837e cleared the workspace but read at 4.2:1 on the control.
-  "text-muted": "#8e8d88",
+  "text-secondary": "#b9b8b3",
+  // Clears 4.5:1 across workspace, control, and derived float/hover surfaces.
+  "text-muted": "#a7a6a1",
   "primary-foreground": "#14130f",
   "focus-ring": "#d9a441",
   selection: "#353430",
@@ -205,10 +204,10 @@ function tintedTokens(mode: ThemePresetMode, spec: TintedPresetSpec): Record<str
     "border-strong": color(l.borderStrong, tint),
     "divider-strong": color(l.divider, tint),
     "text-primary": color(0.95, 0.005),
-    "text-secondary": color(0.74, 0.008),
-    // 0.63 sat at 4.1:1 on a tinted ground; 0.67 clears AA for the small
-    // meta text this role carries.
-    "text-muted": color(0.67, 0.008),
+    "text-secondary": color(0.78, 0.008),
+    // 0.72 clears 4.5:1 AA on derived float and float-hover surfaces across
+    // every tinted dark preset.
+    "text-muted": color(0.72, 0.008),
     selection: color(l.selection, 0.025),
     accent: accent(0.76),
     "accent-text": accent(0.76),

@@ -30,6 +30,8 @@ export interface OctantTooltipProps {
    * accessible name.
    */
   readonly shortcut?: string | undefined;
+  /** Suppress opening the tooltip (for example while its trigger's popover is open). */
+  readonly disabled?: boolean;
 }
 
 /**
@@ -85,23 +87,28 @@ function useWatchInputModality(): void {
 export function OctantTooltip(props: OctantTooltipProps) {
   useWatchInputModality();
   const [open, setOpen] = useState(false);
+  const visible = open && props.disabled !== true;
   // Escape closes it from wherever focus is; a press and pointer leave are
   // the library's own closes (closeOnClick and the hover hook).
   useEffect(() => {
-    if (!open) return;
+    if (!visible) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
     };
     window.addEventListener("keydown", close, true);
     return () => window.removeEventListener("keydown", close, true);
-  }, [open]);
+  }, [visible]);
   return (
     <Tooltip
       onOpenChange={(next, details) => {
+        if (next && props.disabled === true) return;
         if (next && details.reason === "trigger-focus" && lastInput !== "navigation") return;
         setOpen(next);
       }}
-      open={open}
+      open={visible}
     >
       {/* Half a second: a pointer crossing a row of icon buttons on its way
           somewhere else names none of them. At 150ms every button it passed
