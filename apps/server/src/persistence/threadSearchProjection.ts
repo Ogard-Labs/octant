@@ -652,13 +652,15 @@ class SearchIndexWriter {
     const streamKey = `${documentKey(at)}:${stream}`;
     const docKey = `${streamKey}:${piece}`;
     if (this.#statements.readDocument.get(docKey) !== undefined) return;
-    const count = this.#statements.streamCount.get(streamKey) as { readonly pieces: number };
-    if (count.pieces >= limits.maxPieces) {
-      if (limits.whenFull === "stop") return;
-      const oldest = this.#statements.streamOldest.get(streamKey) as
-        | { readonly doc_key: string }
-        | undefined;
-      if (oldest !== undefined) this.#statements.deleteDocument.run(oldest.doc_key);
+    if (limits.maxPieces < Number.MAX_SAFE_INTEGER) {
+      const count = this.#statements.streamCount.get(streamKey) as { readonly pieces: number };
+      if (count.pieces >= limits.maxPieces) {
+        if (limits.whenFull === "stop") return;
+        const oldest = this.#statements.streamOldest.get(streamKey) as
+          | { readonly doc_key: string }
+          | undefined;
+        if (oldest !== undefined) this.#statements.deleteDocument.run(oldest.doc_key);
+      }
     }
     const previous = this.#statements.streamTail.get(streamKey) as
       | { readonly tail: string }
@@ -928,7 +930,7 @@ export function searchThreads(
       ),
       documents AS (
         SELECT document.doc_id, document.mode, document.thread_id, document.turn_key,
-          document.anchor_id, document.field, document.start_sequence, document.body,
+          document.anchor_id, document.field, document.start_sequence,
           visible.updated_at, count(DISTINCT term_hits.term) AS terms,
           CASE document.field
             WHEN 'title' THEN 0 WHEN 'prompt' THEN 1 WHEN 'reply' THEN 2 WHEN 'canvas' THEN 3
@@ -948,26 +950,39 @@ export function searchThreads(
         HAVING count(DISTINCT term_hits.term) = ?
       ),
       ranked AS (
-        SELECT documents.*, row_number() OVER (
-          PARTITION BY documents.mode, documents.thread_id, documents.turn_key
-          ORDER BY documents.terms DESC, documents.field_rank ASC, documents.start_sequence ASC
-        ) AS turn_rank,
-        max(documents.start_sequence) OVER (
-          PARTITION BY documents.mode, documents.thread_id, documents.turn_key
-        ) AS turn_sequence
+        SELECT documents.doc_id, documents.mode, documents.thread_id, documents.turn_key,
+          documents.anchor_id, documents.field, documents.field_rank, documents.updated_at,
+          row_number() OVER (
+            PARTITION BY documents.mode, documents.thread_id, documents.turn_key
+            ORDER BY documents.terms DESC, documents.field_rank ASC, documents.start_sequence ASC
+          ) AS turn_rank,
+          max(documents.start_sequence) OVER (
+            PARTITION BY documents.mode, documents.thread_id, documents.turn_key
+          ) AS turn_sequence
         FROM documents
         INNER JOIN turns
           ON turns.mode = documents.mode
           AND turns.thread_id = documents.thread_id
           AND turns.turn_key = documents.turn_key
+      ),
+      top_matches AS (
+        SELECT doc_id, mode, thread_id, turn_key, anchor_id, field,
+          field_rank, updated_at, turn_sequence
+        FROM ranked
+        WHERE turn_rank = 1
+        ORDER BY
+          CASE WHEN field_rank = 0 THEN 0 WHEN field_rank < 4 THEN 1 ELSE 2 END,
+          updated_at DESC, mode ASC, thread_id ASC, turn_sequence DESC
+        LIMIT ?
       )
-      SELECT mode, thread_id, turn_key, anchor_id, field, body
-      FROM ranked
-      WHERE turn_rank = 1
+      SELECT top_matches.mode, top_matches.thread_id, top_matches.turn_key,
+        top_matches.anchor_id, top_matches.field, document.body
+      FROM top_matches
+      INNER JOIN thread_search_document AS document ON document.doc_id = top_matches.doc_id
       ORDER BY
-        CASE WHEN field_rank = 0 THEN 0 WHEN field_rank < 4 THEN 1 ELSE 2 END,
-        updated_at DESC, mode ASC, thread_id ASC, turn_sequence DESC
-      LIMIT ?
+        CASE WHEN top_matches.field_rank = 0 THEN 0 WHEN top_matches.field_rank < 4 THEN 1 ELSE 2 END,
+        top_matches.updated_at DESC, top_matches.mode ASC, top_matches.thread_id ASC,
+        top_matches.turn_sequence DESC
     `)
     .all(...parameters) as ReadonlyArray<{
     readonly mode: ThreadSearchMode;

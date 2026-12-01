@@ -75,9 +75,7 @@ export interface ChatRouteDependencies {
    * cursor after the next commit instead of closing at once; without it the
    * stream is a bounded replay.
    */
-  readonly waitForThreadChange?: (
-    signal: AbortSignal,
-  ) => Promise<void | MachineChangeWaitOutcome>;
+  readonly waitForThreadChange?: (signal: AbortSignal) => Promise<void | MachineChangeWaitOutcome>;
   /** How long an idle events stream is held open before it closes. */
   readonly idleWaitMs?: number;
 }
@@ -539,8 +537,13 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        const bytes = await dependencies.service.readAttachment(threadId, attachmentId);
-        const metadata = findAttachmentMetadata(dependencies.service.read(threadId), attachmentId);
+        const { bytes, metadata } =
+          typeof dependencies.service.readAttachmentWithMetadata === "function"
+            ? await dependencies.service.readAttachmentWithMetadata(threadId, attachmentId)
+            : {
+                bytes: await dependencies.service.readAttachment(threadId, attachmentId),
+                metadata: findAttachmentMetadata(dependencies.service.read(threadId), attachmentId),
+              };
         return new Response(Buffer.from(bytes), {
           status: 200,
           headers: {
@@ -590,8 +593,13 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         // The attachment's own read: the thread must be one that can be read
         // and own a finalized attachment of this name, and the stored bytes
         // must match its record.
-        const bytes = await dependencies.service.readAttachment(threadId, attachmentId);
-        const metadata = findAttachmentMetadata(dependencies.service.read(threadId), attachmentId);
+        const { bytes, metadata } =
+          typeof dependencies.service.readAttachmentWithMetadata === "function"
+            ? await dependencies.service.readAttachmentWithMetadata(threadId, attachmentId)
+            : {
+                bytes: await dependencies.service.readAttachment(threadId, attachmentId),
+                metadata: findAttachmentMetadata(dependencies.service.read(threadId), attachmentId),
+              };
         return attachmentPictureResponse(
           metadata === undefined
             ? undefined

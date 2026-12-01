@@ -605,6 +605,56 @@ describe("Chat routes", () => {
     ).toBe(503);
   });
 
+  it("serves attachments and pictures from single-row metadata without loading the full thread", async () => {
+    const attachment = {
+      id: attachmentId,
+      threadId,
+      displayName: "photo.png",
+      mediaType: "image/png",
+      byteLength: 3,
+      digest: "a".repeat(64),
+      status: "finalized" as const,
+      createdAt: now,
+    };
+    const stored = new Uint8Array([1, 2, 3]);
+    const readThread = vi.fn(() => {
+      throw new Error("should not read full thread");
+    });
+    const readAttachmentWithMetadata = vi.fn(async () => ({
+      bytes: stored,
+      metadata: attachment,
+    }));
+    const readPicture = vi.fn(
+      async (): Promise<AttachmentPicture | undefined> => ({
+        mediaType: "image/jpeg",
+        bytes: new Uint8Array([7, 8]),
+        width: 2,
+        height: 1,
+      }),
+    );
+    const route = routeFixture({ read: readThread, readAttachmentWithMetadata }, undefined, {
+      attachmentPictures: { read: readPicture },
+    });
+
+    const raw = await route(
+      request(`/api/chat/attachments/${attachmentId}`, {
+        headers: { "x-octant-chat-thread-id": String(threadId) },
+      }),
+    );
+    expect(raw?.status).toBe(200);
+    expect(raw?.headers.get("content-type")).toBe("image/png");
+
+    const picture = await route(
+      request(`/api/chat/attachments/${attachmentId}/picture?size=small`, {
+        headers: { "x-octant-chat-thread-id": String(threadId) },
+      }),
+    );
+    expect(picture?.status).toBe(200);
+    expect(picture?.headers.get("content-type")).toBe("image/jpeg");
+    expect(readThread).not.toHaveBeenCalled();
+    expect(readAttachmentWithMetadata).toHaveBeenCalledTimes(2);
+  });
+
   it("opens the event response before a future frame arrives", async () => {
     let releaseFrame!: () => void;
     const frameReady = new Promise<void>((resolve) => {

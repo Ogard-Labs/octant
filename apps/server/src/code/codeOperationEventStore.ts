@@ -611,16 +611,25 @@ export class CodeOperationEventStore {
     }
 
     const frames: Array<typeof CodeOperationEventFrame.Type> = [];
-    let expectedCursor = 1;
-    let afterVersion = 0;
+    // Seek directly to the anchor cursor when resuming mid-stream instead of
+    // re-decoding every prior event in the operation. Reading from
+    // `afterCursor - 1` still validates the anchor row's identity, schema, and
+    // cursor continuity while keeping tail polls O(1 + returned frames).
+    let expectedCursor = Math.max(1, input.afterCursor);
+    let afterVersion = Math.max(0, input.afterCursor - 1);
     let scannedEvents = 0;
 
     while (frames.length < input.limit) {
+      const anchorPending = expectedCursor <= input.afterCursor ? 1 : 0;
+      const batchLimit = Math.min(
+        JOURNAL_REPLAY_BATCH_SIZE,
+        input.limit - frames.length + anchorPending,
+      );
       const batch = this.#journal.replayAggregate({
         aggregateType: "code-operation",
         aggregateId: String(operationId),
         afterVersion,
-        limit: JOURNAL_REPLAY_BATCH_SIZE,
+        limit: batchLimit,
       });
       if (batch.length === 0) break;
 
@@ -651,7 +660,7 @@ export class CodeOperationEventStore {
         if (frames.length === input.limit) break;
       }
 
-      if (batch.length < JOURNAL_REPLAY_BATCH_SIZE) break;
+      if (batch.length < batchLimit) break;
     }
 
     if (input.afterCursor >= expectedCursor) {
