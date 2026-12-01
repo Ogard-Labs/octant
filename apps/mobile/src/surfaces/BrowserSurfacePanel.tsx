@@ -124,7 +124,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   }, [refresh]);
 
   useEffect(() => {
-    if (pairedLease === undefined) return;
+    if (pairedLease === undefined || appHidden) return;
     const abort = new AbortController();
     const onEvent = (event: PairedBrowserStreamEvent) => {
       if (event.kind === "frame") {
@@ -157,11 +157,16 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
     };
     void pairedControl
       .stream({ leaseId: pairedLease.leaseId, onEvent, signal: abort.signal })
-      .catch(() => undefined);
+      .catch(() => {
+        if (abort.signal.aborted) return;
+        setLiveFrame(undefined);
+        setPairedLease(undefined);
+        setMessage("Live view disconnected. Take over again or refresh.");
+      });
     return () => {
       abort.abort();
     };
-  }, [pairedControl, pairedLease]);
+  }, [appHidden, pairedControl, pairedLease]);
 
   const sendPairedEvents = useCallback(
     async (events: ReadonlyArray<PairedBrowserInput>) => {

@@ -447,8 +447,10 @@ export function PullRequestDetailScreen(props: {
 
   useEffect(() => {
     if (transport === undefined || hostStale) return;
+    const isActive = () =>
+      AppState?.currentState === undefined || AppState.currentState === "active";
     const timer = setInterval(() => {
-      void checkForNewCommits();
+      if (isActive()) void checkForNewCommits();
     }, HEAD_CHECK_INTERVAL_MS);
     const subscription =
       typeof AppState?.addEventListener === "function"
@@ -469,10 +471,31 @@ export function PullRequestDetailScreen(props: {
       return;
     }
     const run = loadGeneration.current;
-    const timer = setTimeout(() => {
+    const isActive = () =>
+      AppState?.currentState === undefined || AppState.currentState === "active";
+    const poll = () => {
+      if (!isActive()) return;
       void loadGuide(observed.baseRepository, observed.number, observed.headSha, run);
-    }, RUNNING_GUIDE_REFRESH_MS);
-    return () => clearTimeout(timer);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined = isActive()
+      ? setTimeout(poll, RUNNING_GUIDE_REFRESH_MS)
+      : undefined;
+    const subscription =
+      typeof AppState?.addEventListener === "function"
+        ? AppState.addEventListener("change", (nextState) => {
+            if (nextState === "active") {
+              clearTimeout(timer);
+              poll();
+            } else {
+              clearTimeout(timer);
+              timer = undefined;
+            }
+          })
+        : undefined;
+    return () => {
+      clearTimeout(timer);
+      subscription?.remove();
+    };
   }, [guideRunning, guideView, loadGuide, observed, tab, transport]);
   const effectiveState =
     observed !== undefined

@@ -237,7 +237,9 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
     const project = decodeProjectId(projectId);
     let reading = false;
     const read = async () => {
-      if (reading || AppState.currentState !== "active") return;
+      if (reading || (AppState?.currentState !== undefined && AppState.currentState !== "active")) {
+        return;
+      }
       reading = true;
       try {
         const answer = await sendMobileProjectTerminal(transport, {
@@ -276,12 +278,15 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
     };
     void read();
     const timer = setInterval(() => void read(), props.pollIntervalMs ?? 700);
-    const appStateSub = AppState.addEventListener("change", (next) => {
-      if (next === "active") void read();
-    });
+    const appStateSub =
+      typeof AppState?.addEventListener === "function"
+        ? AppState.addEventListener("change", (next) => {
+            if (next === "active") void read();
+          })
+        : undefined;
     return () => {
       clearInterval(timer);
-      appStateSub.remove();
+      appStateSub?.remove();
     };
   }, [openTerminal, shellRunning, transport, projectId, props.pollIntervalMs]);
 

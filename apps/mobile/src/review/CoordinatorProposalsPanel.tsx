@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { AppState, Pressable, View } from "react-native";
 import { Text } from "../ui/Text";
+import { samePolledValue } from "../runtime/usePolledResource";
 import {
   approveCoordinatorProposal,
   declineCoordinatorProposal,
@@ -95,19 +96,40 @@ export function CoordinatorProposalsPanel(props: {
   useEffect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const isActive = () =>
+      AppState?.currentState === undefined || AppState.currentState === "active";
     const read = async () => {
+      if (disposed || !isActive()) return;
       try {
         const entries = await loadMobileCoordinatorProposals(transport, { id, projectId });
-        if (!disposed) setProposals({ threadId, entries });
+        if (!disposed) {
+          setProposals((previous) =>
+            previous?.threadId === threadId && samePolledValue(previous.entries, entries)
+              ? previous
+              : { threadId, entries },
+          );
+        }
       } catch {
         // A failed read keeps the last one; the next poll tries again.
       }
-      if (!disposed) timer = setTimeout(() => void read(), 10_000);
+      if (!disposed && isActive()) timer = setTimeout(() => void read(), 10_000);
     };
     void read();
+    const subscription =
+      typeof AppState?.addEventListener === "function"
+        ? AppState.addEventListener("change", (next) => {
+            if (next === "active") {
+              clearTimeout(timer);
+              void read();
+            } else {
+              clearTimeout(timer);
+            }
+          })
+        : undefined;
     return () => {
       disposed = true;
       clearTimeout(timer);
+      subscription?.remove();
     };
   }, [transport, id, threadId, projectId, revision]);
   const entries = proposals?.threadId === threadId ? proposals.entries : [];

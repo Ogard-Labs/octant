@@ -1,3 +1,4 @@
+import { AppState } from "react-native";
 import { mobileRemoteFetch } from "../runtime/mobileRemoteFetch";
 import {
   createConnectionSupervisor,
@@ -65,6 +66,17 @@ export interface MobileHostSessionHub {
   readonly disconnectAll: () => void;
 }
 
+function observeMobileWake(listener: () => void): () => void {
+  if (typeof AppState?.addEventListener !== "function") return () => undefined;
+  let previous = AppState.currentState;
+  const subscription = AppState.addEventListener("change", (next) => {
+    const woke = previous !== "active" && next === "active";
+    previous = next;
+    if (woke) listener();
+  });
+  return () => subscription?.remove();
+}
+
 /**
  * One RemoteSessionBridge per paired host origin. Shared device key store;
  * revoke/remove of one origin does not disconnect the others.
@@ -101,7 +113,11 @@ export function createMobileHostSessionHub(input: {
       webBuildVersion: input.webBuildVersion,
       deviceKeyStore: input.deviceKeyStore,
     });
-    const supervisor = createConnectionSupervisor({ bridge, origin: registration.origin });
+    const supervisor = createConnectionSupervisor({
+      bridge,
+      origin: registration.origin,
+      observeWake: observeMobileWake,
+    });
     bridges.set(registration.origin, bridge);
     supervisors.set(registration.origin, supervisor);
     const unsubscribeBridge = bridge.subscribe(() => {

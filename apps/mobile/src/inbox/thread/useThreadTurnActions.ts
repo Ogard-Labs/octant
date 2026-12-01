@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MOBILE_REWIND_NO_FILES_IN_THIS_MODE,
   composerAfterRewind,
@@ -266,29 +266,37 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     void input.refresh();
   };
 
+  const forkRef = useRef(fork);
+  forkRef.current = fork;
+  const openRewindRef = useRef(openRewind);
+  openRewindRef.current = openRewind;
+
   /** The two actions one message offers, or none where they cannot run. */
-  const actionsFor = (targets: MobileTurnTargets | undefined): ReadonlyArray<MessageActionItem> => {
-    if (!canAct || targets === undefined) return [];
-    const actions: MessageActionItem[] = [];
-    const forkThroughId = targets.forkThroughId;
-    if (forkThroughId !== undefined) {
-      actions.push({
-        id: "fork",
-        label: MOBILE_COPY.forkFromHere,
-        icon: "git-branch-outline",
-        onPress: () => fork(forkThroughId),
-      });
-    }
-    if (targets.rewindFromId !== undefined) {
-      actions.push({
-        id: "rewind",
-        label: MOBILE_COPY.rewindToHere,
-        icon: "arrow-undo-outline",
-        onPress: () => openRewind(targets),
-      });
-    }
-    return actions;
-  };
+  const actionsFor = useCallback(
+    (targets: MobileTurnTargets | undefined): ReadonlyArray<MessageActionItem> => {
+      if (!canAct || targets === undefined) return [];
+      const actions: MessageActionItem[] = [];
+      const forkThroughId = targets.forkThroughId;
+      if (forkThroughId !== undefined) {
+        actions.push({
+          id: "fork",
+          label: MOBILE_COPY.forkFromHere,
+          icon: "git-branch-outline",
+          onPress: () => forkRef.current(forkThroughId),
+        });
+      }
+      if (targets.rewindFromId !== undefined) {
+        actions.push({
+          id: "rewind",
+          label: MOBILE_COPY.rewindToHere,
+          icon: "arrow-undo-outline",
+          onPress: () => openRewindRef.current(targets),
+        });
+      }
+      return actions;
+    },
+    [canAct],
+  );
 
   const sheet: RewindSheetProps = {
     visible: open !== undefined,

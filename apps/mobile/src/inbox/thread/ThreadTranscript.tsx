@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type ReactElement } from "react";
+import { Fragment, useMemo, useRef, type ReactElement } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { Icon } from "../../ui/Icon";
@@ -119,6 +119,9 @@ function TurnFiles(props: {
   );
 }
 
+const EMPTY_MODEL_OPTIONS: ReadonlyArray<MobileModelOption> = [];
+const EMPTY_PROVIDER_DIRECTORY: ReadonlyArray<MobileProviderDirectoryEntry> = [];
+
 /**
  * The transcript as rows, one per turn or message, so a list can draw only
  * those in view.
@@ -193,10 +196,45 @@ export function useThreadTranscriptRows(
     [colors],
   );
   const { chat, workTurns, codeConversation } = props;
-  const modelOptions = props.modelOptions ?? [];
-  const providerDirectory = props.providerDirectory ?? [];
+  const modelOptions = props.modelOptions ?? EMPTY_MODEL_OPTIONS;
+  const providerDirectory = props.providerDirectory ?? EMPTY_PROVIDER_DIRECTORY;
   const codeTurns = codeConversation?.turns;
   const view = chat.view;
+  const chatActionsRef = useRef({
+    retry: chat.retry,
+    completeWorkItem: chat.completeWorkItem,
+    cancelWorkItem: chat.cancelWorkItem,
+    completeFollowUp: chat.completeFollowUp,
+  });
+  chatActionsRef.current = {
+    retry: chat.retry,
+    completeWorkItem: chat.completeWorkItem,
+    cancelWorkItem: chat.cancelWorkItem,
+    completeFollowUp: chat.completeFollowUp,
+  };
+  const onOpenReviewRef = useRef(props.onOpenReview);
+  onOpenReviewRef.current = props.onOpenReview;
+  const onOpenCitedFileRef = useRef(props.onOpenCitedFile);
+  onOpenCitedFileRef.current = props.onOpenCitedFile;
+  const hasOpenReview = props.onOpenReview !== undefined;
+  const hasOpenCitedFile = props.onOpenCitedFile !== undefined;
+  const focusTurnId = props.focus?.turnId;
+  const attachmentsTransport = props.attachments?.transport;
+  const attachmentsMode = props.attachments?.mode;
+  const attachmentsThreadId = props.attachments?.threadId;
+  const attachmentSource = useMemo<SentAttachmentSource | undefined>(
+    () =>
+      attachmentsTransport === undefined ||
+      attachmentsMode === undefined ||
+      attachmentsThreadId === undefined
+        ? undefined
+        : {
+            transport: attachmentsTransport,
+            mode: attachmentsMode,
+            threadId: attachmentsThreadId,
+          },
+    [attachmentsMode, attachmentsThreadId, attachmentsTransport],
+  );
   const messages = useMemo(() => (view === undefined ? [] : mobileChatMessages(view)), [view]);
   // A Chat's message holds no time; the turn it opened does.
   const sentAt = useMemo(
@@ -263,393 +301,420 @@ export function useThreadTranscriptRows(
           }),
     [messages, view],
   );
-  const attachmentChips = (attachments: ReadonlyArray<ChatAttachment>, user: boolean) => (
-    <SentAttachments
-      attachments={attachments.map((attachment) => ({
-        id: String(attachment.id),
-        displayName: attachment.displayName,
-        mediaType: attachment.mediaType,
-        byteLength: attachment.byteLength,
-        digest: attachment.digest,
-      }))}
-      source={props.attachments}
-      user={user}
-    />
-  );
-  /** What a Work or Code turn's message was sent with, under that message. */
-  const sentWithTurn = (
-    attachments:
-      | ReadonlyArray<{
-          readonly attachmentId: unknown;
-          readonly displayName: string;
-          readonly mediaType: string;
-          readonly byteLength: number;
-          readonly digest: string;
-        }>
-      | undefined,
-  ) =>
-    attachments === undefined || attachments.length === 0 ? null : (
+  const looseAttachments = attachmentsByMessage.get("") ?? [];
+  const focusContentId =
+    focusTurnId === undefined || view === undefined
+      ? undefined
+      : view.turns
+          .find((turn) => String(turn.id) === focusTurnId)
+          ?.userMessageRef.contentId.toString();
+  const { allowProductMutations, replyDetail, turnActionsFor } = props;
+  const { pendingPrompt, pendingFailure, activeAttempt, retryableAttempt } = chat;
+  const codeHasEarlier = codeConversation?.hasEarlier === true;
+  return useMemo(() => {
+    const attachmentChips = (attachments: ReadonlyArray<ChatAttachment>, user: boolean) => (
       <SentAttachments
         attachments={attachments.map((attachment) => ({
-          id: String(attachment.attachmentId),
+          id: String(attachment.id),
           displayName: attachment.displayName,
           mediaType: attachment.mediaType,
           byteLength: attachment.byteLength,
           digest: attachment.digest,
         }))}
-        source={props.attachments}
-        user
+        source={attachmentSource}
+        user={user}
       />
     );
-  const looseAttachments = attachmentsByMessage.get("") ?? [];
-  const focusContentId =
-    props.focus === undefined || view === undefined
-      ? undefined
-      : view.turns
-          .find((turn) => String(turn.id) === props.focus?.turnId)
-          ?.userMessageRef.contentId.toString();
-  // A search hit names a turn; its row is marked so the list can bring it into view.
-  const focusMark = (focused: boolean, testID: string) => (focused ? { testID } : {});
-  const rows: TranscriptRow[] = [];
-  const row = (key: string, node: ReactElement, focused = false) =>
-    rows.push({ key, focused, node });
-
-  if (workTurns !== undefined) {
-    if (workTurns.length === 0)
-      row("work-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
-    workTurns.forEach((turn, index) => {
-      const handoff = workHandoffs.get(String(turn.turnId));
-      row(
-        `work:${String(turn.turnId)}`,
-        <View
-          style={styles.transcript}
-          {...focusMark(String(turn.turnId) === props.focus?.turnId, "mobile-thread-focused-turn")}
-        >
-          {handoff === undefined ? null : (
-            <TranscriptHandoffDivider
-              entry={handoff}
-              testID={`mobile-work-handoff-${String(turn.turnId)}`}
-            />
-          )}
-          <MessageBubble
-            at={turn.acceptedAt}
-            replyDetail={props.replyDetail}
-            body={turn.prompt}
-            role="user"
-            testID={`mobile-work-prompt-${String(turn.turnId)}`}
-            turnActions={props.turnActionsFor(mobileWorkTurnTargets(workTurns, index, "user"))}
-          />
-          {sentWithTurn(turn.attachments)}
-          <TurnActivityView
-            activity={workTurnActivity(turn)}
-            live={isLiveWorkTurn(turn)}
-            replyDetail={props.replyDetail}
-            testID={`mobile-work-activity-${String(turn.turnId)}`}
-          />
-          {turn.response !== undefined && turn.response.length > 0 ? (
-            <MessageBubble
-              {...(turn.status === "completed" ? { at: turn.updatedAt } : {})}
-              actionRow={index === workTurns.length - 1}
-              replyDetail={props.replyDetail}
-              body={turn.response}
-              role="assistant"
-              testID={`mobile-work-reply-${String(turn.turnId)}`}
-              turnActions={props.turnActionsFor(
-                turn.status === "completed"
-                  ? mobileWorkTurnTargets(workTurns, index, "assistant")
-                  : undefined,
-              )}
-            />
-          ) : turn.failure !== undefined ? (
-            <Text style={styles.warningText}>{turn.failure.message}</Text>
-          ) : null}
-          <SteeredMessages
-            replyDetail={props.replyDetail}
-            steered={turn.steeredMessages}
-            testID={`mobile-work-steered-${String(turn.turnId)}`}
-          />
-          <TurnFiles
-            activity={workTurnActivity(turn)}
-            testID={`mobile-work-files-${String(turn.turnId)}`}
-          />
-          {threadRoutineReceipts(turn.toolSteps).map((routine) => (
-            <RoutineReceiptCard
-              key={routine.routineId}
-              routine={routine}
-              testID={`mobile-work-routine-${routine.routineId}`}
-            />
-          ))}
-        </View>,
-        String(turn.turnId) === props.focus?.turnId,
+    /** What a Work or Code turn's message was sent with, under that message. */
+    const sentWithTurn = (
+      attachments:
+        | ReadonlyArray<{
+            readonly attachmentId: unknown;
+            readonly displayName: string;
+            readonly mediaType: string;
+            readonly byteLength: number;
+            readonly digest: string;
+          }>
+        | undefined,
+    ) =>
+      attachments === undefined || attachments.length === 0 ? null : (
+        <SentAttachments
+          attachments={attachments.map((attachment) => ({
+            id: String(attachment.attachmentId),
+            displayName: attachment.displayName,
+            mediaType: attachment.mediaType,
+            byteLength: attachment.byteLength,
+            digest: attachment.digest,
+          }))}
+          source={attachmentSource}
+          user
+        />
       );
-    });
-  }
-  if (codeTurns !== undefined) {
-    if (codeConversation?.hasEarlier === true)
-      row("code-earlier", <Text style={styles.metaText}>{MOBILE_COPY.codeEarlierTurns}</Text>);
-    if (codeTurns.length === 0)
-      row("code-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
-    codeTurns.forEach((turn, turnIndex) => {
-      const handoff = codeHandoffs.get(turn.operationId);
-      row(
-        `code:${turn.operationId}`,
-        <View
-          style={styles.transcript}
-          {...focusMark(
-            String(turn.operationId) === props.focus?.turnId,
-            "mobile-thread-focused-turn",
-          )}
-        >
-          {handoff === undefined ? null : (
-            <TranscriptHandoffDivider
-              entry={handoff}
-              testID={`mobile-code-handoff-${turn.operationId}`}
-            />
-          )}
-          {turn.prompt.length === 0 ? null : (
+    const stableOpenReview = hasOpenReview ? () => onOpenReviewRef.current?.() : undefined;
+    const stableOpenCitedFile = hasOpenCitedFile
+      ? (path: string) => onOpenCitedFileRef.current?.(path)
+      : undefined;
+    // A search hit names a turn; its row is marked so the list can bring it into view.
+    const focusMark = (focused: boolean, testID: string) => (focused ? { testID } : {});
+    const rows: TranscriptRow[] = [];
+    const row = (key: string, node: ReactElement, focused = false) =>
+      rows.push({ key, focused, node });
+
+    if (workTurns !== undefined) {
+      if (workTurns.length === 0)
+        row("work-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
+      workTurns.forEach((turn, index) => {
+        const handoff = workHandoffs.get(String(turn.turnId));
+        row(
+          `work:${String(turn.turnId)}`,
+          <View
+            style={styles.transcript}
+            {...focusMark(String(turn.turnId) === focusTurnId, "mobile-thread-focused-turn")}
+          >
+            {handoff === undefined ? null : (
+              <TranscriptHandoffDivider
+                entry={handoff}
+                testID={`mobile-work-handoff-${String(turn.turnId)}`}
+              />
+            )}
             <MessageBubble
-              at={turn.startedAt}
-              replyDetail={props.replyDetail}
+              at={turn.acceptedAt}
+              replyDetail={replyDetail}
               body={turn.prompt}
               role="user"
-              testID={`mobile-code-prompt-${turn.operationId}`}
-              turnActions={props.turnActionsFor(
-                mobileCodeTurnTargets(codeTurns, turnIndex, "user"),
-              )}
+              testID={`mobile-work-prompt-${String(turn.turnId)}`}
+              turnActions={turnActionsFor(mobileWorkTurnTargets(workTurns, index, "user"))}
             />
-          )}
-          {sentWithTurn(turn.attachments)}
-          <TurnActivityView
-            activity={codeTurnActivity(turn)}
-            live={turn.status === "waiting"}
-            replyDetail={props.replyDetail}
-            testID={`mobile-code-activity-${turn.operationId}`}
-          />
-          {turn.assistant.map((part, index) => (
-            <MessageBubble
-              replyDetail={props.replyDetail}
-              body={part}
-              key={`${turn.operationId}-${index}`}
-              {...(props.onOpenCitedFile === undefined
-                ? {}
-                : { onOpenCitedFile: props.onOpenCitedFile })}
-              role="assistant"
-              testID={`mobile-code-reply-${turn.operationId}-${index}`}
-              {...(index === turn.assistant.length - 1
-                ? {
-                    actionRow: turnIndex === codeTurns.length - 1,
-                    ...(turn.status === "completed" ? { at: turn.updatedAt } : {}),
-                    turnActions: props.turnActionsFor(
-                      mobileCodeTurnTargets(codeTurns, turnIndex, "assistant"),
-                    ),
-                  }
-                : {})}
+            {sentWithTurn(turn.attachments)}
+            <TurnActivityView
+              activity={workTurnActivity(turn)}
+              live={isLiveWorkTurn(turn)}
+              replyDetail={replyDetail}
+              testID={`mobile-work-activity-${String(turn.turnId)}`}
             />
-          ))}
-          <SteeredMessages
-            replyDetail={props.replyDetail}
-            steered={turn.steeredMessages}
-            testID={`mobile-code-steered-${turn.operationId}`}
-          />
-          {/* A turn held at a usage limit says so once, in the working pill
-            over the composer, with its reset; a line here repeated it. */}
-          {turn.status === "failed" || turn.status === "interrupted" ? (
-            <Text style={styles.warningText}>{chatAttemptStatusLabel(turn.status)}</Text>
-          ) : null}
-          <TurnFiles
-            activity={codeTurnActivity(turn)}
-            onReview={props.onOpenReview}
-            testID={`mobile-code-files-${turn.operationId}`}
-          />
-          {turn.routines.map((routine) => (
-            <RoutineReceiptCard
-              key={routine.routineId}
-              routine={routine}
-              testID={`mobile-code-routine-${routine.routineId}`}
-            />
-          ))}
-        </View>,
-        String(turn.operationId) === props.focus?.turnId,
-      );
-    });
-  }
-  if (view !== undefined) {
-    row(
-      "chat-head",
-      <View style={styles.chatHead}>
-        {chat.pendingPrompt !== undefined ? (
-          <Text style={styles.metaText} testID="mobile-chat-pending">
-            Sending… {chat.pendingPrompt}
-          </Text>
-        ) : null}
-        {chat.pendingFailure !== undefined ? (
-          <Text style={styles.warningText} testID="mobile-chat-failure">
-            {chat.pendingFailure}
-          </Text>
-        ) : null}
-        {chat.activeAttempt !== undefined ? (
-          <AttemptStatus
-            outcome={chat.activeAttempt.outcome}
-            testID="mobile-thread-attempt-status"
-          />
-        ) : chat.retryableAttempt !== undefined ? (
-          <AttemptStatus
-            outcome={chat.retryableAttempt.outcome}
-            testID="mobile-thread-attempt-status"
-          />
-        ) : null}
-        {view.thread.handoffWarning !== undefined ? (
-          <Text style={styles.warningText} testID="mobile-thread-handoff-warning">
-            {MOBILE_COPY.handoffWarning}
-          </Text>
-        ) : null}
-        <ThreadWorkShelf
-          items={view.workItems}
-          {...(view.followUp === undefined ? {} : { followUp: view.followUp })}
-          {...(props.allowProductMutations
-            ? {
-                onCompleteItem: chat.completeWorkItem,
-                onCancelItem: chat.cancelWorkItem,
-                onCompleteFollowUp: chat.completeFollowUp,
-              }
-            : {})}
-        />
-        {looseAttachments.length > 0 || view.citations.length > 0 ? (
-          <View style={styles.metaBlock} testID="mobile-thread-meta">
-            {looseAttachments.length > 0 ? attachmentChips(looseAttachments, false) : null}
-            {view.citations.map((citation) => (
-              <Text key={String(citation.citationId)} style={styles.metaText}>
-                {MOBILE_COPY.citationLabel}: {citation.sourceTitle}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-      </View>,
-    );
-    if (messages.length === 0)
-      row(
-        "chat-empty",
-        <View style={styles.emptyChat} testID="mobile-thread-empty">
-          <Text style={styles.emptyTitle}>{MOBILE_COPY.threadStart}</Text>
-          <Text style={styles.emptyBody}>{MOBILE_COPY.threadStartHelp}</Text>
-        </View>,
-      );
-    messages.forEach(({ content, targets }, index) => {
-      const isLastAssistant =
-        index ===
-        messages.reduce(
-          (last, entry, i) =>
-            entry.content.role.toLowerCase() !== "user" &&
-            entry.content.role.toLowerCase() !== "human"
-              ? i
-              : last,
-          -1,
-        );
-      const retryable = chat.retryableAttempt;
-      const showRetry =
-        isLastAssistant &&
-        retryable !== undefined &&
-        chat.activeAttempt === undefined &&
-        props.allowProductMutations;
-      const sentWith = attachmentsByMessage.get(String(content.contentId)) ?? [];
-      const annotationsBefore =
-        chatAnnotations.beforeContentId.get(String(content.contentId)) ?? [];
-      const annotationsAfter = chatAnnotations.afterContentId.get(String(content.contentId)) ?? [];
-      row(
-        `chat:${String(content.contentId)}`,
-        <View
-          {...focusMark(
-            String(content.contentId) === focusContentId,
-            "mobile-thread-focused-message",
-          )}
-          style={styles.messageWithAttachments}
-        >
-          {annotationsBefore.map((annotation, itemIndex) =>
-            annotation.kind === "handoff" ? (
-              <TranscriptHandoffDivider
-                entry={annotation.entry}
-                key={`before-${String(content.contentId)}-${String(itemIndex)}`}
-                testID={`mobile-chat-handoff-${String(content.contentId)}`}
+            {turn.response !== undefined && turn.response.length > 0 ? (
+              <MessageBubble
+                {...(turn.status === "completed" ? { at: turn.updatedAt } : {})}
+                actionRow={index === workTurns.length - 1}
+                replyDetail={replyDetail}
+                body={turn.response}
+                role="assistant"
+                testID={`mobile-work-reply-${String(turn.turnId)}`}
+                turnActions={turnActionsFor(
+                  turn.status === "completed"
+                    ? mobileWorkTurnTargets(workTurns, index, "assistant")
+                    : undefined,
+                )}
               />
-            ) : (
-              <Text
-                key={`described-before-${String(content.contentId)}-${String(itemIndex)}`}
-                style={styles.metaText}
-                testID={`mobile-chat-described-images-${String(content.contentId)}-${String(itemIndex)}`}
-              >
-                {annotation.text}
-              </Text>
-            ),
-          )}
-          <MessageBubble
-            at={sentAt.get(String(content.contentId))}
-            replyDetail={props.replyDetail}
-            body={content.body}
-            role={content.role}
-            actionRow={isLastAssistant}
-            testID={`mobile-message-${content.contentId}`}
-            turnActions={props.turnActionsFor(targets)}
-            {...(content.parts === undefined ? {} : { parts: content.parts })}
-            {...(showRetry
+            ) : turn.failure !== undefined ? (
+              <Text style={styles.warningText}>{turn.failure.message}</Text>
+            ) : null}
+            <SteeredMessages
+              replyDetail={replyDetail}
+              steered={turn.steeredMessages}
+              testID={`mobile-work-steered-${String(turn.turnId)}`}
+            />
+            <TurnFiles
+              activity={workTurnActivity(turn)}
+              testID={`mobile-work-files-${String(turn.turnId)}`}
+            />
+            {threadRoutineReceipts(turn.toolSteps).map((routine) => (
+              <RoutineReceiptCard
+                key={routine.routineId}
+                routine={routine}
+                testID={`mobile-work-routine-${routine.routineId}`}
+              />
+            ))}
+          </View>,
+          String(turn.turnId) === focusTurnId,
+        );
+      });
+    }
+    if (codeTurns !== undefined) {
+      if (codeHasEarlier)
+        row("code-earlier", <Text style={styles.metaText}>{MOBILE_COPY.codeEarlierTurns}</Text>);
+      if (codeTurns.length === 0)
+        row("code-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
+      codeTurns.forEach((turn, turnIndex) => {
+        const handoff = codeHandoffs.get(turn.operationId);
+        row(
+          `code:${turn.operationId}`,
+          <View
+            style={styles.transcript}
+            {...focusMark(String(turn.operationId) === focusTurnId, "mobile-thread-focused-turn")}
+          >
+            {handoff === undefined ? null : (
+              <TranscriptHandoffDivider
+                entry={handoff}
+                testID={`mobile-code-handoff-${turn.operationId}`}
+              />
+            )}
+            {turn.prompt.length === 0 ? null : (
+              <MessageBubble
+                at={turn.startedAt}
+                replyDetail={replyDetail}
+                body={turn.prompt}
+                role="user"
+                testID={`mobile-code-prompt-${turn.operationId}`}
+                turnActions={turnActionsFor(mobileCodeTurnTargets(codeTurns, turnIndex, "user"))}
+              />
+            )}
+            {sentWithTurn(turn.attachments)}
+            <TurnActivityView
+              activity={codeTurnActivity(turn)}
+              live={turn.status === "waiting"}
+              replyDetail={replyDetail}
+              testID={`mobile-code-activity-${turn.operationId}`}
+            />
+            {turn.assistant.map((part, index) => (
+              <MessageBubble
+                replyDetail={replyDetail}
+                body={part}
+                key={`${turn.operationId}-${index}`}
+                {...(stableOpenCitedFile === undefined
+                  ? {}
+                  : { onOpenCitedFile: stableOpenCitedFile })}
+                role="assistant"
+                testID={`mobile-code-reply-${turn.operationId}-${index}`}
+                {...(index === turn.assistant.length - 1
+                  ? {
+                      actionRow: turnIndex === codeTurns.length - 1,
+                      ...(turn.status === "completed" ? { at: turn.updatedAt } : {}),
+                      turnActions: turnActionsFor(
+                        mobileCodeTurnTargets(codeTurns, turnIndex, "assistant"),
+                      ),
+                    }
+                  : {})}
+              />
+            ))}
+            <SteeredMessages
+              replyDetail={replyDetail}
+              steered={turn.steeredMessages}
+              testID={`mobile-code-steered-${turn.operationId}`}
+            />
+            {/* A turn held at a usage limit says so once, in the working pill
+            over the composer, with its reset; a line here repeated it. */}
+            {turn.status === "failed" || turn.status === "interrupted" ? (
+              <Text style={styles.warningText}>{chatAttemptStatusLabel(turn.status)}</Text>
+            ) : null}
+            <TurnFiles
+              activity={codeTurnActivity(turn)}
+              onReview={stableOpenReview}
+              testID={`mobile-code-files-${turn.operationId}`}
+            />
+            {turn.routines.map((routine) => (
+              <RoutineReceiptCard
+                key={routine.routineId}
+                routine={routine}
+                testID={`mobile-code-routine-${routine.routineId}`}
+              />
+            ))}
+          </View>,
+          String(turn.operationId) === focusTurnId,
+        );
+      });
+    }
+    if (view !== undefined) {
+      row(
+        "chat-head",
+        <View style={styles.chatHead}>
+          {pendingPrompt !== undefined ? (
+            <Text style={styles.metaText} testID="mobile-chat-pending">
+              Sending… {pendingPrompt}
+            </Text>
+          ) : null}
+          {pendingFailure !== undefined ? (
+            <Text style={styles.warningText} testID="mobile-chat-failure">
+              {pendingFailure}
+            </Text>
+          ) : null}
+          {activeAttempt !== undefined ? (
+            <AttemptStatus outcome={activeAttempt.outcome} testID="mobile-thread-attempt-status" />
+          ) : retryableAttempt !== undefined ? (
+            <AttemptStatus
+              outcome={retryableAttempt.outcome}
+              testID="mobile-thread-attempt-status"
+            />
+          ) : null}
+          {view.thread.handoffWarning !== undefined ? (
+            <Text style={styles.warningText} testID="mobile-thread-handoff-warning">
+              {MOBILE_COPY.handoffWarning}
+            </Text>
+          ) : null}
+          <ThreadWorkShelf
+            items={view.workItems}
+            {...(view.followUp === undefined ? {} : { followUp: view.followUp })}
+            {...(allowProductMutations
               ? {
-                  extraActions: [
-                    {
-                      id: "retry",
-                      label: `Retry ${chatAttemptStatusLabel(retryable.outcome).toLowerCase()}`,
-                      icon: "refresh-outline" as const,
-                      onPress: () => void chat.retry(),
-                    },
-                  ],
+                  onCompleteItem: (item) => chatActionsRef.current.completeWorkItem(item),
+                  onCancelItem: (item) => chatActionsRef.current.cancelWorkItem(item),
+                  onCompleteFollowUp: (followUp) =>
+                    chatActionsRef.current.completeFollowUp(followUp),
                 }
               : {})}
           />
-          {sentWith.length > 0 ? attachmentChips(sentWith, true) : null}
-          {annotationsAfter.map((annotation, itemIndex) =>
-            annotation.kind === "handoff" ? (
-              <TranscriptHandoffDivider
-                entry={annotation.entry}
-                key={`after-${String(content.contentId)}-${String(itemIndex)}`}
-                testID={`mobile-chat-handoff-after-${String(content.contentId)}-${String(itemIndex)}`}
-              />
-            ) : (
-              <Text
-                key={`described-after-${String(content.contentId)}-${String(itemIndex)}`}
-                style={styles.metaText}
-                testID={`mobile-chat-described-images-after-${String(content.contentId)}-${String(itemIndex)}`}
-              >
-                {annotation.text}
-              </Text>
-            ),
-          )}
-        </View>,
-        String(content.contentId) === focusContentId,
-      );
-    });
-    if (chatAnnotations.trailing.length > 0)
-      row(
-        "chat-trailing",
-        <View style={styles.transcript}>
-          {chatAnnotations.trailing.map((annotation, itemIndex) =>
-            annotation.kind === "handoff" ? (
-              <TranscriptHandoffDivider
-                entry={annotation.entry}
-                key={`trailing-${String(itemIndex)}`}
-                testID={`mobile-chat-handoff-trailing-${String(itemIndex)}`}
-              />
-            ) : (
-              <Text
-                key={`described-trailing-${String(itemIndex)}`}
-                style={styles.metaText}
-                testID={`mobile-chat-described-images-trailing-${String(itemIndex)}`}
-              >
-                {annotation.text}
-              </Text>
-            ),
-          )}
+          {looseAttachments.length > 0 || view.citations.length > 0 ? (
+            <View style={styles.metaBlock} testID="mobile-thread-meta">
+              {looseAttachments.length > 0 ? attachmentChips(looseAttachments, false) : null}
+              {view.citations.map((citation) => (
+                <Text key={String(citation.citationId)} style={styles.metaText}>
+                  {MOBILE_COPY.citationLabel}: {citation.sourceTitle}
+                </Text>
+              ))}
+            </View>
+          ) : null}
         </View>,
       );
-  }
-  return rows;
+      if (messages.length === 0)
+        row(
+          "chat-empty",
+          <View style={styles.emptyChat} testID="mobile-thread-empty">
+            <Text style={styles.emptyTitle}>{MOBILE_COPY.threadStart}</Text>
+            <Text style={styles.emptyBody}>{MOBILE_COPY.threadStartHelp}</Text>
+          </View>,
+        );
+      let lastAssistantIndex = -1;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const role = messages[i]?.content.role.toLowerCase();
+        if (role !== undefined && role !== "user" && role !== "human") {
+          lastAssistantIndex = i;
+          break;
+        }
+      }
+      messages.forEach(({ content, targets }, index) => {
+        const isLastAssistant = index === lastAssistantIndex;
+        const retryable = retryableAttempt;
+        const showRetry =
+          isLastAssistant &&
+          retryable !== undefined &&
+          activeAttempt === undefined &&
+          allowProductMutations;
+        const sentWith = attachmentsByMessage.get(String(content.contentId)) ?? [];
+        const annotationsBefore =
+          chatAnnotations.beforeContentId.get(String(content.contentId)) ?? [];
+        const annotationsAfter =
+          chatAnnotations.afterContentId.get(String(content.contentId)) ?? [];
+        row(
+          `chat:${String(content.contentId)}`,
+          <View
+            {...focusMark(
+              String(content.contentId) === focusContentId,
+              "mobile-thread-focused-message",
+            )}
+            style={styles.messageWithAttachments}
+          >
+            {annotationsBefore.map((annotation, itemIndex) =>
+              annotation.kind === "handoff" ? (
+                <TranscriptHandoffDivider
+                  entry={annotation.entry}
+                  key={`before-${String(content.contentId)}-${String(itemIndex)}`}
+                  testID={`mobile-chat-handoff-${String(content.contentId)}`}
+                />
+              ) : (
+                <Text
+                  key={`described-before-${String(content.contentId)}-${String(itemIndex)}`}
+                  style={styles.metaText}
+                  testID={`mobile-chat-described-images-${String(content.contentId)}-${String(itemIndex)}`}
+                >
+                  {annotation.text}
+                </Text>
+              ),
+            )}
+            <MessageBubble
+              at={sentAt.get(String(content.contentId))}
+              replyDetail={replyDetail}
+              body={content.body}
+              role={content.role}
+              actionRow={isLastAssistant}
+              testID={`mobile-message-${content.contentId}`}
+              turnActions={turnActionsFor(targets)}
+              {...(content.parts === undefined ? {} : { parts: content.parts })}
+              {...(showRetry
+                ? {
+                    extraActions: [
+                      {
+                        id: "retry",
+                        label: `Retry ${chatAttemptStatusLabel(retryable.outcome).toLowerCase()}`,
+                        icon: "refresh-outline" as const,
+                        onPress: () => void chatActionsRef.current.retry(),
+                      },
+                    ],
+                  }
+                : {})}
+            />
+            {sentWith.length > 0 ? attachmentChips(sentWith, true) : null}
+            {annotationsAfter.map((annotation, itemIndex) =>
+              annotation.kind === "handoff" ? (
+                <TranscriptHandoffDivider
+                  entry={annotation.entry}
+                  key={`after-${String(content.contentId)}-${String(itemIndex)}`}
+                  testID={`mobile-chat-handoff-after-${String(content.contentId)}-${String(itemIndex)}`}
+                />
+              ) : (
+                <Text
+                  key={`described-after-${String(content.contentId)}-${String(itemIndex)}`}
+                  style={styles.metaText}
+                  testID={`mobile-chat-described-images-after-${String(content.contentId)}-${String(itemIndex)}`}
+                >
+                  {annotation.text}
+                </Text>
+              ),
+            )}
+          </View>,
+          String(content.contentId) === focusContentId,
+        );
+      });
+      if (chatAnnotations.trailing.length > 0)
+        row(
+          "chat-trailing",
+          <View style={styles.transcript}>
+            {chatAnnotations.trailing.map((annotation, itemIndex) =>
+              annotation.kind === "handoff" ? (
+                <TranscriptHandoffDivider
+                  entry={annotation.entry}
+                  key={`trailing-${String(itemIndex)}`}
+                  testID={`mobile-chat-handoff-trailing-${String(itemIndex)}`}
+                />
+              ) : (
+                <Text
+                  key={`described-trailing-${String(itemIndex)}`}
+                  style={styles.metaText}
+                  testID={`mobile-chat-described-images-trailing-${String(itemIndex)}`}
+                >
+                  {annotation.text}
+                </Text>
+              ),
+            )}
+          </View>,
+        );
+    }
+    return rows;
+  }, [
+    activeAttempt,
+    allowProductMutations,
+    attachmentSource,
+    attachmentsByMessage,
+    chatAnnotations,
+    codeHandoffs,
+    codeHasEarlier,
+    codeTurns,
+    focusContentId,
+    focusTurnId,
+    hasOpenCitedFile,
+    hasOpenReview,
+    looseAttachments,
+    messages,
+    pendingFailure,
+    pendingPrompt,
+    replyDetail,
+    retryableAttempt,
+    sentAt,
+    styles,
+    turnActionsFor,
+    view,
+    workHandoffs,
+    workTurns,
+  ]);
 }
 
 /** The transcript drawn whole, where it is short or no list holds it. */

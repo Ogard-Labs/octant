@@ -36,4 +36,6 @@ export interface ThreadHookInput {
 
 export interface RefreshOptions {
   readonly quiet?: boolean;
+  /** Re-read only the active transcript without re-downloading full thread inventory. */
+  readonly transcriptOnly?: boolean;
 }

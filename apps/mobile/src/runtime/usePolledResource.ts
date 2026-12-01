@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { createPollGuard } from "./pollGuard";
+import { createPollGuard, samePolledValue } from "./pollGuard";
 import { pollWhileActive, type AppActivity } from "./pollWhileActive";
+
+export { samePolledValue };
 
 const nativeAppActivity: AppActivity = {
   isActive: () => AppState.currentState === "active",
@@ -72,7 +74,13 @@ export function usePolledResource<T>(
       try {
         const value = await load();
         landed = guard.finish(ticket);
-        if (landed) setState({ value, error: undefined });
+        if (landed) {
+          setState((previous) =>
+            previous.error === undefined && samePolledValue(previous.value, value)
+              ? previous
+              : { value, error: undefined },
+          );
+        }
       } catch (error) {
         landed = guard.finish(ticket);
         if (landed) setState((previous) => ({ value: previous.value, error }));

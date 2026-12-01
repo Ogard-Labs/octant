@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ChatMessagePart, ReplyDetailLevel } from "@octant/contracts";
@@ -77,7 +77,7 @@ function isResearchRole(role: string): boolean {
  * Conversation-first message presentation on Distilled glass or flat surfaces:
  * user = control-fill bubble; assistant = reasoning and tool rows, then bare prose.
  */
-export function MessageBubble(props: MessageBubbleProps) {
+export const MessageBubble = memo(function MessageBubble(props: MessageBubbleProps) {
   const { colors } = useTheme();
   const user = isUserRole(props.role);
   const research = isResearchRole(props.role);
@@ -235,4 +235,4 @@ export function MessageBubble(props: MessageBubbleProps) {
       ) : null}
     </View>
   );
-}
+});

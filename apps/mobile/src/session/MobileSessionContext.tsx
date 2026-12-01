@@ -253,7 +253,23 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
   }, [deviceKeyStore, guestHubStore, refreshHosts, registry, removeHost]);
 
   useEffect(() => {
-    setHealth(hub.health());
+    const next = hub.health();
+    setHealth((previous) =>
+      previous.length === next.length &&
+      previous.every((entry, index) => {
+        const candidate = next[index];
+        return (
+          candidate !== undefined &&
+          entry.hostId === candidate.hostId &&
+          entry.origin === candidate.origin &&
+          entry.label === candidate.label &&
+          entry.kind === candidate.kind &&
+          entry.detail === candidate.detail
+        );
+      })
+        ? previous
+        : next,
+    );
   }, [hub, hubEpoch]);
 
   const buildTransports = useRef(createStableTransports()).current;
@@ -274,33 +290,67 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     [transports],
   );
 
-  const value: MobileSessionContextValue = {
-    environment: { kind: "live" },
-    registry,
-    guestHubStore,
-    fullAccessWarnings,
-    relayChoices: relayLookup.choices,
-    deviceKeyStore,
-    bridge,
-    bridgeState,
-    hosts,
-    hostsLoaded,
-    hostsError,
-    health,
-    transports,
-    transport,
-    transportForHost,
-    refreshHosts,
-    resumeHost: (origin) => {
+  const resumeHost = useCallback(
+    (origin: string) => {
       hub.supervisorForOrigin(origin)?.retryNow();
       bridge.resume(origin);
     },
-    inboxHostFilter,
-    setInboxHostFilter,
-    placementHostId,
-    setPlacementHostId,
-    hub,
-  };
+    [bridge, hub],
+  );
+
+  const environment = useMemo<MobileSessionContextValue["environment"]>(
+    () => ({ kind: "live" }),
+    [],
+  );
+
+  const value = useMemo<MobileSessionContextValue>(
+    () => ({
+      environment,
+      registry,
+      guestHubStore,
+      fullAccessWarnings,
+      relayChoices: relayLookup.choices,
+      deviceKeyStore,
+      bridge,
+      bridgeState,
+      hosts,
+      hostsLoaded,
+      hostsError,
+      health,
+      transports,
+      transport,
+      transportForHost,
+      refreshHosts,
+      resumeHost,
+      inboxHostFilter,
+      setInboxHostFilter,
+      placementHostId,
+      setPlacementHostId,
+      hub,
+    }),
+    [
+      bridge,
+      bridgeState,
+      deviceKeyStore,
+      environment,
+      fullAccessWarnings,
+      guestHubStore,
+      health,
+      hosts,
+      hostsError,
+      hostsLoaded,
+      hub,
+      inboxHostFilter,
+      placementHostId,
+      refreshHosts,
+      registry,
+      relayLookup.choices,
+      resumeHost,
+      transport,
+      transportForHost,
+      transports,
+    ],
+  );
 
   return (
     <MobileSessionContext.Provider value={value}>{props.children}</MobileSessionContext.Provider>
@@ -362,36 +412,66 @@ function MockMobileSessionProvider(props: {
     return props.scenario.transports[0];
   }, [inboxHostFilter, props.scenario.transports, transportForHost]);
 
-  const value: MobileSessionContextValue = {
-    environment: {
+  const mockEnvironment = useMemo<MobileSessionContextValue["environment"]>(
+    () => ({
       kind: "mock",
       scenarioId: props.scenario.id,
       label: props.scenario.label,
       offlineDemo: props.scenario.offlineDemo === true,
       ...(props.onLeaveDemo === undefined ? {} : { leaveDemo: props.onLeaveDemo }),
-    },
-    registry,
-    guestHubStore,
-    fullAccessWarnings,
-    relayChoices,
-    deviceKeyStore,
-    bridge,
-    bridgeState: bridge.getState(),
-    hosts: props.scenario.hosts,
-    hostsLoaded: true,
-    hostsError: undefined,
-    health: props.scenario.health,
-    transports: props.scenario.transports,
-    transport,
-    transportForHost,
-    refreshHosts: async () => undefined,
-    resumeHost: () => undefined,
-    inboxHostFilter,
-    setInboxHostFilter,
-    placementHostId,
-    setPlacementHostId,
-    hub,
-  };
+    }),
+    [props.onLeaveDemo, props.scenario.id, props.scenario.label, props.scenario.offlineDemo],
+  );
+  const mockRefreshHosts = useCallback(async () => undefined, []);
+  const mockResumeHost = useCallback(() => undefined, []);
+  const mockBridgeState = useMemo(() => bridge.getState(), [bridge]);
+
+  const value = useMemo<MobileSessionContextValue>(
+    () => ({
+      environment: mockEnvironment,
+      registry,
+      guestHubStore,
+      fullAccessWarnings,
+      relayChoices,
+      deviceKeyStore,
+      bridge,
+      bridgeState: mockBridgeState,
+      hosts: props.scenario.hosts,
+      hostsLoaded: true,
+      hostsError: undefined,
+      health: props.scenario.health,
+      transports: props.scenario.transports,
+      transport,
+      transportForHost,
+      refreshHosts: mockRefreshHosts,
+      resumeHost: mockResumeHost,
+      inboxHostFilter,
+      setInboxHostFilter,
+      placementHostId,
+      setPlacementHostId,
+      hub,
+    }),
+    [
+      bridge,
+      deviceKeyStore,
+      fullAccessWarnings,
+      guestHubStore,
+      hub,
+      inboxHostFilter,
+      mockBridgeState,
+      mockEnvironment,
+      mockRefreshHosts,
+      mockResumeHost,
+      placementHostId,
+      props.scenario.health,
+      props.scenario.hosts,
+      props.scenario.transports,
+      registry,
+      relayChoices,
+      transport,
+      transportForHost,
+    ],
+  );
 
   return (
     <MobileSessionContext.Provider value={value}>{props.children}</MobileSessionContext.Provider>

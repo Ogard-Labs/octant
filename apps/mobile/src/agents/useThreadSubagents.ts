@@ -7,6 +7,8 @@ import {
   type MobileSubagent,
 } from "@octant/client-runtime";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+import { samePolledValue } from "../runtime/usePolledResource";
 
 /** How often the list is read while something in the thread is at work. */
 const WORKING_INTERVAL_MS = 3_000;
@@ -50,10 +52,21 @@ export function useThreadSubagents(input: {
     setTruncated(false);
   }, [transport, threadId]);
 
+  const [active, setActive] = useState(
+    () => AppState?.currentState === undefined || AppState.currentState === "active",
+  );
+  useEffect(() => {
+    if (typeof AppState?.addEventListener !== "function") return;
+    const subscription = AppState.addEventListener("change", (next) => {
+      setActive(next === "active");
+    });
+    return () => subscription?.remove();
+  }, []);
+
   const working = turnLive || subagents.some((subagent) => mobileSubagentIsActive(subagent.status));
 
   useEffect(() => {
-    if (transport === undefined || threadId === undefined || mode === undefined) return;
+    if (!active || transport === undefined || threadId === undefined || mode === undefined) return;
     const controller = new AbortController();
     reading.current?.abort();
     reading.current = controller;
@@ -66,15 +79,22 @@ export function useThreadSubagents(input: {
       ]);
       if (controller.signal.aborted) return;
       if (read.status === "listed") {
-        setSubagents(read.subagents);
+        setSubagents((previous) =>
+          samePolledValue(previous, read.subagents) ? previous : read.subagents,
+        );
         setTruncated(read.truncated);
         setRefused(false);
       } else if (read.status === "refused") {
-        setSubagents([]);
+        setSubagents((previous) => (previous.length === 0 ? previous : []));
         setRefused(true);
       }
-      if (tasks?.status === "listed") setLiveTasks(tasks.tasks);
-      else if (tasks?.status === "refused") setLiveTasks([]);
+      if (tasks?.status === "listed") {
+        setLiveTasks((previous) =>
+          samePolledValue(previous, tasks.tasks) ? previous : tasks.tasks,
+        );
+      } else if (tasks?.status === "refused") {
+        setLiveTasks((previous) => (previous.length === 0 ? previous : []));
+      }
     })();
     const timer = setTimeout(
       () => setTick((value) => value + 1),
@@ -84,7 +104,7 @@ export function useThreadSubagents(input: {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [transport, threadId, mode, working, tick]);
+  }, [active, transport, threadId, mode, working, tick]);
 
   const refresh = useCallback(() => setTick((value) => value + 1), []);
   return { subagents, liveTasks, refused, truncated, refresh };

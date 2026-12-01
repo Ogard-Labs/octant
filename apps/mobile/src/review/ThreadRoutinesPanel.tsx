@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { Text } from "../ui/Text";
+import { samePolledValue } from "../runtime/usePolledResource";
 import { loadMobileThreadRoutines } from "@octant/client-runtime";
 import type { MobileRemoteTransport, MobileThreadRoutine } from "@octant/client-runtime";
 import { routineScheduleLabel } from "@octant/domain";
@@ -36,30 +37,53 @@ export function ThreadRoutinesPanel(props: {
   useEffect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const isActive = () =>
+      AppState?.currentState === undefined || AppState.currentState === "active";
     const load = async () => {
+      if (disposed || !isActive()) return;
       const result = await loadMobileThreadRoutines(transport, { threadId, mode, projectId });
       if (!disposed) {
         switch (result.status) {
           // A list cut short still says what it read; it is true, if not whole.
           case "loaded":
           case "truncated":
-            setRead({ threadId, routines: result.routines });
+            setRead((previous) =>
+              previous?.threadId === threadId && samePolledValue(previous.routines, result.routines)
+                ? previous
+                : { threadId, routines: result.routines },
+            );
             break;
           // The host does not let this phone read routines, so none are shown.
           case "refused":
-            setRead({ threadId, routines: [] });
+            setRead((previous) =>
+              previous?.threadId === threadId && previous.routines.length === 0
+                ? previous
+                : { threadId, routines: [] },
+            );
             break;
           // A failed read keeps the last answer; the next poll tries again.
           case "failed":
             break;
         }
-        timer = setTimeout(() => void load(), REFRESH_MS);
+        if (isActive()) timer = setTimeout(() => void load(), REFRESH_MS);
       }
     };
     void load();
+    const subscription =
+      typeof AppState?.addEventListener === "function"
+        ? AppState.addEventListener("change", (next) => {
+            if (next === "active") {
+              clearTimeout(timer);
+              void load();
+            } else {
+              clearTimeout(timer);
+            }
+          })
+        : undefined;
     return () => {
       disposed = true;
       clearTimeout(timer);
+      subscription?.remove();
     };
   }, [transport, threadId, mode, projectId]);
   const routines = read?.threadId === threadId ? read.routines : [];

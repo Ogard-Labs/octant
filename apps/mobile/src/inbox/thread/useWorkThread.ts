@@ -1,5 +1,5 @@
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   loadMobileWorkThread,
   loadMobileWorkTranscript,
@@ -17,10 +17,13 @@ export function useWorkThread(input: ThreadHookInput) {
   const threadId = target?.threadId;
   const enabled = target?.mode === "work";
   const [thread, setThread] = useState<WorkThread | undefined>();
+  const threadRef = useRef<WorkThread | undefined>(undefined);
+  threadRef.current = thread;
   const [turns, setTurns] = useState<ReadonlyArray<WorkTurnState> | undefined>();
   const attachments = useThreadAttachments("work", input);
 
   useEffect(() => {
+    threadRef.current = undefined;
     setThread(undefined);
     setTurns(undefined);
   }, [identity]);
@@ -30,19 +33,31 @@ export function useWorkThread(input: ThreadHookInput) {
       if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
         return;
       }
+      // During 750ms live-turn polls, skip re-downloading `/api/work/threads/bootstrap`
+      // once thread metadata is already loaded; read only this thread's transcript.
+      const reuseLoadedThread =
+        options?.transcriptOnly === true &&
+        threadRef.current !== undefined &&
+        String(threadRef.current.id) === threadId;
       await runLoad({
         guard,
         identity,
         quiet: options?.quiet === true,
         ui,
         failure: "Could not load the Work thread.",
-        load: () =>
-          Promise.all([
+        load: async () => {
+          if (reuseLoadedThread) {
+            const transcript = await loadMobileWorkTranscript(transport, threadId);
+            return [undefined as WorkThread | undefined, transcript] as const;
+          }
+          const [loaded, transcript] = await Promise.all([
             loadMobileWorkThread(transport, threadId),
             loadMobileWorkTranscript(transport, threadId),
-          ]),
+          ]);
+          return [loaded as WorkThread | undefined, transcript] as const;
+        },
         onLoaded: ([loaded, transcript]) => {
-          setThread(loaded);
+          if (loaded !== undefined) setThread(loaded);
           setTurns(transcript.turns);
         },
         onFailed: () => {

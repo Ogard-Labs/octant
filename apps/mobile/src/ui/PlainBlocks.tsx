@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import * as Clipboard from "expo-clipboard";
@@ -93,7 +93,7 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
 }
 
 /** Paragraphs, headings, lists and code without a native Markdown renderer. */
-export function PlainBlocks(props: MessageBlocksProps) {
+export const PlainBlocks = memo(function PlainBlocks(props: MessageBlocksProps) {
   const blocks = useMemo(() => parseMarkdownBlocks(props.text), [props.text]);
   const styles = useBlockStyles(props.tone);
 
@@ -104,7 +104,7 @@ export function PlainBlocks(props: MessageBlocksProps) {
       ))}
     </View>
   );
-}
+});
 
 function CodeBlock(props: {
   readonly code: string;
