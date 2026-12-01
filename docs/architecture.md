@@ -2792,8 +2792,10 @@ before use, and are never silently reset or reused. On Windows the host can use
 up to four Git checkout workers for new managed worktrees with at least 1,000
 eligible files. An explicit Git checkout worker or threshold setting takes
 precedence. Local Windows commits use a command-local Git setting to skip
-the automatic maintenance child. When starting from remote,
-the host fetches and resolves the base branch's tracked upstream branch even
+the automatic maintenance child. Local Windows checkout observations read the
+patch and line totals in one Git invocation. Separate reads handle whitespace
+filtering and output that exceeds the combined command's buffer. When starting
+from remote, the host fetches and resolves the base branch's tracked upstream branch even
 when its remote branch name differs from local, falling back to
 `<remote>/<branch>`. Operations use checkout-relative targets, symlink and
 identity checks, atomic writes, bounded output, and structured verdicts.

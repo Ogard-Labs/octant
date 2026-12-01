@@ -1,62 +1,85 @@
 name: Windows CLI service lifecycle
 
 on:
+  pull_request:
+    # A draft runs nothing; marking it ready for review starts the run.
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/windows-cli.yml
+      - packages/cli/src/cli.ts
+      - packages/cli/src/serverLifecycle.ts
+      - packages/cli/src/serverRun.ts
+      - packages/cli/src/serviceManager.ts
+      - packages/cli/src/web.ts
+      - packages/cli/src/windowsHost.ts
+      - packages/host-runtime/native/windows-host-owner/**
+      - packages/host-runtime/src/windowsHost*
+      - apps/server/src/windowsForeground.ts
+      - scripts/windows-cli/**
   workflow_dispatch:
-    inputs:
-      launcher_only:
-        description: Build the x64 test launcher for the Windows 11 fixture
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: windows-cli-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  git-ports:
-    name: Measure Octant Git on Windows
-    if: ${{ !inputs.launcher_only }}
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [windows-2025, windows-11-arm]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+  lifecycle:
+    if: github.event.pull_request.draft != true
+    name: Run the octant CLI's per-user service on Windows
+    runs-on: windows-2025
+    timeout-minutes: 20
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - if: matrix.runner == 'windows-11-arm'
-        shell: pwsh
-        run: |
-          cmake -S apps/desktop/native/windows-confine -B "$env:RUNNER_TEMP/confine-build" -A ARM64
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build "$env:RUNNER_TEMP/confine-build" --config Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          bun scripts/windows-cli/measure-git-port-observation.ts "$env:RUNNER_TEMP/confine-build/Release/octant-windows-confine.exe"
-      - if: matrix.runner == 'windows-2025'
-        run: bun scripts/windows-cli/measure-git-port-observation.ts
-
-  fixture-launcher:
-    if: inputs.launcher_only
-    runs-on: windows-2025
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          persist-credentials: false
-      - name: Build the native launcher for the scratch fixture
-        shell: pwsh
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      # The CLI and the server it starts from a source run both load their
+      # native binding and credential helper from `native` beside the checkout.
+      - name: Build the native host binding and credential helper beside the checkout
         run: |
-          cmake -S apps/desktop/native/windows-confine -B "$env:RUNNER_TEMP/octant-fixture-launcher" -A x64
+          $octantNodeVersion = (node -p process.version).Trim()
+          if ($octantNodeVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid SDK version' }
+          $octantArchive = "node-$octantNodeVersion-headers.tar.gz"
+          $octantBase = "https://nodejs.org/download/release/$octantNodeVersion"
+          Invoke-WebRequest "$octantBase/$octantArchive" -OutFile "$env:RUNNER_TEMP/$octantArchive"
+          Invoke-WebRequest "$octantBase/win-x64/node.lib" -OutFile "$env:RUNNER_TEMP/node.lib"
+          $octantSums = (Invoke-WebRequest "$octantBase/SHASUMS256.txt").Content -split "`n"
+          foreach ($octantEntry in @(@($octantArchive, $octantArchive), @('node.lib', 'win-x64/node.lib'))) {
+            $octantExpected = ($octantSums | Where-Object { $_.Trim().EndsWith("  $($octantEntry[1])") }).Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[0]
+            $octantActual = (Get-FileHash "$env:RUNNER_TEMP/$($octantEntry[0])" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($octantActual -ne $octantExpected) { throw 'Public SDK checksum mismatch' }
+          }
+          tar -xf "$env:RUNNER_TEMP/$octantArchive" -C "$env:RUNNER_TEMP"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build "$env:RUNNER_TEMP/octant-fixture-launcher" --config Release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: octant-fixture-launcher-x64
-          path: ${{ runner.temp }}/octant-fixture-launcher/Release/octant-windows-confine.exe
-          if-no-files-found: error
-          retention-days: 1
+          cmake -S packages/host-runtime/native/windows-host-owner -B "$env:RUNNER_TEMP/owner-build" -A x64 "-DOCTANT_NODE_HEADERS=$env:RUNNER_TEMP/node-$octantNodeVersion/include/node" "-DOCTANT_NODE_IMPORT_LIB=$env:RUNNER_TEMP/node.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/owner-build" --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -S apps/desktop/native/windows-credential-helper -B "$env:RUNNER_TEMP/credential-build" -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "$env:RUNNER_TEMP/credential-build" --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $octantNative = Join-Path (Split-Path -Parent $env:GITHUB_WORKSPACE) 'native'
+          New-Item -ItemType Directory -Path $octantNative -Force | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" $octantNative
+          Copy-Item "$env:RUNNER_TEMP/credential-build/Release/octant-credential-helper.exe" $octantNative
+      - name: Report the runner account's elevation
+        run: |
+          $octantPrincipal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+          Write-Output "Administrator token: $($octantPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+      # The runner's token is elevated, and the native profile refuses a token
+      # whose default owner is Administrators. The owner reader runs the smoke
+      # with a restricted token whose default owner is the user, inside a
+      # kill-on-close job that also ends any host the smoke left running.
+      - name: Resolve paths, start, reach, stop, disable and uninstall the per-user service
+        run: |
+          & "$env:RUNNER_TEMP/owner-build/Release/octant-windows-owner-reader.exe" --profile-user-owner (Get-Command bun).Source "$pwd/scripts/windows-cli/smoke.ts" "$env:RUNNER_TEMP/owner-build/Release/octant-windows-host-owner.node" octant lifecycle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

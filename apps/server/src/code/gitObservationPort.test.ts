@@ -13,7 +13,7 @@ import {
 import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { GitObservationPort, type GitObservation } from "./gitObservationPort";
 
@@ -878,47 +878,43 @@ function observationPortWithNumstat(stdout: string): GitObservationPort {
  */
 function recordingPort(
   onCall: (args: readonly string[]) => void,
-  override: (
-    args: readonly string[],
-  ) =>
-    | { exitCode: number; stdout: string }
-    | undefined
-    | Promise<{ exitCode: number; stdout: string } | undefined> = () => undefined,
+  override: (args: readonly string[]) => { exitCode: number; stdout: string } | undefined = () =>
+    undefined,
   platform?: NodeJS.Platform,
 ): GitObservationPort {
-  return new GitObservationPort(
-    {
-      ...confinedOptions(),
-      ...(platform === undefined ? {} : { platform }),
-    },
-    {
-      realpath,
-      execFile: async (file, args, environment, signal) => {
+  const options = {
+    ...confinedOptions(),
+    ...(platform === undefined ? {} : { platform }),
+  };
+  return new GitObservationPort(options, {
+    realpath,
+    execFile: (file, args, environment, signal) =>
+      new Promise((resolve) => {
         onCall(args);
-        const replaced = await override(args);
-        if (replaced !== undefined) return replaced;
-        return new Promise((resolve) => {
-          nodeExecFile(
-            file,
-            [...args],
-            {
-              encoding: "buffer",
-              env: environment,
-              shell: false,
-              signal,
-              maxBuffer: 2 * 1024 * 1024,
-            },
-            (error, stdoutBytes) => {
-              resolve({
-                exitCode: error && typeof error.code === "number" ? error.code : error ? 1 : 0,
-                stdout: stdoutBytes.toString("utf8"),
-              });
-            },
-          );
-        });
-      },
-    },
-  );
+        const replaced = override(args);
+        if (replaced !== undefined) {
+          resolve(replaced);
+          return;
+        }
+        nodeExecFile(
+          file,
+          [...args],
+          {
+            encoding: "buffer",
+            env: environment,
+            shell: false,
+            signal,
+            maxBuffer: 2 * 1024 * 1024,
+          },
+          (error, stdoutBytes) => {
+            resolve({
+              exitCode: error && typeof error.code === "number" ? error.code : error ? 1 : 0,
+              stdout: stdoutBytes.toString("utf8"),
+            });
+          },
+        );
+      }),
+  });
 }
 
 /**
