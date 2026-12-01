@@ -1,21 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { MOBILE_PLACES, placeFor, shippedMobilePlaces, screenHidesNew } from "./places";
+import {
+  MOBILE_PLACES,
+  placeFor,
+  screenHidesNew,
+  shippedMobilePlaces,
+  workbenchPlaces,
+} from "./places";
 
 describe("the phone's places", () => {
-  it("shows Home, Threads, Pull requests and Inbox, while Bots stays hidden until its work lands", () => {
+  it("opens on Threads, then Inbox, Pull requests and Settings, while Bots stays hidden until its work lands", () => {
     expect(shippedMobilePlaces().map((place) => place.id)).toEqual([
-      "home",
       "threads",
-      "prs",
       "inbox",
+      "prs",
+      "settings",
     ]);
     expect(MOBILE_PLACES.map((place) => place.id)).toEqual([
-      "home",
-      "bots",
       "threads",
-      "prs",
+      "bots",
       "inbox",
+      "prs",
+      "settings",
     ]);
+  });
+
+  it("leaves Settings out of the workbench's places, which has it among its own controls", () => {
+    expect(workbenchPlaces().map((place) => place.id)).toEqual(["threads", "inbox", "prs"]);
   });
 
   it("gives every icon a spoken label", () => {
@@ -29,9 +39,10 @@ describe("the phone's places", () => {
       expect(screenHidesNew(screen)).toBe(false);
   });
 
-  it("falls back to Home for a place that has not shipped", () => {
+  it("falls back to Threads for a place that has not shipped or is not in the bar", () => {
     expect(placeFor("inbox")).toBe("inbox");
-    expect(placeFor("bots")).toBe("home");
-    expect(placeFor("anything")).toBe("home");
+    expect(placeFor("bots")).toBe("threads");
+    expect(placeFor("home")).toBe("threads");
+    expect(placeFor("anything")).toBe("threads");
   });
 });

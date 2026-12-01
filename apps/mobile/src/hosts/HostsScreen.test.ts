@@ -5,9 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { HostsScreen } from "./HostsScreen";
 
-const { context, none } = vi.hoisted(() => {
+const { context, none, removeComputer } = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
-  return { context: { session: undefined as unknown }, none: () => null };
+  return {
+    context: { session: undefined as unknown },
+    none: () => null,
+    removeComputer: vi.fn(async () => ({ localCredentialRemoved: true })),
+  };
 });
 
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -15,14 +19,36 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
 }));
-vi.mock("../navigation/ScreenHeader", () => ({ ScreenHeader: none }));
+// The bar's search field, as a plain field: the system's own is not drawn here.
+vi.mock("../navigation/ScreenHeader", () => ({
+  ScreenHeader: (props: {
+    readonly title: string;
+    readonly search?: { readonly onChangeText: (text: string) => void };
+  }) =>
+    createElement(
+      "header",
+      null,
+      createElement("h1", { "data-testid": "title" }, props.title),
+      props.search === undefined
+        ? null
+        : createElement("input", {
+            "data-testid": "search",
+            onChange: (event: { readonly target: { readonly value: string } }) =>
+              props.search?.onChangeText(event.target.value),
+          }),
+    ),
+}));
 vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => context.session,
 }));
-vi.mock("../session/mobileSessionLifecycle", () => ({ createMobileHostRemover: () => none }));
+vi.mock("../session/mobileSessionLifecycle", () => ({
+  createMobileHostRemover: () => removeComputer,
+}));
 vi.mock("../share/mobileShareStaging", () => ({ mobileShareStagingFs: {} }));
 vi.mock("../share/shareStagingStore", () => ({ clearAllStagedShares: async () => undefined }));
-vi.mock("../appearance/AppearanceBackgroundPanel", () => ({ AppearanceBackgroundPanel: none }));
+vi.mock("../appearance/AppearanceBackgroundPanel", () => ({
+  AppearanceBackgroundPanel: () => createElement("section", { "data-testid": "appearance" }),
+}));
 vi.mock("../approvals/DeviceRevokePanel", () => ({ DeviceRevokePanel: none }));
 vi.mock("../notifications/enablePhoneNotifications", () => ({
   forgetPhoneNotificationsForHost: async () => ({ localCleared: true }),
@@ -34,7 +60,10 @@ vi.mock("../notifications/mobileNotificationPort", () => ({ mobileNotificationPo
 vi.mock("../notifications/mobilePushRegistrationBook", () => ({
   mobilePushRegistrationBook: () => ({}),
 }));
-vi.mock("../notifications/PushNotificationsPanel", () => ({ PushNotificationsPanel: none }));
+vi.mock("../notifications/PushNotificationsPanel", () => ({
+  PushNotificationsPanel: (props: { readonly hostLabel: string }) =>
+    createElement("section", { "data-testid": "notifications" }, props.hostLabel),
+}));
 vi.mock("../security/deviceIntegrityPort", () => ({
   createUnavailableDeviceIntegrityPort: () => ({}),
 }));
@@ -54,7 +83,10 @@ vi.mock("./NewDevicesPanel", () => ({ NewDevicesPanel: none }));
 vi.mock("./OwnerAlertsPanel", () => ({ OwnerAlertsPanel: none }));
 vi.mock("./OwnerMovesPanel", () => ({ OwnerMovesPanel: none }));
 vi.mock("./PairingPanel", () => ({ PairingPanel: none }));
-vi.mock("./RemoveHostPanel", () => ({ RemoveHostPanel: none }));
+vi.mock("./RemoveHostPanel", () => ({
+  RemoveHostPanel: (props: { readonly onRemove: () => void }) =>
+    createElement("button", { "data-testid": "remove", onClick: props.onRemove }),
+}));
 vi.mock("./RelayChoicePanel", () => ({ RelayChoicePanel: none }));
 
 let container: HTMLDivElement;
@@ -93,7 +125,10 @@ function sampleSession(leaveDemo?: () => void) {
   };
 }
 
-async function show(entryMode: "manage" | "add") {
+async function show(
+  entryMode: "manage" | "add",
+  more: Partial<Parameters<typeof HostsScreen>[0]> = {},
+) {
   await act(async () => {
     root.render(
       createElement(
@@ -103,10 +138,29 @@ async function show(entryMode: "manage" | "add") {
           entryMode,
           onPaired: () => undefined,
           newDevicesRefreshKey: 0,
+          ...more,
         }),
       ),
     );
   });
+}
+
+const studio = { hostId: "11111111-1111-4111-8111-111111111111", label: "Studio Mac" };
+const laptop = { hostId: "22222222-2222-4222-8222-222222222222", label: "Travel MacBook" };
+/** A phone paired with two computers, both answering. */
+function pairedSession() {
+  const hosts = [studio, laptop].map((host) => ({
+    ...host,
+    origin: `https://${host.hostId}.example.test`,
+  }));
+  return {
+    ...sampleSession(),
+    environment: { kind: "live" },
+    hosts,
+    health: hosts.map((host) => ({ hostId: host.hostId, kind: "ready" })),
+    hub: { bridgeForOrigin: () => undefined },
+    deviceKeyStore: { findByOrigin: async () => undefined },
+  };
 }
 
 const seen = (testId: string) =>
@@ -138,4 +192,80 @@ it("describes the demo in Settings in the person's words", async () => {
   const notice = seen("mobile-hosts-mock-notice")?.textContent ?? "";
   expect(notice).not.toMatch(/listener|host/i);
   expect(notice).toContain("this phone");
+});
+
+it("lists the computers and the topics on its first page, with no computer's panels on it", async () => {
+  context.session = pairedSession();
+  const onOpenPage = vi.fn();
+  await show("manage", {
+    onAddComputer: () => undefined,
+    onOpenPage,
+    onOpenUsage: () => undefined,
+  });
+
+  expect(seen(`mobile-host-${studio.hostId}`)?.textContent).toContain("Studio Mac");
+  expect(seen(`mobile-host-${laptop.hostId}`)?.textContent).toContain("Travel MacBook");
+  for (const id of ["add-computer", "usage", "appearance", "privacy"])
+    expect(seen(`mobile-settings-${id}`)).toBeDefined();
+  // What is each computer's own, or a topic's, waits on its page.
+  expect(seen("notifications")).toBeUndefined();
+  expect(seen("appearance")).toBeUndefined();
+
+  await act(async () => seen(`mobile-host-${laptop.hostId}`)?.click());
+  expect(onOpenPage).toHaveBeenCalledWith({ kind: "computer", hostId: laptop.hostId });
+  await act(async () => seen("mobile-settings-appearance")?.click());
+  expect(onOpenPage).toHaveBeenLastCalledWith({ kind: "appearance" });
+});
+
+it("shows one computer's own settings on that computer's page, under its name", async () => {
+  context.session = pairedSession();
+  await show("manage", { page: { kind: "computer", hostId: laptop.hostId } });
+
+  expect(seen("title")?.textContent).toBe("Travel MacBook");
+  expect(seen("notifications")?.textContent).toBe("Travel MacBook");
+  expect(seen(`mobile-host-${studio.hostId}`)).toBeUndefined();
+  // A page is not searched; the first page is.
+  expect(seen("search")).toBeUndefined();
+});
+
+it("says on a removed computer's page that this phone could not delete its key for it", async () => {
+  const session = pairedSession();
+  context.session = {
+    ...session,
+    refreshHosts: async () => {
+      context.session = { ...session, hosts: session.hosts.slice(0, 1) };
+    },
+  };
+  removeComputer.mockResolvedValueOnce({ localCredentialRemoved: false });
+  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  await show("manage", { page });
+
+  await act(async () => seen("remove")?.click());
+  await show("manage", { page });
+  expect(seen(`mobile-settings-computer-${laptop.hostId}`)).toBeUndefined();
+  expect(seen("mobile-host-key-not-deleted")).toBeDefined();
+});
+
+it("finds a setting by a word for what it holds, and says when nothing matches", async () => {
+  context.session = pairedSession();
+  await show("manage", { onOpenPage: () => undefined, onOpenUsage: () => undefined });
+  const type = async (text: string) => {
+    const field = seen("search") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+
+  // Notifications are each computer's own, so the word finds the computers.
+  await type("notifications");
+  expect(seen(`mobile-host-${studio.hostId}`)).toBeDefined();
+  expect(seen("mobile-settings-appearance")).toBeUndefined();
+
+  await type("dark");
+  expect(seen("mobile-settings-appearance")).toBeDefined();
+  expect(seen(`mobile-host-${studio.hostId}`)).toBeUndefined();
+
+  await type("zzz");
+  expect(seen("mobile-settings-search-none")).toBeDefined();
 });

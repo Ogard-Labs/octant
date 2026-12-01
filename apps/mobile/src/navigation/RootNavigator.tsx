@@ -33,6 +33,7 @@ import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { OutboxProvider } from "../outbox/OutboxContext";
 import { CloneRepositoriesScreen } from "../hosts/CloneRepositoriesScreen";
 import { HostsScreen } from "../hosts/HostsScreen";
+import { inboxEmptyState } from "../inbox/inboxEmptyState";
 import { CountedThreadsScreen } from "../inbox/CountedThreadsScreen";
 import { HomeScreen } from "../inbox/HomeScreen";
 import { InboxScreen } from "../inbox/InboxScreen";
@@ -84,12 +85,17 @@ import {
 import { PAD_CONTROLS_WIDTH } from "./PadControls";
 import { OpenBesideContext } from "../inbox/openBeside";
 import { computersLinkOpening, deepLinkRefusal } from "./deepLinkNavigation";
-import { KeyboardShortcutsProvider, useKeyboardShortcutDispatch } from "./keyboardShortcuts";
+import {
+  KeyboardShortcutsProvider,
+  phonePlace,
+  useKeyboardShortcutDispatch,
+} from "./keyboardShortcuts";
 import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
 import { PlaceColumns } from "./PlaceColumns";
-import { shippedMobilePlaces, type MobilePlaceId } from "./places";
+import { shippedMobilePlaces, workbenchPlaces, type MobilePlaceId } from "./places";
+import { OnWorkbenchStage } from "./stageBar";
 import {
   StageEmptyState,
   StageHeaderBar,
@@ -327,7 +333,11 @@ type ScreenProps<Name extends keyof MobileStackParams> = NativeStackScreenProps<
   Name
 >;
 
-function HomeRoute({ navigation }: ScreenProps<"homeRoot">) {
+/**
+ * What the first place shows before this phone has a computer: the welcome
+ * and the way to pair, which the thread list has no room for.
+ */
+function FirstRunRoute({ navigation }: ScreenProps<"threadsRoot">) {
   const { setInboxHostFilter } = useMobileSession();
   const openPlace = (place: MobilePlaceId) => navigation.getParent()?.navigate(place);
   return (
@@ -335,7 +345,7 @@ function HomeRoute({ navigation }: ScreenProps<"homeRoot">) {
       onAddWorkspace={() => navigation.push("pair", { entryMode: "add" })}
       onOpenCloneRepos={(hostId) => navigation.push("cloneRepos", { hostId })}
       onOpenCounted={(view) => navigation.push("counted", { view })}
-      onOpenSettings={() => navigation.push("settings", {})}
+      onOpenSettings={() => openPlace("settings")}
       onOpenThread={(row) => navigation.push("thread", { row })}
       onOpenThreads={() => {
         setInboxHostFilter("all");
@@ -351,8 +361,11 @@ function HomeRoute({ navigation }: ScreenProps<"homeRoot">) {
   );
 }
 
-function ThreadsRoute({ navigation }: ScreenProps<"threadsRoot">) {
+function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
+  const { navigation } = props;
   const shell = useShell();
+  const { hosts, hostsLoaded } = useMobileSession();
+  if (inboxEmptyState({ hosts, hostsLoaded }) !== undefined) return <FirstRunRoute {...props} />;
   return (
     <PlaceColumns
       list={(openThread) => (
@@ -360,11 +373,29 @@ function ThreadsRoute({ navigation }: ScreenProps<"threadsRoot">) {
           arrangement={shell.arrangement}
           mode={shell.mode}
           onOpenThread={openThread}
+          onOpenTodos={() => navigation.push("todos")}
           onSelectArrangement={shell.setArrangement}
           onSelectMode={shell.setMode}
         />
       )}
       navigation={navigation}
+    />
+  );
+}
+
+/** Settings as a place of its own in the phone's bar. */
+function SettingsRootRoute({ navigation, route }: ScreenProps<"settingsRoot">) {
+  return (
+    <HostsScreen
+      entryMode="manage"
+      newDevicesRefreshKey={route.params?.linkOpened ?? 0}
+      notice={route.params?.notice}
+      onAddComputer={() => navigation.push("pair", { entryMode: "add" })}
+      onOpenCloneRepos={() => navigation.push("cloneRepos", {})}
+      onOpenPage={(page) => navigation.push("settings", { page })}
+      onOpenUsage={() => navigation.push("usage")}
+      onPaired={() => navigation.popToTop()}
+      place
     />
   );
 }
@@ -432,6 +463,9 @@ function SettingsRoute({ navigation, route }: ScreenProps<"settings">) {
       entryMode="manage"
       newDevicesRefreshKey={route.params.linkOpened ?? 0}
       notice={route.params.notice}
+      onAddComputer={() => navigation.push("pair", { entryMode: "add" })}
+      onOpenPage={(page) => navigation.push("settings", { page })}
+      page={route.params.page}
       onOpenCloneRepos={() => navigation.push("cloneRepos", {})}
       onOpenUsage={() => navigation.push("usage")}
       onPaired={() => navigation.popToTop()}
@@ -488,7 +522,7 @@ const ROOT_EDGES: ReadonlyArray<Edge> = ["left", "right"];
 const PUSHED_EDGES: ReadonlyArray<Edge> =
   Platform.OS === "android" ? ["left", "right"] : ["left", "right", "bottom"];
 
-function PlaceStack(props: { readonly place: "home" | "threads" | "prs" | "inbox" }) {
+function PlaceStack(props: { readonly place: "threads" | "prs" | "inbox" | "settings" }) {
   const appearance = useAppearance();
   const { colors } = useTheme();
   return (
@@ -525,8 +559,13 @@ function PlaceStack(props: { readonly place: "home" | "threads" | "prs" | "inbox
         headerShadowVisible: false,
       }}
     >
-      {props.place === "home" ? (
-        <Stack.Screen component={HomeRoute} name="homeRoot" options={PLACE_OPTIONS} />
+      {props.place === "settings" ? (
+        <Stack.Screen
+          component={SettingsRootRoute}
+          initialParams={{}}
+          name="settingsRoot"
+          options={PLACE_OPTIONS}
+        />
       ) : props.place === "threads" ? (
         <Stack.Screen component={ThreadsRoute} name="threadsRoot" options={PLACE_OPTIONS} />
       ) : props.place === "prs" ? (
@@ -551,13 +590,13 @@ const ROOT_OPTIONS = { headerLargeTitleEnabled: Platform.OS === "ios" } as const
 // On Liquid Glass a place's name is in the bar (ScreenHeader). Older systems
 // keep the large title.
 const PLACE_OPTIONS = hasLiquidGlass() ? {} : ROOT_OPTIONS;
-const HomeStack = () => <PlaceStack place="home" />;
+const SettingsStack = () => <PlaceStack place="settings" />;
 const ThreadsStack = () => <PlaceStack place="threads" />;
 const PullRequestsStack = () => <PlaceStack place="prs" />;
 const InboxStack = () => <PlaceStack place="inbox" />;
 const STACKS: Readonly<Partial<Record<MobilePlaceId, () => JSX.Element>>> = {
-  home: HomeStack,
   threads: ThreadsStack,
+  settings: SettingsStack,
   prs: PullRequestsStack,
   inbox: InboxStack,
 };
@@ -778,14 +817,12 @@ function PadShell(props: {
         icon: "home-outline",
         onPress: () => selectPlace("home"),
       },
-      ...shippedMobilePlaces()
-        .filter((place) => place.id !== "home")
-        .map((place) => ({
-          id: place.id,
-          label: place.label,
-          icon: place.icon,
-          onPress: () => selectPlace(place.id),
-        })),
+      ...workbenchPlaces().map((place) => ({
+        id: place.id,
+        label: place.label,
+        icon: place.icon,
+        onPress: () => selectPlace(place.id),
+      })),
       {
         id: "settings",
         label: MOBILE_SCREEN_TITLES.settings,
@@ -934,35 +971,37 @@ function PadShellInner(props: {
   const dispatchShortcut = useKeyboardShortcutDispatch();
   return (
     <NativeKeyboardScope onShortcut={dispatchShortcut} shortcutsEnabled style={styles.fill}>
-      <PadStageContext.Provider value={props.stageState}>
-        <PadWorkbench
-          activePlace={props.activePlace}
-          arrangement={props.arrangement}
-          inspector={props.inspector}
-          mode={props.mode}
-          newDisabled={props.newDisabled}
-          onDismissSidebar={props.onDismissSidebar}
-          onNewThread={props.onNewThread}
-          onQuickOpen={props.onQuickOpen}
-          onOpenPullRequest={props.onOpenPullRequest}
-          onOpenSettings={props.onOpenSettings}
-          onOpenThread={props.onOpenThread}
-          onOpenTodos={props.onOpenTodos}
-          onSelectArrangement={props.onSelectArrangement}
-          onSelectMode={props.onSelectMode}
-          onSelectPlace={props.onSelectPlace}
-          pageActions={props.pageActions}
-          searchFocusNonce={props.searchFocusNonce}
-          selectedPullRequestKey={props.selectedPullRequestKey}
-          selectedThreadKey={props.selectedThreadKey}
-          settingsOpen={props.settingsOpen}
-          showInspector={props.showInspector}
-          sidebarOpen={props.sidebarOpen}
-          sidebarOverlays={props.sidebarOverlays}
-          stage={<PadStageStack />}
-          width={props.width}
-        />
-      </PadStageContext.Provider>
+      <OnWorkbenchStage.Provider value>
+        <PadStageContext.Provider value={props.stageState}>
+          <PadWorkbench
+            activePlace={props.activePlace}
+            arrangement={props.arrangement}
+            inspector={props.inspector}
+            mode={props.mode}
+            newDisabled={props.newDisabled}
+            onDismissSidebar={props.onDismissSidebar}
+            onNewThread={props.onNewThread}
+            onQuickOpen={props.onQuickOpen}
+            onOpenPullRequest={props.onOpenPullRequest}
+            onOpenSettings={props.onOpenSettings}
+            onOpenThread={props.onOpenThread}
+            onOpenTodos={props.onOpenTodos}
+            onSelectArrangement={props.onSelectArrangement}
+            onSelectMode={props.onSelectMode}
+            onSelectPlace={props.onSelectPlace}
+            pageActions={props.pageActions}
+            searchFocusNonce={props.searchFocusNonce}
+            selectedPullRequestKey={props.selectedPullRequestKey}
+            selectedThreadKey={props.selectedThreadKey}
+            settingsOpen={props.settingsOpen}
+            showInspector={props.showInspector}
+            sidebarOpen={props.sidebarOpen}
+            sidebarOverlays={props.sidebarOverlays}
+            stage={<PadStageStack />}
+            width={props.width}
+          />
+        </PadStageContext.Provider>
+      </OnWorkbenchStage.Provider>
     </NativeKeyboardScope>
   );
 }
@@ -977,7 +1016,7 @@ function PlacesShell(props: { readonly onNavigatePlace: (place: MobilePlaceId) =
         if (!newDisabled) openNewThread();
       }}
       onSearch={() => props.onNavigatePlace("threads")}
-      onSelectPlace={props.onNavigatePlace}
+      onSelectPlace={(place) => props.onNavigatePlace(phonePlace(place))}
     >
       <PlacesShellInner newDisabled={newDisabled} onNew={openNewThread} />
     </KeyboardShortcutsProvider>
@@ -1315,16 +1354,9 @@ export function RootNavigator(props: RootNavigatorProps) {
     if (wide) {
       openPadSubpage("settings", { notice: opening.notice, linkOpened: linksOpened.current });
     } else {
-      navigation.navigate("home", {
-        state: {
-          routes: [
-            { name: "homeRoot" },
-            {
-              name: "settings",
-              params: { notice: opening.notice, linkOpened: linksOpened.current },
-            },
-          ],
-        },
+      navigation.navigate("settings", {
+        screen: "settingsRoot",
+        params: { notice: opening.notice, linkOpened: linksOpened.current },
       });
     }
     onDeepLinkConsumed?.();

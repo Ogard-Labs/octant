@@ -74,6 +74,11 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
       pages: stack.pages.slice(threadAt + 1),
     };
   }
+  // The phone's Settings place is a page on the workbench, under the pages
+  // opened from it.
+  if (stack.place === "settings") {
+    return { place: "threads", pages: [{ name: "settings", params: {} }, ...stack.pages] };
+  }
   const [first, ...rest] = stack.pages;
   if (stack.place === "prs" && first?.name === "pullRequest" && first.params !== undefined) {
     return {

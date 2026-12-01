@@ -26,11 +26,21 @@ export const MOBILE_KEYBOARD_SHORTCUTS: ReadonlyArray<MobileKeyboardShortcutDesc
 ];
 
 export function placeForShortcut(id: MobileKeyboardShortcutId): MobilePlaceId | undefined {
+  // The workbench's overview. A phone has no such place: its bar opens on the
+  // thread list (`phonePlace`).
   if (id === "tab-home") return "home";
   if (id === "tab-threads") return "threads";
   if (id === "tab-prs") return "prs";
   if (id === "tab-inbox") return "inbox";
   return undefined;
+}
+
+/**
+ * The place a shortcut opens on a phone, whose bar has no overview: the first
+ * key opens the thread list, as it opened the phone's first place before.
+ */
+export function phonePlace(place: MobilePlaceId): MobilePlaceId {
+  return place === "home" ? "threads" : place;
 }
 
 export interface ThreadShortcutActions {

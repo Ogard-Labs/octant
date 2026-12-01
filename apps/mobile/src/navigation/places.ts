@@ -3,7 +3,12 @@ import type { MobileIconName } from "../ui/IconButton";
 
 type SFSymbol = Extract<TabsScreenIconIOS, { type: "sfSymbol" }>["name"];
 
-export type MobilePlaceId = "home" | "bots" | "threads" | "prs" | "inbox";
+/**
+ * `home` is the workbench's overview, the stage with no thread open; it is no
+ * place in a bar. `settings` is a place in the phone's bar only: the workbench
+ * keeps Settings among its own controls.
+ */
+export type MobilePlaceId = "home" | "bots" | "threads" | "prs" | "inbox" | "settings";
 
 export interface MobilePlace {
   readonly id: MobilePlaceId;
@@ -19,16 +24,25 @@ export interface MobilePlace {
   readonly selectedIcon: MobileIconName;
   /** False for a place whose own work has not landed; it keeps its order. */
   readonly shipped: boolean;
+  /** In the phone's bar only. */
+  readonly phoneOnly?: true;
 }
 
+/**
+ * The phone's bar, in order. The thread list comes first: the app opens on
+ * the person's threads, and what waits on them is one place along. A Home
+ * page stood first, which showed what needs the person a third way (its
+ * counts, beside Threads' groups and Inbox) and kept Settings behind a button
+ * on it (maintainer request, 2026-11-30).
+ */
 export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   {
-    id: "home",
-    label: "Home",
-    symbol: "house",
-    selectedSymbol: "house.fill",
-    icon: "home-outline",
-    selectedIcon: "home",
+    id: "threads",
+    label: "Threads",
+    symbol: "bubble.left.and.bubble.right",
+    selectedSymbol: "bubble.left.and.bubble.right.fill",
+    icon: "chatbubbles-outline",
+    selectedIcon: "chatbubbles",
     shipped: true,
   },
   {
@@ -41,12 +55,12 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
     shipped: false,
   },
   {
-    id: "threads",
-    label: "Threads",
-    symbol: "bubble.left.and.bubble.right",
-    selectedSymbol: "bubble.left.and.bubble.right.fill",
-    icon: "chatbubbles-outline",
-    selectedIcon: "chatbubbles",
+    id: "inbox",
+    label: "Inbox",
+    symbol: "tray",
+    selectedSymbol: "tray.fill",
+    icon: "file-tray-outline",
+    selectedIcon: "file-tray",
     shipped: true,
   },
   {
@@ -60,13 +74,14 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
     shipped: true,
   },
   {
-    id: "inbox",
-    label: "Inbox",
-    symbol: "tray",
-    selectedSymbol: "tray.fill",
-    icon: "file-tray-outline",
-    selectedIcon: "file-tray",
+    id: "settings",
+    label: "Settings",
+    symbol: "gearshape",
+    selectedSymbol: "gearshape.fill",
+    icon: "settings-outline",
+    selectedIcon: "settings",
     shipped: true,
+    phoneOnly: true,
   },
 ];
 
@@ -74,8 +89,13 @@ export function shippedMobilePlaces(): ReadonlyArray<MobilePlace> {
   return MOBILE_PLACES.filter((place) => place.shipped);
 }
 
+/** The places the workbench lists beside its own controls. */
+export function workbenchPlaces(): ReadonlyArray<MobilePlace> {
+  return shippedMobilePlaces().filter((place) => place.phoneOnly !== true);
+}
+
 export function placeFor(id: string): MobilePlaceId {
-  return shippedMobilePlaces().find((place) => place.id === id)?.id ?? "home";
+  return shippedMobilePlaces().find((place) => place.id === id)?.id ?? "threads";
 }
 
 /**

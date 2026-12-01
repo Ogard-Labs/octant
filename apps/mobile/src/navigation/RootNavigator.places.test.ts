@@ -260,12 +260,14 @@ afterEach(() => {
 });
 
 describe("the phone's navigation", () => {
-  it("shows Home, Threads, Pull requests and Inbox in the bar, while Bots stays hidden until its work lands", async () => {
+  it("opens on Threads, with Inbox, Pull requests and Settings beside it in the bar, while Bots stays hidden until its work lands", async () => {
     await render();
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((tab) =>
       tab.getAttribute("aria-label"),
     );
-    expect(tabs).toEqual(["Home", "Threads", "Pull requests", "Inbox"]);
+    expect(tabs).toEqual(["Threads", "Inbox", "Pull requests", "Settings"]);
+    // The thread list is the first thing shown, with To-dos in its bar.
+    expect(seen("mobile-threads")).toBeDefined();
   });
 
   it("lists Chat, Work and Code threads from every computer in Threads, and narrows to Code", async () => {
@@ -352,7 +354,6 @@ describe("the phone's navigation", () => {
     };
     try {
       await render();
-      await press("mobile-tab-threads");
       await press("mobile-home-thread-row-code-code");
       expect(seen("thread")?.textContent).toBe("code");
       await resize(1024);
@@ -456,7 +457,7 @@ describe("the phone's navigation", () => {
 
   it("opens New thread as a page from every place, and Back returns to the place", async () => {
     await render();
-    for (const place of ["home", "threads", "inbox"]) {
+    for (const place of ["threads", "inbox", "settings"]) {
       await press(`mobile-tab-${place}`);
       // A press on the tab already shown returns its stack to the top on the next frame.
       await act(async () => {
@@ -469,14 +470,13 @@ describe("the phone's navigation", () => {
       await back();
       expect(seen("new-thread-page"), place).toBeUndefined();
     }
-    expect(seen("mobile-inbox")).toBeDefined();
+    expect(seen("settings")).toBeDefined();
   });
 
   it("puts the thread a send makes in the New thread page's place, so Back returns to the list", async () => {
     context.placement = transport(studio);
     context.created = row("made", { mode: "chat" });
     await render();
-    await press("mobile-tab-threads");
     await press("mobile-new-thread");
     await press("new-thread-send");
     expect(seen("thread")?.textContent).toBe("made");
@@ -520,23 +520,20 @@ describe("the phone's navigation", () => {
     expect(seen("mobile-tab-bar")).toBeDefined();
   });
 
-  it("counts a finished turn under To review until its thread is opened, with what it does while open", async () => {
+  it("marks a finished turn unread until its thread is opened, with what it does while open", async () => {
     context.rows = [row("turn", { lastSequence: 4 })];
     await render();
     // What the computer had already finished when the phone first saw it is read.
-    expect(seen("mobile-tile-review")?.textContent).toBe("0");
+    expect(seen("mobile-thread-row-unread-code-turn")).toBeUndefined();
     context.rows = [row("turn", { lastSequence: 9 })];
+    await press("mobile-tab-inbox");
     await press("mobile-tab-threads");
     expect(seen("mobile-thread-row-unread-code-turn")).toBeDefined();
-    await press("mobile-tab-home");
-    expect(seen("mobile-tile-review")?.textContent).toBe("1");
-    await press("mobile-tile-review");
     await press("mobile-home-thread-row-code-turn");
     context.rows = [row("turn", { lastSequence: 15 })];
     await back();
-    expect(seen("mobile-counted-threads")?.textContent).toContain("No finished turns waiting.");
-    await back();
-    expect(seen("mobile-tile-review")?.textContent).toBe("0");
+    expect(seen("mobile-home-thread-row-code-turn")).toBeDefined();
+    expect(seen("mobile-thread-row-unread-code-turn")).toBeUndefined();
   });
 
   it("keeps the threads it read when no computer can be reached, and drops a removed computer's", async () => {
@@ -567,11 +564,12 @@ describe("the phone's navigation", () => {
 
   it("keeps each place where the person left it", async () => {
     await render();
-    await press("mobile-tile-attention");
-    expect(seen("mobile-counted-threads")).toBeDefined();
+    await press("mobile-home-thread-row-code-code");
+    expect(seen("thread")?.textContent).toBe("code");
     await press("mobile-tab-inbox");
-    await press("mobile-tab-home");
-    expect(seen("mobile-counted-threads")).toBeDefined();
+    expect(seen("mobile-inbox")).toBeDefined();
+    await press("mobile-tab-threads");
+    expect(seen("thread")?.textContent).toBe("code");
   });
 
   it("opens a tapped thread notification on that thread, and Back returns to its list", async () => {
@@ -596,10 +594,10 @@ describe("the phone's navigation", () => {
     expect(seen("mobile-link-notice")).toBeUndefined();
   });
 
-  it("opens the Computers link in Settings over Home", async () => {
+  it("opens the Computers link in the Settings place, and Back returns to the threads", async () => {
     await render({ pendingComputersLink: { hostId: studio } as never });
     expect(seen("settings")).toBeDefined();
     await back();
-    expect(seen("mobile-inbox-home")).toBeDefined();
+    expect(seen("mobile-threads")).toBeDefined();
   });
 });

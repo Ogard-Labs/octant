@@ -8,7 +8,7 @@ import { MoreMenu, type MoreMenuSection } from "../ui/MoreMenu";
 import { PointerHover } from "../ui/PointerHover";
 import type { MobileIconName } from "../ui/symbols";
 import type { ScreenHeaderAction } from "./ScreenHeader";
-import { shippedMobilePlaces, type MobilePlaceId } from "./places";
+import { workbenchPlaces, type MobilePlaceId } from "./places";
 
 /** Width of the trailing column the workbench keeps for its controls. */
 export const PAD_CONTROLS_WIDTH = 72;
@@ -240,21 +240,19 @@ export function PadControls(props: PadControlsProps) {
 
       <LiquidGlassSurface contentStyle={styles.capsule} radius={(placeSize + gap * 2) / 2}>
         <View accessibilityRole="tablist" style={styles.places} testID="mobile-tab-bar">
-          {shippedMobilePlaces()
-            .filter((place) => place.id !== "home")
-            .map((place) =>
-              placeButton({
-                id: place.id,
-                label: place.label,
-                icon: place.icon,
-                chosenIcon: place.selectedIcon,
-                chosen: !props.settingsOpen && props.activePlace === place.id,
-                badge: place.id === "inbox" ? props.inboxCount : undefined,
-                role: "tab",
-                testID: `mobile-tab-${place.id}`,
-                onPress: () => props.onSelectPlace(place.id),
-              }),
-            )}
+          {workbenchPlaces().map((place) =>
+            placeButton({
+              id: place.id,
+              label: place.label,
+              icon: place.icon,
+              chosenIcon: place.selectedIcon,
+              chosen: !props.settingsOpen && props.activePlace === place.id,
+              badge: place.id === "inbox" ? props.inboxCount : undefined,
+              role: "tab",
+              testID: `mobile-tab-${place.id}`,
+              onPress: () => props.onSelectPlace(place.id),
+            }),
+          )}
         </View>
         {placeButton({
           id: "settings",

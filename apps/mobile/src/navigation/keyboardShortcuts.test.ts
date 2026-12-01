@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOBILE_KEYBOARD_SHORTCUTS, placeForShortcut } from "./keyboardShortcuts";
+import { MOBILE_KEYBOARD_SHORTCUTS, phonePlace, placeForShortcut } from "./keyboardShortcuts";
 
 describe("mobile hardware keyboard shortcuts", () => {
   it("exposes navigation, composer, and inspector shortcuts for the system shortcut list", () => {
@@ -24,5 +24,10 @@ describe("mobile hardware keyboard shortcuts", () => {
     expect(placeForShortcut("tab-prs")).toBe("prs");
     expect(placeForShortcut("tab-inbox")).toBe("inbox");
     expect(placeForShortcut("new-thread")).toBeUndefined();
+  });
+
+  it("opens the thread list from the first place key on a phone, which has no overview", () => {
+    expect(phonePlace("home")).toBe("threads");
+    expect(phonePlace("inbox")).toBe("inbox");
   });
 });

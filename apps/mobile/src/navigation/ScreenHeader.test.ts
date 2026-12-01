@@ -259,3 +259,24 @@ it("puts a pushed screen's title beside Back on an iPad, where the tab bar takes
   const phone = await render({ title: "Speed up the sync worker" });
   expect(phone.unstable_headerLeftItems).toBeUndefined();
 });
+
+it("gives a page on the workbench's stage its whole bar on an iPad, where no tab bar stands above it", async () => {
+  native.platform.isPad = true;
+  native.frameWidth = 744;
+  const { ScreenHeader } = await import("./ScreenHeader");
+  const { OnWorkbenchStage } = await import("./stageBar");
+  root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root?.render(
+      createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(OnWorkbenchStage.Provider, {
+          value: true,
+          children: createElement(ScreenHeader, { title: "Settings" }),
+        }),
+      }),
+    ),
+  );
+  // Back and the bar's margins, and nothing else.
+  expect(titleWidth(native.options)).toBe(744 - 112);
+});

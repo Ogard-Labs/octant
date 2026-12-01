@@ -63,7 +63,7 @@ async function render(onSelect: PlaceTabsProps["onSelect"]): Promise<void> {
       createElement(ThemeProvider, {
         preference: "light",
         children: createElement(PlaceTabs, {
-          active: "home",
+          active: "threads",
           newHidden: false,
           newDisabled: false,
           onNew: () => undefined,
@@ -82,7 +82,7 @@ const selected = (fields: object) =>
   act(async () =>
     native.host?.["onTabSelected"]?.({
       nativeEvent: {
-        selectedScreenKey: "threads",
+        selectedScreenKey: "inbox",
         provenance: 1,
         isRepeated: false,
         hasTriggeredSpecialEffect: false,
@@ -96,7 +96,7 @@ it("takes a tap on the bar as the person's choice", async () => {
   const onSelect = vi.fn();
   await render(onSelect);
   await selected({});
-  expect(onSelect).toHaveBeenCalledWith("threads");
+  expect(onSelect).toHaveBeenCalledWith("inbox");
 });
 
 it("does not take the bar's echo of a link it was told to open as a second tap, which would close what the link opened", async () => {
@@ -104,7 +104,7 @@ it("does not take the bar's echo of a link it was told to open as a second tap, 
   await render(onSelect);
   await selected({ actionOrigin: "programmatic-js" });
   for (const actionOrigin of ["programmatic-js", "programmatic-native", "implicit"])
-    await selected({ actionOrigin, selectedScreenKey: "home" });
+    await selected({ actionOrigin, selectedScreenKey: "threads" });
   expect(onSelect).not.toHaveBeenCalled();
 });
 
@@ -112,7 +112,7 @@ it("follows the bar when the system itself moved to another place", async () => 
   const onSelect = vi.fn();
   await render(onSelect);
   await selected({ actionOrigin: "programmatic-native" });
-  expect(onSelect).toHaveBeenCalledWith("threads");
+  expect(onSelect).toHaveBeenCalledWith("inbox");
 });
 
 it("leaves a repeated tap to the bar when the bar already returned the place to its root", async () => {
@@ -134,10 +134,10 @@ it("names every place on an iPad's floating bar, which speaks a tab's title and 
   await render(vi.fn());
   const named = drawnTabs().map((screen) => [screen["screenKey"], screen["title"]]);
   expect(named).toEqual([
-    ["home", "Home"],
     ["threads", "Threads"],
-    ["prs", "Pull requests"],
     ["inbox", "Inbox"],
+    ["prs", "Pull requests"],
+    ["settings", "Settings"],
     ["new", "New"],
   ]);
 });
@@ -152,10 +152,10 @@ it("keeps a phone's bar to icons, each place named only to VoiceOver", async () 
     undefined,
   ]);
   expect(places.map((screen) => screen["tabBarItemAccessibilityLabel"])).toEqual([
-    "Home",
     "Threads",
-    "Pull requests",
     "Inbox",
+    "Pull requests",
+    "Settings",
   ]);
 });
 
