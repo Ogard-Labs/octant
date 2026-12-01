@@ -7383,8 +7383,8 @@ html[data-octant-desktop-window="true"]
 
 /* Zen's panes and a glass card take the same dense fill, except on a Zen
    ground the pane can show through itself without a backdrop filter: a
-   picture it draws its own blurred copy of, or a colour that is already
-   smooth (zen-surface.css). */
+   picture it draws its own blurred copy of (the application's picture or
+   photo included), or a colour that is already smooth (zen-surface.css). */
 html[data-octant-desktop-window="true"]
   :is(.zen-el, .zen-bar, .zen-pill, [data-slot="card"][data-variant="glass"]):not(
     .zen-surface:is([data-glass-ground="picture"], [data-glass-ground="smooth"]) *

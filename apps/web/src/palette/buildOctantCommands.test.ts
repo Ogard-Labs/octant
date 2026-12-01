@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { RefreshCw } from "../ui/icons";
-import { buildOctantCommands, type OctantCommandSources } from "./buildOctantCommands";
+import {
+  buildOctantCommands,
+  commandsInZen,
+  type OctantCommandSources,
+} from "./buildOctantCommands";
 import { keybindingActionForCommand } from "./commandKeybinding";
 import { filterOctantCommands, type OctantCommand } from "./commandModel";
 import { settingsCommandPages } from "../settings/octantSettingsNavigation";
@@ -408,5 +412,31 @@ describe("the focused pane's bar commands", () => {
   it("offers nothing when the pane in front publishes no bar controls", () => {
     const commands = buildOctantCommands(sources());
     expect(commands.some((command) => command.id.startsWith("tool-command:"))).toBe(false);
+  });
+});
+
+describe("the commands Zen's desk offers", () => {
+  it("leaves Zen before a command that acts on the workspace, and keeps it for Navigator and Zen's toggle", () => {
+    const calls: Array<string> = [];
+    const command = (id: string): OctantCommand => ({
+      id,
+      title: id,
+      group: "Workspace",
+      action: { kind: "run", run: () => calls.push(id) },
+    });
+    const inZen = commandsInZen(
+      [command("settings:open"), command("workspace:navigator"), command("workspace:zen-mode")],
+      () => calls.push("exit-zen"),
+    );
+
+    for (const entry of inZen) {
+      if (entry.action.kind === "run") entry.action.run();
+    }
+    expect(calls).toEqual([
+      "exit-zen",
+      "settings:open",
+      "workspace:navigator",
+      "workspace:zen-mode",
+    ]);
   });
 });

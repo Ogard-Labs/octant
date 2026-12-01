@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import { NavigatorProposalService } from "./navigatorProposalService";
 import {
@@ -89,13 +90,16 @@ function handler(input: {
     uuid: () => String(threadId),
   });
   const proposals = new NavigatorProposalService({ uuid: randomUUID, now: () => 0 });
+  const followed = new NavigatorFollowedThreads({ now: () => 0 });
   return {
     authorizeWindow,
     proposals,
+    followed,
     handle: createNavigatorAssistantRouteHandler({
       service,
       proposals,
       opens: new NavigatorOpenRequests({ uuid: randomUUID, now: () => 0 }),
+      followed,
       windowAuthorityStore: authStore(),
       authorizeWindow,
     }),
@@ -202,6 +206,61 @@ describe("navigator assistant routes", () => {
       (await open.handle(new Request("http://127.0.0.1/api/navigator-assistant/proposals")))
         ?.status,
     ).toBe(401);
+  });
+
+  it("lists the threads this window's cards started or messaged, clears them, and serves no other window", async () => {
+    const window = "11111111-1111-4111-8111-111111111111" as WindowId;
+    const { handle, followed } = handler({
+      settings: { defaultProvider: configured },
+      authorized: true,
+    });
+    followed.follow(window, {
+      mode: "code",
+      threadId: "9e000000-0000-4000-8000-0000000000d1",
+      title: "Flaky upload test",
+      act: "started",
+    });
+    followed.follow("22222222-2222-4222-8222-222222222222" as WindowId, {
+      mode: "work",
+      threadId: "9e000000-0000-4000-8000-0000000000d2",
+      title: "Another window's thread",
+      act: "messaged",
+    });
+
+    const listed = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/followed", { headers: capability }),
+    );
+    expect(await listed?.json()).toEqual({
+      kind: "navigator-followed-list",
+      threads: [
+        {
+          mode: "code",
+          threadId: "9e000000-0000-4000-8000-0000000000d1",
+          title: "Flaky upload test",
+          act: "started",
+          actedAt: "1970-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    const cleared = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/followed/clear", {
+        method: "POST",
+        headers: capability,
+      }),
+    );
+    expect(await cleared?.json()).toEqual({ kind: "navigator-followed-list", threads: [] });
+    expect(followed.list("22222222-2222-4222-8222-222222222222" as WindowId)).toHaveLength(1);
+
+    const refused = handler({ settings: { defaultProvider: configured }, authorized: false });
+    expect(
+      (
+        await refused.handle(
+          new Request("http://127.0.0.1/api/navigator-assistant/followed", {
+            headers: capability,
+          }),
+        )
+      )?.status,
+    ).toBe(403);
   });
 
   it("rejects a caller without a window capability", async () => {

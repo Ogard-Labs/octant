@@ -26,16 +26,17 @@ describe("SidebarRail", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("octant");
   });
 
-  it("leads the places with Navigator, and says how much it is waiting on the person for", async () => {
-    const onOpen = vi.fn();
-    const rail = (asks: number, active = false) => (
+  it("leads the places with Navigator, opens and closes its panel, and says what it is doing", async () => {
+    const onToggle = vi.fn();
+    const quietActivity = { asks: 0, replying: false, failed: false, unread: false };
+    const rail = (activity = quietActivity, open = false) => (
       <SidebarRail
         activeMode="code"
         destinations={[]}
         home={{ onOpen: vi.fn(), active: false }}
         modes={["chat", "work", "code"]}
         nativeHost={false}
-        navigator={{ onOpen, active, asks }}
+        navigator={{ onToggle, open, activity }}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
         placement="beside"
@@ -43,7 +44,7 @@ describe("SidebarRail", () => {
         tiles={[]}
       />
     );
-    const { rerender } = render(rail(0));
+    const { rerender } = render(rail());
 
     const quiet = screen.getByRole("button", { name: "Navigator" });
     // Navigator stands before Home, the first of the places.
@@ -51,14 +52,21 @@ describe("SidebarRail", () => {
       quiet.compareDocumentPosition(screen.getByRole("button", { name: "Home" })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(quiet).not.toHaveAttribute("aria-current");
+    expect(quiet).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(quiet);
-    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onToggle).toHaveBeenCalledTimes(1);
 
-    rerender(rail(2, true));
+    rerender(rail({ ...quietActivity, asks: 2, replying: true }, true));
     const asking = screen.getByRole("button", { name: "Navigator, 2 waiting for you" });
     expect(asking).toHaveTextContent("2");
-    expect(asking).toHaveAttribute("aria-current", "page");
+    expect(asking).toHaveAttribute("aria-expanded", "true");
+    // Navigator's panel is not a place, so the rail's current place stays put.
+    expect(asking).not.toHaveAttribute("aria-current");
+
+    rerender(rail({ ...quietActivity, replying: true }));
+    expect(screen.getByRole("button", { name: "Navigator, replying" })).toBeInTheDocument();
+    rerender(rail({ ...quietActivity, unread: true }));
+    expect(screen.getByRole("button", { name: "Navigator, new reply" })).toBeInTheDocument();
   });
 
   it("shows the new thread key beside its name on the collapsed rail", async () => {

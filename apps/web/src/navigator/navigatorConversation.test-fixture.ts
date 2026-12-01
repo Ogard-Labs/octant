@@ -162,9 +162,14 @@ export function navigatorConversation(requested: string[] = []): NavigatorConver
   };
 }
 
-/** A host with nothing waiting on the person, for a test that is not about Navigator's asks. */
+/**
+ * A host with nothing waiting on the person and no thread followed, for a test
+ * that is not about Navigator's asks.
+ */
 export const noNavigatorProposals = {
   listProposals: async () => [],
   decideProposal: async () => ({ kind: "navigator-proposal-gone" as const }),
   takeOpens: async () => [],
+  listFollowed: async () => [],
+  clearFollowed: async () => [],
 };

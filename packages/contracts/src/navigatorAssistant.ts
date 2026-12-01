@@ -162,6 +162,8 @@ export const MAX_NAVIGATOR_THREAD_TITLE_LENGTH = 120;
 export const MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH = 2_000;
 /** How many Navigator proposals may wait on the person at once, host-wide. */
 export const MAX_PENDING_NAVIGATOR_PROPOSALS = 16;
+/** How many threads one start-thread card may start. */
+export const MAX_NAVIGATOR_START_THREADS = 4;
 
 export const NavigatorProposalId = GuidString.pipe(Schema.brand("NavigatorProposalId"));
 export type NavigatorProposalId = typeof NavigatorProposalId.Type;
@@ -173,6 +175,17 @@ const NavigatorProposalThread = {
   threadTitle: NonEmptyTrimmedString,
   projectTitle: Schema.optional(NonEmptyTrimmedString),
 };
+
+/** One thread a start-thread card would start. */
+const NavigatorProposalNewThread = Schema.Struct({
+  /** The Work or Code Project the thread would start in, as the host resolved it. */
+  projectId: GuidString,
+  projectTitle: NonEmptyTrimmedString,
+  mode: Schema.Literals(["work", "code"]),
+  title: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)),
+  /** The thread's first message. */
+  message: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)),
+});
 
 /**
  * What Navigator asked to do. Every field is what the host resolved when it
@@ -188,13 +201,11 @@ export const NavigatorProposalAction = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("stop-thread"), ...NavigatorProposalThread }),
   Schema.Struct({
     kind: Schema.Literal("start-thread"),
-    /** The Work or Code Project the thread would start in, as the host resolved it. */
-    projectId: GuidString,
-    projectTitle: NonEmptyTrimmedString,
-    mode: Schema.Literals(["work", "code"]),
-    title: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)),
-    /** The thread's first message. */
-    message: NonEmptyTrimmedString.check(Schema.isMaxLength(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)),
+    /** The threads one confirm starts, in the order they start. */
+    threads: Schema.Array(NavigatorProposalNewThread).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_NAVIGATOR_START_THREADS),
+    ),
   }),
   Schema.Struct({
     kind: Schema.Literal("change-setting"),
@@ -280,6 +291,37 @@ export type NavigatorOpenRequestList = typeof NavigatorOpenRequestList.Type;
 
 export const decodeNavigatorOpenRequest = Schema.decodeUnknownSync(
   NavigatorOpenRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** How many threads Navigator's panel follows for one window; older ones drop off. */
+export const MAX_NAVIGATOR_FOLLOWED_THREADS = 8;
+
+/**
+ * A thread Navigator started or messaged through a card the person confirmed
+ * in this window, as the host knew it then. How the thread is doing now is the
+ * window's own reading, never this record's.
+ */
+export const NavigatorFollowedThread = Schema.Struct({
+  mode: Schema.Literals(["work", "code"]),
+  threadId: GuidString,
+  title: NonEmptyTrimmedString,
+  act: Schema.Literals(["started", "messaged"]),
+  actedAt: UtcTimestamp,
+});
+export type NavigatorFollowedThread = typeof NavigatorFollowedThread.Type;
+
+/** Newest first. */
+export const NavigatorFollowedThreadList = Schema.Struct({
+  kind: Schema.Literal("navigator-followed-list"),
+  threads: Schema.Array(NavigatorFollowedThread).check(
+    Schema.isMaxLength(MAX_NAVIGATOR_FOLLOWED_THREADS),
+  ),
+});
+export type NavigatorFollowedThreadList = typeof NavigatorFollowedThreadList.Type;
+
+export const decodeNavigatorFollowedThread = Schema.decodeUnknownSync(
+  NavigatorFollowedThread,
   STRICT_DECODE_OPTIONS,
 );
 

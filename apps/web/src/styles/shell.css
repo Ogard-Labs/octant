@@ -470,6 +470,50 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   display: none;
 }
 
+/* Navigator's own panel takes a third column at the window's right edge,
+   beside the workspace, so the thread and its dock move over rather than sit
+   under it: a panel laid over the dock would also have sent the dock's live
+   Browser page out of the window while Navigator was open. The sidebar and the
+   rail keep their columns. The width follows the window between 340px and
+   440px; below 1280px Navigator opens as the popover instead. */
+.shell.shell-frame.shell--navigator-open {
+  --octant-navigator-width: clamp(340px, 28vw, 440px);
+  grid-template-columns:
+    calc(var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width))
+    minmax(0, 1fr)
+    var(--octant-navigator-width);
+}
+
+/* With the sidebar shut and no rail the chrome spans the first two columns,
+   so its trailing controls stay over the workspace they belong to. */
+.shell--navigator-open.shell--sidebar-collapsed:not(.shell--sidebar-rail).shell-frame
+  > .window-chrome {
+  grid-column: 1 / 3;
+}
+
+/* A pane of its own under the title band: the pane fill and line every pane
+   takes, rounded as the framed panel is, with the panel's gap around it. */
+.shell-frame > .navigator-side-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  grid-column: 3;
+  /* The grid's first row is shorter than the title band, so the panel spans
+     both rows and starts on the band's lower edge, level with the framed
+     panel's outline. */
+  grid-row: 1 / -1;
+  flex-direction: column;
+  margin: var(--oct-title-rail-h) var(--octant-panel-gap, 0px) var(--octant-panel-gap, 0px) 0;
+  overflow: hidden;
+  border: 1px solid var(--octant-pane-line, var(--oct-border));
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-pane-fill);
+}
+
+.shell-frame > .navigator-side-panel[hidden] {
+  display: none;
+}
+
 .shell-frame > .sidebar-rail {
   display: flex;
   min-height: 0;
@@ -637,6 +681,21 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
 .rail-account,
 .rail-account__face {
   border-radius: var(--oct-radius-pill);
+}
+
+/* Navigator is the first bot, someone rather than a place, so its face is
+   round as the person's own is at the rail's foot. The button keeps the
+   shared control's shape; only the face it holds is round. */
+.sidebar-rail__button[data-rail-item="navigator"] .sidebar-rail__face {
+  border-radius: var(--oct-radius-pill);
+}
+
+/* A bot's status dot sits at its face's lower shoulder, where the count's
+   numeral at the upper one does not cover it. */
+.sidebar-rail__face > .bot-status-mark {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
 }
 
 /* The account menu's Plan usage rows, in the same two steps as the rings. */
@@ -2620,6 +2679,12 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     border-radius: var(--oct-radius-md);
     content: "";
     pointer-events: none;
+  }
+
+  /* With Navigator's own column open the framed panel ends before it, one
+     gap from its edge, as it ends one gap from the window's. */
+  .shell--navigator-open.shell-frame::after {
+    right: calc(var(--octant-panel-gap) + var(--octant-navigator-width));
   }
 
   /* The sidebar sits on the ground with no panel of its own, and ends where

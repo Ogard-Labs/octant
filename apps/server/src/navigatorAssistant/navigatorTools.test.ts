@@ -9,6 +9,7 @@ import {
 } from "@octant/contracts";
 import { SIBLING_THREAD_UNREACHABLE, defaultShellSettings } from "@octant/domain";
 import { describe, expect, it } from "vitest";
+import { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import { NavigatorOpenRequests, type NavigatorOpenTarget } from "./navigatorOpenRequests";
 import { NavigatorProposalService } from "./navigatorProposalService";
 import { createNavigatorTools, type NavigatorThreadTarget } from "./navigatorTools";
@@ -29,16 +30,30 @@ const project = {
   title: "Octant",
   mode: "code",
 } as const;
+const otherProject = {
+  projectId: "a0000000-0000-4000-8000-000000000002",
+  title: "Research",
+  mode: "work",
+} as const;
 const newThread = "c0000000-0000-4000-8000-000000000009";
+/** The ids the host gives the threads it starts, in order. */
+const newThreads = [
+  newThread,
+  "c0000000-0000-4000-8000-000000000010",
+  "c0000000-0000-4000-8000-000000000011",
+] as const;
 
 function harness() {
   const proposals = new NavigatorProposalService({ uuid: randomUUID, now: () => 0 });
+  const followed = new NavigatorFollowedThreads({ now: () => 0 });
   const state = {
     reachable: true,
     settings: { ...defaultShellSettings(), streamReplies: true } as ShellSettings,
     version: 3,
     takesTurn: true,
     starts: true,
+    /** A Project the host cannot start a thread in, when set. */
+    refusesProject: undefined as string | undefined,
   };
   const sent: Array<{ windowId: string; threadId: string; prompt: string }> = [];
   const stopped: string[] = [];
@@ -73,11 +88,18 @@ function harness() {
       state.version += 1;
     },
     outsideContent: () => undefined,
-    listProjects: () => (state.reachable ? [project] : []),
+    listProjects: () => (state.reachable ? [project, otherProject] : []),
     startThread: async (start) => {
+      if (start.projectId === state.refusesProject) {
+        return { status: "not-started", message: "Choose a default Work model in Settings first." };
+      }
       startedThreads.push({ ...start, windowId: String(start.windowId) });
       return state.starts
-        ? { status: "started", threadId: newThread, messageSent: true }
+        ? {
+            status: "started",
+            threadId: newThreads[startedThreads.length - 1] ?? newThread,
+            messageSent: true,
+          }
         : { status: "not-started", message: "Choose a default Code model in Settings first." };
     },
     requestOpen: (open) => {
@@ -85,6 +107,7 @@ function harness() {
       opened.push(open);
       return true;
     },
+    follow: ({ windowId: confirming, ...thread }) => followed.follow(confirming, thread),
   });
   const call = (input: unknown) =>
     tools.execute({ name: NAVIGATOR_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -95,7 +118,7 @@ function harness() {
     if (proposal === undefined) throw new Error("No proposal is waiting.");
     return proposal;
   };
-  return { call, proposals, state, sent, stopped, opened, startedThreads, waiting };
+  return { call, proposals, followed, state, sent, stopped, opened, startedThreads, waiting };
 }
 
 describe("Navigator's tool", () => {
@@ -256,7 +279,10 @@ describe("Navigator's tool", () => {
 
     expect((await call({ operation: "list-projects" })).result).toEqual({
       status: "ok",
-      projects: [{ project: project.projectId, title: "Octant", mode: "code" }],
+      projects: [
+        { project: project.projectId, title: "Octant", mode: "code" },
+        { project: otherProject.projectId, title: "Research", mode: "work" },
+      ],
     });
     const prompt =
       `Find out why the upload test is flaky. ${"Look at every retry. ".repeat(4)}`.trim();
@@ -264,13 +290,17 @@ describe("Navigator's tool", () => {
     const proposal = await waiting();
 
     expect(startedThreads).toEqual([]);
-    expect(proposal.action).toMatchObject({
+    expect(proposal.action).toEqual({
       kind: "start-thread",
-      projectId: project.projectId,
-      projectTitle: "Octant",
-      mode: "code",
-      title: `${prompt.slice(0, 57)}…`,
-      message: prompt,
+      threads: [
+        {
+          projectId: project.projectId,
+          projectTitle: "Octant",
+          mode: "code",
+          title: `${prompt.slice(0, 57)}…`,
+          message: prompt,
+        },
+      ],
     });
     await proposals.decide(windowId, { proposalId: proposal.proposalId, decision: "confirm" });
 
@@ -285,8 +315,179 @@ describe("Navigator's tool", () => {
     ]);
     expect((await asked).result).toMatchObject({
       status: "confirmed",
-      reference: `${newThread}@${project.projectId}`,
+      threads: [
+        {
+          status: "started",
+          reference: `${newThread}@${project.projectId}`,
+          messageSent: true,
+        },
+      ],
     });
+  });
+
+  it("starts every thread of one card on the person's confirm, and none when they decline", async () => {
+    const several = {
+      operation: "start-thread",
+      threads: [
+        {
+          project: project.projectId,
+          message: "Fix the flaky upload test.",
+          title: "Flaky upload",
+        },
+        { project: otherProject.projectId, message: "Summarise the upload incidents." },
+      ],
+    };
+    const declined = harness();
+    const askedDeclined = declined.call(several);
+    const first = await declined.waiting();
+    await declined.proposals.decide(windowId, {
+      proposalId: first.proposalId,
+      decision: "decline",
+    });
+    expect(declined.startedThreads).toEqual([]);
+    expect((await askedDeclined).result).toMatchObject({ status: "declined" });
+    expect(declined.followed.list(windowId)).toEqual([]);
+
+    const { call, proposals, startedThreads, waiting } = harness();
+    const asked = call(several);
+    const proposal = await waiting();
+    // One card shows every thread, with its Project, title and exact first message.
+    expect(proposals.list(windowId)).toHaveLength(1);
+    expect(proposal.action).toEqual({
+      kind: "start-thread",
+      threads: [
+        {
+          projectId: project.projectId,
+          projectTitle: "Octant",
+          mode: "code",
+          title: "Flaky upload",
+          message: "Fix the flaky upload test.",
+        },
+        {
+          projectId: otherProject.projectId,
+          projectTitle: "Research",
+          mode: "work",
+          title: "Summarise the upload incidents.",
+          message: "Summarise the upload incidents.",
+        },
+      ],
+    });
+    expect(startedThreads).toEqual([]);
+    await proposals.decide(windowId, { proposalId: proposal.proposalId, decision: "confirm" });
+
+    expect(startedThreads.map((start) => start.projectId)).toEqual([
+      project.projectId,
+      otherProject.projectId,
+    ]);
+    expect((await asked).result).toMatchObject({
+      status: "confirmed",
+      threads: [
+        { status: "started", reference: `${newThreads[0]}@${project.projectId}` },
+        { status: "started", reference: `${newThreads[1]}@${otherProject.projectId}` },
+      ],
+    });
+  });
+
+  it("starts the rest of a card when one thread cannot start, and names why that one did not", async () => {
+    const { call, proposals, startedThreads, state, waiting } = harness();
+    state.refusesProject = otherProject.projectId;
+
+    const asked = call({
+      operation: "start-thread",
+      threads: [
+        { project: otherProject.projectId, message: "Summarise the upload incidents." },
+        {
+          project: project.projectId,
+          message: "Fix the flaky upload test.",
+          title: "Flaky upload",
+        },
+      ],
+    });
+    const proposal = await waiting();
+
+    expect(
+      await proposals.decide(windowId, { proposalId: proposal.proposalId, decision: "confirm" }),
+    ).toEqual({ kind: "navigator-proposal-confirmed" });
+    expect(startedThreads.map((start) => start.projectId)).toEqual([project.projectId]);
+    expect((await asked).result).toMatchObject({
+      status: "confirmed",
+      threads: [
+        {
+          title: "Summarise the upload incidents.",
+          status: "not-started",
+          reason: "Choose a default Work model in Settings first.",
+        },
+        {
+          title: "Flaky upload",
+          status: "started",
+          reference: `${newThreads[0]}@${project.projectId}`,
+        },
+      ],
+    });
+  });
+
+  it("raises no card for more threads than one card holds or a thread in a Project out of reach", async () => {
+    const { call, proposals } = harness();
+    const ask = { project: project.projectId, message: "Go." };
+
+    expect(
+      await call({ operation: "start-thread", threads: [ask, ask, ask, ask, ask] }),
+    ).toMatchObject({ result: { status: "refused" }, isError: true });
+    expect(
+      await call({
+        operation: "start-thread",
+        threads: [ask, { project: "a0000000-0000-4000-8000-0000000000ff", message: "Go." }],
+      }),
+    ).toEqual({
+      result: {
+        status: "refused",
+        message:
+          "Thread 2: That Project cannot be reached. Call list-projects for the ones that can.",
+      },
+      isError: true,
+    });
+    expect(
+      await call({ operation: "start-thread", project: project.projectId, threads: [ask] }),
+    ).toMatchObject({ result: { status: "refused" }, isError: true });
+    expect(proposals.list(windowId)).toEqual([]);
+  });
+
+  it("follows a thread a confirmed card started or messaged, for the window that confirmed it only", async () => {
+    const { call, proposals, followed, waiting } = harness();
+
+    const started = call({
+      operation: "start-thread",
+      project: project.projectId,
+      message: "Fix the flaky upload test.",
+      title: "Flaky upload",
+    });
+    const startCard = await waiting();
+    await proposals.decide(windowId, { proposalId: startCard.proposalId, decision: "confirm" });
+    await started;
+    const messaged = call({ operation: "message-thread", reference, message: "Rebase." });
+    const messageCard = await waiting();
+    await proposals.decide(windowId, { proposalId: messageCard.proposalId, decision: "confirm" });
+    await messaged;
+
+    expect(followed.list(windowId)).toEqual([
+      {
+        mode: "code",
+        threadId: target.threadId,
+        title: "Fix the flaky upload test",
+        act: "messaged",
+        actedAt: "1970-01-01T00:00:00.000Z",
+      },
+      {
+        mode: "code",
+        threadId: newThread,
+        title: "Flaky upload",
+        act: "started",
+        actedAt: "1970-01-01T00:00:00.000Z",
+      },
+    ]);
+    expect(followed.list(otherWindow)).toEqual([]);
+    followed.clear(windowId);
+    expect(followed.list(windowId)).toEqual([]);
   });
 
   it("starts nothing in a Project the window cannot reach, and says why when the host cannot start one", async () => {

@@ -22,6 +22,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
@@ -595,16 +596,31 @@ export function ZenSurface(props: ZenSurfaceProps) {
             }
           : props.appBackground;
   const groundEffectLayer = resolveGroundEffect(appearance, props.backgroundImageUrl);
-  // Glass shows the ground through itself. Over a picture that takes the
-  // picture blurred; a colour or a gradient is already smooth and is shown
-  // as it is; and the application's own ground, or no readable picture,
-  // keeps the dense fill.
+  // Glass shows the ground through itself. Over a picture, Zen's or the one
+  // the application's ground shows, that takes the picture blurred; a colour
+  // or a gradient is already smooth and is shown as it is; and a drawn
+  // ground, or no readable picture, keeps the dense fill.
+  const lightScheme = useLightScheme();
+  const appGroundPicture =
+    forceOpaque || appGround === undefined || props.appBackgroundFetcher === undefined
+      ? undefined
+      : resolveAppGroundPicture(appGround, lightScheme);
+  const appGroundPhotoUrl = useAppGroundPhotoUrl(
+    props.appBackgroundFetcher,
+    appGroundPicture?.kind === "photo" ? appGroundPicture.backgroundId : undefined,
+  );
   const frostPicture = forceOpaque
     ? undefined
-    : resolveGroundPicture(background, props.backgroundImageUrl);
+    : appGroundPicture === undefined
+      ? resolveGroundPicture(background, props.backgroundImageUrl)
+      : {
+          src: appGroundPicture.kind === "photo" ? appGroundPhotoUrl : appGroundPicture.src,
+          fill: "cover" as const,
+        };
   const frostUrl = useZenFrost({
     src: frostPicture?.src,
     fill: frostPicture?.fill ?? "cover",
+    opacity: appGroundPicture?.kind === "photo" ? appGroundPicture.opacity : 1,
     viewport: surfaceSize,
   });
   const glassGround = forceOpaque
@@ -1601,6 +1617,96 @@ function resolveGroundPicture(
     return { src: uploadedImageUrl, fill: background.fill ?? "cover" };
   }
   return undefined;
+}
+
+/**
+ * The picture the application's ground shows in a space, for the frost, or
+ * undefined where a frost of a picture would not match what is on screen.
+ * That ground always covers the window, centred, so its frost does too.
+ *
+ * A pixelated print keeps each cell's average colour, and a dithered one is
+ * built to average back to it, so with cells of at most 16px either one
+ * blurred 48px is its picture blurred, and a frost of the picture lines up
+ * with the ground around the pane. An ASCII print sets a glyph in each cell
+ * over the cell's colour at half strength: blurred, it is darker and flatter
+ * than its picture, so a frost of the picture would be a brighter patch than
+ * the ground, and the pane keeps the dense fill. The drawn grounds (the ASCII
+ * field, the pixel ground, Flowing) are drawn live from the theme's ink and
+ * accent and hold no picture to blur.
+ */
+function resolveAppGroundPicture(
+  ground: ResolvedAppBackground,
+  lightScheme: boolean,
+):
+  | { readonly kind: "asset"; readonly src: string }
+  | { readonly kind: "photo"; readonly backgroundId: string; readonly opacity: number }
+  | undefined {
+  if (ground.effect.kind === "ascii") return undefined;
+  if (ground.kind === "builtin") {
+    // Shown plain, a built-in with a light print follows the window's scheme
+    // (surface.css); printed, it is printed from its still frame alone.
+    const src =
+      ground.effect.kind === "none" && lightScheme && ground.backgroundLightUrl !== null
+        ? ground.backgroundLightUrl
+        : ground.backgroundStillUrl;
+    return src === null ? undefined : { kind: "asset", src };
+  }
+  if (ground.kind === "photo" && ground.backgroundId !== null) {
+    return { kind: "photo", backgroundId: ground.backgroundId, opacity: ground.photoOpacity };
+  }
+  return undefined;
+}
+
+/**
+ * The application ground's photo as a URL the frost may draw. It is read
+ * through the window's own authority, as the ground reads it, and handed
+ * over as an object URL: same-origin, so drawing it never taints the frost's
+ * canvas. Undefined while it is being read, and when it cannot be.
+ */
+function useAppGroundPhotoUrl(
+  fetcher: BackgroundImageFetcher | undefined,
+  backgroundId: string | undefined,
+): string | undefined {
+  const [photo, setPhoto] = useState<{
+    readonly backgroundId: string;
+    readonly url: string;
+  } | null>(null);
+  useEffect(() => {
+    if (fetcher === undefined || backgroundId === undefined) return;
+    let cancelled = false;
+    let url: string | undefined;
+    fetcher(backgroundId)
+      .then((blob) => {
+        if (cancelled) return;
+        url = URL.createObjectURL(blob);
+        setPhoto({ backgroundId, url });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      if (url !== undefined) URL.revokeObjectURL(url);
+    };
+  }, [fetcher, backgroundId]);
+  return photo !== null && photo.backgroundId === backgroundId ? photo.url : undefined;
+}
+
+/** Whether the window shows its light scheme, which picks a built-in's light print. */
+function useLightScheme(): boolean {
+  return useSyncExternalStore(watchThemeMode, readLightScheme, () => false);
+}
+
+function watchThemeMode(onChange: () => void): () => void {
+  if (typeof MutationObserver === "undefined") return () => undefined;
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-octant-theme-mode"],
+  });
+  return () => observer.disconnect();
+}
+
+function readLightScheme(): boolean {
+  return document.documentElement.dataset.octantThemeMode === "light";
 }
 
 /**

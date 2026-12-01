@@ -1,5 +1,6 @@
 import {
   MAX_NAVIGATOR_SETTING_VALUE_TEXT_LENGTH,
+  MAX_NAVIGATOR_START_THREADS,
   MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH,
   MAX_NAVIGATOR_THREAD_TITLE_LENGTH,
   NAVIGATOR_TOOL_NAME,
@@ -55,6 +56,19 @@ export interface NavigatorProjectTarget {
   readonly mode: "work" | "code";
 }
 
+/** One thread a start-thread card shows, as the host resolved it when asked. */
+type NewThread = Extract<NavigatorProposalAction, { kind: "start-thread" }>["threads"][number];
+
+/** What came of starting one thread of a confirmed card. */
+type NewThreadOutcome =
+  | {
+      readonly status: "started";
+      readonly thread: NewThread;
+      readonly threadId: string;
+      readonly messageSent: boolean;
+    }
+  | { readonly status: "not-started"; readonly thread: NewThread; readonly reason: string };
+
 export interface NavigatorToolsInput {
   readonly windowId: WindowId;
   /** Navigator's own conversation, where the card is shown. */
@@ -108,6 +122,18 @@ export interface NavigatorToolsInput {
    * False when that window already has too many unshown requests.
    */
   readonly requestOpen: (target: NavigatorOpenTarget) => boolean;
+  /**
+   * Notes a thread a confirmed card started or messaged, for the window that
+   * confirmed it to follow in Navigator's panel. Called after the act, and
+   * never fails it.
+   */
+  readonly follow: (input: {
+    readonly windowId: WindowId;
+    readonly mode: "work" | "code";
+    readonly threadId: string;
+    readonly title: string;
+    readonly act: "started" | "messaged";
+  }) => void;
 }
 
 const OPERATIONS = [
@@ -129,7 +155,7 @@ const HELP = [
   "stop-thread takes reference and, once confirmed, stops that thread's running turn and the helpers it started.",
   "read-settings returns the app settings you may ask to change, each with its value now.",
   "change-setting takes setting (a key read-settings returned) and value (the whole new value as JSON); the answer says when the value does not fit the setting.",
-  `list-projects returns the Projects a thread can start in. start-thread takes project (an id list-projects returned), message (the thread's first message) and optionally title (at most ${String(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)} characters); once confirmed, one thread starts there on the model and access level a new thread in that Project gets, and the answer gives its reference for octant_threads. One call starts one thread.`,
+  `list-projects returns the Projects a thread can start in. start-thread takes project (an id list-projects returned), message (the thread's first message) and optionally title (at most ${String(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)} characters) for one thread, or threads, a list of up to ${String(MAX_NAVIGATOR_START_THREADS)} of those, for several on one card. Once confirmed, each starts in order on the model and access level a new thread in its Project gets; one that cannot start does not stop the others and is not retried. The answer gives each started thread's reference for octant_threads and says why any other did not start.`,
   "open-thread takes reference and shows that thread in the person's window; open-settings takes section and shows that Settings page. Neither asks, since showing changes nothing; use them when the person asks to see something.",
   "Anything else in Settings, such as access levels, limits on agents, providers, grants and updates, is changed by the person in Settings; open the page with open-settings instead of asking.",
 ].join(" ");
@@ -138,7 +164,7 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
   name: NAVIGATOR_TOOL_NAME,
   // The detail is in `help`, so the turn's standing prompt carries only this.
   description:
-    "Act for the person in Octant. message-thread and stop-thread (reference from octant_threads list), start-thread (a project list-projects returned) and change-setting (a key read-settings returned) show them a card and wait; nothing happens unless they confirm, and a decline is final. open-thread and open-settings show a thread or a Settings page in their window at once. Call help first.",
+    "Act for the person in Octant. message-thread and stop-thread (reference from octant_threads list), start-thread (up to 4 threads, each in a project list-projects returned) and change-setting (a key read-settings returned) show them a card and wait; nothing happens unless they confirm, and a decline is final. open-thread and open-settings show a thread or a Settings page in their window at once. Call help first.",
   inputSchema: {
     type: "object",
     properties: {
@@ -165,6 +191,23 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
         type: "string",
         maxLength: MAX_NAVIGATOR_THREAD_TITLE_LENGTH,
         description: "For start-thread: the new thread's title.",
+      },
+      // Each thread's limits are in help and checked when asked, so the
+      // standing prompt does not carry them twice.
+      threads: {
+        type: "array",
+        maxItems: MAX_NAVIGATOR_START_THREADS,
+        description: "For start-thread: several threads at once.",
+        items: {
+          type: "object",
+          properties: {
+            project: { type: "string" },
+            message: { type: "string" },
+            title: { type: "string" },
+          },
+          required: ["project", "message"],
+          additionalProperties: false,
+        },
       },
       section: {
         type: "string",
@@ -247,6 +290,100 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
     const now = input.resolveThread(reference);
     return now !== undefined && now.threadId === asked.threadId && now.mode === asked.mode;
   };
+  /** One thread a start-thread call asks for, in a Project the window reaches now. */
+  const readNewThread = (
+    raw: unknown,
+    label: string,
+  ):
+    | { readonly status: "ok"; readonly thread: NewThread }
+    | { readonly status: "refused"; readonly message: string } => {
+    const ask: Readonly<Record<string, unknown>> =
+      typeof raw === "object" && raw !== null && !Array.isArray(raw)
+        ? (raw as Record<string, unknown>)
+        : {};
+    const project = input.listProjects().find((candidate) => candidate.projectId === ask.project);
+    if (project === undefined) {
+      return {
+        status: "refused",
+        message: `${label}That Project cannot be reached. Call list-projects for the ones that can.`,
+      };
+    }
+    const { message } = ask;
+    if (
+      typeof message !== "string" ||
+      message.trim().length === 0 ||
+      message.length > MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH
+    ) {
+      return {
+        status: "refused",
+        message: `${label}message is required, at most ${String(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)} characters.`,
+      };
+    }
+    const prompt = message.trim();
+    const named = typeof ask.title === "string" ? ask.title.trim() : "";
+    if (named.length > MAX_NAVIGATOR_THREAD_TITLE_LENGTH) {
+      return {
+        status: "refused",
+        message: `${label}title is at most ${String(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)} characters.`,
+      };
+    }
+    return {
+      status: "ok",
+      thread: {
+        projectId: project.projectId,
+        projectTitle: project.title.trim().length === 0 ? "Untitled Project" : project.title.trim(),
+        mode: project.mode,
+        // Untitled, a thread is named by how its first message begins, as one
+        // a person starts is.
+        title: named.length > 0 ? named : prompt.length <= 60 ? prompt : `${prompt.slice(0, 57)}…`,
+        message: prompt,
+      },
+    };
+  };
+  /**
+   * Starts one thread of a confirmed card, checking again that its Project is
+   * still in reach. A thread that cannot start says why and leaves the rest of
+   * the card to start; nothing is retried.
+   */
+  const startOne = async (windowId: WindowId, thread: NewThread): Promise<NewThreadOutcome> => {
+    if (!input.listProjects().some((candidate) => candidate.projectId === thread.projectId)) {
+      return { status: "not-started", thread, reason: "That Project can no longer be reached." };
+    }
+    let result: Awaited<ReturnType<NavigatorToolsInput["startThread"]>>;
+    try {
+      result = await input.startThread({
+        windowId,
+        projectId: thread.projectId,
+        title: thread.title,
+        prompt: thread.message,
+      });
+    } catch (error) {
+      return {
+        status: "not-started",
+        thread,
+        reason:
+          error instanceof Error && error.message.trim().length > 0
+            ? error.message
+            : "The thread could not be started.",
+      };
+    }
+    if (result.status === "not-started") {
+      return { status: "not-started", thread, reason: result.message };
+    }
+    input.follow({
+      windowId,
+      mode: thread.mode,
+      threadId: result.threadId,
+      title: thread.title,
+      act: "started",
+    });
+    return {
+      status: "started",
+      thread,
+      threadId: result.threadId,
+      messageSent: result.messageSent,
+    };
+  };
 
   const tools: AppManagedToolSet = {
     definitions: [NAVIGATOR_TOOL_DEFINITION],
@@ -275,78 +412,79 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
       }
 
       if (operation === "start-thread") {
-        const project = input
-          .listProjects()
-          .find((candidate) => candidate.projectId === fields.project);
-        if (project === undefined) {
-          return refused(
-            "That Project cannot be reached. Call list-projects for the ones that can.",
-          );
-        }
+        const several = fields.threads !== undefined;
         if (
-          typeof message !== "string" ||
-          message.trim().length === 0 ||
-          message.length > MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH
+          several &&
+          (fields.project !== undefined || message !== undefined || fields.title !== undefined)
         ) {
           return refused(
-            `message is required, at most ${String(MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH)} characters.`,
+            "Give project, message and title for one thread, or threads for several, not both.",
           );
         }
-        const prompt = message.trim();
-        const named = typeof fields.title === "string" ? fields.title.trim() : "";
-        if (named.length > MAX_NAVIGATOR_THREAD_TITLE_LENGTH) {
+        const asks: ReadonlyArray<unknown> = several
+          ? Array.isArray(fields.threads)
+            ? fields.threads
+            : []
+          : [fields];
+        if (asks.length === 0 || asks.length > MAX_NAVIGATOR_START_THREADS) {
           return refused(
-            `title is at most ${String(MAX_NAVIGATOR_THREAD_TITLE_LENGTH)} characters.`,
+            `threads takes 1 to ${String(MAX_NAVIGATOR_START_THREADS)} threads, each with project and message.`,
           );
         }
-        // Untitled, a thread is named by how its first message begins, as one
-        // a person starts is.
-        const title =
-          named.length > 0 ? named : prompt.length <= 60 ? prompt : `${prompt.slice(0, 57)}…`;
-        let started: { readonly threadId: string; readonly messageSent: boolean } | undefined;
+        const threads: NewThread[] = [];
+        for (const [index, ask] of asks.entries()) {
+          const read = readNewThread(ask, several ? `Thread ${String(index + 1)}: ` : "");
+          if (read.status === "refused") return refused(read.message);
+          threads.push(read.thread);
+        }
+        const outcomes: NewThreadOutcome[] = [];
         const outcome = await propose(
-          {
-            kind: "start-thread",
-            projectId: project.projectId,
-            projectTitle:
-              project.title.trim().length === 0 ? "Untitled Project" : project.title.trim(),
-            mode: project.mode,
-            title,
-            message: prompt,
-          },
+          { kind: "start-thread", threads },
           async (windowId) => {
-            const still = input
-              .listProjects()
-              .some((candidate) => candidate.projectId === project.projectId);
-            if (!still) {
-              return { status: "not-applied", message: "That Project can no longer be reached." };
-            }
-            const result = await input.startThread({
-              windowId,
-              projectId: project.projectId,
-              title,
-              prompt,
-            });
-            if (result.status === "not-started") {
-              return { status: "not-applied", message: result.message };
-            }
-            started = result;
-            return { status: "applied" };
+            for (const thread of threads) outcomes.push(await startOne(windowId, thread));
+            const missed = outcomes.flatMap((done) =>
+              done.status === "not-started" ? [done] : [],
+            );
+            if (missed.length < outcomes.length) return { status: "applied" };
+            const [only] = missed;
+            return {
+              status: "not-applied",
+              message:
+                missed.length === 1 && only !== undefined
+                  ? only.reason
+                  : `No thread started. ${missed.map((done) => `${done.thread.title}: ${done.reason}`).join(" ")}`,
+            };
           },
           signal,
         );
-        if (outcome.status === "confirmed" && started !== undefined) {
-          return {
-            result: {
-              status: "confirmed",
-              reference: `${started.threadId}@${project.projectId}`,
-              message: started.messageSent
-                ? "The person confirmed. The thread started with your message; wait on it or read it with octant_threads."
-                : "The person confirmed and the thread exists, but its first message was not sent. Ask to send it with message-thread.",
-            },
-          };
-        }
-        return answer(outcome, "The thread started.");
+        if (outcome.status !== "confirmed") return answer(outcome, "");
+        const started = outcomes.filter((done) => done.status === "started");
+        return {
+          result: {
+            status: "confirmed",
+            message: [
+              "The person confirmed.",
+              started.length === outcomes.length
+                ? "Each thread started; wait on it or read it with octant_threads by its reference."
+                : `${String(started.length)} of ${String(outcomes.length)} threads started; each other one says why it did not, and none was retried.`,
+              ...(started.some((done) => !done.messageSent)
+                ? [
+                    "A thread with messageSent false has no first message yet; ask to send it with message-thread.",
+                  ]
+                : []),
+            ].join(" "),
+            threads: outcomes.map((done) =>
+              done.status === "started"
+                ? {
+                    title: done.thread.title,
+                    status: "started",
+                    reference: `${done.threadId}@${done.thread.projectId}`,
+                    messageSent: done.messageSent,
+                  }
+                : { title: done.thread.title, status: "not-started", reason: done.reason },
+            ),
+          },
+        };
       }
 
       if (operation === "open-settings") {
@@ -426,6 +564,15 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
               threadId: target.threadId,
               prompt,
             });
+            if (sent) {
+              input.follow({
+                windowId,
+                mode: target.mode,
+                threadId: target.threadId,
+                title: target.title,
+                act: "messaged",
+              });
+            }
             return sent
               ? { status: "applied" }
               : {

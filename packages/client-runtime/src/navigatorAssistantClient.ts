@@ -2,6 +2,8 @@ import {
   type NavigatorAssistantCommand,
   NavigatorAssistantCommandResult,
   NavigatorAssistantSnapshot,
+  type NavigatorFollowedThread,
+  NavigatorFollowedThreadList,
   type NavigatorOpenRequest,
   NavigatorOpenRequestList,
   type NavigatorProposal,
@@ -31,6 +33,10 @@ export interface NavigatorAssistantClient {
   decideProposal(decision: NavigatorProposalDecision): Promise<NavigatorProposalDecisionResult>;
   /** What Navigator asked this window to show. Each is handed over once; the window opens it. */
   takeOpens(signal?: AbortSignal): Promise<ReadonlyArray<NavigatorOpenRequest>>;
+  /** The threads this window's confirmed cards started or messaged, newest first. */
+  listFollowed(signal?: AbortSignal): Promise<ReadonlyArray<NavigatorFollowedThread>>;
+  /** Forgets that list for this window. The threads themselves are untouched. */
+  clearFollowed(): Promise<ReadonlyArray<NavigatorFollowedThread>>;
 }
 
 /**
@@ -147,6 +153,33 @@ export function createNavigatorAssistantClient(
         "Navigator is unavailable.",
       );
       return decodeHostAnswer(NavigatorOpenRequestList)(body).opens;
+    },
+
+    async listFollowed(signal) {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/followed", options.baseUrl).toString(),
+        {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+          ...(signal === undefined ? {} : { signal }),
+        },
+        "Navigator is unavailable.",
+      );
+      return decodeHostAnswer(NavigatorFollowedThreadList)(body).threads;
+    },
+
+    async clearFollowed() {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/followed/clear", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        },
+        "Navigator is unavailable.",
+      );
+      return decodeHostAnswer(NavigatorFollowedThreadList)(body).threads;
     },
   };
 }

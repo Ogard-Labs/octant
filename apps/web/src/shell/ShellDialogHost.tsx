@@ -179,9 +179,11 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
           </Suspense>
         ) : null}
       </OctantDialogPresence>
-      {/* One palette for the window. Zen is a deliberate full-surface focus
-          mode, so the chord stays inert while it is active. */}
-      {props.zenActive ? null : <CommandPalette />}
+      {/* One palette for the window, Zen's desk included: a command that acts
+          on the workspace leaves Zen first (commandsInZen), so the palette is
+          the same way to anything from either surface (maintainer request,
+          2026-12-01). */}
+      <CommandPalette />
       {/* One quick-open for the window, scoped to the Code thread currently
           in view. Mounting it per tab would make one chord open a dialog for
           every split pane at once. */}

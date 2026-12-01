@@ -546,8 +546,16 @@ under the fill).
   offset by where the pane stands, so it lines up with the ground around it.
   A pane therefore shows the ground and never a pane under it: the fill alone
   over a gradient was tried and let one window's text read through the window
-  in front. Over the application's ground, or a picture that cannot be read,
-  nothing here can blur it and the pane keeps the dense 96% float. The fill
+  in front. The application's ground is frosted the same way when it shows a
+  first-party picture or the person's photo: from its still frame, from the
+  light print in a light window, and for a photo at its strength over the
+  page colour. Shown pixelated or dithered, the picture is still frosted,
+  because cells of at most 16px blur 48px to the picture itself; shown in
+  ASCII it is not, because glyphs over half-strength cells blur darker and
+  flatter than their picture. Over an ASCII print, a drawn ground (the ASCII
+  field, the pixel ground, Flowing), the plain page, or a picture that cannot
+  be read, nothing here can blur it faithfully and the pane keeps the dense
+  96% float. The fill
   is `--oct-glass-pane` for a pane that carries running text (dark: the page's
   grey a step up at 67%; light: near white at 60%) and `--oct-glass-pane-clear`
   for the bars (56% and 54%). The person's dimming is not applied inside a
@@ -1100,6 +1108,19 @@ dock and the bottom panel) sit in one panel:
   paint the one sheet veil over the coat ([Translucency](#translucency)).
 - The application ground lies on the thread's pane under the content, clipped
   to the panel.
+
+**Navigator's panel.** In a window at least 1280px wide Navigator opens in a
+column of its own at the window's right edge, `clamp(340px, 28vw, 440px)`
+wide, under the band. It is a pane by itself: the pane fill, the pane line all
+round at `--oct-radius-md`, 4px from the window's right and bottom edges and
+from the framed panel, whose outline ends before it. The workspace gives it the
+room, so the dock and its Browser stay on screen beside it; the rail and the
+sidebar do not change. Its head starts with Navigator's face, a 28px round tile
+in the accent's 16% wash holding the 16px compass in accent ink. On the rail
+Navigator's face is round too, as the account face is, with a bot's status
+dot (the shared 6px dot) at its lower shoulder and the count of its asks as
+the numeral at the upper one. A narrower window opens Navigator as the
+popover ([Workspace](docs/design/workspace.md)).
 
 **The sidebar.** 280px by default, resizable (180 to 420px,
 `--oct-sidebar-w-min`, `-max`); Settings shares the saved width. Its header row

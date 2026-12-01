@@ -1,6 +1,7 @@
 import "../styles/navigator.css";
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import { NavigatorProposalPrompt, type NavigatorProposalClient } from "./NavigatorProposalPrompt";
+import { NavigatorFollowing, type NavigatorFollowingClients } from "./NavigatorFollowing";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type {
   NavigatorAssistantModelRef,
@@ -10,12 +11,22 @@ import type {
 import type { ChatThreadId, ChatThreadView } from "@octant/contracts/chat";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { PickerGroup } from "@octant/domain";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import type { ChatWorkspacePageThread } from "../chat/ChatWorkspace";
 import { useChatController, type ChatReadCursorStore } from "../chat/useChatController";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { Settings, Volume2, X } from "../ui/icons";
+import { Compass, Settings, Volume2, X } from "../ui/icons";
 import { useReadAloud } from "../voice/useReadAloud";
 import type {
   NavigatorAssistantController,
@@ -47,6 +58,14 @@ export interface NavigatorConversationClients {
    * checkpoints and review flows a hosted conversation has no room for.
    */
   readonly threadMentionClient?: ThreadMentionClient;
+  /** Follows the threads Navigator's confirmed cards started or messaged; absent, no list is shown. */
+  readonly following?: NavigatorFollowingClients;
+}
+
+/** What Navigator's conversation is doing, as its face elsewhere shows it. */
+export interface NavigatorConversationActivity {
+  readonly replying: boolean;
+  readonly failed: boolean;
 }
 
 export interface NavigatorPanelProps {
@@ -64,6 +83,13 @@ export interface NavigatorPanelProps {
    */
   readonly opening?: boolean;
   /**
+   * Opening this surface is asking to type to Navigator even though focus is
+   * elsewhere in the window, as it is on the rail icon that opened the side
+   * panel. Without it a conversation leaves focus that has moved elsewhere
+   * (a Zen card being typed in) alone.
+   */
+  readonly takeFocus?: boolean;
+  /**
    * Saves the model Navigator runs on. Absent on a surface that cannot write
    * settings; it offers the Settings link instead.
    */
@@ -76,6 +102,19 @@ export interface NavigatorPanelProps {
    * own state the turn's tools may have changed can read it again.
    */
   readonly onTurnSettled?: () => void;
+  /**
+   * Told whether a reply is on its way and whether the newest one failed, so a
+   * face for Navigator elsewhere in the window (its rail icon) can say so.
+   * `undefined` when the conversation leaves the screen and is no longer
+   * followed, which says nothing about whether a reply arrived.
+   */
+  readonly onActivity?: (activity: NavigatorConversationActivity | undefined) => void;
+  /**
+   * The thread the window is showing, which the composer offers as a chip
+   * its next message carries unless the person removes it. Absent where the
+   * window shows no thread, and in Zen.
+   */
+  readonly pageThread?: ChatWorkspacePageThread;
   /**
    * Surface-specific content rendered above the conversation, such as Zen's
    * tool-capability notice. It is passed in rather than known here so the
@@ -159,6 +198,13 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
   // The head says who is answering and whether it is: the name, the model the
   // host has it on, and a word while a reply is on its way.
   const [replying, setReplying] = useState(false);
+  const onActivity = props.onActivity;
+  const activityChanged = useRef(onActivity);
+  activityChanged.current = onActivity;
+  const reportActivity = useCallback((activity: NavigatorConversationActivity | undefined) => {
+    setReplying(activity?.replying === true);
+    activityChanged.current?.(activity);
+  }, []);
   const model =
     configured === null
       ? undefined
@@ -174,9 +220,16 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
   return (
     <section aria-label="Navigator" className="navigator-panel">
       <header className="navigator-panel__header">
-        <div>
-          <h2>Navigator</h2>
-          {subtitle === undefined || subtitle === "" ? null : <p role="status">{subtitle}</p>}
+        <div className="navigator-panel__identity">
+          {/* Navigator's face: the first bot's own mark, round as a person's
+              picture is, so it reads as someone and not as a place. */}
+          <span aria-hidden="true" className="navigator-panel__face">
+            <Compass size={16} />
+          </span>
+          <div>
+            <h2>Navigator</h2>
+            {subtitle === undefined || subtitle === "" ? null : <p role="status">{subtitle}</p>}
+          </div>
         </div>
         <div className="navigator-panel__header-actions">
           {state.kind === "ready" && readAloud.voice !== "none" ? (
@@ -313,8 +366,10 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       ) : (
         <NavigatorConversation
           clients={conversation}
-          onRunningChange={setReplying}
+          onActivity={reportActivity}
+          takeFocus={props.takeFocus === true}
           onTurnSettled={turnSettled}
+          {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
           threadId={state.snapshot.threadId}
         />
       )}
@@ -330,8 +385,10 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
  */
 function NavigatorConversation(props: {
   readonly clients: NavigatorConversationClients;
-  readonly onRunningChange: (running: boolean) => void;
+  readonly onActivity: (activity: NavigatorConversationActivity | undefined) => void;
+  readonly takeFocus: boolean;
   readonly onTurnSettled: { readonly current: () => void };
+  readonly pageThread?: ChatWorkspacePageThread;
   readonly threadId: ChatThreadId;
 }) {
   const controller = useChatController({
@@ -345,16 +402,17 @@ function NavigatorConversation(props: {
   const view = controller.activeView;
 
   const running = view !== undefined && hasRunningAttempt(view);
+  const failed = view !== undefined && newestReplyFailed(view);
   const wasRunning = useRef(false);
   const settled = props.onTurnSettled;
-  const onRunningChange = props.onRunningChange;
+  const onActivity = props.onActivity;
   useEffect(() => {
     if (wasRunning.current && !running) settled.current();
     wasRunning.current = running;
-    onRunningChange(running);
-  }, [onRunningChange, running, settled]);
+    onActivity({ replying: running, failed });
+  }, [failed, onActivity, running, settled]);
   // A conversation that leaves the screen is not replying on it.
-  useEffect(() => () => onRunningChange(false), [onRunningChange]);
+  useEffect(() => () => onActivity(undefined), [onActivity]);
 
   // The composer names the model the thread is on and offers no other. The
   // host puts the thread on the configured model each time Navigator opens, so
@@ -401,23 +459,38 @@ function NavigatorConversation(props: {
         <ChatWorkspace
           controller={controller}
           hostPrompt={({ turnActive, className }) => (
-            <NavigatorProposalPrompt
-              className={className}
-              client={props.clients.proposalClient}
-              threadId={String(props.threadId)}
-              turnActive={turnActive}
-            />
+            <>
+              <NavigatorFollowing
+                className={className}
+                following={props.clients.following}
+                // The report is the person's press with fixed words: it is
+                // not marked as typed, and leaves their unsent draft alone.
+                onReport={(prompt) =>
+                  controller.sendTurn(prompt, [], [], [], [], [], undefined, {
+                    composerDraft: "keep",
+                  })
+                }
+                turnActive={turnActive}
+              />
+              <NavigatorProposalPrompt
+                className={className}
+                client={props.clients.proposalClient}
+                threadId={String(props.threadId)}
+                turnActive={turnActive}
+              />
+            </>
           )}
           narrow
           providerGroups={ownModelGroups}
           {...(props.clients.threadMentionClient === undefined
             ? {}
             : { threadMentionClient: props.clients.threadMentionClient })}
+          {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
           {...(props.clients.providerSnapshot === undefined
             ? {}
             : { providerSnapshot: props.clients.providerSnapshot })}
         />
-        <ComposerFocus frame={frame} loaded={loaded} />
+        <ComposerFocus frame={frame} loaded={loaded} takeFocus={props.takeFocus} />
       </Suspense>
     </div>
   );
@@ -430,17 +503,19 @@ function NavigatorConversation(props: {
 function ComposerFocus(props: {
   readonly frame: { readonly current: HTMLDivElement | null };
   readonly loaded: boolean;
+  readonly takeFocus: boolean;
 }) {
   const frame = props.frame;
   const loaded = props.loaded;
+  const takeFocus = props.takeFocus;
   useEffect(() => {
     if (!loaded) return;
     const panel = frame.current?.closest(".navigator-panel");
     const focused = document.activeElement;
     const elsewhere = focused !== null && focused !== document.body && !panel?.contains(focused);
-    if (elsewhere) return;
+    if (elsewhere && !takeFocus) return;
     frame.current?.querySelector<HTMLElement>('[role="textbox"]')?.focus();
-  }, [frame, loaded]);
+  }, [frame, loaded, takeFocus]);
   return null;
 }
 
@@ -451,6 +526,12 @@ function hasRunningAttempt(view: ChatThreadView): boolean {
       (attempt) => attempt.outcome === "queued" || attempt.outcome === "streaming",
     ),
   );
+}
+
+/** Whether the newest attempt of the newest turn ended in a failure. */
+function newestReplyFailed(view: ChatThreadView): boolean {
+  const attempts = view.turns.at(-1)?.attempts;
+  return attempts?.at(-1)?.outcome === "failed";
 }
 
 /** The name a model goes by in the picker, when the window lists it. */
