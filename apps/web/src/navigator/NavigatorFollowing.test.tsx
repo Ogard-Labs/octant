@@ -124,6 +124,20 @@ describe("Navigator's Following list", () => {
     expect(screen.getByRole("button", { name: "Report back" })).toBeDisabled();
   });
 
+  it("claims no state for a thread a cut-off reading of this computer's work leaves out", async () => {
+    const lent = clients([upload], []);
+    lent.activeWork.read.mockResolvedValue({
+      status: "answered",
+      work: { rows: [], truncated: true },
+    });
+    following(lent);
+
+    expect(await screen.findByRole("button", { name: /Flaky upload test/ })).toHaveTextContent(
+      "Checking…",
+    );
+    expect(screen.getByRole("button", { name: "Report back" })).toBeDisabled();
+  });
+
   it("forgets the list on Clear", async () => {
     const lent = clients([upload], []);
     following(lent);

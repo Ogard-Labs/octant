@@ -87,10 +87,7 @@ export function NavigatorFollowing(props: {
       if (listed.length === 0) return;
       const answer = await following.activeWork.read(signal);
       if (signal.aborted) return;
-      const next = followedStates(
-        listed,
-        answer.status === "answered" ? answer.work.rows : undefined,
-      );
+      const next = followedStates(listed, answer.status === "answered" ? answer.work : undefined);
       setStates((current) => (samePollingData(current, next) ? current : next));
     },
     [following],
@@ -216,16 +213,18 @@ function followedKey(thread: Pick<NavigatorFollowedThread, "mode" | "threadId">)
 
 /**
  * Each followed thread's state from this computer's active work. Active work
- * lists every thread that is not Done, so a thread it does not list has
- * finished. Without an answer nothing is claimed.
+ * lists every thread that is not Done, so a thread a whole list leaves out has
+ * finished. Without an answer nothing is claimed, and a list the host cut short
+ * (it caps the rows it returns) proves nothing about a thread it leaves out.
  */
 function followedStates(
   threads: ReadonlyArray<NavigatorFollowedThread>,
-  rows: ReadonlyArray<ActiveWorkRow> | undefined,
+  work: { readonly rows: ReadonlyArray<ActiveWorkRow>; readonly truncated: boolean } | undefined,
 ): Readonly<Record<string, FollowedState>> {
   return Object.fromEntries(
     threads.map((thread): readonly [string, FollowedState] => {
-      if (rows === undefined) return [followedKey(thread), "unknown"];
+      if (work === undefined) return [followedKey(thread), "unknown"];
+      const rows = work.rows;
       // A subagent's row names the thread it works for; only the thread's own row says how it is.
       const row = rows.find(
         (candidate) =>
@@ -233,6 +232,7 @@ function followedStates(
           candidate.mode === thread.mode &&
           String(candidate.threadId) === String(thread.threadId),
       );
+      if (row === undefined && work.truncated) return [followedKey(thread), "unknown"];
       const state: FollowedState =
         row?.board.status === "in-progress"
           ? "running"
