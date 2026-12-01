@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { makeProcessConfinementLive } from "../../apps/server/src/process/seatbeltProfile";
+import { WINDOWS_PROCESS_ENVIRONMENT_NAMES } from "../../apps/server/src/process/windowsEnvironment";
+import { windowsSystemProgram } from "../../apps/server/src/process/windowsProcessTree";
 
 const launcherPath = process.argv[2];
 const gitOnPath = process.argv[3];
@@ -23,6 +25,13 @@ const confinement = makeProcessConfinementLive({
   platform: "win32",
   unverifiedWindowsConfinement: { launcherPath },
 });
+const windowsEnvironment = Object.fromEntries(
+  Object.entries(process.env).flatMap(([name, value]) =>
+    value !== undefined && WINDOWS_PROCESS_ENVIRONMENT_NAMES.has(name.toUpperCase())
+      ? [[name.toUpperCase(), value]]
+      : [],
+  ),
+);
 
 function run(file: string, args: readonly string[], env = process.env) {
   const started = performance.now();
@@ -46,20 +55,24 @@ function fixture(args: readonly string[]) {
   const result = run(git, repoArgs(args));
   if (result.status !== 0) throw new Error(JSON.stringify(result));
 }
-function confined(args: readonly string[], writable: boolean) {
+function confined(
+  args: readonly string[],
+  writable: boolean,
+  executable = git,
+  readRoots = [dirname(git)],
+) {
   try {
     const launch = confinement.prepare({
-      executable: git,
-      args: repoArgs(args),
+      executable,
+      args: executable === git ? repoArgs(args) : args,
       boundRoot: repo,
       writeBoundRoot: writable,
       temporaryDirectory,
       networkEgress: "none",
-      readRoots: [dirname(git)],
+      readRoots,
     });
     return run(launch.command, launch.args, {
-      SystemRoot: process.env.SystemRoot,
-      PATH: dirname(git),
+      ...windowsEnvironment,
       HOME: temporaryDirectory,
       TEMP: temporaryDirectory,
       TMP: temporaryDirectory,
@@ -80,6 +93,12 @@ try {
   fixture(["config", "user.name", "Octant Fixture"]);
   fixture(["config", "user.email", "octant@example.invalid"]);
   fixture(["add", "fixture.txt"]);
+  console.log(
+    JSON.stringify({
+      operation: "Windows process control",
+      confined: confined(["/d", "/c", "exit 7"], false, windowsSystemProgram("cmd.exe"), []),
+    }),
+  );
   fixture(["commit", "-m", "Initial fixture"]);
   writeFileSync(join(repo, "fixture.txt"), "after\n");
   fixture(["add", "fixture.txt"]);
