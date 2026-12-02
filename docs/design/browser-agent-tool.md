@@ -2043,3 +2043,18 @@ In pointing mode the person may instead pick an element for the thread's
 composer. Its rules (what the snapshot holds, its bounds, its taint, and where
 it is offered) are owned by
 [Browser captures: Picking an element](browser-captures.md#picking-an-element).
+
+## Browser flows
+
+- **Browser flows.** An agent's Browser run can be saved as a named flow in the
+  thread's Work or Code Project and replayed by name with no model turn between
+  steps, each step admitted like a call of its own. The host keeps up to 50 flows
+  of up to 50 steps per Project as `browser.flow-saved@1` and
+  `browser.flow-deleted@1` events on one aggregate per Project. A step holds the
+  operation as a call writes it, an element as its role and name, and the page's
+  path and title expected after it, never page text, a ref id, or a secret. A
+  Project erase takes them; they are in no thread export, host data export, or
+  replica sync. A local window or a paired device lists and deletes them
+  (maintainer decision, 2026-11-12; not built yet: today only a local window
+  does). Detail is in
+  [Browser for agents: Flows](#flows).

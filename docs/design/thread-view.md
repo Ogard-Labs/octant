@@ -1884,3 +1884,16 @@ keeps no notes. Every note event names its thread, so purging the thread
 erases its notes with it; a deleted note leaves the panel at once and its
 journaled text goes with the thread. Neither a recap nor a note changes the
 thread's authority, level or Done.
+
+## Composer placeholder
+
+- **Composer placeholder.** An empty follow-up composer in a Chat, Work, or
+  Code thread says "Reply…" and nothing else: a rotating feature tip in the
+  place of a prompt read as noise to someone who already knew the feature and
+  said nothing to someone who did not. When the latest reply predicted the
+  person's next message, or suggested a next message for this thread, the
+  empty composer shows it instead and Tab takes it; the prediction leads,
+  and it is gone once the person sends anything. In a mode where Suggest my
+  next message is off, Tab offers neither. A start screen's composer asks "Ask anything…" in every mode, because a
+  first-time person has not started a conversation to reply to. Neither
+  changes while a response runs, and accessible input labels remain stable.

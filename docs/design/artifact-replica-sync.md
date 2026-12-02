@@ -666,3 +666,62 @@ Tests beside the implementation in `apps/server/src/replica/`:
 `replicaDeviceKeyService.test.ts`, `replicaStoreSettingsService.test.ts`,
 `replicaStoreSettingsRoutes.test.ts`, `syncedFolderReplicaStore.test.ts`,
 `s3ReplicaStore.test.ts`, and `syncedArtifactRoutes.test.ts`.
+
+## Artifact replicas
+
+- **Artifact replicas.** A replica is an append-only log in a store the user
+  owns — a synced folder, or an S3-compatible bucket. Each host writes only
+  its own write-once entries, one per committed artifact version or deletion,
+  named by host id and sequence. No file is written by two computers, so a
+  sync client's conflict copies and lost updates cannot happen. An entry is a
+  readable JSON bundle in the
+  artifact mirror's format, with a detached
+  signature from the writing instance's device signing key. The storage provider can
+  read those files; they are not encrypted. Before an entry is written, and
+  before an imported entry is accepted, the host applies the same refusal and
+  redaction as a shared bundle: credentials, secret-shaped values, and absolute
+  filesystem paths in free-form text do not leave, and a bundle that still
+  contains them is refused. Each host's own journal stays the source of truth.
+  A pull imports other hosts' entries as appended versions with provenance —
+  the computer's name, the host id, and the origin sequence. It never adopts
+  another journal and never overwrites a version. An imported entry keeps that
+  origin identity. The importing host does not publish it again under its own
+  sequence. A later edit on this host is a new version and a new entry. If two
+  computers revise the same artifact from the same parent, the library shows
+  both heads. The person picks one or merges them, and the merge is a new
+  version. Nothing is silently chosen. Deletion is a tombstone entry. A
+  tombstone and a revision from the same parent are two heads: the revision
+  stays visible, and the tombstone is not discarded. Other computers hide the
+  artifact only when the tombstone is the only head, and they offer to undo.
+  A later version from another computer after a tombstone is a new version;
+  the tombstone stays in the log. Each host's own erase and purge rules still
+  apply locally. The mirror and the export stay separate. They still write
+  plain files for people and other tools, and they still never push to git.
+  Sync is Octant to Octant through the store. The log holds every artifact
+  version, so a computer that joins can import those versions. It does not
+  recreate threads, Projects, or settings. Binding an imported version to a
+  local Project follows the existing artifact import rule and is not widened
+  here. Scope is artifact and Canvas versions and tombstones, and changes to
+  a Canvas's comment threads under the same rules; a Canvas owned by a Chat
+  thread outside every Project has no Project to file under and is never
+  published. Threads and settings are
+  not in this log. A
+  replica-store contribution offers list, get, and put-if-absent. A folder
+  store and an S3-compatible store ship in-tree on that seam. Direct cloud
+  APIs for a host with no desktop sync client come later as plugins. Every
+  publish, pull, refusal, and failure is journaled. A failed upload never
+  unwinds a local version. Plan mode, and a host with sync off, make no store
+  calls.
+- **Artifact replica sync.** The entry format, store contract, membership
+  derivation, publish, pull, restore, comment sync, synced library, binding, and
+  store selection are specified in
+  [Artifact replica sync](). Their boundaries:
+  membership is derived from signed, write-once records and never journaled as
+  a fact; only an admitted computer's entries within its cut are imported, and
+  an import enters no thread until a person binds it under that thread's
+  authority; store selection, membership commands, and binding are the
+  person's, from a local window or a paired device (maintainer decision, 2026-11-12;
+  not built yet: today they refuse a paired device, which may read only the
+  status view under `project.overview.read`); store credentials and device keys live in their own
+  credential-store namespaces and never leave the host; and with sync off, no
+  store chosen, or Plan mode, no store call is made.

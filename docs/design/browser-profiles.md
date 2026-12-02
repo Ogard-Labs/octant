@@ -937,3 +937,84 @@ contract-ready for an authorized person presentation of an agent's context
 rather than evidence such a read exists. A top-level navigation, including one
 inside the same site, clears the old icon until the new document declares its
 own. None of it is ever part of an agent's tool result.
+
+## Browser sessions
+
+- **Browser sessions.** A Browser session is the person's open page in a
+  thread's Browser pane in a Work or Code thread (maintainer decision,
+  2026-11-25). The host journals its start as `browser.page-opened@1` and its
+  end as `browser.page-closed@1`, one aggregate per page, so a start with no end
+  when the host next starts is what a restart, a crash or a Quit took. A record
+  names the page id, the thread, the window, the mode, the profile kind
+  (Private, Project, Personal, or a named account by its stored profile id,
+  never a site account or an email) and the thread's Project, and never an
+  address, a title, or page content. Only the person's own open route records a
+  page: it says the person opened it, and an agent, a subagent, a routine, a
+  saved flow, a terminal grant and a page the host runs for its own owner open
+  pages in the same context without saying so, so none is recorded, nor is a
+  page opened for one Open of its own, and Chat has no Browser. Every ordinary
+  ending writes the end, with the actor of the request that caused it (the
+  device at any access level, the local person for a window, the agent whose
+  Browser stop it was): the person closing the page, the agent stopping its
+  Browser, the window closing, a remote device's session ending, the thread's
+  authority ending, a cleared or removed profile, a profile switch (which
+  records the replacement page and ends the old record as superseded), the page
+  expiring, and the Browser runtime being lost; the last two are the host's own
+  doing and carry the host's actor. Only a Quit and the host's own shutdown
+  keep the record open. The desktop says on the window-revoke request itself
+  that its app is quitting (`desktopQuitAccepted`, set once the quit was
+  accepted, whether the person, the system, a signal or an update asked for it,
+  and for a Quit that closes the windows and leaves a host running for other
+  clients); the host reads it per request, holds that window's pages' records,
+  and offers them again at once from the running host as well as at the next
+  start. Only the desktop's bridge secret reaches that route, so no paired
+  device can use the field, and a desktop or host that predates it keeps
+  working (the desktop asks again without the field when a host refuses it).
+  After a quit is accepted the desktop stops reporting pages gone to the host,
+  so its windows closing is not recorded as a lost Browser runtime. A person
+  closing a window while the app keeps running writes the end. A crash or a power
+  loss revokes nothing and
+  offers the page. The start settles what is left: a page whose thread is
+  archived or deleted is ended, a page whose thread is live but cannot open a
+  Browser now (its mode switched off, its Project archived) is held and not
+  shown until it can, only the newest page of each thread stays, and no more
+  than 25 pages stay in all. The projection holds only the pages open now. A run
+  deletes nothing from the journal: the persistence start removes the events of
+  ended pages before it records the journal verification watermark, as it does
+  for superseded checkout observations. A whole ended page leaves with both of
+  its events, so the rows that stay are the rows the scan decoded, and that
+  start records the watermark again at the head that is left. Superseded person
+  memory leaves the same way: each block cut, distilled digest and typed-turn
+  mark is an aggregate of its own, a run erases none of them, and the start
+  removes the cuts and digests a thread has outlived (all but the newest) and
+  the marks beyond its newest 200, whole aggregates with their heads and
+  quarantine rows in one transaction, never a released event, and records the
+  watermark after it. A start that stops between the two only loses the
+  watermark and scans everything the next time. A thread purge takes a thread's records
+  and a Project erase takes a Project's, and no export, replica sync, usage or
+  activity view, or support bundle carries them beyond the event name in the
+  bundle's recent-event list and the kind-name count in Journal growth. The
+  thread's Browser read carries the offer for the host's person only: a local
+  window, or a device the person paired at Full; a device paired below Full, a
+  restricted device, and a hub-introduced device see no offer and cannot claim,
+  release or dismiss one, checked on the host before any record is read. A claim
+  is a short exclusive reservation in memory for one window or device: of two
+  windows only one holds the page, and it is given back when the open it was for
+  fails or is declined, when the window goes away, or after two minutes (a remote device's session ending leaves its reservation to lapse that way). An
+  open that names the page after its reservation lapsed takes it again in one
+  step unless another window or device holds it, which refuses that open with
+  a reason the pane shows and keeps what the person typed. The offer ends only
+  when the reserved open's first navigation succeeds, which records the new page,
+  ends the old record as reopened and supersedes the thread's other older
+  offers, or on dismiss, archive, delete or purge. A reserved page that has
+  loaded no address records nothing, so a failed first address, a page that
+  ends first, or a crash in between leaves exactly the old offer, and the next
+  start offers that one alone. The thread's Browser
+  read carries the offer while no page of the thread is open, and a dock tab
+  reads it from the thread when its saved page is gone or it is added fresh,
+  without taking another tab's page. Reopening never restores the page: it names the profile, the
+  start page preselects it, and the person's address goes through the ordinary
+  open with its site approval. A profile that no longer exists is said so
+  instead of offered; a profile list that cannot be read now keeps the offer and
+  says it could not be checked. Detail is in
+  [Browser profiles: Reopening a page a restart took](#reopening-a-page-a-restart-took).

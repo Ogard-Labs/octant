@@ -2866,3 +2866,33 @@ thread and does not exist for a remote browser; revisit if a frame ever needs
 script with `allow-same-origin`. Rendering Mermaid for the translated subset was rejected as a second
 layout, and an external design service because it sends Project content to a
 third party and makes a core capability depend on one vendor.
+
+## Artifact mirror
+
+- **Artifact mirror.** The first mirror command journals the effective
+  fallback (the default folder's Artifacts subfolder), so one override never
+  quietly turns mirroring off. After each committed artifact version the host
+  rewrites that artifact's mirrored files in place (removing old names on
+  rename) and journals every outcome as a receipt, including skipped and
+  refused, with the refusal reason; a write failure never unwinds the
+  version. The mirror settings read (`GET /api/artifacts/mirror`) returns the
+  settings with each Project's latest outcome for the destination it uses
+  now, rebuilt from the receipts at startup. A Plan-mode refusal, which says
+  nothing about the destination, and a receipt for a destination the Project
+  no longer uses are not reported, so choosing a folder again clears a
+  refusal at once. Mirror Settings shows each refused or failed Project with
+  the host's reason and asks for the folder again; it never resubmits the
+  stored path, which a link could now lead elsewhere. Plan, an unbound or
+  unavailable destination (including a folder that no longer resolves to the
+  real path it was stored by; see
+  [host reads of a bound root](../architecture.md#security-and-authority)), and an unauthorized
+  one are refused. A repository
+  destination writes the working tree only; optional auto-commit (off by
+  default, refused without a repository destination) commits only the files
+  it just wrote, refuses when other work is staged, and never pushes.
+  Settings changes need the current `expectedVersion`. An external edit comes
+  back only through an explicit re-import that appends a version. The
+  `/api/artifacts/mirror` route answers a local window or a paired device
+  (maintainer decision, 2026-11-12): the server admits a device the host's own
+  person paired and refuses a hub-introduced or restricted one; the paired
+  clients do not offer it yet.
