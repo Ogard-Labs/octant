@@ -11,6 +11,8 @@ import {
   THREAD_SIDE_TASK_EVENT_NAMES,
   THREAD_SIDE_TASKS_AGGREGATE_TYPE,
   ThreadFollowUpActivated,
+  ThreadFollowUpActivationReleased,
+  ThreadFollowUpActivationUpdated,
   ThreadFollowUpNextMessageSpent,
   ThreadFollowUpsDismissed,
   ThreadFollowUpsSuggested,
@@ -47,6 +49,16 @@ export function registerFollowUpSuggestionEvents(registry: EventRegistry): Event
   return registry
     .register(THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.suggested, 1, ThreadFollowUpsSuggested)
     .register(THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.activated, 1, ThreadFollowUpActivated)
+    .register(
+      THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.activationUpdated,
+      1,
+      ThreadFollowUpActivationUpdated,
+    )
+    .register(
+      THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.activationReleased,
+      1,
+      ThreadFollowUpActivationReleased,
+    )
     .register(
       THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.nextMessageSpent,
       1,
@@ -144,13 +156,67 @@ export class ThreadFollowUpSuggestionStore {
     return this.#records.get(threadId)?.created.get(suggestionId);
   }
 
-  /** Records whether the newly created follow-up thread's first turn was sent. */
-  noteSent(threadId: string, suggestionId: NativeHarnessFollowUpId, sent: boolean): void {
+  /**
+   * Durably records the settled delivery outcome of an activation (for example
+   * after `continueHere` or `sendTurn` finishes), so replay after restart
+   * preserves whether the prompt was sent.
+   */
+  updateActivation(
+    threadId: string,
+    suggestionId: NativeHarnessFollowUpId,
+    outcome: {
+      readonly sent?: boolean | undefined;
+      readonly delivery?: NativeHarnessFollowUpDelivery | undefined;
+    },
+    actor?: typeof EventActor.Type,
+  ): "updated" | "not-found" {
     const record = this.#records.get(threadId);
     const key = String(suggestionId);
     const existing = record?.created.get(key);
-    if (record === undefined || existing === undefined) return;
-    record.created.set(key, { ...existing, sent });
+    if (record === undefined || existing === undefined) return "not-found";
+    const payload: ThreadFollowUpActivationUpdated = {
+      suggestionId,
+      ...(outcome.sent === undefined ? {} : { sent: outcome.sent }),
+      ...(outcome.delivery === undefined ? {} : { delivery: outcome.delivery }),
+    };
+    this.#append(
+      threadId,
+      record.version,
+      THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.activationUpdated,
+      payload,
+      actor,
+    );
+    record.version += 1;
+    applyActivationUpdate(record, payload);
+    return "updated";
+  }
+
+  /**
+   * Releases an unconfirmed same-thread claim after the host definitely
+   * refused to deliver the prompt, returning the suggestion to open state.
+   */
+  releaseActivation(
+    threadId: string,
+    suggestionId: NativeHarnessFollowUpId,
+    actor?: typeof EventActor.Type,
+  ): "released" | "not-found" | "not-releasable" {
+    const record = this.#records.get(threadId);
+    const key = String(suggestionId);
+    const existing = record?.created.get(key);
+    if (record === undefined || existing === undefined) return "not-found";
+    if (existing.created.kind !== "same-thread" || existing.delivery !== "unconfirmed") {
+      return "not-releasable";
+    }
+    this.#append(
+      threadId,
+      record.version,
+      THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.activationReleased,
+      { suggestionId },
+      actor,
+    );
+    record.version += 1;
+    applyActivationRelease(record, suggestionId);
+    return "released";
   }
 
   read(threadId: string): ThreadFollowUpSuggestions | undefined {
@@ -453,6 +519,18 @@ export class ThreadFollowUpSuggestionStore {
     ) {
       record.version += 1;
       this.#rememberParent(threadId, applyActivation(record, payload));
+    } else if (
+      eventName === THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.activationUpdated &&
+      record !== undefined
+    ) {
+      record.version += 1;
+      applyActivationUpdate(record, payload as ThreadFollowUpActivationUpdated);
+    } else if (
+      eventName === THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES.activationReleased &&
+      record !== undefined
+    ) {
+      record.version += 1;
+      applyActivationRelease(record, (payload as ThreadFollowUpActivationReleased).suggestionId);
     }
   }
 
@@ -538,4 +616,34 @@ function applyActivation(
     ...(activation.delivery === undefined ? {} : { delivery: activation.delivery }),
   });
   return activation.created;
+}
+
+function applyActivationUpdate(
+  record: SuggestionRecord,
+  update: ThreadFollowUpActivationUpdated,
+): void {
+  const key = String(update.suggestionId);
+  const existing = record.created.get(key);
+  if (existing === undefined) return;
+  if (update.sent === false) {
+    record.created.set(key, { created: existing.created, sent: false });
+    return;
+  }
+  const sent = update.sent ?? existing.sent;
+  const delivery = update.delivery ?? existing.delivery;
+  record.created.set(key, {
+    created: existing.created,
+    ...(sent === undefined ? {} : { sent }),
+    ...(delivery === undefined ? {} : { delivery }),
+  });
+}
+
+function applyActivationRelease(
+  record: SuggestionRecord,
+  suggestionId: NativeHarnessFollowUpId,
+): void {
+  const key = String(suggestionId);
+  record.created.delete(key);
+  const index = record.activated.findIndex((id) => String(id) === key);
+  if (index !== -1) record.activated.splice(index, 1);
 }

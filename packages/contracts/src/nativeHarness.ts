@@ -1087,7 +1087,7 @@ export const NativeHarnessFollowUpPreview = Schema.Struct({
   );
 export type NativeHarnessFollowUpPreview = typeof NativeHarnessFollowUpPreview.Type;
 
-/** How a "same-thread" follow-up activation reached its thread when sent by the host. */
+/** How a follow-up activation's turn dispatch reached its thread. */
 export const NativeHarnessFollowUpDelivery = Schema.Literals(["sent", "queued", "unconfirmed"]);
 export type NativeHarnessFollowUpDelivery = typeof NativeHarnessFollowUpDelivery.Type;
 
@@ -1117,7 +1117,7 @@ export const NativeHarnessFollowUpActivationResult = Schema.Union([
      * absent when the prompt was not sent and should wait in the composer.
      */
     sent: Schema.optional(Schema.Boolean),
-    /** How a same-thread activation reached the current thread, when sent. */
+    /** How the activation's turn dispatch reached its thread, when sent or unconfirmed. */
     delivery: Schema.optional(NativeHarnessFollowUpDelivery),
   }),
   Schema.Struct({

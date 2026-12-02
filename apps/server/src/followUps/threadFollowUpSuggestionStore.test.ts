@@ -536,9 +536,13 @@ describe("thread follow-up suggestions", () => {
     expect(store.holdsSettle(threadId)).toBe(false);
   });
 
-  it("sends the prompt automatically when starting a new follow-up thread on the suggesting model, and withholds sending when the model did not carry over", async () => {
-    const store = storeOn(openConnection());
+  it("sends the prompt automatically when starting a new follow-up thread on the suggesting model, persists send outcomes across restart, and withholds sending when the model did not carry over", async () => {
+    const connection = openConnection();
+    const uuid = uuidFactory();
+    const store = storeOn(connection, uuid);
     const secondId = "00000000-0000-4000-8000-000000000042";
+    const thirdId = "00000000-0000-4000-8000-000000000043";
+    const fourthId = "00000000-0000-4000-8000-000000000044";
     store.recordReply({
       threadId,
       mode: "code",
@@ -557,6 +561,12 @@ describe("thread follow-up suggestions", () => {
             id: secondId,
             title: "Update docs",
             prompt: "Document the parser.",
+            target: "new-thread",
+          },
+          {
+            id: thirdId,
+            title: "Retry send",
+            prompt: "Verify fallback.",
             target: "new-thread",
           },
         ],
@@ -599,6 +609,7 @@ describe("thread follow-up suggestions", () => {
         suggestionId,
         created: createdFirst,
         sent: true,
+        delivery: "sent",
       },
     });
     expect(sendTurn).toHaveBeenCalledExactlyOnceWith({
@@ -608,10 +619,12 @@ describe("thread follow-up suggestions", () => {
       prompt: "Write parser tests.",
     });
 
-    // A retried confirmation gets the same sent result without sending a second turn.
+    // A retried confirmation after a server restart gets the exact same sent
+    // result from journal replay without sending a second turn or prefilling.
+    const restartedAfterFirst = storeOn(connection, uuid);
     const retried = await settleFollowUpSuggestion(
       {
-        store,
+        store: restartedAfterFirst,
         createFollowUp: vi.fn(),
         sendTurn,
       },
@@ -640,7 +653,7 @@ describe("thread follow-up suggestions", () => {
     } as never;
     const second = await settleFollowUpSuggestion(
       {
-        store,
+        store: restartedAfterFirst,
         createFollowUp: async () => ({
           kind: "created",
           created: createdSecond,
@@ -670,6 +683,119 @@ describe("thread follow-up suggestions", () => {
       },
     });
     expect(sendTurn).toHaveBeenCalledTimes(1);
+
+    // A definite false from sendTurn journals sent: false so replay still falls back to composer.
+    const createdThird = {
+      kind: "new-thread",
+      mode: "code",
+      projectId,
+      title: "Retry send",
+      threadId: "00000000-0000-4000-8000-000000000093",
+    } as never;
+    const third = await settleFollowUpSuggestion(
+      {
+        store: restartedAfterFirst,
+        createFollowUp: async () => ({
+          kind: "created",
+          created: createdThird,
+          onSuggestingModel: true,
+        }),
+        sendTurn: async () => false,
+      },
+      {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "activate",
+        body: {
+          turnId: "00000000-0000-4000-8000-000000000031",
+          suggestionId: thirdId,
+          confirmed: true,
+          target: "new-thread",
+        },
+      },
+    );
+    expect(third).toEqual({
+      status: 200,
+      body: {
+        kind: "follow-up-activated",
+        suggestionId: thirdId,
+        created: createdThird,
+        sent: false,
+      },
+    });
+
+    expect(storeOn(connection, uuid).activation(threadId, thirdId)).toEqual({
+      created: createdThird,
+      sent: false,
+    });
+
+    // An interrupted/throwing dispatch keeps the durable unconfirmed record across restart
+    // so a retry never invites sending the prompt twice.
+    restartedAfterFirst.recordReply({
+      threadId,
+      mode: "code",
+      projectId: projectId as never,
+      suggestedBy: claude,
+      followUps: {
+        turnId: "00000000-0000-4000-8000-000000000032",
+        suggestions: [
+          {
+            id: fourthId,
+            title: "Interrupted send",
+            prompt: "Handle crash mid-dispatch.",
+            target: "new-thread",
+          },
+        ],
+      } as never,
+    });
+    const createdFourth = {
+      kind: "new-thread",
+      mode: "code",
+      projectId,
+      title: "Interrupted send",
+      threadId: "00000000-0000-4000-8000-000000000094",
+    } as never;
+    const fourth = await settleFollowUpSuggestion(
+      {
+        store: restartedAfterFirst,
+        createFollowUp: async () => ({
+          kind: "created",
+          created: createdFourth,
+          onSuggestingModel: true,
+        }),
+        sendTurn: async () => {
+          throw new Error("connection lost");
+        },
+      },
+      {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "activate",
+        body: {
+          turnId: "00000000-0000-4000-8000-000000000032",
+          suggestionId: fourthId,
+          confirmed: true,
+          target: "new-thread",
+        },
+      },
+    );
+    expect(fourth).toEqual({
+      status: 200,
+      body: {
+        kind: "follow-up-activated",
+        suggestionId: fourthId,
+        created: createdFourth,
+        sent: true,
+        delivery: "unconfirmed",
+      },
+    });
+
+    const restartedAtEnd = storeOn(connection, uuid);
+    expect(restartedAtEnd.activation(threadId, fourthId)).toEqual({
+      created: createdFourth,
+      sent: true,
+      delivery: "unconfirmed",
+    });
   });
 
   it("runs a suggested task in the current thread on Do it here, keeps it open on refusal, and never sends on composer Tab fill", async () => {
@@ -835,6 +961,153 @@ describe("thread follow-up suggestions", () => {
     ).resolves.toEqual({ status: 200, body: { dismissed: true } });
     expect(restarted.holdsSettle(threadId)).toBe(false);
     expect(closed).toEqual([threadId]);
+  });
+
+  it("durably claims same-thread suggestions before dispatch, releases on definite refusal, and never double-sends across restart", async () => {
+    const connection = openConnection();
+    const uuid = uuidFactory();
+    const store = storeOn(connection, uuid);
+    const turnId = "00000000-0000-4000-8000-000000000031";
+    const interruptedId = "00000000-0000-4000-8000-000000000045";
+    store.recordReply({
+      threadId,
+      mode: "code",
+      projectId: projectId as never,
+      suggestedBy: claude,
+      followUps: {
+        turnId,
+        suggestions: [
+          {
+            id: suggestionId,
+            title: "Check refusal",
+            prompt: "Run checks.",
+            target: "same-thread",
+          },
+          {
+            id: interruptedId,
+            title: "Crash mid-send",
+            prompt: "Send once.",
+            target: "same-thread",
+          },
+        ],
+      } as never,
+    });
+
+    // If journaling the pre-dispatch claim fails, continueHere is never called.
+    const neverDispatched = vi.fn(async () => ({ kind: "sent" as const }));
+    const failingStore = {
+      read: (id: string) => store.read(id),
+      activation: (id: string, sid: string) => store.activation(id, sid),
+      dismiss: (...args: Parameters<typeof store.dismiss>) => store.dismiss(...args),
+      links: () => store.links(),
+      activate: () => {
+        throw new Error("disk full");
+      },
+    };
+    await expect(
+      settleFollowUpSuggestion(
+        { store: failingStore, continueHere: neverDispatched },
+        {
+          threadId,
+          windowId: "00000000-0000-4000-8000-0000000000f0",
+          action: "activate",
+          body: { turnId, suggestionId, confirmed: true, target: "same-thread" },
+        },
+      ),
+    ).resolves.toMatchObject({
+      status: 409,
+      body: { kind: "follow-up-refused", reason: "target-unavailable" },
+    });
+    expect(neverDispatched).not.toHaveBeenCalled();
+
+    // Definite refusal releases the durable claim so a restarted store still sees it open.
+    await expect(
+      settleFollowUpSuggestion(
+        {
+          store,
+          continueHere: async () => ({ kind: "refused", message: "The thread is archived." }),
+        },
+        {
+          threadId,
+          windowId: "00000000-0000-4000-8000-0000000000f0",
+          action: "activate",
+          body: { turnId, suggestionId, confirmed: true, target: "same-thread" },
+        },
+      ),
+    ).resolves.toMatchObject({ status: 409 });
+    expect(storeOn(connection, uuid).read(threadId)?.activatedFollowUpIds).toEqual([]);
+
+    // Mid-dispatch, the durable unconfirmed claim is already in the journal before continueHere resolves.
+    let claimObservedDuringDispatch: ReturnType<typeof store.activation> | undefined;
+    await expect(
+      settleFollowUpSuggestion(
+        {
+          store,
+          continueHere: async () => {
+            claimObservedDuringDispatch = storeOn(connection, uuid).activation(
+              threadId,
+              interruptedId,
+            );
+            return { kind: "unconfirmed" };
+          },
+        },
+        {
+          threadId,
+          windowId: "00000000-0000-4000-8000-0000000000f0",
+          action: "activate",
+          body: {
+            turnId,
+            suggestionId: interruptedId,
+            confirmed: true,
+            target: "same-thread",
+          },
+        },
+      ),
+    ).resolves.toEqual({
+      status: 200,
+      body: {
+        kind: "follow-up-activated",
+        suggestionId: interruptedId,
+        created: { kind: "same-thread", threadId },
+        sent: true,
+        delivery: "unconfirmed",
+      },
+    });
+    expect(claimObservedDuringDispatch).toEqual({
+      created: { kind: "same-thread", threadId },
+      sent: true,
+      delivery: "unconfirmed",
+    });
+
+    // After restart, retrying the unconfirmed claim returns unconfirmed and never dispatches again.
+    const retryContinueHere = vi.fn(async () => ({ kind: "sent" as const }));
+    const restarted = storeOn(connection, uuid);
+    await expect(
+      settleFollowUpSuggestion(
+        { store: restarted, continueHere: retryContinueHere },
+        {
+          threadId,
+          windowId: "00000000-0000-4000-8000-0000000000f0",
+          action: "activate",
+          body: {
+            turnId,
+            suggestionId: interruptedId,
+            confirmed: true,
+            target: "same-thread",
+          },
+        },
+      ),
+    ).resolves.toEqual({
+      status: 200,
+      body: {
+        kind: "follow-up-activated",
+        suggestionId: interruptedId,
+        created: { kind: "same-thread", threadId },
+        sent: true,
+        delivery: "unconfirmed",
+      },
+    });
+    expect(retryContinueHere).not.toHaveBeenCalled();
   });
 
   it("refuses concurrent retries and skips while activation is still sending, and refuses activating a skipped suggestion", async () => {

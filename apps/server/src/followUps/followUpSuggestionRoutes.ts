@@ -30,7 +30,7 @@ export interface FollowUpSuggestionActionDependencies {
     ThreadFollowUpSuggestionStore,
     "read" | "activate" | "activation" | "dismiss" | "links"
   > &
-    Partial<Pick<ThreadFollowUpSuggestionStore, "noteSent">>;
+    Partial<Pick<ThreadFollowUpSuggestionStore, "updateActivation" | "releaseActivation">>;
   /**
    * Creates what a confirmed follow-up names, on the confirming window. Absent
    * on a host that only records the activation.
@@ -169,6 +169,32 @@ export async function settleFollowUpSuggestion(
   try {
     if (created.kind === "same-thread") {
       if (activation.send !== false && dependencies.continueHere !== undefined) {
+        // Durably claim before dispatch, matching `continueSideTaskHere`: a
+        // crash or lost response after dispatch must never leave the card open
+        // to send a second copy, and a journal failure before dispatch sends
+        // nothing.
+        let claimed: "activated" | "suggestion-not-found" | "already-activated";
+        try {
+          claimed = dependencies.store.activate(
+            input.threadId,
+            activation.suggestionId,
+            created,
+            input.actor,
+            { sent: true, delivery: "unconfirmed" },
+          );
+        } catch {
+          const result: NativeHarnessFollowUpActivationResult = {
+            kind: "follow-up-refused",
+            suggestionId: suggestion.id,
+            reason: "target-unavailable",
+            message:
+              "The host could not record this action. Nothing was sent. Try again when storage is available.",
+          };
+          return { status: 409, body: result };
+        }
+        if (claimed !== "activated") {
+          return { status: 409, body: refused(String(suggestion.id), "already-activated") };
+        }
         const delivered = await dependencies
           .continueHere({
             windowId: input.windowId,
@@ -177,7 +203,22 @@ export async function settleFollowUpSuggestion(
             prompt: suggestion.prompt,
           })
           .catch((): SideTaskHereOutcome => ({ kind: "unconfirmed" }));
+        if (delivered.kind === "unconfirmed") {
+          return { status: 200, body: activated(suggestion.id, created, true, "unconfirmed") };
+        }
         if (delivered.kind === "refused") {
+          try {
+            const released = dependencies.store.releaseActivation?.(
+              input.threadId,
+              activation.suggestionId,
+              input.actor,
+            );
+            if (released !== "released") {
+              return { status: 200, body: activated(suggestion.id, created, true, "unconfirmed") };
+            }
+          } catch {
+            return { status: 200, body: activated(suggestion.id, created, true, "unconfirmed") };
+          }
           const result: NativeHarnessFollowUpActivationResult = {
             kind: "follow-up-refused",
             suggestionId: suggestion.id,
@@ -187,16 +228,15 @@ export async function settleFollowUpSuggestion(
           return { status: 409, body: result };
         }
         try {
-          dependencies.store.activate(
+          const updated = dependencies.store.updateActivation?.(
             input.threadId,
             activation.suggestionId,
-            created,
+            { sent: true, delivery: delivered.kind },
             input.actor,
-            {
-              sent: true,
-              delivery: delivered.kind,
-            },
           );
+          if (updated === "not-found") {
+            return { status: 200, body: activated(suggestion.id, created, true, "unconfirmed") };
+          }
         } catch {
           return { status: 200, body: activated(suggestion.id, created, true, "unconfirmed") };
         }
@@ -228,41 +268,90 @@ export async function settleFollowUpSuggestion(
       };
       return { status: 409, body: result };
     }
+    const sendTurn = dependencies.sendTurn;
+    const targetThreadId =
+      creation.created.kind === "same-thread" ? undefined : creation.created.threadId;
+    const targetMode = creation.created.kind === "same-thread" ? undefined : creation.created.mode;
+    const willAttemptSend =
+      activation.send !== false &&
+      sendTurn !== undefined &&
+      targetThreadId !== undefined &&
+      targetMode !== undefined;
+    const canSend = willAttemptSend && creation.onSuggestingModel;
+    const initialOutcome = canSend
+      ? ({ sent: true, delivery: "unconfirmed" } as const)
+      : willAttemptSend || activation.send === false
+        ? ({ sent: false } as const)
+        : undefined;
     // A later reply may have replaced the set while the thread was being
     // created. The thread exists either way, so the person still gets it; the
     // activation is recorded before sending so a retry never creates a second
-    // thread.
+    // thread, and an unconfirmed send outcome survives an interrupted dispatch.
     const recorded = dependencies.store.activate(
       input.threadId,
       activation.suggestionId,
       creation.created,
       input.actor,
+      initialOutcome,
     );
-    if (
-      activation.send !== false &&
-      dependencies.sendTurn !== undefined &&
-      creation.created.kind !== "same-thread" &&
-      creation.created.threadId !== undefined
-    ) {
-      const targetThreadId = creation.created.threadId;
-      const targetMode = creation.created.mode;
+    if (willAttemptSend) {
+      if (recorded !== "activated" || !creation.onSuggestingModel) {
+        return { status: 200, body: activated(suggestion.id, creation.created, false) };
+      }
       // Sending is only for the model the person saw on the card, and only
       // while the journal agrees the suggestion is the one being started.
-      const sent =
-        recorded === "activated" &&
-        creation.onSuggestingModel &&
-        (await dependencies
-          .sendTurn({
-            windowId: input.windowId,
-            mode: targetMode,
-            threadId: targetThreadId,
-            prompt: suggestion.prompt,
-          })
-          .catch(() => false));
-      dependencies.store.noteSent?.(input.threadId, activation.suggestionId, sent);
-      return { status: 200, body: activated(suggestion.id, creation.created, sent) };
+      const sendOutcome: "sent" | "not-sent" | "unconfirmed" = await sendTurn({
+        windowId: input.windowId,
+        mode: targetMode,
+        threadId: targetThreadId,
+        prompt: suggestion.prompt,
+      }).then(
+        (ok) => (ok ? "sent" : "not-sent"),
+        () => "unconfirmed",
+      );
+      if (sendOutcome === "unconfirmed") {
+        return {
+          status: 200,
+          body: activated(suggestion.id, creation.created, true, "unconfirmed"),
+        };
+      }
+      const finalOutcome =
+        sendOutcome === "sent"
+          ? ({ sent: true, delivery: "sent" } as const)
+          : ({ sent: false } as const);
+      try {
+        const updated = dependencies.store.updateActivation?.(
+          input.threadId,
+          activation.suggestionId,
+          finalOutcome,
+          input.actor,
+        );
+        if (updated === "not-found") {
+          return {
+            status: 200,
+            body: activated(suggestion.id, creation.created, true, "unconfirmed"),
+          };
+        }
+      } catch {
+        return {
+          status: 200,
+          body: activated(suggestion.id, creation.created, true, "unconfirmed"),
+        };
+      }
+      return {
+        status: 200,
+        body: activated(
+          suggestion.id,
+          creation.created,
+          finalOutcome.sent,
+          "delivery" in finalOutcome ? finalOutcome.delivery : undefined,
+        ),
+      };
     }
-    return { status: 200, body: activated(suggestion.id, creation.created) };
+    return {
+      status: 200,
+      body: activated(suggestion.id, creation.created, initialOutcome?.sent),
+    };
   } finally {
     activating.delete(activationKey);
   }

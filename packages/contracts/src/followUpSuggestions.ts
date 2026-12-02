@@ -99,6 +99,26 @@ export const ThreadFollowUpActivated = Schema.Struct({
 export type ThreadFollowUpActivated = typeof ThreadFollowUpActivated.Type;
 
 /**
+ * Records the settled delivery outcome of an already-journaled activation
+ * once its turn dispatch finishes (or definitely did not send).
+ */
+export const ThreadFollowUpActivationUpdated = Schema.Struct({
+  suggestionId: NativeHarnessFollowUpId,
+  sent: Schema.optional(Schema.Boolean),
+  delivery: Schema.optional(NativeHarnessFollowUpDelivery),
+});
+export type ThreadFollowUpActivationUpdated = typeof ThreadFollowUpActivationUpdated.Type;
+
+/**
+ * Releases a durable unconfirmed same-thread claim after the host definitely
+ * refused to deliver the prompt, so the suggestion stays open.
+ */
+export const ThreadFollowUpActivationReleased = Schema.Struct({
+  suggestionId: NativeHarnessFollowUpId,
+});
+export type ThreadFollowUpActivationReleased = typeof ThreadFollowUpActivationReleased.Type;
+
+/**
  * The person dismissed the set a reply offered — or skipped one suggestion in
  * it when `suggestionId` is named — anchored by its turn so a late click never
  * dismisses a newer reply's set.
@@ -137,6 +157,8 @@ export const THREAD_FOLLOW_UP_SUGGESTIONS_AGGREGATE_TYPE = "thread-follow-up-sug
 export const THREAD_FOLLOW_UP_SUGGESTION_EVENT_NAMES = {
   suggested: "thread-follow-ups-suggested@1",
   activated: "thread-follow-up-activated@1",
+  activationUpdated: "thread-follow-up-activation-updated@1",
+  activationReleased: "thread-follow-up-activation-released@1",
   nextMessageSpent: "thread-follow-up-next-message-spent@1",
   dismissed: "thread-follow-ups-dismissed@1",
 } as const;
