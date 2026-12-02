@@ -154,15 +154,34 @@ export function AgentAccessSettingsSection(props: {
         const direct = draft.scope.direct
           ? await send({ kind: "rotate-direct-key", grantId })
           : undefined;
+        const connectionCode = ticket.kind === "ticket" ? ticket.connectionCode : undefined;
+        const directKey =
+          direct?.kind === "direct-key"
+            ? { key: direct.key, endpoint: direct.endpoint }
+            : undefined;
         setEditing(undefined);
-        setOneTime({
-          grantName: draft.name,
-          ...(ticket.kind === "ticket" ? { connectionCode: ticket.connectionCode } : {}),
-          ...(direct?.kind === "direct-key"
-            ? { directKey: { key: direct.key, endpoint: direct.endpoint } }
-            : {}),
-        });
-        return ticket.kind === "ticket" ? undefined : refusal(ticket);
+        if (connectionCode !== undefined || directKey !== undefined) {
+          setOneTime({
+            grantName: draft.name,
+            ...(connectionCode === undefined ? {} : { connectionCode }),
+            ...(directKey === undefined ? {} : { directKey }),
+          });
+        } else {
+          setOneTime(undefined);
+        }
+        const ticketRefusal = ticket.kind === "ticket" ? undefined : refusal(ticket);
+        const directRefusal =
+          direct === undefined || direct.kind === "direct-key" ? undefined : refusal(direct);
+        if (ticketRefusal !== undefined && directRefusal !== undefined) {
+          return {
+            kind: "error",
+            text:
+              ticketRefusal.text === directRefusal.text
+                ? ticketRefusal.text
+                : `${ticketRefusal.text} ${directRefusal.text}`,
+          };
+        }
+        return ticketRefusal ?? directRefusal;
       }
       if (editing === undefined) return undefined;
       const changed = await send({
@@ -246,9 +265,14 @@ export function AgentAccessSettingsSection(props: {
             />
           </SettingRow>
         )}
-        {oneTime === undefined ? null : (
+        {oneTime === undefined ||
+        (oneTime.connectionCode === undefined && oneTime.directKey === undefined) ? null : (
           <SettingRow
-            description="Shown once; the code works for five minutes, then confirm the key it sends below."
+            description={
+              oneTime.connectionCode === undefined
+                ? "Shown once; copy this direct key now."
+                : "Shown once; the code works for five minutes, then confirm the key it sends below."
+            }
             label={`Connect ${oneTime.grantName}`}
             scope="app"
             settingId="agent-access-code"
@@ -661,6 +685,7 @@ function OneTimeCredentials(props: { readonly oneTime: OneTime; readonly onDone:
     directKey === undefined
       ? undefined
       : `${directKey.endpoint}\nAuthorization: Bearer ${directKey.key}`;
+  if (codeCommand === undefined && directText === undefined) return null;
   const copyText = (field: "code" | "direct", value: string) => {
     void navigator.clipboard
       ?.writeText(value)

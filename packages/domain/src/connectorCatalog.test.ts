@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { connectorCatalog, featuredConnectors, searchConnectorCatalog } from "./connectorCatalog";
+import { GOOGLE_WORKSPACE_SERVICES } from "./googleWorkspaceConnectors";
 
 describe("the connectors catalog", () => {
   it("pins Jottacloud to one exact package, reaching only its own hosts, read-only, asking before delete and share", () => {
@@ -55,6 +56,7 @@ describe("the connectors catalog", () => {
         setupGuide: "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
       },
     });
+    expect(entry?.auth).not.toHaveProperty("requestedScopes");
   });
 
   it("discloses how hosted gateways handle connected account data before sign-in", () => {
@@ -109,10 +111,14 @@ describe("the connectors catalog", () => {
     ]);
     expect(new Set(google.map((entry) => entry.url)).size).toBe(3);
     for (const entry of google) {
+      const service = GOOGLE_WORKSPACE_SERVICES.find((candidate) => candidate.id === entry.id);
+      expect(service).toBeDefined();
       expect(entry.auth).toMatchObject({
         kind: "sign-in",
         clientSetup: "registered",
-        permissionNotice: expect.stringContaining("OAuth client"),
+        requestedScopes: service?.scopes,
+        writeRequestedScopes: service?.writeScopes,
+        permissionNotice: expect.stringContaining("read-write or read-only"),
       });
     }
     expect(featuredConnectors().some((entry) => entry.id.startsWith("google-"))).toBe(false);

@@ -19,7 +19,7 @@ import {
   navigatorSnapshot,
 } from "../navigator/navigatorConversation.test-fixture";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
-import { ZenSurface } from "./ZenSurface";
+import { ZenElementIcon, ZenSurface } from "./ZenSurface";
 
 // The assistant panel shows Navigator's conversation as a Chat thread. The
 // thread workspace and its stream are stood in for, so a test decides when a
@@ -2447,5 +2447,85 @@ describe("ZenSurface live thread cards", () => {
 
     expect(screen.queryByText("Live Thread 1")).not.toBeInTheDocument();
     expect(screen.getByText("Live Thread 2")).toBeInTheDocument();
+  });
+
+  it("closes Add and Appearance panels when opening Threads or Navigator, and closes Threads when opening Add or Appearance", () => {
+    const onOpenThreads = vi.fn();
+    const onOpenAssistant = vi.fn();
+    const onCloseThreadPicker = vi.fn();
+    const { rerender } = render(
+      <ZenSurface
+        barCollapsed={false}
+        onCloseThreadPicker={onCloseThreadPicker}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onOpenAssistant={onOpenAssistant}
+        onOpenThreads={onOpenThreads}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        space={makeSpace()}
+      />,
+    );
+
+    // Add -> Thread closes the Add panel so ZenThreadPicker is never covered behind it.
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByRole("dialog", { name: "Add to this space" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pin a thread" }));
+    expect(onOpenThreads).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Add to this space" })).not.toBeInTheDocument();
+
+    // ZenBar Threads closes an open Appearance panel.
+    fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
+    expect(screen.getByRole("dialog", { name: "Zen appearance" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Threads" }));
+    expect(onOpenThreads).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog", { name: "Zen appearance" })).not.toBeInTheDocument();
+
+    // ZenBar Navigator closes an open Add panel.
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByRole("dialog", { name: "Add to this space" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Navigator" }));
+    expect(onOpenAssistant).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Add to this space" })).not.toBeInTheDocument();
+
+    // Opening Add or Appearance while threadPickerOpen is true closes the thread picker.
+    rerender(
+      <ZenSurface
+        barCollapsed={false}
+        onCloseThreadPicker={onCloseThreadPicker}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onOpenAssistant={onOpenAssistant}
+        onOpenThreads={onOpenThreads}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        space={makeSpace()}
+        threadEntries={[]}
+        threadPickerOpen
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(onCloseThreadPicker).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
+    expect(onCloseThreadPicker).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives project-terminal cards a terminal icon and browser kinds a globe icon instead of falling back to Sparkles", () => {
+    const iconSvg = (kind: Parameters<typeof ZenElementIcon>[0]["kind"]) => {
+      const { container, unmount } = render(<ZenElementIcon kind={kind} />);
+      const svg = container.querySelector("svg")?.innerHTML ?? "";
+      unmount();
+      return svg;
+    };
+
+    const sparkles = iconSvg("recipe");
+    const terminal = iconSvg("terminal");
+    expect(iconSvg("project-terminal")).toBe(terminal);
+    expect(iconSvg("project-terminal")).not.toBe(sparkles);
+    expect(iconSvg("browser")).not.toBe(sparkles);
+    expect(iconSvg("project-browser")).toBe(iconSvg("browser"));
+    expect(iconSvg("browser")).not.toBe(terminal);
   });
 });

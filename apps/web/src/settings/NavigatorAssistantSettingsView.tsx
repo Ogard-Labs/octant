@@ -5,11 +5,7 @@ import type {
 } from "@octant/contracts";
 import type { ShellSettings } from "@octant/contracts/shell";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
-import {
-  buildModelPickerGroups,
-  imageInputCapabilityOf,
-  navigatorAssistantImagePolicy,
-} from "@octant/domain";
+import { buildModelPickerGroups } from "@octant/domain";
 import { useMemo } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -24,10 +20,11 @@ export interface NavigatorAssistantSettingsViewProps {
 }
 
 /**
- * Navigator settings section: the default model Navigator converses with and
- * the optional vision reviewer used only when the default model cannot read
- * images. Both persist through the journaled shell settings; clearing the
- * default model returns Navigator to its honest unconfigured state.
+ * Navigator settings section: the default model Navigator converses with.
+ * Persists through the journaled shell settings; clearing the default model
+ * returns Navigator to its honest unconfigured state. Any stored
+ * `visionReviewer` field is preserved untouched in settings until vision
+ * routing ships.
  */
 export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettingsViewProps) {
   const groups = useMemo(
@@ -47,21 +44,6 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
   );
   const noProviders = groups.length === 0;
 
-  // What the configured pair actually does with an image, decided by the same
-  // policy the server routes turns through, so the section cannot promise
-  // behavior the runtime will not deliver.
-  const imageHandling = useMemo(() => {
-    const chosen = props.settings.defaultProvider;
-    if (chosen === undefined) return undefined;
-    const model = (props.providerSnapshot?.observedStates ?? [])
-      .find((state) => state.instanceId === chosen.providerInstanceId)
-      ?.models.find((candidate) => String(candidate.id) === String(chosen.modelId));
-    return navigatorAssistantImagePolicy({
-      imageInput: imageInputCapabilityOf(model),
-      visionReviewerConfigured: props.settings.visionReviewer !== undefined,
-    });
-  }, [props.providerSnapshot, props.settings.defaultProvider, props.settings.visionReviewer]);
-
   const apply = (next: NavigatorAssistantSettings) => {
     props.onSettingsChange({ navigatorAssistant: next });
   };
@@ -73,10 +55,7 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
           No provider is ready. Connect one in Providers &amp; Models to set up Navigator.
         </p>
       ) : null}
-      <SettingsSection
-        description="The models Navigator uses to chat and to review images."
-        title="Navigator"
-      >
+      <SettingsSection description="The model Navigator uses to chat." title="Navigator">
         <div className="setgroup">
           <SettingRow
             description="The model Navigator uses; without one, Navigator is off, and it never picks a model for you."
@@ -114,56 +93,6 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
                 variant="ghost"
               >
                 Clear default model
-              </OctantButton>
-            )}
-          </SettingRow>
-          <SettingRow
-            description="Used only when the default model cannot read images."
-            more="It describes the image in text for the default model, and never chats itself."
-            focused={props.focusedSetting === settingId("vision-reviewer")}
-            label="Vision reviewer"
-            scope="app"
-            settingId="vision-reviewer"
-          >
-            <ComposerModelPicker
-              rememberChoice={false}
-              menuSide="bottom"
-              unselectedLabel="Choose model"
-              ariaLabel="Navigator vision reviewer"
-              groups={groups}
-              onSelect={(selection) =>
-                apply({
-                  ...props.settings,
-                  visionReviewer: selection as NavigatorAssistantModelRef,
-                })
-              }
-              selectedModelId={props.settings.visionReviewer?.modelId}
-              selectedProviderInstanceId={props.settings.visionReviewer?.providerInstanceId}
-            />
-            {imageHandling === undefined ? null : (
-              <p className="settings-view__effective-note" role="status">
-                {imageHandling.kind === "send-to-primary"
-                  ? "The default model reads images directly, so no reviewer is used."
-                  : imageHandling.kind === "review-then-send"
-                    ? "Images are described by the vision reviewer, then answered by the default model."
-                    : imageHandling.reason}
-              </p>
-            )}
-            {props.settings.visionReviewer === undefined ? (
-              <p className="settings-view__effective-note" role="status">
-                No image reviewer is set. Images are refused when the default model cannot read
-                them.
-              </p>
-            ) : (
-              <OctantButton
-                onClick={() => {
-                  const { visionReviewer: _cleared, ...rest } = props.settings;
-                  apply(rest);
-                }}
-                type="button"
-                variant="ghost"
-              >
-                Clear vision reviewer
               </OctantButton>
             )}
           </SettingRow>

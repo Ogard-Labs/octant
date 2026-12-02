@@ -1,5 +1,5 @@
 import type { ZenAssistantSnapshot } from "@octant/contracts/zen";
-import type { SettingsDeepLink } from "@octant/contracts";
+import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
 import type { ReactNode } from "react";
 import { NavigatorPanel, type NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
@@ -13,6 +13,8 @@ export interface ZenAssistantProps {
   readonly conversation?: NavigatorConversationClients;
   /** Zen's own fact about the conversation: whether its model can use Zen's tool. */
   readonly snapshot: ZenAssistantSnapshot | null;
+  /** Saves the model Navigator runs on inline, matching the other Navigator fronts. */
+  readonly onChooseModel?: (model: NavigatorAssistantModelRef) => void;
   readonly onClose: () => void;
   readonly onOpenSettings: (target: SettingsDeepLink) => void;
   readonly onOpenThreads: () => void;
@@ -34,6 +36,10 @@ export interface ZenAssistantProps {
 export function ZenAssistant(props: ZenAssistantProps) {
   const provider = props.snapshot?.provider;
   const toolsAvailable = provider?.toolCapability === "supported";
+  // Capability only applies once Navigator is configured/ready and Zen has
+  // bound its snapshot; rendering the unavailable notice while loading or
+  // unconfigured misstates why Navigator cannot act yet.
+  const showCapability = props.controller.state.kind === "ready" && props.snapshot !== null;
 
   return (
     /* ui-boundary-exception: non-modal-panel */
@@ -41,6 +47,7 @@ export function ZenAssistant(props: ZenAssistantProps) {
       <NavigatorPanel
         controller={props.controller}
         {...(props.conversation === undefined ? {} : { conversation: props.conversation })}
+        {...(props.onChooseModel === undefined ? {} : { onChooseModel: props.onChooseModel })}
         onClose={props.onClose}
         onOpenSettings={props.onOpenSettings}
         {...(props.onTurnSettled === undefined ? {} : { onTurnSettled: props.onTurnSettled })}
@@ -49,7 +56,7 @@ export function ZenAssistant(props: ZenAssistantProps) {
         opening={props.snapshot === null}
       >
         {props.lead}
-        {toolsAvailable ? (
+        {!showCapability ? null : toolsAvailable ? (
           <p className="zen-assistant__capability">Typed Zen actions supported</p>
         ) : (
           <div className="zen-assistant__capability" role="status">

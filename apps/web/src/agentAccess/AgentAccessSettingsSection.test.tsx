@@ -105,6 +105,58 @@ describe("Settings › Agent access", () => {
     });
   });
 
+  it("does not render an empty credential card when issuing the connection code is refused", async () => {
+    const { bridge } = administration((command) =>
+      command.kind === "create"
+        ? { kind: "grant", grant: view }
+        : {
+            kind: "refused",
+            reason: "listener-off",
+            message:
+              "Remote access is off. Turn it on in Settings › Remote access (or run octant listener enable on a headless host) first.",
+          },
+    );
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    await userEvent.click(await screen.findByRole("button", { name: "New agent grant…" }));
+    await userEvent.type(screen.getByLabelText("Name"), "Offline bot");
+    await userEvent.click(screen.getByRole("checkbox", { name: "repo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Make grant" }));
+
+    expect(
+      await screen.findByText(/Remote access is off\. Turn it on in Settings › Remote access/),
+    ).toBeVisible();
+    expect(screen.queryByText("Connect Offline bot")).not.toBeInTheDocument();
+  });
+
+  it("surfaces a direct-key refusal even when issuing the connection code succeeded", async () => {
+    const { bridge } = administration((command) => {
+      if (command.kind === "create") return { kind: "grant", grant: view };
+      if (command.kind === "issue-ticket") {
+        return {
+          kind: "ticket",
+          connectionCode: "octant-agent-1.abc",
+          expiresAt: "2026-11-11T10:05:00.000Z",
+        };
+      }
+      return {
+        kind: "refused",
+        reason: "invalid",
+        message: "Direct key could not be issued for this grant.",
+      };
+    });
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    await userEvent.click(await screen.findByRole("button", { name: "New agent grant…" }));
+    await userEvent.type(screen.getByLabelText("Name"), "Direct bot");
+    await userEvent.click(screen.getByRole("checkbox", { name: "repo" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Also allow a direct key/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Make grant" }));
+
+    expect(
+      await screen.findByDisplayValue("octant agent-access join octant-agent-1.abc"),
+    ).toBeVisible();
+    expect(await screen.findByText("Direct key could not be issued for this grant.")).toBeVisible();
+  });
+
   it("warns once before the first Full access pick for a grant, and gives the grant Full access once confirmed", async () => {
     const stored = new Map<string, string>();
     vi.stubGlobal("localStorage", {

@@ -189,7 +189,7 @@ export interface ZenAssistantChatPort {
    * assistant can be asked for a widget on one thread while the tools that
    * would propose it are pinned to another.
    */
-  readonly create: () => Promise<ChatThread>;
+  readonly create: (windowId: WindowId) => Promise<ChatThread>;
   readonly read: (threadId: ChatThreadId) => ChatThreadView | undefined;
 }
 
@@ -797,12 +797,17 @@ export class ZenService {
     // first keeps opening the host's conversation behind that check rather than
     // as a side effect of a request that cannot succeed.
     this.spaceForWindow(windowId);
-    const thread = await this.deps.assistantChat.create();
+    const thread = await this.deps.assistantChat.create(windowId);
     const space = this.spaceForWindow(windowId);
     if (thread.lifecycle !== "active") {
       throw new ZenError({ reason: "unavailable-source", spaceId: space.spaceId });
     }
-    if (space.assistant !== null && String(space.assistant.threadId) === String(thread.id)) {
+    if (
+      space.assistant !== null &&
+      String(space.assistant.threadId) === String(thread.id) &&
+      space.assistant.providerId === String(thread.providerInstanceId) &&
+      space.assistant.modelId === String(thread.modelId)
+    ) {
       return await this.assistantSnapshot(windowId);
     }
     try {

@@ -1,5 +1,10 @@
 import { decodeCodeThreadId } from "@octant/contracts/code";
-import { decodeWorkThreadId, type CodeOperationId, type ProjectId } from "@octant/contracts";
+import {
+  decodeWorkThreadId,
+  type CodeOperationId,
+  type NavigatorAssistantModelRef,
+  type ProjectId,
+} from "@octant/contracts";
 import { memo, Suspense, useCallback, useMemo, useRef, type ReactNode } from "react";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
@@ -42,6 +47,8 @@ export interface ZenContainerProps {
   readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
   readonly createCodeOperationId: () => CodeOperationId;
   readonly hostBridge?: OctantHostBridge;
+  /** True when the shell presents Settings as a full page inside the shell hidden by Zen. */
+  readonly isNarrow?: boolean;
   /** Opens a thread in the shell; the Project browser's agent pages use it. */
   readonly onOpenThread?: (thread: CommandThread) => void;
   readonly navigatorAssistant: ReturnType<typeof useNavigatorAssistant>;
@@ -49,6 +56,8 @@ export interface ZenContainerProps {
   readonly navigatorConversation?: NavigatorConversationClients;
   /** What the window shows above Navigator's conversation in Zen. */
   readonly navigatorLead?: ReactNode;
+  /** Saves the model Navigator runs on inline, matching the other Navigator fronts. */
+  readonly onChooseNavigatorModel?: (model: NavigatorAssistantModelRef) => void;
   readonly serverUrl: string;
   readonly windowCapability: string;
   readonly workspace: NonNullable<ReturnType<typeof useShellController>["workspace"]>;
@@ -380,9 +389,17 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 ? {}
                 : { navigatorConversation: props.navigatorConversation })}
               navigatorLead={props.navigatorLead}
+              {...(props.onChooseNavigatorModel === undefined
+                ? {}
+                : { onChooseNavigatorModel: props.onChooseNavigatorModel })}
               onAssistantTurn={() => zen.refreshAssistant()}
               onOpenAssistant={() => zen.openAssistant()}
-              onOpenSettings={(target) => void actions.openSettings(target)}
+              onOpenSettings={(target) => {
+                // On narrow windows Settings renders as a page inside the shell
+                // that Zen hides (`display: none`), so leave Zen to show it.
+                if (props.isNarrow === true) zen.exitZen();
+                void actions.openSettings(target);
+              }}
               onOpenThreads={(query) => void zen.openThreads(query)}
               onAddChecklistItem={zen.addChecklistItem}
               onRemoveElement={(elementId) => void zen.removeElement(elementId)}

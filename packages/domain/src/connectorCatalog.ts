@@ -14,6 +14,8 @@ export type ConnectorAuth =
       readonly clientSetup?: "registered";
       readonly setupGuide?: string;
       readonly requestedScopes?: readonly string[];
+      /** Scopes requested when the person chooses the read-write sign-in option. */
+      readonly writeRequestedScopes?: readonly string[];
       /** Numbered steps shown beside Client setup: what to do at the vendor, then in Octant. */
       readonly setupSteps?: readonly string[];
       /** Plain-language authority disclosed before app consent, not a tool approval. */
@@ -98,7 +100,8 @@ export const CONNECTOR_CATEGORY_LABEL: Readonly<Record<ConnectorCategory, string
  * metadata requires a person-owned registered confidential client and a single
  * public-search scope; no live registration/consent/tool acceptance is claimed.
  * Google's Workspace MCP setup guide covers agentic Desktop public clients.
- * Octant requests per-service read scopes. Box's resource metadata names an
+ * Octant requests per-service read-only or read-write scopes according to the
+ * sign-in option chosen. Box's resource metadata names an
  * authorization server with PKCE S256 and client-secret token authentication
  * but no dynamic registration, so it needs the admin-enabled integration's own
  * client; no live consent or tool acceptance is claimed.
@@ -138,13 +141,15 @@ const ENTRIES: ReadonlyArray<ConnectorCatalogEntry> = [
         clientSetup: "registered",
         setupGuide: "https://developers.google.com/workspace/guides/configure-mcp-servers",
         requestedScopes: service.scopes,
+        writeRequestedScopes: service.writeScopes,
         setupSteps: [
           "In your own Google Cloud project, create a Desktop app client with Use this client for an AI-powered agent selected (the Google guide above shows where).",
           `Enable ${service.api} and ${service.mcpApi} in that project.`,
           "Paste the client ID into Client setup. This client needs no secret.",
           "Save client setup, then sign in with the access you want and approve it in your browser.",
         ],
-        permissionNotice: "Google requires a Cloud project and an OAuth client for an AI agent.",
+        permissionNotice:
+          "Google requires a Cloud project and an OAuth client for an AI agent. Choose read-write or read-only access when signing in.",
       },
     }),
   ),

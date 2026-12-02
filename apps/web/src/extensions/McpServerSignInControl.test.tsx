@@ -556,4 +556,58 @@ describe("Sign in to a hosted server", () => {
     await user.click(screen.getByRole("button", { name: "Finish sign-in" }));
     expect(await screen.findByText("Signed in through auth.example")).toBeInTheDocument();
   });
+
+  it("omits the Requested permission line when a registered connector declares no fixed scopes", async () => {
+    const mcpServerSignIn = vi.fn(async () => ({ kind: "signed-out" as const }));
+    render(
+      <McpServerSignInControl
+        client={{ mcpServerSignIn: mcpServerSignIn as never }}
+        componentId={componentId}
+        disabled={false}
+        extensionId={extensionId}
+        registration={{
+          guideUrl: "https://developers.hubspot.com/docs/apps",
+          requestedScopes: [],
+          permissionNotice: "Can read and write CRM data allowed by your HubSpot permissions.",
+        }}
+      />,
+    );
+    expect(await screen.findByText("Not signed in")).toBeInTheDocument();
+    expect(screen.queryByText(/Requested permission:/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Can read and write CRM data allowed by your HubSpot permissions."),
+    ).toBeVisible();
+  });
+
+  it("shows both read-write and read-only scopes when a connector offers both sign-in modes", async () => {
+    const mcpServerSignIn = vi.fn(async () => ({ kind: "signed-out" as const }));
+    render(
+      <McpServerSignInControl
+        client={{ mcpServerSignIn: mcpServerSignIn as never }}
+        componentId={componentId}
+        disabled={false}
+        extensionId={extensionId}
+        googleWriteLabel="Read mail, create drafts and send"
+        registration={{
+          guideUrl: "https://developers.google.com/workspace/guides/configure-mcp-servers",
+          requestedScopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+          writeRequestedScopes: [
+            "https://www.googleapis.com/auth/gmail.readonly",
+            "https://www.googleapis.com/auth/gmail.compose",
+          ],
+          permissionNotice:
+            "Google requires a Cloud project and an OAuth client for an AI agent. Choose read-write or read-only access when signing in.",
+        }}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        "Read-write permission: https://www.googleapis.com/auth/gmail.readonly, https://www.googleapis.com/auth/gmail.compose",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Read-only permission: https://www.googleapis.com/auth/gmail.readonly"),
+    ).toBeVisible();
+    expect(screen.queryByText(/^Requested permission:/)).not.toBeInTheDocument();
+  });
 });

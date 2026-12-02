@@ -1260,22 +1260,6 @@ function LaunchedShell(
   );
   const shellBackdropCoversSidebar =
     shellBackdrop !== undefined && resolvedAppBackground?.coversSidebar === true;
-  // The one Zen plugin switch. Every Zen entry point below reads `zen.enabled`
-  // (derived from this) rather than the map again.
-  // The host's switch is read further down, after the clients exist; it is
-  // carried here through state so Zen follows it one render later.
-  const [zenPluginEffective, setZenPluginEffective] = useState(true);
-  const zen = useZenController({
-    enabled: zenPluginEffective,
-    ...(props.zenClient === undefined ? {} : { client: props.zenClient }),
-    serverUrl: props.launch.serverUrl,
-    windowCapability: props.projectWindowCapability,
-    windowId: props.launch.windowId,
-  });
-  useEffect(() => {
-    if (!zen.active) return;
-    void zen.refreshThreads();
-  }, [zen.active, zen.refreshThreads]);
   // A renderer older than the host-backed setting stored each sidebar view's
   // row choice in localStorage. Adopt it once, as soon as the host's settings
   // are in hand: after that a person may have changed the host record, and a
@@ -2166,7 +2150,6 @@ function LaunchedShell(
   // Character grounds the same plugins offer, as data to copy.
   const pluginGrounds = useHostPluginGrounds(extensionClient, machineChanges.extensions);
   const zenSwitchedOn = firstPartyPluginsEffective.get("zen") === true;
-  useEffect(() => setZenPluginEffective(zenSwitchedOn), [zenSwitchedOn]);
   // Switching the Board plugin off hides the board layers and every opener;
   // the request flags keep their value so a board that was open closes with
   // the plugin and the thread data underneath is untouched.
@@ -2207,6 +2190,39 @@ function LaunchedShell(
     enabled: controller.status === "ready",
     configuration: navigatorConfigurationKey(controller.settings?.navigatorAssistant),
   });
+  // The one Zen plugin switch. Every Zen entry point below reads `zen.enabled`
+  // (derived from `zenSwitchedOn`) rather than the plugin map again.
+  const zen = useZenController({
+    enabled: zenSwitchedOn,
+    ...(props.zenClient === undefined ? {} : { client: props.zenClient }),
+    navigatorAssistantState: navigatorAssistant.state,
+    serverUrl: props.launch.serverUrl,
+    windowCapability: props.projectWindowCapability,
+    windowId: props.launch.windowId,
+  });
+  useEffect(() => {
+    if (!zen.active) return;
+    void zen.refreshThreads();
+  }, [zen.active, zen.refreshThreads]);
+  // Opening Settings on a narrow viewport renders it inside the shell that Zen
+  // hides (`display: none`), so exit Zen first so Settings always opens visibly.
+  const openSettingsVisible = useCallback<typeof controller.openSettings>(
+    (target) => {
+      if (zen.active && isNarrow) zen.exitZen();
+      return controller.openSettings(target);
+    },
+    [controller.openSettings, isNarrow, zen.active, zen.exitZen],
+  );
+  // Settings floats over the workspace as a sheet in a wide window, so a
+  // change to how the app looks can be seen behind it as it is made. A narrow
+  // window has no room around a sheet, so Settings covers it there, as the
+  // Usage page does at every width.
+  const settingsAsSheet = controller.settingsOpen && (settingsSheetAtOpen ?? !isNarrow);
+  useEffect(() => {
+    if (zen.active && controller.settingsOpen && !settingsAsSheet) {
+      zen.exitZen();
+    }
+  }, [controller.settingsOpen, settingsAsSheet, zen.active, zen.exitZen]);
   const chatReadCursorStore = useMemo(() => createChatReadCursorStore(), []);
   // The Chat bootstrap lists only active threads because it feeds the sidebar,
   // so the Thread Search overlay's Archived group is filled from the host's own
@@ -3798,13 +3814,13 @@ function LaunchedShell(
   });
   const latestShellActions = useRef({
     startNewThreadDraft,
-    openSettings: controller.openSettings,
+    openSettings: openSettingsVisible,
     status: controller.status,
     workspace: controller.workspace,
   });
   latestShellActions.current = {
     startNewThreadDraft,
-    openSettings: controller.openSettings,
+    openSettings: openSettingsVisible,
     status: controller.status,
     workspace: controller.workspace,
   };
@@ -4944,8 +4960,10 @@ function LaunchedShell(
   // The rail icon and the Navigator chord open and close it, the way one key
   // shows and hides a panel; a menu row or the command palette only opens it.
   const toggleNavigatorHere = () => {
-    if (zen.active) void zen.openAssistant();
-    else if (navigatorOpen) closeNavigator();
+    if (zen.active) {
+      if (zen.assistantOpen) zen.setAssistantOpen(false);
+      else void zen.openAssistant();
+    } else if (navigatorOpen) closeNavigator();
     else openNavigator();
   };
   useNavigatorShortcut(toggleNavigatorHere, navigatorAvailable);
@@ -6887,7 +6905,7 @@ function LaunchedShell(
       openCitedFileForThread,
       openRunningService,
       openSelectedProject,
-      openSettings: controller.openSettings,
+      openSettings: openSettingsVisible,
       openSideChat: controller.openSideChat,
       openSidebarList,
       openSkillsSettings,
@@ -9933,7 +9951,7 @@ function LaunchedShell(
     onSelectMode: handleSelectMode,
     onNewThread: () => startNewThreadDraft(activeMode),
     onOpenSearch: openThreadSearch,
-    onOpenSettings: () => void controller.openSettings(),
+    onOpenSettings: () => void openSettingsVisible(),
     onToggleSidebar: () =>
       setSidebarCollapsedPersistent(!presentedSidebarCollapsed, { keepFocus: true }),
     destinations: [
@@ -9958,7 +9976,7 @@ function LaunchedShell(
         sectionId: section.id,
         label: section.label,
         alsoFoundAs: section.alsoFoundAs,
-        onOpen: () => void controller.openSettings({ section: section.id }),
+        onOpen: () => void openSettingsVisible({ section: section.id }),
       })),
     dockTools: dockToolSurfaces.filter(
       (surface) =>
@@ -10100,11 +10118,6 @@ function LaunchedShell(
       ? undefined
       : String(dockThreadId);
 
-  // Settings floats over the workspace as a sheet in a wide window, so a
-  // change to how the app looks can be seen behind it as it is made. A narrow
-  // window has no room around a sheet, so Settings covers it there, as the
-  // Usage page does at every width.
-  const settingsAsSheet = controller.settingsOpen && (settingsSheetAtOpen ?? !isNarrow);
   // Read here, where the loaded settings are known to be present: a function
   // body does not keep that narrowing.
   const loadedSettings = controller.settings;
@@ -10181,12 +10194,14 @@ function LaunchedShell(
       codeThreads={codeController.bootstrap?.threads}
       createCodeOperationId={createCodeOperationId}
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+      isNarrow={isNarrow}
       navigatorAssistant={navigatorAssistant}
       {...(navigatorConversation === undefined ? {} : { navigatorConversation })}
       navigatorLead={navigatorActiveWork(() => zen.exitZen(), {
         onPin: (catalogRef) => void zen.pinThread(catalogRef),
         pinnedThreadIds: zenPinnedThreadIds(zen.space),
       })}
+      onChooseNavigatorModel={chooseNavigatorModel}
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
       windowCapability={props.projectWindowCapability}

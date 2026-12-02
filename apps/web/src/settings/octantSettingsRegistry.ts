@@ -1084,7 +1084,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.harness,
       keywords:
-        "octant harness native agent loop model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider vision reviewer image screenshot dock help",
+        "octant harness native agent loop model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help",
       settings: [
         {
           id: settingId("model-endpoints"),
@@ -1150,12 +1150,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Default model",
           scope: "app",
           keywords: "navigator default model provider conversation",
-        },
-        {
-          id: settingId("vision-reviewer"),
-          label: "Vision reviewer",
-          scope: "app",
-          keywords: "navigator vision reviewer image screenshot describe",
         },
       ],
     },
