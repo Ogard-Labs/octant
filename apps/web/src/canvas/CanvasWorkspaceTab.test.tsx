@@ -1,5 +1,9 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  decodeCanvasVersionId,
+} from "@octant/contracts/canvas";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
@@ -2873,5 +2877,107 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     expect(await screen.findByTestId("canvas-agent-editing-badge")).toHaveTextContent(
       "Agent editing",
     );
+  });
+
+  it("preserves a selected historical version while refreshing history and head metadata on live revisions", async () => {
+    const v1Id = "00000000-0000-4000-8000-000000000501";
+    const v2Id = "00000000-0000-4000-8000-000000000502";
+    const v3Id = "00000000-0000-4000-8000-000000000503";
+    const v4Id = "00000000-0000-4000-8000-000000000504";
+    const makeVersion = (versionId: string, sequence: number, title: string) => ({
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        versionId: decodeCanvasVersionId(versionId),
+        sequence,
+        definition: {
+          ...canvasFixture,
+          title,
+        },
+      },
+    });
+    const versionsById = new Map([
+      [v1Id, makeVersion(v1Id, 1, "Version One Draft")],
+      [v2Id, makeVersion(v2Id, 2, "Version Two Current")],
+      [v3Id, makeVersion(v3Id, 3, "Version Three Agent Update")],
+      [v4Id, makeVersion(v4Id, 4, "Version Four Agent Update")],
+    ]);
+    const makeHistoryEntry = (versionId: string, sequence: number, title: string) => ({
+      versionId: decodeCanvasVersionId(versionId),
+      sequence,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      createdAt: readyVersion.version.createdAt,
+      createdBy: readyVersion.version.createdBy,
+      title,
+      providerInstanceId: canvasFixture.provenance.providerInstanceId,
+      modelId: canvasFixture.provenance.modelId,
+    });
+    let currentHeadId = v2Id;
+    let historyEntries = [
+      makeHistoryEntry(v2Id, 2, "Version Two Current"),
+      makeHistoryEntry(v1Id, 1, "Version One Draft"),
+    ];
+    const get = vi.fn<CanvasClient["get"]>(async (_canvasId, versionId) => {
+      const target = versionId ?? currentHeadId;
+      return versionsById.get(target) ?? makeVersion(v2Id, 2, "Version Two Current");
+    });
+    const history = vi.fn<CanvasClient["history"]>(async () => ({
+      kind: "ready" as const,
+      history: {
+        canvasId: canvasTab.canvasId,
+        currentVersionId: decodeCanvasVersionId(currentHeadId),
+        entries: historyEntries,
+      },
+    }));
+    const client = createCanvasClient(makeVersion(v2Id, 2, "Version Two Current"), undefined, {
+      get,
+      history,
+    });
+
+    const { rerender } = render(
+      <CanvasWorkspaceTab client={client} revisionKey={v2Id} tab={canvasTab} />,
+    );
+    expect(await screen.findByRole("heading", { name: "Version Two Current" })).toBeInTheDocument();
+
+    // Person opens Versions and selects historical v1.
+    await openVersionHistory();
+    fireEvent.click(await screen.findByTestId("canvas-version-1"));
+    expect(await screen.findByRole("heading", { name: "Version One Draft" })).toBeInTheDocument();
+    expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent(
+      "Viewing v1 (read-only historical version)",
+    );
+
+    const getCallsBeforeAgentRevision = get.mock.calls.length;
+    const historyCallsBeforeAgentRevision = history.mock.calls.length;
+
+    // Agent produces v3 while the person is reviewing historical v1.
+    currentHeadId = v3Id;
+    historyEntries = [makeHistoryEntry(v3Id, 3, "Version Three Agent Update"), ...historyEntries];
+    rerender(<CanvasWorkspaceTab client={client} revisionKey={v3Id} tab={canvasTab} />);
+
+    await waitFor(() => {
+      expect(history.mock.calls.length).toBeGreaterThan(historyCallsBeforeAgentRevision);
+    });
+    // Historical selection stays stable; get() is not called to switch back to head.
+    expect(get.mock.calls.length).toBe(getCallsBeforeAgentRevision);
+    expect(screen.getByRole("heading", { name: "Version One Draft" })).toBeInTheDocument();
+    expect(screen.getByTestId("canvas-historical-banner")).toBeInTheDocument();
+
+    // Jumping to current uses the refreshed v3 head metadata and resumes live head tracking.
+    fireEvent.click(screen.getByRole("button", { name: "Jump to current" }));
+    expect(
+      await screen.findByRole("heading", { name: "Version Three Agent Update" }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId("canvas-historical-banner")).toBeNull();
+    });
+
+    // Subsequent agent revision v4 updates the live head automatically again.
+    currentHeadId = v4Id;
+    historyEntries = [makeHistoryEntry(v4Id, 4, "Version Four Agent Update"), ...historyEntries];
+    rerender(<CanvasWorkspaceTab client={client} revisionKey={v4Id} tab={canvasTab} />);
+    expect(
+      await screen.findByRole("heading", { name: "Version Four Agent Update" }),
+    ).toBeInTheDocument();
   });
 });

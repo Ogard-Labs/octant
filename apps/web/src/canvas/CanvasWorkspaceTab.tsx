@@ -182,10 +182,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [message, setMessage] = useState("Loading canvas…");
   const [history, setHistory] = useState<ReadonlyArray<CanvasVersionHistoryEntry>>([]);
   const [tipVersionId, setTipVersionId] = useState<string>("");
+  const tipVersionIdRef = useRef<string>("");
   const [selectedVersionId, setSelectedVersionId] = useState<CanvasVersionId | undefined>(
     undefined,
   );
   const selectedVersionIdRef = useRef<CanvasVersionId | undefined>(selectedVersionId);
+  // Tracks an explicit historical version selection (or an older initialVersionId)
+  // so live head revision refreshes update history/head metadata without yanking
+  // the person off the historical snapshot they are reviewing or about to restore.
+  const pinnedHistoricalVersionRef = useRef<string | undefined>(props.tab.initialVersionId);
   useEffect(() => {
     selectedVersionIdRef.current = selectedVersionId;
   }, [selectedVersionId]);
@@ -261,6 +266,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // refresh/cancel race. Without it, attach and share could target a version
   // the user no longer has selected.
   const loadToken = useRef(0);
+  const historyToken = useRef(0);
   // True while the newest load is in flight. Compare names a pair from the
   // version on screen, and a selection still loading is about to replace it:
   // clicking Compare within a second of picking a version compared the
@@ -278,6 +284,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const loadCanvas = useCallback(
     async (versionId?: string): Promise<CanvasVersion | undefined> => {
       if (props.client === undefined) return undefined;
+      pinnedHistoricalVersionRef.current =
+        versionId === undefined ||
+        (tipVersionIdRef.current !== "" && versionId === tipVersionIdRef.current)
+          ? undefined
+          : versionId;
       const current = (loadToken.current += 1);
       setLoading(true);
       let outcome: Awaited<ReturnType<CanvasClient["get"]>>;
@@ -374,10 +385,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
 
   const loadHistory = useCallback(async () => {
     if (props.client === undefined) return;
+    const current = (historyToken.current += 1);
     const outcome = await props.client.history(props.tab.canvasId);
+    if (historyToken.current !== current) return;
     if (outcome.kind === "ready") {
+      const nextTipVersionId = String(outcome.history.currentVersionId);
+      tipVersionIdRef.current = nextTipVersionId;
       setHistory(outcome.history.entries);
-      setTipVersionId(String(outcome.history.currentVersionId));
+      setTipVersionId(nextTipVersionId);
+      if (pinnedHistoricalVersionRef.current === nextTipVersionId) {
+        pinnedHistoricalVersionRef.current = undefined;
+      }
     }
   }, [props.client, props.tab.canvasId]);
 
@@ -390,16 +408,23 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       // No further load will bump the token here, so retire any in-flight
       // `get` from the previous client explicitly.
       loadToken.current += 1;
+      historyToken.current += 1;
+      tipVersionIdRef.current = "";
+      pinnedHistoricalVersionRef.current = props.tab.initialVersionId;
       setLoading(false);
       setDefinition(undefined);
       setSelectedVersionId(undefined);
+      setTipVersionId("");
       setMessage("This computer's canvas client is unavailable.");
       return () => {
         alive = false;
       };
     }
+    tipVersionIdRef.current = "";
+    pinnedHistoricalVersionRef.current = props.tab.initialVersionId;
     setDefinition(undefined);
     setSelectedVersionId(undefined);
+    setTipVersionId("");
     setMessage("Loading canvas…");
     setShares(undefined);
     setExportOffers(undefined);
@@ -497,13 +522,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       return;
     }
     let alive = true;
-    void loadCanvas().then((loaded) => {
-      if (!alive || loaded === undefined) return;
-      if (localCommittedVersionIdsRef.current.has(String(loaded.versionId))) return;
-      const checkpointKind = loaded.checkpoint?.kind;
-      if (checkpointKind === "manual-edit" || checkpointKind === "restore-point") return;
-      triggerAgentPulse();
-    });
+    if (pinnedHistoricalVersionRef.current === undefined) {
+      void loadCanvas().then((loaded) => {
+        if (!alive || loaded === undefined) return;
+        if (localCommittedVersionIdsRef.current.has(String(loaded.versionId))) return;
+        const checkpointKind = loaded.checkpoint?.kind;
+        if (checkpointKind === "manual-edit" || checkpointKind === "restore-point") return;
+        triggerAgentPulse();
+      });
+    }
     void loadHistory();
     void loadExportOffers();
     return () => {
@@ -2127,7 +2154,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           >
             <span>Viewing v{String(expectedSequence)} (read-only historical version)</span>
             <OctantButton
-              onClick={() => handleSelectVersion(tipVersionId)}
+              onClick={() => {
+                void loadCanvas();
+                void loadHistory();
+              }}
               size="sm"
               type="button"
               variant="secondary"
