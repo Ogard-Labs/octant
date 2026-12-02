@@ -88,6 +88,10 @@ export interface DesignStudioProps {
   readonly onPlay?: (frameId?: string) => void;
   readonly onExpandDialog?: () => void;
   readonly onClose?: () => void;
+  /** Host save conflict, error, or file status surfaced inside full-viewport dialog mode. */
+  readonly externalNotice?: string;
+  /** Discards conflicting local edits and reloads the latest server head. */
+  readonly onDiscardReload?: () => void;
 }
 
 function isEditableFocus(target: EventTarget | null): boolean {
@@ -96,12 +100,20 @@ function isEditableFocus(target: EventTarget | null): boolean {
   return tag === "input" || tag === "textarea" || tag === "select" || target.isContentEditable;
 }
 
+const MAX_DESIGN_FRAME_ID_LENGTH = 128;
+
 function uniqueFrameId(block: CanvasDesignBlock, base: string): string {
   const existing = new Set(block.frames.map((frame) => String(frame.frameId)));
-  if (!existing.has(base)) return base;
+  const clampedBase = base.slice(0, MAX_DESIGN_FRAME_ID_LENGTH);
+  if (!existing.has(clampedBase)) return clampedBase;
   let index = 2;
-  while (existing.has(`${base}-${String(index)}`)) index += 1;
-  return `${base}-${String(index)}`;
+  for (;;) {
+    const suffix = `-${String(index)}`;
+    const prefix = base.slice(0, Math.max(1, MAX_DESIGN_FRAME_ID_LENGTH - suffix.length));
+    const candidate = `${prefix}${suffix}`;
+    if (!existing.has(candidate)) return candidate;
+    index += 1;
+  }
 }
 
 function computeFitView(
@@ -327,6 +339,8 @@ export function DesignStudio({
   onPlay,
   onExpandDialog,
   onClose,
+  externalNotice,
+  onDiscardReload,
 }: DesignStudioProps) {
   const firstFrameId = String(block.frames[0]?.frameId ?? "");
   const studioRootRef = useRef<HTMLDivElement | null>(null);
@@ -691,9 +705,8 @@ export function DesignStudio({
       }
       const source = block.frames.find((frame) => String(frame.frameId) === frameId);
       if (source === undefined) return;
-      const nextId = Schema.decodeUnknownSync(CanvasDesignFrameId)(
-        uniqueFrameId(block, `${frameId}-copy`),
-      );
+      const copyBase = `${frameId.slice(0, Math.max(1, MAX_DESIGN_FRAME_ID_LENGTH - "-copy".length))}-copy`;
+      const nextId = Schema.decodeUnknownSync(CanvasDesignFrameId)(uniqueFrameId(block, copyBase));
       const copy: CanvasDesignFrame = {
         ...source,
         frameId: nextId,
@@ -733,7 +746,7 @@ export function DesignStudio({
                   ...frame,
                   ...(patch.title === undefined || patch.title.trim() === ""
                     ? {}
-                    : { title: patch.title }),
+                    : { title: patch.title.trim() }),
                   ...(patch.customSize === undefined ? {} : { customSize: patch.customSize }),
                 }
               : frame,
@@ -1177,6 +1190,29 @@ export function DesignStudio({
           {notice}
         </p>
       )}
+      {mode === "dialog" && externalNotice !== undefined ? (
+        <div
+          className="design-studio__notice"
+          data-testid="design-studio-external-notice"
+          role="status"
+        >
+          <span>{externalNotice}</span>
+          {onDiscardReload === undefined ? null : (
+            <>
+              {" "}
+              <OctantButton
+                data-testid="design-studio-reload-discard"
+                onClick={onDiscardReload}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Reload latest
+              </OctantButton>
+            </>
+          )}
+        </div>
+      ) : null}
 
       <div className="design-studio__workspace">
         {layersOpen ? (
@@ -1366,6 +1402,9 @@ export function DesignStudio({
             onSetLayerStyle={handleSetLayerStyle}
             onSetLayerText={(layerId, text) => handleSetLayerText(activeFrameId, layerId, text)}
             onUpdateFrameMeta={handleUpdateFrameMeta}
+            {...(effectiveResolvedFonts === undefined
+              ? {}
+              : { resolvedFonts: effectiveResolvedFonts })}
             {...(fontRuntime === undefined ? {} : { fontRuntime })}
             {...(onAttachDesignElement === undefined
               ? {}

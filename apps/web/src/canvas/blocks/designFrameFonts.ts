@@ -93,36 +93,67 @@ function faceBytes(): ReadonlyArray<{
   return decoded;
 }
 
+const installedFaceKeys = new WeakMap<Document, Set<string>>();
+
+function fontInstallKey(
+  family: string,
+  weight: string,
+  style: string,
+  fingerprint: string,
+): string {
+  return `${family.toLowerCase()}|${weight}|${style}|${fingerprint}`;
+}
+
 /**
  * Adds Octant's bundled offline faces and any host-resolved `.woff2` faces to
- * a same-origin static design frame. Does nothing it cannot reach.
+ * a same-origin static design frame, skipping faces already installed on that
+ * document. Returns `true` once any newly added faces finish loading so callers
+ * can re-measure text layout overlays.
  */
 export function installFrameFonts(
   frame: HTMLIFrameElement,
   extraFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
-): void {
+): Promise<boolean> {
   const view = frame.contentWindow as (Window & typeof globalThis) | null;
   const page = frame.contentDocument;
-  if (view === null || page === null || typeof view.FontFace !== "function") return;
+  if (view === null || page === null || typeof view.FontFace !== "function") {
+    return Promise.resolve(false);
+  }
+  let seen = installedFaceKeys.get(page);
+  if (seen === undefined) {
+    seen = new Set<string>();
+    installedFaceKeys.set(page, seen);
+  }
+  const loads: Array<Promise<unknown>> = [];
   for (const { family, style, weight, bytes } of faceBytes()) {
+    const key = fontInstallKey(family, weight, style, "bundled");
+    if (seen.has(key)) continue;
+    seen.add(key);
     const face = new view.FontFace(family, bytes, { weight, style, display: "swap" });
     page.fonts.add(face);
-    void face.load().catch(() => undefined);
+    loads.push(face.load().catch(() => undefined));
   }
-  if (extraFonts === undefined || extraFonts.length === 0) return;
-  for (const resolved of extraFonts) {
-    if (resolved.status !== "resolved") continue;
-    try {
-      const bytes = decodeBase64Bytes(resolved.data);
-      const face = new view.FontFace(resolved.family, bytes, {
-        weight: resolved.weight,
-        style: resolved.style,
-        display: "swap",
-      });
-      page.fonts.add(face);
-      void face.load().catch(() => undefined);
-    } catch {
-      // Ignore malformed base64 rather than breaking the frame render.
+  if (extraFonts !== undefined && extraFonts.length > 0) {
+    for (const resolved of extraFonts) {
+      if (resolved.status !== "resolved") continue;
+      const fingerprint = `${String(resolved.data.length)}:${resolved.data.slice(0, 24)}:${resolved.data.slice(-16)}`;
+      const key = fontInstallKey(resolved.family, resolved.weight, resolved.style, fingerprint);
+      if (seen.has(key)) continue;
+      try {
+        const bytes = decodeBase64Bytes(resolved.data);
+        const face = new view.FontFace(resolved.family, bytes, {
+          weight: resolved.weight,
+          style: resolved.style,
+          display: "swap",
+        });
+        seen.add(key);
+        page.fonts.add(face);
+        loads.push(face.load().catch(() => undefined));
+      } catch {
+        // Ignore malformed base64 rather than breaking the frame render.
+      }
     }
   }
+  if (loads.length === 0) return Promise.resolve(false);
+  return Promise.allSettled(loads).then(() => true);
 }

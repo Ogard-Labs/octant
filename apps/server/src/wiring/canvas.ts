@@ -87,6 +87,7 @@ import {
   offeredCanvasDocumentRecipes,
 } from "../canvas/canvasSkillContributionLoader";
 import { resolveConfinedPath } from "../preview/previewTargetRegistry";
+import { isProtectedSecretPath } from "../process/secretGuard";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { ArtifactMirrorEventStore } from "../canvas/artifactMirrorEventStore";
 import {
@@ -128,6 +129,24 @@ import type { AgentRunsWiring } from "./agentRuns";
 import type { IntegrationsWiring } from "./integrations";
 import type { WorkspaceWiring } from "./workspace";
 import type { CodeWiring } from "./code";
+
+/**
+ * Whether a Canvas's owning Work or Code thread is in Plan mode. Chat has no
+ * Plan mode; missing threads return false here while other authority checks
+ * refuse missing threads separately.
+ */
+export function isCanvasProvenanceInPlanMode(input: {
+  readonly provenance: Pick<CanvasProvenance, "mode" | "threadId">;
+  readonly readWorkThread: (threadId: string) => { readonly access: string } | undefined;
+  readonly readCodeThread: (threadId: string) => { readonly executionPolicy: string } | undefined;
+}): boolean {
+  const { provenance } = input;
+  if (provenance.mode === "work") {
+    return input.readWorkThread(String(provenance.threadId))?.access === "plan";
+  }
+  if (provenance.mode !== "code") return false;
+  return input.readCodeThread(String(provenance.threadId))?.executionPolicy === "plan";
+}
 
 /**
  * Does a Canvas's refresh request stand in the scope of this skill record?
@@ -467,6 +486,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         root,
         path,
         maximumBytes,
+        pathRefused: isProtectedSecretPath,
       });
     },
   };
@@ -524,6 +544,26 @@ export function wireCanvas(deps: CanvasDependencies) {
   // version hook below reaches it through this slot, which is filled before
   // the host serves its first request.
   const replicaArtifactSync: { service?: ReplicaArtifactSyncService } = {};
+  // Read-only is a Hard Line for Plan threads in both Work and Code: a Plan
+  // thread may write only its own Canvas revisions, never mirror, sync, share,
+  // export, or publish them. Chat has no Plan mode.
+  const isPlanProvenance = (provenance: Pick<CanvasProvenance, "mode" | "threadId">): boolean =>
+    isCanvasProvenanceInPlanMode({
+      provenance,
+      readWorkThread: (threadId) => workThreadProjection.read(threadId as never),
+      readCodeThread: (threadId) => persistence.readCodeThread(threadId as never),
+    });
+  const isCanvasInPlanMode = (
+    canvasId: CanvasId,
+    definition?: Pick<CanvasDefinition, "provenance">,
+  ): boolean => {
+    const currentProvenance =
+      persistence.canvasProjection.getById(canvasId)?.currentVersion.definition.provenance;
+    if (currentProvenance !== undefined && isPlanProvenance(currentProvenance)) return true;
+    if (definition !== undefined && isPlanProvenance(definition.provenance)) return true;
+    return false;
+  };
+
   const artifactMirrorService = new ArtifactMirrorService({
     files: createArtifactMirrorFilePort(),
     currentVersion: (canvasId) => persistence.canvasProjection.getById(canvasId)?.currentVersion,
@@ -561,13 +601,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     }),
     // Read-only is a promise about the disk as well as the journal, so a
     // Work or Code thread in Plan writes no files. Chat has no Plan.
-    planMode: (version) => {
-      const provenance = version.definition.provenance;
-      if (provenance.mode === "work")
-        return workThreadProjection.read(provenance.threadId as never)?.access === "plan";
-      if (provenance.mode !== "code") return false;
-      return persistence.readCodeThread(provenance.threadId)?.executionPolicy === "plan";
-    },
+    planMode: (version) => isPlanProvenance(version.definition.provenance),
     // Taking an edited file back in goes through `revise` — the same path a
     // person or an agent takes — so it is authorized, journaled, and counted
     // as a version like any other. Nothing here can replace a version.
@@ -1075,7 +1109,10 @@ export function wireCanvas(deps: CanvasDependencies) {
       hostId: String(LOCAL_HOST_ID),
       owner: { kind: "local-user", actorId: String(OCTANT_LOCAL_ACTOR_ID) },
     },
-    { authorize: authorizeCanvas },
+    {
+      authorize: authorizeCanvas,
+      planMode: (version) => isCanvasInPlanMode(version.canvasId, version.definition),
+    },
   );
   // Bytes kept for a snapshot the host stopped before recording, or whose
   // record a purge erased, are named by no snapshot and go at start.
@@ -1121,6 +1158,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString() as never,
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+    planMode: (canvasId) => isCanvasInPlanMode(canvasId),
   });
   const canvasExportRegistration: CanvasExportTargetRegistration = {
     pluginsFor: (canvasId) =>
@@ -1201,6 +1239,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     resolveShareImages,
     resolveDesignAssets,
     resolveDesignFonts,
+    planMode: (document) => isCanvasInPlanMode(document.canvasId, document.definition),
   });
   // Settle exports a previous run cut off mid-delivery before any new one is
   // decided: recorded as unconfirmed for the person, never sent again.

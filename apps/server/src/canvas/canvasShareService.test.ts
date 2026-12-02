@@ -40,6 +40,7 @@ import {
   registerCanvasShareEvents,
 } from "./canvasShareEventStore";
 import { CanvasShareService } from "./canvasShareService";
+import { isCanvasProvenanceInPlanMode } from "../wiring/canvas";
 import { createRemoteDevicePrincipal, type ClientPrincipal } from "../clientPrincipal";
 
 const directories: Array<string> = [];
@@ -235,6 +236,7 @@ interface Harness {
   readonly rebuild: (options?: {
     readonly authorized?: boolean;
     readonly sharingEnabled?: boolean;
+    readonly planMode?: (version: CanvasVersion) => boolean;
     readonly eventStore?: CanvasShareEventStore;
   }) => CanvasShareService;
   readonly shareEventNames: () => ReadonlyArray<string>;
@@ -244,6 +246,7 @@ function harness(
   options: {
     readonly authorized?: boolean;
     readonly sharingEnabled?: boolean;
+    readonly planMode?: (version: CanvasVersion) => boolean;
     /** The Canvas the owner shares; a single heading when absent. */
     readonly version?: CanvasVersion;
   } = {},
@@ -282,10 +285,12 @@ function harness(
     overrides: {
       authorized?: boolean;
       sharingEnabled?: boolean;
+      planMode?: (version: CanvasVersion) => boolean;
       eventStore?: CanvasShareEventStore;
     } = {},
-  ) =>
-    new CanvasShareService(
+  ) => {
+    const planMode = overrides.planMode ?? options.planMode;
+    return new CanvasShareService(
       {
         projection,
         eventStore: overrides.eventStore ?? new CanvasShareEventStore({ journal, uuid, actor }),
@@ -295,8 +300,12 @@ function harness(
         owner: { kind: "local-user", actorId: ids.owner },
         sharingEnabled: overrides.sharingEnabled ?? options.sharingEnabled ?? true,
       },
-      { authorize: () => overrides.authorized ?? options.authorized ?? true },
+      {
+        authorize: () => overrides.authorized ?? options.authorized ?? true,
+        ...(planMode === undefined ? {} : { planMode }),
+      },
     );
+  };
   return {
     connection,
     journal,
@@ -1038,5 +1047,74 @@ describe("CanvasShareService", () => {
 
     expect(result).toMatchObject({ kind: "denied", denialCode: "unsafe-payload" });
     expect(shareEventNames()).toHaveLength(0);
+  });
+
+  it("refuses sharing a Plan thread's Canvas while still allowing revocation of an earlier share", () => {
+    let inPlan = true;
+    const { service, shareEventNames } = harness({ planMode: () => inPlan });
+
+    expect(
+      service.versionToShare(shareRequest(), context, project, localPrincipal),
+    ).toBeUndefined();
+    const refused = service.share(shareRequest(), context, project, localPrincipal);
+    expect(refused).toMatchObject({
+      kind: "denied",
+      denialCode: "unauthorized",
+    });
+    expect(shareEventNames()).toHaveLength(0);
+
+    inPlan = false;
+    expect(service.share(shareRequest(), context, project, localPrincipal).kind).toBe("accepted");
+
+    // Moving the thread back into Plan must still allow withdrawing an earlier share.
+    inPlan = true;
+    expect(service.revoke(revokeRequest(), context, project, localPrincipal).kind).toBe("accepted");
+  });
+
+  it("identifies Work and Code Plan threads while excluding non-Plan and Chat threads", () => {
+    const readWorkThread = (id: string) =>
+      id === "work-plan" ? { access: "plan" } : id === "work-auto" ? { access: "auto" } : undefined;
+    const readCodeThread = (id: string) =>
+      id === "code-plan"
+        ? { executionPolicy: "plan" }
+        : id === "code-auto"
+          ? { executionPolicy: "auto" }
+          : undefined;
+
+    expect(
+      isCanvasProvenanceInPlanMode({
+        provenance: { mode: "work", threadId: "work-plan" as never },
+        readWorkThread,
+        readCodeThread,
+      }),
+    ).toBe(true);
+    expect(
+      isCanvasProvenanceInPlanMode({
+        provenance: { mode: "code", threadId: "code-plan" as never },
+        readWorkThread,
+        readCodeThread,
+      }),
+    ).toBe(true);
+    expect(
+      isCanvasProvenanceInPlanMode({
+        provenance: { mode: "work", threadId: "work-auto" as never },
+        readWorkThread,
+        readCodeThread,
+      }),
+    ).toBe(false);
+    expect(
+      isCanvasProvenanceInPlanMode({
+        provenance: { mode: "code", threadId: "code-auto" as never },
+        readWorkThread,
+        readCodeThread,
+      }),
+    ).toBe(false);
+    expect(
+      isCanvasProvenanceInPlanMode({
+        provenance: { mode: "chat", threadId: "work-plan" as never },
+        readWorkThread,
+        readCodeThread,
+      }),
+    ).toBe(false);
   });
 });

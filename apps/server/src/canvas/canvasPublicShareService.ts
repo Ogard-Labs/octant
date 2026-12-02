@@ -71,6 +71,12 @@ export interface CanvasPublicShareServiceDependencies {
   readonly uuid: () => string;
   readonly clock: () => UtcTimestamp;
   readonly actor: EventActor;
+  /**
+   * Whether the thread owning this Canvas is currently in Plan mode. Plan is
+   * read-only outside its own Canvas revisions, so publishing or updating a
+   * public link stays refused (revoking an existing link remains permitted).
+   */
+  readonly planMode?: (canvasId: CanvasId) => boolean;
 }
 
 /** What a publish produced, for the export destination to report. */
@@ -251,6 +257,13 @@ export class CanvasPublicShareService {
   async #publishNow(
     input: Parameters<CanvasPublicShareService["publish"]>[0],
   ): Promise<CanvasPublicSharePublishOutcome> {
+    if (this.#dependencies.planMode?.(input.canvasId) === true) {
+      return {
+        kind: "refused",
+        code: "refused",
+        message: "A Plan thread's Canvas cannot be published as a public link.",
+      };
+    }
     if (!this.#settings.enabled) {
       return {
         kind: "refused",

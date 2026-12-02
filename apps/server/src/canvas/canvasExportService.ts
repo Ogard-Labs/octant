@@ -147,6 +147,12 @@ export interface CanvasExportServiceOptions {
       Partial<Pick<CanvasDesignBlock, "styles" | "frames" | "brand" | "theme" | "size">>,
     provenance: CanvasProvenance | undefined,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution>>;
+  /**
+   * Whether the thread owning this Canvas is currently in Plan mode. Plan is
+   * read-only outside its own Canvas revisions, so export and publish stay
+   * refused at both prepare and decide.
+   */
+  readonly planMode?: (document: CanvasExportDocument) => boolean;
 }
 
 /**
@@ -191,6 +197,7 @@ export class CanvasExportService {
   readonly #resolveShareImages: CanvasExportServiceOptions["resolveShareImages"];
   readonly #resolveDesignAssets: CanvasExportServiceOptions["resolveDesignAssets"];
   readonly #resolveDesignFonts: CanvasExportServiceOptions["resolveDesignFonts"];
+  readonly #planMode: CanvasExportServiceOptions["planMode"];
   readonly #pending = new Map<string, PendingExport>();
   /** Exports a restart cut off, per Canvas, oldest first; see `settleUnconfirmed`. */
   readonly #unconfirmed = new Map<string, CanvasExportRecorded[]>();
@@ -205,6 +212,7 @@ export class CanvasExportService {
     this.#resolveShareImages = options.resolveShareImages;
     this.#resolveDesignAssets = options.resolveDesignAssets;
     this.#resolveDesignFonts = options.resolveDesignFonts;
+    this.#planMode = options.planMode;
   }
 
   offers(canvasId: CanvasId): CanvasExportOfferList | undefined {
@@ -351,6 +359,11 @@ export class CanvasExportService {
     const document = this.#load(request.canvasId, request.versionId);
     if (document === undefined) {
       return decodeCanvasExportPrepareResult(refused("unavailable", "Canvas is unavailable."));
+    }
+    if (this.#planMode?.(document) === true) {
+      return decodeCanvasExportPrepareResult(
+        refused("unauthorized", "A Plan thread's Canvas cannot be exported or published."),
+      );
     }
     if (
       String(document.versionId) !== String(request.versionId) ||
@@ -596,6 +609,15 @@ export class CanvasExportService {
       return decodeCanvasExportDecideResult(
         refused("expired", "This export approval has expired."),
       );
+    }
+    if (this.#planMode !== undefined) {
+      const currentDocument = this.#load(pending.card.card.canvasId, pending.card.card.versionId);
+      if (currentDocument === undefined || this.#planMode(currentDocument)) {
+        this.#pending.delete(key);
+        return decodeCanvasExportDecideResult(
+          refused("unauthorized", "A Plan thread's Canvas cannot be exported or published."),
+        );
+      }
     }
 
     if (

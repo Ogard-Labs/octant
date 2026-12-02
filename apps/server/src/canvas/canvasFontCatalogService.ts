@@ -190,6 +190,96 @@ function cacheFileName(family: string, weights: ReadonlyArray<number>, italic: b
   return `${slug}__${w}${italic ? "__ital" : ""}.json`;
 }
 
+interface ParsedCacheFileName {
+  readonly slug: string;
+  readonly weights: ReadonlyArray<number>;
+  readonly italic: boolean;
+}
+
+function parseCacheFileName(fileName: string): ParsedCacheFileName | undefined {
+  if (!fileName.endsWith(".json")) return undefined;
+  const parts = fileName.slice(0, -".json".length).split("__");
+  if (parts.length !== 2 && parts.length !== 3) return undefined;
+  if (parts.length === 3 && parts[2] !== "ital") return undefined;
+  const slug = parts[0];
+  const weightSpec = parts[1];
+  if (
+    slug === undefined ||
+    slug.length === 0 ||
+    weightSpec === undefined ||
+    weightSpec.length === 0
+  ) {
+    return undefined;
+  }
+  const tokens = weightSpec.split("-");
+  const weights: number[] = [];
+  for (const token of tokens) {
+    if (!/^\d+$/.test(token)) return undefined;
+    weights.push(Number(token));
+  }
+  return { slug, weights, italic: parts.length === 3 };
+}
+
+function faceMatchesRequestedWeights(
+  faceWeight: string,
+  requestedWeights: ReadonlySet<number>,
+): boolean {
+  const trimmed = faceWeight.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return requestedWeights.has(Number(trimmed));
+  }
+  const range = /^(\d+)\s+(\d+)$/.exec(trimmed);
+  if (range !== null && range[1] !== undefined && range[2] !== undefined) {
+    const min = Number(range[1]);
+    const max = Number(range[2]);
+    for (const weight of requestedWeights) {
+      if (weight >= min && weight <= max) return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+function parseCachedFaces(
+  raw: string,
+  expectedFamily: string,
+): ReadonlyArray<CachedFontFace> | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  const record = parsed as Partial<CachedGoogleFontRecord>;
+  if (
+    typeof record.family !== "string" ||
+    record.family.toLowerCase() !== expectedFamily.toLowerCase() ||
+    !Array.isArray(record.faces)
+  ) {
+    return undefined;
+  }
+  const valid: CachedFontFace[] = [];
+  for (const candidate of record.faces) {
+    if (
+      typeof candidate === "object" &&
+      candidate !== null &&
+      typeof candidate.weight === "string" &&
+      (candidate.style === "normal" || candidate.style === "italic") &&
+      typeof candidate.data === "string" &&
+      candidate.data.length > 0
+    ) {
+      valid.push({
+        family: expectedFamily,
+        weight: candidate.weight,
+        style: candidate.style,
+        data: candidate.data,
+      });
+    }
+  }
+  return valid.length > 0 ? valid : undefined;
+}
+
 function buildGoogleFontsCssUrl(
   family: string,
   weights: ReadonlyArray<number>,
@@ -260,7 +350,11 @@ async function fetchBoundedBytes(
     return { ok: false, reason: `Font host "${parsed.origin}" is not allowed.` };
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FONT_FETCH_TIMEOUT_MS);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, FONT_FETCH_TIMEOUT_MS);
   try {
     const response = await fetchImpl(parsed.toString(), {
       method: "GET",
@@ -271,6 +365,43 @@ async function fetchBoundedBytes(
     if (!response.ok) {
       return { ok: false, reason: `Google Fonts returned HTTP ${String(response.status)}.` };
     }
+    const contentLengthHeader = response.headers.get("content-length");
+    if (contentLengthHeader !== null) {
+      const declaredLength = Number(contentLengthHeader);
+      if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+        await response.body?.cancel().catch(() => undefined);
+        controller.abort();
+        return { ok: false, reason: "Downloaded font exceeds the host size limit." };
+      }
+    }
+    if (response.body !== null) {
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        for (;;) {
+          const step = await reader.read();
+          if (step.done) break;
+          if (step.value === undefined || step.value.byteLength === 0) continue;
+          total += step.value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            controller.abort();
+            return { ok: false, reason: "Downloaded font exceeds the host size limit." };
+          }
+          chunks.push(step.value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return { ok: true, bytes };
+    }
     const arrayBuffer = await response.arrayBuffer();
     if (arrayBuffer.byteLength > maxBytes) {
       return { ok: false, reason: "Downloaded font exceeds the host size limit." };
@@ -280,7 +411,7 @@ async function fetchBoundedBytes(
     return {
       ok: false,
       reason:
-        error instanceof Error && error.name === "AbortError"
+        timedOut || (error instanceof Error && error.name === "AbortError")
           ? "Google Fonts request timed out."
           : "Could not reach Google Fonts.",
     };
@@ -319,6 +450,66 @@ export function createCanvasFontCatalogService(
     return bySlug;
   }
 
+  async function readCachedGoogleFont(
+    family: string,
+    weights: ReadonlyArray<number>,
+    italic: boolean,
+  ): Promise<ReadonlyArray<CachedFontFace> | undefined> {
+    const sortedWeights = [...new Set(weights)].sort((a, b) => a - b);
+    const requestedSet = new Set(sortedWeights);
+    const exactPath = join(options.cacheDir, cacheFileName(family, sortedWeights, italic));
+    try {
+      const exactRaw = await readFile(exactPath, "utf8");
+      const exactFaces = parseCachedFaces(exactRaw, family);
+      if (exactFaces !== undefined) return exactFaces;
+    } catch {
+      // Fall through to superset lookup across cached entries for this family.
+    }
+
+    const slug = familySlug(family);
+    let files: ReadonlyArray<string>;
+    try {
+      files = await readdir(options.cacheDir);
+    } catch {
+      return undefined;
+    }
+    const candidates: Array<{
+      readonly file: string;
+      readonly parsed: ParsedCacheFileName;
+    }> = [];
+    for (const file of files) {
+      const parsed = parseCacheFileName(file);
+      if (parsed === undefined || parsed.slug !== slug) continue;
+      if (italic && !parsed.italic) continue;
+      const availableWeights = new Set(parsed.weights);
+      if (!sortedWeights.every((weight) => availableWeights.has(weight))) continue;
+      candidates.push({ file, parsed });
+    }
+    candidates.sort((a, b) => {
+      const italicDiff = Number(a.parsed.italic !== italic) - Number(b.parsed.italic !== italic);
+      if (italicDiff !== 0) return italicDiff;
+      const weightDiff = a.parsed.weights.length - b.parsed.weights.length;
+      if (weightDiff !== 0) return weightDiff;
+      return a.file.localeCompare(b.file);
+    });
+    for (const candidate of candidates) {
+      try {
+        const raw = await readFile(join(options.cacheDir, candidate.file), "utf8");
+        const faces = parseCachedFaces(raw, family);
+        if (faces === undefined) continue;
+        const matched = faces.filter(
+          (face) =>
+            (italic || face.style === "normal") &&
+            faceMatchesRequestedWeights(face.weight, requestedSet),
+        );
+        if (matched.length > 0) return matched;
+      } catch {
+        continue;
+      }
+    }
+    return undefined;
+  }
+
   async function downloadGoogleFont(
     request: CanvasDesignFontDownloadRequest,
   ): Promise<CanvasDesignFontDownloadOutcome> {
@@ -333,26 +524,21 @@ export function createCanvasFontCatalogService(
     const italic = request.italic === true;
     const cachePath = join(options.cacheDir, cacheFileName(family, weights, italic));
 
-    try {
-      const cachedRaw = await readFile(cachePath, "utf8");
-      const cached = JSON.parse(cachedRaw) as CachedGoogleFontRecord;
-      if (Array.isArray(cached.faces) && cached.faces.length > 0) {
-        return {
-          kind: "ready",
+    const cachedFaces = await readCachedGoogleFont(family, weights, italic);
+    if (cachedFaces !== undefined) {
+      return {
+        kind: "ready",
+        family,
+        cached: true,
+        faces: cachedFaces.map((face) => ({
           family,
-          cached: true,
-          faces: cached.faces.map((face) => ({
-            family,
-            status: "resolved" as const,
-            weight: face.weight,
-            style: face.style,
-            mediaType: "font/woff2" as const,
-            data: face.data,
-          })),
-        };
-      }
-    } catch {
-      // Cache miss; fetch from Google Fonts below.
+          status: "resolved" as const,
+          weight: face.weight,
+          style: face.style,
+          mediaType: "font/woff2" as const,
+          data: face.data,
+        })),
+      };
     }
 
     const cssUrl = buildGoogleFontsCssUrl(family, weights, italic);
@@ -545,22 +731,37 @@ export function createCanvasFontCatalogService(
           continue;
         }
 
-        const downloaded = await downloadGoogleFont({
-          family: font.family,
-          ...(font.source.weights === undefined ? {} : { weights: font.source.weights }),
-          ...(font.source.italic === undefined ? {} : { italic: font.source.italic }),
-        });
-        if (downloaded.kind !== "ready") {
+        // Reads, previews, exports, and Plan mode resolve Google Fonts from the
+        // local cache only so no unconsented outbound network call or cache write
+        // ever runs outside explicit host-person POST /api/canvas/fonts/download.
+        const family = normalizeGoogleFontFamily(font.family);
+        if (family === undefined) {
           results.push({ family: font.family, status: "unavailable", reason: "missing" });
           continue;
         }
-        for (const face of downloaded.faces) {
+        const weights =
+          font.source.weights !== undefined && font.source.weights.length > 0
+            ? [...new Set(font.source.weights)].slice(0, 9)
+            : [400, 600, 700];
+        const italic = font.source.italic === true;
+        const cachedFaces = await readCachedGoogleFont(family, weights, italic);
+        if (cachedFaces === undefined) {
+          results.push({ family: font.family, status: "unavailable", reason: "missing" });
+          continue;
+        }
+        for (const face of cachedFaces) {
           if (results.length >= CANVAS_MAX_DESIGN_RESOLVED_FONT_FACES) break;
-          if (face.status !== "resolved") continue;
           const approxBytes = Math.ceil((face.data.length * 3) / 4);
           if (totalSpent + approxBytes > CANVAS_DESIGN_FONTS_MAX_BYTES) break;
           totalSpent += approxBytes;
-          results.push(face);
+          results.push({
+            family,
+            status: "resolved",
+            weight: face.weight,
+            style: face.style,
+            mediaType: "font/woff2",
+            data: face.data,
+          });
         }
       }
       for (const family of referencedBundled) {

@@ -11,6 +11,8 @@ import {
   decodeImageArtifactId,
   type CanvasDesignBlock,
 } from "@octant/contracts";
+import { NO_PROTECTED_FILES_CHANGES } from "@octant/domain/secret-guard-policy";
+import { applyProtectedFilesChoice } from "../process/secretGuard";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
 import {
   readCanvasDesignAssetFile,
@@ -42,6 +44,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  applyProtectedFilesChoice(NO_PROTECTED_FILES_CHANGES);
   await rm(root, { recursive: true, force: true });
   await rm(outside, { recursive: true, force: true });
 });
@@ -481,5 +484,27 @@ describe("resolveCanvasShareImages", () => {
       expect.objectContaining({ imageId, projectId, threadId }),
     );
     expect(ports.projectFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses reading a design asset file under a protected secret path", async () => {
+    const protectedAsset = join(root, "screens", "home.png");
+    applyProtectedFilesChoice({ added: [protectedAsset], removed: [] });
+
+    const direct = await readCanvasDesignAssetFile({
+      filesystem: liveWorkFilesystem,
+      root,
+      path: "screens/home.png",
+      maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
+    });
+    expect(direct).toEqual({ status: "unavailable", reason: "refused" });
+
+    // A symlink inside the Project pointing to the protected file is also refused.
+    const linked = await readCanvasDesignAssetFile({
+      filesystem: liveWorkFilesystem,
+      root,
+      path: "inside.png",
+      maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
+    });
+    expect(linked).toEqual({ status: "unavailable", reason: "refused" });
   });
 });

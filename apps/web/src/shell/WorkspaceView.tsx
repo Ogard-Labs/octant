@@ -747,6 +747,11 @@ export interface WorkspaceViewProps {
   readonly providerByThreadId?: ReadonlyMap<string, ThreadProviderIdentity>;
   /** Threads the host projects as executing, read from the same rows the sidebar draws. */
   readonly runningThreadIds?: ReadonlySet<string>;
+  /** Latest observed version and owning thread per Canvas id for live tab updates. */
+  readonly canvasRevisionsById?: ReadonlyMap<
+    string,
+    { readonly versionId: string; readonly originThreadId: string }
+  >;
   readonly waitingThreadIds?: ReadonlySet<string>;
   /** Mirrors the sidebar preference for the compact pane tab mark. */
   readonly showProviderIcons?: boolean;
@@ -2877,11 +2882,19 @@ function renderNonCodeTab(
     );
   }
   if (tab.kind === "canvas") {
+    const liveCanvas = props.canvasRevisionsById?.get(String(tab.canvasId));
+    const agentEditing =
+      liveCanvas !== undefined && props.runningThreadIds?.has(liveCanvas.originThreadId) === true;
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading canvas" />}>
         <CanvasWorkspaceTab
           key={tab.id}
+          agentEditing={agentEditing}
           client={props.canvasClient}
+          {...(liveCanvas === undefined ? {} : { revisionKey: liveCanvas.versionId })}
+          {...(props.runningThreadIds === undefined
+            ? {}
+            : { runningThreadIds: props.runningThreadIds })}
           tab={tab}
           onAttachContext={canvasContext.onAttachCanvasContext}
           {...(props.projectServerUrl === undefined || props.projectWindowCapability === undefined

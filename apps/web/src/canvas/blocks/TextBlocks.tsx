@@ -19,6 +19,10 @@ export interface CanvasDocumentEditRuntime {
   readonly onUndo?: () => void;
   readonly onRedo?: () => void;
   readonly allowProjectFonts?: boolean;
+  readonly staleConflict?: string;
+  readonly errorMessage?: string;
+  readonly statusMessage?: string;
+  readonly onDiscardReload?: () => void;
 }
 
 const headingLevel = (level: number): 1 | 2 | 3 | 4 | 5 | 6 => {

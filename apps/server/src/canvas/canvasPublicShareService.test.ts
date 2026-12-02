@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
-import { decodeCanvasId, decodeCanvasVersionId, type CanvasBlock } from "@octant/contracts/canvas";
+import {
+  decodeCanvasId,
+  decodeCanvasVersionId,
+  type CanvasBlock,
+  type CanvasId,
+} from "@octant/contracts/canvas";
 import { decodeCanvasExportPrepareRequest } from "@octant/contracts/canvas-export";
 import {
   decodeCanvasPublicShareDocument,
@@ -173,6 +178,7 @@ function harness(options?: {
   readonly doc?: CanvasExportDocument;
   readonly clock?: () => string;
   readonly resolveShareImages?: CanvasExportServiceOptions["resolveShareImages"];
+  readonly planMode?: (canvasId: CanvasId) => boolean;
 }) {
   const connection = options?.connection ?? openConnection();
   const service = options?.service ?? fakeService();
@@ -202,6 +208,7 @@ function harness(options?: {
     uuid: () => crypto.randomUUID(),
     clock: () => decodeUtcTimestamp(clock()),
     actor: localActor,
+    ...(options?.planMode === undefined ? {} : { planMode: options.planMode }),
   });
   const home = tmpdir();
   const exports = new CanvasExportService({
@@ -757,5 +764,35 @@ describe("public links", () => {
       reason: "stale-version",
     });
     expect(h.links.enabled()).toBe(true);
+  });
+
+  it("refuses creating or updating a public link for a Plan thread's Canvas while allowing revoke", async () => {
+    let inPlan = true;
+    const h = harness({ planMode: () => inPlan });
+    h.turnOn();
+
+    // Create is refused while in Plan mode, storing no secrets and making no service call.
+    const refusedCreate = await h.links.publish(await approvedInput(h));
+    expect(refusedCreate).toMatchObject({ kind: "refused", code: "refused" });
+    expect(h.service.calls).toEqual([]);
+    expect(h.secrets.held.size).toBe(0);
+
+    // Publish while not in Plan mode.
+    inPlan = false;
+    const created = await h.links.publish(await approvedInput(h));
+    expect(created.kind).toBe("published");
+    if (created.kind !== "published") return;
+    expect(h.service.calls.map((call) => call.kind)).toEqual(["create"]);
+
+    // Updating the active link is refused once the thread enters Plan mode.
+    inPlan = true;
+    const refusedUpdate = await h.links.publish(await approvedInput(h));
+    expect(refusedUpdate).toMatchObject({ kind: "refused", code: "refused" });
+    expect(h.service.calls.map((call) => call.kind)).toEqual(["create"]);
+
+    // Revoking an existing link remains allowed in Plan mode.
+    const revoked = await h.links.revoke(canvasId, created.record.publicShareId);
+    expect(revoked.kind).toBe("revoked");
+    expect(h.service.calls.map((call) => call.kind)).toEqual(["create", "revoke"]);
   });
 });

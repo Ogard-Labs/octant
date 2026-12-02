@@ -42,6 +42,12 @@ export interface StudioLayerTransform {
 }
 
 const TRANSFORM_EPSILON = 1e-4;
+
+function isEditableFocus(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName.toLowerCase();
+  return tag === "input" || tag === "textarea" || tag === "select" || target.isContentEditable;
+}
 const ZERO_ANGLE_RE = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:deg|rad|grad|turn)?$/i;
 const ZERO_LENGTH_RE = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:px|em|rem|%|vw|vh|cm|mm|in|pt|pc)?$/i;
 
@@ -364,6 +370,7 @@ export function DesignArtboard({
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableFocus(event.target)) return;
       if (event.code === "Space") setSpacePressed(true);
       if (event.key === "Alt") setAltPressed(true);
     };
@@ -575,6 +582,7 @@ function StudioFrameCanvas({
   const [resizeDraft, setResizeDraft] = useState<StudioElementRect | undefined>(undefined);
   const [moveDraft, setMoveDraft] = useState<StudioElementRect | undefined>(undefined);
   const suppressNextClickRef = useRef(false);
+  const inlineEditSettledRef = useRef(false);
   const moveState = useRef<{
     readonly layerId: string;
     readonly startX: number;
@@ -643,10 +651,28 @@ function StudioFrameCanvas({
   }, [refreshOverlays, srcDoc]);
 
   useEffect(() => {
+    let alive = true;
     if (iframeRef.current !== null) {
-      installFrameFonts(iframeRef.current, resolvedFonts);
+      void installFrameFonts(iframeRef.current, resolvedFonts).then((loaded) => {
+        if (alive && loaded) refreshOverlays();
+      });
     }
-  }, [resolvedFonts]);
+    return () => {
+      alive = false;
+    };
+  }, [refreshOverlays, resolvedFonts]);
+
+  useEffect(() => {
+    if (readOnly) {
+      inlineEditSettledRef.current = true;
+      setInlineEdit(undefined);
+    }
+  }, [readOnly]);
+
+  useEffect(() => {
+    inlineEditSettledRef.current = true;
+    setInlineEdit(undefined);
+  }, [frame.html, frameId]);
 
   const hitTestLayer = (clientX: number, clientY: number): string | undefined => {
     const overlay = overlayRef.current;
@@ -770,11 +796,21 @@ function StudioFrameCanvas({
     const rect = measureLayer(hitId);
     if (rect === undefined) return;
     onSelect({ frameId, layerId: hitId });
+    inlineEditSettledRef.current = false;
     setInlineEdit({
       layerId: hitId,
       value: element.textContent ?? "",
       rect,
     });
+  };
+
+  const commitInlineEdit = (current: { readonly layerId: string; readonly value: string }) => {
+    if (inlineEditSettledRef.current) return;
+    inlineEditSettledRef.current = true;
+    setInlineEdit(undefined);
+    if (!readOnly) {
+      onCommitInlineText(frameId, current.layerId, current.value);
+    }
   };
 
   const beginResize = (handle: ResizeHandle, event: PointerEvent<HTMLButtonElement>) => {
@@ -878,6 +914,13 @@ function StudioFrameCanvas({
     onResizeLayer(frameId, active.layerId, cssWidth, cssHeight, dx, dy, active.computedPosition);
   };
 
+  const cancelResize = (event: PointerEvent<HTMLButtonElement>) => {
+    if (resizeState.current === null) return;
+    event.stopPropagation();
+    resizeState.current = null;
+    setResizeDraft(undefined);
+  };
+
   const activeBox = resizeDraft ?? moveDraft ?? selectedRect;
   const distanceGuides =
     altPressed &&
@@ -919,8 +962,11 @@ function StudioFrameCanvas({
         <iframe
           className="design-studio__iframe"
           onLoad={(event) => {
-            installFrameFonts(event.currentTarget, resolvedFonts);
+            const iframe = event.currentTarget;
             refreshOverlays();
+            void installFrameFonts(iframe, resolvedFonts).then((loaded) => {
+              if (loaded && iframeRef.current === iframe) refreshOverlays();
+            });
           }}
           ref={iframeRef}
           referrerPolicy="no-referrer"
@@ -984,6 +1030,7 @@ function StudioFrameCanvas({
                       aria-label={`Resize ${handle}`}
                       className={`design-studio__handle design-studio__handle--${handle}`}
                       key={handle}
+                      onPointerCancel={cancelResize}
                       onPointerDown={(event) => beginResize(handle, event)}
                       onPointerMove={moveResize}
                       onPointerUp={endResize}
@@ -1022,10 +1069,7 @@ function StudioFrameCanvas({
                 aria-label="Edit element text inline"
                 autoFocus
                 data-testid="design-studio-inline-text"
-                onBlur={() => {
-                  onCommitInlineText(frameId, inlineEdit.layerId, inlineEdit.value);
-                  setInlineEdit(undefined);
-                }}
+                onBlur={() => commitInlineEdit(inlineEdit)}
                 onChange={(event) =>
                   setInlineEdit((prev) =>
                     prev === undefined ? undefined : { ...prev, value: event.target.value },
@@ -1033,9 +1077,11 @@ function StudioFrameCanvas({
                 }
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
-                    onCommitInlineText(frameId, inlineEdit.layerId, inlineEdit.value);
-                    setInlineEdit(undefined);
+                    event.preventDefault();
+                    commitInlineEdit(inlineEdit);
                   } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    inlineEditSettledRef.current = true;
                     setInlineEdit(undefined);
                   }
                 }}

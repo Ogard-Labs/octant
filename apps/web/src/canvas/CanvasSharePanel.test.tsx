@@ -609,6 +609,76 @@ describe("CanvasSharePanel", () => {
     // A revoked row offers no revoke control to press again.
     expect(screen.queryByTestId(`canvas-share-revoke-${snapshotId}`)).toBeNull();
   });
+
+  it("resets consent state and ignores stale in-flight share responses when canvas props change", async () => {
+    let finishShare: ((result: CanvasShareResult) => void) | undefined;
+    const onShare = vi.fn(
+      () =>
+        new Promise<CanvasShareResult>((resolve) => {
+          finishShare = resolve;
+        }),
+    );
+    const nextVersionId = "44444444-4444-4444-8444-444444444444" as CanvasVersionId;
+    const { rerender } = render(
+      <CanvasSharePanel
+        canvasId={canvasId}
+        expectedSequence={1}
+        newId={() => "3c3c3c3c-3c3c-4c3c-8c3c-3c3c3c3c3c3c"}
+        now={() => now}
+        onOpen={async () => {
+          throw new Error("unused");
+        }}
+        onRevoke={async () => {
+          throw new Error("unused");
+        }}
+        onShare={onShare}
+        overview={overview()}
+        versionId={versionId}
+      />,
+    );
+
+    const snapshotConsent = screen.getByTestId<HTMLInputElement>("canvas-share-consent-snapshot");
+    const audienceConsent = screen.getByTestId<HTMLInputElement>("canvas-share-consent-audience");
+    fireEvent.click(snapshotConsent);
+    fireEvent.click(audienceConsent);
+    fireEvent.click(screen.getByTestId("canvas-share-submit"));
+    expect(onShare).toHaveBeenCalledTimes(1);
+
+    // Advancing to a newer Canvas version resets consent checkboxes and invalidates the in-flight request.
+    rerender(
+      <CanvasSharePanel
+        canvasId={canvasId}
+        expectedSequence={2}
+        newId={() => "3c3c3c3c-3c3c-4c3c-8c3c-3c3c3c3c3c3c"}
+        now={() => now}
+        onOpen={async () => {
+          throw new Error("unused");
+        }}
+        onRevoke={async () => {
+          throw new Error("unused");
+        }}
+        onShare={onShare}
+        overview={overview()}
+        versionId={nextVersionId}
+      />,
+    );
+
+    expect(screen.getByTestId<HTMLInputElement>("canvas-share-consent-snapshot").checked).toBe(
+      false,
+    );
+    expect(screen.getByTestId<HTMLInputElement>("canvas-share-consent-audience").checked).toBe(
+      false,
+    );
+
+    finishShare?.({
+      kind: "accepted",
+      snapshot: activeSnapshot(),
+    } as never);
+    await Promise.resolve();
+
+    // The stale completion from v1 must not write status onto v2.
+    expect(screen.queryByTestId("canvas-share-status")).toBeNull();
+  });
 });
 
 // Each host is seen from a window on the other platform, so copy that read the

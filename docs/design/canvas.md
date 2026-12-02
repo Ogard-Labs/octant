@@ -2612,10 +2612,13 @@ agent co-editing cues without widening frame isolation.
      per font and 2 MiB across up to 8 fonts per design, and stripped from
      public shares so Project paths never leave the computer.
   3. Host-downloaded Google Fonts (`source.kind === "google-font"`), listed via
-     `GET /api/canvas/fonts/catalog` and fetched on the host via
-     `POST /api/canvas/fonts/download` (host-person gated, strict HTTPS
-     allowlist `fonts.googleapis.com` and `fonts.gstatic.com`, redirects
-     refused, `wOF2` verified, cached under `<dataDir>/canvas-fonts/`).
+     `GET /api/canvas/fonts/catalog` and fetched on the host only via explicit
+     host-person `POST /api/canvas/fonts/download` (host-person gated, strict
+     HTTPS allowlist `fonts.googleapis.com` and `fonts.gstatic.com`, redirects
+     refused, streamed response-size cap, `wOF2` verified, cached under
+     `<dataDir>/canvas-fonts/`). `resolveDesignFonts` reads cached Google Fonts
+     locally only and never makes outbound network calls or writes cache files
+     during reads, previews, exports, or Plan mode.
 - **Direct Figma-like Design Studio for static `design` frames.** Design Studio
   is a specialized editing surface over Artifacts rather than a separate library
   or store. When an Artifact's sole block is a static visual `design` block

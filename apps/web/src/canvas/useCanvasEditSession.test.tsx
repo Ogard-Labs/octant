@@ -1,3 +1,4 @@
+import { StrictMode, createElement, type ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCanvasEditSession } from "./useCanvasEditSession";
@@ -297,5 +298,471 @@ describe("useCanvasEditSession", () => {
       expect(await blurFlush).toBe(false);
       expect(await exportFlush).toBe(false);
     });
+  });
+
+  it("keeps undo and redo history across local auto-save commits and resets on external revisions", async () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+
+    const { result, rerender } = renderHook(
+      (props: { baseValue: string; baseSequence: number }) =>
+        useCanvasEditSession({
+          baseValue: props.baseValue,
+          baseSequence: props.baseSequence,
+          editable: true,
+          onCommit,
+          settleMs: 1_000,
+        }),
+      { initialProps: { baseValue: "v1", baseSequence: 1 } },
+    );
+
+    act(() => {
+      result.current.edit("v2-local");
+    });
+
+    // Auto-save commits v2-local as sequence 2, then parent echoes baseSequence=2 / baseValue="v2-local".
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_100);
+    });
+    expect(onCommit).toHaveBeenCalledWith("v2-local", 1);
+    expect(result.current.dirty).toBe(false);
+
+    rerender({ baseValue: "v2-local", baseSequence: 2 });
+
+    // Local commit echo must NOT wipe undo history.
+    expect(result.current.canUndo).toBe(true);
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("v1");
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.canRedo).toBe(true);
+
+    // Flushing the undone state saves against sequence 2 -> sequence 3, keeping redo intact.
+    await act(async () => {
+      expect(await result.current.flush()).toBe(true);
+    });
+    expect(onCommit).toHaveBeenLastCalledWith("v1", 2);
+    rerender({ baseValue: "v1", baseSequence: 3 });
+    expect(result.current.canRedo).toBe(true);
+
+    // An external revision (sequence 4, not our local commit) resets undo/redo and adopts the new base.
+    rerender({ baseValue: "agent-v4", baseSequence: 4 });
+    expect(result.current.draft).toBe("agent-v4");
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.canRedo).toBe(false);
+  });
+
+  it("performs clean single-step undo and redo under React StrictMode", () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+
+    const wrapper = ({ children }: { readonly children: ReactNode }) =>
+      createElement(StrictMode, null, children);
+
+    const { result } = renderHook(
+      () =>
+        useCanvasEditSession({
+          baseValue: "step-0",
+          baseSequence: 1,
+          editable: true,
+          onCommit,
+          settleMs: 0,
+        }),
+      { wrapper },
+    );
+
+    act(() => {
+      result.current.edit("step-1");
+    });
+    act(() => {
+      result.current.edit("step-2");
+    });
+
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("step-1");
+    expect(result.current.canUndo).toBe(true);
+    expect(result.current.canRedo).toBe(true);
+
+    act(() => {
+      result.current.redo();
+    });
+    expect(result.current.draft).toBe("step-2");
+    expect(result.current.canRedo).toBe(false);
+  });
+
+  it("keeps a redo dirty while an undone snapshot is still saving and flushes the redone state after it completes", async () => {
+    let resolveUndoSave: ((value: { kind: "accepted"; nextSequence: number }) => void) | undefined;
+    const onCommit = vi.fn((draft: string, expectedSequence: number) => {
+      if (draft === "A" && expectedSequence === 2) {
+        return new Promise<{ kind: "accepted"; nextSequence: number }>((resolve) => {
+          resolveUndoSave = resolve;
+        });
+      }
+      return Promise.resolve({ kind: "accepted" as const, nextSequence: expectedSequence + 1 });
+    });
+
+    const { result, rerender } = renderHook(
+      (props: { baseValue: string; baseSequence: number }) =>
+        useCanvasEditSession({
+          baseValue: props.baseValue,
+          baseSequence: props.baseSequence,
+          editable: true,
+          onCommit,
+          settleMs: 1_000,
+        }),
+      { initialProps: { baseValue: "A", baseSequence: 1 } },
+    );
+
+    // Edit A -> B and commit B as sequence 2.
+    act(() => {
+      result.current.edit("B");
+    });
+    await act(async () => {
+      expect(await result.current.flush()).toBe(true);
+    });
+    expect(onCommit).toHaveBeenLastCalledWith("B", 1);
+    expect(result.current.dirty).toBe(false);
+    rerender({ baseValue: "B", baseSequence: 2 });
+
+    // Undo back to A and let auto-save begin committing A (stays in flight).
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("A");
+    expect(result.current.dirty).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_050);
+    });
+    expect(onCommit).toHaveBeenCalledTimes(2);
+    expect(onCommit).toHaveBeenLastCalledWith("A", 2);
+    expect(result.current.saving).toBe(true);
+
+    // Redo back to B while A is still saving: B must stay dirty because A is about to land.
+    act(() => {
+      result.current.redo();
+    });
+    expect(result.current.draft).toBe("B");
+    expect(result.current.dirty).toBe(true);
+
+    // Complete A's in-flight save -> server now holds A at sequence 3, so B must flush next.
+    await act(async () => {
+      resolveUndoSave?.({ kind: "accepted", nextSequence: 3 });
+      await Promise.resolve();
+    });
+    expect(result.current.dirty).toBe(true);
+
+    // Follow-up settle commits B against sequence 3 -> sequence 4.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_050);
+    });
+    expect(onCommit).toHaveBeenCalledTimes(3);
+    expect(onCommit).toHaveBeenLastCalledWith("B", 3);
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("keeps an undo dirty while a newer snapshot is still saving and flushes the undone state after it completes", async () => {
+    let resolveEditSave: ((value: { kind: "accepted"; nextSequence: number }) => void) | undefined;
+    const onCommit = vi.fn((draft: string, expectedSequence: number) => {
+      if (draft === "B" && expectedSequence === 1) {
+        return new Promise<{ kind: "accepted"; nextSequence: number }>((resolve) => {
+          resolveEditSave = resolve;
+        });
+      }
+      return Promise.resolve({ kind: "accepted" as const, nextSequence: expectedSequence + 1 });
+    });
+
+    const { result } = renderHook(() =>
+      useCanvasEditSession({
+        baseValue: "A",
+        baseSequence: 1,
+        editable: true,
+        onCommit,
+        settleMs: 1_000,
+      }),
+    );
+
+    act(() => {
+      result.current.edit("B");
+    });
+
+    let firstFlush: Promise<boolean> | undefined;
+    act(() => {
+      firstFlush = result.current.flush();
+    });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenLastCalledWith("B", 1);
+
+    // Undo back to A while B's commit is still in flight.
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("A");
+    expect(result.current.dirty).toBe(true);
+
+    // Resolve B's save -> server holds B at sequence 2, so A must flush next.
+    await act(async () => {
+      resolveEditSave?.({ kind: "accepted", nextSequence: 2 });
+      await firstFlush;
+      await Promise.resolve();
+    });
+    expect(result.current.dirty).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_050);
+    });
+    expect(onCommit).toHaveBeenCalledTimes(2);
+    expect(onCommit).toHaveBeenLastCalledWith("A", 2);
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("keeps an undone draft dirty when an external revision arrived while editing so explicit Save still flushes", async () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+
+    const { result, rerender } = renderHook(
+      (props: { baseValue: string; baseSequence: number }) =>
+        useCanvasEditSession({
+          baseValue: props.baseValue,
+          baseSequence: props.baseSequence,
+          editable: true,
+          onCommit,
+          settleMs: 0,
+        }),
+      { initialProps: { baseValue: "A", baseSequence: 1 } },
+    );
+
+    act(() => {
+      result.current.edit("B");
+    });
+    expect(result.current.draft).toBe("B");
+    expect(result.current.dirty).toBe(true);
+
+    // An external revision lands on the server while the local edit is dirty.
+    rerender({ baseValue: "C", baseSequence: 2 });
+
+    // Undoing back to A must stay dirty because the server now holds C, not A.
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("A");
+    expect(result.current.dirty).toBe(true);
+
+    // Redoing and undoing again still keeps A dirty against the external revision.
+    act(() => {
+      result.current.redo();
+    });
+    expect(result.current.draft).toBe("B");
+    expect(result.current.dirty).toBe(true);
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("A");
+    expect(result.current.dirty).toBe(true);
+
+    // Explicit Save must flush A instead of skipping a falsely clean draft.
+    await act(async () => {
+      expect(await result.current.flush()).toBe(true);
+    });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith("A", 1);
+    expect(result.current.dirty).toBe(false);
+
+    // Once A is accepted, further edit + undo back to A returns cleanly to A.
+    act(() => {
+      result.current.edit("D");
+    });
+    expect(result.current.dirty).toBe(true);
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("A");
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("surfaces a stale conflict when flushing an undone draft behind an external revision and cleans up on discard", async () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) =>
+      expectedSequence < 2
+        ? { kind: "stale" as const, message: "Head moved to v2." }
+        : { kind: "accepted" as const, nextSequence: expectedSequence + 1 },
+    );
+
+    const { result, rerender } = renderHook(
+      (props: { baseValue: string; baseSequence: number }) =>
+        useCanvasEditSession({
+          baseValue: props.baseValue,
+          baseSequence: props.baseSequence,
+          editable: true,
+          onCommit,
+          settleMs: 0,
+        }),
+      { initialProps: { baseValue: "A", baseSequence: 1 } },
+    );
+
+    act(() => {
+      result.current.edit("B");
+    });
+    rerender({ baseValue: "C", baseSequence: 2 });
+
+    // Undoing back to A stays dirty and attempting to save surfaces the conflict.
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("A");
+    expect(result.current.dirty).toBe(true);
+
+    await act(async () => {
+      expect(await result.current.flush()).toBe(false);
+    });
+    expect(onCommit).toHaveBeenCalledWith("A", 1);
+    expect(result.current.staleConflict).toBe("Head moved to v2.");
+    expect(result.current.dirty).toBe(true);
+
+    // Editing to match C while still pinned to sequence 1 stays dirty until discarded.
+    act(() => {
+      result.current.edit("C");
+    });
+    expect(result.current.dirty).toBe(true);
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("A");
+    expect(result.current.dirty).toBe(true);
+
+    // Discarding adopts C at sequence 2 so subsequent edit + undo clears dirty cleanly.
+    act(() => {
+      result.current.discard();
+    });
+    expect(result.current.draft).toBe("C");
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.staleConflict).toBeUndefined();
+
+    act(() => {
+      result.current.edit("D");
+    });
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("C");
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("keeps a saved draft clean before the parent echoes its commit and treats an external revision on redo as dirty", async () => {
+    const onCommit = vi.fn(async (_draft: string, expectedSequence: number) => ({
+      kind: "accepted" as const,
+      nextSequence: expectedSequence + 1,
+    }));
+
+    const { result, rerender } = renderHook(
+      (props: { baseValue: string; baseSequence: number }) =>
+        useCanvasEditSession({
+          baseValue: props.baseValue,
+          baseSequence: props.baseSequence,
+          editable: true,
+          onCommit,
+          settleMs: 0,
+        }),
+      { initialProps: { baseValue: "A", baseSequence: 1 } },
+    );
+
+    // Edit A -> B and save B while parent props still hold stale (A, 1).
+    act(() => {
+      result.current.edit("B");
+    });
+    await act(async () => {
+      expect(await result.current.flush()).toBe(true);
+    });
+    expect(result.current.draft).toBe("B");
+    expect(result.current.dirty).toBe(false);
+
+    // Undo to A (dirty) and redo back to B (clean again) before the echo arrives.
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toBe("A");
+    expect(result.current.dirty).toBe(true);
+    act(() => {
+      result.current.redo();
+    });
+    expect(result.current.draft).toBe("B");
+    expect(result.current.dirty).toBe(false);
+
+    // Undo to A, receive an external revision (C, 3), then redo back to B:
+    // B must stay dirty because the server now holds C at sequence 3.
+    act(() => {
+      result.current.undo();
+    });
+    rerender({ baseValue: "C", baseSequence: 3 });
+    act(() => {
+      result.current.redo();
+    });
+    expect(result.current.draft).toBe("B");
+    expect(result.current.dirty).toBe(true);
+  });
+
+  it("treats a freshly deserialized echo loaded during an in-flight commit as our own commit rather than an external revision", async () => {
+    const initial = { title: "A" };
+    const edited = { title: "B" };
+    const nextEdit = { title: "C" };
+    let resolveCommit: ((value: { kind: "accepted"; nextSequence: number }) => void) | undefined;
+
+    const onCommit = vi.fn(
+      () =>
+        new Promise<{ kind: "accepted"; nextSequence: number }>((resolve) => {
+          resolveCommit = resolve;
+        }),
+    );
+
+    const { result, rerender } = renderHook(
+      (props: { baseValue: { title: string }; baseSequence: number }) =>
+        useCanvasEditSession({
+          baseValue: props.baseValue,
+          baseSequence: props.baseSequence,
+          editable: true,
+          onCommit,
+          settleMs: 0,
+        }),
+      { initialProps: { baseValue: initial, baseSequence: 1 } },
+    );
+
+    act(() => {
+      result.current.edit(edited);
+    });
+
+    let flushPromise: Promise<boolean> | undefined;
+    act(() => {
+      flushPromise = result.current.flush();
+    });
+
+    // Mirror CanvasWorkspaceTab loading a freshly parsed object at sequence 2
+    // before onCommit returns.
+    rerender({ baseValue: { title: "B" }, baseSequence: 2 });
+
+    await act(async () => {
+      resolveCommit?.({ kind: "accepted", nextSequence: 2 });
+      expect(await flushPromise).toBe(true);
+    });
+    expect(result.current.draft).toStrictEqual(edited);
+    expect(result.current.dirty).toBe(false);
+
+    // Edit B -> C then undo back to B: must clear dirty cleanly because the seq 2
+    // echo was our own commit, not an external revision.
+    act(() => {
+      result.current.edit(nextEdit);
+    });
+    expect(result.current.dirty).toBe(true);
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.draft).toStrictEqual(edited);
+    expect(result.current.dirty).toBe(false);
   });
 });

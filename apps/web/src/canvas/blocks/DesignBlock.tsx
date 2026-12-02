@@ -262,6 +262,10 @@ function StaticDesignBlock({
     assetUrls,
     ...(resolvedFonts === undefined ? {} : { resolvedFonts }),
   };
+  const dialogNotice =
+    editRuntime?.staleConflict ?? editRuntime?.errorMessage ?? editRuntime?.statusMessage;
+  const dialogDiscardReload =
+    editRuntime?.staleConflict !== undefined ? editRuntime.onDiscardReload : undefined;
   const onOpenStudio = editRuntime === undefined ? undefined : () => setStudioOpen(true);
 
   if (inlineStudio && block.size !== "document") {
@@ -329,6 +333,10 @@ function StaticDesignBlock({
                   }
                   readOnly={editRuntime === undefined}
                   shortcutsActive={playingInline === undefined}
+                  {...(dialogNotice === undefined ? {} : { externalNotice: dialogNotice })}
+                  {...(dialogDiscardReload === undefined
+                    ? {}
+                    : { onDiscardReload: dialogDiscardReload })}
                   {...(editRuntime?.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
                   {...(editRuntime?.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
                   {...(fontRuntime === undefined ? {} : { fontRuntime })}
@@ -400,8 +408,13 @@ function StaticDesignBlock({
                 block={block}
                 canRedo={editRuntime.canRedo === true}
                 canUndo={editRuntime.canUndo === true}
+                mode="dialog"
                 onClose={() => setStudioOpen(false)}
                 onUpdateBlock={(next, coalesceKey) => editRuntime.onUpdateBlock(next, coalesceKey)}
+                {...(dialogNotice === undefined ? {} : { externalNotice: dialogNotice })}
+                {...(dialogDiscardReload === undefined
+                  ? {}
+                  : { onDiscardReload: dialogDiscardReload })}
                 {...(editRuntime.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
                 {...(editRuntime.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
                 {...(fontRuntime === undefined ? {} : { fontRuntime })}
@@ -483,7 +496,7 @@ function useDesignAssetUrls(
     return () => {
       current = false;
     };
-  }, [block, declared, runtime]);
+  }, [block.assets, block.blockId, declared, runtime]);
   return useMemo(
     () =>
       designAssetUrls(

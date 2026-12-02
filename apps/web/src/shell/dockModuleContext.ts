@@ -123,4 +123,6 @@ export interface ThreadUtilityDockContentProps {
   readonly writtenCanvasId?: string;
   /** Changes whenever a Canvas the thread references gains a new version. */
   readonly canvasRevision?: string;
+  /** Whether the dock's thread is currently running an agent turn. */
+  readonly threadRunning?: boolean;
 }

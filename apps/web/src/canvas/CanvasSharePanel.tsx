@@ -28,7 +28,7 @@ import type {
   CanvasShareSnapshotSummary,
 } from "@octant/contracts/canvas-share-snapshot";
 import { Ban, Check, Eye, Share2, TriangleAlert } from "../ui/icons";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -140,6 +140,31 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
   const [acknowledgedSnapshot, setAcknowledgedSnapshot] = useState(false);
   const [acknowledgedAudience, setAcknowledgedAudience] = useState(false);
   const [acknowledgedMarkup, setAcknowledgedMarkup] = useState(false);
+  const mountedRef = useRef(true);
+  const requestTokenRef = useRef(0);
+  const targetKey = `${String(props.canvasId)}:${String(props.versionId)}:${String(props.expectedSequence)}`;
+  const prevTargetKeyRef = useRef(targetKey);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestTokenRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (prevTargetKeyRef.current === targetKey) return;
+    prevTargetKeyRef.current = targetKey;
+    requestTokenRef.current += 1;
+    setRun({ kind: "idle" });
+    setOpenedSnapshot(undefined);
+    setOpenedAccess(undefined);
+    setAcknowledgedSnapshot(false);
+    setAcknowledgedAudience(false);
+    setAcknowledgedMarkup(false);
+  }, [targetKey]);
+
   const holdsDesign = props.holdsDesign === true;
   const sharedImages = props.overview.images ?? [];
   const newId = props.newId ?? (() => crypto.randomUUID());
@@ -184,6 +209,8 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
   async function share() {
     const choice = EXPIRY_CHOICES.find((entry) => entry.id === expiry) ?? EXPIRY_CHOICES[1];
     const at = now();
+    const token = (requestTokenRef.current += 1);
+    const isCurrent = () => mountedRef.current && requestTokenRef.current === token;
     setRun({ kind: "working" });
     try {
       const result = await props.onShare({
@@ -220,6 +247,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
           acknowledgedBy: props.overview.owner,
         },
       } as unknown as CanvasShareSnapshotRequest);
+      if (!isCurrent()) return;
       setRun(
         result.kind === "accepted"
           ? { kind: "done", text: "Snapshot shared." }
@@ -231,11 +259,14 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
         setAcknowledgedMarkup(false);
       }
     } catch {
+      if (!isCurrent()) return;
       setRun({ kind: "failed", text: "The share could not be created." });
     }
   }
 
   async function revoke(snapshot: CanvasShareSnapshotSummary) {
+    const token = (requestTokenRef.current += 1);
+    const isCurrent = () => mountedRef.current && requestTokenRef.current === token;
     setRun({ kind: "working" });
     try {
       const result = await props.onRevoke({
@@ -248,17 +279,21 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
         actor: props.overview.owner,
         revokedAt: now().toISOString(),
       } as unknown as CanvasShareSnapshotRevokeRequest);
+      if (!isCurrent()) return;
       setRun(
         result.kind === "accepted"
           ? { kind: "done", text: "Share revoked. It can no longer be opened." }
           : { kind: "failed", text: safeCanvasShareDenialReason(result.denialCode) },
       );
     } catch {
+      if (!isCurrent()) return;
       setRun({ kind: "failed", text: "The share could not be revoked." });
     }
   }
 
   async function open(snapshot: CanvasShareSnapshotSummary) {
+    const token = (requestTokenRef.current += 1);
+    const isCurrent = () => mountedRef.current && requestTokenRef.current === token;
     setRun({ kind: "working" });
     setOpenedSnapshot(undefined);
     setOpenedAccess(undefined);
@@ -272,6 +307,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
         projectId: snapshot.projectId,
       } as unknown as CanvasShareAccessRequest;
       const result = await props.onOpen(access);
+      if (!isCurrent()) return;
       if (result.kind === "allowed") {
         // Fail-closed render gate, mirroring the live canvas: the served
         // document is re-decoded against the sanitized export contract before
@@ -289,6 +325,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
             : safeCanvasShareDenialReason(result.denialCode),
       });
     } catch {
+      if (!isCurrent()) return;
       setRun({ kind: "failed", text: "The snapshot could not be opened." });
     }
   }

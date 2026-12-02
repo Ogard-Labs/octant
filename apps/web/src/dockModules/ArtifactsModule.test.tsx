@@ -222,3 +222,132 @@ it("opens a Project-less Chat thread's own artifact without requiring a Project"
 
   expect(await screen.findByRole("heading", { name: "Chat sketch" })).toBeVisible();
 });
+
+it("forwards live agentEditing and live revision updates when the dock thread runs and revises an opened artifact", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(listing)),
+  );
+  const threadId = "11111111-1111-4111-8111-111111111113";
+  const canvasId = "10000000-0000-4000-8000-00000000000a";
+  let currentVersionId = "30000000-0000-4000-8000-000000000001";
+  let currentTitle = "Launch plan v1";
+  const canvasClient = {
+    threadReferenceCards: vi.fn(async () => ({
+      mode: "work" as const,
+      threadId,
+      projectId,
+      cards: [
+        {
+          schemaVersion: 1 as const,
+          kind: "canvas-reference-card" as const,
+          cardId: "20000000-0000-4000-8000-000000000003",
+          canvasId,
+          versionId: currentVersionId,
+          title: currentTitle,
+          scope: {
+            hostId: "local",
+            mode: "work" as const,
+            workspace: { kind: "work-project" as const, projectId },
+          },
+          originThreadId: threadId,
+          status: "ready" as const,
+          authority: {
+            filesystem: false,
+            shell: false,
+            git: false,
+            network: false,
+            tools: true,
+            subagents: false,
+            executionPolicy: "plan" as const,
+            permissionPersistence: "current-session" as const,
+          },
+          actorId: "99999999-9999-4999-8999-999999999999",
+          providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          modelId: "octant-test-model",
+          createdAt: "2026-08-18T06:00:00.000Z",
+          actionCount: 0,
+        },
+      ],
+    })),
+    get: vi.fn(async () => ({
+      kind: "ready" as const,
+      workspace: { kind: "work-project" as const, projectId },
+      version: {
+        schemaVersion: 32,
+        canvasId,
+        versionId: currentVersionId,
+        sequence: currentVersionId.endsWith("2") ? 2 : 1,
+        createdAt: "2026-08-18T06:00:00.000Z",
+        createdBy: { kind: "agent" as const, actorId: "99999999-9999-4999-8999-999999999999" },
+        definition: {
+          schemaVersion: 32,
+          title: currentTitle,
+          provenance: {
+            hostId: "local",
+            projectId,
+            mode: "work" as const,
+            threadId,
+            createdAt: "2026-08-18T06:00:00.000Z",
+            providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            modelId: "octant-test-model",
+            actor: { kind: "agent" as const, actorId: "99999999-9999-4999-8999-999999999999" },
+          },
+          sourceManifest: [],
+          blocks: [
+            {
+              blockId: "body-1",
+              schemaVersion: 32,
+              kind: "rich-text" as const,
+              text: `Body for ${currentTitle}`,
+            },
+          ],
+        },
+      },
+    })),
+    history: vi.fn(async () => ({
+      kind: "ready" as const,
+      history: {
+        canvasId,
+        currentVersionId,
+        entries: [],
+      },
+    })),
+  };
+
+  const { rerender } = render(
+    <ArtifactsModule
+      canvasClient={canvasClient as never}
+      canvasRevision={currentVersionId}
+      serverUrl="http://127.0.0.1:4000"
+      subject={{ mode: "work", threadId, projectId: projectId as never }}
+      threadRunning
+      windowCapability="cap"
+    />,
+  );
+
+  expect(await screen.findByTestId("canvas-agent-editing-badge")).toHaveTextContent(
+    "Agent editing",
+  );
+
+  // Even after clicking the artifact manually from the library list, a newer
+  // thread card version advances revisionKey and reloads the open Canvas.
+  fireEvent.click(screen.getByRole("button", { name: "All artifacts" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Launch plan/ }));
+  expect(await screen.findByRole("heading", { name: "Launch plan v1" })).toBeVisible();
+
+  currentVersionId = "30000000-0000-4000-8000-000000000002";
+  currentTitle = "Launch plan v2";
+  rerender(
+    <ArtifactsModule
+      canvasClient={canvasClient as never}
+      canvasRevision={currentVersionId}
+      serverUrl="http://127.0.0.1:4000"
+      subject={{ mode: "work", threadId, projectId: projectId as never }}
+      threadRunning={false}
+      windowCapability="cap"
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Launch plan v2" })).toBeVisible();
+});

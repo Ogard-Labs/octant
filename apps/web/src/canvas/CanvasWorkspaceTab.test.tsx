@@ -1,5 +1,9 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  decodeCanvasVersionId,
+} from "@octant/contracts/canvas";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
@@ -2546,5 +2550,434 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       URL.createObjectURL = origCreateObjectUrl;
       URL.revokeObjectURL = origRevokeObjectUrl;
     }
+  });
+
+  it("recovers from a stale-version save conflict with Reload latest in both inline and dialog modes", async () => {
+    const baseDesignBlock = decodeCanvasBlock({
+      blockId: "hero-bento",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Release Bento",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "frame-1",
+          title: "Frame 1",
+          customSize: { width: 1200, height: 900 },
+          html: '<section data-octant-id="root"><h1 data-octant-id="headline">Initial Headline</h1></section>',
+        },
+      ],
+    });
+    const remoteDesignBlock = decodeCanvasBlock({
+      blockId: "hero-bento",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Release Bento",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "frame-1",
+          title: "Frame 1",
+          customSize: { width: 1200, height: 900 },
+          html: '<section data-octant-id="root"><h1 data-octant-id="headline">Remote Head Headline</h1></section>',
+        },
+      ],
+    });
+    let currentVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        sequence: 1,
+        definition: {
+          ...canvasFixture,
+          blocks: [baseDesignBlock],
+        },
+      },
+    };
+    const nextVersionId = "44444444-4444-4444-8444-444444444444" as never;
+    const reviseDocument = vi.fn(async () => {
+      currentVersion = {
+        ...currentVersion,
+        version: {
+          ...currentVersion.version,
+          versionId: nextVersionId,
+          sequence: 2,
+          definition: {
+            ...currentVersion.version.definition,
+            blocks: [remoteDesignBlock],
+          },
+        },
+      };
+      return {
+        kind: "denied" as const,
+        denialCode: "stale-version" as const,
+        message: "Another change arrived while editing.",
+      };
+    });
+    const baseClient = createCanvasClient(currentVersion);
+    const client = {
+      ...baseClient,
+      get: vi.fn(async () => currentVersion),
+      history: vi.fn(async () => ({
+        kind: "ready" as const,
+        history: {
+          canvasId: canvasTab.canvasId,
+          currentVersionId: currentVersion.version.versionId,
+          entries: [
+            {
+              versionId: currentVersion.version.versionId,
+              sequence: currentVersion.version.sequence,
+              createdAt: currentVersion.version.createdAt,
+              createdBy: currentVersion.version.createdBy,
+              title: currentVersion.version.definition.title,
+            },
+          ],
+        },
+      })),
+      reviseDocument,
+      htmlFile: vi.fn(async () => ({
+        kind: "ready" as const,
+        canvasId: canvasTab.canvasId,
+        versionId: currentVersion.version.versionId,
+        fileName: "release-bento.html",
+        html: "<!doctype html><html></html>",
+        imagesLeftOut: 0,
+      })),
+    };
+
+    render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+
+    // Expand to modal dialog mode, edit, and trigger Export HTML inside the dialog to flush and hit stale-version.
+    fireEvent.click(screen.getByTestId("design-studio-expand"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByTestId("design-layer-select-headline"));
+    fireEvent.change(within(dialog).getByTestId("design-inspector-text"), {
+      target: { value: "Conflicting Draft" },
+    });
+    const frameButton = within(dialog).getAllByRole("button", { name: /Frame 1/i })[0];
+    if (frameButton === undefined) throw new Error("Expected Frame 1 button inside dialog.");
+    fireEvent.click(frameButton);
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Export HTML" }));
+
+    const dialogNotice = await within(dialog).findByTestId("design-studio-external-notice");
+    expect(dialogNotice).toHaveTextContent("This artifact changed while you were editing.");
+    expect(screen.getByTestId("canvas-reload-discard")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByTestId("design-studio-reload-discard"));
+    await waitFor(() => {
+      expect(within(dialog).queryByTestId("design-studio-external-notice")).toBeNull();
+      expect(within(dialog).getByTestId("design-studio-layer-list").textContent).toContain(
+        "Remote Head Headline",
+      );
+    });
+  });
+
+  it("deduplicates design-assets requests when a design block declares both images and fonts", async () => {
+    const designWithAssetsAndFonts = decodeCanvasBlock({
+      blockId: "brand-hero",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Brand Hero",
+      size: "desktop",
+      assets: [
+        {
+          assetId: "hero-photo",
+          source: { kind: "project-file", path: "assets/hero.png" },
+        },
+      ],
+      fonts: [
+        {
+          family: "Playfair Display",
+          source: { kind: "google-font", weights: [400] },
+        },
+      ],
+      frames: [
+        {
+          frameId: "frame-1",
+          title: "Frame 1",
+          html: '<section data-octant-id="root"><img src="octant-asset:hero-photo" alt="Hero" /></section>',
+        },
+      ],
+    });
+    const designVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          provenance: {
+            ...canvasFixture.provenance,
+            mode: "work" as const,
+            projectId: canvasInventoryProjectId,
+            threadId: workThreadId as never,
+          },
+          blocks: [designWithAssetsAndFonts],
+        },
+      },
+    };
+    const designAssets = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: quarterlyCanvasId,
+      versionId: readyVersion.version.versionId,
+      blockId: "brand-hero" as never,
+      assets: [
+        {
+          assetId: "hero-photo" as never,
+          status: "resolved" as const,
+          mediaType: "image/png" as const,
+          data: "iVBORw0KGgo=",
+        },
+      ],
+      fonts: [
+        {
+          family: "Playfair Display",
+          status: "resolved" as const,
+          weight: "400",
+          style: "normal" as const,
+          mediaType: "font/woff2" as const,
+          data: "d09GMg==",
+        },
+      ],
+    }));
+    const client = createCanvasClient(designVersion, undefined, {
+      designAssets: designAssets as never,
+    });
+
+    render(<CanvasWorkspaceTab client={client} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+    await waitFor(() => {
+      expect(designAssets).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("suppresses the Agent editing pulse for the user's own manual edits and shows live presence when the owning thread runs", async () => {
+    type ReadyGetOutcome = Extract<
+      Awaited<ReturnType<CanvasClient["get"]>>,
+      { readonly kind: "ready" }
+    >;
+    let latestVersion: ReadyGetOutcome = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        sequence: 1,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Original</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    let committedVersionId = String(latestVersion.version.versionId);
+    const reviseDocument = vi.fn(
+      async (request: {
+        readonly versionId: typeof readyVersion.version.versionId;
+        readonly blocks: typeof readyVersion.version.definition.blocks;
+        readonly title: string;
+      }) => {
+        committedVersionId = String(request.versionId);
+        latestVersion = {
+          ...latestVersion,
+          version: {
+            ...latestVersion.version,
+            versionId: request.versionId,
+            sequence: latestVersion.version.sequence + 1,
+            checkpoint: { kind: "manual-edit" as const },
+            definition: {
+              ...latestVersion.version.definition,
+              title: request.title,
+              blocks: [...request.blocks],
+            },
+          },
+        };
+        return {
+          kind: "accepted" as const,
+          canvasId: canvasTab.canvasId,
+          versionId: request.versionId,
+          sequence: latestVersion.version.sequence,
+        };
+      },
+    );
+    const baseClient = createCanvasClient(latestVersion);
+    const client = {
+      ...baseClient,
+      get: vi.fn(async () => latestVersion),
+      history: vi.fn(async () => ({
+        kind: "ready" as const,
+        history: {
+          canvasId: canvasTab.canvasId,
+          currentVersionId: latestVersion.version.versionId,
+          entries: [
+            {
+              versionId: latestVersion.version.versionId,
+              sequence: latestVersion.version.sequence,
+              createdAt: latestVersion.version.createdAt,
+              createdBy: latestVersion.version.createdBy,
+              title: latestVersion.version.definition.title,
+            },
+          ],
+        },
+      })),
+      reviseDocument,
+    };
+
+    const { rerender } = render(
+      <CanvasWorkspaceTab
+        client={client as never}
+        revisionKey={committedVersionId}
+        runningThreadIds={new Set()}
+        tab={canvasTab}
+      />,
+    );
+    await screen.findByTestId("design-studio");
+    expect(screen.queryByTestId("canvas-agent-editing-badge")).toBeNull();
+
+    // User manually edits and saves -> echoing the new local versionId via revisionKey must NOT pulse Agent editing.
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    fireEvent.change(screen.getByTestId("design-inspector-text"), {
+      target: { value: "Person Edit" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <CanvasWorkspaceTab
+        client={client as never}
+        revisionKey={committedVersionId}
+        runningThreadIds={new Set()}
+        tab={canvasTab}
+      />,
+    );
+    await Promise.resolve();
+    expect(screen.queryByTestId("canvas-agent-editing-badge")).toBeNull();
+
+    // When the owning provenance thread starts running, standalone CanvasWorkspaceTab shows live Agent editing.
+    rerender(
+      <CanvasWorkspaceTab
+        client={client as never}
+        revisionKey={committedVersionId}
+        runningThreadIds={new Set([String(canvasFixture.provenance.threadId)])}
+        tab={canvasTab}
+      />,
+    );
+    expect(await screen.findByTestId("canvas-agent-editing-badge")).toHaveTextContent(
+      "Agent editing",
+    );
+  });
+
+  it("preserves a selected historical version while refreshing history and head metadata on live revisions", async () => {
+    const v1Id = "00000000-0000-4000-8000-000000000501";
+    const v2Id = "00000000-0000-4000-8000-000000000502";
+    const v3Id = "00000000-0000-4000-8000-000000000503";
+    const v4Id = "00000000-0000-4000-8000-000000000504";
+    const makeVersion = (versionId: string, sequence: number, title: string) => ({
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        versionId: decodeCanvasVersionId(versionId),
+        sequence,
+        definition: {
+          ...canvasFixture,
+          title,
+        },
+      },
+    });
+    const versionsById = new Map([
+      [v1Id, makeVersion(v1Id, 1, "Version One Draft")],
+      [v2Id, makeVersion(v2Id, 2, "Version Two Current")],
+      [v3Id, makeVersion(v3Id, 3, "Version Three Agent Update")],
+      [v4Id, makeVersion(v4Id, 4, "Version Four Agent Update")],
+    ]);
+    const makeHistoryEntry = (versionId: string, sequence: number, title: string) => ({
+      versionId: decodeCanvasVersionId(versionId),
+      sequence,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      createdAt: readyVersion.version.createdAt,
+      createdBy: readyVersion.version.createdBy,
+      title,
+      providerInstanceId: canvasFixture.provenance.providerInstanceId,
+      modelId: canvasFixture.provenance.modelId,
+    });
+    let currentHeadId = v2Id;
+    let historyEntries = [
+      makeHistoryEntry(v2Id, 2, "Version Two Current"),
+      makeHistoryEntry(v1Id, 1, "Version One Draft"),
+    ];
+    const get = vi.fn<CanvasClient["get"]>(async (_canvasId, versionId) => {
+      const target = versionId ?? currentHeadId;
+      return versionsById.get(target) ?? makeVersion(v2Id, 2, "Version Two Current");
+    });
+    const history = vi.fn<CanvasClient["history"]>(async () => ({
+      kind: "ready" as const,
+      history: {
+        canvasId: canvasTab.canvasId,
+        currentVersionId: decodeCanvasVersionId(currentHeadId),
+        entries: historyEntries,
+      },
+    }));
+    const client = createCanvasClient(makeVersion(v2Id, 2, "Version Two Current"), undefined, {
+      get,
+      history,
+    });
+
+    const { rerender } = render(
+      <CanvasWorkspaceTab client={client} revisionKey={v2Id} tab={canvasTab} />,
+    );
+    expect(await screen.findByRole("heading", { name: "Version Two Current" })).toBeInTheDocument();
+
+    // Person opens Versions and selects historical v1.
+    await openVersionHistory();
+    fireEvent.click(await screen.findByTestId("canvas-version-1"));
+    expect(await screen.findByRole("heading", { name: "Version One Draft" })).toBeInTheDocument();
+    expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent(
+      "Viewing v1 (read-only historical version)",
+    );
+
+    const getCallsBeforeAgentRevision = get.mock.calls.length;
+    const historyCallsBeforeAgentRevision = history.mock.calls.length;
+
+    // Agent produces v3 while the person is reviewing historical v1.
+    currentHeadId = v3Id;
+    historyEntries = [makeHistoryEntry(v3Id, 3, "Version Three Agent Update"), ...historyEntries];
+    rerender(<CanvasWorkspaceTab client={client} revisionKey={v3Id} tab={canvasTab} />);
+
+    await waitFor(() => {
+      expect(history.mock.calls.length).toBeGreaterThan(historyCallsBeforeAgentRevision);
+    });
+    // Historical selection stays stable; get() is not called to switch back to head.
+    expect(get.mock.calls.length).toBe(getCallsBeforeAgentRevision);
+    expect(screen.getByRole("heading", { name: "Version One Draft" })).toBeInTheDocument();
+    expect(screen.getByTestId("canvas-historical-banner")).toBeInTheDocument();
+
+    // Jumping to current uses the refreshed v3 head metadata and resumes live head tracking.
+    fireEvent.click(screen.getByRole("button", { name: "Jump to current" }));
+    expect(
+      await screen.findByRole("heading", { name: "Version Three Agent Update" }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId("canvas-historical-banner")).toBeNull();
+    });
+
+    // Subsequent agent revision v4 updates the live head automatically again.
+    currentHeadId = v4Id;
+    historyEntries = [makeHistoryEntry(v4Id, 4, "Version Four Agent Update"), ...historyEntries];
+    rerender(<CanvasWorkspaceTab client={client} revisionKey={v4Id} tab={canvasTab} />);
+    expect(
+      await screen.findByRole("heading", { name: "Version Four Agent Update" }),
+    ).toBeInTheDocument();
   });
 });

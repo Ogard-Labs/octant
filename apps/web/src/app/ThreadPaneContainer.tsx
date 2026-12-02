@@ -200,6 +200,7 @@ export interface ThreadPaneContainerProps {
   /** The dock's thread while a pane shows its shared Browser tool, else absent. */
   readonly browserToolThreadId?: string;
   readonly canOpenCrossContextInNewWindow: boolean;
+  readonly canvasRevisionsById?: WorkspaceViewProps["canvasRevisionsById"];
   readonly chatController: ChatController;
   readonly chatReadCursorStore: ReturnType<typeof createChatReadCursorStore>;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
@@ -310,6 +311,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     availabilityByProject,
     browserToolThreadId,
     canOpenCrossContextInNewWindow,
+    canvasRevisionsById,
     chatController,
     chatReadCursorStore,
     codeBoardProjects,
@@ -1048,6 +1050,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     liveThreadTitles={liveThreadTitles}
                     providerByThreadId={providerByThreadId}
                     runningThreadIds={runningThreadIds}
+                    {...(canvasRevisionsById === undefined ? {} : { canvasRevisionsById })}
                     waitingThreadIds={needsPersonThreadIds}
                     showProviderIcons={settings.showThreadProviderIcons}
                     environmentNames={environmentNames}

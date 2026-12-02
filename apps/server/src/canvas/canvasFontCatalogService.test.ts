@@ -5,7 +5,7 @@ import {
   decodeCanvasBlockId,
 } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderCanvasDesignExportFrames } from "./canvasDesignPage";
@@ -184,6 +184,172 @@ describe("canvasFontCatalogService", () => {
       expect(exported?.[0]?.page).toContain('@font-face{font-family:"Fraunces"');
       expect(exported?.[0]?.page).toContain('@font-face{font-family:"Plus Jakarta Sans"');
       expect(exported?.[0]?.page).toContain("data:font/woff2;base64,");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("never downloads Google Fonts over the network or writes cache during resolveDesignFonts", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-fonts-cache-only-"));
+    try {
+      let fetchCalls = 0;
+      const fakeFetch: typeof globalThis.fetch = (async (_input: RequestInfo | URL) => {
+        fetchCalls += 1;
+        return new Response("unexpected outbound fetch", { status: 500 });
+      }) as typeof globalThis.fetch;
+
+      const service = createCanvasFontCatalogService({ cacheDir: dir, fetch: fakeFetch });
+      const block = {
+        fonts: [
+          {
+            family: "Inter",
+            source: { kind: "google-font" as const, weights: [400, 600, 700] },
+          },
+        ],
+      };
+      const resolved = await service.resolveDesignFonts(block, undefined);
+      expect(fetchCalls).toBe(0);
+      expect(resolved).toEqual([{ family: "Inter", status: "unavailable", reason: "missing" }]);
+      expect(await readdir(dir)).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("satisfies subset weight and non-italic requests from a cached superset without network", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-fonts-superset-"));
+    try {
+      const woff2 = makeWoff2Bytes(96);
+      let fetchCalls = 0;
+      const fakeFetch: typeof globalThis.fetch = (async (input: RequestInfo | URL) => {
+        fetchCalls += 1;
+        const url = String(input);
+        if (url.startsWith("https://fonts.googleapis.com/css2")) {
+          return new Response(
+            `
+            @font-face {
+              font-family: 'Inter';
+              font-style: normal;
+              font-weight: 400;
+              src: url(https://fonts.gstatic.com/s/inter/v18/400.woff2) format('woff2');
+              unicode-range: U+0000-00FF;
+            }
+            @font-face {
+              font-family: 'Inter';
+              font-style: normal;
+              font-weight: 500;
+              src: url(https://fonts.gstatic.com/s/inter/v18/500.woff2) format('woff2');
+              unicode-range: U+0000-00FF;
+            }
+            @font-face {
+              font-family: 'Inter';
+              font-style: normal;
+              font-weight: 600;
+              src: url(https://fonts.gstatic.com/s/inter/v18/600.woff2) format('woff2');
+              unicode-range: U+0000-00FF;
+            }
+            @font-face {
+              font-family: 'Inter';
+              font-style: normal;
+              font-weight: 700;
+              src: url(https://fonts.gstatic.com/s/inter/v18/700.woff2) format('woff2');
+              unicode-range: U+0000-00FF;
+            }
+            `,
+            { status: 200 },
+          );
+        }
+        if (url.startsWith("https://fonts.gstatic.com/s/inter/v18/")) {
+          return new Response(new Uint8Array(woff2), { status: 200 });
+        }
+        return new Response("not found", { status: 404 });
+      }) as typeof globalThis.fetch;
+
+      const service = createCanvasFontCatalogService({ cacheDir: dir, fetch: fakeFetch });
+      const downloaded = await service.downloadGoogleFont({
+        family: "Inter",
+        weights: [400, 500, 600, 700],
+      });
+      expect(downloaded.kind).toBe("ready");
+      const callsAfterInitial = fetchCalls;
+
+      // Subset weights resolve from the cached superset without any network call.
+      const resolved = await service.resolveDesignFonts(
+        {
+          fonts: [{ family: "Inter", source: { kind: "google-font", weights: [400, 600, 700] } }],
+        },
+        undefined,
+      );
+      expect(fetchCalls).toBe(callsAfterInitial);
+      expect(
+        resolved.filter((face) => face.status === "resolved").map((face) => face.weight),
+      ).toEqual(["400", "600", "700"]);
+
+      // downloadGoogleFont also reuses the superset cache without fetching.
+      const cachedSubset = await service.downloadGoogleFont({
+        family: "Inter",
+        weights: [400, 600, 700],
+      });
+      expect(fetchCalls).toBe(callsAfterInitial);
+      expect(cachedSubset.kind).toBe("ready");
+      if (cachedSubset.kind === "ready") {
+        expect(cachedSubset.cached).toBe(true);
+        expect(
+          cachedSubset.faces.map((face) => (face.status === "resolved" ? face.weight : "")),
+        ).toEqual(["400", "600", "700"]);
+      }
+
+      // An italic request is not satisfied by a non-italic cache entry during resolveDesignFonts.
+      const italicMiss = await service.resolveDesignFonts(
+        {
+          fonts: [
+            {
+              family: "Inter",
+              source: { kind: "google-font", weights: [400, 700], italic: true },
+            },
+          ],
+        },
+        undefined,
+      );
+      expect(fetchCalls).toBe(callsAfterInitial);
+      expect(italicMiss).toEqual([{ family: "Inter", status: "unavailable", reason: "missing" }]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("aborts oversized Google Font responses while streaming instead of buffering the full body", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-fonts-stream-cap-"));
+    try {
+      let chunksPulled = 0;
+      let streamCancelled = false;
+      const chunkSize = 64 * 1024;
+      const totalChunks = 64; // 4 MiB total, far above the 256 KiB CSS cap
+      const fakeFetch: typeof globalThis.fetch = (async (_input: RequestInfo | URL) => {
+        const body = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (chunksPulled >= totalChunks) {
+              controller.close();
+              return;
+            }
+            chunksPulled += 1;
+            controller.enqueue(new Uint8Array(chunkSize));
+          },
+          cancel() {
+            streamCancelled = true;
+          },
+        });
+        return new Response(body, { status: 200 });
+      }) as typeof globalThis.fetch;
+
+      const service = createCanvasFontCatalogService({ cacheDir: dir, fetch: fakeFetch });
+      const outcome = await service.downloadGoogleFont({ family: "Inter", weights: [400] });
+      expect(outcome.kind).toBe("unavailable");
+      if (outcome.kind === "unavailable") {
+        expect(outcome.reason).toContain("size limit");
+      }
+      expect(streamCancelled).toBe(true);
+      expect(chunksPulled).toBeLessThan(10);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
