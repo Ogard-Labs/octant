@@ -164,7 +164,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "files-pane",
     narrow: true,
     open: "button[aria-label^='package.json']",
-    waitFor: ".code-editor-pane .monaco-editor .view-line",
+    // Monaco renders plain text while its JSON tokenizer loads.
+    waitFor: ".code-editor-pane .monaco-editor .view-line span[class^='mtk']:not(.mtk1)",
   },
   { id: "review-pane", narrow: true },
   { id: "browser-pane", narrow: true },
