@@ -18,6 +18,7 @@ import {
 import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
 import { RightUtilityDock } from "../shell/RightUtilityDock";
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
+import { DesignStudio } from "./studio/DesignStudio";
 import { canvasFixture } from "./test-fixtures";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 
@@ -1987,6 +1988,10 @@ const canvasCss = readFileSync(join(webRoot, "styles/canvas.css"), "utf8").repla
   /\/\*[\s\S]*?\*\//g,
   "",
 );
+const designStudioCss = readFileSync(
+  join(webRoot, "styles/canvas-design-studio.css"),
+  "utf8",
+).replace(/\/\*[\s\S]*?\*\//g, "");
 const dockCss = readFileSync(join(webRoot, "styles/dock.css"), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
   "",
@@ -1995,6 +2000,22 @@ const octantCss = readFileSync(join(webRoot, "styles/octant.css"), "utf8").repla
   /\/\*[\s\S]*?\*\//g,
   "",
 );
+
+function extractMediaPrintCss(css: string): string {
+  const blocks: string[] = [];
+  for (const match of css.matchAll(/@media\s+print\s*\{/g)) {
+    const start = match.index + match[0].length;
+    let depth = 1;
+    let index = start;
+    while (index < css.length && depth > 0) {
+      if (css[index] === "{") depth += 1;
+      else if (css[index] === "}") depth -= 1;
+      index += 1;
+    }
+    if (depth === 0) blocks.push(css.slice(start, index - 1));
+  }
+  return blocks.join("\n");
+}
 
 /** The declarations of every top-level rule naming `selector`, later rules winning. */
 function cssDeclarations(
@@ -3245,6 +3266,164 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     } finally {
       process.off("unhandledRejection", onProcessRejection);
       window.removeEventListener("unhandledrejection", onWindowRejection);
+    }
+  });
+
+  it("isolates only the open Design Studio dialog artboard during print and keeps inline Studio artboards in flow inside Canvas print", async () => {
+    const designBlock = decodeCanvasBlock({
+      blockId: "hero-bento",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Release Bento",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "frame-1",
+          title: "Frame 1",
+          customSize: { width: 1200, height: 900 },
+          html: '<section data-octant-id="root"><h1 data-octant-id="headline">Print Isolation</h1></section>',
+        },
+      ],
+    });
+    if (designBlock.kind !== "design") throw new Error("Expected design block.");
+    const designVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [designBlock],
+        },
+      },
+    };
+    const canvasPrintCss = extractMediaPrintCss(canvasCss);
+    const studioPrintCss = extractMediaPrintCss(designStudioCss);
+    const styleEl = document.createElement("style");
+    document.head.append(styleEl);
+
+    try {
+      const rendered = render(
+        <CanvasWorkspaceTab client={createCanvasClient(designVersion)} tab={canvasTab} />,
+      );
+      const inlineStudio = await screen.findByTestId("design-studio");
+      const canvasView = rendered.container.querySelector(".canvas-view");
+      const canvasToolbar = rendered.container.querySelector(".canvas-workspace-tab__toolbar");
+      const inlineArtboard = within(inlineStudio).getByTestId("design-studio-artboard");
+      const inlineTopbar = inlineStudio.querySelector(".design-studio__topbar");
+      const inlineFloatingBar = inlineStudio.querySelector(".design-studio__floating-bar");
+      const inlineFrameBar = inlineStudio.querySelector(".design-studio__frame-bar");
+      const inlineOverlay = inlineStudio.querySelector(".design-studio__overlay");
+      if (
+        canvasView === null ||
+        canvasToolbar === null ||
+        inlineTopbar === null ||
+        inlineFloatingBar === null ||
+        inlineFrameBar === null ||
+        inlineOverlay === null
+      ) {
+        throw new Error("Expected Canvas view and inline Design Studio elements.");
+      }
+
+      // 1. Inline Design Studio inside Canvas tab (no dialog open):
+      // Canvas view prints full-page, Canvas/Studio chrome hides, and the inline
+      // artboard stays in document flow instead of promoting over the Canvas.
+      for (const combinedPrintCss of [
+        `${canvasPrintCss}\n${studioPrintCss}`,
+        `${studioPrintCss}\n${canvasPrintCss}`,
+      ]) {
+        styleEl.textContent = combinedPrintCss;
+        expect(window.getComputedStyle(canvasView).visibility).toBe("visible");
+        expect(window.getComputedStyle(canvasView).position).toBe("fixed");
+        expect(window.getComputedStyle(canvasView).inset).toBe("0px");
+        expect(window.getComputedStyle(canvasToolbar).display).toBe("none");
+
+        expect(window.getComputedStyle(inlineArtboard).visibility).toBe("visible");
+        expect(window.getComputedStyle(inlineArtboard).position).not.toBe("fixed");
+        expect(window.getComputedStyle(inlineTopbar).display).toBe("none");
+        expect(window.getComputedStyle(inlineFloatingBar).display).toBe("none");
+        expect(window.getComputedStyle(inlineFrameBar).display).toBe("none");
+        expect(window.getComputedStyle(inlineOverlay).display).toBe("none");
+      }
+      styleEl.textContent = "";
+
+      // 2. Expanded Design Studio dialog open over the mounted Canvas tab:
+      // Canvas print rules yield completely so the background Canvas view and
+      // background inline artboard stay hidden and unpromoted while only the
+      // dialog artboard prints full-page.
+      fireEvent.click(screen.getByTestId("design-studio-expand"));
+      const dialog = await screen.findByRole("dialog", { name: "Design Studio: Release Bento" });
+      const dialogArtboard = within(dialog).getByTestId("design-studio-artboard");
+      const dialogIframe = dialog.querySelector(".design-studio__iframe");
+      const dialogTopbar = dialog.querySelector(".design-studio__topbar");
+      const dialogPanel = dialog.querySelector(".design-studio__panel");
+      const dialogFloatingBar = dialog.querySelector(".design-studio__floating-bar");
+      const dialogFrameBar = dialog.querySelector(".design-studio__frame-bar");
+      const dialogOverlay = dialog.querySelector(".design-studio__overlay");
+      if (
+        dialogIframe === null ||
+        dialogTopbar === null ||
+        dialogPanel === null ||
+        dialogFloatingBar === null ||
+        dialogFrameBar === null ||
+        dialogOverlay === null
+      ) {
+        throw new Error("Expected Design Studio dialog elements.");
+      }
+
+      for (const combinedPrintCss of [
+        `${canvasPrintCss}\n${studioPrintCss}`,
+        `${studioPrintCss}\n${canvasPrintCss}`,
+      ]) {
+        styleEl.textContent = combinedPrintCss;
+        expect(window.getComputedStyle(canvasView).visibility).toBe("hidden");
+        expect(window.getComputedStyle(canvasView).position).not.toBe("fixed");
+        expect(window.getComputedStyle(inlineArtboard).visibility).toBe("hidden");
+        expect(window.getComputedStyle(inlineArtboard).position).not.toBe("fixed");
+
+        expect(window.getComputedStyle(dialog).position).toBe("fixed");
+        expect(window.getComputedStyle(dialog).inset).toBe("0px");
+        expect(window.getComputedStyle(dialogArtboard).visibility).toBe("visible");
+        expect(window.getComputedStyle(dialogArtboard).position).toBe("fixed");
+        expect(window.getComputedStyle(dialogArtboard).inset).toBe("0px");
+        expect(window.getComputedStyle(dialogIframe).visibility).toBe("visible");
+
+        expect(window.getComputedStyle(dialogTopbar).display).toBe("none");
+        expect(window.getComputedStyle(dialogPanel).display).toBe("none");
+        expect(window.getComputedStyle(dialogFloatingBar).display).toBe("none");
+        expect(window.getComputedStyle(dialogFrameBar).display).toBe("none");
+        expect(window.getComputedStyle(dialogOverlay).display).toBe("none");
+      }
+
+      styleEl.textContent = "";
+      rendered.unmount();
+
+      // 3. Standalone Design Studio (no Canvas tab and no dialog):
+      // Studio chrome hides and the standalone artboard promotes to full-page print.
+      const standalone = render(
+        <DesignStudio
+          assetUrls={new Map()}
+          block={designBlock}
+          mode="inline"
+          onUpdateBlock={vi.fn()}
+        />,
+      );
+      const standaloneArtboard = screen.getByTestId("design-studio-artboard");
+      const standaloneTopbar = standalone.container.querySelector(".design-studio__topbar");
+      const standalonePanel = standalone.container.querySelector(".design-studio__panel");
+      const standaloneFloatingBar = standalone.container.querySelector(
+        ".design-studio__floating-bar",
+      );
+      if (standaloneTopbar === null || standalonePanel === null || standaloneFloatingBar === null) {
+        throw new Error("Expected standalone Design Studio chrome elements.");
+      }
+      styleEl.textContent = `${canvasPrintCss}\n${studioPrintCss}`;
+      expect(window.getComputedStyle(standaloneArtboard).position).toBe("fixed");
+      expect(window.getComputedStyle(standaloneArtboard).inset).toBe("0px");
+      expect(window.getComputedStyle(standaloneTopbar).display).toBe("none");
+      expect(window.getComputedStyle(standalonePanel).display).toBe("none");
+      expect(window.getComputedStyle(standaloneFloatingBar).display).toBe("none");
+    } finally {
+      styleEl.remove();
     }
   });
 });
