@@ -303,4 +303,58 @@ describe("Code composer attachment ownership", () => {
       }
     },
   );
+
+  it("stays busy across overlapping uploads until the last file finishes", async () => {
+    const resolvers = new Map<string, () => void>();
+    const putAttachment = vi.fn(
+      (input: { displayName: string }) =>
+        new Promise<CodeAttachmentReference>((resolve) => {
+          resolvers.set(input.displayName, () =>
+            resolve({
+              attachmentId: globalThis.crypto.randomUUID() as never,
+              displayName: input.displayName,
+              mediaType: "text/plain",
+              byteLength: 3,
+              digest: "f".repeat(64) as never,
+            }),
+          );
+        }),
+    );
+    const { result } = renderHook(() =>
+      useCodeAttachments({
+        client: { putAttachment, discardAttachment: vi.fn(async () => undefined) },
+        threadId,
+      }),
+    );
+
+    let firstUpload: Promise<string | undefined> = Promise.resolve(undefined);
+    let secondUpload: Promise<string | undefined> = Promise.resolve(undefined);
+    await act(async () => {
+      firstUpload = result.current.attach([new File(["one"], "first.txt", { type: "text/plain" })]);
+      secondUpload = result.current.attach([
+        new File(["two"], "second.txt", { type: "text/plain" }),
+      ]);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.busy).toBe(true);
+
+    // Completing only the first upload must not clear busy while the second is still in flight.
+    await act(async () => {
+      resolvers.get("first.txt")?.();
+      await firstUpload;
+    });
+    expect(result.current.busy).toBe(true);
+    expect(result.current.staged.map((entry) => entry.file.name)).toEqual(["first.txt"]);
+
+    await act(async () => {
+      resolvers.get("second.txt")?.();
+      await secondUpload;
+    });
+    expect(result.current.busy).toBe(false);
+    expect(result.current.staged.map((entry) => entry.file.name)).toEqual([
+      "first.txt",
+      "second.txt",
+    ]);
+  });
 });

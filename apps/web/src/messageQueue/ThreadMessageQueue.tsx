@@ -115,6 +115,33 @@ export function ThreadMessageQueue({
                     aria-label={`Edit queued message ${index + 1}`}
                     value={edit.prompt}
                     maxLength={200000}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        setEditing(undefined);
+                        return;
+                      }
+                      if (
+                        event.key === "Enter" &&
+                        (event.metaKey || event.ctrlKey) &&
+                        !disabled &&
+                        edit.version === snapshot.version
+                      ) {
+                        event.preventDefault();
+                        void queue
+                          .change({
+                            kind: "edit",
+                            messageId: item.messageId,
+                            prompt: edit.prompt,
+                            ...typedClaimFor(editScope, edit.prompt),
+                            expectedVersion: edit.version,
+                          })
+                          .then((outcome) => {
+                            if (outcome === "accepted") setEditing(undefined);
+                          });
+                      }
+                    }}
                     onChange={(event) => {
                       // The person's own edit of a queued message claims typing
                       // as a composer does; opening it writes nothing.

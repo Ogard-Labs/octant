@@ -33,6 +33,7 @@ export function ZenSpaceSwitcher(props: ZenSpaceSwitcherProps) {
       className="zen-pill zen-spaces window-no-drag"
       role="tablist"
       onKeyDown={(event) => {
+        if (renaming !== null || event.target instanceof HTMLInputElement) return;
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         const at = ordered.findIndex(
           (space) => String(space.spaceId) === String(props.zone.activeSpaceId),
@@ -57,10 +58,14 @@ export function ZenSpaceSwitcher(props: ZenSpaceSwitcherProps) {
               onBlur={() => setRenaming(null)}
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
                   setRenaming(null);
                   return;
                 }
                 if (event.key !== "Enter") return;
+                event.preventDefault();
+                event.stopPropagation();
                 const value = event.currentTarget.value.trim();
                 setRenaming(null);
                 if (value.length === 0 || value === space.name) return;
@@ -77,6 +82,11 @@ export function ZenSpaceSwitcher(props: ZenSpaceSwitcherProps) {
               className={`zen-spaces__tab${showing ? " zen-spaces__tab--showing" : ""} rounded-md`}
               onClick={() => props.onShowSpace?.(space.spaceId)}
               onDoubleClick={() => setRenaming(String(space.spaceId))}
+              onKeyDown={(event) => {
+                if (event.key !== "F2" || props.onRenameSpace === undefined) return;
+                event.preventDefault();
+                setRenaming(String(space.spaceId));
+              }}
               role="tab"
               size="sm"
               tabIndex={showing ? 0 : -1}

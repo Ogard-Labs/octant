@@ -1,4 +1,5 @@
-import { Copy, GitBranch, RotateCcw, Square, Volume2 } from "../ui/icons";
+import { Check, Copy, GitBranch, RotateCcw, Square, Volume2 } from "../ui/icons";
+import { useEffect, useRef, useState } from "react";
 
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { OctantIconButton } from "../ui/base/OctantButton";
@@ -36,20 +37,53 @@ export interface TurnActionsProps {
 export function TurnActions(props: TurnActionsProps) {
   const readAloud = useReadAloud();
   const timestampFormat = useTimestampFormat();
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (copyTimer.current !== undefined) clearTimeout(copyTimer.current);
+    },
+    [],
+  );
   if (!FINISHED_OUTCOMES.has(props.outcome)) return null;
   const label = turnTimeLabel(props.at, timestampFormat);
   const text = props.copyValue ?? "";
+  const handleCopy = () => {
+    void copyText(text).then((ok) => {
+      if (copyTimer.current !== undefined) clearTimeout(copyTimer.current);
+      setCopyState(ok ? "copied" : "failed");
+      copyTimer.current = setTimeout(() => {
+        copyTimer.current = undefined;
+        setCopyState("idle");
+      }, 2_000);
+    });
+  };
   return (
     <div className="turn-actions" data-latest={props.latest ? "true" : "false"}>
       {text.length === 0 ? null : (
         <OctantIconButton
-          label="Copy message"
-          onClick={() => void copyText(text)}
+          label={
+            copyState === "copied"
+              ? "Copied message"
+              : copyState === "failed"
+                ? "Could not copy message"
+                : "Copy message"
+          }
+          onClick={handleCopy}
           size="icon-sm"
           variant="ghost"
         >
-          <Copy aria-hidden="true" size={14} />
+          {copyState === "copied" ? (
+            <Check aria-hidden="true" size={14} />
+          ) : (
+            <Copy aria-hidden="true" size={14} />
+          )}
         </OctantIconButton>
+      )}
+      {copyState === "idle" ? null : (
+        <span className="visually-hidden" role="status">
+          {copyState === "copied" ? "Message copied." : "Could not copy message."}
+        </span>
       )}
       {props.onFork === undefined ? null : (
         <OctantIconButton

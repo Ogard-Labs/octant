@@ -25,6 +25,7 @@ import { SurfaceSection } from "../surface/SurfaceHeader";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { EnvironmentFilter } from "../shell/EnvironmentFilter";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { driverLabel } from "../providers/providerSettingsPresentation";
@@ -628,8 +629,7 @@ function PooledProviderRow(props: {
           {props.provider.windows.map((window) => (
             <PooledWindowBar key={window.window} now={props.now} window={window} />
           ))}
-          <details className="provider-limits__accounts">
-            <summary>Each account</summary>
+          <OctantCollapsible className="provider-limits__accounts" summary="Each account">
             {props.provider.accounts.map((account) => (
               <div className="provider-limits__account" key={account.key}>
                 <p className="oct-row-label">{account.displayName}</p>
@@ -644,7 +644,7 @@ function PooledProviderRow(props: {
                 />
               </div>
             ))}
-          </details>
+          </OctantCollapsible>
         </div>
       </div>
     </li>

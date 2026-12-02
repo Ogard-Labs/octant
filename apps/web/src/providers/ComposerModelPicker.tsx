@@ -8,6 +8,7 @@ import type { ModelPickerSelection, PickerGroup, PickerModel } from "@octant/dom
 import { findPickerModel, pickerCatalogs, providerAccountAccent } from "@octant/domain";
 import { Check, Lightning, Plus, Search, Star, Target } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isApplePlatform } from "../platform";
 import {
   modelFavoriteKey,
   readModelFavorites,
@@ -241,7 +242,11 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
   useEffect(() => {
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.metaKey && !event.ctrlKey && !event.altKey && /^[1-9]$/.test(event.key)) {
+      const apple = isApplePlatform();
+      const modPressed = apple
+        ? event.metaKey && !event.ctrlKey
+        : (event.ctrlKey && !event.metaKey) || (event.metaKey && !event.ctrlKey);
+      if (modPressed && !event.altKey && /^[1-9]$/.test(event.key)) {
         const row = shortcuts.current.rows[Number(event.key) - 1];
         event.preventDefault();
         event.stopPropagation();
@@ -945,9 +950,18 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
               aria-label="Search models"
               ref={searchElement}
               onKeyDown={(event) => {
-                if (event.key !== "ArrowDown") return;
-                event.preventDefault();
-                modelsElement.current?.querySelector<HTMLElement>(NAV_SELECTOR)?.focus();
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  modelsElement.current?.querySelector<HTMLElement>(NAV_SELECTOR)?.focus();
+                  return;
+                }
+                if (event.key === "Enter" && query.trim() !== "") {
+                  const first = modelsElement.current?.querySelector<HTMLElement>(NAV_SELECTOR);
+                  if (first !== null && first !== undefined) {
+                    event.preventDefault();
+                    first.click();
+                  }
+                }
               }}
               onChange={(event) => setQuery(event.currentTarget.value)}
               placeholder="Search models…"
@@ -1273,7 +1287,12 @@ function SegmentedChoice(props: {
   // a round trip; reading only that made the highlight snap back to the old
   // segment after every press and then jump forward.
   const [pending, setPending] = useState<{ readonly id: string | undefined } | undefined>();
+  const previousDisabled = useRef(props.disabled);
   useEffect(() => setPending(undefined), [props.selectedId]);
+  useEffect(() => {
+    if (previousDisabled.current && !props.disabled) setPending(undefined);
+    previousDisabled.current = props.disabled;
+  }, [props.disabled]);
   const selectedId = pending === undefined ? props.selectedId : pending.id;
   const chosen = props.segments.find((segment) => segment.id === selectedId);
   const head =

@@ -419,7 +419,7 @@ describe("the run builder", () => {
 
     await actor.click(
       screen.getByRole("checkbox", {
-        name: /I've read these commands\. They run on this Mac, confined to each cell's copy, with no network\./,
+        name: /I've read these commands\. They run on this (?:Mac|computer), confined to each cell's copy, with no network\./,
       }),
     );
     expect(start).toBeEnabled();

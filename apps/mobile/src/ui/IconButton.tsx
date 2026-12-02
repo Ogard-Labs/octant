@@ -79,16 +79,20 @@ export function IconButton(props: IconButtonProps) {
     />
   );
 
+  const ripple = { color: colors.controlHover, borderless: true };
+
   if (variant === "solid") {
     return (
       <Pressable
         accessibilityLabel={props.accessibilityLabel}
         accessibilityRole="button"
+        android_ripple={ripple}
         disabled={disabled}
         hitSlop={slop}
         onPress={props.onPress}
-        style={[
+        style={({ pressed }) => [
           { width: size, height: size, borderRadius: size / 2 },
+          pressed && !disabled ? { opacity: 0.72 } : null,
           disabled ? styles.disabled : null,
           props.style,
         ]}
@@ -110,14 +114,16 @@ export function IconButton(props: IconButtonProps) {
     <Pressable
       accessibilityLabel={props.accessibilityLabel}
       accessibilityRole="button"
+      android_ripple={ripple}
       disabled={disabled}
       hitSlop={slop}
       onPress={props.onPress}
-      style={[
+      style={({ pressed }) => [
         styles.base,
         variant === "ghost" ? styles.ghost : null,
         variant === "send" ? styles.send : null,
         variant === "stop" ? styles.stop : null,
+        pressed && !disabled ? { opacity: 0.72 } : null,
         disabled && variant === "send" ? styles.sendDisabled : null,
         disabled && variant !== "send" ? styles.disabled : null,
         { width: size, height: size, borderRadius: size / 2 },

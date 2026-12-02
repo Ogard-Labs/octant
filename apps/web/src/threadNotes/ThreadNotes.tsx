@@ -5,11 +5,21 @@ import {
   type ThreadRecap,
 } from "@octant/contracts";
 import type { ThreadNotesClient } from "@octant/client-runtime/thread-notes-client";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import "./thread-notes.css";
 
@@ -66,16 +76,22 @@ function RecapRow(props: { readonly services: ThreadNotesServices; readonly thre
   const [message, setMessage] = useState<string>();
   const [loading, setLoading] = useState(false);
 
+  const activeThreadId = useRef(threadId);
+  activeThreadId.current = threadId;
+
   const load = useCallback(() => {
+    const requestedFor = threadId;
     setLoading(true);
     setMessage(undefined);
-    services.recap(threadId).then(
+    services.recap(requestedFor).then(
       (result) => {
+        if (activeThreadId.current !== requestedFor) return;
         setLoading(false);
         if (result.kind === "thread-recap") setRecap(result.recap);
         else setMessage(messageOf(result) ?? UNAVAILABLE);
       },
       () => {
+        if (activeThreadId.current !== requestedFor) return;
         setLoading(false);
         setMessage("The recap is unavailable right now.");
       },
@@ -84,6 +100,8 @@ function RecapRow(props: { readonly services: ThreadNotesServices; readonly thre
 
   useEffect(() => {
     setRecap(undefined);
+    setMessage(undefined);
+    setLoading(false);
   }, [threadId]);
 
   return (
@@ -172,13 +190,17 @@ function NotesRow(props: {
   const [notes, setNotes] = useState<ReadonlyArray<ThreadNote>>([]);
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<{ readonly id: string; readonly text: string }>();
+  const [confirmRemove, setConfirmRemove] = useState<ThreadNote>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let current = true;
     setNotes([]);
+    setDraft("");
     setEditing(undefined);
+    setConfirmRemove(undefined);
+    setMessage(undefined);
     services.notes(threadId).then(
       (result) => {
         if (current && result.kind === "thread-notes") setNotes(result.notes);
@@ -280,7 +302,7 @@ function NotesRow(props: {
                   </OctantButton>
                   <OctantButton
                     disabled={busy}
-                    onClick={() => run(services.remove(threadId, String(note.id)))}
+                    onClick={() => setConfirmRemove(note)}
                     size="sm"
                     type="button"
                     variant="ghost"
@@ -293,6 +315,23 @@ function NotesRow(props: {
           )}
         </ul>
       )}
+      <OctantDialogPresence>
+        {confirmRemove === undefined ? null : (
+          <OctantConfirmDialog
+            confirmLabel="Delete note"
+            destructive
+            onCancel={() => setConfirmRemove(undefined)}
+            onConfirm={() => {
+              const target = confirmRemove;
+              run(services.remove(threadId, String(target.id)), () => setConfirmRemove(undefined));
+            }}
+            pending={busy}
+            title="Delete this note?"
+          >
+            This note will be permanently removed from the thread.
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
       <OctantTextarea
         aria-label="New note"
         maxLength={MAX_THREAD_NOTE_LENGTH}

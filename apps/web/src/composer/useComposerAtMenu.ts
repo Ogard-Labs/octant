@@ -557,6 +557,10 @@ export function ComposerAtTypeahead(props: {
     createElement(
       OctantListbox,
       {
+        activeDescendantId:
+          controller.active === undefined
+            ? undefined
+            : `${controller.listId}-${controller.active.id}`,
         "aria-label": "Skills, tools, and files you can mention",
         as: "ul",
         className: "chat-composer__command-list",

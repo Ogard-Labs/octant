@@ -404,6 +404,7 @@ function CreatePullRequest(
   const [result, setResult] = useState<PullRequestResult>();
   const [failure, setFailure] = useState<string>();
   const [suggesting, setSuggesting] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [includeProof, setIncludeProof] = useState(false);
   const [proof, setProof] = useState<ProofState>({ kind: "idle" });
   const [proofSaved, setProofSaved] = useState<string>();
@@ -511,6 +512,9 @@ function CreatePullRequest(
   };
 
   const create = async () => {
+    if (creating) return;
+    setCreating(true);
+    setFailure(undefined);
     try {
       let finalBody = body;
       if (includeProof) {
@@ -568,6 +572,8 @@ function CreatePullRequest(
       setFailure(
         "Pull request command failed. Retry, and confirm the GitHub CLI is installed and signed in.",
       );
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -664,13 +670,13 @@ function CreatePullRequest(
             {suggesting ? "Drafting…" : "Suggest title and description"}
           </OctantButton>
           <OctantButton
-            disabled={title.trim().length === 0}
+            disabled={creating || title.trim().length === 0}
             onClick={() => void create()}
             size="sm"
             type="button"
             variant="secondary"
           >
-            Create pull request
+            {creating ? "Creating pull request…" : "Create pull request"}
           </OctantButton>
         </div>
       )}

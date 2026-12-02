@@ -4189,6 +4189,46 @@ describe("BrowserSurfaceHost", () => {
     expect(navigated.failedRequests).toBeUndefined();
   });
 
+  it("ignores network diagnostics that arrive while a Browser page is being destroyed", async () => {
+    const created = view();
+    const contents = created.webContents;
+    const requests = contents.session.webRequest;
+    if (requests?.onCompleted === undefined) throw new Error("Missing web request fixture.");
+    Object.assign(contents, { id: 11 });
+    const host = createBrowserSurfaceHost({ createView: () => created });
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["https://example.com"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 1,
+        sessionTimeoutMs: 300_000,
+      },
+    });
+    const onFailed = vi.mocked(requests.onErrorOccurred).mock.calls[0]?.[0];
+    const onCompleted = vi.mocked(requests.onCompleted).mock.calls[0]?.[0];
+    if (typeof onFailed !== "function" || typeof onCompleted !== "function") {
+      throw new Error("Missing web request listeners.");
+    }
+
+    vi.mocked(contents.isDestroyed).mockReturnValue(true);
+    vi.mocked(contents.getURL)
+      .mockClear()
+      .mockImplementation(() => {
+        throw new Error("Object has been destroyed");
+      });
+
+    expect(() =>
+      onFailed({ url: "https://example.com/slow", error: "net::ERR_ABORTED" }),
+    ).not.toThrow();
+    expect(() =>
+      onCompleted({ url: "https://example.com/api", statusCode: 503, webContentsId: 11 }),
+    ).not.toThrow();
+    expect(contents.getURL).not.toHaveBeenCalled();
+  });
+
   it("reports a failed first navigation's request even though no document committed", async () => {
     const created = view();
     vi.mocked(created.webContents.getURL).mockReturnValue("");

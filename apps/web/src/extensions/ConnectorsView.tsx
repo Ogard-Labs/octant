@@ -57,6 +57,7 @@ export function ConnectorsView(props: ConnectorsViewProps) {
   const [showHidden, setShowHidden] = useState(false);
   const [keyFor, setKeyFor] = useState<string>();
   const [key, setKey] = useState("");
+  const [keyProblem, setKeyProblem] = useState<string>();
   const [busyId, setBusyId] = useState<string>();
   const [failure, setFailure] = useState<ExtensionCommandFailure>();
   const [connected, setConnected] = useState<Readonly<Record<string, Connected>>>({});
@@ -266,7 +267,16 @@ export function ConnectorsView(props: ConnectorsViewProps) {
                             noValidate
                             onSubmit={(event) => {
                               event.preventDefault();
-                              if (key.trim().length > 0) void connect(entry, key.trim());
+                              if (key.trim().length === 0) {
+                                setKeyProblem(
+                                  entry.auth.kind === "command"
+                                    ? `Enter ${entry.auth.secret.label} to connect.`
+                                    : "Enter a key to connect.",
+                                );
+                                return;
+                              }
+                              setKeyProblem(undefined);
+                              void connect(entry, key.trim());
                             }}
                           >
                             <OctantInput
@@ -275,7 +285,10 @@ export function ConnectorsView(props: ConnectorsViewProps) {
                               }
                               autoComplete="off"
                               className="settings-view__text-input"
-                              onChange={(event) => setKey(event.currentTarget.value)}
+                              onChange={(event) => {
+                                setKey(event.currentTarget.value);
+                                setKeyProblem(undefined);
+                              }}
                               spellCheck={false}
                               type="password"
                               value={key}
@@ -287,6 +300,12 @@ export function ConnectorsView(props: ConnectorsViewProps) {
                             >
                               Connect
                             </OctantButton>
+                            {keyProblem === undefined ? null : (
+                              /* ui-boundary-exception: inline-field-error */
+                              <span className="connectors__detail" role="alert">
+                                {keyProblem}
+                              </span>
+                            )}
                             <span className="connectors__detail">
                               {entry.auth.kind === "command" ? (
                                 <>

@@ -48,12 +48,14 @@ export function TurnActionMenu(props: TurnActionMenuProps) {
  * access is not an error the reader can act on, so it stays silent — the same
  * shape the conversation export already uses.
  */
-export async function copyText(value: string): Promise<void> {
+export async function copyText(value: string): Promise<boolean> {
   const writeText = globalThis.navigator?.clipboard?.writeText;
-  if (typeof writeText !== "function") return;
+  if (typeof writeText !== "function") return false;
   try {
     await writeText.call(globalThis.navigator.clipboard, value);
+    return true;
   } catch {
     // The host refused the clipboard; nothing was copied and nothing is claimed.
+    return false;
   }
 }

@@ -512,6 +512,15 @@ function ConnectStep(props: ConnectStepProps) {
     ) {
       return setProblem("Enter the Azure AI Foundry API key.");
     }
+    if (
+      props.kind !== "azure-foundry" &&
+      keysHere &&
+      takesKey &&
+      presentation.key === "required" &&
+      credential.value.length === 0
+    ) {
+      return setProblem(`Enter the ${preset?.displayName ?? trimmedName} API key.`);
+    }
     // Azure lists base models, not deployments, so the host needs at least
     // one deployment name before it can add the endpoint.
     if (props.kind === "azure-foundry" && deployments.length === 0) {

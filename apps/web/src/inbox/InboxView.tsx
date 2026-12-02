@@ -294,7 +294,16 @@ export function InboxView(props: InboxViewProps) {
           {groups.length === 0 ? (
             <div className="inbox-card__empty" role="status">
               <p className="oct-row-detail">{activeFilter?.empty}</p>
-              {props.onStartThread !== undefined ? (
+              {filter !== "all" ? (
+                <OctantButton
+                  onClick={() => setFilter("all")}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Show all
+                </OctantButton>
+              ) : props.onStartThread !== undefined ? (
                 <OctantButton
                   onClick={props.onStartThread}
                   size="sm"

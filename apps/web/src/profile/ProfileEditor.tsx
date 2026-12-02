@@ -191,7 +191,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
       kind: "failed" as const,
       failure: {
         kind: "unreadable" as const,
-        message: "That picture could not be imported on this Mac.",
+        message: `That picture could not be imported on ${computer}.`,
       },
     }));
     setBusy(undefined);
