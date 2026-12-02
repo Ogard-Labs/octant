@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPanel";
@@ -78,6 +78,8 @@ export function HostsScreen(props: {
   readonly notice?: string | undefined;
   /** Counts the new-device links followed here, so the list reads again on each. */
   readonly newDevicesRefreshKey: number;
+  /** Increments when Settings regains focus so owner panels re-check hub standing. */
+  readonly focusRefreshKey?: number | undefined;
 }) {
   const { colors } = useTheme();
   const {
@@ -105,13 +107,24 @@ export function HostsScreen(props: {
     [hosts],
   );
   const [notAccepted, setNotAccepted] = useState<ReadonlyArray<GuestSpokeRefusal>>([]);
+  const previousHosts = useRef(hosts);
+  const hostsRevision = useRef(0);
+  if (previousHosts.current !== hosts) {
+    previousHosts.current = hosts;
+    hostsRevision.current += 1;
+  }
+  const focusRefreshKey = props.focusRefreshKey ?? 0;
+  const ownerRefreshKey = `${focusRefreshKey}:${hostsRevision.current}`;
+  const handleGuestHubJoined = useCallback(() => {
+    void refreshHosts();
+  }, [refreshHosts]);
   useEffect(() => {
     // The computers on a joined hub that refused this phone are listed beside the hosts.
     void guestHubStore
       .load()
       .then((state) => setNotAccepted(state?.notAccepted ?? []))
       .catch(() => undefined);
-  }, [guestHubStore, hosts]);
+  }, [guestHubStore, hosts, focusRefreshKey]);
   const [search, setSearch] = useState("");
   const [keyNotDeleted, setKeyNotDeleted] = useState(false);
   const [removeFailed, setRemoveFailed] = useState(false);
@@ -398,9 +411,7 @@ export function HostsScreen(props: {
                   guestHubStore={guestHubStore}
                   removeHost={removeMobileHostInTurn}
                   {...(unlockKey === undefined ? {} : { unlockKey })}
-                  onJoined={() => {
-                    void refreshHosts();
-                  }}
+                  onJoined={handleGuestHubJoined}
                 />
               ) : null}
             </View>
@@ -561,6 +572,7 @@ export function HostsScreen(props: {
                   <OwnerAlertsPanel
                     deviceKeyStore={deviceKeyStore}
                     guestHubStore={guestHubStore}
+                    refreshKey={ownerRefreshKey}
                     unlockKey={unlockKey}
                   />
                 )}

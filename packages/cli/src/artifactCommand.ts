@@ -6,6 +6,7 @@ import type { HostUpdateFailureReason, HostUpdateStep } from "@octant/contracts/
 import {
   acquireHostRuntimeOwner,
   deriveHostRuntimeHostId,
+  HostRuntimeOwnershipError,
   isPathConfinedWithin,
   readHostRuntimeProcessStart,
   readHostUpdateContextFile,
@@ -408,15 +409,27 @@ export interface CreateLocalHeadlessUpgradePortsOptions {
   /** Test seam for offline store restore; defaults to verified SQLite restore inside `dataDirectory`. */
   readonly restoreStore?: (backupPath: string) => Promise<void>;
   readonly sleep?: (milliseconds: number) => Promise<void>;
+  readonly now?: () => number;
   readonly healthAttempts?: number;
+  readonly maintenanceAttempts?: number;
+  readonly maintenancePollMs?: number;
+  readonly maintenanceTimeoutMs?: number;
 }
+
+const DEFAULT_MAINTENANCE_ATTEMPTS = 200;
+const DEFAULT_MAINTENANCE_POLL_MS = 50;
+const DEFAULT_MAINTENANCE_TIMEOUT_MS = 15_000;
 
 export function createLocalHeadlessUpgradePorts(
   options: CreateLocalHeadlessUpgradePortsOptions,
 ): HeadlessUpgradePorts {
   const sleep =
     options.sleep ?? ((milliseconds) => new Promise((done) => setTimeout(done, milliseconds)));
+  const now = options.now ?? Date.now;
   const healthAttempts = options.healthAttempts ?? 20;
+  const maintenanceAttempts = options.maintenanceAttempts ?? DEFAULT_MAINTENANCE_ATTEMPTS;
+  const maintenancePollMs = options.maintenancePollMs ?? DEFAULT_MAINTENANCE_POLL_MS;
+  const maintenanceTimeoutMs = options.maintenanceTimeoutMs ?? DEFAULT_MAINTENANCE_TIMEOUT_MS;
   return {
     requestOwnerBackup: async (label): Promise<HeadlessBackupReceipt | undefined> => {
       const response = await options.control.request({ type: "backup", principal: "local", label });
@@ -436,14 +449,30 @@ export function createLocalHeadlessUpgradePorts(
       return response.ok === true;
     },
     acquireMaintenanceOwner: async () => {
-      const acquisition = await options.acquireMaintenance();
-      if (acquisition.kind !== "owner") {
-        throw new HeadlessInstallError(
-          "owner-stop-refused",
-          "An Octant owner is still running; maintenance ownership is unavailable.",
-        );
+      // The control socket answers { ok: true } before the running host finishes
+      // draining and releasing its lock/socket, and launchd stop delivers SIGTERM
+      // asynchronously; poll until the previous owner exits or the deadline expires.
+      const deadline = now() + maintenanceTimeoutMs;
+      for (let attempt = 0; attempt < maintenanceAttempts; attempt += 1) {
+        try {
+          const acquisition = await options.acquireMaintenance();
+          if (acquisition.kind === "owner") {
+            return { release: acquisition.release };
+          }
+        } catch (error) {
+          if (!(error instanceof HostRuntimeOwnershipError && error.code === "owner-unhealthy")) {
+            throw error;
+          }
+        }
+        if (attempt + 1 >= maintenanceAttempts || now() >= deadline) {
+          break;
+        }
+        await sleep(maintenancePollMs);
       }
-      return { release: acquisition.release };
+      throw new HeadlessInstallError(
+        "owner-stop-refused",
+        "An Octant owner is still running; maintenance ownership is unavailable.",
+      );
     },
     startService: () => options.serviceManager.start(),
     stopService: () => options.serviceManager.stop(),

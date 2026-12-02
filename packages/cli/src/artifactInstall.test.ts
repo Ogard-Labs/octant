@@ -500,6 +500,44 @@ describe("upgradeHeadlessArtifact", () => {
     expect(fixture.events.some((event) => event.startsWith("store-restored:"))).toBe(false);
     expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.0.0"));
   });
+
+  it("removes the failed version directory after rollback so retrying the same upgrade succeeds", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    const candidate = writeArtifact({ version: "1.1.0", storeVersion: 1 });
+    const failedAttempt = upgradeFixture({ candidateHealthy: false });
+
+    const rolledBack = await upgradeHeadlessArtifact({
+      artifactRoot: candidate,
+      installRoot,
+      runtime,
+      signature,
+      ports: failedAttempt.ports,
+    });
+    expect(rolledBack).toMatchObject({
+      outcome: "rolled-back",
+      fromVersion: "1.0.0",
+      toVersion: "1.1.0",
+      storeRestored: false,
+    });
+    expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.0.0"));
+    expect(existsSync(join(installRoot, "versions", "1.1.0"))).toBe(false);
+
+    const retryAttempt = upgradeFixture({ candidateHealthy: true });
+    const upgraded = await upgradeHeadlessArtifact({
+      artifactRoot: candidate,
+      installRoot,
+      runtime,
+      signature,
+      ports: retryAttempt.ports,
+    });
+    expect(upgraded).toMatchObject({
+      outcome: "upgraded",
+      fromVersion: "1.0.0",
+      toVersion: "1.1.0",
+      storeMigration: false,
+    });
+    expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.1.0"));
+  });
 });
 
 describe("uninstallHeadlessArtifact", () => {

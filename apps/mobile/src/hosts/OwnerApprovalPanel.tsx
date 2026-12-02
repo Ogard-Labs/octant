@@ -45,7 +45,7 @@ export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<
       setTargets(result.reading.targets);
       setMessage(
         result.reading.unavailable > 0
-          ? `${result.reading.unavailable} waiting request(s) unavailable: complete supported file-action details are required. Shell, credentials, Browser, publishing and Git administration stay excluded. Answer those prompts in their thread on the host.`
+          ? `${result.reading.unavailable} waiting request(s) unavailable: complete supported file or sandboxed shell action details are required. Credentials, Browser, publishing and Git administration stay excluded. Answer those prompts in their thread on the host.`
           : result.reading.targets.length === 0
             ? "No recoverable approvals are waiting on this host."
             : "Read the entire action before answering.",
@@ -100,7 +100,8 @@ export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<
     <View style={{ gap: space.sm }} testID="mobile-owner-approval-recovery">
       <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>Owner approval recovery</Text>
       <Text style={{ color: colors.textSecondary }}>
-        One Code or Work file action only. Reading private details needs an unlock, which then
+        One Code or Work file or sandboxed shell action at a time. Credentials, Browser, publishing
+        and Git administration stay excluded. Reading private details needs an unlock, which then
         covers Allow once and Deny for five minutes unless that computer asks for an unlock per
         answer. Nothing is remembered.
       </Text>

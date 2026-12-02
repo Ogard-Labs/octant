@@ -673,14 +673,15 @@ export async function runCli(
     return await runHubFlow(context, command);
   }
   if (args.command === "status") {
+    const portFlag = parseOptionalPortFlag(args.flags.port);
+    if (portFlag === "invalid") {
+      printUsage(context.identity);
+      return 1;
+    }
     const report = await runStatusCommand({
       hostname: typeof args.flags.hostname === "string" ? args.flags.hostname : undefined,
       port:
-        typeof args.flags.port === "string"
-          ? Number(args.flags.port)
-          : context.target.kind === "test-host"
-            ? context.target.serverPort
-            : undefined,
+        portFlag ?? (context.target.kind === "test-host" ? context.target.serverPort : undefined),
     });
     return report.status === "ready" ? 0 : 1;
   }

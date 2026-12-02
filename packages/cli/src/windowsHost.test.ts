@@ -1,13 +1,20 @@
+import { createHash } from "node:crypto";
 import { win32 } from "node:path";
-import { describe, expect, it } from "vitest";
-import type { WindowsHostProfileNative } from "@octant/host-runtime";
+import { describe, expect, it, vi } from "vitest";
+import {
+  encodeOwnerReceipt,
+  type HostRuntimeOwnerReceipt,
+  type WindowsHostProfileNative,
+} from "@octant/host-runtime";
 import { runServerLifecycleCommand } from "./serverLifecycle";
 import type { UserServiceManager, UserServiceStatus } from "./serviceManager";
 import {
   createWindowsHostOwnerPort,
-  windowsLogonEntryPolicy,
   openWindowsCliHost,
+  runWindowsWebCommand,
+  windowsLogonEntryPolicy,
   windowsNativeHostOwnerPath,
+  type WindowsCliHost,
 } from "./windowsHost";
 
 const profileId = "11111111-1111-4111-8111-111111111111";
@@ -164,5 +171,115 @@ describe("automatic startup on Windows", () => {
     });
     expect(report.policy.enabled).toBe(true);
     expect(report.state).not.toBe("disabled");
+  });
+});
+
+describe("opening the web client on Windows", () => {
+  function attachedWindowsHost(): Pick<WindowsCliHost, "native" | "paths"> & {
+    readonly startup: Pick<WindowsCliHost["startup"], "readHostInfo" | "readBridgeSecret">;
+  } {
+    const endpoint = `\\\\.\\pipe\\Octant-host-${"a".repeat(64)}`;
+    const secretBytes = Buffer.alloc(32, 7);
+    const secret = secretBytes.toString("base64url");
+    const receipt: HostRuntimeOwnerReceipt = {
+      schemaVersion: 1,
+      hostId: profileId,
+      instanceId: "22222222-2222-4222-8222-222222222222",
+      endpoint,
+      pid: 4242,
+      processStart: "win32:0123456789abcdef",
+      serverVersion: "1.0.0",
+      wireVersion: "1",
+      serviceMode: "service",
+      nonceDigest: createHash("sha256").update(secret).digest("hex"),
+      createdAt: "2026-08-09T10:00:00.000Z",
+    };
+    const lookupRecord = {
+      status: "existing",
+      endpoint,
+      pid: receipt.pid,
+      processStart: receipt.processStart,
+      receipt: Buffer.from(encodeOwnerReceipt(receipt), "utf8"),
+      secret: secretBytes,
+    };
+    const hostNative: WindowsHostProfileNative = {
+      ...native(lookupRecord),
+      beginRequest: () => ({ status: "pending", id: 1 }),
+      pollRequest: () => ({
+        status: "response",
+        bytes: Buffer.from(JSON.stringify({ ok: true, owner: receipt }), "utf8"),
+      }),
+    };
+    return {
+      native: hostNative,
+      paths,
+      startup: {
+        readHostInfo: async () => ({
+          schemaVersion: 1,
+          hostId: profileId,
+          instanceId: receipt.instanceId,
+          url: "http://127.0.0.1:13773/",
+          controlEndpoint: endpoint,
+          serviceMode: "service",
+          serverVersion: "1.0.0",
+          wireVersion: "1",
+          updatedAt: "2026-08-09T10:00:00.000Z",
+        }),
+        readBridgeSecret: async () => "windows-bridge-secret",
+      },
+    };
+  }
+
+  it("prints only the manual launch URL and not an opened confirmation when the browser opener fails", async () => {
+    const chunks: string[] = [];
+    const stderrChunks: string[] = [];
+    const fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ launchToken: "win-launch-token" }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+
+    const outcome = await runWindowsWebCommand({
+      host: attachedWindowsHost(),
+      noOpen: false,
+      openBrowser: async () => {
+        throw new Error("rundll32 exited with code 1");
+      },
+      stdout: { write: (chunk) => void chunks.push(chunk) },
+      stderr: { write: (chunk) => void stderrChunks.push(chunk) },
+      fetch,
+    });
+
+    expect(outcome.kind).toBe("opened");
+    expect(stderrChunks.join("")).toBe("");
+    const output = chunks.join("");
+    expect(output).toContain("Open this URL manually:");
+    expect(output).toContain("#launchToken=win-launch-token");
+    expect(output).not.toContain("Octant web client opened at");
+  });
+
+  it("prints the opened confirmation when the browser opener succeeds", async () => {
+    const chunks: string[] = [];
+    const fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ launchToken: "win-launch-token" }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+
+    const outcome = await runWindowsWebCommand({
+      host: attachedWindowsHost(),
+      noOpen: false,
+      openBrowser: async () => undefined,
+      stdout: { write: (chunk) => void chunks.push(chunk) },
+      stderr: { write: () => undefined },
+      fetch,
+    });
+
+    expect(outcome.kind).toBe("opened");
+    expect(chunks.join("")).toContain("Octant web client opened at http://127.0.0.1:13773/");
   });
 });

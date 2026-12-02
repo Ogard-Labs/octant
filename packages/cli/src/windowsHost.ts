@@ -223,7 +223,9 @@ export type WindowsWebOutcome =
  * when that projection belongs to the owner the native pipe authenticated.
  */
 export async function runWindowsWebCommand(options: {
-  readonly host: WindowsCliHost;
+  readonly host: Pick<WindowsCliHost, "native" | "paths"> & {
+    readonly startup: Pick<WindowsCliHost["startup"], "readHostInfo" | "readBridgeSecret">;
+  };
   readonly noOpen: boolean;
   readonly openBrowser: (url: URL) => Promise<void>;
   readonly stdout: { write: (chunk: string) => unknown };
@@ -278,6 +280,7 @@ export async function runWindowsWebCommand(options: {
     options.stdout.write(
       `Octant could not open a browser automatically. Open this URL manually: ${url.toString()}\n`,
     );
+    return { kind: "opened", url };
   }
   options.stdout.write(`Octant web client opened at ${serverUrl.toString()}\n`);
   return { kind: "opened", url };

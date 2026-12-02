@@ -5,11 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { HostsScreen } from "./HostsScreen";
 
-const { context, none, removeComputer } = vi.hoisted(() => {
+const { context, none, ownerAlertsProps, guestHubProps, removeComputer } = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
   return {
     context: { session: undefined as unknown },
     none: () => null,
+    ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
+    guestHubProps: { onJoinedCallbacks: [] as Array<unknown> },
     removeComputer: vi.fn(async () => ({ localCredentialRemoved: true })),
   };
 });
@@ -77,10 +79,28 @@ vi.mock("../security/expoBiometricAuthenticator", () => ({
 vi.mock("../security/PrivacySecurityPanel", () => ({ PrivacySecurityPanel: none }));
 vi.mock("./AccessActivityPanel", () => ({ AccessActivityPanel: none }));
 vi.mock("./ConnectorSignInPanel", () => ({ ConnectorSignInPanel: none }));
-vi.mock("./expoOwnerUnlockPorts", () => ({ createExpoPhoneUnlockKey: () => undefined }));
-vi.mock("./GuestHubPanel", () => ({ GuestHubPanel: none, GuestHubRefusals: none }));
+vi.mock("./expoOwnerUnlockPorts", () => ({
+  createExpoPhoneUnlockKey: () => ({
+    ensure: async () => ({ publicKey: "pub", fingerprint: "fp" }),
+    existing: async () => undefined,
+    signer: async () => undefined,
+    forget: async () => undefined,
+  }),
+}));
+vi.mock("./GuestHubPanel", () => ({
+  GuestHubPanel: (props: { readonly onJoined?: unknown }) => {
+    guestHubProps.onJoinedCallbacks.push(props.onJoined);
+    return null;
+  },
+  GuestHubRefusals: none,
+}));
 vi.mock("./NewDevicesPanel", () => ({ NewDevicesPanel: none }));
-vi.mock("./OwnerAlertsPanel", () => ({ OwnerAlertsPanel: none }));
+vi.mock("./OwnerAlertsPanel", () => ({
+  OwnerAlertsPanel: (props: { readonly refreshKey?: unknown }) => {
+    ownerAlertsProps.refreshKeys.push(props.refreshKey);
+    return null;
+  },
+}));
 vi.mock("./OwnerMovesPanel", () => ({ OwnerMovesPanel: none }));
 vi.mock("./PairingPanel", () => ({ PairingPanel: none }));
 vi.mock("./RemoveHostPanel", () => ({
@@ -96,6 +116,8 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
+  ownerAlertsProps.refreshKeys.length = 0;
+  guestHubProps.onJoinedCallbacks.length = 0;
 });
 
 afterEach(() => {
@@ -268,4 +290,32 @@ it("finds a setting by a word for what it holds, and says when nothing matches",
 
   await type("zzz");
   expect(seen("mobile-settings-search-none")).toBeDefined();
+});
+
+it("refreshes OwnerAlertsPanel when Settings regains focus or hosts update", async () => {
+  const initial = pairedSession();
+  context.session = initial;
+  await show("manage", { focusRefreshKey: 1 });
+  const firstKey = ownerAlertsProps.refreshKeys.at(-1);
+  expect(firstKey).toBeDefined();
+
+  // Regaining focus increments focusRefreshKey.
+  await show("manage", { focusRefreshKey: 2 });
+  const afterFocusKey = ownerAlertsProps.refreshKeys.at(-1);
+  expect(afterFocusKey).not.toBe(firstKey);
+
+  // Refreshing hosts produces a new hosts array reference.
+  context.session = { ...initial, hosts: [...initial.hosts] };
+  await show("manage", { focusRefreshKey: 2 });
+  const afterHostsKey = ownerAlertsProps.refreshKeys.at(-1);
+  expect(afterHostsKey).not.toBe(afterFocusKey);
+});
+
+it("keeps GuestHubPanel onJoined referentially stable across re-renders", async () => {
+  const session = pairedSession();
+  context.session = session;
+  await show("add");
+  await show("add");
+  expect(guestHubProps.onJoinedCallbacks.length).toBeGreaterThanOrEqual(2);
+  expect(guestHubProps.onJoinedCallbacks[0]).toBe(guestHubProps.onJoinedCallbacks[1]);
 });

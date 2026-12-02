@@ -1305,6 +1305,69 @@ describe("single owner control socket", () => {
     }
   });
 
+  it("takes ownership when a shutting-down owner removes its socket while a contender waits", async () => {
+    const runtimeBase = await realpath(tmpdir());
+    const root = await mkdtemp(join(runtimeBase, "octant-owner-shutdown-race-"));
+    temporaryRoots.push(root);
+    const paths = resolveHostRuntimePaths({
+      env: { OCTANT_DATA_DIR: join(root, "data") },
+      platform: filesystemTestPlatform,
+      home: join(root, "home"),
+      temporaryDirectory: runtimeBase,
+      uid: process.getuid?.() ?? 1000,
+    });
+    await prepareHostRuntimePaths(paths);
+    // Simulate a shutting-down owner whose socket stopped answering connections
+    // before it finished unlinking its socket, receipt, and secret.
+    const server = createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(paths.socketPath, () => resolve());
+    });
+    const secret = "exiting-owner-secret";
+    await writeFile(paths.controlSecretPath, secret, { mode: 0o600 });
+    await writeFile(
+      paths.ownerReceiptPath,
+      encodeOwnerReceipt({
+        schemaVersion: 1,
+        hostId: "11111111-1111-4111-8111-111111111111",
+        instanceId: "22222222-2222-4222-8222-222222222222",
+        endpoint: paths.socketPath,
+        pid: process.pid,
+        processStart: "exiting-start",
+        serverVersion: "1.2.2",
+        wireVersion: "1",
+        serviceMode: "service",
+        nonceDigest: createHash("sha256").update(secret).digest("hex"),
+        createdAt: "2026-08-09T10:00:00.000Z",
+      }),
+      { mode: 0o600 },
+    );
+    const releaseTimer = setTimeout(() => {
+      server.close();
+      void rm(paths.socketPath, { force: true });
+      void rm(paths.ownerReceiptPath, { force: true });
+      void rm(paths.controlSecretPath, { force: true });
+    }, 100);
+    try {
+      const replacement = await acquireHostRuntimeOwner({
+        paths,
+        hostId: "11111111-1111-4111-8111-111111111111",
+        instanceId: "33333333-3333-4333-8333-333333333333",
+        serverVersion: "1.2.3",
+        wireVersion: "1",
+        serviceMode: "maintenance",
+        processStart: "replacement-start",
+        processAlive: () => true,
+      });
+      expect(replacement.kind).toBe("owner");
+      if (replacement.kind === "owner") owners.push(replacement);
+    } finally {
+      clearTimeout(releaseTimer);
+      server.close();
+    }
+  });
+
   it("refuses and names a receipt copied in from another data folder instead of taking over", async () => {
     const runtimeBase = await realpath(tmpdir());
     const root = await mkdtemp(join(runtimeBase, "octant-copied-receipt-"));
