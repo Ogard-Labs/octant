@@ -12,13 +12,12 @@ import type { ProviderRuntimeTurnReport } from "./providerRuntimeUsageLimitsStor
  * - `usage-windows`: the CLI runtime narrates rolling usage windows during a
  *   turn (Claude Code, Codex app-server).
  * - `account-endpoint`: Octant reads the account's plan windows from the
- *   provider's usage endpoint with the credential already on the host
- *   (Devin and OpenCode Go from the sign-in the CLI saved; Mistral Vibe
- *   from the API key Settings holds). No figures means that credential is
- *   missing.
- * - `status-line`: Octant passively reads the local quota snapshot captured by
- *   the CLI's documented `statusLine` hook when interactive `agy` runs (Google
- *   Antigravity personal sign-in). Never wraps headless `agy -p`.
+ *   provider's usage endpoint or official CLI usage command with the sign-in
+ *   already on the host (Devin and OpenCode Go from the sign-in the CLI saved;
+ *   Mistral Vibe from the API key Settings holds; Google Antigravity personal
+ *   sign-in from `agy usage --json`, falling back to any existing passive
+ *   `statusLine` snapshot on older `agy` builds). No figures means that sign-in
+ *   or CLI is missing.
  * - `response-headers`: the HTTP endpoint attaches quota headers to the
  *   responses Octant already requests.
  * - `runtime-does-not-report`: the protocol has no limits channel; the
@@ -28,21 +27,18 @@ import type { ProviderRuntimeTurnReport } from "./providerRuntimeUsageLimitsStor
 export type ProviderLimitsReporting =
   | "usage-windows"
   | "account-endpoint"
-  | "status-line"
   | "response-headers"
   | "runtime-does-not-report"
   | "local-runtime";
 
 export function providerLimitsReporting(kind: ProviderDriverKind): ProviderLimitsReporting {
-  // The ACP protocol has no limits channel. Devin and Mistral Vibe differ
-  // because Octant reads their plan windows from an account endpoint. Google
-  // Antigravity's own `/usage` headless mode (`agy -p`) is not supported for
-  // wrapping inside third-party apps on consumer plans, so Octant never runs
-  // `agy -p`; instead it can passively read the CLI's documented `statusLine`
-  // hook when the person opts in and runs interactive `agy`.
+  // The ACP protocol has no limits channel. Devin, Mistral Vibe, and Google
+  // Antigravity differ because Octant reads their plan windows directly from
+  // the account endpoint or the CLI's official `agy usage --json` command.
   if (isAcpAgentKind(kind)) {
-    if (kind === "devin" || kind === "mistral-vibe") return "account-endpoint";
-    if (kind === "antigravity") return "status-line";
+    if (kind === "devin" || kind === "mistral-vibe" || kind === "antigravity") {
+      return "account-endpoint";
+    }
     return "runtime-does-not-report";
   }
   switch (kind) {
@@ -91,7 +87,6 @@ export function unavailableLimitsReason(
     case "usage-windows":
       return "unsupported";
     case "account-endpoint":
-    case "status-line":
       return "not-ready";
     case "response-headers":
       return lastCompletedTurn === "silent" ? "endpoint-silent" : "unsupported";
