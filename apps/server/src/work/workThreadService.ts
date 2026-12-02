@@ -776,6 +776,18 @@ export class WorkThreadService {
   }
 
   /**
+   * Reads any non-deleted Work thread on this host, including archived threads
+   * and threads in archived Projects. Used only by local-owner host export;
+   * ordinary window routes still call `read` and `bootstrap`.
+   */
+  readForHostExport(threadId: WorkThreadId): WorkThread | undefined {
+    this.#assertReady();
+    const thread = this.#projection.read(threadId);
+    if (thread === undefined || thread.lifecycle === "deleted") return undefined;
+    return thread;
+  }
+
+  /**
    * Reads the Work sidebar from rebuildable thread and Project projections.
    * Root validation belongs to bootstrap and command admission; performing it
    * here would turn an ordinary sidebar tick into filesystem observation.

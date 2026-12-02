@@ -271,6 +271,8 @@ import {
   HubDelegationRecordedPayload,
   HubMembershipChangedPayload,
   HubThreadsReadPayload,
+  HOST_PUSH_SENDER_EVENT_NAMES,
+  HostPushSenderChangedV1,
   REMOTE_PUSH_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_MOVE_WAITING_DELIVERY_EVENT_NAMES,
   REMOTE_PUSH_DEVICE_JOINED_DELIVERY_EVENT_NAMES,
@@ -1026,6 +1028,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(REMOTE_ACCESS_EVENT_NAMES.commandReceiptRecorded, 1, RemoteCommandReceiptRecordedV1)
     .register(REMOTE_ACCESS_EVENT_NAMES.securityAuditRecorded, 1, SecurityAuditRecordedV1)
     .register(REMOTE_ACCESS_EVENT_NAMES.deviceAlertChanged, 1, DeviceAlertChangedV1)
+    .register(HOST_PUSH_SENDER_EVENT_NAMES.changed, 1, HostPushSenderChangedV1)
     .register(REMOTE_PUSH_REGISTRATION_EVENT_NAMES.recorded, 1, RemotePushRegistrationRecordedV1)
     .register(REMOTE_PUSH_REGISTRATION_EVENT_NAMES.cleared, 1, RemotePushRegistrationClearedV1)
     .register(REMOTE_PUSH_DELIVERY_EVENT_NAMES.recorded, 1, RemotePushDeliveryRecordedV1)

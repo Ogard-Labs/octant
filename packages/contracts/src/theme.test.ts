@@ -427,7 +427,7 @@ describe("sidebar background contracts", () => {
     expect(settings.sidebarBackground.vibrancyMode).toBe("subtle");
   });
 
-  it("migrates pre-sidebar-background settings by defaulting the field", () => {
+  it("migrates pre-sidebar-background settings and theme settings events by defaulting the field", () => {
     const legacy = {
       mode: "system",
       density: "comfortable",
@@ -448,6 +448,13 @@ describe("sidebar background contracts", () => {
     expect(settings.sidebarBackground.kind).toBe("none");
     expect(settings.sidebarBackground.overlayOpacity).toBe(100);
     expect(settings.sidebarBackground.vibrancyMode).toBe("subtle");
+
+    const updated = decodeThemeSettingsUpdated({
+      settings: legacy,
+      version: 1,
+      updatedAt: "2026-07-22T10:00:00.000Z",
+    });
+    expect(updated.settings.sidebarBackground).toEqual(DEFAULT_THEME_SETTINGS.sidebarBackground);
   });
 
   it("decodes background metadata, upload result, and list result", () => {

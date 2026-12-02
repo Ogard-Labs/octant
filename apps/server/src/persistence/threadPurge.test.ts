@@ -68,6 +68,7 @@ import { applyMigrations, MIGRATIONS } from "./migrations";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { recordAgentRunTurnUsage } from "../agentRun/agentRunUsageLedger";
 import { rebuildProjection } from "./projection";
+import { verifyDatabase } from "./recovery";
 import { readProjectMemory } from "./projectProjection";
 import { toSafeExportRow } from "./usageExport";
 import { queryUsageRecords, readAllUsageRecords } from "./usageProjection";
@@ -953,6 +954,94 @@ describe("thread purge sweep", () => {
     });
     expect(rebuilt.contextBlocks({ projectId })).toEqual([]);
     expect(rebuilt.contextBlocks({ projectId: otherProjectId })).toHaveLength(1);
+  });
+
+  it("clamps projection checkpoints and keeps verifyDatabase valid when erasing a Project whose event was the journal head", () => {
+    const harness = openHarness();
+    const runtime = createPhase1RuntimeRegistries();
+    const entryId = "c3630000-0000-4000-8000-000000000091";
+    const actor = { kind: "local-user" as const, actorId };
+    harness.journal.append({
+      aggregate: { aggregateType: "project", aggregateId: projectId },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: "project.created@1",
+          eventVersion: 1,
+          correlationId: randomUUID(),
+          actor,
+          occurredAt: now,
+          payload: {
+            project: {
+              id: projectId,
+              type: "chat",
+              name: "Purged Project",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1",
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        },
+      ],
+    });
+    harness.journal.append({
+      aggregate: { aggregateType: "project-memory", aggregateId: projectId },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: randomUUID(),
+          eventName: "memory.entry-created@1",
+          eventVersion: 1,
+          correlationId: randomUUID(),
+          actor,
+          occurredAt: now,
+          payload: {
+            entry: {
+              id: entryId,
+              projectId,
+              kind: "fact",
+              content: "Remember to clamp checkpoints on Project purge.",
+              provenance: { kind: "user-authored" },
+              author: actor,
+              status: "active",
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        },
+      ],
+    });
+    expect(
+      verifyDatabase({
+        connection: harness.connection,
+        journal: harness.journal,
+        projections: runtime.projections,
+      }),
+    ).toMatchObject({ valid: true, state: "current", issues: [] });
+
+    erasePurgedProjectData({ connection: harness.connection, projectId, canvasIds: [] });
+
+    const headRow = harness.connection
+      .prepare("SELECT coalesce(max(global_sequence), 0) AS head FROM event_journal")
+      .get() as { readonly head: number };
+    const ahead = harness.connection
+      .prepare(
+        "SELECT projection_name, last_sequence FROM projection_checkpoints WHERE last_sequence > ?",
+      )
+      .all(headRow.head);
+    expect(ahead).toEqual([]);
+    expect(
+      verifyDatabase({
+        connection: harness.connection,
+        journal: harness.journal,
+        projections: runtime.projections,
+      }),
+    ).toMatchObject({ valid: true, state: "current", issues: [] });
   });
 
   it("erases a Project's language server approvals and egress records with the Project, and only that Project's", () => {

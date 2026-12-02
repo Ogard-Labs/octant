@@ -259,26 +259,58 @@ export type ProjectOrigin = typeof ProjectOrigin.Type;
 
 export const MAX_PROJECT_EXTRA_FOLDERS = 16;
 
+const WINDOWS_DRIVE_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;
+
+function isCanonicalFolderSegments(segments: ReadonlyArray<string>): boolean {
+  return segments.every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+function isCanonicalPosixFolderPath(value: string): boolean {
+  return (
+    value.startsWith("/") &&
+    value !== "/" &&
+    !value.endsWith("/") &&
+    isCanonicalFolderSegments(value.slice(1).split("/"))
+  );
+}
+
+function isCanonicalWindowsDriveFolderPath(value: string): boolean {
+  return (
+    WINDOWS_DRIVE_ABSOLUTE_PATH.test(value) &&
+    value.length > 3 &&
+    !value.endsWith("/") &&
+    !value.endsWith("\\") &&
+    isCanonicalFolderSegments(value.slice(3).split(/[\\/]/))
+  );
+}
+
+function isCanonicalWindowsUncFolderPath(value: string): boolean {
+  if (!value.startsWith("\\\\") || value.endsWith("/") || value.endsWith("\\")) return false;
+  const segments = value.slice(2).split(/[\\/]/);
+  const server = segments[0];
+  return segments.length >= 2 && server !== "?" && isCanonicalFolderSegments(segments);
+}
+
+function isCanonicalProjectFolderPath(value: string): boolean {
+  if (value.includes("\0")) return false;
+  return (
+    isCanonicalPosixFolderPath(value) ||
+    isCanonicalWindowsDriveFolderPath(value) ||
+    isCanonicalWindowsUncFolderPath(value)
+  );
+}
+
 /**
- * An absolute folder path in its canonical spelling: a leading `/`, no empty,
- * `.` or `..` segment, no trailing `/`, no NUL. The host stores the real path
- * the folder picker resolved, so a path that is not already in this form was
- * never produced by it.
+ * An absolute folder path in its canonical spelling: POSIX (`/foo/bar`),
+ * Windows drive (`C:\foo\bar` or `C:/foo/bar`), or Windows UNC
+ * (`\\server\share\...`), with no empty, `.` or `..` segment, no trailing
+ * separator, and no NUL. The host stores the real path the folder picker
+ * resolved, so a path that is not already in this form was never produced by it.
  */
 export const ProjectFolderPath = Schema.Trimmed.check(
   Schema.isNonEmpty(),
   Schema.isMaxLength(4_096),
-  Schema.makeFilter(
-    (value) =>
-      value.startsWith("/") &&
-      value !== "/" &&
-      !value.endsWith("/") &&
-      !value.includes("\0") &&
-      value
-        .slice(1)
-        .split("/")
-        .every((segment) => segment !== "" && segment !== "." && segment !== ".."),
-  ),
+  Schema.makeFilter(isCanonicalProjectFolderPath),
 );
 export type ProjectFolderPath = typeof ProjectFolderPath.Type;
 
@@ -297,8 +329,20 @@ export const ProjectExtraFolder = Schema.Struct({
 });
 export type ProjectExtraFolder = typeof ProjectExtraFolder.Type;
 
-const folderContains = (outer: string, inner: string): boolean =>
-  outer === inner || inner.startsWith(`${outer}/`);
+const isWindowsFolderPath = (value: string): boolean =>
+  WINDOWS_DRIVE_ABSOLUTE_PATH.test(value) || value.startsWith("\\\\");
+
+const normalizeWindowsFolderPath = (value: string): string =>
+  value.replaceAll("\\", "/").toLowerCase();
+
+const folderContains = (outer: string, inner: string): boolean => {
+  if (isWindowsFolderPath(outer) && isWindowsFolderPath(inner)) {
+    const normalizedOuter = normalizeWindowsFolderPath(outer);
+    const normalizedInner = normalizeWindowsFolderPath(inner);
+    return normalizedOuter === normalizedInner || normalizedInner.startsWith(`${normalizedOuter}/`);
+  }
+  return outer === inner || inner.startsWith(`${outer}/`);
+};
 
 /**
  * The extra folders of one Project: at most {@link MAX_PROJECT_EXTRA_FOLDERS},

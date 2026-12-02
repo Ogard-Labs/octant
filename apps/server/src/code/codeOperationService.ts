@@ -4078,6 +4078,39 @@ export class CodeOperationService {
     return { reference, text };
   }
 
+  /**
+   * Reads one evidence payload referenced by a Code operation on this host
+   * without window-pane or active-Project checks. Used only by local-owner
+   * host export; ordinary routes still call `readEvidence`.
+   */
+  async readEvidenceForHostExport(
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    contentId: CodeEvidenceReference["contentId"],
+  ): Promise<{ readonly reference: CodeEvidenceReference; readonly text: string }> {
+    const thread = this.#options.authority.readThread(threadId);
+    if (thread === undefined || thread.id !== threadId) {
+      throw new CodeOperationServiceError("invalid");
+    }
+    let cursor = 0;
+    let reference: CodeEvidenceReference | undefined;
+    while (reference === undefined) {
+      const frames = this.#replay(threadId, operationId, cursor, 256).frames;
+      for (const frame of frames) {
+        reference = evidenceReferences(frame.event).find(
+          (candidate) => candidate.contentId === contentId,
+        );
+        if (reference !== undefined) break;
+      }
+      if (reference !== undefined || frames.length < 256) break;
+      cursor = frames.at(-1)?.cursor ?? cursor;
+    }
+    if (reference === undefined) throw new CodeOperationServiceError("unavailable");
+    const text = await this.#options.evidence.read?.(reference);
+    if (text === undefined) throw new CodeOperationServiceError("unavailable");
+    return { reference, text };
+  }
+
   async readEvidenceBatch(
     windowId: WindowId,
     threadId: CodeThreadId,

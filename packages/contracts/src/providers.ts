@@ -417,9 +417,41 @@ export const OpenCodeProviderConfiguration = Schema.Struct({
 });
 export type OpenCodeProviderConfiguration = typeof OpenCodeProviderConfiguration.Type;
 
+const WINDOWS_DRIVE_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;
+
+function isWindowsUncPath(path: string): boolean {
+  if (!path.startsWith("\\\\")) return false;
+  const segments = path.slice(2).split(/[\\/]/);
+  const server = segments[0];
+  const share = segments[1];
+  return (
+    server !== undefined &&
+    server !== "" &&
+    server !== "." &&
+    server !== ".." &&
+    server !== "?" &&
+    share !== undefined &&
+    share !== "" &&
+    share !== "." &&
+    share !== ".."
+  );
+}
+
+function isAbsoluteHostPath(path: string): boolean {
+  if (path.includes("\0")) return false;
+  if (path.startsWith("/")) return true;
+  if (WINDOWS_DRIVE_ABSOLUTE_PATH.test(path)) {
+    return path
+      .slice(3)
+      .split(/[\\/]/)
+      .some((segment) => segment.length > 0);
+  }
+  return isWindowsUncPath(path);
+}
+
 const AbsoluteBinaryPath = Schema.Trimmed.check(
   Schema.isNonEmpty(),
-  Schema.makeFilter((path) => path.startsWith("/")),
+  Schema.makeFilter(isAbsoluteHostPath),
 );
 /**
  * The Google Cloud project and location an `agent-platform` instance signs in
@@ -1172,20 +1204,24 @@ export const CLAUDE_ACCOUNT_ACCENTS = [
 ] as const;
 export const ClaudeAccountAccent = Schema.Literals(CLAUDE_ACCOUNT_ACCENTS);
 export type ClaudeAccountAccent = typeof ClaudeAccountAccent.Type;
-function codexHomeBasename(path: string): string {
+/** Linear scan. A `[\\/]+$` replace is polynomial in the trailing separators. */
+function hostPathBasename(path: string): string {
   let end = path.length;
-  while (end > 0 && path.charAt(end - 1) === "/") {
+  while (end > 0) {
+    const char = path.charAt(end - 1);
+    if (char !== "/" && char !== "\\") break;
     end -= 1;
   }
-  const slash = path.lastIndexOf("/", end - 1);
-  return slash === -1 ? path.slice(0, end) : path.slice(slash + 1, end);
+  if (end === 0) return "";
+  const separator = Math.max(path.lastIndexOf("/", end - 1), path.lastIndexOf("\\", end - 1));
+  return separator === -1 ? path.slice(0, end) : path.slice(separator + 1, end);
 }
 
 const CodexHomeDirectory = Schema.Trimmed.check(
   Schema.isNonEmpty(),
   Schema.makeFilter((path) => {
-    if (!path.startsWith("/")) return false;
-    const leaf = codexHomeBasename(path);
+    if (!isAbsoluteHostPath(path)) return false;
+    const leaf = hostPathBasename(path).toLowerCase();
     return leaf !== "auth.json" && leaf !== ".auth.json";
   }),
 );
@@ -1197,21 +1233,12 @@ export const CodexProviderConfiguration = Schema.Struct({
   accent: Schema.optional(ClaudeAccountAccent),
 });
 export type CodexProviderConfiguration = typeof CodexProviderConfiguration.Type;
-/** Linear scan. A `/+$` replace is polynomial in the trailing slashes. */
-function claudeConfigDirectoryBasename(path: string): string {
-  let end = path.length;
-  while (end > 0 && path.charAt(end - 1) === "/") {
-    end -= 1;
-  }
-  const slash = path.lastIndexOf("/", end - 1);
-  return slash === -1 ? path.slice(0, end) : path.slice(slash + 1, end);
-}
 
 const ClaudeConfigDirectory = Schema.Trimmed.check(
   Schema.isNonEmpty(),
   Schema.makeFilter((path) => {
-    if (!path.startsWith("/")) return false;
-    return claudeConfigDirectoryBasename(path) !== ".credentials.json";
+    if (!isAbsoluteHostPath(path)) return false;
+    return hostPathBasename(path).toLowerCase() !== ".credentials.json";
   }),
 );
 export const ClaudeProviderConfiguration = Schema.Struct({

@@ -70,6 +70,8 @@ const decodeFolder = Schema.decodeUnknownOption(ServerFolderPath);
 
 const REPLAY_BATCH = 500;
 const FOLDER_CHECK_TIMEOUT_MS = 20_000;
+const KEPT_KEY_UNSUPPORTED_MESSAGE =
+  "Server Projects connect through this computer's SSH agent and cannot bind a server that signs in with a key Octant keeps. Switch its sign-in method in Settings › Permissions › Servers, then bind again.";
 
 export type ServerProjectPrincipal =
   | "local-window"
@@ -237,6 +239,9 @@ export class ServerProjectStore {
       .servers()
       .find((candidate) => String(candidate.serverId) === input.serverId);
     if (server === undefined) return refused("server-not-registered");
+    if (server.signIn === "octant-key") {
+      return refused("kept-key-unsupported", KEPT_KEY_UNSUPPORTED_MESSAGE);
+    }
     const call = await this.#options.connection.run(
       { alias: server.alias, user: server.user },
       {
@@ -266,17 +271,19 @@ export class ServerProjectStore {
     // read again: another bind may have filled the catalog, or the server may
     // have been removed or pointed at another host, in the meantime.
     if (this.#projects.size >= MAX_SERVER_PROJECTS) return refused("too-many-projects");
-    if (
-      !this.#options
-        .servers()
-        .some(
-          (candidate) =>
-            String(candidate.serverId) === String(server.serverId) &&
-            candidate.alias === server.alias &&
-            candidate.user === server.user,
-        )
-    ) {
+    const currentServer = this.#options
+      .servers()
+      .find(
+        (candidate) =>
+          String(candidate.serverId) === String(server.serverId) &&
+          candidate.alias === server.alias &&
+          candidate.user === server.user,
+      );
+    if (currentServer === undefined) {
       return refused("server-not-registered");
+    }
+    if (currentServer.signIn === "octant-key") {
+      return refused("kept-key-unsupported", KEPT_KEY_UNSUPPORTED_MESSAGE);
     }
     const project: ServerProject = {
       id: decodeProjectId(this.#options.uuid()),

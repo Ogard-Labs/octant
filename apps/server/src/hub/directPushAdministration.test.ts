@@ -6,8 +6,9 @@ import { generateKeyPairSync, type KeyObject } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { decodeWindowId } from "@octant/contracts";
+import { decodeWindowId, HOST_PUSH_SENDER_EVENT_NAMES } from "@octant/contracts";
 import { createPushSenderRouteHandler, PUSH_SENDER_ROUTES } from "../push/pushSenderRoutes";
+import { PUSH_SENDER_AGGREGATE_TYPE } from "../push/pushSenderService";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { HubTestNetwork, startHubTestHost } from "./hubHost.test-support";
 
@@ -158,6 +159,43 @@ describe("direct push sender administration on any host", () => {
       projectId: "demo-project",
       privateKey: googlePem,
     });
+
+    const journaled = host.connection
+      .prepare(
+        `SELECT aggregate_type, event_name, payload_json
+         FROM event_journal
+         WHERE event_name = ?
+         ORDER BY global_sequence ASC`,
+      )
+      .all(HOST_PUSH_SENDER_EVENT_NAMES.changed) as ReadonlyArray<{
+      readonly aggregate_type: string;
+      readonly event_name: string;
+      readonly payload_json: string;
+    }>;
+    expect(
+      journaled.map((row) => ({
+        aggregateType: row.aggregate_type,
+        eventName: row.event_name,
+        payload: JSON.parse(row.payload_json),
+      })),
+    ).toEqual([
+      {
+        aggregateType: PUSH_SENDER_AGGREGATE_TYPE,
+        eventName: HOST_PUSH_SENDER_EVENT_NAMES.changed,
+        payload: expect.objectContaining({ change: "credential-changed", platform: "ios" }),
+      },
+      {
+        aggregateType: PUSH_SENDER_AGGREGATE_TYPE,
+        eventName: HOST_PUSH_SENDER_EVENT_NAMES.changed,
+        payload: expect.objectContaining({ change: "credential-changed", platform: "android" }),
+      },
+      {
+        aggregateType: PUSH_SENDER_AGGREGATE_TYPE,
+        eventName: HOST_PUSH_SENDER_EVENT_NAMES.changed,
+        payload: expect.objectContaining({ change: "switch-changed" }),
+      },
+    ]);
+    expect(host.journal.inspectCompatibility()).toEqual({ compatible: true });
   });
 
   it("refuses malformed credentials, removes stored credentials, and enforces loopback bridge authentication", async () => {

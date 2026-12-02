@@ -276,6 +276,8 @@ const MESSAGES: Readonly<Record<ServerProjectsRefusalReason, string>> = {
   "needs-person": "Only this host's own person can change server Projects.",
   "needs-local-window": "Server Projects can be changed only at this computer.",
   "server-not-registered": "That server is not registered in Settings › Permissions › Servers.",
+  "kept-key-unsupported":
+    "Server Projects connect through this computer's SSH agent and cannot bind a server that signs in with a key Octant keeps. Switch its sign-in method in Settings › Permissions › Servers, then bind again.",
   "server-unreachable": "The server could not be reached, so nothing was bound.",
   "folder-not-found": "That folder does not exist on the server, or is not a folder.",
   "project-not-found": "That server Project does not exist.",

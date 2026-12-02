@@ -440,7 +440,7 @@ describe("ActivityHistoryProjection", () => {
     const { connection, journal } = openStore();
     try {
       append(journal, "chat-thread", ids.chatThread, "chat.thread-created@1", chatThreadPayload());
-      append(journal, "work-thread", ids.codeThread, "work.turn-updated@1", {
+      append(journal, "work-turn", ids.request, "work.turn-updated@1", {
         kind: "turn-updated",
         requestId: ids.request,
         threadId: ids.codeThread,
@@ -499,6 +499,56 @@ describe("ActivityHistoryProjection", () => {
       const finishes = facts.map((fact) => JSON.parse(fact.metadataJson).finish).sort();
       expect(finishes).toEqual(["canceled", "failed"]);
       expect(facts[0]).toMatchObject({ threadId: ids.chatThread, projectId: ids.project });
+    } finally {
+      connection.close();
+    }
+  });
+
+  it("records settled Work turns journaled on aggregateType work-turn during live dispatch and rebuild", () => {
+    const { connection, journal, projection } = openStore();
+    const workThreadId = "83000000-0000-4000-8000-000000000051";
+    const workRequestId = "83000000-0000-4000-8000-000000000052";
+    const workTurnId = "83000000-0000-4000-8000-000000000053";
+    try {
+      append(journal, "work-thread", workThreadId, "work.thread-created@1", {
+        kind: "thread-created",
+        thread: {
+          id: workThreadId,
+          projectId: ids.project,
+          title: "Work activity thread",
+          lifecycle: "active",
+          providerInstanceId: ids.provider,
+          modelId: "model-a",
+          version: 1,
+          createdAt: earlier,
+          updatedAt: earlier,
+        },
+      });
+      append(journal, "work-turn", workRequestId, "work.turn-updated@1", {
+        kind: "turn-updated",
+        requestId: workRequestId,
+        threadId: workThreadId,
+        turnId: workTurnId,
+        status: "completed",
+        updatedAt: later,
+      });
+
+      const liveFacts = runFacts(connection);
+      expect(liveFacts).toHaveLength(1);
+      expect(liveFacts[0]).toMatchObject({
+        identity: `work:${workTurnId}`,
+        occurredAt: later,
+        threadId: workThreadId,
+        projectId: ids.project,
+      });
+      expect(JSON.parse(liveFacts[0]?.metadataJson ?? "{}")).toMatchObject({
+        source: "work",
+        mode: "work",
+        finish: "successful",
+      });
+
+      rebuildProjection({ connection, journal, projection, clock: () => later });
+      expect(runFacts(connection)).toEqual(liveFacts);
     } finally {
       connection.close();
     }

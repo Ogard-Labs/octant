@@ -455,7 +455,11 @@ export const ThemeSettings = Schema.Struct({
   timestampFormat: Schema.optional(ThemeTimestampFormat),
   typography: ThemeTypography,
   semanticOverrides: ThemeSemanticOverrides,
-  sidebarBackground: SidebarBackground,
+  // Optional on the wire so journal events and projection rows written before
+  // sidebar backgrounds existed still replay cleanly.
+  sidebarBackground: SidebarBackground.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_SIDEBAR_BACKGROUND)),
+  ),
   // Optional on the wire so journal events and projection rows written before
   // the application background existed still replay; they decode to the plain
   // page they showed, not to today's default picture.
@@ -676,22 +680,7 @@ export const decodeThemeSemanticOverrides = Schema.decodeUnknownSync(
   ThemeSemanticOverrides,
   STRICT_DECODE_OPTIONS,
 );
-const decodeThemeSettingsSchema = Schema.decodeUnknownSync(ThemeSettings, STRICT_DECODE_OPTIONS);
-
-export function decodeThemeSettings(input: unknown): ThemeSettings {
-  if (
-    typeof input === "object" &&
-    input !== null &&
-    !Array.isArray(input) &&
-    !("sidebarBackground" in input)
-  ) {
-    return decodeThemeSettingsSchema({
-      ...(input as object),
-      sidebarBackground: DEFAULT_SIDEBAR_BACKGROUND,
-    });
-  }
-  return decodeThemeSettingsSchema(input);
-}
+export const decodeThemeSettings = Schema.decodeUnknownSync(ThemeSettings, STRICT_DECODE_OPTIONS);
 export const decodeThemeSettingsUpdated = Schema.decodeUnknownSync(
   ThemeSettingsUpdated,
   STRICT_DECODE_OPTIONS,
