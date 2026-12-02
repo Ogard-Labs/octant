@@ -1,8 +1,8 @@
 # Architecture split plan
 
-Phase 1 proposes where the current text should live. Phase 2 starts when the
-maintainer approves this map and agrees a quiet window for the move. The
-[design index](README.md) remains the source of truth for current ownership.
+This records the Phase 1 proposal. Phase 2 moved the detail into topic
+specifications and kept the original anchors in the [architecture overview](../architecture.md).
+The [design index](README.md) records the resulting ownership.
 
 ## Baseline and section map
 
