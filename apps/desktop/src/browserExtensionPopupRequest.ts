@@ -1,7 +1,9 @@
+import { scaleRendererBoundsToDip } from "./rendererBoundsZoom";
+
 /**
  * What the renderer may ask the desktop app to show: one extension's popup or
  * options page, in a profile, anchored at a rectangle. Shared by the preload and
- * the main process so both refuse the same shapes; it imports nothing at runtime.
+ * the main process so both refuse the same shapes; it imports only pure math.
  */
 export interface ExtensionPopupRequest {
   readonly profile:
@@ -38,22 +40,31 @@ export function fitPopupBounds(
   anchor: PopupRect,
   size: { readonly width: number; readonly height: number },
   content: { readonly width: number; readonly height: number },
+  zoomFactor = 1,
 ): PopupRect {
+  const scaledAnchor = scaleRendererBoundsToDip(anchor, zoomFactor);
   const width = Math.max(1, Math.min(size.width, content.width));
-  const x = Math.max(0, Math.min(anchor.x, content.width - width));
-  const below = content.height - (anchor.y + anchor.height + POPUP_GAP);
-  const above = anchor.y - POPUP_GAP - TOP_INSET;
+  const x = Math.max(0, Math.min(scaledAnchor.x, content.width - width));
+  const belowTop = Math.max(TOP_INSET, scaledAnchor.y + scaledAnchor.height + POPUP_GAP);
+  const below = content.height - belowTop;
+  const above = scaledAnchor.y - POPUP_GAP - TOP_INSET;
+  const maxAvailableHeight = Math.max(1, content.height - TOP_INSET);
   if (below >= size.height || below >= above) {
-    const height = Math.max(1, Math.min(size.height, below));
+    const height = Math.max(1, Math.min(size.height, below, maxAvailableHeight));
     return {
       x,
-      y: Math.min(anchor.y + anchor.height + POPUP_GAP, content.height - height),
+      y: Math.max(TOP_INSET, Math.min(belowTop, content.height - height)),
       width,
       height,
     };
   }
-  const height = Math.max(1, Math.min(size.height, above));
-  return { x, y: Math.max(TOP_INSET, anchor.y - POPUP_GAP - height), width, height };
+  const height = Math.max(1, Math.min(size.height, above, maxAvailableHeight));
+  return {
+    x,
+    y: Math.max(TOP_INSET, Math.min(scaledAnchor.y - POPUP_GAP - height, content.height - height)),
+    width,
+    height,
+  };
 }
 
 const PROJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

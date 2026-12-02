@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -34,6 +35,8 @@ class Window extends EventEmitter {
   readonly webContents = new Contents();
   bounds = { x: 0, y: 0, width: 900, height: 600 };
   maximized = false;
+  fullScreen = false;
+  focused = true;
   setVibrancy() {}
   focus() {}
   restore() {}
@@ -69,8 +72,11 @@ class Window extends EventEmitter {
   isMinimized() {
     return false;
   }
+  isFullScreen() {
+    return this.fullScreen;
+  }
   isFocused() {
-    return true;
+    return this.focused;
   }
   destroy() {
     if (!this.destroyed) {
@@ -166,6 +172,7 @@ const menu = {
 // imported in `beforeAll` rather than statically because the Electron mock
 // reads `fixture`, which a hoisted import would evaluate too early.
 let runNightlyClient: typeof import("./nightlyClient").runNightlyClient;
+let resolveNightlyHostCapabilities: typeof import("./nightlyClient").resolveNightlyHostCapabilities;
 // A start still running when its test is abandoned, so `afterEach` can let it
 // finish and destroy its window before the next test reads the shared fixture.
 let starting: Promise<unknown> = Promise.resolve();
@@ -212,7 +219,7 @@ async function open(
 // and a hosted macOS runner that reported 234 s of import time timed a test
 // out at the 5 s limit.
 beforeAll(async () => {
-  ({ runNightlyClient } = await import("./nightlyClient"));
+  ({ runNightlyClient, resolveNightlyHostCapabilities } = await import("./nightlyClient"));
 }, 60_000);
 beforeEach(() => {
   fixture.handlers.clear();
@@ -529,4 +536,76 @@ it("enables Canvas iframe process isolation and installs Canvas frame guards on 
     preventDefault,
   });
   expect(preventDefault).toHaveBeenCalledTimes(1);
+});
+
+it("emits initial and updated windowFullScreen and windowActive events to the Nightly renderer", async () => {
+  const f = await open("darwin");
+  f.window.fullScreen = true;
+  f.window.focused = false;
+  f.window.webContents.emit("did-finish-load");
+  expect(f.window.webContents.sent).toContainEqual([DESKTOP_IPC_CHANNELS.windowFullScreen, true]);
+  expect(f.window.webContents.sent).toContainEqual([DESKTOP_IPC_CHANNELS.windowActive, false]);
+
+  f.window.webContents.sent.length = 0;
+  f.window.fullScreen = false;
+  f.window.emit("leave-full-screen");
+  f.window.fullScreen = true;
+  f.window.emit("enter-full-screen");
+  f.window.focused = true;
+  f.window.emit("focus");
+  f.window.focused = false;
+  f.window.emit("blur");
+
+  expect(f.window.webContents.sent).toEqual([
+    [DESKTOP_IPC_CHANNELS.windowFullScreen, false],
+    [DESKTOP_IPC_CHANNELS.windowFullScreen, true],
+    [DESKTOP_IPC_CHANNELS.windowActive, true],
+    [DESKTOP_IPC_CHANNELS.windowActive, false],
+  ]);
+});
+
+it("wires the portable image port for Linux AppImage self-updates instead of refusing as unsupported-install", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "octant-nightly-appimage-"));
+  const imagePath = join(directory, "Octant-Nightly.AppImage");
+  const header = Buffer.alloc(64);
+  header[8] = 0x41;
+  header[9] = 0x49;
+  header[10] = 0x02;
+  await writeFile(imagePath, header);
+  const previousAppImage = process.env.APPIMAGE;
+  process.env.APPIMAGE = imagePath;
+  const fetchSpy = vi
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("offline fixture feed"));
+  try {
+    const f = await open("linux");
+    const state = (await invoke(DESKTOP_IPC_CHANNELS.appUpdateCheck, f.event)) as {
+      readonly status: string;
+      readonly refusal?: string;
+    };
+    expect(state.refusal).not.toBe("unsupported-install");
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  } finally {
+    fetchSpy.mockRestore();
+    if (previousAppImage === undefined) delete process.env.APPIMAGE;
+    else process.env.APPIMAGE = previousAppImage;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it("reports Glass support on macOS and Windows 11 Mica, and false on Windows 10 and Linux", () => {
+  expect(resolveNightlyHostCapabilities("darwin")).toMatchObject({
+    sidebarVibrancySupported: true,
+    liveBrowserSupported: true,
+    embeddedBrowserSupported: true,
+  });
+  expect(resolveNightlyHostCapabilities("win32", "10.0.22621")).toMatchObject({
+    sidebarVibrancySupported: true,
+  });
+  expect(resolveNightlyHostCapabilities("win32", "10.0.19045")).toMatchObject({
+    sidebarVibrancySupported: false,
+  });
+  expect(resolveNightlyHostCapabilities("linux")).toMatchObject({
+    sidebarVibrancySupported: false,
+  });
 });

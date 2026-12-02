@@ -36,6 +36,16 @@ export const RENDERER_OVERLAY_SELECTOR = [
   // The stack stays mounted in the shell for lazy notice hosts, so match only
   // an active toast inside it rather than the empty stack itself.
   ".toast-stack .toast",
+  // Live Computer Use approval and Stop panel floating above the workspace.
+  ".computer-use-activity",
+  // Right Utility Dock tab overflow disclosure menu.
+  ".workspace-disclosure",
+  // Guided tour callout card and spotlight ring.
+  ".guided-tour__card",
+  ".guided-tour__ring",
+  // Narrow-viewport (<= 680px) sidebar overlay drawer covering the workspace;
+  // absent on wide viewports where the sidebar sits side by side.
+  '.shell-frame[data-sidebar-drawer-open="true"] > .sidebar',
   '[data-slot="popover-content"]',
   '[data-slot="combobox-content"]',
   '[data-slot="select-content"]',
@@ -47,3 +57,33 @@ export const RENDERER_OVERLAY_SELECTOR = [
 ]
   .map((selector) => `${selector}:not([hidden]):not([hidden] *)`)
   .join(", ");
+
+/**
+ * Whether any visible renderer overlay matching `selector` covers
+ * `mountElement` rather than hosting it.
+ *
+ * At narrow widths (<= 960px), the Right Utility Dock wraps its contents —
+ * including Browser — inside `<OctantDialog>`. That dialog's viewport and
+ * popup are ancestors of `mountElement`, and its `.octant-dialog__backdrop` is
+ * the sibling preceding that viewport in the same portal. Those belong to the
+ * dialog hosting the Browser itself; any other overlay — including a second
+ * dialog, sheet, popover, disclosure, or toast — does not host `mountElement`
+ * and still detaches the native view.
+ */
+export function hasCoveringRendererOverlay(selector: string, mountElement: Element): boolean {
+  const hostViewport = mountElement.closest(".octant-dialog__viewport");
+  const hostPortal = hostViewport?.parentElement ?? null;
+  for (const match of document.querySelectorAll(selector)) {
+    if (match.contains(mountElement)) continue;
+    if (
+      hostPortal !== null &&
+      match.classList.contains("octant-dialog__backdrop") &&
+      match.parentElement === hostPortal &&
+      match.nextElementSibling === hostViewport
+    ) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}

@@ -303,6 +303,11 @@ export function ShellFrame(props: ShellFrameProps) {
         data-dock-tile-columns={
           props.standaloneSurface === undefined && props.dockTileColumns === 2 ? "2" : undefined
         }
+        data-sidebar-drawer-open={
+          props.standaloneSurface === undefined && props.sidebarDrawerOpen === true
+            ? "true"
+            : undefined
+        }
         // The Environment section is open beside the thread: alone, or with
         // tool panes after it. A single pane's header then runs on over it.
         data-thread-environment={

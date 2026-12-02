@@ -7,7 +7,9 @@ import {
   type HumanBrowserResult,
 } from "@octant/contracts/browser-presentation";
 import { EmbeddedBrowserSurface } from "./EmbeddedBrowserSurface";
+import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import { OctantDialog } from "../ui/base/OctantDialog";
 
 const contextId = "00000000-0000-4000-8000-000000000701";
 const threadId = "00000000-0000-4000-8000-000000000702";
@@ -239,6 +241,68 @@ describe("embedded Browser pointer ownership", () => {
         { type: "char", keyCode: "\r" },
         { type: "keyUp", keyCode: "Enter", modifiers: [] },
       ]);
+    } finally {
+      rendered.unmount();
+      rect.mockRestore();
+      rects.mockRestore();
+    }
+  });
+
+  it("stays visible inside the narrow Right Utility Dock dialog and hides when a second dialog opens above it", async () => {
+    const calls: HumanBrowserRequest[] = [];
+    const bridge: Pick<OctantHostBridge, "presentBrowser"> = {
+      presentBrowser: async (request): Promise<HumanBrowserResult> => {
+        calls.push(request);
+        if (request.kind === "attach") return { status: "attached", presentationId };
+        if (request.kind === "frame")
+          return {
+            status: "frame",
+            sequence: 1,
+            width: 800,
+            height: 600,
+            dataUrl: "data:image/jpeg;base64,AA==",
+          };
+        return { status: "accepted" };
+      },
+    };
+    const rect = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 800, 600));
+    const rects = vi
+      .spyOn(Element.prototype, "getClientRects")
+      .mockReturnValue(Object.assign([new DOMRect(0, 0, 800, 600)], { item: () => null }));
+    function Hosted(props: { readonly secondDialogOpen: boolean }) {
+      return (
+        <>
+          <OctantDialog label="Browser" onClose={() => undefined} open popupId="right-utility-dock">
+            <EmbeddedBrowserSurface
+              bridge={bridge}
+              contextId={contextId}
+              threadId={threadId}
+              overlaySelector={RENDERER_OVERLAY_SELECTOR}
+              onState={vi.fn()}
+            />
+          </OctantDialog>
+          {props.secondDialogOpen ? (
+            <OctantDialog label="Settings" onClose={() => undefined} open popupId="settings-dialog">
+              <p>Dialog above the dock</p>
+            </OctantDialog>
+          ) : null}
+        </>
+      );
+    }
+
+    const rendered = render(<Hosted secondDialogOpen={false} />);
+    try {
+      const layouts = () =>
+        calls.filter(
+          (request): request is Extract<HumanBrowserRequest, { readonly kind: "layout" }> =>
+            request.kind === "layout",
+        );
+      await waitFor(() => expect(layouts().at(-1)?.layout).toMatchObject({ visible: true }));
+
+      rendered.rerender(<Hosted secondDialogOpen />);
+      await waitFor(() => expect(layouts().at(-1)?.layout).toMatchObject({ visible: false }));
     } finally {
       rendered.unmount();
       rect.mockRestore();

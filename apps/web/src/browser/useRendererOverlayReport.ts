@@ -13,17 +13,28 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
     const report = hostBridge?.setRendererOverlayOpen;
     if (report === undefined || typeof MutationObserver === "undefined") return;
     let open = false;
+    let frame: number | undefined;
     const sync = () => {
       const next = document.querySelector(RENDERER_OVERLAY_SELECTOR) !== null;
       if (next === open) return;
       open = next;
       void report.call(hostBridge, next);
     };
-    const observer = new MutationObserver(sync);
+    // Every DOM insertion anywhere in the document reaches here, streamed
+    // transcript text included. Coalesce to one selector scan per frame and
+    // report only transitions.
+    const observer = new MutationObserver(() => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        sync();
+      });
+    });
     // `hidden` covers overlays that stay mounted while closed, such as the
-    // thread info panel and kept-mounted Base UI popups.
+    // thread info panel and kept-mounted Base UI popups; `data-sidebar-drawer-open`
+    // covers the narrow-viewport sidebar drawer toggling over the workspace.
     observer.observe(document.body, {
-      attributeFilter: ["hidden"],
+      attributeFilter: ["hidden", "data-sidebar-drawer-open"],
       attributes: true,
       childList: true,
       subtree: true,
@@ -31,6 +42,7 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
     sync();
     return () => {
       observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
       if (open) void report.call(hostBridge, false);
     };
   }, [hostBridge]);

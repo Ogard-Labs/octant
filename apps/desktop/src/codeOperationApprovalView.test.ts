@@ -7,6 +7,7 @@ import {
 import {
   CODE_OPERATION_APPROVAL_VIEW_CHANNELS,
   approvalViewHtml,
+  codeApprovalBoundsForAnchor,
   createCodeOperationApprovalViewController,
   decodeCodeOperationApprovalPalette,
   type CodeOperationApprovalAnchor,
@@ -737,5 +738,39 @@ describe("Code operation approval palette", () => {
         surface: "#112233",
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("Code operation approval anchor placement under renderer zoom", () => {
+  const windowWithZoom = (zoomFactor: number) => ({
+    isDestroyed: () => false,
+    getContentBounds: () => ({ width: 1200, height: 800 }),
+    webContents: { getZoomFactor: () => zoomFactor },
+  });
+
+  it("scales renderer CSS-pixel anchors to DIPs at zoom < 1, 1, and > 1", () => {
+    // At 0.8 zoom, a 1200x800 DIP window has a 1500x1000 CSS viewport.
+    const zoomedOut = codeApprovalBoundsForAnchor(
+      windowWithZoom(0.8),
+      { ...anchor(), bounds: { x: 100, y: 850, width: 1000, height: 100 } },
+      1,
+    );
+    expect(zoomedOut).toEqual({ x: 80, y: 456, width: 560, height: 216 });
+
+    // At 1.0 zoom, DIPs equal CSS pixels.
+    const unzoomed = codeApprovalBoundsForAnchor(
+      windowWithZoom(1),
+      { ...anchor(), bounds: { x: 80, y: 680, width: 800, height: 80 } },
+      1,
+    );
+    expect(unzoomed).toEqual({ x: 80, y: 456, width: 560, height: 216 });
+
+    // At 1.25 zoom, a 1200x800 DIP window has a 960x640 CSS viewport.
+    const zoomedIn = codeApprovalBoundsForAnchor(
+      windowWithZoom(1.25),
+      { ...anchor(), bounds: { x: 80, y: 540, width: 640, height: 80 } },
+      1,
+    );
+    expect(zoomedIn).toEqual({ x: 100, y: 451, width: 560, height: 216 });
   });
 });

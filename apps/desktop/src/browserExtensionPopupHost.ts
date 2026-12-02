@@ -12,6 +12,7 @@ export interface ExtensionPopupBounds {
 /** The window a popup is shown in; the part of Electron's window the host uses. */
 export interface ExtensionPopupShellWindow {
   isDestroyed(): boolean;
+  getContentBounds?: () => { readonly width: number; readonly height: number };
   readonly contentView: {
     addChildView(view: unknown): void;
     removeChildView(view: unknown): void;
@@ -172,7 +173,7 @@ export function createExtensionPopupHost(options: ExtensionPopupHostOptions) {
         current.stopWatchingWindow();
         open.delete(input.windowId);
       });
-      view.setBounds(clamp(input.bounds));
+      view.setBounds(clamp(input.bounds, input.window.getContentBounds?.()));
       input.window.contentView.addChildView(view.native);
       open.set(input.windowId, {
         view,
@@ -210,11 +211,34 @@ export function createExtensionPopupHost(options: ExtensionPopupHostOptions) {
   });
 }
 
-function clamp(bounds: ExtensionPopupBounds): ExtensionPopupBounds {
+function clamp(
+  bounds: ExtensionPopupBounds,
+  content?: { readonly width: number; readonly height: number },
+): ExtensionPopupBounds {
+  if (content === undefined) {
+    return {
+      x: Math.max(0, Math.round(bounds.x)),
+      y: Math.max(0, Math.round(bounds.y)),
+      width: Math.min(MAX_WIDTH, Math.max(MIN_SIZE, Math.round(bounds.width))),
+      height: Math.min(MAX_HEIGHT, Math.max(MIN_SIZE, Math.round(bounds.height))),
+    };
+  }
+  const contentWidth = Math.max(1, Math.floor(content.width));
+  const contentHeight = Math.max(1, Math.floor(content.height));
+  const maxWidth = Math.min(MAX_WIDTH, contentWidth);
+  const maxHeight = Math.min(MAX_HEIGHT, contentHeight);
+  const width = Math.min(
+    maxWidth,
+    Math.max(Math.min(MIN_SIZE, maxWidth), Math.round(bounds.width)),
+  );
+  const height = Math.min(
+    maxHeight,
+    Math.max(Math.min(MIN_SIZE, maxHeight), Math.round(bounds.height)),
+  );
   return {
-    x: Math.max(0, Math.round(bounds.x)),
-    y: Math.max(0, Math.round(bounds.y)),
-    width: Math.min(MAX_WIDTH, Math.max(MIN_SIZE, Math.round(bounds.width))),
-    height: Math.min(MAX_HEIGHT, Math.max(MIN_SIZE, Math.round(bounds.height))),
+    x: Math.max(0, Math.min(Math.round(bounds.x), contentWidth - width)),
+    y: Math.max(0, Math.min(Math.round(bounds.y), contentHeight - height)),
+    width,
+    height,
   };
 }

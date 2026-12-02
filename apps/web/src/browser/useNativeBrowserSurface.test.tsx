@@ -11,8 +11,10 @@ import {
   useNativeBrowserSurface,
 } from "./useNativeBrowserSurface";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantToast } from "../ui/base/OctantToast";
+import { ShellFrame } from "../shell/ShellFrame";
 
 class NoopObserver {
   observe(): void {}
@@ -240,6 +242,116 @@ describe("a native browser surface", () => {
     } finally {
       positioner.remove();
     }
+  });
+
+  it("stays attached inside the narrow Right Utility Dock dialog and detaches when a second dialog or toast opens above it", async () => {
+    const { bridge } = setup();
+    function NarrowDockShell(props: {
+      readonly secondDialogOpen: boolean;
+      readonly showToast?: boolean;
+    }) {
+      return (
+        <>
+          <OctantDialog label="Browser" onClose={() => undefined} open popupId="right-utility-dock">
+            <Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />
+          </OctantDialog>
+          {props.secondDialogOpen ? (
+            <OctantDialog label="Settings" onClose={() => undefined} open popupId="settings-dialog">
+              <p>Dialog above the dock</p>
+            </OctantDialog>
+          ) : null}
+          <div className="toast-stack">
+            {props.showToast ? (
+              <OctantToast
+                detail="Overlay notice"
+                onDismiss={() => undefined}
+                title="Notice above dock"
+              />
+            ) : null}
+          </div>
+        </>
+      );
+    }
+
+    const { rerender } = render(<NarrowDockShell secondDialogOpen={false} />);
+    expect(document.querySelector(".octant-dialog__backdrop")).not.toBeNull();
+    expect(document.querySelector(".octant-dialog__viewport")).not.toBeNull();
+    expect(document.querySelector("#right-utility-dock.octant-dialog__popup")).not.toBeNull();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+    expect(bridge.detachBrowserSurface).not.toHaveBeenCalled();
+
+    rerender(<NarrowDockShell secondDialogOpen />);
+    await frame();
+    await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    rerender(<NarrowDockShell secondDialogOpen={false} />);
+    await frame();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
+
+    rerender(<NarrowDockShell secondDialogOpen={false} showToast />);
+    await frame();
+    await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(2));
+  });
+
+  it.each([
+    ["computer use activity panel", "computer-use-activity"],
+    ["dock overflow disclosure", "workspace-disclosure"],
+    ["guided tour card", "guided-tour__card"],
+    ["guided tour ring", "guided-tour__ring"],
+  ])(
+    "detaches while a %s is shown and attaches again once it closes",
+    async (_label, className) => {
+      const { bridge } = setup();
+      render(<Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />);
+      await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+
+      const overlay = document.createElement("div");
+      overlay.className = className;
+      document.body.append(overlay);
+      try {
+        await frame();
+        await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+
+        overlay.remove();
+        await frame();
+        await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
+      } finally {
+        overlay.remove();
+      }
+    },
+  );
+
+  it("detaches when the narrow sidebar overlay drawer opens without detaching for the side-by-side desktop sidebar", async () => {
+    const { bridge } = setup();
+    function FramedShell(props: { readonly sidebarDrawerOpen: boolean }) {
+      return (
+        <ShellFrame
+          chrome={<header>Chrome</header>}
+          contextSidebarWidth={420}
+          material="opaque"
+          onCommitSidebarWidth={vi.fn()}
+          onPreviewSidebarWidth={vi.fn()}
+          sidebar={<aside className="sidebar">Sidebar</aside>}
+          sidebarDrawerOpen={props.sidebarDrawerOpen}
+          sidebarResizable={false}
+          sidebarWidth={240}
+          wideContextOpen={false}
+          workspace={<Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />}
+        />
+      );
+    }
+
+    const { rerender } = render(<FramedShell sidebarDrawerOpen={false} />);
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+    expect(bridge.detachBrowserSurface).not.toHaveBeenCalled();
+
+    rerender(<FramedShell sidebarDrawerOpen />);
+    await frame();
+    await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    rerender(<FramedShell sidebarDrawerOpen={false} />);
+    await frame();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
   });
 });
 

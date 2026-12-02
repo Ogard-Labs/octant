@@ -385,9 +385,22 @@ export function installNightlyClientSurfaces(options: {
         publish(DESKTOP_IPC_CHANNELS.resolvedMaterial, shown.material);
         publish(DESKTOP_IPC_CHANNELS.resolvedSidebarVibrancy, shown.windowMaterial);
         publish(DESKTOP_IPC_CHANNELS.resolvedGlassRefusal, shown.glassRefusal);
+        publish(DESKTOP_IPC_CHANNELS.windowFullScreen, window.isFullScreen());
+        publish(DESKTOP_IPC_CHANNELS.windowActive, window.isFocused());
         client.loaded = true;
         codeLinks.flush((link) => publish(DESKTOP_IPC_CHANNELS.codeDeepLink, link));
       });
+      window.on("enter-full-screen", () => {
+        if (!window.isDestroyed()) publish(DESKTOP_IPC_CHANNELS.windowFullScreen, true);
+      });
+      window.on("leave-full-screen", () => {
+        if (!window.isDestroyed()) publish(DESKTOP_IPC_CHANNELS.windowFullScreen, false);
+      });
+      const publishWindowActive = () => {
+        if (!window.isDestroyed()) publish(DESKTOP_IPC_CHANNELS.windowActive, window.isFocused());
+      };
+      window.on("focus", publishWindowActive);
+      window.on("blur", publishWindowActive);
       window.once("closed", () => {
         presentation.dispose();
         stopThermal();

@@ -1,4 +1,5 @@
 import { EmbeddedBrowserSurface } from "./EmbeddedBrowserSurface";
+import { hasCoveringRendererOverlay } from "./rendererOverlaySelector";
 import { createElement, useEffect, useRef, useState, type ReactNode } from "react";
 import type { BrowserSurfaceState, OctantHostBridge } from "../shell/hostBridge";
 
@@ -198,7 +199,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     let sentBounds = "";
     const shouldDetach = () =>
       element.getClientRects().length === 0 ||
-      document.querySelector(input.overlaySelector) !== null;
+      hasCoveringRendererOverlay(input.overlaySelector, element);
     // One pass at a time, and one more when something asked during it. Passes
     // used to overlap: a detach still in flight when the overlay went away let
     // an attach overtake it, and the host then removed the page the renderer
@@ -263,13 +264,13 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     // Every DOM insertion anywhere in the document reached here, streamed
     // transcript text included, and each one cost a bridge call. Coalesce to
     // one check per frame and sync only when an overlay opened or closed.
-    let overlayOpen = document.querySelector(input.overlaySelector) !== null;
+    let overlayOpen = hasCoveringRendererOverlay(input.overlaySelector, element);
     let overlayFrame: number | undefined;
     const overlays = new MutationObserver(() => {
       if (overlayFrame !== undefined) return;
       overlayFrame = requestAnimationFrame(() => {
         overlayFrame = undefined;
-        const open = document.querySelector(input.overlaySelector) !== null;
+        const open = hasCoveringRendererOverlay(input.overlaySelector, element);
         if (open === overlayOpen) return;
         overlayOpen = open;
         void sync();
@@ -278,12 +279,13 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     const layout = new MutationObserver(() => void sync());
     resize.observe(element);
     visibility.observe(element);
-    // Some overlays open by toggling `hidden` rather than by insertion.
+    // Some overlays open by toggling `hidden` rather than by insertion, and
+    // the narrow-viewport sidebar drawer toggles `data-sidebar-drawer-open`.
     overlays.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["hidden"],
+      attributeFilter: ["hidden", "data-sidebar-drawer-open"],
     });
     layout.observe(element.parentElement ?? element, {
       attributes: true,

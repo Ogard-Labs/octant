@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 export interface ManagedDeviceToolLaunch {
   readonly command: string;
@@ -24,7 +24,7 @@ export function confineManagedDeviceTool(input: {
     const home = canonical(input.environment.HOME ?? homedir());
     const state = canonical(input.stateDirectory);
     const toolRoot = canonical(dirname(dirname(input.entrypoint)));
-    const runtimeRoot = canonical(dirname(input.runtime));
+    const runtimeRoots = runtimeReadRoots(input.runtime, platform);
     const sdk =
       input.tool === "serve-avd"
         ? [
@@ -40,12 +40,16 @@ export function confineManagedDeviceTool(input: {
         ? [join(home, "Library", "Developer", "CoreSimulator")]
         : [input.environment.ANDROID_USER_HOME ?? join(home, ".android")];
     const readRoots = [
-      toolRoot,
-      runtimeRoot,
-      ...sdk,
-      ...deviceRoots,
-      ...(input.tool === "serve-avd" ? [join(home, ".emulator_console_auth_token")] : []),
-    ].map(canonical);
+      ...new Set(
+        [
+          toolRoot,
+          ...runtimeRoots,
+          ...sdk,
+          ...deviceRoots,
+          ...(input.tool === "serve-avd" ? [join(home, ".emulator_console_auth_token")] : []),
+        ].map(canonical),
+      ),
+    ];
     const writeRoots = [state, ...deviceRoots.filter(existsSync).map(canonical)];
     // A configured SDK/runtime symlink must not turn a device grant into the home or root.
     if (
@@ -154,6 +158,32 @@ export function confineManagedDeviceTool(input: {
     // Missing native sandbox support never launches the npm tool unconfined.
     return undefined;
   }
+}
+
+function runtimeReadRoots(runtimePath: string, platform: NodeJS.Platform): ReadonlyArray<string> {
+  const runtimeDir = canonical(dirname(runtimePath));
+  if (platform !== "darwin") return [runtimeDir];
+  const roots = [runtimeDir];
+  // A packaged macOS runtime lives at `<Bundle>.app/Contents/MacOS/<Name>`,
+  // and `Octant Runtime.app` lives inside `<App>.app/Contents/Frameworks` where
+  // dyld loads `Electron Framework.framework`. Granting the helper bundle and
+  // its enclosing `Contents/Frameworks` keeps installs outside `/Applications`
+  // working without exposing the surrounding user folder.
+  if (basename(runtimeDir) === "MacOS" && basename(dirname(runtimeDir)) === "Contents") {
+    const bundleRoot = dirname(dirname(runtimeDir));
+    if (basename(bundleRoot).endsWith(".app")) {
+      roots.push(bundleRoot);
+      const frameworks = dirname(bundleRoot);
+      if (
+        basename(frameworks) === "Frameworks" &&
+        basename(dirname(frameworks)) === "Contents" &&
+        basename(dirname(dirname(frameworks))).endsWith(".app")
+      ) {
+        roots.push(frameworks);
+      }
+    }
+  }
+  return roots;
 }
 
 function ancestors(path: string): ReadonlyArray<string> {

@@ -52,6 +52,8 @@ import {
   refreshProjectWindowAuthoritiesAfterHostRestart,
   requestProjectWindowWhileRunning,
   restartDesktopHostAndRefreshWindowAuthorities,
+  resolveBrowserSurfaceBounds,
+  decideBeforeQuit,
   resolveDesktopDataDirectory,
   resolveDesktopHostCapabilities,
   resolveConfiguredServerPort,
@@ -138,6 +140,68 @@ describe("packaged desktop host capabilities", () => {
       liveSimulatorFrameSupported: true,
       sidebarVibrancySupported: true,
     });
+  });
+});
+
+describe("native browser surface bounds under renderer zoom", () => {
+  const windowWithZoom = (zoomFactor: number) => ({
+    getContentBounds: () => ({ width: 1200, height: 800 }),
+    webContents: { getZoomFactor: () => zoomFactor },
+  });
+
+  it("scales CSS-pixel rectangles to DIPs for zoom < 1, 1, and > 1 and rejects bounds outside the window", () => {
+    expect(
+      resolveBrowserSurfaceBounds({ x: 750, y: 100, width: 750, height: 900 }, windowWithZoom(0.8)),
+    ).toEqual({ x: 600, y: 80, width: 600, height: 720 });
+
+    expect(
+      resolveBrowserSurfaceBounds({ x: 600, y: 80, width: 600, height: 720 }, windowWithZoom(1)),
+    ).toEqual({ x: 600, y: 80, width: 600, height: 720 });
+
+    expect(
+      resolveBrowserSurfaceBounds({ x: 480, y: 80, width: 480, height: 560 }, windowWithZoom(1.25)),
+    ).toEqual({ x: 600, y: 100, width: 600, height: 700 });
+
+    expect(() =>
+      resolveBrowserSurfaceBounds({ x: 480, y: 80, width: 520, height: 560 }, windowWithZoom(1.25)),
+    ).toThrow("Octant rejected Browser surface bounds outside the owning window.");
+  });
+});
+
+describe("native update quit precedence", () => {
+  it("runs noninteractive quit when a portable-image or native update races with an interactive quit", () => {
+    expect(
+      decideBeforeQuit({
+        preparingQuit: false,
+        quitCanPrompt: true,
+        quittingForNativeUpdate: true,
+        platform: "linux",
+        hasWindows: true,
+        systemShuttingDown: false,
+      }),
+    ).toBe("prepare-noninteractive-quit");
+
+    expect(
+      decideBeforeQuit({
+        preparingQuit: false,
+        quitCanPrompt: true,
+        quittingForNativeUpdate: false,
+        platform: "linux",
+        hasWindows: true,
+        systemShuttingDown: false,
+      }),
+    ).toBe("interactive-local-quit");
+
+    expect(
+      decideBeforeQuit({
+        preparingQuit: false,
+        quitCanPrompt: false,
+        quittingForNativeUpdate: true,
+        platform: "darwin",
+        hasWindows: true,
+        systemShuttingDown: false,
+      }),
+    ).toBe("prepare-noninteractive-quit");
   });
 });
 

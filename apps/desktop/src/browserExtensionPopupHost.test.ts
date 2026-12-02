@@ -53,9 +53,10 @@ function fakeView() {
 
 const geometryListeners = new Set<() => void>();
 
-function shellWindow() {
+function shellWindow(contentBounds?: { readonly width: number; readonly height: number }) {
   const window: ExtensionPopupShellWindow = {
     isDestroyed: () => false,
+    ...(contentBounds === undefined ? {} : { getContentBounds: () => contentBounds }),
     contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
     onMoveOrResize: (listener) => {
       geometryListeners.add(listener);
@@ -206,6 +207,50 @@ describe("extension popup host", () => {
     expect(result).toEqual({ opened: false });
     expect(fake.view.webContents.close).toHaveBeenCalled();
   });
+
+  it("clamps minimum popup size inward so bottom and right edges never overflow the window", async () => {
+    const first = fakeView();
+    const second = fakeView();
+    const third = fakeView();
+    const views = [first, second, third];
+    const host = createExtensionPopupHost({
+      store: { extensionPage: () => "chrome-extension://abc/popup.html" },
+      createView: () => (views.shift() as ReturnType<typeof fakeView>).view,
+    });
+
+    // Near bottom edge: height grows to MIN_SIZE (120), so y shifts up to stay <= 200.
+    await host.open({
+      windowId: "w1",
+      window: shellWindow({ width: 1000, height: 200 }),
+      profile: { kind: "personal" },
+      extensionId,
+      kind: "popup",
+      bounds: { x: 100, y: 120, width: 360, height: 80 },
+    });
+    expect(first.view.setBounds).toHaveBeenCalledWith({ x: 100, y: 80, width: 360, height: 120 });
+
+    // Near right edge: width grows to MIN_SIZE (120), so x shifts left to stay <= 1000.
+    await host.open({
+      windowId: "w1",
+      window: shellWindow({ width: 1000, height: 500 }),
+      profile: { kind: "personal" },
+      extensionId,
+      kind: "popup",
+      bounds: { x: 920, y: 40, width: 80, height: 150 },
+    });
+    expect(second.view.setBounds).toHaveBeenCalledWith({ x: 880, y: 40, width: 120, height: 150 });
+
+    // Window smaller than MIN_SIZE: popup respects content height/width instead of overflowing.
+    await host.open({
+      windowId: "w1",
+      window: shellWindow({ width: 100, height: 90 }),
+      profile: { kind: "personal" },
+      extensionId,
+      kind: "popup",
+      bounds: { x: 10, y: 40, width: 80, height: 50 },
+    });
+    expect(third.view.setBounds).toHaveBeenCalledWith({ x: 0, y: 0, width: 100, height: 90 });
+  });
 });
 
 describe("extension popup navigation", () => {
@@ -274,6 +319,30 @@ describe("extension popup placement", () => {
     expect(placed.x + placed.width).toBeLessThanOrEqual(small.width);
     expect(placed.y + placed.height).toBeLessThanOrEqual(small.height);
     expect(placed.width).toBe(300);
+  });
+
+  it("scales renderer CSS-pixel anchors to DIPs under zoom < 1, 1, and > 1", () => {
+    // Zoomed out (0.8): anchor at y=800 CSS sits at y=640 DIP near the bottom, so it flips above.
+    expect(fitPopupBounds({ x: 100, y: 800, width: 30, height: 30 }, size, content, 0.8)).toEqual({
+      x: 80,
+      y: 156,
+      width: 360,
+      height: 480,
+    });
+    // Zoom 1: unchanged.
+    expect(fitPopupBounds({ x: 100, y: 40, width: 30, height: 30 }, size, content, 1)).toEqual({
+      x: 100,
+      y: 74,
+      width: 360,
+      height: 480,
+    });
+    // Zoomed in (1.25): anchor at (100, 40, 30, 30) CSS maps to (125, 50, 38, 38) DIP.
+    expect(fitPopupBounds({ x: 100, y: 40, width: 30, height: 30 }, size, content, 1.25)).toEqual({
+      x: 125,
+      y: 92,
+      width: 360,
+      height: 480,
+    });
   });
 });
 

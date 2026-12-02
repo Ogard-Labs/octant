@@ -6,6 +6,7 @@ import type {
 } from "@octant/contracts";
 import { CODE_OPERATION_APPROVAL_VIEW_CHANNELS } from "./codeOperationApprovalViewProtocol";
 export { CODE_OPERATION_APPROVAL_VIEW_CHANNELS } from "./codeOperationApprovalViewProtocol";
+import { scaleRendererBoundsToDip } from "./rendererBoundsZoom";
 
 import type {
   ApprovalSurfacePalette as CodeOperationApprovalPalette,
@@ -667,6 +668,7 @@ button{border:1px solid var(--approval-border);border-radius:4px;padding:6px 12p
 export interface ApprovalHostWindow {
   readonly isDestroyed: () => boolean;
   readonly getContentBounds: () => { readonly width: number; readonly height: number };
+  readonly webContents?: { readonly getZoomFactor: () => number };
 }
 
 const APPROVAL_UUID_PATTERN =
@@ -690,9 +692,15 @@ export function codeApprovalBoundsForAnchor(
 ): CodeOperationApprovalBounds | undefined {
   if (window.isDestroyed()) return undefined;
   const content = window.getContentBounds();
-  const bounds = anchor.bounds;
   if (
-    ![bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) ||
+    ![anchor.bounds.x, anchor.bounds.y, anchor.bounds.width, anchor.bounds.height].every(
+      Number.isFinite,
+    )
+  ) {
+    return undefined;
+  }
+  const bounds = scaleRendererBoundsToDip(anchor.bounds, window.webContents?.getZoomFactor() ?? 1);
+  if (
     bounds.width < 1 ||
     bounds.height < 1 ||
     bounds.x < 0 ||

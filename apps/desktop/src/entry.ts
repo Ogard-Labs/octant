@@ -44,6 +44,13 @@ import {
   storeDesktopDataChoice,
 } from "./nightlyTestData";
 import { createNightlyLaunchLinks } from "./nightlyLaunchLinks";
+import {
+  defaultProcessIsAlive,
+  REPLACED_PROCESS_POLL_MS,
+  REPLACED_PROCESS_WAIT_BOUND_MS,
+  takeReplacedProcessId,
+  waitForReplacedProcessExit,
+} from "./portableImageUpdate";
 import { formatDesktopStartupFailure } from "./startupFailureCopy";
 
 // Install the process error net before role checks or runtime imports so any
@@ -195,6 +202,21 @@ async function launchDesktop(): Promise<void> {
         );
       }
       return;
+    }
+    // A launch started by a Linux portable-image self-update waits for the
+    // instance it replaces to exit before asking for the single-instance lock,
+    // matching `main.ts` so the replacement never loses the lock to a quitting
+    // process.
+    const replacedProcessId = takeReplacedProcessId(process.env);
+    if (replacedProcessId !== undefined) {
+      await waitForReplacedProcessExit({
+        processId: replacedProcessId,
+        boundMs: REPLACED_PROCESS_WAIT_BOUND_MS,
+        pollMs: REPLACED_PROCESS_POLL_MS,
+        now: () => performance.now(),
+        isAlive: defaultProcessIsAlive(),
+        sleep: (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms)),
+      });
     }
     // The client holds Nightly's single-instance lock in the same window
     // storage the test host locks, so a client and a test host never run

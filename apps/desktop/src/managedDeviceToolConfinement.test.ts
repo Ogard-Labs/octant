@@ -86,6 +86,43 @@ describe("managed device tool confinement", () => {
     ).toBeUndefined();
   });
 
+  it("grants macOS Seatbelt read access to the runtime bundle and enclosing app frameworks outside /Applications", async () => {
+    const f = fixture();
+    const { accessSync: access } = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const availability = vi.mocked(fs.accessSync).mockImplementation((path, mode) => {
+      if (path !== "/usr/bin/sandbox-exec") access(path, mode);
+    });
+    try {
+      const spec = confineManagedDeviceTool({
+        tool: "serve-sim",
+        runtime:
+          "/Users/alice/Applications/Octant.app/Contents/Frameworks/Octant Runtime.app/Contents/MacOS/Octant Runtime",
+        entrypoint: join(f.tool, "serve-sim.js"),
+        args: [],
+        stateDirectory: f.state,
+        environment: { HOME: "/Users/alice" },
+        platform: "darwin",
+      });
+      expect(spec).toBeDefined();
+      const profile = spec?.args[1] ?? "";
+      expect(profile).toContain(
+        '(allow file-read* (subpath "/Users/alice/Applications/Octant.app/Contents/Frameworks"))',
+      );
+      expect(profile).toContain(
+        '(allow file-read* (subpath "/Users/alice/Applications/Octant.app/Contents/Frameworks/Octant Runtime.app"))',
+      );
+      expect(profile).toContain(
+        '(allow file-read-metadata (literal "/Users/alice/Applications/Octant.app"))',
+      );
+      expect(profile).toContain('(allow file-read-metadata (literal "/Users/alice/Applications"))');
+      expect(profile).toContain('(allow file-read-metadata (literal "/Users/alice"))');
+      expect(profile).not.toContain('(allow file-read* (subpath "/Users/alice"))');
+      expect(profile).not.toContain('(allow file-read* (subpath "/Users/alice/Applications"))');
+    } finally {
+      availability.mockReset();
+    }
+  });
+
   it.runIf(process.platform === "darwin")(
     "lets the OS preserve device authentication and private state while refusing unrelated files and writes",
     () => {
