@@ -562,7 +562,7 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
         className="follow-up-cards__error"
         tone="warning"
       >
-        Not sure this task&apos;s prompt was sent. Check this thread before sending it yourself.
+        Not sure this follow-up prompt was sent. Check this thread before sending it yourself.
       </OctantAlert>
     ) : null;
 

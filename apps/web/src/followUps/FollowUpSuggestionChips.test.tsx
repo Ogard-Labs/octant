@@ -694,7 +694,7 @@ describe("FollowUpSuggestionChips", () => {
       />,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /Not sure this task's prompt was sent/,
+      /Not sure this follow-up prompt was sent/,
     );
     await userEvent.click(screen.getByRole("button", { name: "Put prompt in composer" }));
     expect(onCreated).toHaveBeenLastCalledWith({
