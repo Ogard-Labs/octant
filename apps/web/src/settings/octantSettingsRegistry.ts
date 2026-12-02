@@ -1786,6 +1786,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "memory remember across threads projects on off automatic",
         },
         {
+          id: settingId("person-memory-sync"),
+          label: "Sync across my computers",
+          scope: "host",
+          keywords: "shared memory sync computers owner paired erasure",
+        },
+        {
           id: settingId("past-thread-search"),
           label: "Search past threads",
           scope: "host",

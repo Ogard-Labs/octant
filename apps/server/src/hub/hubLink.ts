@@ -158,6 +158,7 @@ export async function sendHubLinkRequest(input: {
   readonly now: number;
   /** For a request whose answer waits on another request of the receiver's own; absent, eight seconds. */
   readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
   /** For a route whose answer may pass the transport's usual 256 KiB. */
   readonly maxResponseBytes?: number;
 }): Promise<HubLinkAnswer> {
@@ -172,6 +173,7 @@ export async function sendHubLinkRequest(input: {
     body,
     now: input.now,
   });
+  const deadline = AbortSignal.timeout(input.timeoutMs ?? HUB_LINK_REQUEST_TIMEOUT_MS);
   try {
     const response = await pinned(`${input.target.origin}${input.path}`, {
       method: input.method,
@@ -181,7 +183,7 @@ export async function sendHubLinkRequest(input: {
         ...(input.body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(input.body === undefined ? {} : { body: input.body }),
-      signal: AbortSignal.timeout(input.timeoutMs ?? HUB_LINK_REQUEST_TIMEOUT_MS),
+      signal: input.signal === undefined ? deadline : AbortSignal.any([deadline, input.signal]),
       ...(input.maxResponseBytes === undefined ? {} : { maxResponseBytes: input.maxResponseBytes }),
     });
     return { status: "answered", response };

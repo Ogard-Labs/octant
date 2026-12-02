@@ -3,13 +3,15 @@ import { decodeProjectId } from "@octant/contracts";
 import {
   decodePersonMemoryCommand,
   PERSON_MEMORY_ENTRY_MAX_CHARACTERS,
+  PERSON_MEMORY_MAX_ENTRIES,
   type PersonMemoryCommand,
   type PersonMemoryEntry,
   type PersonMemoryKind,
   type PersonMemorySettings as MemorySettings,
   type PersonMemoryView,
+  type PersonMemorySyncView,
 } from "@octant/contracts/person-memory";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -28,7 +30,7 @@ export interface PersonMemorySettingsProps {
 
 /** What the section says memory is, in the person's words. */
 export const PERSON_MEMORY_FACT =
-  "Octant remembers your preferences, how you work, and what you worked on, so a new thread in any Project starts knowing them. It learns only from what you wrote in threads you settle, and it stays on this computer.";
+  "Octant remembers your preferences, how you work, and what you worked on, so a new thread in any Project starts knowing them. It learns from what you write and stays on this computer by default.";
 
 export const PERSON_MEMORY_PROVIDER_NOTE =
   "New threads on any provider get these notes, so what a thread on one provider learned can reach another.";
@@ -41,6 +43,8 @@ const KIND_LABEL: Record<PersonMemoryKind, string> = {
 
 const MODE_LABEL = { chat: "Chat", work: "Work", code: "Code" } as const;
 
+type Editing = { readonly id: string; readonly text: string; readonly revision?: number };
+type SyncChange = Extract<PersonMemoryCommand, { kind: "configure-person-memory-sync" }>;
 type Change = DistributiveOmit<PersonMemoryCommand, "expectedVersion">;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -54,24 +58,45 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const [editing, setEditing] = useState<{ readonly id: string; readonly text: string }>();
+  const [editing, setEditing] = useState<Editing>();
   const [confirmingForget, setConfirmingForget] = useState(false);
   const [projectToExclude, setProjectToExclude] = useState("");
   const editId = useId();
+  const latestRequest = useRef(0);
+  const acceptView = useCallback((next: PersonMemoryView) => {
+    setView(next);
+    setEditing((draft) =>
+      draft !== undefined && displayedEntries(next).some(({ id }) => id === draft.id)
+        ? draft
+        : undefined,
+    );
+  }, []);
 
   const load = useCallback(async () => {
     if (client === undefined) return;
+    const request = ++latestRequest.current;
     try {
-      setView(await client.read());
+      const next = await client.read();
+      if (request !== latestRequest.current) return;
+      acceptView(next);
       setLoadFailed(false);
     } catch {
-      setLoadFailed(true);
+      if (request === latestRequest.current) setLoadFailed(true);
     }
-  }, [client]);
+  }, [client, acceptView]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const reportsSync = view?.sync !== undefined;
+  useEffect(() => {
+    if (!reportsSync || busy) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 5_000);
+    return () => window.clearInterval(interval);
+  }, [reportsSync, busy, load]);
 
   async function send(change: Change): Promise<boolean> {
     if (client === undefined || view === undefined) return false;
@@ -88,12 +113,13 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
       );
       return false;
     }
+    latestRequest.current += 1;
     setBusy(true);
     setProblem(undefined);
     try {
       const result = await client.change(command);
       if (result.kind === "person-memory") {
-        setView(result);
+        acceptView(result);
         return true;
       }
       setProblem(result.message);
@@ -131,7 +157,9 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
     );
   }
 
-  const { settings } = view;
+  const { settings, sync } = view;
+  const entries = displayedEntries(view);
+  const syncing = sync !== undefined && sync.role !== "off";
   const excluded = new Set(settings.excludedProjectIds.map(String));
   const projectOptions = [...props.projectNames.entries()]
     .filter(([id]) => !excluded.has(id))
@@ -172,6 +200,14 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             />
           </SettingRow>
         </div>
+        {sync === undefined ? null : (
+          <PersonMemorySyncSettings
+            sync={sync}
+            busy={busy}
+            focused={props.focusedSetting === "person-memory-sync"}
+            send={send}
+          />
+        )}
         <SettingGroup
           description="Nothing is learned from these Projects. What was learned only there is not shared with other threads."
           label="Projects kept out of memory"
@@ -272,17 +308,24 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
       </SettingsSection>
       <SettingsSection
         description={
-          view.entries.length === 0
-            ? "Nothing is remembered yet. Entries appear after you put a thread away."
-            : `${view.entries.length} ${view.entries.length === 1 ? "entry" : "entries"} from ${view.rememberedThreads} ${view.rememberedThreads === 1 ? "thread" : "threads"}.`
+          entries.length === 0
+            ? "Nothing is remembered yet."
+            : syncing
+              ? `${entries.length} ${entries.length === 1 ? "shared entry" : "shared entries"}.`
+              : `${entries.length} ${entries.length === 1 ? "entry" : "entries"} from ${view.rememberedThreads} ${view.rememberedThreads === 1 ? "thread" : "threads"}.`
         }
         title="What Octant remembers"
       >
-        {view.entries.length === 0 ? null : (
+        {entries.length === 0 ? null : (
           <div className="setgroup">
-            {view.entries.map((entry) =>
-              editing?.id === String(entry.id) ? (
+            {entries.map((entry) => {
+              const revision = "revision" in entry ? entry.revision : undefined;
+              const conflicted = editing?.id === entry.id && editing.revision !== revision;
+              return editing?.id === String(entry.id) ? (
                 <SettingRow
+                  description={
+                    conflicted ? `The shared entry now says “${entry.content}”` : undefined
+                  }
                   htmlFor={editId}
                   key={String(entry.id)}
                   label={KIND_LABEL[entry.kind]}
@@ -298,6 +341,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
                         kind: "edit-person-memory-entry",
                         entryId: entry.id,
                         content: editing.text.trim(),
+                        ...(revision === undefined ? {} : { syncRevision: revision }),
                       }).then((saved) => {
                         if (saved) setEditing(undefined);
                       });
@@ -310,7 +354,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
                       id={editId}
                       maxLength={PERSON_MEMORY_ENTRY_MAX_CHARACTERS}
                       onChange={(event) =>
-                        setEditing({ id: String(entry.id), text: event.currentTarget.value })
+                        setEditing({ ...editing, text: event.currentTarget.value })
                       }
                       type="text"
                       value={editing.text}
@@ -320,7 +364,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
                       size="sm"
                       type="submit"
                     >
-                      Save
+                      {conflicted ? "Save over current" : "Save"}
                     </OctantButton>
                     <OctantButton
                       onClick={() => setEditing(undefined)}
@@ -337,7 +381,9 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
                   description={
                     <>
                       <span className="protected-files__paths">{entry.content}</span>{" "}
-                      {sourceLine(entry, props.projectNames)}
+                      {"computers" in entry
+                        ? `Learned on ${entry.computers.join(", ")}.`
+                        : sourceLine(entry, props.projectNames)}
                     </>
                   }
                   key={String(entry.id)}
@@ -348,7 +394,13 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
                   <div className="protected-files__add">
                     <OctantButton
                       disabled={busy}
-                      onClick={() => setEditing({ id: String(entry.id), text: entry.content })}
+                      onClick={() =>
+                        setEditing({
+                          id: String(entry.id),
+                          text: entry.content,
+                          ...(revision === undefined ? {} : { revision }),
+                        })
+                      }
                       size="sm"
                       type="button"
                       variant="secondary"
@@ -368,20 +420,26 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
                     </OctantButton>
                   </div>
                 </SettingRow>
-              ),
-            )}
+              );
+            })}
           </div>
         )}
         <div className="setgroup">
           <SettingRow
-            description="Erases every entry and remembered thread; your threads are not touched."
+            description={
+              syncing
+                ? "Erases memory on your enrolled computers as they reconnect."
+                : "Erases every memory entry and remembered thread on this computer."
+            }
             focused={props.focusedSetting === "person-memory-forget"}
             label="Forget everything"
             scope="host"
             settingId="person-memory-forget"
           >
             <OctantButton
-              disabled={busy || (view.entries.length === 0 && view.rememberedThreads === 0)}
+              disabled={
+                busy || (!syncing && view.entries.length === 0 && view.rememberedThreads === 0)
+              }
               onClick={() => setConfirmingForget(true)}
               size="sm"
               type="button"
@@ -404,13 +462,170 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
               pending={busy}
               title="Forget everything Octant remembers?"
             >
-              Every entry and every remembered thread is erased from this computer. New threads
-              start without them. This cannot be undone.
+              {syncing
+                ? "Memory is erased here immediately and on your other enrolled computers after they reconnect."
+                : "Every entry and every remembered thread is erased from this computer."}{" "}
+              Your threads stay available.
             </OctantConfirmDialog>
           ) : null}
         </OctantDialogPresence>
       </SettingsSection>
     </>
+  );
+}
+
+function displayedEntries(view: PersonMemoryView) {
+  return view.sync !== undefined && view.sync.role !== "off" ? view.sync.entries : view.entries;
+}
+
+function PersonMemorySyncSettings({
+  sync,
+  busy,
+  focused,
+  send,
+}: {
+  readonly sync: PersonMemorySyncView;
+  readonly busy: boolean;
+  readonly focused: boolean;
+  readonly send: (command: SyncChange) => Promise<boolean>;
+}) {
+  const [selected, setSelected] = useState("");
+  const [confirmingOff, setConfirmingOff] = useState(false);
+  const primary = sync.role === "primary";
+  const off = sync.role === "off";
+  const enrolled = sync.enrolledComputers.map(({ id }) => id);
+  const ownerName = sync.enrolledComputers[0]?.name;
+  const available = sync.availableComputers.filter(({ id }) => !enrolled.includes(id));
+  const choices = available.map(({ id, name }) => ({ id, label: name }));
+  const options = [
+    { id: "", label: "Choose a computer" },
+    ...(off && !sync.pendingErasure ? [{ id: "this-computer", label: "This computer" }] : []),
+    ...choices,
+  ];
+  const selectedComputer = options.find(({ id }) => id !== "" && id === selected);
+  const status = off
+    ? sync.pendingErasure
+      ? `Sync is off. Reconnect to ${sync.unconfirmedComputers.join(", ")} to deliver a pending erasure.`
+      : "Off on this computer."
+    : primary
+      ? `This computer keeps shared memory. Applied revision ${sync.revision}.`
+      : `${sync.pending ? "Waiting for" : "Connected to"} ${ownerName}. Applied revision ${sync.revision}.`;
+
+  function applySelection() {
+    if (selectedComputer === undefined) return;
+    const role = primary || selected === "this-computer" ? "primary" : "replica";
+    const computers = selected === "this-computer" ? [] : [...enrolled, selected];
+    void send({ kind: "configure-person-memory-sync", role, computers }).then((saved) => {
+      if (saved) setSelected("");
+    });
+  }
+
+  return (
+    <SettingGroup label="Sync across my computers">
+      <SettingRow
+        description={
+          <span aria-live="polite">
+            {status} {sync.pendingErasure && !off ? "An erasure is waiting to sync. " : ""}
+            {sync.pendingComputers.length > 0
+              ? `Erasure waiting for ${sync.pendingComputers.join(", ")}. `
+              : sync.lastErasureRevision > 0 && !sync.pendingErasure && !sync.pending
+                ? "All enrolled computers have applied the last erasure. "
+                : ""}
+            {sync.atCapacity
+              ? `Memory holds ${PERSON_MEMORY_MAX_ENTRIES} edited entries. Delete one to make space.`
+              : ""}
+          </span>
+        }
+        focused={focused}
+        label="Shared memory"
+        scope="host"
+        settingId="person-memory-sync"
+      >
+        {off || sync.canConfigure === false ? null : (
+          <OctantButton
+            disabled={busy}
+            onClick={() => setConfirmingOff(true)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Turn off sync
+          </OctantButton>
+        )}
+      </SettingRow>
+      {primary
+        ? sync.enrolledComputers.map(({ id, name }) => (
+            <SettingRow key={id} label={name} scope="host" settingId="person-memory-sync-computer">
+              {sync.canConfigure === false ? null : (
+                <OctantButton
+                  disabled={busy}
+                  onClick={() =>
+                    void send({
+                      kind: "configure-person-memory-sync",
+                      role: "primary",
+                      computers: enrolled.filter((computer) => computer !== id),
+                    })
+                  }
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Remove
+                </OctantButton>
+              )}
+            </SettingRow>
+          ))
+        : null}
+      {(off || primary) && sync.canConfigure !== false ? (
+        <SettingRow
+          description="Only approve computers you own. Eligible redacted memory entries are copied over their direct private connection."
+          more={
+            choices.length === 0
+              ? "Pair another computer through Computers to select it here."
+              : undefined
+          }
+          label={primary ? "Allow another computer" : "Choose where shared memory is kept"}
+          scope="host"
+          settingId="person-memory-sync-enroll"
+        >
+          <div className="protected-files__add">
+            <OctantSelectField
+              aria-label={primary ? "Computer to allow" : "Computer that keeps shared memory"}
+              disabled={busy || options.length <= 1}
+              onValueChange={setSelected}
+              options={options}
+              value={selectedComputer?.id ?? ""}
+            />
+            <OctantButton
+              disabled={busy || selectedComputer === undefined}
+              onClick={applySelection}
+              size="sm"
+              type="button"
+            >
+              {primary ? "Allow sync" : "Enable sync"}
+            </OctantButton>
+          </div>
+        </SettingRow>
+      ) : null}
+      <OctantDialogPresence>
+        {confirmingOff ? (
+          <OctantConfirmDialog
+            confirmLabel="Turn off sync"
+            destructive
+            onCancel={() => setConfirmingOff(false)}
+            onConfirm={() => {
+              setConfirmingOff(false);
+              void send({ kind: "configure-person-memory-sync", role: "off", computers: [] });
+            }}
+            pending={busy}
+            title="Turn off memory sync?"
+          >
+            This clears the shared copy and unpublished sync entries on this computer. Pending
+            erasures stay queued here until you reconnect to the same memory computer.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+    </SettingGroup>
   );
 }
 

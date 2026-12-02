@@ -242,6 +242,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
     uuid: randomUUID,
     clock: () => decodeUtcTimestamp(new Date().toISOString()),
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+    namesProtectedPath: (text) => namesProtectedPath(text, isProtectedSecretPath),
   });
   // How a provider keeps its conversation is known once drivers resolve, which
   // is after this wiring; the refresh point asks through this slot.

@@ -6,7 +6,7 @@ import {
 } from "@octant/contracts/host-export";
 import { decodeUtcTimestamp, type UtcTimestamp } from "@octant/contracts/events";
 import type { HostId } from "@octant/contracts/host";
-import type { PersonMemoryEntry } from "@octant/contracts/person-memory";
+import type { PersonMemoryEntry, PersonMemorySyncView } from "@octant/contracts/person-memory";
 import type {
   HostExportInstructions,
   HostExportProjectInstructions,
@@ -87,6 +87,7 @@ export interface HostExportServiceOptions {
   };
   readonly personMemory: {
     readonly entries: () => ReadonlyArray<PersonMemoryEntry>;
+    readonly sync?: () => PersonMemorySyncView | undefined;
   };
   /** The instructions the person wrote for Octant. Absent sends no instructions page. */
   readonly instructions?: () => HostExportInstructions;
@@ -288,7 +289,32 @@ export class HostExportService {
   }
 
   async *#personMemoryPages(limit: number): AsyncGenerator<HostExportPage, number | undefined> {
-    const entries = this.#options.personMemory.entries();
+    const sync = this.#options.personMemory.sync?.();
+    const entries =
+      sync !== undefined && sync.role !== "off"
+        ? sync.entries
+        : this.#options.personMemory.entries();
+    if (sync !== undefined && (sync.role !== "off" || sync.pendingErasure)) {
+      const unconfirmedComputers = [
+        ...new Set([
+          ...sync.unconfirmedComputers,
+          ...sync.pendingComputers,
+          ...(sync.pending ? sync.enrolledComputers.map(({ name }) => name) : []),
+        ]),
+      ];
+      if (
+        !(yield* this.#emit({
+          kind: "person-memory",
+          entries: [],
+          sync: {
+            revision: sync.revision,
+            complete: !sync.pending && !sync.pendingErasure && unconfirmedComputers.length === 0,
+            unconfirmedComputers,
+          },
+        }))
+      )
+        return undefined;
+    }
     let dropped = 0;
     for (let start = 0; start < entries.length; start += limit) {
       const kept = [];
@@ -436,6 +462,7 @@ export interface HostExportLiveDependencies {
   readonly listProjects: () => ReadonlyArray<HostExportProjectSource>;
   readonly readProjectMemory: (projectId: string) => ProjectMemoryView;
   readonly personMemoryEntries: () => ReadonlyArray<PersonMemoryEntry>;
+  readonly personMemorySync?: () => PersonMemorySyncView | undefined;
   readonly instructions: () => HostExportInstructions;
   readonly projectInstructions: () => ReadonlyArray<HostExportProjectInstructions>;
   readonly listCanvases: () => ReadonlyArray<unknown>;
@@ -479,7 +506,10 @@ export function createLiveHostExportService(input: HostExportLiveDependencies): 
         pageHostExportSlice(input.listProjects(), cursor, limitOf(limit)),
     },
     projectMemory: { read: (projectId) => input.readProjectMemory(projectId) },
-    personMemory: { entries: () => input.personMemoryEntries() },
+    personMemory: {
+      entries: input.personMemoryEntries,
+      ...(input.personMemorySync === undefined ? {} : { sync: input.personMemorySync }),
+    },
     instructions: () => input.instructions(),
     projectInstructions: () => input.projectInstructions(),
     canvases: {

@@ -197,6 +197,7 @@ import {
 import { branchExists, remoteFetchUrl } from "../hub/codeThreadMoveGit";
 import { createThreadMoveSenders } from "../hub/threadMoveSenders";
 import { createHubMemberSenders } from "../hub/memberSenders";
+import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
 import { createPeerThreadsJournal } from "../hub/peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "../hub/peerThreadsRoutes";
 import { PeerThreadsService } from "../hub/peerThreadsService";
@@ -843,6 +844,7 @@ export function wireRemote(deps: RemoteDependencies) {
             (await hubLinkRoutes(request, facts)) ??
             (await peerDelegationRoutes(request)) ??
             (await peerThreadsRoutes(request)) ??
+            (await personMemorySync.route(request, facts)) ??
             (await peerCredentialRoutes(request)) ??
             (await threadMoveRoutes(request)) ??
             (await handoverRoutes(request)) ??
@@ -2412,6 +2414,18 @@ export function wireRemote(deps: RemoteDependencies) {
     hub: hubService,
     now: Date.now,
   });
+  const personMemorySync = createPersonMemorySyncTransport({
+    senders: hubMemberSenders,
+    identity: resolveHubIdentity,
+    transport: hubTransport,
+    synchronization: personMemory.synchronization,
+    now: Date.now,
+  });
+  personMemory.synchronization.bind(personMemorySync.network);
+  scheduleBackgroundInterval(
+    () => void personMemory.synchronization.tick().catch(() => undefined),
+    10_000,
+  );
   const peerThreadsJournal = createPeerThreadsJournal({
     journal: persistence.journal,
     connection: persistence.connection,
@@ -3747,6 +3761,7 @@ export function wireRemote(deps: RemoteDependencies) {
       listProjectIds: () => persistence.readProjects().map((project) => String(project.id)),
       readProjectMemory: (projectId) => persistence.readProjectMemory(decodeProjectId(projectId)),
       personMemoryEntries: () => personMemory.view().entries,
+      personMemorySync: () => personMemory.synchronization.view(),
       instructions: () => ({
         yours: octantInstructions.view(true).instructions,
         orchestration: octantInstructions.view(true).orchestration,

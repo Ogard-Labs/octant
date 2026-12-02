@@ -11,6 +11,9 @@ import {
 import {
   DEFAULT_PERSON_MEMORY_SETTINGS,
   PERSON_MEMORY_BLOCK_CUT,
+  PERSON_MEMORY_MAX_ENTRIES,
+  PERSON_MEMORY_SYNC_CHANGED,
+  PersonMemorySyncState,
   PERSON_MEMORY_CUT_AGGREGATE_TYPE,
   PERSON_MEMORY_ENTRY_AGGREGATE_TYPE,
   PERSON_MEMORY_ENTRY_RECORDED,
@@ -41,6 +44,7 @@ import {
   type PersonMemoryResult,
   type PersonMemorySettings,
   type PersonMemorySource,
+  type PersonMemorySyncContribution,
   type PersonMemoryThreadDigest,
   type PersonMemoryThreadRef,
   type PersonMemoryUntracedThread,
@@ -51,6 +55,7 @@ import {
   personMemoryBlockText,
   personMemoryEntryShown,
   sameThread,
+  sourceWithheld,
   searchPastThreads,
   type PastThreadHit,
   type PersonMemoryWithheld,
@@ -61,11 +66,11 @@ import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
 import type { SqliteConnection } from "../persistence/sqlitePort";
-import {
-  clampCheckpointsToJournalHead,
-  deleteJournalEvents,
-  reconcileAggregateHeads,
-} from "../persistence/threadPurge";
+import { clampCheckpointsToJournalHead, deleteJournalEvents } from "../persistence/threadPurge";
+
+import { redactForPersonMemory } from "./personMemorySweep";
+import { memorySourceFingerprint } from "./personMemorySyncPolicy";
+import { PersonMemorySynchronization } from "./personMemorySynchronization";
 
 interface AggregateKey {
   readonly aggregateType: string;
@@ -93,7 +98,8 @@ export function registerPersonMemoryEvents(registry: EventRegistry): EventRegist
     .register(PERSON_MEMORY_THREAD_DISTILLED, 1, PersonMemoryThreadDistilled)
     .register(PERSON_MEMORY_THREAD_UNTRACED, 1, PersonMemoryThreadUntraced)
     .register(PERSON_MEMORY_TURN_TYPED, 1, PersonMemoryTurnTyped)
-    .register(PERSON_MEMORY_BLOCK_CUT, 1, PersonMemoryBlockCut);
+    .register(PERSON_MEMORY_BLOCK_CUT, 1, PersonMemoryBlockCut)
+    .register(PERSON_MEMORY_SYNC_CHANGED, 1, PersonMemorySyncState);
 }
 
 /** A stable aggregate id for one thread's digest or mark, from its mode and id. */
@@ -129,7 +135,11 @@ export type PersonMemorySaveOutcome =
 
 export interface PersonMemoryStoreDependencies {
   readonly connection: SqliteConnection;
-  readonly journal: Pick<Journal, "append" | "replayAggregateType" | "subscribeCommitted">;
+  readonly journal: Pick<
+    Journal,
+    "append" | "replayAggregateType" | "subscribeCommitted" | "transaction"
+  >;
+  readonly namesProtectedPath?: (text: string) => boolean;
   readonly uuid: () => string;
   readonly clock: () => UtcTimestamp;
   readonly actor: EventActor;
@@ -173,16 +183,51 @@ export class PersonMemoryStore {
    */
   readonly #erasures = new Map<string, number>();
   readonly #unsubscribe: () => void;
+  readonly synchronization: PersonMemorySynchronization;
 
   constructor(dependencies: PersonMemoryStoreDependencies) {
     this.#dependencies = dependencies;
     this.#hydrate();
+    this.synchronization = new PersonMemorySynchronization({
+      connection: dependencies.connection,
+      journal: dependencies.journal,
+      actor: dependencies.actor,
+      now: dependencies.clock,
+      contributions: () => this.#syncContributions(),
+      eraseLocal: (ids) => {
+        const existing = [...ids].filter((id) => this.#entries.has(String(id)));
+        this.#erase(
+          existing.map((id) => ({
+            aggregateType: PERSON_MEMORY_ENTRY_AGGREGATE_TYPE,
+            aggregateId: String(id),
+          })),
+        );
+        for (const id of existing) {
+          this.#entries.delete(String(id));
+          this.#savedEntryIds.delete(String(id));
+        }
+      },
+      forgetLocal: () => this.#forgetEverything(undefined),
+      reviseLocal: (entries) => {
+        const now = dependencies.clock();
+        for (const [id, content] of entries) {
+          const entry = this.#entries.get(String(id));
+          if (entry !== undefined && (entry.content !== content || entry.editedAt === undefined)) {
+            this.#writeEntry({ ...entry, content, editedAt: now, updatedAt: now });
+          }
+        }
+      },
+      reloadLocal: () => this.#reload(),
+      safeContent: (text) => this.#safeForSync(text),
+    });
+    if (this.synchronization.enabled) this.#removePurgedSources();
     this.#unsubscribe = dependencies.journal.subscribeCommitted((append) =>
       this.#onCommitted(append),
     );
   }
 
   close(): void {
+    this.synchronization.close();
     this.#unsubscribe();
   }
 
@@ -329,6 +374,7 @@ export class PersonMemoryStore {
   }
 
   view(): PersonMemoryView {
+    const sync = this.synchronization.view();
     return {
       kind: "person-memory",
       settings: this.#settings,
@@ -336,6 +382,7 @@ export class PersonMemoryStore {
       entries: [...this.#entries.values()].sort((left, right) =>
         right.updatedAt.localeCompare(left.updatedAt),
       ),
+      ...(sync === undefined ? {} : { sync }),
       rememberedThreads: this.#digests.size,
       untracedThreads: [...this.#untraced.values()]
         .map(({ version: _version, ...thread }) => thread)
@@ -387,8 +434,21 @@ export class PersonMemoryStore {
   /** The person-memory block for a thread's turn, or `undefined` when it gets none. */
   blockFor(scope: PersonMemoryThreadScope): string | undefined {
     if (!this.threadTakesPart(scope)) return undefined;
+    const entries = this.synchronization.enabled ? [] : [...this.#entries.values()];
+    const receiver = memorySourceFingerprint(scope);
+    const own = this.synchronization.ownKey();
+    const shared = this.synchronization
+      .entries()
+      .filter((entry) =>
+        entry.sources.some(
+          (source) =>
+            source.computer !== own ||
+            (source.source !== receiver && source.learnedAt <= scope.cutOff),
+        ),
+      );
     return personMemoryBlockText({
-      entries: [...this.#entries.values()],
+      entries,
+      shared,
       cutOff: scope.cutOff,
       withheld: this.#withheld(),
       receiver: scope,
@@ -494,6 +554,7 @@ export class PersonMemoryStore {
     });
     for (const entry of merged.recorded) this.#writeEntry(entry);
     for (const entry of merged.evicted) this.#eraseEntry(String(entry.id));
+    this.synchronization.localEntriesChanged(merged.evicted.length > 0);
     return "remembered";
   }
 
@@ -537,6 +598,7 @@ export class PersonMemoryStore {
       this.#writeEntry(entry, undefined, PERSON_MEMORY_ENTRY_SAVED);
     }
     for (const entry of merged.evicted) this.#eraseEntry(String(entry.id));
+    this.synchronization.localEntriesChanged(merged.evicted.length > 0);
     return { status: "saved", created };
   }
 
@@ -551,13 +613,52 @@ export class PersonMemoryStore {
         if (command.expectedVersion !== this.#settingsVersion) {
           return refused("stale-version", "Memory settings changed since you read them.");
         }
-        this.#writeSettings(
-          command.settings,
-          widensMemory(this.#settings, command.settings) ? "restart" : "keep",
-          actor,
-        );
+        if (this.synchronization.enabled) {
+          const withheld = new Set(
+            [...this.#settings.excludedProjectIds, ...command.settings.excludedProjectIds].map(
+              String,
+            ),
+          );
+          const sources = [...this.#digests.values()].map(({ source }) => source);
+          for (const entry of this.#entries.values()) sources.push(...entry.sources);
+          const threads = new Map(
+            sources
+              .filter(({ projectId }) => projectId !== undefined && withheld.has(String(projectId)))
+              .map((source) => [threadKey(source), source]),
+          );
+          try {
+            this.#dependencies.journal.transaction(() => {
+              this.#writeSettings(
+                command.settings,
+                widensMemory(this.#settings, command.settings) ? "restart" : "keep",
+                actor,
+              );
+              for (const thread of threads.values()) this.#forgetThread(thread, actor);
+            });
+          } catch (error) {
+            this.#reload();
+            throw error;
+          }
+          if (threads.size > 0) this.synchronization.sourcesChanged();
+        } else {
+          this.#writeSettings(
+            command.settings,
+            widensMemory(this.#settings, command.settings) ? "restart" : "keep",
+            actor,
+          );
+        }
         return this.view();
+      case "configure-person-memory-sync":
+        return this.synchronization.configure(command, actor)
+          ? this.view()
+          : refused(
+              "malformed",
+              "Choose a currently paired computer approved for memory sync. Pending erasures need their original memory computer.",
+            );
       case "edit-person-memory-entry": {
+        if (this.synchronization.enabled || command.syncRevision !== undefined) {
+          return refused("stale-version", "Reload the shared memory before editing it.");
+        }
         const entry = this.#entries.get(String(command.entryId));
         if (entry === undefined) return refused("not-found", "That memory is already gone.");
         const now = this.#dependencies.clock();
@@ -568,18 +669,82 @@ export class PersonMemoryStore {
         return this.view();
       }
       case "delete-person-memory-entry":
+        if (this.synchronization.delete(command.entryId, actor)) return this.view();
         if (!this.#entries.has(String(command.entryId))) {
           return refused("not-found", "That memory is already gone.");
         }
         this.#eraseEntry(String(command.entryId));
+        this.synchronization.sourcesChanged();
         return this.view();
       case "forget-person-memory":
-        this.#forgetEverything(actor);
+        if (!this.synchronization.forget(actor)) this.#forgetEverything(actor);
         return this.view();
       case "set-thread-leaves-no-trace":
         this.#markThread(command, actor);
         return this.view();
     }
+  }
+
+  async editSharedEntry(
+    command: Extract<PersonMemoryCommand, { kind: "edit-person-memory-entry" }>,
+  ): Promise<PersonMemoryResult> {
+    if (!this.synchronization.entries().some(({ id }) => id === command.entryId)) {
+      return refused("not-found", "That memory is already gone.");
+    }
+    if (!this.#safeForSync(command.content)) {
+      return refused(
+        "malformed",
+        "Remove credentials and protected file paths before sharing this memory.",
+      );
+    }
+    if (
+      command.syncRevision === undefined ||
+      !(await this.synchronization.edit({
+        id: command.entryId,
+        revision: command.syncRevision,
+        content: command.content,
+      }))
+    ) {
+      return refused(
+        "stale-version",
+        "This memory changed or could not sync. Review the current entry before saving again.",
+      );
+    }
+    return this.view();
+  }
+
+  #safeForSync(text: string): boolean {
+    return (
+      redactForPersonMemory(text) === text && this.#dependencies.namesProtectedPath?.(text) !== true
+    );
+  }
+
+  #syncContributions(): ReadonlyArray<PersonMemorySyncContribution> {
+    const withheld = this.#withheld();
+    return [...this.#entries.values()]
+      .flatMap((entry) => {
+        if (!this.#safeForSync(entry.content)) return [];
+        const sources = entry.sources
+          .filter(
+            (source) => !sourceWithheld(source, withheld) && !this.#gone.has(threadKey(source)),
+          )
+          .map((source) => ({
+            source: memorySourceFingerprint(source),
+            learnedAt: source.endedAt,
+          }));
+        return sources.length === 0
+          ? []
+          : [
+              {
+                id: entry.id,
+                kind: entry.kind,
+                content: entry.content,
+                edited: entry.editedAt !== undefined,
+                sources,
+              },
+            ];
+      })
+      .slice(0, PERSON_MEMORY_MAX_ENTRIES);
   }
 
   #withheld(): PersonMemoryWithheld {
@@ -633,6 +798,7 @@ export class PersonMemoryStore {
     // Marking a thread erases what was already remembered from it.
     this.#erasures.set(key, (this.#erasures.get(key) ?? 0) + 1);
     this.#forgetThread(thread, actor);
+    this.synchronization.sourcesChanged();
   }
 
   #forgetThread(
@@ -751,18 +917,17 @@ export class PersonMemoryStore {
   #erase(aggregates: ReadonlyArray<AggregateKey>): void {
     if (aggregates.length === 0) return;
     const { connection } = this.#dependencies;
-    connection.pragma("foreign_keys = OFF");
-    try {
-      connection.transaction(() => {
-        deleteJournalEvents(connection, aggregates);
-        reconcileAggregateHeads(connection);
-        // Erasing the newest events would otherwise leave projection
-        // checkpoints past the journal head, which recovery reads as damage.
-        clampCheckpointsToJournalHead(connection);
-      })();
-    } finally {
-      connection.pragma("foreign_keys = ON");
-    }
+    connection.transaction(() => {
+      const forgetHead = connection.prepare(
+        "DELETE FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+      );
+      for (const { aggregateType, aggregateId } of aggregates)
+        forgetHead.run(aggregateType, aggregateId);
+      deleteJournalEvents(connection, aggregates);
+      // Erasing the newest events would otherwise leave projection
+      // checkpoints past the journal head, which recovery reads as damage.
+      clampCheckpointsToJournalHead(connection);
+    })();
   }
 
   /** Every aggregate of a type, the superseded ones too. */
@@ -857,7 +1022,49 @@ export class PersonMemoryStore {
         ]);
       }
       this.#forgetThread(thread);
+      this.synchronization.sourcesChanged();
     }
+  }
+
+  #removePurgedSources(): void {
+    // A committed purge can outlive the process that was about to consume it.
+    const connection = this.#dependencies.connection;
+    const purged = connection.prepare(
+      "SELECT 1 FROM thread_purge_tombstone WHERE mode = ? AND thread_id = ?",
+    );
+    const deleted = connection.prepare(
+      "SELECT 1 FROM chat_thread_projection WHERE thread_id = ? AND lifecycle = 'deleted'",
+    );
+    const sources = new Map(
+      [...this.#entries.values()].flatMap(({ sources }) =>
+        sources.map((source) => [threadKey(source), source] as const),
+      ),
+    );
+    for (const [key, source] of sources) {
+      const id = String(source.threadId);
+      if (
+        purged.get(source.mode, id) !== undefined ||
+        (source.mode === "chat" && deleted.get(id) !== undefined)
+      ) {
+        this.#gone.add(key);
+        this.#forgetThread(source);
+      }
+    }
+  }
+
+  #reload(): void {
+    this.#settings = DEFAULT_PERSON_MEMORY_SETTINGS;
+    this.#since = undefined;
+    this.#typedSince = undefined;
+    this.#settingsVersion = 0;
+    this.#entries.clear();
+    this.#digests.clear();
+    this.#learned.clear();
+    this.#untraced.clear();
+    this.#savedEntryIds.clear();
+    this.#typedTurns.clear();
+    this.#cuts.clear();
+    this.#hydrate();
   }
 
   #hydrate(): void {

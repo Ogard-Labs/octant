@@ -4,6 +4,7 @@ import {
   decodePersonMemoryCommand,
   decodePersonMemoryResult,
   type PersonMemoryCommand,
+  type PersonMemoryView,
 } from "@octant/contracts/person-memory";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isLoopbackHostname } from "../shellRoutes";
@@ -27,20 +28,24 @@ function corsHeaders(origin: string | null): Record<string, string> {
 function json(body: unknown, status: number, origin: string | null): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", ...corsHeaders(origin) },
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      ...corsHeaders(origin),
+    },
   });
 }
 
 export interface PersonMemoryRouteDependencies {
-  readonly store: Pick<PersonMemoryStore, "view" | "change">;
+  readonly store: Pick<PersonMemoryStore, "view" | "change"> &
+    Partial<Pick<PersonMemoryStore, "editSharedEntry">>;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
 }
 
 /**
- * Settings › Memory. Reading and changing both need a window on this host: a
- * paired device may be granted only some Projects, and person memory crosses
- * them, so a device is refused even a read.
+ * Settings › Memory admits the host's own person. Enrollment requires
+ * consent from a local window on each computer.
  */
 export function createPersonMemoryRouteHandler(dependencies: PersonMemoryRouteDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -80,8 +85,13 @@ export function createPersonMemoryRouteHandler(dependencies: PersonMemoryRouteDe
         origin,
       );
     }
+    const isLocal = principal.kind === "local-window";
+    const forPrincipal = (view: PersonMemoryView): PersonMemoryView =>
+      view.sync === undefined || isLocal
+        ? view
+        : { ...view, sync: { ...view.sync, canConfigure: false } };
     if (url.pathname === PERSON_MEMORY_PATH && request.method === "GET") {
-      return json(dependencies.store.view(), 200, origin);
+      return json(forPrincipal(dependencies.store.view()), 200, origin);
     }
     if (url.pathname === PERSON_MEMORY_COMMAND_PATH && request.method === "POST") {
       let command: PersonMemoryCommand;
@@ -100,8 +110,26 @@ export function createPersonMemoryRouteHandler(dependencies: PersonMemoryRouteDe
           origin,
         );
       }
-      const result = dependencies.store.change(command, eventActorForPrincipal(principal));
-      return json(result, result.kind === "person-memory-refused" ? 409 : 200, origin);
+      if (command.kind === "configure-person-memory-sync" && !isLocal) {
+        return json(
+          decodePersonMemoryResult({
+            kind: "person-memory-refused",
+            reason: "unauthorized",
+            message: "Change sync enrollment from a window on this computer.",
+          }),
+          403,
+          origin,
+        );
+      }
+      const result =
+        command.kind === "edit-person-memory-entry" &&
+        command.syncRevision !== undefined &&
+        dependencies.store.editSharedEntry !== undefined
+          ? await dependencies.store.editSharedEntry(command)
+          : dependencies.store.change(command, eventActorForPrincipal(principal));
+      return result.kind === "person-memory-refused"
+        ? json(result, 409, origin)
+        : json(forPrincipal(result), 200, origin);
     }
     return json({ error: "Memory route is not found." }, 404, origin);
   };

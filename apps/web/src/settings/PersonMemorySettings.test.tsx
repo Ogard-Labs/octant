@@ -98,6 +98,66 @@ describe("PersonMemorySettings", () => {
     });
   });
 
+  it("keeps the local draft and shows the newer shared entry after a conflict", async () => {
+    const user = userEvent.setup();
+    const computer = { id: "cc000000-0000-4000-8000-000000000004", name: "Desktop" };
+    const sharedView = (content: string, revision: number) =>
+      view({
+        sync: {
+          role: "replica",
+          availableComputers: [computer],
+          enrolledComputers: [computer],
+          entries: [
+            {
+              id: ENTRY,
+              kind: "preference",
+              content,
+              updatedAt: "2026-11-01T10:00:00.000Z",
+              revision,
+              computers: ["Desktop"],
+            },
+          ],
+          revision,
+          pending: false,
+          pendingErasure: false,
+          lastErasureRevision: 0,
+          atCapacity: false,
+          pendingComputers: [],
+          unconfirmedComputers: [],
+        },
+      });
+    const read = vi.fn(async () => sharedView("Prefers CSV.", 4));
+    read
+      .mockResolvedValueOnce(sharedView("Prefers CSV.", 4))
+      .mockResolvedValue(sharedView("Prefers parquet.", 5));
+    const change = vi.fn(
+      async (): Promise<PersonMemoryResult> => ({
+        kind: "person-memory-refused",
+        reason: "stale-version",
+        message: "Memory changed.",
+      }),
+    );
+    render(<PersonMemorySettings client={{ read, change }} projectNames={projectNames} />);
+    expect(await screen.findByText("Learned on Desktop.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    const input = screen.getByRole("textbox", { name: "Memory text" });
+    await user.clear(input);
+    await user.type(input, "Prefers plain text.");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(change).toHaveBeenCalledWith({
+      kind: "edit-person-memory-entry",
+      entryId: ENTRY,
+      content: "Prefers plain text.",
+      syncRevision: 4,
+    });
+    expect(await screen.findByText("The shared entry now says “Prefers parquet.”")).toBeVisible();
+    expect(input).toHaveValue("Prefers plain text.");
+    await user.click(screen.getByRole("button", { name: "Save over current" }));
+    expect(change).toHaveBeenLastCalledWith(
+      expect.objectContaining({ syncRevision: 5, content: "Prefers plain text." }),
+    );
+  });
+
   it("says memory lives on the host where no client reaches it", () => {
     render(<PersonMemorySettings client={undefined} projectNames={projectNames} />);
     expect(screen.getByText("Memory is shown on the computer running Octant only.")).toBeVisible();
