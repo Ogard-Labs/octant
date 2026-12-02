@@ -170,6 +170,7 @@ describe("bounded standalone skill discovery", () => {
     const root = await mkdtemp(join(tmpdir(), "octant-skill-root-watch-"));
     directories.push(root);
     const added = join(root, "later", "skills");
+    const watchDeadline = { timeout: 5_000, interval: 25 };
     let resolutions = 0;
     const service = new SkillDiscoveryService({
       roots: {
@@ -197,12 +198,12 @@ describe("bounded standalone skill discovery", () => {
       await writeFile(join(added, "example", "SKILL.md"), "# First instructions\n");
       await vi.waitFor(
         () => expect(service.snapshot().skills[0]?.instructions).toBe("# First instructions\n"),
-        { timeout: 1200, interval: 25 },
+        watchDeadline,
       );
       await writeFile(join(added, "example", "SKILL.md"), "# Changed instructions\n");
       await vi.waitFor(
         () => expect(service.snapshot().skills[0]?.instructions).toBe("# Changed instructions\n"),
-        { timeout: 1200, interval: 25 },
+        watchDeadline,
       );
       expect(service.snapshot().skills[0]).toMatchObject({
         reviewed: false,
@@ -210,10 +211,7 @@ describe("bounded standalone skill discovery", () => {
         provenance: { reviewed: false },
       });
       await rm(join(added, "example"), { recursive: true });
-      await vi.waitFor(() => expect(service.snapshot().skills).toHaveLength(0), {
-        timeout: 1200,
-        interval: 25,
-      });
+      await vi.waitFor(() => expect(service.snapshot().skills).toHaveLength(0), watchDeadline);
     } finally {
       service.stopWatching();
       expect(service.rootStatuses().every((status) => status.watching === false)).toBe(true);

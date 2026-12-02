@@ -12,6 +12,33 @@ import {
 const identity = `sha256:${"a".repeat(64)}`;
 
 describe("durable owned-process receipts", () => {
+  it("waits for a killed group whose last member exits between ownership checks", async () => {
+    let leader: string | undefined = identity;
+    let killed = false;
+    let postKillChecks = 0;
+    const witness = { pid: 4322, processIdentity: `sha256:${"c".repeat(64)}` };
+    const kill = vi.fn((_pid: number, signal: NodeJS.Signals) => {
+      leader = undefined;
+      killed ||= signal === "SIGKILL";
+    });
+    await expect(
+      terminateOwnedProcess(
+        4321,
+        identity,
+        30,
+        async () => leader,
+        kill,
+        () => !killed || postKillChecks++ < 2,
+        [witness],
+        async () => (killed ? [] : [witness]),
+      ),
+    ).resolves.toBeUndefined();
+    expect(kill.mock.calls).toEqual([
+      [4321, "SIGTERM"],
+      [4321, "SIGKILL"],
+    ]);
+  });
+
   it("does not escalate against a reused process group after the original identity changes during TERM", async () => {
     let observed = identity;
     const kill = vi.fn((_pid: number, signal: NodeJS.Signals) => {

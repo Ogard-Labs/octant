@@ -232,7 +232,10 @@ export async function terminateOwnedProcess(
   if (await waitUntilReleased(owns, timeoutMs)) return;
   if (!(await owns())) return;
   killProcessGroup(pid, "SIGKILL");
-  if (!(await waitUntilReleased(owns, timeoutMs)))
+  // The last witness can exit between reading the group and its members.
+  // After the final signal, wait for disappearance even if the sample lost it.
+  const remaining = () => owns().catch(() => processGroupExists(pid));
+  if (!(await waitUntilReleased(remaining, timeoutMs)))
     throw new Error("Owned process did not terminate after SIGKILL.");
 }
 
