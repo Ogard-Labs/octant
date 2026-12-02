@@ -189,10 +189,7 @@ export function makeProviderDriver(
         }),
       };
     }
-    if (
-      instance.driverKind === "antigravity" &&
-      options.antigravityStatusLineBridge !== undefined
-    ) {
+    if (instance.driverKind === "antigravity") {
       return {
         ...driver,
         contextFacts: makeAntigravityStatusLineUsageFacts({
@@ -201,7 +198,9 @@ export function makeProviderDriver(
           ...(configuration.authentication === undefined
             ? {}
             : { authentication: configuration.authentication }),
-          bridge: options.antigravityStatusLineBridge,
+          ...(options.antigravityStatusLineBridge === undefined
+            ? {}
+            : { bridge: options.antigravityStatusLineBridge }),
         }),
       };
     }

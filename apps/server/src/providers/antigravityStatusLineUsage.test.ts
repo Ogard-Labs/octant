@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -21,6 +22,8 @@ import {
   canonicalAntigravityWindowId,
   makeAntigravityStatusLineUsageFacts,
   parseAntigravityStatusLinePayload,
+  parseAntigravityUsageCommandPayload,
+  runAntigravityUsageCommand,
 } from "./antigravityStatusLineUsage";
 
 const instanceId = "11111111-1111-4111-8111-111111111111" as ProviderInstanceId;
@@ -274,7 +277,121 @@ describe("antigravity status-line usage", () => {
     ).toBe("echo user-owned");
   });
 
-  it("reports plan-limits-do-not-apply for api-key and agent-platform and reads passive snapshots for personal sign-in", async () => {
+  it("parses agy usage --json payloads and rejects non-success or invalid values", () => {
+    const now = new Date("2026-12-02T20:45:00.000Z");
+    const reading = parseAntigravityUsageCommandPayload(
+      JSON.stringify({
+        conversation_id: "",
+        status: "SUCCESS",
+        duration_seconds: 0,
+        num_turns: 0,
+        usage: { total_tokens: 0 },
+        command: {
+          name: "usage",
+          data: {
+            groups: [
+              {
+                name: "Gemini Models",
+                buckets: [
+                  {
+                    id: "gemini-weekly",
+                    window: "weekly",
+                    remaining_fraction: 0.77,
+                    reset_time: "2026-12-08T10:15:34Z",
+                  },
+                  {
+                    id: "gemini-5h",
+                    window: "5h",
+                    remaining_fraction: 0.67,
+                    reset_time: "2026-12-02T21:46:59Z",
+                  },
+                ],
+              },
+              {
+                name: "Claude and GPT models",
+                buckets: [
+                  {
+                    id: "3p-weekly",
+                    window: "weekly",
+                    remaining_fraction: 1,
+                    reset_time: "1970-01-01T00:00:00Z",
+                  },
+                  {
+                    id: "3p-5h",
+                    window: "5h",
+                    remaining_fraction: 1,
+                    reset_time: "1970-01-01T00:00:00Z",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      }),
+      now,
+    );
+    expect(reading).toBeDefined();
+    expect(reading?.buckets.map((bucket) => bucket.id)).toEqual([
+      "gemini-5h",
+      "gemini-weekly",
+      "3p-5h",
+      "3p-weekly",
+    ]);
+    expect(reading?.buckets[0]?.remainingFraction).toBeCloseTo(0.67, 6);
+    expect(reading?.buckets[0]?.resetsAt).toBe("2026-12-02T21:46:59.000Z");
+    expect(reading?.buckets[2]?.resetsAt).toBeUndefined();
+    expect(reading?.buckets[3]?.resetsAt).toBeUndefined();
+
+    expect(
+      parseAntigravityUsageCommandPayload(
+        JSON.stringify({
+          status: "ERROR",
+          command: { name: "usage", data: { groups: [] } },
+        }),
+        now,
+      ),
+    ).toBeUndefined();
+    expect(
+      parseAntigravityUsageCommandPayload(
+        JSON.stringify({
+          status: "SUCCESS",
+          command: {
+            name: "usage",
+            data: { groups: [{ buckets: [{ id: "gemini-5h", remaining_fraction: 1.5 }] }] },
+          },
+        }),
+        now,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("runs agy usage --json directly against an executable and parses its structured output", async () => {
+    const root = makeTempDir();
+    const fakeAgy = join(root, "agy");
+    writeFileSync(
+      fakeAgy,
+      `#!/bin/sh
+if [ "$1" = "usage" ] && [ "$2" = "--json" ]; then
+  printf '{"status":"SUCCESS","num_turns":0,"usage":{"total_tokens":0},"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","remaining_fraction":0.82,"reset_time":"2026-12-02T23:00:00Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]}]}}}\\n'
+  exit 0
+fi
+exit 2
+`,
+      { encoding: "utf8" },
+    );
+    chmodSync(fakeAgy, 0o700);
+
+    const reading = await runAntigravityUsageCommand({
+      binaryPath: fakeAgy,
+      timeoutMs: 5_000,
+      now: () => new Date("2026-12-02T21:00:00.000Z"),
+    });
+    expect(reading.buckets.map((bucket) => bucket.id)).toEqual(["gemini-5h", "3p-5h"]);
+    expect(reading.buckets[0]?.remainingFraction).toBeCloseTo(0.82, 6);
+    expect(reading.buckets[1]?.resetsAt).toBeUndefined();
+  });
+
+  it("queries agy usage --json directly for personal sign-in, falls back to passive snapshots, and rejects api-key", async () => {
     const root = makeTempDir();
     const bridge = new AntigravityStatusLineBridge({
       dataDirectory: join(root, "data"),
@@ -286,6 +403,10 @@ describe("antigravity status-line usage", () => {
       instanceId,
       authentication: "api-key",
       bridge,
+      readings: new Map(),
+      runUsageCommand: async () => {
+        throw new Error("should not be called for api-key");
+      },
     });
     expect(apiKeyFacts.limitsCapture).toBeUndefined();
     const apiKeyResult = await Effect.runPromise(
@@ -294,14 +415,62 @@ describe("antigravity status-line usage", () => {
     expect(apiKeyResult._tag).toBe("Failure");
     if (apiKeyResult._tag === "Failure") expect(apiKeyResult.failure.category).toBe("unsupported");
 
-    const personalFacts = makeAntigravityStatusLineUsageFacts({
+    // Direct `agy usage --json` works out of the box without any statusLine bridge connected.
+    let cliCalls = 0;
+    const directFacts = makeAntigravityStatusLineUsageFacts({
+      instanceId,
+      authentication: "provider-owned",
+      readings: new Map(),
+      clock: () => "2026-11-26T11:05:00.000Z",
+      runUsageCommand: async () => {
+        cliCalls += 1;
+        return {
+          recordedAt: "2026-11-26T11:05:00.000Z" as UtcTimestamp,
+          buckets: [
+            {
+              id: "gemini-5h",
+              remainingFraction: 0.7,
+              resetsAt: "2026-11-26T15:00:00.000Z" as UtcTimestamp,
+            },
+            {
+              id: "3p-5h",
+              remainingFraction: 1,
+            },
+          ],
+        };
+      },
+    });
+    expect(directFacts.limitsCapture).toBeUndefined();
+    const directResult = await Effect.runPromise(
+      Effect.scoped(
+        Effect.result(directFacts.observeServiceLimits({ instanceId, onDemand: true })),
+      ),
+    );
+    expect(cliCalls).toBe(1);
+    expect(directResult._tag).toBe("Success");
+    if (directResult._tag === "Success") {
+      expect(directResult.success.rateLimitWindows?.map((window) => window.window)).toEqual([
+        "gemini:five_hour",
+        "claude_gpt:five_hour",
+      ]);
+      expect(directResult.success.rateLimitWindows?.[0]?.utilization).toBeCloseTo(0.3, 6);
+    }
+
+    // When `agy usage --json` fails (e.g. older agy < 1.5.22), falls back to a fresh passive reading.
+    const fallbackFacts = makeAntigravityStatusLineUsageFacts({
       instanceId,
       authentication: "provider-owned",
       bridge,
+      readings: new Map(),
+      runUsageCommand: async () => {
+        throw new Error("unknown command: usage");
+      },
     });
-    expect(personalFacts.limitsCapture?.status().connected).toBe(false);
+    expect(fallbackFacts.limitsCapture).toBeUndefined();
     const beforeReading = await Effect.runPromise(
-      Effect.scoped(Effect.result(personalFacts.observeServiceLimits({ instanceId }))),
+      Effect.scoped(
+        Effect.result(fallbackFacts.observeServiceLimits({ instanceId, onDemand: true })),
+      ),
     );
     expect(beforeReading._tag).toBe("Failure");
     if (beforeReading._tag === "Failure")
@@ -324,7 +493,9 @@ describe("antigravity status-line usage", () => {
       }),
     );
     const afterReading = await Effect.runPromise(
-      Effect.scoped(Effect.result(personalFacts.observeServiceLimits({ instanceId }))),
+      Effect.scoped(
+        Effect.result(fallbackFacts.observeServiceLimits({ instanceId, onDemand: true })),
+      ),
     );
     expect(afterReading._tag).toBe("Success");
     if (afterReading._tag === "Success") {

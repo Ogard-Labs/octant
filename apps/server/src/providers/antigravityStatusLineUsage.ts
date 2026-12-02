@@ -26,14 +26,20 @@ import { planUsageWindowStatus } from "@octant/domain";
 import type {
   ProviderContextFactsSource,
   ProviderLimitsCaptureCapability,
-  ProviderLimitsCaptureRefreshResult,
   ProviderLimitsCaptureStatus,
 } from "@octant/provider-sdk/context-facts";
 import { Effect } from "effect";
-import { accountUsageFailure, isRecord } from "./accountUsageEndpoint";
+import {
+  accountUsageFailure,
+  isRecord,
+  readAccountUsage,
+  sharedAccountUsageReadings,
+  type AccountUsageReadings,
+} from "./accountUsageEndpoint";
 
 const MAX_FILE_BYTES = 1_048_576;
 const MAX_BUCKETS = 32;
+const USAGE_COMMAND_TIMEOUT_MS = 15_000;
 const DEFAULT_SETTINGS_SUBDIR = join(".gemini", "antigravity-cli");
 const BRIDGE_SCRIPT_NAME = "antigravity-statusline-bridge.mjs";
 const READING_FILE_NAME = "antigravity-statusline-reading.json";
@@ -170,6 +176,78 @@ export function canonicalAntigravityWindowId(bucketId: string): string {
   return normalizedScope.length > 0 ? normalizedScope : "quota";
 }
 
+function parseRawQuotaBucket(
+  id: string,
+  raw: Readonly<Record<string, unknown>>,
+  now: Date,
+): AntigravityQuotaBucket | "skip" | "invalid" {
+  if (raw.disabled === true) return "skip";
+  const trimmedId = id.trim();
+  if (trimmedId.length === 0 || Buffer.byteLength(trimmedId, "utf8") > 128) return "invalid";
+
+  const rawFraction = raw.remaining_fraction;
+  if (
+    rawFraction !== undefined &&
+    rawFraction !== null &&
+    (typeof rawFraction !== "number" ||
+      !Number.isFinite(rawFraction) ||
+      rawFraction < 0 ||
+      rawFraction > 1)
+  ) {
+    return "invalid";
+  }
+
+  const rawAmount = raw.remaining_amount;
+  if (
+    rawAmount !== undefined &&
+    rawAmount !== null &&
+    (typeof rawAmount !== "number" || !Number.isFinite(rawAmount) || rawAmount < 0)
+  ) {
+    return "invalid";
+  }
+
+  const rawResetSeconds = raw.reset_in_seconds;
+  if (
+    rawResetSeconds !== undefined &&
+    rawResetSeconds !== null &&
+    (typeof rawResetSeconds !== "number" ||
+      !Number.isFinite(rawResetSeconds) ||
+      rawResetSeconds < 0)
+  ) {
+    return "invalid";
+  }
+
+  // Antigravity emits Unix epoch 0 ("1970-01-01T00:00:00Z") for untouched
+  // buckets whose reset window has not started yet.
+  let resetsAt: UtcTimestamp | undefined;
+  const parsedResetTime = parseIsoTimestamp(raw.reset_time);
+  if (parsedResetTime !== undefined) {
+    resetsAt = Date.parse(parsedResetTime) > 0 ? parsedResetTime : undefined;
+  } else if (typeof rawResetSeconds === "number") {
+    resetsAt =
+      rawResetSeconds === 0 && rawFraction === 1
+        ? undefined
+        : (new Date(now.getTime() + rawResetSeconds * 1000).toISOString() as UtcTimestamp);
+  }
+
+  // Go/proto3 JSON may omit a zero remaining_fraction when a bucket is exhausted.
+  const remainingFraction =
+    typeof rawFraction === "number"
+      ? rawFraction
+      : rawAmount === undefined && resetsAt !== undefined
+        ? 0
+        : undefined;
+  const remainingAmount = typeof rawAmount === "number" ? rawAmount : undefined;
+  if (remainingFraction === undefined && remainingAmount === undefined) return "skip";
+
+  return {
+    id: trimmedId,
+    ...(remainingFraction === undefined ? {} : { remainingFraction }),
+    ...(remainingAmount === undefined ? {} : { remainingAmount }),
+    ...(resetsAt === undefined ? {} : { resetsAt }),
+  };
+}
+
 /**
  * Parses and sanitizes Antigravity CLI's documented `statusLine` stdin payload.
  * Retains only `recordedAt`, `planTier`, and non-disabled `quota` buckets —
@@ -196,71 +274,9 @@ export function parseAntigravityStatusLinePayload(
   for (const id of [...keys].sort(compareBucketIds)) {
     const raw = rawQuota[id];
     if (!isRecord(raw)) return undefined;
-    if (raw.disabled === true) continue;
-    const trimmedId = id.trim();
-    if (trimmedId.length === 0 || Buffer.byteLength(trimmedId, "utf8") > 128) return undefined;
-
-    const rawFraction = raw.remaining_fraction;
-    if (
-      rawFraction !== undefined &&
-      rawFraction !== null &&
-      (typeof rawFraction !== "number" ||
-        !Number.isFinite(rawFraction) ||
-        rawFraction < 0 ||
-        rawFraction > 1)
-    ) {
-      return undefined;
-    }
-
-    const rawAmount = raw.remaining_amount;
-    if (
-      rawAmount !== undefined &&
-      rawAmount !== null &&
-      (typeof rawAmount !== "number" || !Number.isFinite(rawAmount) || rawAmount < 0)
-    ) {
-      return undefined;
-    }
-
-    const rawResetSeconds = raw.reset_in_seconds;
-    if (
-      rawResetSeconds !== undefined &&
-      rawResetSeconds !== null &&
-      (typeof rawResetSeconds !== "number" ||
-        !Number.isFinite(rawResetSeconds) ||
-        rawResetSeconds < 0)
-    ) {
-      return undefined;
-    }
-
-    // Antigravity emits Unix epoch 0 ("1970-01-01T00:00:00Z") for untouched
-    // buckets whose reset window has not started yet.
-    let resetsAt: UtcTimestamp | undefined;
-    const parsedResetTime = parseIsoTimestamp(raw.reset_time);
-    if (parsedResetTime !== undefined) {
-      resetsAt = Date.parse(parsedResetTime) > 0 ? parsedResetTime : undefined;
-    } else if (typeof rawResetSeconds === "number") {
-      resetsAt =
-        rawResetSeconds === 0 && rawFraction === 1
-          ? undefined
-          : (new Date(now.getTime() + rawResetSeconds * 1000).toISOString() as UtcTimestamp);
-    }
-
-    // Go/proto3 JSON may omit a zero remaining_fraction when a bucket is exhausted.
-    const remainingFraction =
-      typeof rawFraction === "number"
-        ? rawFraction
-        : rawAmount === undefined && resetsAt !== undefined
-          ? 0
-          : undefined;
-    const remainingAmount = typeof rawAmount === "number" ? rawAmount : undefined;
-    if (remainingFraction === undefined && remainingAmount === undefined) continue;
-
-    buckets.push({
-      id: trimmedId,
-      ...(remainingFraction === undefined ? {} : { remainingFraction }),
-      ...(remainingAmount === undefined ? {} : { remainingAmount }),
-      ...(resetsAt === undefined ? {} : { resetsAt }),
-    });
+    const bucket = parseRawQuotaBucket(id, raw, now);
+    if (bucket === "invalid") return undefined;
+    if (bucket !== "skip") buckets.push(bucket);
   }
 
   if (buckets.length === 0) return undefined;
@@ -270,6 +286,170 @@ export function parseAntigravityStatusLinePayload(
     ...(planTier === undefined ? {} : { planTier }),
     buckets,
   };
+}
+
+/**
+ * Parses the structured JSON emitted by `agy usage --json` (introduced in `agy`
+ * 1.5.22). Retains only normalized quota buckets and optional `planTier`.
+ */
+export function parseAntigravityUsageCommandPayload(
+  rawText: string,
+  now: Date = new Date(),
+): AntigravityStatusLineReading | undefined {
+  if (Buffer.byteLength(rawText, "utf8") > MAX_FILE_BYTES) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(parsed)) return undefined;
+  if (typeof parsed.status === "string" && parsed.status.toUpperCase() !== "SUCCESS") {
+    return undefined;
+  }
+  const command = parsed.command;
+  if (!isRecord(command) || command.name !== "usage" || !isRecord(command.data)) {
+    return undefined;
+  }
+  const groups = command.data.groups;
+  if (!Array.isArray(groups)) return undefined;
+
+  const bucketsById = new Map<string, AntigravityQuotaBucket>();
+  let rawCount = 0;
+  for (const group of groups) {
+    if (!isRecord(group) || !Array.isArray(group.buckets)) continue;
+    for (const raw of group.buckets) {
+      rawCount += 1;
+      if (rawCount > MAX_BUCKETS) return undefined;
+      if (!isRecord(raw) || typeof raw.id !== "string") return undefined;
+      const bucket = parseRawQuotaBucket(raw.id, raw, now);
+      if (bucket === "invalid") return undefined;
+      if (bucket !== "skip") bucketsById.set(bucket.id, bucket);
+    }
+  }
+
+  const buckets = [...bucketsById.keys()]
+    .sort(compareBucketIds)
+    .map((id) => bucketsById.get(id)!)
+    .filter((bucket): bucket is AntigravityQuotaBucket => bucket !== undefined);
+  if (buckets.length === 0) return undefined;
+  const planTier = sanitizedPlanTier(command.data.plan_tier ?? parsed.plan_tier);
+  return {
+    recordedAt: now.toISOString() as UtcTimestamp,
+    ...(planTier === undefined ? {} : { planTier }),
+    buckets,
+  };
+}
+
+/**
+ * Runs the unmodified `agy usage --json` command to fetch the signed-in
+ * account's quota buckets without spending tokens or opening a terminal.
+ */
+export function runAntigravityUsageCommand(options: {
+  readonly binaryPath: string;
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+  readonly now?: () => Date;
+}): Promise<AntigravityStatusLineReading> {
+  const timeoutMs = options.timeoutMs ?? USAGE_COMMAND_TIMEOUT_MS;
+  const now = options.now ?? (() => new Date());
+  return new Promise((resolveReading, rejectReading) => {
+    if (options.signal?.aborted) {
+      rejectReading(new Error("Antigravity usage check was cancelled."));
+      return;
+    }
+
+    const child = spawn(options.binaryPath, ["usage", "--json"], {
+      cwd: tmpdir(),
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        NO_COLOR: "1",
+        TERM: "dumb",
+        AGY_CLI_DISABLE_AUTO_UPDATE: "1",
+      },
+    });
+
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    let settled = false;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const cleanup = () => {
+      clearTimeout(timeoutTimer);
+      if (killTimer !== undefined) clearTimeout(killTimer);
+      options.signal?.removeEventListener("abort", onAbort);
+    };
+
+    const terminateChild = () => {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // Ignore already-exited child.
+      }
+      killTimer = setTimeout(() => {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // Ignore already-exited child.
+        }
+      }, 500);
+      killTimer.unref?.();
+    };
+
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      rejectReading(new Error(message));
+    };
+
+    const onAbort = () => {
+      terminateChild();
+      fail("Antigravity usage check was cancelled.");
+    };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+
+    const timeoutTimer = setTimeout(() => {
+      terminateChild();
+      fail("Antigravity usage check timed out.");
+    }, timeoutMs);
+    timeoutTimer.unref?.();
+
+    child.stdout?.on("data", (chunk: Buffer) => {
+      if (settled) return;
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_FILE_BYTES) {
+        terminateChild();
+        fail("Antigravity usage output exceeded size limit.");
+        return;
+      }
+      chunks.push(chunk);
+    });
+    // Drain stderr so the child cannot block on a full pipe.
+    child.stderr?.resume();
+
+    child.on("error", () => {
+      fail("Could not launch `agy usage --json`.");
+    });
+
+    child.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (code !== 0) {
+        rejectReading(new Error("`agy usage --json` did not succeed."));
+        return;
+      }
+      const stdout = Buffer.concat(chunks).toString("utf8");
+      const reading = parseAntigravityUsageCommandPayload(stdout, now());
+      if (reading === undefined) {
+        rejectReading(new Error("`agy usage --json` returned unreadable quota data."));
+        return;
+      }
+      resolveReading(reading);
+    });
+  });
 }
 
 export function decodeStoredAntigravityReading(
@@ -902,58 +1082,108 @@ export function makeAntigravityStatusLineUsageFacts(options: {
   readonly instanceId: ProviderInstanceId;
   readonly authentication?: AcpAgentAuthentication;
   readonly binaryPath?: string;
-  readonly bridge: AntigravityStatusLineBridge;
+  readonly bridge?: AntigravityStatusLineBridge;
+  readonly readings?: AccountUsageReadings;
+  readonly runUsageCommand?: (
+    binaryPath: string,
+    signal?: AbortSignal,
+  ) => Promise<AntigravityStatusLineReading>;
   readonly clock?: () => string;
 }): ProviderContextFactsSource {
-  const clock = options.clock ?? (() => options.bridge.now());
+  const clock =
+    options.clock ??
+    (() => (options.bridge !== undefined ? options.bridge.now() : new Date().toISOString()));
+  const binaryPath = options.binaryPath ?? "agy";
+  const readings = options.readings ?? sharedAccountUsageReadings;
+  const runUsage =
+    options.runUsageCommand ??
+    ((bin: string, signal?: AbortSignal) =>
+      runAntigravityUsageCommand({
+        binaryPath: bin,
+        ...(signal === undefined ? {} : { signal }),
+        now: () => new Date(clock()),
+      }));
   const isPersonalSignIn =
     options.authentication !== "api-key" && options.authentication !== "agent-platform";
-  const limitsCapture: ProviderLimitsCaptureCapability | undefined = isPersonalSignIn
-    ? {
-        status: () => toCaptureStatus(options.bridge.status()),
-        connect: async () => toCaptureStatus(options.bridge.connect()),
-        disconnect: async () => {
-          const result = options.bridge.disconnect();
-          return { restored: result.restored, status: toCaptureStatus(result.status) };
-        },
-        triggerRefresh: async (): Promise<ProviderLimitsCaptureRefreshResult> => {
-          const launched = openAntigravityInteractiveTerminal(options.binaryPath ?? "agy");
-          return {
-            launched: launched.opened,
-            ...(launched.message === undefined ? {} : { message: launched.message }),
-          };
-        },
-      }
-    : options.bridge.status().connected
+  const bridge = options.bridge;
+  // `agy usage --json` works automatically without installing a statusLine hook.
+  // If a legacy status-line hook is still installed in settings.json, expose
+  // Disconnect so the person can cleanly remove it from Settings.
+  const limitsCapture: ProviderLimitsCaptureCapability | undefined =
+    bridge !== undefined && bridge.status().connected
       ? {
-          // If the person switched sign-in after connecting the host-wide
-          // statusLine hook, keep Disconnect reachable while withholding
-          // connect and terminal refresh actions.
           status: () => {
-            const { refreshActionLabel: _omitted, ...base } = toCaptureStatus(
-              options.bridge.status(),
-            );
-            return {
-              ...base,
-              summary: "Plan limits do not apply · status-line hook still installed",
-              connectedHint:
-                "Plan limits do not apply to this sign-in, but the Antigravity CLI status-line hook is still installed.",
-            };
+            const { refreshActionLabel: _omitted, ...base } = toCaptureStatus(bridge.status());
+            return isPersonalSignIn
+              ? {
+                  ...base,
+                  summary: "Legacy status-line hook installed · agy usage --json is automatic",
+                  connectedHint:
+                    "Octant now reads quota directly via `agy usage --json`. You can disconnect the legacy status-line hook.",
+                }
+              : {
+                  ...base,
+                  summary: "Plan limits do not apply · status-line hook still installed",
+                  connectedHint:
+                    "Plan limits do not apply to this sign-in, but the Antigravity CLI status-line hook is still installed.",
+                };
           },
           connect: async () => {
             throw new Error(
-              "Plan limits capture is only available for personal Google Antigravity sign-ins.",
+              isPersonalSignIn
+                ? "Antigravity quota is now read directly via `agy usage --json`; no status-line hook is needed."
+                : "Plan limits capture is only available for personal Google Antigravity sign-ins.",
             );
           },
           disconnect: async () => {
-            const result = options.bridge.disconnect();
+            const result = bridge.disconnect();
             return { restored: result.restored, status: toCaptureStatus(result.status) };
           },
         }
       : undefined;
+
+  const readFreshBridgeLimits = (observedNow: UtcTimestamp): ProviderServiceLimits | undefined => {
+    const reading = bridge?.readReading();
+    if (reading === undefined) return undefined;
+    return antigravityStatusLineLimits(options.instanceId, reading, observedNow);
+  };
+
+  const readCliUsage = Effect.gen(function* () {
+    const observedNow = new Date(clock()).toISOString() as UtcTimestamp;
+    const cliResult = yield* Effect.result(
+      Effect.tryPromise({
+        try: (signal) => runUsage(binaryPath, signal),
+        catch: () =>
+          accountUsageFailure(
+            "unavailable",
+            "Antigravity usage is unavailable. Sign in with `agy` and ensure `agy` 1.5.22+ is installed.",
+          ),
+      }),
+    );
+    if (cliResult._tag === "Success") {
+      const bridgePlanTier = bridge?.readReading()?.planTier;
+      const mergedReading: AntigravityStatusLineReading = {
+        ...cliResult.success,
+        ...(cliResult.success.planTier === undefined && bridgePlanTier !== undefined
+          ? { planTier: bridgePlanTier }
+          : {}),
+      };
+      const limits = antigravityStatusLineLimits(options.instanceId, mergedReading, observedNow);
+      if (limits !== undefined) return limits;
+      return yield* Effect.fail(
+        accountUsageFailure("unavailable", "Antigravity usage returned no active quota windows."),
+      );
+    }
+    // On older `agy` builds (< 1.5.22) without `agy usage --json`, fall back to
+    // any unexpired passive `statusLine` reading already captured on disk.
+    const fallback = readFreshBridgeLimits(observedNow);
+    if (fallback !== undefined) return fallback;
+    return yield* Effect.fail(cliResult.failure);
+  });
+
   return {
     observeModelLimits: () => Effect.succeed([]),
-    observeServiceLimits: ({ instanceId }) => {
+    observeServiceLimits: ({ instanceId, onDemand }) => {
       if (String(instanceId) !== String(options.instanceId)) {
         return Effect.fail(
           accountUsageFailure("invalid-configuration", "Provider instance does not match."),
@@ -967,26 +1197,29 @@ export function makeAntigravityStatusLineUsageFacts(options: {
           ),
         );
       }
-      const reading = options.bridge.readReading();
-      if (reading === undefined) {
-        return Effect.fail(
-          accountUsageFailure(
-            "unavailable",
-            "No Antigravity status-line reading yet. Connect the status line and open interactive agy in a terminal.",
-          ),
-        );
-      }
-      const observedNow = new Date(clock()).toISOString() as UtcTimestamp;
-      const limits = antigravityStatusLineLimits(options.instanceId, reading, observedNow);
-      if (limits === undefined) {
-        return Effect.fail(
-          accountUsageFailure(
-            "unavailable",
-            "Antigravity status-line reading has expired. Open interactive agy in a terminal to refresh.",
-          ),
-        );
-      }
-      return Effect.succeed(limits);
+      const key = `antigravity:${String(options.instanceId)}:${binaryPath}`;
+      return readAccountUsage(readings, key, readCliUsage, onDemand === true, () =>
+        Date.parse(clock()),
+      ).pipe(
+        Effect.catch((failure) => {
+          if (onDemand === true) return Effect.fail(failure);
+          const observedNow = new Date(clock()).toISOString() as UtcTimestamp;
+          const fallback = readFreshBridgeLimits(observedNow);
+          return fallback !== undefined ? Effect.succeed(fallback) : Effect.fail(failure);
+        }),
+        Effect.map((limits) => {
+          if (onDemand === true) return limits;
+          const observedNow = new Date(clock()).toISOString() as UtcTimestamp;
+          const bridgeLimits = readFreshBridgeLimits(observedNow);
+          if (
+            bridgeLimits !== undefined &&
+            Date.parse(bridgeLimits.updatedAt) > Date.parse(limits.updatedAt)
+          ) {
+            return bridgeLimits;
+          }
+          return limits;
+        }),
+      );
     },
     ...(limitsCapture === undefined ? {} : { limitsCapture }),
   };
