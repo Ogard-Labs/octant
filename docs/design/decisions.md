@@ -54,7 +54,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Extensions](#extensions)                                                             | 9         | 6       | 3            | 0                   |
 | [Authority and approvals](#authority-and-approvals)                                   | 8         | 8       | 0            | 0                   |
 | [Sandbox and confinement](#sandbox-and-confinement)                                   | 18        | 12      | 5            | 1                   |
-| [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 10        | 7       | 3            | 0                   |
+| [Terminals, browsers and side surfaces](#terminals-browsers-and-side-surfaces)        | 11        | 8       | 3            | 0                   |
 | [Remote access and pairing](#remote-access-and-pairing)                               | 14        | 8       | 6            | 0                   |
 | [Credentials and sign-in](#credentials-and-sign-in)                                   | 8         | 4       | 4            | 0                   |
 | [Updates and development](#updates-and-development)                                   | 6         | 6       | 0            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **329**   | **232** | **94**       | **3**               |
+| **All areas**                                                                         | **330**   | **233** | **94**       | **3**               |
 
 ## Principles and hard lines
 
@@ -2489,6 +2489,19 @@ Work and Code Projects save named one-line commands that only the person saves a
 - A server Project's review says there is no OS confinement. Work's Developer tools choice is off by default and changes no task or credential authority.
 
 Status: Built. Detail: [Architecture: Security and authority, Project actions](../architecture.md#security-and-authority); [Server Projects](server-projects.md#threads).
+
+### Project hooks
+
+- A local Work or Code Project window edits its hooks. Paired devices can see
+  recorded results with the thread's read authority.
+- Network-off checks use a confined shell in the thread's workspace. A turn
+  with recorded changes can run checks or send an after-turn prompt. Fix
+  follow-ups use host-started turn admission and stop after two rounds.
+- Code checks can block Octant's own commit operation. Plan and server
+  Projects run no hooks.
+
+Status: Built. Detail: [Architecture: Security and authority](../architecture.md#security-and-authority)
+and [Workspace: Project hooks](workspace.md#project-hooks).
 
 ### Worktree setup
 

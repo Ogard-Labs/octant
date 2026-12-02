@@ -7012,6 +7012,7 @@ function LaunchedShell(
       setProjectLinearTarget: projectController.setLinearTarget,
       setProjectDesktopRecipe: projectController.setDesktopRecipe,
       setProjectActions: projectController.setActions,
+      setProjectHooks: projectController.setHooks,
       setProjectWorkStatusFile: projectController.setWorkStatusFile,
       setProjectOwnToolchain: projectController.setCodeOwnToolchain,
       setProjectDelegatedCode: projectController.setCodeDelegatedCode,

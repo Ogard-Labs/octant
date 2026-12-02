@@ -1,3 +1,4 @@
+import { decodeProjectHookId } from "@octant/contracts";
 import {
   decodeSideTaskReportOwed,
   decodeStartWorkThreadTurnCommand,
@@ -3803,6 +3804,47 @@ describe("WorkTurnService", () => {
     expect(instruction?.text).toContain("Commands, Git and checkouts start in the main folder");
   });
 
+  it.each([
+    { paths: ["draft.md"], access: "ask-first", count: 1 },
+    { paths: [], access: "ask-first", count: 0 },
+    { paths: ["draft.md"], access: "plan", count: 0 },
+  ] as const)(
+    "runs the Work after-turn hook $count times with access $access and paths $paths",
+    async ({ paths, access, count }) => {
+      const settled = vi.fn(async () => undefined);
+      const fixture = serviceFixture({
+        threadAccess: access,
+        workingDirectoriesCurrent: () => () => true,
+        project: workProject({
+          hooks: [
+            {
+              id: decodeProjectHookId("92000000-0000-4000-8000-000000000002"),
+              name: "Check",
+              event: "after-turn",
+              enabled: true,
+              action: { kind: "command", command: "true", timeoutSeconds: 5 },
+              onFailure: "report",
+            },
+          ],
+        }),
+        turnFileObserver: {
+          observe: () => ({ finish: () => ({ paths, truncated: false }) }),
+        } as never,
+        onProjectHookTurnSettled: settled,
+      });
+      await fixture.service.startFirstTurn(ids.window, startCommand());
+      await fixture.waitForIdle();
+      if (count > 0) {
+        await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+        expect(settled).toHaveBeenCalledWith(
+          expect.objectContaining({ root: "/private/tmp/knowledge", round: 0 }),
+        );
+      } else {
+        expect(settled).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it("carries no status instruction and writes no file in a Project that has not opted in", async () => {
     const contexts: Array<ReadonlyArray<{ readonly kind: string; readonly text: string }>> = [];
     // A STATUS.md left over from before the setting existed is not a signal to keep it.
@@ -7407,6 +7449,7 @@ function serviceFixture(
     readonly projectStatusFiles?: WorkProjectStatusFiles;
     readonly designSystemFiles?: WorkTurnServiceDependencies["designSystemFiles"];
     readonly turnFileObserver?: WorkTurnServiceDependencies["turnFileObserver"];
+    readonly onProjectHookTurnSettled?: WorkTurnServiceDependencies["onProjectHookTurnSettled"];
     readonly readProviderModel?: WorkTurnServiceDependencies["persistence"]["readProviderModel"];
     readonly readProjectMemory?: WorkTurnServiceDependencies["persistence"]["readProjectMemory"];
     readonly threadAccess?: WorkAccess;
@@ -7679,6 +7722,9 @@ function serviceFixture(
     ...(options.turnFileObserver === undefined
       ? {}
       : { turnFileObserver: options.turnFileObserver }),
+    ...(options.onProjectHookTurnSettled === undefined
+      ? {}
+      : { onProjectHookTurnSettled: options.onProjectHookTurnSettled }),
     ...(options.onTurnRequested === undefined ? {} : { onTurnRequested: options.onTurnRequested }),
     ...(options.onReportAdmitted === undefined
       ? {}

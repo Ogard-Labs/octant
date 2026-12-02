@@ -1843,3 +1843,36 @@ html[data-octant-increased-contrast="true"] .project-row[data-active="true"] {
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
 }
+
+.project-hooks__rule {
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: var(--oct-space-3);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+}
+
+.project-hooks__rule > label:not(.project-actions__preparation) {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.project-hooks__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+
+.project-hook-results {
+  display: grid;
+  gap: 0.5rem;
+  font-size: var(--oct-text-sm);
+}
+
+.project-hook-results pre {
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

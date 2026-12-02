@@ -185,6 +185,7 @@ import { DescribedImagesNote } from "../harness/DescribedImagesNote";
 import { CodeTurnChangedFilesCard } from "./CodeTurnChangedFilesCard";
 import { CodeTurnReviewPreviewCard } from "./CodeTurnReviewPreviewCard";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
+import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import {
   NO_TURN_ACTIVITY,
@@ -2381,6 +2382,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       serverUrl={props.serverUrl}
                       windowCapability={props.windowCapability}
                     />
+                    {!serverCheckout ? (
+                      <ProjectHookResultsPanel
+                        key={`hooks-${String(props.threadId)}`}
+                        mode="code"
+                        threadId={String(props.threadId)}
+                        client={codeClient}
+                        readOnly={readOnly}
+                      />
+                    ) : null}
                     <ThreadSecrets
                       key={`secrets-${String(props.threadId)}`}
                       threadId={String(props.threadId)}

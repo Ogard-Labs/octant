@@ -1,3 +1,4 @@
+import type { ProjectHooks } from "@octant/contracts";
 import type {
   DiscoveredProviderFolderId,
   ImportProviderFoldersResult,
@@ -750,6 +751,15 @@ export function useProjectController(options: ProjectControllerOptions) {
    * Save the whole list of a Work or Code Project's terminal actions. The
    * host refuses an archived Project and a list that changes nothing.
    */
+  async function setHooks(projectId: ProjectId, hooks: ProjectHooks): Promise<boolean> {
+    const project = projectById.get(projectId);
+    if (project?.type !== "work" && project?.type !== "code") return false;
+    return execute(
+      { kind: "set-project-hooks", projectId, expectedVersion: project.version, hooks },
+      "Project hooks saved.",
+    );
+  }
+
   async function setActions(
     projectId: ProjectId,
     actions: ReadonlyArray<ProjectAction>,
@@ -1298,6 +1308,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     setLinearTarget,
     setDesktopRecipe,
     setActions,
+    setHooks,
     setWorkStatusFile,
     setWorkDeveloperTools,
     setArchived,

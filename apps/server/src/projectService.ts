@@ -1,3 +1,5 @@
+import { redactHostSecrets } from "./process/secretRedaction";
+import { isRoutineHostScope } from "./routineHostScope";
 import { approvedWorkingFolderChoices } from "./approvedWorkingFolders";
 import {
   ActorId,
@@ -40,6 +42,8 @@ import {
 } from "@octant/contracts";
 import {
   ProjectPolicyRejected,
+  activePaneContext,
+  windowAdmitsProject,
   MemoryPolicyRejected,
   addProjectExtraFolder,
   extraFolderIsHome,
@@ -1027,6 +1031,62 @@ export class ProjectService implements ProjectServiceApi {
           };
           kind = "project-extra-folder-removed";
           eventName = "project.extra-folder-removed@1";
+        } else if (command.kind === "set-project-hooks") {
+          if (
+            isRoutineHostScope(authenticatedWindowId) ||
+            (eventActor !== undefined && eventActor.kind !== "local-user")
+          ) {
+            throw new ProjectServiceError({
+              category: "unauthorized",
+              message: "Project hooks can only be changed in a local Project window.",
+            });
+          }
+          if (
+            current.type === "chat" ||
+            (current.type === "work" &&
+              command.hooks.some((hook) => hook.event === "before-commit"))
+          ) {
+            throw new ProjectServiceError({
+              category: "unsupported",
+              message:
+                "After-turn and manual hooks require a Work or Code Project. Before-commit hooks require Code.",
+            });
+          }
+          const workspace = this.#persistence.readWindowWorkspace(authenticatedWindowId)?.workspace;
+          if (
+            workspace === undefined ||
+            String(activePaneContext(workspace, current.type).host) !== String(LOCAL_HOST_ID) ||
+            !windowAdmitsProject(workspace, current.type, current.id)
+          ) {
+            throw new ProjectServiceError({
+              category: "unauthorized",
+              message: "Open this Project in this window to change its hooks.",
+            });
+          }
+          if (
+            command.hooks.some((hook) =>
+              [
+                hook.name,
+                hook.action.kind === "command" ? hook.action.command : hook.action.text,
+              ].some((value) => redactHostSecrets(value) !== value),
+            )
+          ) {
+            throw new ProjectServiceError({
+              category: "invalid",
+              message: "Remove the detected credential from the hook before saving.",
+            });
+          }
+          if (JSON.stringify(current.hooks ?? []) === JSON.stringify(command.hooks)) {
+            return decodeProjectCommandResult({ kind: "project-hooks-changed", project: current });
+          }
+          project = {
+            ...current,
+            hooks: command.hooks,
+            updatedAt: timestamp,
+            version: decodeAggregateVersion(current.version + 1),
+          };
+          kind = "project-hooks-changed";
+          eventName = "project.hooks-changed@1";
         } else if (command.kind === "change-project-provider-policy") {
           project = changeProjectProviderPolicy(current, command.policy, timestamp);
           kind = "project-provider-policy-changed";

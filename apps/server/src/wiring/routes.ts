@@ -30,6 +30,7 @@ import type { BenchmarksWiring } from "./benchmarks";
 import type { WorkRequestsWiring } from "./workRequests";
 
 export type RoutesDependencies = {
+  readonly projectHookRoutes: (request: Request) => Promise<Response | undefined>;
   /** Agent grant reads and revoke; answers nothing until the remote wiring binds it. */
   readonly agentGrantRoutes: (request: Request) => Promise<Response | undefined>;
   readonly conversationInputRoutes: (request: Request) => Promise<Response | undefined>;
@@ -265,6 +266,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     nativeBrowserPresentationRoutes,
     projectBindingRoutes,
     projectRoutes,
+    projectHookRoutes,
     personMemoryRoutes,
     octantInstructionsRoutes,
     protectedFilesRoutes,
@@ -342,6 +344,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     (await machineChangeRoutes(request)) ??
     (await contextRoutes(request)) ??
     (await projectRoutes(request)) ??
+    (await projectHookRoutes(request)) ??
     (await agentRunRoutes(request)) ??
     (await agentRunSettingsRoutes(request)) ??
     (await nativeHarnessRoutingRoutes(request)) ??

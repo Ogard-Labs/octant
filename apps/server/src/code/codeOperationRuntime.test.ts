@@ -6275,7 +6275,9 @@ describe("CodeOperationRuntime", () => {
   it("journals what changed while a turn ran, before the turn reads as settled", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
+    const settled = vi.fn(async () => undefined);
     const fixture = runtimeFixture({
+      onProjectHookTurnSettled: settled,
       provider: providerDriver(connection),
       gitTreeChanges: [
         { path: "src/app.ts", insertions: 4, deletions: 1, binary: false },
@@ -6316,6 +6318,10 @@ describe("CodeOperationRuntime", () => {
         },
       });
     });
+    await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+    expect(settled).toHaveBeenCalledWith(
+      expect.objectContaining({ operationId: startOperation, changed: true }),
+    );
     fixture.close();
   });
 
@@ -6422,7 +6428,11 @@ describe("CodeOperationRuntime", () => {
   it("records no change list for a turn whose checkout could not be captured", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
-    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const settled = vi.fn(async () => undefined);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      onProjectHookTurnSettled: settled,
+    });
     const startOperation = operationId(28);
     await fixture.runtime.execute(windowId, {
       kind: "start-provider-turn",
@@ -6447,6 +6457,10 @@ describe("CodeOperationRuntime", () => {
         false,
       );
     });
+    await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+    expect(settled).toHaveBeenCalledWith(
+      expect.objectContaining({ operationId: startOperation, changed: false }),
+    );
     fixture.close();
   });
 
@@ -14761,6 +14775,9 @@ function selectThreadConversation(
 }
 
 function runtimeFixture(options: {
+  onProjectHookTurnSettled?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["onProjectHookTurnSettled"];
   connectorHistory?: Parameters<typeof createCodeOperationRuntime>[0]["connectorHistory"];
   resolveThreadMentionContext?: Parameters<
     typeof createCodeOperationRuntime
@@ -15173,6 +15190,9 @@ function runtimeFixture(options: {
       readEvidence: (reference) => evidenceValues.get(reference.contentId),
     });
   const runtime = createCodeOperationRuntime({
+    ...(options.onProjectHookTurnSettled === undefined
+      ? {}
+      : { onProjectHookTurnSettled: options.onProjectHookTurnSettled }),
     ...(options.resolveThreadMentionContext === undefined
       ? {}
       : { resolveThreadMentionContext: options.resolveThreadMentionContext }),

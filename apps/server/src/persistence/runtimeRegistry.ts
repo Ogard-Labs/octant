@@ -194,6 +194,9 @@ import {
   ProjectOrderChanged,
   ProjectProviderPolicyChanged,
   ProjectNativeProvidersChanged,
+  ProjectHooksChanged,
+  ProjectHookRun,
+  PROJECT_HOOK_RUN_RECORDED,
   ProjectColorChanged,
   ProjectRenamed,
   ProviderDefaultsUpdated,
@@ -711,6 +714,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(CODE_PULL_REQUEST_LINK_MERGED_INTO, 1, CodePullRequestLinkMergedInto)
     .register("project.provider-policy-changed@1", 1, ProjectProviderPolicyChanged)
     .register("project.native-providers-changed@1", 1, ProjectNativeProvidersChanged)
+    .register("project.hooks-changed@1", 1, ProjectHooksChanged)
+    .register(PROJECT_HOOK_RUN_RECORDED, 1, ProjectHookRun)
     .register("project.work-status-file-changed@1", 1, WorkProjectStatusFileChanged)
     .register("project.work-developer-tools-changed@1", 1, WorkProjectDeveloperToolsChanged)
     .register("project.work-permission-mode-changed@1", 1, WorkProjectPermissionModeChanged)

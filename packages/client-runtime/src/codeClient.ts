@@ -3,6 +3,7 @@ import {
   decodeCodeLineAttributionQuery,
   type CodeLineAttributionQuery,
 } from "@octant/contracts/code-operations";
+import { createProjectHookClient, type ProjectHookClient } from "./projectHookClient";
 import { sendWithTypedClaim } from "./typedClaim";
 import {
   CodeProviderFileReviewRead,
@@ -183,7 +184,7 @@ export interface CodeFileSave {
   readonly text: string;
 }
 
-export interface CodeClient {
+export interface CodeClient extends Partial<ProjectHookClient> {
   readonly repoLessonNotes?: true;
   /** `"poll"` when thread events are read without waiting; see `CodeClientOptions`. */
   readonly threadEvents?: "poll";
@@ -494,6 +495,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         ),
     });
   return {
+    ...createProjectHookClient(options),
     ...(options.threadEvents === "poll" ? { threadEvents: "poll" as const } : {}),
     providerCloudSessions: createProviderCloudSessionClient(options),
     ...(options.windowCapability === "" ? {} : { repoLessonNotes: true as const }),

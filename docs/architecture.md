@@ -20350,6 +20350,42 @@ approval-gated` command that undoes it. The terminal shows no one-time
   never automatically retried. Preparing a new run is an explicit decision;
   an interrupted run is never restarted by reopening or restarting the host.
 
+- **Project hooks.** The person configures up to ten named hooks in a local
+  Work or Code Project window. The host journals the setting on the Project.
+  Paired devices can read a thread's results through its usual read authority.
+  A routine, an agent grant, or a window outside the Project cannot change the
+  setting. Chat, server Projects and Plan have no hook execution.
+
+  An enabled after-turn hook uses the settled turn's Work file observation or
+  Code checkout comparison. No recorded file changes means no trigger. The
+  observation describes changes during the turn and can include another
+  writer. Stopping a turn stops its automatic continuation. A manual hook
+  runs from the open thread at the person's local window. A before-commit
+  hook runs inside the serialized Git commit operation, after the staged
+  selection is verified and before Git changes the index or commit. A failed,
+  refused or timed-out blocking check refuses the commit. A reporting check
+  records its result and the commit can proceed if the staged state still
+  matches. Commits issued by a provider or person in a shell do not pass
+  through the Octant commit operation.
+
+  Each command starts in the Work Project's bound folder or the Code thread's
+  checkout. It uses the offline benchmark check shell with a read-only
+  workspace and a private writable temporary home. The runner never receives
+  a request's tool grants, cloud or SSH credentials, or network access. This
+  boundary protects host authority, secrets and the staged state the person
+  reviewed, including at Full access. An unavailable OS confinement backend
+  refuses the command. The journal keeps the redacted first 8 KiB of each
+  result along with its hook, trigger, turn or operation and outcome.
+
+  An after-turn prompt, or a failure configured to ask the agent to fix it,
+  can start a follow-up at the same thread's current level through ordinary
+  admission. Command output is framed as outside content and its taint is
+  recorded before delivery. A chain runs at most two host-started follow-ups
+  per person turn. The limit preserves the person's authority over unattended
+  work and each turn still obeys spend ceilings, Plan and host-started tool
+  restrictions. A refusal or a reached limit is visible with the result.
+  Provider-native hooks remain subject to the runtime's own settings.
+
 - **Worktree setup.** A Code Project may designate one saved action as its
   optional worktree preparation recipe. The person reviews the command and
   relative folder before enabling automatic use. Each new managed worktree

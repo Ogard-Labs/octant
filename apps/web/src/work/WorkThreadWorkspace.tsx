@@ -235,6 +235,7 @@ import {
 } from "../transcript/LoadEarlierMessages";
 import { ThreadTasksPanel, type ThreadTaskRow } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
+import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
@@ -3493,6 +3494,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               role="log"
               trail={
                 <>
+                  {serverWorkProject === undefined ? (
+                    <ProjectHookResultsPanel
+                      key={`hooks-${String(props.threadId)}`}
+                      mode="work"
+                      threadId={String(props.threadId)}
+                      client={props.turnClient}
+                      readOnly={readOnly}
+                    />
+                  ) : null}
                   <ThreadSecrets
                     key={`secrets-${String(props.threadId)}`}
                     threadId={String(props.threadId)}

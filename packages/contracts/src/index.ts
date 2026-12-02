@@ -141,6 +141,7 @@ export * from "./projectBrowser";
 export * from "./projectTerminals";
 export * from "./terminalBrowserGrants";
 export * from "./projects";
+export * from "./projectHooks";
 export * from "./projectView";
 export * from "./sidebarThreadStatus";
 export * from "./settings";

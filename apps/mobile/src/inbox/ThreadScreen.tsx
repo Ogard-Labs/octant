@@ -97,6 +97,7 @@ import { appendTranscript } from "../voice/voiceDictation";
 import { DefaultLevelsPanel } from "./thread/DefaultLevelsPanel";
 import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
+import { MobileProjectHookResults } from "./thread/ProjectHookResults";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
 import { JumpToLatest } from "./thread/JumpToLatest";
 import { WaitingAsks } from "../surfaces/WaitingAsks";
@@ -1523,6 +1524,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ListFooterComponent={
               fullView ? null : (
                 <View style={styles.listEnds}>
+                  {!offlineDemo &&
+                  threadId !== undefined &&
+                  (mode === "work" || mode === "code") ? (
+                    <MobileProjectHookResults
+                      key={`hooks-${mode}-${threadId}`}
+                      mode={mode}
+                      threadId={threadId}
+                      transport={transport}
+                    />
+                  ) : null}
                   <WaitingMessages
                     unsaved={outbox.unsaved}
                     messages={waiting}

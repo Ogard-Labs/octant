@@ -133,6 +133,7 @@ export * from "./mobileCodeCreateClient";
 export * from "./mobilePushTokenClient";
 export * from "./mobileProviderClient";
 export * from "./mobileWorkClient";
+export { readMobileProjectHookResults } from "./projectHookClient";
 export * from "./mobileProjectToolsClient";
 export * from "./mobileProjectIconClient";
 export * from "./mobileExtensionToolApprovalClient";

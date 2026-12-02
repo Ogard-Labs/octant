@@ -369,6 +369,7 @@ export type ShellActions = {
   readonly setProjectLinearTarget: ProjectController["setLinearTarget"];
   readonly setProjectDesktopRecipe: ProjectController["setDesktopRecipe"];
   readonly setProjectActions: ProjectController["setActions"];
+  readonly setProjectHooks: ProjectController["setHooks"];
   readonly setProjectWorkStatusFile: ProjectController["setWorkStatusFile"];
   readonly setProjectOwnToolchain: ProjectController["setCodeOwnToolchain"];
   readonly setProjectDelegatedCode: ProjectController["setCodeDelegatedCode"];

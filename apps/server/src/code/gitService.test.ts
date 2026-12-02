@@ -41,6 +41,43 @@ describe("GitService", () => {
     expect(mutation.commit).not.toHaveBeenCalled();
   });
 
+  it("runs Project checks against the admitted commit and stops a blocked commit before Git writes", async () => {
+    const observation = readyObservation();
+    const mutation = mutationPort();
+    const observe = vi.fn(async () => observation);
+    const service = new GitService({ observe }, mutation);
+    const commit = {
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      message: "commit",
+      expectedStateToken: observation.stateToken,
+      stagedSummary: observation.stagedSummary,
+    };
+    const blocked = vi.fn(async () => "Project hook failed");
+    const block = { run: blocked, current: () => true };
+    await expect(
+      service.commit({ ...commit, expectedStateToken: "stale", beforeCommit: block }),
+    ).resolves.toMatchObject({ status: "rejected" });
+    expect(blocked).not.toHaveBeenCalled();
+    await expect(service.commit({ ...commit, beforeCommit: block })).resolves.toEqual({
+      status: "failed",
+      detail: "Project hook failed",
+    });
+    expect(mutation.commit).not.toHaveBeenCalled();
+
+    const report = vi.fn(async () => undefined);
+    await expect(
+      service.commit({ ...commit, beforeCommit: { run: report, current: () => true } }),
+    ).resolves.toMatchObject({
+      status: "applied",
+    });
+    expect(report).toHaveBeenCalledOnce();
+    await expect(
+      service.commit({ ...commit, beforeCommit: { run: report, current: () => false } }),
+    ).resolves.toMatchObject({ status: "rejected", reason: "stale-state" });
+    expect(mutation.commit).toHaveBeenCalledOnce();
+  });
+
   it("refuses to discard anything the observation did not report as a tracked change", async () => {
     const observation = {
       ...readyObservation(),

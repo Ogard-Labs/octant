@@ -1,3 +1,4 @@
+import { createProjectHookClient, type ProjectHookClient } from "./projectHookClient";
 import { sendWithTypedClaim } from "./typedClaim";
 import {
   MAX_WORK_ATTACHMENT_BYTES,
@@ -37,7 +38,7 @@ export interface WorkTurnClientOptions {
   readonly windowCapability: string;
 }
 
-export interface WorkTurnClient {
+export interface WorkTurnClient extends Partial<ProjectHookClient> {
   startFirstTurn(command: StartWorkThreadTurnCommand): Promise<WorkTurnLookupResult>;
   lookupFirstTurn(requestId: WorkTurnRequestId): Promise<WorkTurnLookupResult>;
   cancelFirstTurn(command: CancelWorkTurnCommand): Promise<WorkTurnCancelResult>;
@@ -93,6 +94,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
   validateLoopbackBaseUrl(options.baseUrl);
   const fetch = bindFetchPort(options.fetch);
   return {
+    ...createProjectHookClient(options),
     async startFirstTurn(command) {
       let validated: StartWorkThreadTurnCommand;
       try {

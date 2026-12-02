@@ -161,6 +161,12 @@ status, how long it took, and the provider and time in its hover details.
 
 ## Transcript
 
+Work and Code transcripts show Project hook results near the end of the
+conversation. Each row names the hook and reports the outcome, with expandable
+redacted output and the standing of any follow-up. The local thread can also
+start a configured manual check. Paired devices read the results.
+See [Workspace: Project hooks](workspace.md#project-hooks).
+
 The rest of the thread view is one set of recipes in `octant.css` and the
 reply prose in `chat.css`, worn by Chat, Work, and Code alike; a mode positions
 them and repaints nothing. The scroll frame (`transcript-scroll`) keeps 20px

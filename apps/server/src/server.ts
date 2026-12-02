@@ -28,6 +28,8 @@ import {
   decodeThreadRetentionThreadId,
   decodeWorkTurnRequestId,
   decodeCodeThreadId,
+  decodeCodeRelativePath,
+  type ProjectHookThread,
   decodeWorkThreadId,
   decodeCodeOperationId,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
@@ -60,6 +62,11 @@ import { WorkThreadService } from "./work/workThreadService";
 import { WorkTurnService } from "./work/workTurnService";
 import { workSessionKey } from "./work/workTurnRuntime";
 import { CodeService } from "./code/codeService";
+import { ProjectHookService } from "./projectHooks/projectHookService";
+import { createProjectHookRunner } from "./projectHooks/projectHookRunner";
+import { createProjectHookRoutes } from "./projectHooks/projectHookRoutes";
+import { threadWorkingDirectoryCurrent } from "./threadWorkingDirectoryAuthority";
+import { createProjectHookJournal } from "./projectHooks/projectHookJournal";
 import { codeSessionKey } from "./code/codeOperationRuntime";
 import { isRoutineHostScope } from "./routineHostScope";
 import { createThreadWaitsRouteHandler } from "./threadWaits/threadWaitsRoutes";
@@ -1159,6 +1166,17 @@ export function startOctantServer(
       windowAuthorityStore,
     });
     let threadWaitsService: ThreadWaitsService | undefined;
+    const projectHookJournal = createProjectHookJournal(persistence.journal);
+    const projectHooks = new ProjectHookService(
+      createProjectHookRunner({
+        root: join(providerDataDirectory, "project-hooks"),
+        scriptDirectory: join(providerDataDirectory, "harness", "scripts"),
+        receiptDirectory: join(providerDataDirectory, "harness", "receipts"),
+      }),
+      projectHookJournal.record,
+      () => new Date().toISOString(),
+    );
+    yield* Effect.addFinalizer(() => Effect.sync(() => projectHooks.close()));
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
@@ -1187,6 +1205,7 @@ export function startOctantServer(
       onCodeTurnCancelled,
       terminalProcessPort,
     } = yield* wireCodeRuntime({
+      projectHooks,
       connectorHistory,
       threadFollowUpSuggestions,
       isPairedDeviceSessionCurrent,
@@ -1541,6 +1560,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      projectHooks,
       connectorHistory,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
@@ -2478,7 +2498,85 @@ export function startOctantServer(
     yield* Effect.addFinalizer(() => Effect.promise(() => cloudSessions.service.close()));
     const agentGrantRouteSlot = createAgentGrantRouteSlot();
     const pairedDeviceRouteSlot = createPairedDeviceRouteSlot();
+    function projectHookThread(windowId: WindowId, input: ProjectHookThread) {
+      if (!canOpenWorkOrCodeThread(windowId, input.mode, input.threadId)) return undefined;
+      if (input.mode === "work") {
+        const thread = workThreadProjection.read(decodeWorkThreadId(input.threadId));
+        const project =
+          thread === undefined ? undefined : persistence.readProject(thread.projectId);
+        return thread?.lifecycle === "active" &&
+          project?.type === "work" &&
+          project.lifecycle === "active"
+          ? { mode: "work" as const, thread, project }
+          : undefined;
+      }
+      const thread = persistence.readCodeThread(decodeCodeThreadId(input.threadId));
+      const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
+      return thread?.lifecycle === "active" &&
+        project?.type === "code" &&
+        project.lifecycle === "active"
+        ? { mode: "code" as const, thread, project }
+        : undefined;
+    }
+    const projectHookRoutes = createProjectHookRoutes({
+      windows: windowAuthorityStore,
+      journal: projectHookJournal,
+      service: projectHooks,
+      canRead: (window, input) => projectHookThread(window, input) !== undefined,
+      manualHooks: (window, input) => {
+        const target = projectHookThread(window, input);
+        if (target === undefined || target.thread.completedAt !== undefined) return [];
+        if (target.mode === "work") {
+          if (
+            (workTurnService.runningTurnAccess(input.threadId) ?? target.thread.access) === "plan"
+          )
+            return [];
+          if (target.thread.bindingRevisionId !== target.project.bindingHistory.at(-1)?.revisionId)
+            return [];
+        } else {
+          const effective = codeSessionAuthority.effectiveThread(window, target.thread);
+          const active =
+            codeOperationRuntime?.threadWithActiveTurnPosture?.(effective) ?? effective;
+          if (
+            active.executionPolicy === "plan" ||
+            persistence.readCodeCheckout(target.thread.checkoutId)?.kind === "remote-root"
+          )
+            return [];
+        }
+        return (
+          target.project.hooks?.filter((hook) => hook.enabled && hook.event === "manual") ?? []
+        );
+      },
+      manualScope: async (window, input) => {
+        const target = projectHookThread(window, input);
+        if (target === undefined) return undefined;
+        const current = () =>
+          projectHookThread(window, input)?.thread.version === target.thread.version &&
+          persistence.readProject(target.project.id)?.version === target.project.version;
+        if (target.mode === "work") {
+          const root = target.project.binding.canonicalRoot;
+          const physical = threadWorkingDirectoryCurrent(root, root);
+          return { root, current: () => current() && physical() };
+        }
+        const checkout = persistence.readCodeCheckout(target.thread.checkoutId);
+        if (checkout?.availability !== "available" || checkout.kind === "remote-root")
+          return undefined;
+        const verified = await roots.resolve(
+          window,
+          target.thread,
+          checkout,
+          decodeCodeRelativePath("package.json"),
+        );
+        return verified === undefined
+          ? undefined
+          : {
+              root: verified.rootPath,
+              current: () => current() && verified.current?.() !== false,
+            };
+      },
+    });
     const { authenticatedProductDispatch, dispatchMeasuredProductRoutes } = wireRoutes({
+      projectHookRoutes,
       agentGrantRoutes: agentGrantRouteSlot.routes,
       pairedDeviceRoutes: pairedDeviceRouteSlot.routes,
       conversationInputRoutes,

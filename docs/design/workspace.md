@@ -3214,6 +3214,17 @@ likewise offers the window's Work or Code Project as "This Project": the dock
 names the Project, never a thread, and shows that Project's own page under the
 Project browsing context rule in the same section.
 
+## Project hooks
+
+A bound Work or Code Project's settings offer **Hooks** in its local window.
+The person can name, enable and edit ten hooks. After-turn hooks run on a turn
+with recorded file changes and can run a check or send a prompt. Manual checks
+offer a **Run** action in the current thread. In Code, before-commit checks
+can report failure or block the Commit action in Octant's Git panel. Settings
+explains where checks run, that Plan skips them, and that shell commits have
+their own lifecycle. See [Project hooks](../architecture.md#security-and-authority)
+for the host's execution and authority rules.
+
 ## Project planner
 
 The Code Project overview's **Planner** card designates an existing
