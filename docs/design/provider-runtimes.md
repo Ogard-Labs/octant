@@ -3989,7 +3989,9 @@ The host decides every step:
   **Trust** runs them (`npm rebuild --prefix <folder> --ignore-scripts=false`)
   with no further prompt (maintainer decision, 2026-11-19): natively outside
   Strict, and inside Octant's sandbox with writes limited to the agent's own
-  install folder under Strict. Each run is journaled as
+  install folder under Strict. On macOS, confined npm uses the absolute
+  system shell `/bin/sh` for lifecycle scripts. A bare `sh` search failed
+  with `EPERM` on macOS 27 before reaching the shell. Each run is journaled as
   `provider.acp-agent-install-scripts-ran@1` with its outcome, actor, timestamp
   and whether it was sandboxed. A failed script journals the failure, returns a
   clear failure value and leaves the agent untrusted so the person can retry or

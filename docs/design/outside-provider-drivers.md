@@ -461,7 +461,10 @@ the fail-closed option.
   `/private/etc/localtime` and the root link `/etc` it is opened through,
   the data devices `/dev/null`, `/dev/zero`,
   `/dev/random`, and `/dev/urandom`, `/` itself, and metadata of every parent
-  folder of those. These began as the extension profile's measured roots
+  folder of those. The `/var` link also grants metadata only. Electron on
+  macOS 27 needs that metadata to follow the zone link and otherwise
+  returns UTC. Directory listings of `/var` and `/var/db` stay refused.
+  These began as the extension profile's measured roots
   less `/bin` and `/sbin` (programs the driver may not exec) and less the
   rest of `/dev`, since the person's own terminals are devices there their
   user may read, and were narrowed further as listed below. Write: the

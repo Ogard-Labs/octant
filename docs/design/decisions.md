@@ -555,7 +555,7 @@ A person may add an agent from the public ACP registry or their own local comman
 
 - Installation, trust and enablement stay separate steps, each journaled and only the host's own person's; discovery grants nothing.
 - An enabled agent the person has not trusted starts in Octant's sandbox with none of their setup and none of Octant's tools.
-- A managed install runs nothing it fetched until **Trust**, which runs deferred install scripts, sandboxed under Strict (maintainer decision, 2026-11-19).
+- A managed install runs nothing it fetched until **Trust**, which runs deferred install scripts, sandboxed under Strict (maintainer decision, 2026-11-19). On macOS, confined npm starts lifecycle scripts with the absolute system shell.
 - A probe-next agent may ship as an unverified profile that claims only what its sessions show (maintainer decision, 2026-11-21). Google Antigravity: [Google Antigravity runs on the person's own sign-in](#google-antigravity-runs-on-the-persons-own-sign-in).
 
 Not built yet:
@@ -3875,6 +3875,7 @@ Status: Partly built. Since: 2026-10-26. Detail: [Outside provider drivers: admi
 
 Each outside driver instance runs in its own confined process with no network, no filesystem beyond its package and no credential; the host makes the network call.
 
+- On macOS the driver keeps the host time zone with the narrow system file grants in the driver process specification, including metadata for the `/var` link.
 - The host leases a key for that instance only and reaches only the base-URL origin the person entered.
 
 Status: Built. Since: 2026-10-26. Detail: [Outside provider drivers: driver process](outside-provider-drivers.md#driver-process-and-confinement) and [credentials and egress](outside-provider-drivers.md#credentials-and-egress).
