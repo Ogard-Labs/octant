@@ -7,8 +7,8 @@ import {
   type ProjectHook,
   type WindowId,
 } from "@octant/contracts";
-import { isLoopbackHostname } from "../shellRoutes";
-import { authenticateRouteWindowId, readPrincipalRouteContext } from "../principalRouteContext";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
+import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "../principalRouteContext";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { createProjectHookJournal } from "./projectHookJournal";
 import type { ProjectHookScope, ProjectHookService } from "./projectHookService";
@@ -30,26 +30,35 @@ export function createProjectHookRoutes(options: {
     if (!read && url.pathname !== RUN_PROJECT_HOOK_PATH) return undefined;
     const origin = request.headers.get("origin");
     const headers = { vary: "Origin", "cache-control": "no-store" };
-    if (!isLoopbackHostname(url.hostname) || !allowedOrigin(origin))
+    if (!isLoopbackHostname(url.hostname) || (origin !== null && !isAllowedRendererOrigin(origin)))
       return Response.json({ error: "Renderer origin is not allowed." }, { status: 403, headers });
     const cors = {
       ...headers,
-      ...(origin === null ? {} : { "access-control-allow-origin": origin }),
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "content-type, x-octant-window-capability",
+      ...loopbackCorsHeaders(
+        origin,
+        "GET, POST, OPTIONS",
+        "content-type, x-octant-window-capability",
+      ),
     };
     const respond = (body: unknown, status = 200) => Response.json(body, { status, headers: cors });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (request.method !== (read ? "GET" : "POST"))
       return respond({ error: "This method is unavailable." }, 405);
-    let windowId: WindowId;
-    const principal = readPrincipalRouteContext(request);
-    const local = principal === undefined || principal.principal.kind === "local-window";
+    let context;
     try {
-      windowId = authenticateRouteWindowId({ request, store: options.windows, now: Date.now() });
+      context = authenticateRoutePrincipal({ request, store: options.windows, now: Date.now() });
     } catch {
       return respond({ error: "Project hooks require an authenticated window." }, 401);
     }
+    const windowId = context.scopeId;
+    const local = context.principal.kind === "local-window";
+    const admitted = retainRouteAdmissionCurrent({
+      request,
+      context,
+      store: options.windows,
+      now: Date.now,
+    });
+    if (!admitted()) return respond({ error: "The window is no longer available." }, 403);
     if (!read && !local) return respond({ error: "Run a hook from a local Project window." }, 403);
     try {
       if (read) {
@@ -75,7 +84,7 @@ export function createProjectHookRoutes(options: {
       const scope = await options.manualScope(windowId, command);
       const current = () =>
         scope?.current() === true &&
-        options.windows.listWindowIds().includes(windowId) &&
+        admitted() &&
         options
           .manualHooks(windowId, command)
           .some((candidate) => JSON.stringify(candidate) === JSON.stringify(hook));
@@ -101,16 +110,4 @@ export function createProjectHookRoutes(options: {
       return respond({ error: "The Project hook request could not be completed." }, 400);
     }
   };
-}
-
-function allowedOrigin(origin: string | null): boolean {
-  if (origin === null) return true;
-  try {
-    const url = new URL(origin);
-    return (
-      url.protocol === "app:" || (url.protocol === "http:" && isLoopbackHostname(url.hostname))
-    );
-  } catch {
-    return false;
-  }
 }
