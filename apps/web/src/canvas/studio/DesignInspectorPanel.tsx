@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CANVAS_DESIGN_FRAME_MAX_HEIGHT,
   CANVAS_DESIGN_FRAME_MAX_WIDTH,
@@ -292,17 +292,29 @@ export function DesignInspectorPanel({
   frameWidthDraftRef.current = frameWidthDraft;
   frameHeightDraftRef.current = frameHeightDraft;
 
+  const prevFrameTitleKeyRef = useRef(`${activeFrameId}\u0000${activeFrame.title}`);
   useEffect(() => {
+    const nextKey = `${activeFrameId}\u0000${activeFrame.title}`;
+    if (prevFrameTitleKeyRef.current === nextKey) return;
+    prevFrameTitleKeyRef.current = nextKey;
     frameTitleDraftRef.current = undefined;
     setFrameTitleDraft(undefined);
   }, [activeFrameId, activeFrame.title]);
 
+  const prevFrameWidthKeyRef = useRef(`${activeFrameId}\u0000${String(dims.width)}`);
   useEffect(() => {
+    const nextKey = `${activeFrameId}\u0000${String(dims.width)}`;
+    if (prevFrameWidthKeyRef.current === nextKey) return;
+    prevFrameWidthKeyRef.current = nextKey;
     frameWidthDraftRef.current = undefined;
     setFrameWidthDraft(undefined);
   }, [activeFrameId, dims.width]);
 
+  const prevFrameHeightKeyRef = useRef(`${activeFrameId}\u0000${String(dims.height)}`);
   useEffect(() => {
+    const nextKey = `${activeFrameId}\u0000${String(dims.height)}`;
+    if (prevFrameHeightKeyRef.current === nextKey) return;
+    prevFrameHeightKeyRef.current = nextKey;
     frameHeightDraftRef.current = undefined;
     setFrameHeightDraft(undefined);
   }, [activeFrameId, dims.height]);
@@ -405,7 +417,7 @@ export function DesignInspectorPanel({
   const commitPendingFrameDraftsRef = useRef(commitPendingFrameDrafts);
   commitPendingFrameDraftsRef.current = commitPendingFrameDrafts;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (registerDraftCommitter === undefined) return;
     return registerDraftCommitter(() => {
       commitPendingFrameDraftsRef.current();

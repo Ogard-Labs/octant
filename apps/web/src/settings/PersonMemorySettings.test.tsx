@@ -3,7 +3,7 @@ import {
   type PersonMemoryResult,
   type PersonMemoryView,
 } from "@octant/contracts/person-memory";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -186,7 +186,10 @@ describe("PersonMemorySettings", () => {
         projectNames={projectNames}
       />,
     );
-    expect(await screen.findByRole("combobox", { name: "Computer to allow" })).toHaveFocus();
+    const combobox = await screen.findByRole("combobox", { name: "Computer to allow" });
+    await waitFor(() => {
+      expect(combobox).toHaveFocus();
+    });
 
     page.rerender(
       <PersonMemorySettings
@@ -196,7 +199,9 @@ describe("PersonMemorySettings", () => {
       />,
     );
     const row = screen.getByRole("group", { name: "Laptop setting" });
-    expect(within(row).getByRole("button", { name: "Remove" })).toHaveFocus();
+    await waitFor(() => {
+      expect(within(row).getByRole("button", { name: "Remove" })).toHaveFocus();
+    });
   });
 
   it("says memory lives on the host where no client reaches it", () => {

@@ -1,5 +1,5 @@
 import "../../styles/canvas-design-studio.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CANVAS_MAX_DESIGN_FONTS,
   CANVAS_MAX_DESIGN_FRAMES,
@@ -914,7 +914,7 @@ export function DesignStudio({
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!shortcutsActive) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (mode === "inline") {

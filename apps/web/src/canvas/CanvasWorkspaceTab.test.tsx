@@ -3192,6 +3192,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     const frameTitleInput = screen.getByTestId<HTMLInputElement>("design-inspector-frame-title");
     frameTitleInput.focus();
     fireEvent.change(frameTitleInput, { target: { value: "  Hero Launch  " } });
+    expect(frameTitleInput).toHaveValue("  Hero Launch  ");
     expect(reviseDocument).not.toHaveBeenCalled();
 
     fireEvent.keyDown(frameTitleInput, { key: "s", metaKey: true });
