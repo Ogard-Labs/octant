@@ -657,6 +657,21 @@ export function wireWork(deps: WorkDependencies) {
         ? {}
         : { threadsWaitingSince: deps.threadsWaitingSince }),
       runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
+      runningTerminalCounts: () => {
+        const counts = new Map<string, number>();
+        const terminals = deps.codeOperationRuntime?.terminals;
+        if (terminals === undefined) return counts;
+        for (const threadId of workTerminalFolders.keys()) {
+          try {
+            if (terminals.attach(workAgentTerminalId(threadId)).status === "running") {
+              counts.set(threadId, 1);
+            }
+          } catch {
+            // The shell exited or was never attached on this host.
+          }
+        }
+        return counts;
+      },
       persistence,
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
       projects: projectService,

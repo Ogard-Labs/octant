@@ -436,8 +436,21 @@ export class ManagedCloneService {
     const batchDestinationDigests = new Set<string>();
     const batchDestinationPaths = new Set<string>();
 
+    const finishAbortedBatch = (startIndex: number): GithubCloneCommandResponse => {
+      if (results.length === 0) return this.#refuse("unavailable");
+      for (let rest = startIndex; rest < command.items.length; rest += 1) {
+        const remaining = command.items[rest];
+        if (remaining === undefined) continue;
+        results.push({
+          requestId: remaining.requestId,
+          outcome: { kind: "refused", reason: "unavailable" },
+        });
+      }
+      return decodeGithubCloneCommandResponse({ kind: "batch", results });
+    };
+
     for (let index = 0; index < command.items.length; index += 1) {
-      if (signal.aborted) return this.#refuse("unavailable");
+      if (signal.aborted) return finishAbortedBatch(index);
       const item = command.items[index];
       if (item === undefined) continue;
       if (seenRequestIds.has(item.requestId)) {
@@ -553,7 +566,7 @@ export class ManagedCloneService {
         repository,
         signal,
       );
-      if (signal.aborted) return this.#refuse("unavailable");
+      if (signal.aborted) return finishAbortedBatch(index);
       const classification = classifyManagedDestination(destinationObservation);
       if (classification.kind === "collision") {
         results.push({

@@ -767,11 +767,6 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       setStep({ kind: "configure" });
       return;
     }
-    if (consumedIds.size > 0) {
-      setDestinations((current) =>
-        current.map((folder) => (consumedIds.has(folder.id) ? { ...folder, spent: true } : folder)),
-      );
-    }
     if (outcome.value.kind === "refused") {
       setNotice(outcome.value.remediation ?? REFUSAL_MESSAGES[outcome.value.reason]);
       setStep({ kind: "configure" });
@@ -781,6 +776,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       setNotice("This computer returned an unexpected clone response.");
       setStep({ kind: "configure" });
       return;
+    }
+    if (consumedIds.size > 0) {
+      setDestinations((current) =>
+        current.map((folder) => (consumedIds.has(folder.id) ? { ...folder, spent: true } : folder)),
+      );
     }
     const entries: Array<PreparedItem> = [];
     for (const result of outcome.value.results) {

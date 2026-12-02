@@ -1465,6 +1465,7 @@ export function wireCode(deps: CodeDependencies) {
             return {
               reclaimedCount: summary.reclaimed.length,
               skippedCount: summary.skipped.length,
+              abandonedCount: summary.abandoned.length,
             };
           },
           coordinatorsPerProject: () =>

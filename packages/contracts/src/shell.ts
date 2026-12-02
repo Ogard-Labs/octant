@@ -522,7 +522,28 @@ export type SidebarRowLayout = typeof SidebarRowLayout.Type;
 export const SidebarRowLayouts = Schema.Struct({
   projects: SidebarRowLayout,
   activity: SidebarRowLayout,
-});
+}).check(
+  Schema.makeFilter(
+    (layouts) => {
+      for (const line of [
+        layouts.projects.lines.top,
+        layouts.projects.lines.middle,
+        layouts.projects.lines.bottom,
+      ]) {
+        for (const item of line) {
+          if (
+            item.kind === "field" &&
+            (item.field === "project-icon" || item.field === "project-name")
+          ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    },
+    { message: "The Projects row layout cannot include Activity-only project identity fields." },
+  ),
+);
 export type SidebarRowLayouts = typeof SidebarRowLayouts.Type;
 
 export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {

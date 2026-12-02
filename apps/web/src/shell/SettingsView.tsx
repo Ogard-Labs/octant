@@ -2747,6 +2747,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           <BackgroundHostSettings
             bridge={props.hostBridge}
             focused={focusedSetting === settingId("background-host")}
+            focusedSetting={focusedSetting}
           />
         </div>
       </SettingsSection>
@@ -3423,7 +3424,9 @@ function WorktreesSection({ focusedSetting, props, capabilities }: AppearanceSec
         signal,
       );
       if (result?.kind === "worktree-cleanup-sweep-ran") {
-        if (result.reclaimedCount > 0) setRefreshKey((count) => count + 1);
+        if (result.reclaimedCount > 0 || (result.abandonedCount ?? 0) > 0) {
+          setRefreshKey((count) => count + 1);
+        }
         return result;
       }
       return undefined;

@@ -176,7 +176,15 @@ function locationStatusCopy(checked: CodeWorktreeLocationChecked): Readonly<{
 }
 
 function sweepSummaryCopy(ran: CodeWorktreeCleanupSweepRan): string {
+  const abandoned = ran.abandonedCount ?? 0;
   if (ran.reclaimedCount === 0) {
+    if (abandoned > 0) {
+      const restored =
+        abandoned === 1
+          ? "Returned 1 interrupted cleanup to a working checkout."
+          : `Returned ${abandoned} interrupted cleanups to working checkouts.`;
+      return ran.skippedCount === 0 ? restored : `${restored} Skipped ${ran.skippedCount}.`;
+    }
     return ran.skippedCount === 0
       ? "No worktrees matched your cleanup rules."
       : `No worktrees were cleaned up (${ran.skippedCount} skipped because they were active or had local changes).`;
@@ -227,6 +235,10 @@ function WorktreeSettingsControls(
     selectedScope === EVERY_PROJECT
       ? undefined
       : projects.find((project) => project.id === selectedScope);
+  const scopeOrphaned = selectedScope !== EVERY_PROJECT && activeProject === undefined;
+  useEffect(() => {
+    if (scopeOrphaned) setSelectedScope(EVERY_PROJECT);
+  }, [scopeOrphaned]);
   const projectKey = activeProject?.id as ProjectId | undefined;
   const projectOverride = projectKey === undefined ? undefined : worktrees.byProject?.[projectKey];
   const hasOwnOverride = projectOverride !== undefined;
@@ -236,7 +248,7 @@ function WorktreeSettingsControls(
       : hasOwnOverride
         ? resolveWorktreeSettingsForProject(worktrees, projectKey)
         : resolveWorktreeSettingsForProject(worktrees);
-  const readOnlyInherited = activeProject !== undefined && !hasOwnOverride;
+  const readOnlyInherited = scopeOrphaned || (activeProject !== undefined && !hasOwnOverride);
 
   const [location, setLocation] = useState(policy.location ?? "");
   const [prefix, setPrefix] = useState(policy.branchPrefix ?? DEFAULT_BRANCH_PREFIX);
@@ -251,6 +263,15 @@ function WorktreeSettingsControls(
   const [locationStatus, setLocationStatus] = useState<CodeWorktreeLocationChecked>();
   const [runningCleanup, setRunningCleanup] = useState(false);
   const [cleanupNotice, setCleanupNotice] = useState<string>();
+  const mounted = useRef(true);
+  const cleanupAbort = useRef<AbortController | undefined>(undefined);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      cleanupAbort.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     setLocation(policy.location ?? "");
@@ -459,17 +480,24 @@ function WorktreeSettingsControls(
     if (runCleanupNow === undefined || runningCleanup) return;
     setRunningCleanup(true);
     setCleanupNotice(undefined);
+    const controller = new AbortController();
+    cleanupAbort.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 60_000);
     try {
-      const ran = await runCleanupNow(AbortSignal.timeout(60_000));
+      const ran = await runCleanupNow(controller.signal);
+      if (!mounted.current || controller.signal.aborted) return;
       setCleanupNotice(
         ran === undefined
           ? "Worktree cleanup could not be run on this computer."
           : sweepSummaryCopy(ran),
       );
     } catch {
+      if (!mounted.current || controller.signal.aborted) return;
       setCleanupNotice("Worktree cleanup could not be run right now.");
     } finally {
-      setRunningCleanup(false);
+      clearTimeout(timeout);
+      if (cleanupAbort.current === controller) cleanupAbort.current = undefined;
+      if (mounted.current) setRunningCleanup(false);
     }
   }
 
@@ -492,10 +520,24 @@ function WorktreeSettingsControls(
     );
   }
 
+  function parseInactivityDays(raw: string): number | undefined {
+    const trimmed = raw.trim();
+    if (trimmed === "") return undefined;
+    const parsed = Number(trimmed);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 365 ? parsed : undefined;
+  }
+
+  function parseSettledDays(raw: string): number | undefined {
+    const trimmed = raw.trim();
+    if (trimmed === "") return undefined;
+    const parsed = Number(trimmed);
+    return Number.isInteger(parsed) && parsed >= 0 && parsed <= 365 ? parsed : undefined;
+  }
+
   function commitDays() {
     if (readOnlyInherited) return;
-    const parsed = Number(days);
-    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 365) {
+    const parsed = parseInactivityDays(days);
+    if (parsed === undefined) {
       setMessage("Inactivity is a whole number of days from 1 to 365.");
       return;
     }
@@ -505,8 +547,8 @@ function WorktreeSettingsControls(
 
   function commitSettledDays() {
     if (readOnlyInherited) return;
-    const parsed = Number(settledDays);
-    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 365) {
+    const parsed = parseSettledDays(settledDays);
+    if (parsed === undefined) {
       setMessage("Days after settling is a whole number from 0 to 365.");
       return;
     }
@@ -780,7 +822,9 @@ function WorktreeSettingsControls(
                 onCheckedChange={(checked) => {
                   if (checked) {
                     void save(
-                      withCleanup({ inactivityDays: Number(days) || DEFAULT_INACTIVITY_DAYS }),
+                      withCleanup({
+                        inactivityDays: parseInactivityDays(days) ?? DEFAULT_INACTIVITY_DAYS,
+                      }),
                     );
                     return;
                   }
@@ -841,11 +885,7 @@ function WorktreeSettingsControls(
                   label="Clean up settled worktrees"
                   onCheckedChange={(checked) => {
                     if (checked) {
-                      const parsed = Number(settledDays);
-                      const initial =
-                        Number.isInteger(parsed) && parsed >= 0 && parsed <= 365
-                          ? parsed
-                          : DEFAULT_SETTLED_DAYS;
+                      const initial = parseSettledDays(settledDays) ?? DEFAULT_SETTLED_DAYS;
                       void save(withCleanup({ settledDays: initial }));
                       return;
                     }

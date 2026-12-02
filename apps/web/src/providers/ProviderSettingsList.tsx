@@ -63,7 +63,11 @@ import {
   SubscriptionEndpointSignIn,
 } from "./ProviderSettingsConfiguration";
 import { acpAuthenticationFact } from "./configuration/AcpConfigurationForms";
-import { OutsideDriverConfigurationForm } from "./configuration/OutsideDriverConfigurationForm";
+import {
+  OutsideDriverConfigurationForm,
+  OutsideImageDriverConfigurationForm,
+  OutsideVideoDriverConfigurationForm,
+} from "./configuration/OutsideDriverConfigurationForm";
 import { credentialStatusLabel, useCredentialStatus } from "./ProviderSettingsCredentials";
 import { ProviderApiKeyEditor, acceptsApiKeyPool } from "./ProviderApiKeyEditor";
 import { ProviderLinkedKeyEditor } from "./ProviderLinkedKeyEditor";
@@ -117,6 +121,9 @@ export type ProviderSettingsListProps = Pick<
   | "onChangeOhMyPiConfiguration"
   | "onChangeOllamaConfiguration"
   | "onChangeOutsideHarnessEndpointConfiguration"
+  | "onChangeOutsideImageConfiguration"
+  | "onChangeOutsideVideoConfiguration"
+  | "outsideDrivers"
   | "onChangeOpenAiCompatibleConfiguration"
   | "onChangeAnthropicCompatibleConfiguration"
   | "onChangeAzureFoundryConfiguration"
@@ -395,6 +402,17 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
               onChangeOutsideHarnessEndpointConfiguration:
                 props.onChangeOutsideHarnessEndpointConfiguration,
             })}
+        {...(props.onChangeOutsideImageConfiguration === undefined
+          ? {}
+          : {
+              onChangeOutsideImageConfiguration: props.onChangeOutsideImageConfiguration,
+            })}
+        {...(props.onChangeOutsideVideoConfiguration === undefined
+          ? {}
+          : {
+              onChangeOutsideVideoConfiguration: props.onChangeOutsideVideoConfiguration,
+            })}
+        {...(props.outsideDrivers === undefined ? {} : { outsideDrivers: props.outsideDrivers })}
         onChangeOpenAiCompatibleConfiguration={props.onChangeOpenAiCompatibleConfiguration}
         onChangeAnthropicCompatibleConfiguration={props.onChangeAnthropicCompatibleConfiguration}
         onChangeAzureFoundryConfiguration={props.onChangeAzureFoundryConfiguration}
@@ -756,6 +774,9 @@ interface ProviderRowProps {
   readonly onChangeOhMyPiConfiguration: ProviderSettingsViewProps["onChangeOhMyPiConfiguration"];
   readonly onChangeOllamaConfiguration: ProviderSettingsViewProps["onChangeOllamaConfiguration"];
   readonly onChangeOutsideHarnessEndpointConfiguration?: ProviderSettingsViewProps["onChangeOutsideHarnessEndpointConfiguration"];
+  readonly onChangeOutsideImageConfiguration?: ProviderSettingsViewProps["onChangeOutsideImageConfiguration"];
+  readonly onChangeOutsideVideoConfiguration?: ProviderSettingsViewProps["onChangeOutsideVideoConfiguration"];
+  readonly outsideDrivers?: ProviderSettingsViewProps["outsideDrivers"];
   readonly onChangeOpenAiCompatibleConfiguration: ProviderSettingsViewProps["onChangeOpenAiCompatibleConfiguration"];
   readonly onChangeAnthropicCompatibleConfiguration: ProviderSettingsViewProps["onChangeAnthropicCompatibleConfiguration"];
   readonly onChangeAzureFoundryConfiguration: ProviderSettingsViewProps["onChangeAzureFoundryConfiguration"];
@@ -1597,6 +1618,46 @@ function ProviderRow(props: ProviderRowProps) {
                   key={`outside:${props.instance.version}`}
                   onChange={props.onChangeOutsideHarnessEndpointConfiguration}
                 />
+              ) : outsideInstance?.driverKind === "outside-image" &&
+                props.onChangeOutsideImageConfiguration !== undefined ? (
+                <OutsideImageDriverConfigurationForm
+                  credentialManagementAvailable={props.credentialManagementAvailable}
+                  disabled={disabled}
+                  instance={outsideInstance}
+                  key={`outside-image:${props.instance.version}`}
+                  listing={props.outsideDrivers?.find(
+                    (candidate) =>
+                      String(candidate.driver.extensionId) ===
+                        String(outsideInstance.configuration.driver.extensionId) &&
+                      String(candidate.driver.packageId) ===
+                        String(outsideInstance.configuration.driver.packageId) &&
+                      candidate.driver.componentId ===
+                        outsideInstance.configuration.driver.componentId &&
+                      String(candidate.driver.digest) ===
+                        String(outsideInstance.configuration.driver.digest),
+                  )}
+                  onChange={props.onChangeOutsideImageConfiguration}
+                />
+              ) : outsideInstance?.driverKind === "outside-video" &&
+                props.onChangeOutsideVideoConfiguration !== undefined ? (
+                <OutsideVideoDriverConfigurationForm
+                  credentialManagementAvailable={props.credentialManagementAvailable}
+                  disabled={disabled}
+                  instance={outsideInstance}
+                  key={`outside-video:${props.instance.version}`}
+                  listing={props.outsideDrivers?.find(
+                    (candidate) =>
+                      String(candidate.driver.extensionId) ===
+                        String(outsideInstance.configuration.driver.extensionId) &&
+                      String(candidate.driver.packageId) ===
+                        String(outsideInstance.configuration.driver.packageId) &&
+                      candidate.driver.componentId ===
+                        outsideInstance.configuration.driver.componentId &&
+                      String(candidate.driver.digest) ===
+                        String(outsideInstance.configuration.driver.digest),
+                  )}
+                  onChange={props.onChangeOutsideVideoConfiguration}
+                />
               ) : null}
             </section>
           ) : null}
@@ -1852,13 +1913,18 @@ function ProviderRow(props: ProviderRowProps) {
                         {String(outsideInstance.configuration.driver.digest)}
                       </span>
                     </span>
-                    {outsideInstance.driverKind !== "outside-harness-endpoint" ? null : (
+                    {outsideInstance.driverKind === "outside-harness-endpoint" ? (
                       <ProviderToolVerification
                         disabled={disabled || !props.instance.enabled}
                         instance={props.instance}
                         observed={props.observed}
                         onVerify={props.onVerifyModelTools}
                       />
+                    ) : (
+                      <span>
+                        Models: {outsideInstance.configuration.modelAllowlist.join(", ")} (default{" "}
+                        {String(outsideInstance.configuration.defaultModel)})
+                      </span>
                     )}
                   </div>
                 )}

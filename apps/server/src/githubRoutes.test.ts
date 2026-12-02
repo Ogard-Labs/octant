@@ -223,9 +223,19 @@ describe("GitHub catalogue routes", () => {
         scopeId: "scope" as any,
       });
       expect((await handler(recentsReq))?.status).toBe(403);
+
+      const authCmdReq = jsonRequest("/api/github/authentication/commands", {
+        kind: "logout",
+      });
+      bindPrincipalRouteContext(authCmdReq, {
+        principal: principal as any,
+        scopeId: "scope" as any,
+      });
+      expect((await handler(authCmdReq))?.status).toBe(403);
     }
     expect(catalogue.read).not.toHaveBeenCalled();
     expect(catalogue.recordRecentRepository).not.toHaveBeenCalled();
+    expect(service.execute).not.toHaveBeenCalled();
   });
 
   it("rejects non-user principals before any GitHub read", async () => {

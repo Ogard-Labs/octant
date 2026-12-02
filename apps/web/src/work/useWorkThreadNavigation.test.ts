@@ -64,6 +64,7 @@ describe("buildWorkThreadNavigation", () => {
           executing: true,
           turnStartedAt: "2026-10-06T12:00:00.000Z",
           liveStep: { kind: "tool", tool: "Command", argument: "ls" },
+          runningTerminalCount: 1,
         },
       ],
     );
@@ -71,6 +72,7 @@ describe("buildWorkThreadNavigation", () => {
       activity: "working",
       turnStartedAt: "2026-10-06T12:00:00.000Z",
       liveStep: { kind: "tool", tool: "Command", argument: "ls" },
+      runningTerminalCount: 1,
     });
   });
 

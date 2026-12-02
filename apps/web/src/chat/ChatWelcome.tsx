@@ -238,30 +238,35 @@ export function ChatWelcome(props: ChatWelcomeProps) {
       receipt.selection === undefined ? [] : [receipt.selection],
     );
     const options = Object.keys(modelOptionValues).length === 0 ? undefined : modelOptionValues;
-    if (stagedFiles.length > 0) {
-      const submitted = stagedFiles;
-      const created = onCreateChat(
-        trimmed,
-        options,
-        extensionSelections.length > 0 ? extensionSelections : undefined,
-        submitted,
-      );
-      // The files stay staged until the first message has left with them: a
-      // refused create or a failed upload otherwise lost them while the prompt
-      // stayed. Files staged or removed meanwhile are left as the person set them.
-      if (created === undefined) setStagedFiles([]);
-      else
-        void created.then((outcome) => {
-          if (outcome === true) {
-            setStagedFiles((current) => current.filter((file) => !submitted.includes(file)));
-          }
-        });
+    const submitted = stagedFiles.length > 0 ? stagedFiles : undefined;
+    const created =
+      submitted !== undefined
+        ? onCreateChat(
+            trimmed,
+            options,
+            extensionSelections.length > 0 ? extensionSelections : undefined,
+            submitted,
+          )
+        : extensionSelections.length > 0
+          ? onCreateChat(trimmed, options, extensionSelections)
+          : options === undefined
+            ? onCreateChat(trimmed)
+            : onCreateChat(trimmed, options);
+    // Files and @ extension chips stay staged until the first message has left
+    // with them: a refused create or failed upload otherwise loses them while
+    // the prompt stays.
+    const finalize = (outcome: boolean | void) => {
+      if (outcome === false) return;
+      if (submitted !== undefined) {
+        setStagedFiles((current) => current.filter((file) => !submitted.includes(file)));
+      }
       if (extensionSelections.length > 0) extensionDraft.clear();
-    } else if (extensionSelections.length > 0) {
-      onCreateChat(trimmed, options, extensionSelections);
-      extensionDraft.clear();
-    } else if (options === undefined) onCreateChat(trimmed);
-    else onCreateChat(trimmed, options);
+    };
+    if (created === undefined) {
+      finalize(true);
+    } else {
+      void created.then(finalize).catch(() => undefined);
+    }
   }, [canSubmit, extensionDraft, props, trimmed, modelOptionValues, stagedFiles, typedScope]);
   latestSubmit.current = submit;
 

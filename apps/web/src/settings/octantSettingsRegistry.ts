@@ -1224,13 +1224,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("default-model"),
           label: "Default image model",
           scope: "app",
-          keywords: "default image model provider",
+          keywords: "default image video model provider",
         },
         {
           id: settingId("model-allowlist"),
           label: "Image models offered",
           scope: "app",
-          keywords: "image model allowlist models offered",
+          keywords: "image video model allowlist models offered",
         },
         {
           id: settingId("quality"),

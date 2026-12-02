@@ -1144,6 +1144,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const artifactsChoosable =
     thread !== undefined &&
     thread.lifecycle === "active" &&
+    props.readOnly !== true &&
     threadMayChooseArtifacts(props.providerGroups ?? [], thread.providerInstanceId, "work");
   const [accessChanging, setAccessChanging] = useState(false);
   // Work and Code share one set of levels; the composer moves this thread to

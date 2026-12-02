@@ -167,6 +167,7 @@ export function SubagentsTray(props: SubagentsTrayProps) {
   const stale = props.reconnecting === true;
   const total = props.entries.length + observations.length;
   const now = useNow(preview.length > 0 && open);
+  const waitingRow = useContext(ComposerWaitingRowContext);
   if (total === 0 && props.errorMessage === undefined) return null;
 
   const toggle = () => {
@@ -176,7 +177,6 @@ export function SubagentsTray(props: SubagentsTrayProps) {
     writeOpen(storage, next);
   };
   const count = trayStatus(props.entries, observations, props.observationsTruncated === true);
-  const waitingRow = useContext(ComposerWaitingRowContext);
   const quietWaitingHead = props.waitingRowVisible === true || waitingRow?.visible === true;
   const waitingOn =
     open || quietWaitingHead ? undefined : waitingRows(props.entries, observations, rows);

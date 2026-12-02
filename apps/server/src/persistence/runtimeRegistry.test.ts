@@ -815,6 +815,61 @@ describe("createPhase1RuntimeRegistries", () => {
     });
   });
 
+  it("rejects Activity-only project identity fields on live shell settings writes while upcasting persisted events", () => {
+    const registry = createPhase1RuntimeRegistries().events;
+    const baseSettings = decodePersistedShellSettings(legacySettingsPayload().settings);
+    const activity = {
+      lines: {
+        top: [
+          { kind: "field", field: "project-icon" },
+          { kind: "field", field: "title", display: "one-line" },
+        ],
+        middle: [{ kind: "field", field: "project-name" }],
+        bottom: [],
+      },
+      rowHeight: "fit",
+    } as const;
+    const payload = {
+      settings: {
+        ...baseSettings,
+        sidebarRowLayouts: {
+          projects: {
+            lines: {
+              top: [
+                { kind: "field", field: "title", display: "one-line" },
+                { kind: "field", field: "project-icon" },
+              ],
+              middle: [{ kind: "field", field: "branch", display: "icon-and-name" }],
+              bottom: [{ kind: "field", field: "project-name" }],
+            },
+            rowHeight: "fit",
+          },
+          activity,
+        },
+      },
+    };
+
+    expect(() => registry.decode("shell.settings-replaced", 1, payload)).toThrow(
+      EventPayloadInvalid,
+    );
+    expect(registry.decodePersisted("shell.settings-replaced", 1, payload)).toEqual({
+      settings: {
+        ...baseSettings,
+        sidebarRowLayouts: {
+          projects: {
+            lines: {
+              top: [{ kind: "field", field: "title", display: "one-line" }],
+              middle: [{ kind: "field", field: "branch", display: "icon-and-name" }],
+              bottom: [],
+            },
+            rowHeight: "fit",
+          },
+          activity,
+        },
+      },
+    });
+  });
+
   it("upcasts exact legacy shell settings events and preserves current authored values", () => {
     const registry = createPhase1RuntimeRegistries().events;
     const legacyPayload = legacySettingsPayload();

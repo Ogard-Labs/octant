@@ -321,9 +321,13 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
           threadMentionIds,
           ...options,
         );
-        if (created !== false) images.clearAfterAccepted();
+        if (created !== false) {
+          images.clearAfterAccepted();
+          if (extensionSelections.length > 0) extensionDraft.clear();
+        }
         return created;
       })
+      .catch(() => undefined)
       .finally(() => {
         setSubmitting(false);
       });

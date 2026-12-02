@@ -63,17 +63,17 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Start screen](#start-screen)                                                         | 5         | 5       | 0            | 0                   |
 | [Canvas](#canvas)                                                                     | 12        | 7       | 5            | 0                   |
 | [Artifact sync](#artifact-sync)                                                       | 5         | 5       | 0            | 0                   |
-| [Browser](#browser)                                                                   | 10        | 6       | 4            | 0                   |
+| [Browser](#browser)                                                                   | 10        | 7       | 3            | 0                   |
 | [Provider runtimes](#provider-runtimes)                                               | 7         | 5       | 1            | 1                   |
 | [Model endpoints and organization sign-in](#model-endpoints-and-organization-sign-in) | 6         | 4       | 2            | 0                   |
-| [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 2       | 2            | 0                   |
+| [Outside provider drivers](#outside-provider-drivers)                                 | 4         | 3       | 1            | 0                   |
 | [Device workbench and mobile](#device-workbench-and-mobile)                           | 9         | 6       | 3            | 0                   |
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
 | [Code tooling](#code-tooling)                                                         | 2         | 1       | 1            | 0                   |
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **329**   | **230** | **96**       | **3**               |
+| **All areas**                                                                         | **329**   | **232** | **94**       | **3**               |
 
 ## Principles and hard lines
 
@@ -1584,7 +1584,7 @@ The mirror writes plain files for people and tools and never pushes to Git. Repl
 
 Not built yet:
 
-- The mirror in paired clients: the server admits a paired device, but no paired client offers it yet.
+- The mirror on the phone: the server admits a paired device and paired browsers offer it in Settings, while the phone app does not yet.
 
 Status: Partly built. Detail: [Architecture: Persistence](../architecture.md#persistence) and [Artifact replica sync](artifact-replica-sync.md).
 
@@ -2292,8 +2292,7 @@ Publishing a Work or Code file to the provider's hosted service is a person-auth
 
 Not built yet:
 
-- Enabling the account's choice from a paired device: today only a window on this host can.
-- The paired-device UI for the thread's choice: a follow-up to the server policy.
+- Hosted artifact controls on the phone: the server and paired browsers support both the account switch and the thread choice for the host's own person, while the phone app does not yet.
 
 Status: Partly built. Since: 2026-10-27. Detail: [Architecture: Security and authority, Hosted artifact publishing](../architecture.md#security-and-authority).
 
@@ -3582,17 +3581,13 @@ The agent's Browser tool reads a page as an outline with element refs and acts b
 - A window or Full device manages flows; a routine may run but not save one. Flows are never exported or synced.
 - The person's input reaches the page while the agent acts and is never dropped. **Take over** gives the person the page until **Hand back** or the agent's next call (maintainer decision, 2026-11-17).
 - No password saving.
-- The bounded script operation runs in Work and Code at Full access (maintainer request, 2026-11-12); below it a local Code task asks for one exact-source permission, never remembered. Plan and credential fields refuse.
+- The bounded script operation runs in Work and Code at Full access (maintainer request, 2026-11-12); below it a local Code or Work task asks for one exact-source permission, never remembered. Plan and credential fields refuse.
 - An address the person types, at a window or a Full device, is their own browsing: its redirects are followed, an off-origin site shows only to the person, and the agent gains nothing. A restricted or hub-introduced device's navigation keeps the approved-origin rule (maintainer decision, 2026-11-26). The headless Browser holds the typed site (maintainer decision, 2026-11-17).
 - Both Browsers refuse a page-started navigation onto this computer or its network before checking the allowlist or grants.
 - Audits read the open page without changing it, and their results stay on this computer.
 - A Project's threads each reach only their own page context, checked on the server.
 
-Not built yet:
-
-- A script permission for Work below Full access: Work is refused until it gets Code's permission under [Octant adds no restrictions of its own unless Strict is on](#octant-adds-no-restrictions-of-its-own-unless-strict-is-on); designed, not built.
-
-Status: Partly built. Since: 2026-11-01. Detail: [Browser for agents](browser-agent-tool.md), from [Page snapshot](browser-agent-tool.md#page-snapshot) to [Bounded page scripts](browser-agent-tool.md#bounded-page-scripts), and [Workspace: Browser toolbar](workspace.md#browser-toolbar).
+Status: Built. Since: 2026-11-01. Detail: [Browser for agents](browser-agent-tool.md), from [Page snapshot](browser-agent-tool.md#page-snapshot) to [Bounded page scripts](browser-agent-tool.md#bounded-page-scripts), and [Workspace: Browser toolbar](workspace.md#browser-toolbar).
 
 ### Agent downloads
 
@@ -3874,11 +3869,7 @@ An outside package can provide an image or video generation driver, admitted lik
 - Prices come only from the manifest at the trusted digest; an unpriced model is refused under a spend limit, and nothing settles above its reservation.
 - Cost is decided from what the host saw, never from what the driver says.
 
-Not built yet:
-
-- The Settings form that changes an outside media profile's address or models: not built yet.
-
-Status: Partly built. Since: 2026-11-22. Detail: [Outside provider drivers: outside media generation drivers](outside-provider-drivers.md#outside-media-generation-drivers).
+Status: Built. Since: 2026-11-22. Detail: [Outside provider drivers: outside media generation drivers](outside-provider-drivers.md#outside-media-generation-drivers).
 
 ## Device workbench and mobile
 

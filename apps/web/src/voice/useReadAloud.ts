@@ -55,12 +55,14 @@ export function useReadAloud(): ReadAloud {
       const id = ++requestId.current;
       if (voice === "provider" && speech.client !== undefined) {
         setSpeaking(true);
+        let created: { audio: HTMLAudioElement; url: string } | undefined;
         try {
           const audio = await speech.client.synthesize({ text: spoken });
           if (id !== requestId.current) return;
           const url = URL.createObjectURL(audio.bytes);
           const element = new Audio(url);
-          playback.current = { audio: element, url };
+          created = { audio: element, url };
+          playback.current = created;
           const done = () => {
             if (playback.current?.audio !== element) return;
             playback.current = undefined;
@@ -74,6 +76,11 @@ export function useReadAloud(): ReadAloud {
           });
           await element.play();
         } catch (failure) {
+          if (created !== undefined && playback.current?.audio === created.audio) {
+            playback.current = undefined;
+            created.audio.pause();
+            URL.revokeObjectURL(created.url);
+          }
           if (id !== requestId.current) return;
           setSpeaking(false);
           setError(

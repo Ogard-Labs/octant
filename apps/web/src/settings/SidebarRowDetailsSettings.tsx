@@ -1,7 +1,7 @@
 import type { SidebarRowLayouts } from "@octant/contracts";
 import type { SidebarRowLayoutView } from "@octant/domain";
 import { useEffect, useRef } from "react";
-import { SidebarRowLayoutEditor } from "./SidebarRowLayoutDialog";
+import { SidebarRowLayoutEditor, type SidebarRowPreviewThread } from "./SidebarRowLayoutDialog";
 import "../styles/sidebar-row-layout.css";
 
 function targetViewForSetting(
@@ -34,6 +34,7 @@ export function SidebarRowDetailsSettings(props: {
   readonly onChange: (next: SidebarRowLayouts) => void;
   /** A search result or legacy deep link named one list: show it and focus its button. */
   readonly focusedSetting?: string | undefined;
+  readonly previewThreads?: ReadonlyArray<SidebarRowPreviewThread> | undefined;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const target = targetViewForSetting(props.focusedSetting);
@@ -52,6 +53,7 @@ export function SidebarRowDetailsSettings(props: {
     <div ref={root}>
       <SidebarRowLayoutEditor
         {...(target === undefined ? {} : { initialView: target })}
+        {...(props.previewThreads === undefined ? {} : { previewThreads: props.previewThreads })}
         layouts={props.value}
         onChange={props.onChange}
         placement="page"

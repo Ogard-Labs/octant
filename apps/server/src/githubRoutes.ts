@@ -88,7 +88,8 @@ export function createGithubRouteHandler(dependencies: {
     if (context.principal.kind !== "local-window" && context.principal.kind !== "remote-device")
       return failure("unauthorized", 403, origin);
     if (
-      (url.pathname === "/api/github/profiles" ||
+      (url.pathname === "/api/github/authentication/commands" ||
+        url.pathname === "/api/github/profiles" ||
         url.pathname === "/api/github/catalogue/reads" ||
         url.pathname === "/api/github/catalogue/recents") &&
       (!principalActsAsHostPerson(context.principal) || isAgentGrantSession(context.principal))

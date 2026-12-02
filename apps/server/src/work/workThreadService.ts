@@ -309,6 +309,8 @@ export interface WorkThreadServiceDependencies {
   readonly threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>;
   /** Running child subagent counts keyed by parent thread id, for sidebar rows. */
   readonly runningSubagentCounts?: () => ReadonlyMap<string, number>;
+  /** Starting or running terminal counts keyed by Work thread id, for sidebar rows. */
+  readonly runningTerminalCounts?: () => ReadonlyMap<string, number>;
 }
 
 /**
@@ -384,6 +386,7 @@ export class WorkThreadService {
   readonly #openFollowUps: WorkThreadServiceDependencies["openFollowUps"];
   readonly #threadsWaitingSince: WorkThreadServiceDependencies["threadsWaitingSince"];
   readonly #runningSubagentCounts: WorkThreadServiceDependencies["runningSubagentCounts"];
+  readonly #runningTerminalCounts: WorkThreadServiceDependencies["runningTerminalCounts"];
 
   constructor(dependencies: WorkThreadServiceDependencies) {
     this.#moveHold = dependencies.moveHold;
@@ -393,6 +396,7 @@ export class WorkThreadService {
     this.#openFollowUps = dependencies.openFollowUps;
     this.#threadsWaitingSince = dependencies.threadsWaitingSince;
     this.#runningSubagentCounts = dependencies.runningSubagentCounts;
+    this.#runningTerminalCounts = dependencies.runningTerminalCounts;
     this.#persistence = dependencies.persistence;
     this.#projects = dependencies.projects;
     this.#projection = dependencies.projection;
@@ -650,12 +654,14 @@ export class WorkThreadService {
       const reminders = await this.#dueRemindersByThread(threads);
       const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
       const runningSubagents = this.#runningSubagentCounts?.();
+      const runningTerminals = this.#runningTerminalCounts?.();
       const runtime = [];
       if (
         this.#observeRuntime !== undefined ||
         reminders.size > 0 ||
         (waits?.size ?? 0) > 0 ||
-        (runningSubagents?.size ?? 0) > 0
+        (runningSubagents?.size ?? 0) > 0 ||
+        (runningTerminals?.size ?? 0) > 0
       ) {
         for (const thread of threads) {
           if (thread.lifecycle === "archived" || thread.lifecycle === "deleted") continue;
@@ -667,6 +673,7 @@ export class WorkThreadService {
           const waitingFacts = this.#waitingFacts(thread, activity);
           const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
           const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
+          const runningTerminalCount = runningTerminals?.get(String(thread.id)) ?? 0;
           runtime.push({
             threadId: thread.id,
             executing: activity.executing,
@@ -675,6 +682,7 @@ export class WorkThreadService {
             ...(due === undefined ? {} : { followUpDue: due }),
             ...(waitingSince === undefined ? {} : { waitingSince }),
             ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
+            ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
           });
         }
       }
@@ -784,6 +792,7 @@ export class WorkThreadService {
       const reminders = await this.#dueRemindersByThread(threads);
       const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
       const runningSubagents = this.#runningSubagentCounts?.();
+      const runningTerminals = this.#runningTerminalCounts?.();
       const runtime = [];
       for (const thread of threads) {
         const activity =
@@ -794,6 +803,7 @@ export class WorkThreadService {
         const waitingFacts = this.#waitingFacts(thread, activity);
         const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
         const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
+        const runningTerminalCount = runningTerminals?.get(String(thread.id)) ?? 0;
         runtime.push({
           threadId: thread.id,
           executing: activity.executing,
@@ -802,6 +812,7 @@ export class WorkThreadService {
           ...(due === undefined ? {} : { followUpDue: due }),
           ...(waitingSince === undefined ? {} : { waitingSince }),
           ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
+          ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
         });
       }
       return decodeWorkThreadNavigation({ threads, runtime });

@@ -670,6 +670,10 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
   runningSubagentCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
   ),
+  /** Starting or running terminals owned by this thread; omitted when zero. */
+  runningTerminalCount: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
+  ),
 });
 export type WorkThreadNavigationRuntime = typeof WorkThreadNavigationRuntime.Type;
 

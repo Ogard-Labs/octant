@@ -31,6 +31,11 @@ export function providerSettingsViewProps(
     onChangeOllamaConfiguration: controller.changeOllamaConfiguration,
     onChangeOutsideHarnessEndpointConfiguration:
       controller.changeOutsideHarnessEndpointConfiguration,
+    onChangeOutsideImageConfiguration: controller.changeOutsideImageConfiguration,
+    onChangeOutsideVideoConfiguration: controller.changeOutsideVideoConfiguration,
+    ...(controller.snapshot?.outsideDrivers === undefined
+      ? {}
+      : { outsideDrivers: controller.snapshot.outsideDrivers }),
     onChangeOpenAiCompatibleConfiguration: controller.changeOpenAiCompatibleConfiguration,
     onChangeOpenAiImageConfiguration: controller.changeOpenAiImageConfiguration,
     onChangeGeminiImageConfiguration: controller.changeGeminiImageConfiguration,

@@ -3143,6 +3143,88 @@ describe("BrowserWorkspace", () => {
       ).toBeVisible();
     });
   });
+
+  it("resets the pending start state when the thread scope changes while starting and ignores the stale completion", async () => {
+    const otherThreadId = "10000000-0000-4000-8000-000000000002";
+    const browser = client();
+    const pendingResolves: Array<
+      (value: Awaited<ReturnType<BrowserAutomationClient["resolve"]>>) => void
+    > = [];
+    browser.resolve = vi.fn(
+      () =>
+        new Promise<Awaited<ReturnType<BrowserAutomationClient["resolve"]>>>((resolve) => {
+          pendingResolves.push(resolve);
+        }),
+    );
+    const firstTab = {
+      kind: "browser",
+      id: "90000000-0000-4000-8000-000000000010",
+      mode: "work",
+      title: "Browser",
+      threadId,
+    } as const;
+    const secondTab = {
+      ...firstTab,
+      threadId: otherThreadId,
+    } as const;
+
+    const view = render(
+      <BrowserWorkspace
+        client={browser}
+        projectId={authority.projectId as never}
+        tab={firstTab as never}
+      />,
+    );
+    await act(async () => undefined);
+
+    enterAddress("https://example.com/");
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+    await waitFor(() => expect(browser.resolve).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+
+    // Switching threads while the first start is still awaiting must re-enable Open page controls.
+    view.rerender(
+      <BrowserWorkspace
+        client={browser}
+        projectId={authority.projectId as never}
+        tab={secondTab as never}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Start browser" })).toBeEnabled(),
+    );
+
+    // Starting in the new thread must work even before the stale request settles.
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+    await waitFor(() => expect(browser.resolve).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+
+    // Settling the stale first-thread request must not open a page or clear the new thread's starting state.
+    const resolveFirst = pendingResolves[0];
+    const resolveSecond = pendingResolves[1];
+    expect(resolveFirst).toBeDefined();
+    expect(resolveSecond).toBeDefined();
+    await act(async () => {
+      resolveFirst?.({ threadId, authority } as Awaited<
+        ReturnType<BrowserAutomationClient["resolve"]>
+      >);
+    });
+    expect(browser.create).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+
+    // Settling the active second-thread request creates and navigates the page for the new thread.
+    await act(async () => {
+      resolveSecond?.({ threadId: otherThreadId, authority } as Awaited<
+        ReturnType<BrowserAutomationClient["resolve"]>
+      >);
+    });
+    await waitFor(() =>
+      expect(browser.create).toHaveBeenCalledWith(
+        expect.objectContaining({ threadId: otherThreadId }),
+      ),
+    );
+    expect(browser.create).toHaveBeenCalledTimes(1);
+  });
 });
 
 function enterAddress(value: string): void {

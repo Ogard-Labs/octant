@@ -20,6 +20,7 @@ export function BackgroundHostSettings(props: {
     | Pick<OctantHostBridge, "readBackgroundHost" | "changeBackgroundHost">
     | undefined;
   readonly focused?: boolean;
+  readonly focusedSetting?: string | undefined;
 }) {
   const read = props.bridge?.readBackgroundHost;
   const change = props.bridge?.changeBackgroundHost;
@@ -61,7 +62,7 @@ export function BackgroundHostSettings(props: {
       <SettingRow
         description="Starts Octant without a window when you sign in."
         more="Open a window from the Octant icon in the menu bar or system tray. Paired devices stay connected when you close the window. Choose Quit Octant to stop it."
-        focused={props.focused === true}
+        focused={props.focused === true || props.focusedSetting === "background-host"}
         label="Keep Octant running in the background"
         scope="app"
         settingId="background-host"
@@ -76,6 +77,7 @@ export function BackgroundHostSettings(props: {
       {state.openAtLogin === undefined ? null : (
         <SettingRow
           description="Opens Octant's window when you log in."
+          focused={props.focusedSetting === "open-at-login"}
           label="Open Octant at login"
           scope="app"
           settingId="open-at-login"

@@ -606,12 +606,23 @@ export function SettingsDisclosure(props: {
   readonly settingId?: string;
   readonly focused?: boolean;
 }) {
+  const details = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
+  const initialized = useRef(false);
+  useEffect(() => {
+    const element = details.current;
+    if (element === null) return;
+    if (!initialized.current) {
+      initialized.current = true;
+      if (props.defaultOpen === true) element.open = true;
+    }
+    if (props.focused === true) element.open = true;
+  }, [props.defaultOpen, props.focused]);
   useRevealedFocus(summary, props.focused === true);
   const variant = props.variant ?? "section";
   return (
     <OctantCollapsible
-      {...(props.defaultOpen === true ? { open: true } : {})}
+      ref={details}
       data-setting-id={props.settingId}
       summaryProps={{ ref: summary }}
       chevron={variant === "inline" ? "start" : "end"}

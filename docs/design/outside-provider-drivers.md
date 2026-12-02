@@ -280,9 +280,11 @@ an image driver, each rule taking the fail-closed option:
   and settlement, storage, restart recovery (resuming a remote id within the
   declared window) and the forget retries are the seam's job service, as for
   the bundled video drivers.
-- **Not yet.** Changing an outside video profile's address or models is a
-  command the host takes; its Settings form is not built yet (remove and add
-  the profile).
+- **Settings editing.** Changing an outside image or video profile's address,
+  key placement, API key, allowed models, or default model runs through the
+  Settings form (`change-outside-image-configuration` /
+  `change-outside-video-configuration`), with the same address-change key reset
+  as an outside harness endpoint.
 
 ## What exists today
 

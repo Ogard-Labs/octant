@@ -797,6 +797,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "provider-*-protocol": "provider-protocol",
   "provider-*-protocol-version": "provider-protocol",
   "provider-*-manual-model-ids": "provider-manual-model-ids",
+  "provider-*-media-models": "model-allowlist",
+  "provider-*-default-model": "default-model",
   "provider-*-deployment-ids": "provider-deployment-ids",
   "provider-*-claude-artifacts": "provider-claude-artifacts",
   "provider-*-native-setup": "provider-native-setup",

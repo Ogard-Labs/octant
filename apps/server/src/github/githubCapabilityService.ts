@@ -125,7 +125,8 @@ export class GithubCapabilityService {
     if (listed.status !== "ready") return { status: "refused", reason: "unavailable" };
     const matched = listed.profiles.find(
       (profile) =>
-        profile.host === ref.host && profile.login.toLowerCase() === ref.login.toLowerCase(),
+        profile.host.toLowerCase() === ref.host.toLowerCase() &&
+        profile.login.toLowerCase() === ref.login.toLowerCase(),
     );
     if (matched === undefined || matched.state === "error") {
       return { status: "refused", reason: "unauthorized" };

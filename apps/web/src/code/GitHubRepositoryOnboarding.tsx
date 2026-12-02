@@ -664,15 +664,6 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         items,
       });
       if (!aliveRef.current) return;
-      // Parent folder receipts are one-time use on the server; mark them spent
-      // so returning to edit always asks for a fresh selection instead of replaying.
-      if (consumedIds.size > 0) {
-        setDestinations((current) =>
-          current.map((folder) =>
-            consumedIds.has(folder.id) ? { ...folder, spent: true } : folder,
-          ),
-        );
-      }
       if (response.kind === "refused") {
         setBatchError(response.remediation ?? REFUSAL_FALLBACKS[response.reason]);
         setPhase({ kind: "pick" });
@@ -682,6 +673,15 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         setBatchError("This computer returned an unexpected batch clone response.");
         setPhase({ kind: "pick" });
         return;
+      }
+      // Parent folder receipts are one-time use on the server; mark them spent
+      // once a batch response returns so returning to edit asks for a fresh selection.
+      if (consumedIds.size > 0) {
+        setDestinations((current) =>
+          current.map((folder) =>
+            consumedIds.has(folder.id) ? { ...folder, spent: true } : folder,
+          ),
+        );
       }
       const entries: Array<BatchPreparedEntry> = [];
       for (const result of response.results) {

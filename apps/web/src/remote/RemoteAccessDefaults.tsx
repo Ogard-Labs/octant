@@ -263,6 +263,10 @@ function CodeDefaultMode(props: {
         defaultExecutionPolicy: access.executionPolicy,
         defaultPermissionPersistence: settings.defaultPermissionPersistence,
         defaultAutoApprove: access.autoApprove,
+        // The host drops the editor when an update leaves it out.
+        ...(settings.externalEditor === undefined
+          ? {}
+          : { externalEditor: settings.externalEditor }),
       });
       if (result.kind === "settings-updated") setSettings(result.settings);
       else setMessage("That computer did not change the default mode.");

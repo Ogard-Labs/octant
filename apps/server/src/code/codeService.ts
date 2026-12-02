@@ -1036,7 +1036,7 @@ export interface CodeServiceOptions {
     }>
   >;
   readonly runWorktreeCleanupSweep?: () => Promise<
-    Readonly<{ reclaimedCount: number; skippedCount: number }>
+    Readonly<{ reclaimedCount: number; skippedCount: number; abandonedCount?: number }>
   >;
   readonly worktreeBranchNames?: CodeWorktreeBranchNamesPort;
   /** Where a managed worktree's cleanup stands, when the host removed its folder; the thread view names it. */
@@ -3119,6 +3119,9 @@ export class CodeService {
           kind: "worktree-cleanup-sweep-ran",
           reclaimedCount: summary.reclaimedCount,
           skippedCount: summary.skippedCount,
+          ...(summary.abandonedCount === undefined
+            ? {}
+            : { abandonedCount: summary.abandonedCount }),
         };
       }
       if (command.kind === "update-code-settings") {
