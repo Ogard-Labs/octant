@@ -1089,3 +1089,22 @@
   computer" on every host. Only copy for a macOS-only capability, such as
   Computer use or the Apple workbench, names the Mac, which tells a reader
   nothing the capability does not.
+
+## Remote clients and owner devices
+
+- **Remote clients never exceed what the host granted.** Remote clients never
+  exceed host, mode, provider, Project, or thread authority. A hub or peer host
+  acting on another host is a remote client there, held to the grant that
+  host's person chose. A person's own paired device, once authenticated, is
+  the person: a device the host's own person paired may do on the host what a
+  local window may, on every route the private listener forwards, with no
+  owner-device requirement and no extra unlock (maintainer decision,
+  2026-11-12). So is an owner device: one the host's person confirmed onto
+  that host's own owner list acts there as the person, with no unlock, unless
+  the person requires an unlock of that device (maintainer decision,
+  2026-11-30). So is an owner computer's desktop window, which presents a note
+  its computer signed and is judged by that same rule for the computer
+  (maintainer decision, 2026-12-01). Agents, routines, and peer hosts never
+  gain that, and any other device the host knows only through the hub's
+  roster keeps the hub grant
+  ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).

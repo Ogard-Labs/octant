@@ -565,3 +565,48 @@ sent anything; a handoff that cannot be built refuses the turn with its
 reason. A Work fork shares the Project root, so it inherits no session grant,
 running turn, or Done mark, and starts at Ask first. A thread forked from a
 marked source starts marked (label `work-fork`).
+
+## Mode and capability invariants
+
+- **Modes are server-enforced.** Chat, Work, and Code are server-enforced
+  domain modes, not renderer flags. Code is always available; disabling Chat or
+  Work never deletes their data. The shell presents Chat and Work as one
+  visible Work mode beside Code: its new-thread composer chooses Chat (no
+  folder) or Work in a folder, and the server keeps both domains unchanged.
+  The server enforces Work and Code as a focus: which surfaces and tool sets
+  a thread starts with, under one shared
+  [guardrail level](../architecture.md#security-and-authority), not as different authority
+  ceilings (maintainer decision, 2026-10-31). A thread keeps the kind it was
+  created with; the choice never converts a thread, and moving work between
+  Work and Code is a person's choice
+  ([Modes](../architecture.md#modes-chat-work-and-code)).
+- **Work and Code share one capability set.** Chat Projects are virtual,
+  memory-scoped containers with no implicit filesystem or shell authority.
+  Work binds one project root and Code binds one directory (each with any extra
+  folders the person adds, granted the same access). Each binds its root:
+  commands run OS-confined to it by default, and reaching outside its folders
+  asks below Full access, is allowed at Full access, and is refused in Plan
+  (maintainer decision, 2026-11-14; see
+  [Approvals](../architecture.md#security-and-authority)). Both run under the same guardrail levels: shell, local
+  command-line tools, SSH to the person's own machines, file reads and
+  writes, Git, provider-native tools, subagents, routines, and Full access
+  are governed identically in both. Work is for documents,
+  artifacts, and local tasks, and keeps its board and Done by a person; Code
+  is for coding, shows checkouts and worktrees, and keeps the objective
+  delivery target. Work hides developer surfaces (Git panels, pull request and review
+  surfaces, issue-tracker integrations, worktrees and checkouts) until the
+  person turns them on for that Project. Defaults may differ for people who
+  are not developers, such as plain-language approval prompts in Work; the
+  authority never does. New threads start at the level the person picked at
+  first run (or later set in Settings › Code › Access), and Plan mode is always
+  read-only. Below Full access, Octant's
+  own tool launches are OS-confined; one provider runtime is not yet
+  (Claude outside Plan) and relies on the runtime's own sandbox, per the confinement matrix in
+  [Security and authority](../architecture.md#security-and-authority). A provider with a
+  sandbox of its own is to run in it below Full access, with Octant's sandbox
+  as the opt-in Strict setting and the fallback (the Strict setting is
+  built; the provider's own sandbox outside Strict is designed, not built;
+  [Providers run in their own sandbox](../architecture.md#security-and-authority)). Every driver starts a
+  Work session with its shell and Git at the thread's level, as in Code, and
+  Work threads reach Full access
+  ([Modes](../architecture.md#modes-chat-work-and-code) lists what each driver does).

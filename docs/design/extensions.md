@@ -494,3 +494,24 @@ that is not yet effective for the thread is refused and never reaches the model.
   neither and reach every thread. A Project scope is its own field, not a
   `scope` without a thread, so a client that predates it drops the field
   rather than refusing the snapshot; the host still filters every turn.
+
+## Extension activation invariant
+
+- **Install ≠ trust ≠ enable.** Extensions contribute nothing until each of
+  those steps has been taken explicitly, and even then only within the mode,
+  Project, thread, and provider policy that applies. Extension installation
+  never implies trust, activation, enablement, or authority. Disabled
+  components contribute no context; executable components remain quarantined
+  and subject to ordinary sandbox and approval policy. Structured extension or
+  plugin references cannot install, trust, enable, elevate, or bypass policy.
+  The three steps stay separate by default; one confirmation may cover the
+  install and the trust, or all three (built: **Install and trust** and
+  **Install, trust and turn on** beside **Confirm install**), and the journal
+  still holds each step as its own event.
+  Skills are discovered only from valid `.agents/skills/` and
+  `.claude/skills/` packages in the permitted repository ancestry (the closed
+  `PROJECT_SKILL_ROOTS` allow-list), from the user-global `~/.agents/skills/`
+  directory, and also from the key providers' own skill folders and any
+  folder a person adds in Settings (built), all under the same activation
+  ladder. Discovery reads the home folder's own `.claude` only when the person
+  turns that provider's folder on ([Extensions and skills](../architecture.md#extensions-and-skills)).

@@ -217,3 +217,16 @@
   path outside the bound checkout. These capabilities are offered whenever the
   driver reports `acpClientCapabilities`, independently of whether the
   app-managed HTTP MCP bridge was negotiated.
+
+## Honest capabilities and first-class providers
+
+- **Capabilities are honest and fail closed.** Every provider reports what it
+  supports in every mode; an unsupported capability is disabled or refused,
+  never silently emulated. Claude Code, Codex, Mistral Vibe, and OpenCode are
+  the first-class providers, with one promise: full native capability,
+  documented. A capability may be built for Claude Code and Codex first; what
+  Mistral Vibe and OpenCode still lack is listed as not built yet, not as a
+  lower tier. Every other provider gets a documented degraded form, listed in
+  the [provider capability matrix](../architecture.md#security-and-authority) ("degraded on"),
+  or reports the capability unsupported. The app-managed tools below stay provider-neutral, and a seam is
+  never widened for one vendor.

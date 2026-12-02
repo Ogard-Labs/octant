@@ -2058,3 +2058,14 @@ it is offered) are owned by
   (maintainer decision, 2026-11-12; not built yet: today only a local window
   does). Detail is in
   [Browser for agents: Flows](#flows).
+
+## Paired Browser control
+
+- **Browser control belongs to the person's own device.** A device the
+  host's own person paired, or an owner device the host honors as its person,
+  navigates and types in the Browser as a local window does. There is no
+  separate owner unlock for a Browser page: the former 60-second owner control
+  path was removed when the paired-device hold shipped, and a device held to
+  the hub grant is refused. Not built yet: no paired device takes the page
+  over from the agent or hands it back. The owning rules are
+  [A paired device holds the page](#a-paired-device-holds-the-page).

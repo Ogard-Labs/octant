@@ -1,0 +1,100 @@
+# Host protocol
+
+[Architecture](../architecture.md#process-topology) states the system boundary.
+
+## Local-first traffic inventory
+
+- **Local-first.** No Octant cloud account, relay, or telemetry is required.
+  Artifact sync, when the person turns it on, uses a store that person owns.
+  Octant operates none of it; an S3-compatible store is contacted only at the
+  endpoint the person configured and only while the Settings › Sync switch is
+  on. Remote access is host-to-device over the user's
+  own network; traffic among a person's own hub and spokes there is not a
+  third-party call ([Hub and spokes](hub-and-spokes.md), built). A
+  person may also open their hub's narrow
+  [public entrance](hub-and-spokes.md#public-entrance) to the internet
+  through a front they control (the hub's Tailscale Funnel switch on their
+  own tailnet, or their own tunnel or proxy) for visitor links, webhook
+  triggers, and their own paired devices; it takes inbound requests only,
+  adds no outbound call, and Octant runs no part of it (maintainer decision,
+  2026-11-26; partly built and run only on loopback; desktop and phone apps use
+  the device relay, with no WebSocket routes inside a relay or relay through a
+  standby yet). Four host-initiated
+  HTTPS calls exist in code: desktop update checks against a signed feed (the
+  same feed serves a host the headless build it installs on a server over SSH,
+  only while the person has that sheet open and no suitable build is on the
+  host), managed
+  device-tool update checks against the npm registry, server marketplace
+  fetches when the person searches, inspects, previews, or installs from the
+  catalog, calls to the public Canvas share service when the person
+  publishes, updates, or revokes a public link (and the host retries a revoke
+  it could not complete). Each has a Settings off switch. The switches: Public links starts
+  off and off means no share-service request except finishing a revoke; marketplace off means no catalog
+  request; Updates off disables automatic update checks (manual Check for
+  updates may still contact the signed feed); device tools' automatic updates
+  start off, and off means no registry request (a manual check may still
+  contact it). An in-app
+  changelog rides that update path and bundled notes rather than adding a
+  separate call.
+  Opening Updates reads the desktop's current local update state so the installed
+  version and saved preferences appear without requesting the signed feed.
+  One more call exists on any host whose person turned on Phone notifications
+  (off by default, local desktop window only): the host calls Apple's push
+  service (`api.push.apple.com`, or `api.sandbox.push.apple.com` when the
+  person marked the build as development), `oauth2.googleapis.com`, and
+  `fcm.googleapis.com` directly with the person's own Apple and Firebase
+  credentials, kept in the credential store, to deliver checked v2 status
+  notifications (and, for a hub with Push sender on, spokes' checked status
+  notifications) to paired phones. No Octant push gateway exists, no other
+  host is contacted, no redirect is followed, ten seconds at most, and every
+  free-text field passes the host-side secret check before leaving
+  ([Phase C: host-originated push](mobile-maturity.md#phase-c-host-originated-push)).
+
+## Request and response decoding
+
+- **The host reads strictly; a client ignores what it does not know.**
+  The host refuses unknown fields in requests and commands from any client,
+  the journal, projections it rebuilds, extension payloads, and plugin
+  manifests. What a provider runtime sends is read tolerantly (maintainer
+  decision, 2026-11-25): an unknown message, subtype, field or value is
+  dropped, or read as a neutral value, and the turn continues, because each
+  runtime release adds or reorders some. The authority checks on a runtime's
+  output stay fatal: a launch that reports another working directory,
+  permission mode, tool server or tool than it was given, a call to a tool the
+  session was not offered, a write Plan disabled that the runtime reports as
+  made, an approval or question that cannot be tied to its call (never
+  answered allow), and a corrupt transport (malformed framing, an oversize
+  line)
+  ([Provider runtimes: Reading what a runtime sends](provider-runtimes.md#reading-what-a-runtime-sends)).
+  A client reading a host answer (a response
+  body or a stream frame) decodes it with `decodeHostAnswer`, which drops fields
+  it does not know, so a newer host can add an optional field without an older
+  phone, browser, or CLI losing the thread. A known field with the wrong type
+  still fails. Asks a person decides on (approvals, questions, and proposals,
+  marked `personDecides` in the contracts) stay strict inside an answer: an
+  unknown field there refuses the whole answer, so a person is never shown less
+  than the ask authorizes. A thread's service offers are the one list read in
+  two steps: the list decodes each offer's envelope only (its id, kind, thread
+  and request time), and the kind's card decodes that whole offer with its
+  strict schema before it shows or answers anything. An offer that decode
+  refuses, or whose kind the client does not know, shows no card and takes no
+  answer, and the thread's other offers are still asked. Versions are not
+  negotiated per field.
+
+## Question and questionnaire contracts
+
+- **A provider question has one answer identity.** Each question in a provider
+  flat question set reaches Chat, Work, and Code with a distinct request id. The
+  adapter collects answers in the provider's original question order, rejects
+  duplicate answers, and settles the underlying callback only when complete.
+  A native grouped form instead carries the shared bounded questionnaire under
+  one request identity, with its entire structural response validated before
+  settling the one-use callback. Provider wire shapes stay in the adapter;
+  Work keeps its sanitized text and no-path/no-URL response boundary.
+- **App-owned questionnaires stay in their thread.** The provider-neutral
+  `ask-user` tool can collect a bounded group of single- or multiple-choice
+  answers and an optional comment. The host validates the complete response
+  against the journaled ask before settling its one-use request. It conveys
+  preferences, never permission. [Workspace: inline questionnaires](workspace.md#inline-questionnaires)
+  owns presentation and submitted summaries; provider-native question adapters
+  retain their existing callback contracts.

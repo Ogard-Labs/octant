@@ -704,3 +704,10 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
   inspected with `bun run --cwd apps/server db:verify`.
 - Formatting is `oxfmt`, linting is `oxlint`; Turbo runs the per-package
   scripts. Always run `git diff --check` before opening a PR.
+
+## Executable search path
+
+Packaged macOS hosts use a restricted executable search path containing system
+utilities and standard package-manager locations. `/usr/sbin` is included so
+local-server discovery can invoke the system `lsof`; arbitrary inherited PATH
+entries are excluded.
