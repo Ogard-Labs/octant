@@ -79,8 +79,9 @@ export function windowsShellArguments(
  * Windows PowerShell has no POSIX `printf` and its `$?` is a Boolean, and
  * Command Prompt cannot print an escape character, so both print a plain-text
  * marker ending its line; PowerShell does too because a Windows 10 console
- * host may drop an OSC sequence. The pattern needs the marker's whole frame
- * (the closing BEL, or the line end), so a read that stops inside `exit=127`
+ * host may drop an OSC sequence. ConPTY can redraw the prompt with a cursor
+ * move instead of a newline, so PowerShell uses a printable closing delimiter.
+ * The pattern needs the marker's whole frame, so a read that stops inside `exit=127`
  * is not taken as exit code 1, and takes a signed code, as Windows reports.
  * The shell's echo of the typed input never matches: there the exit code is
  * still a variable, not digits.
@@ -96,21 +97,9 @@ export function terminalCompletion(
   switch (win32.basename(shell).toLowerCase()) {
     case "powershell.exe":
     case "pwsh.exe":
-      // `$?` is read inside the block on the line straight after the command,
-      // so it is the command's own last statement: one that handled a native
-      // failure and ended well reports 0. Only a failure then looks further: a
-      // new error record that is not a native exit (a failed cmdlet, or a
-      // terminating error, which leaves `$octantOk` false) reports 1, and a
-      // native program that ran reports its own code, even where
-      // $PSNativeCommandUseErrorActionPreference also left a record. A cmdlet
-      // under -ErrorAction Ignore leaves none and reports 1, unless a program
-      // earlier in the same command left a code. `$LASTEXITCODE` itself is
-      // never assigned, so a later command still reads what the last program
-      // left (a new value, even an equal number, says a program ran).
       return {
-        wrap: (command) =>
-          `$octantOk = $false; $octantLastError = $Error[0]; $octantLastExit = $global:LASTEXITCODE; . {\r${command}\r$octantOk = $?\r}; $octantExit = if ($octantOk) { 0 } elseif ($Error.Count -gt 0 -and -not [object]::ReferenceEquals($Error[0], $octantLastError) -and $Error[0].Exception.GetType().Name -ne 'NativeCommandExitException') { 1 } elseif (-not [object]::ReferenceEquals($global:LASTEXITCODE, $octantLastExit) -and $LASTEXITCODE) { $LASTEXITCODE } else { 1 }; [Console]::WriteLine("octant=${marker};exit=$octantExit")`,
-        pattern: plain,
+        wrap: (command) => powerShellCompletion(command, marker),
+        pattern: new RegExp(`octant=${marker};exit=(-?\\d+);end`, "g"),
       };
     case "cmd.exe":
       // A successful built-in leaves ERRORLEVEL as it was, so `(call )` sets
@@ -128,4 +117,52 @@ export function terminalCompletion(
         pattern: new RegExp(`\\u001b\\]777;octant=${marker};exit=(-?\\d+)\\u0007`, "g"),
       };
   }
+}
+
+function powerShellCompletion(command: string, marker: string): string {
+  const script = [
+    "$octantOk = $null; $octantLastError = $Error[0]; $octantLastExit = $global:LASTEXITCODE; $octantCommand = {",
+    command,
+    "$octantOk = $?",
+    "}; . $octantCommand; $octantBlockOk = $?; $octantExit = & {",
+    // The inner status covers the last statement, including recovery. A bare
+    // return skips it, so a clean return uses the status of the dot invocation.
+    "$octantNewError = $Error.Count -gt 0 -and -not [object]::ReferenceEquals($Error[0], $octantLastError)",
+    "if ($octantOk -or ($null -eq $octantOk -and $octantBlockOk -and -not $octantNewError)) { return 0 }",
+    // Native invocation replaces the boxed value even when the number repeats.
+    // Reading it without assignment keeps the last exit visible to later input.
+    "if ($null -eq $octantOk -or -not $LASTEXITCODE -or [object]::ReferenceEquals($global:LASTEXITCODE, $octantLastExit)) { return 1 }",
+    "if (-not $octantNewError -or $Error[0].Exception.GetType().Name -eq 'NativeCommandExitException') { return $LASTEXITCODE }",
+    // Older PowerShell and the default native error policy can leave an
+    // earlier cmdlet's error as the newest record. Attribute a newer native
+    // exit to the final pipeline only when the record comes from before it
+    // and the pipeline names an application. Look up names without importing
+    // modules or running any part of the submitted command again.
+    "$octantFailure = $Error[0].InvocationInfo",
+    "$octantPipeline = $octantCommand.Ast.EndBlock.Statements[-2]",
+    "if ($octantPipeline -is [System.Management.Automation.Language.PipelineAst] -and $null -ne $octantFailure -and $octantFailure.ScriptLineNumber -gt 0 -and [string]$octantFailure.ScriptName -eq [string]$octantCommand.File) {",
+    "  $octantStart = $octantPipeline.Extent",
+    "  if ($octantFailure.ScriptLineNumber -lt $octantStart.StartLineNumber -or ($octantFailure.ScriptLineNumber -eq $octantStart.StartLineNumber -and $octantFailure.OffsetInLine -lt $octantStart.StartColumnNumber)) {",
+    "    foreach ($octantElement in $octantPipeline.PipelineElements) {",
+    "      if ($octantElement -isnot [System.Management.Automation.Language.CommandAst]) { continue }",
+    "      $octantProgram = $octantElement.GetCommandName()",
+    "      if (-not $octantProgram -and $octantElement.CommandElements[0] -is [System.Management.Automation.Language.VariableExpressionAst]) {",
+    "        $octantProgram = $ExecutionContext.SessionState.PSVariable.GetValue($octantElement.CommandElements[0].VariablePath.UserPath)",
+    "      }",
+    "      if ($octantProgram -isnot [string] -or -not $octantProgram) { continue }",
+    "      foreach ($octantResolved in $ExecutionContext.InvokeCommand.GetCommands($octantProgram, [System.Management.Automation.CommandTypes]::All, $false)) {",
+    "        if ($octantResolved -is [System.Management.Automation.ApplicationInfo]) { return $LASTEXITCODE }",
+    "        break",
+    "      }",
+    "    }",
+    "  }",
+    "}",
+    "return 1",
+    `}; $octantCommand = $null; [Console]::WriteLine("octant=${marker};exit=$octantExit;end")`,
+  ].join("\r\n");
+  // ConPTY and PSReadLine can leave a pasted block of physical lines at the
+  // continuation prompt even after Enter. Submit one line and restore the
+  // script's line breaks inside the shell, in the terminal's current scope.
+  const encoded = Buffer.from(script, "utf8").toString("base64");
+  return `. ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))))`;
 }
