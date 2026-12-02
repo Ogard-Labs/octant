@@ -1042,6 +1042,95 @@ describe("TerminalService", () => {
       release();
     }
   });
+
+  it("keeps incremental readers consistent when host-known or shaped secrets span PTY callbacks", async () => {
+    const process = fakeProcess();
+    const service = new TerminalService({
+      port: { start: () => process },
+      inheritedEnvironment: {},
+      credentials: { resolve: async () => "" },
+    });
+    const release = holdSecretValue("octant-held-secret-9876543210");
+    try {
+      await service.launch({
+        terminalId: "terminal-incremental-host-secrets",
+        shell: "/bin/zsh",
+        cwd: "/repo",
+        stateScope: "repo_test",
+        columns: 80,
+        rows: 24,
+        credentialReferences: [],
+      });
+
+      const emissions: Array<{ readonly text: string; readonly replace: boolean }> = [];
+      let observedText = "";
+      service.observe(
+        "terminal-incremental-host-secrets",
+        (emission) => {
+          emissions.push({ text: emission.text, replace: emission.replace });
+          observedText = emission.replace ? emission.text : observedText + emission.text;
+        },
+        { windowMs: 0 },
+      );
+
+      let polledCursor = 0;
+      let polledText = "";
+      const poll = () => {
+        const read = service.readSince("terminal-incremental-host-secrets", polledCursor);
+        polledCursor = read.characters;
+        polledText = read.replace ? read.text : polledText + read.text;
+        return read;
+      };
+
+      // Case 1: Host-known secret prefix withheld across callbacks so incremental
+      // readers neither observe the partial secret nor a corrupted suffix.
+      process.emitData("held=octant-held-");
+      const firstHeldPoll = poll();
+      expect(firstHeldPoll.text).toBe("held=");
+      expect(observedText).toBe("held=");
+
+      process.emitData("secret-9876543210\n");
+      const secondHeldPoll = poll();
+      expect(secondHeldPoll.replace).toBe(false);
+      expect(polledText).toBe("held=[redacted secret]\n");
+      expect(observedText).toBe("held=[redacted secret]\n");
+      expect(emissions.every((emission) => !emission.text.includes("octant-held-"))).toBe(true);
+
+      // Case 2: Redaction rewrites behind an already-consumed cursor where the
+      // rewritten transcript is longer than the prior cursor (pattern-shaped secret
+      // with trailing text, plus a 2-character prefix split of a held secret).
+      process.emitData("gh=ghp_1234567890abcdef");
+      poll();
+      process.emitData("1234567890abcdef1234 ok\n");
+      const shapedPoll = poll();
+      expect(shapedPoll.replace).toBe(true);
+      expect(polledText).toBe("held=[redacted secret]\ngh=[redacted secret] ok\n");
+      expect(observedText).toBe("held=[redacted secret]\ngh=[redacted secret] ok\n");
+      expect(polledText).not.toContain("[Octant terminal output truncated]");
+
+      process.emitData("short=oc");
+      poll();
+      process.emitData("tant-held-secret-9876543210\n");
+      const shortSplitPoll = poll();
+      expect(shortSplitPoll.replace).toBe(true);
+      expect(polledText).toBe(
+        "held=[redacted secret]\ngh=[redacted secret] ok\nshort=[redacted secret]\n",
+      );
+      expect(observedText).toBe(polledText);
+
+      // Subsequent ordinary output resumes incrementally without forcing replace.
+      process.emitData("tail\n");
+      const tailPoll = poll();
+      expect(tailPoll.replace).toBe(false);
+      expect(tailPoll.text).toBe("tail\n");
+      expect(polledText).toBe(
+        "held=[redacted secret]\ngh=[redacted secret] ok\nshort=[redacted secret]\ntail\n",
+      );
+      expect(observedText).toBe(polledText);
+    } finally {
+      release();
+    }
+  });
 });
 
 function fakeProcess() {

@@ -1,5 +1,5 @@
 import { delimiter, win32 } from "node:path";
-import { redactHostSecrets } from "../process/secretRedaction";
+import { activeHostRedactionSecrets, redactHostSecrets } from "../process/secretRedaction";
 import { WINDOWS_PROCESS_ENVIRONMENT_NAMES } from "../process/windowsEnvironment";
 import type { TerminalLaunchInput, TerminalProcessHandle } from "./terminalProcessPort";
 import { startServerTerminal, type ServerTerminalLogin } from "../serverProjects/serverTerminal";
@@ -21,6 +21,14 @@ const TRUNCATION_MARKER = "[Octant terminal output truncated]\n";
 const MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS = 64 * 1024;
 /** Trailing window re-checked so host secrets split across PTY callbacks are redacted. */
 const HOST_SECRET_OVERLAP = 256;
+/**
+ * Shortest host-known secret prefix withheld from live output. Keeping this
+ * above 1-3 characters avoids stalling single-keystroke echo in unrelated
+ * interactive shells while withholding real partial secrets; shorter splits
+ * and pattern-shaped secrets are still corrected by cursor invalidation when
+ * redaction rewrites behind a reader.
+ */
+const MIN_HOST_SECRET_PREFIX_WITHHOLD = 4;
 // Every emission the record path (the journal observer) receives is written
 // synchronously to the evidence store and the journal, and the store holds at
 // most 100,000 entries before it refuses a write and the live shell is closed.
@@ -185,6 +193,12 @@ interface TerminalRecord {
     status: TerminalSnapshot["status"];
     exitCode: number | undefined;
   };
+  /**
+   * Highest transcript offset handed to any reader (`launch`, `attach`,
+   * `readSince`, or `observe`). Used to detect when cross-chunk redaction
+   * rewrites text behind an active reader's cursor.
+   */
+  highestPublished: number;
   status: TerminalSnapshot["status"];
   exitCode?: number;
   pendingResize: { columns: number; rows: number } | undefined;
@@ -239,6 +253,7 @@ export class TerminalService {
         secretOverlap: 0,
         observers: new Set(),
         baseline: { characters: 0, status: "interrupted", exitCode: restored.exitCode },
+        highestPublished: 0,
         status: "interrupted",
         ...(restored.exitCode === undefined ? {} : { exitCode: restored.exitCode }),
         pendingResize: undefined,
@@ -342,6 +357,7 @@ export class TerminalService {
       secretOverlap: secrets.reduce((widest, secret) => Math.max(widest, secret.length - 1), 0),
       observers: new Set(),
       baseline: { characters: 0, status: "running", exitCode: undefined },
+      highestPublished: 0,
       status: "running",
       pendingResize: undefined,
       resizeScheduled: false,
@@ -352,7 +368,12 @@ export class TerminalService {
     process.onData((data) => {
       process.pause();
       try {
-        record.transcript.append(data, record.secrets, record.secretOverlap);
+        const rewrite = record.transcript.append(data, record.secrets, record.secretOverlap);
+        if (rewrite !== undefined && record.highestPublished > rewrite.rewrittenFrom) {
+          record.transcript.invalidateCursorsUpTo(
+            Math.max(rewrite.previousEnd, record.highestPublished),
+          );
+        }
         this.#scheduleOutput(record);
       } finally {
         process.resume();
@@ -381,6 +402,7 @@ export class TerminalService {
     record.baseline.characters = publishableEnd(record);
     record.baseline.status = record.status;
     record.baseline.exitCode = record.exitCode;
+    record.highestPublished = Math.max(record.highestPublished, record.baseline.characters);
     return snapshot;
   }
 
@@ -424,7 +446,10 @@ export class TerminalService {
   }
 
   attach(terminalId: string): TerminalSnapshot {
-    return this.#snapshot(this.#require(terminalId));
+    const record = this.#require(terminalId);
+    const snapshot = this.#snapshot(record);
+    record.highestPublished = Math.max(record.highestPublished, snapshot.transcript.characters);
+    return snapshot;
   }
 
   /**
@@ -445,6 +470,7 @@ export class TerminalService {
     const end = publishableEnd(record);
     const replace = afterCharacters < record.transcript.retainedFrom() || afterCharacters > end;
     const behind = end - afterCharacters > MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS;
+    record.highestPublished = Math.max(record.highestPublished, end);
     return {
       text:
         replace || behind
@@ -675,6 +701,7 @@ export class TerminalService {
     observer.publishedCharacters = end;
     observer.publishedStatus = snapshot.status;
     observer.publishedExitCode = snapshot.exitCode;
+    record.highestPublished = Math.max(record.highestPublished, end);
     if (text.length === 0 && !stateChanged) return;
     // Only a publish that actually sent something opens a coalescing window.
     // Stamped on entry, the empty publish a new observer triggers would make
@@ -699,32 +726,62 @@ function clearObserverTimer(observer: OutputObserver): void {
  */
 function publishableEnd(record: TerminalRecord): number {
   const end = record.transcript.characters();
-  if (record.secrets.length === 0) return end;
-  const longest = record.secretOverlap;
+  const hostSecrets = activeHostRedactionSecrets();
+  if (record.secrets.length === 0 && hostSecrets.length === 0) return end;
+  const hostOverlap = hostSecrets.reduce(
+    (widest, secret) => Math.max(widest, Math.min(secret.length - 1, HOST_SECRET_OVERLAP)),
+    0,
+  );
+  const longest = Math.max(record.secretOverlap, hostOverlap);
+  if (longest === 0) return end;
   const tail = record.transcript.textBetween(
     Math.max(record.transcript.retainedFrom(), end - longest),
     end,
   );
-  let withheld = 0;
-  for (const secret of record.secrets) {
-    for (let length = Math.min(secret.length - 1, tail.length); length > withheld; length--) {
+  let withheld = longestWithheldPrefix(tail, record.secrets, 1, 0);
+  withheld = longestWithheldPrefix(tail, hostSecrets, MIN_HOST_SECRET_PREFIX_WITHHOLD, withheld);
+  return end - withheld;
+}
+
+function longestWithheldPrefix(
+  tail: string,
+  secrets: readonly string[],
+  minLength: number,
+  currentWithheld: number,
+): number {
+  const lastChar = tail[tail.length - 1];
+  if (lastChar === undefined) return currentWithheld;
+  let withheld = currentWithheld;
+  for (const secret of secrets) {
+    const maxLength = Math.min(secret.length - 1, tail.length);
+    const floor = Math.max(minLength, withheld + 1);
+    if (maxLength < floor) continue;
+    let position = secret.lastIndexOf(lastChar, maxLength - 1);
+    while (position + 1 >= Math.max(minLength, withheld + 1)) {
+      const length = position + 1;
       if (tail.endsWith(secret.slice(0, length))) {
         withheld = length;
         break;
       }
+      if (position === 0) break;
+      position = secret.lastIndexOf(lastChar, position - 1);
     }
   }
-  return end - withheld;
+  return withheld;
 }
 
 /** The bounded tail sent to a reader whose position the transcript no longer holds. */
 function liveWindow(record: TerminalRecord, end: number): string {
+  const retainedFrom = record.transcript.retainedFrom();
   const from = Math.max(
-    record.transcript.retainedFrom(),
+    retainedFrom,
     end - (MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS - TRUNCATION_MARKER.length),
   );
   const text = record.transcript.textBetween(from, end);
-  return from > 0 && !text.startsWith(TRUNCATION_MARKER) ? `${TRUNCATION_MARKER}${text}` : text;
+  return (from > retainedFrom || record.transcript.isTruncated()) &&
+    !text.startsWith(TRUNCATION_MARKER)
+    ? `${TRUNCATION_MARKER}${text}`
+    : text;
 }
 
 /**
@@ -749,21 +806,46 @@ class TranscriptBuffer {
    * searched; redacting the whole transcript per callback copied up to 8 MiB
    * on every PTY read. The unredacted text is never stored.
    */
-  append(value: string, secrets: readonly string[] = [], overlap = 0): void {
+  append(
+    value: string,
+    secrets: readonly string[] = [],
+    overlap = 0,
+  ): { readonly rewrittenFrom: number; readonly previousEnd: number } | undefined {
     const windowOverlap = Math.max(overlap, HOST_SECRET_OVERLAP);
-    let from = Math.max(this.characters() - windowOverlap, this.#firstOutputOffset());
+    const previousEnd = this.characters();
+    let from = Math.max(previousEnd - windowOverlap, this.#firstOutputOffset());
     // Never start the window inside a surrogate pair: re-encoding its lone
     // second half would store a replacement character.
     const first = this.textBetween(from, from + 1).charCodeAt(0);
     if (first >= 0xdc00 && first <= 0xdfff && from > this.#firstOutputOffset()) from -= 1;
-    const previous = this.textBetween(from, this.characters());
+    const previous = this.textBetween(from, previousEnd);
     const redacted = redact(previous + value, secrets);
     if (redacted.startsWith(previous)) {
       this.#appendRaw(redacted.slice(previous.length));
-      return;
+      return undefined;
     }
+    const rewrittenFrom = from + commonPrefixLength(previous, redacted);
     this.#truncateTo(from);
     this.#appendRaw(redacted);
+    return { rewrittenFrom, previousEnd };
+  }
+
+  /**
+   * Advances the coordinate origin past `offset` without dropping retained
+   * text, so every reader (`observe` or `readSince`) whose cursor lay in or
+   * past a rewritten redaction window detects `cursor < retainedFrom` and
+   * receives a clean full-window replacement instead of a corrupted delta.
+   */
+  invalidateCursorsUpTo(offset: number): void {
+    const nextOrigin = offset + 1;
+    if (this.#retainedFrom < nextOrigin) {
+      this.#retainedFrom = nextOrigin;
+    }
+  }
+
+  /** Whether the 8 MiB retention ceiling has discarded earlier output. */
+  isTruncated(): boolean {
+    return this.#truncated;
   }
 
   /** The offset of the first character the PTY printed, past a truncation marker. */
@@ -889,6 +971,13 @@ function validateTerminalId(terminalId: string): void {
 function validateEnvironmentName(name: string): void {
   if (!/^[A-Z_][A-Z0-9_]*$/.test(name))
     throw new Error("Terminal credential environment name is invalid.");
+}
+
+function commonPrefixLength(left: string, right: string): number {
+  const limit = Math.min(left.length, right.length);
+  let index = 0;
+  while (index < limit && left.charCodeAt(index) === right.charCodeAt(index)) index += 1;
+  return index;
 }
 
 function redact(value: string, secrets: readonly string[]): string {

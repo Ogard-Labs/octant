@@ -1677,7 +1677,7 @@ export class ProjectTerminalService {
           emission.snapshot.exitCode === 255
         )
           owner.uncertainty = "server-transport-lost";
-        owner.stopObserving?.();
+        this.#disposeObserver(owner);
         this.#safeJournalEnded(
           command.projectId,
           command.terminalId,
@@ -1708,7 +1708,7 @@ export class ProjectTerminalService {
       );
       this.#rememberEndedOwner(command.terminalId, owner);
     }
-    if (owner.ended) owner.stopObserving?.();
+    if (owner.ended) this.#disposeObserver(owner);
     if (owner.authorized?.() === false && !owner.ended) {
       await this.#end(command.terminalId, owner, "authority-revoked");
       return refused(
@@ -1797,8 +1797,7 @@ export class ProjectTerminalService {
     if (owner.action?.server !== undefined || owner.serverWorkShell)
       owner.uncertainty = "server-stop-unconfirmed";
     owner.ended = true;
-    owner.stopObserving?.();
-    owner.stopObserving = undefined;
+    this.#disposeObserver(owner);
     let snapshot: TerminalSnapshot | undefined;
     try {
       snapshot = await this.#options.terminals.terminate(String(terminalId));
@@ -1823,7 +1822,10 @@ export class ProjectTerminalService {
 
   #rememberEndedOwner(terminalId: CodeTerminalId, owner: Owner): void {
     const key = String(terminalId);
-    owner.stopObserving = undefined;
+    // Dispose before clearing so an already-exited command settled before the
+    // post-observe check never leaks its observer and blocks TerminalService
+    // ended-record eviction.
+    this.#disposeObserver(owner);
     this.#endedOwners.delete(key);
     this.#endedOwners.add(key);
     while (this.#endedOwners.size > MAX_RETAINED_ENDED_TERMINALS) {
@@ -1833,6 +1835,12 @@ export class ProjectTerminalService {
       const candidate = this.#owners.get(oldest);
       if (candidate?.ended === true) this.#owners.delete(oldest);
     }
+  }
+
+  #disposeObserver(owner: Owner): void {
+    const stop = owner.stopObserving;
+    owner.stopObserving = undefined;
+    stop?.();
   }
 
   #safeJournalEnded(
