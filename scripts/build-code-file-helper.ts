@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmod, mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { macosSwiftModuleCache } from "./macos-sdk-toolchain";
 
 const repositoryRoot = resolve(import.meta.dirname, "..");
 const defaultSource = resolve(
@@ -44,9 +44,8 @@ export async function buildCodeFileHelper(
   if (!shouldBuildCodeFileHelper()) return;
   const resolvedSource = resolve(repositoryRoot, source);
   const resolvedDestination = resolve(repositoryRoot, destination);
-  const moduleCache = resolve(tmpdir(), "octant-swift-module-cache");
+  const moduleCache = await macosSwiftModuleCache();
   await mkdir(dirname(resolvedDestination), { recursive: true });
-  await mkdir(moduleCache, { recursive: true });
   const [command, ...args] = codeFileHelperBuildArgs(resolvedSource, resolvedDestination);
   const child = spawn(command, args, {
     env: { ...process.env, CLANG_MODULE_CACHE_PATH: moduleCache },

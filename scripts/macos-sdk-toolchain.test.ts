@@ -1,7 +1,32 @@
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { findMacosToolchain, macosToolchainCandidates } from "./macos-sdk-toolchain";
+import {
+  findMacosToolchain,
+  macosSwiftModuleCache,
+  macosToolchainCandidates,
+} from "./macos-sdk-toolchain";
 
 describe("macOS SDK toolchain", () => {
+  it.runIf(process.platform === "darwin")(
+    "uses the physical module cache path when the temp directory has an alias",
+    async () => {
+      const fixture = await realpath(await mkdtemp(join(tmpdir(), "octant-swift-cache-")));
+      try {
+        const temporaryDirectory = join(fixture, "temp");
+        const alias = join(fixture, "alias");
+        await mkdir(temporaryDirectory);
+        await symlink(temporaryDirectory, alias);
+        expect(await macosSwiftModuleCache(alias)).toBe(
+          await macosSwiftModuleCache(temporaryDirectory),
+        );
+      } finally {
+        await rm(fixture, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("keeps the selected Xcode when it already has the macOS 26 SDK", async () => {
     expect(
       await findMacosToolchain(26, {
