@@ -33,7 +33,24 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 export function ZenRoot(props: ZenRootProps) {
   const shellRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasActiveRef = useRef(props.active);
   const { keybindings } = useKeybindings();
+
+  useEffect(() => {
+    const wasActive = wasActiveRef.current;
+    wasActiveRef.current = props.active;
+    if (!wasActive && props.active) {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      surfaceRef.current?.focus();
+    } else if (wasActive && !props.active) {
+      const target = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (target !== null && target.isConnected) target.focus();
+    }
+  }, [props.active]);
 
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
@@ -72,7 +89,12 @@ export function ZenRoot(props: ZenRootProps) {
         {props.children}
       </div>
       {props.active ? (
-        <div className="zen-root__surface" data-testid="zen-root-surface">
+        <div
+          className="zen-root__surface"
+          data-testid="zen-root-surface"
+          ref={surfaceRef}
+          tabIndex={-1}
+        >
           <ZenThreadReferences onLeave={props.onExit}>{props.zen}</ZenThreadReferences>
         </div>
       ) : null}

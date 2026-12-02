@@ -28,6 +28,7 @@ export function StreamedScreen(props: {
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pressRef = useRef<(PointerSample & { readonly pointerId: number }) | undefined>(undefined);
+  const lastWheelSwipeAt = useRef(0);
   const { active, attach, enqueue } = props;
   return (
     // The screen is a coordinate hit region: the button recipe's fixed height
@@ -82,6 +83,27 @@ export function StreamedScreen(props: {
           props.turned === true,
         );
         if (gesture !== undefined) enqueue(gesture, false);
+      }}
+      onWheel={(event) => {
+        if (!active) return;
+        const canvas = canvasRef.current;
+        if (canvas === null) return;
+        if (Math.hypot(event.deltaX, event.deltaY) < 4) return;
+        const now = event.timeStamp;
+        if (now - lastWheelSwipeAt.current < 140) return;
+        lastWheelSwipeAt.current = now;
+        const rect = canvas.getBoundingClientRect();
+        const maxDelta = Math.min(rect.width, rect.height) * 0.4;
+        const dx = Math.max(-maxDelta, Math.min(maxDelta, -event.deltaX));
+        const dy = Math.max(-maxDelta, Math.min(maxDelta, -event.deltaY));
+        const gesture = gestureFrom(
+          { x: event.clientX, y: event.clientY, atMs: now },
+          { x: event.clientX + dx, y: event.clientY + dy, atMs: now + 120 },
+          rect,
+          props.screen,
+          props.turned === true,
+        );
+        if (gesture?.kind === "swipe") enqueue(gesture, false);
       }}
       type="button"
     >

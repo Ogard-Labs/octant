@@ -9,8 +9,29 @@ export interface ZenReferenceProps {
  * YouTube no-cookie embed without following redirects; every other reference is
  * an explicit external link only.
  */
+function parseReferenceUrl(raw: string): URL | null {
+  try {
+    return new URL(raw);
+  } catch {
+    return null;
+  }
+}
+
 export function ZenReference({ element }: ZenReferenceProps) {
-  const url = new URL(element.url);
+  const url = parseReferenceUrl(element.url);
+  if (url === null) {
+    const fallbackLabel = element.label ?? "Invalid reference";
+    return (
+      <section aria-label={`Reference ${fallbackLabel}`} className="zen-reference">
+        <p className="zen-reference__external" role="status">
+          External content
+        </p>
+        <p className="zen-reference__blocked">
+          This reference URL is invalid and cannot be opened.
+        </p>
+      </section>
+    );
+  }
   const label = element.label ?? url.hostname;
   const embedUrl = toYouTubeEmbedUrl(url);
 
