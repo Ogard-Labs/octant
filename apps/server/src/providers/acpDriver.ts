@@ -115,6 +115,7 @@ import {
 import type { ManagedToolAnswer, ManagedToolCallContext } from "./managedMcpTools";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import {
+  type ActiveProviderSession,
   type ProviderRuntimeRegistry,
   type ProviderDriverRuntimeRegistry,
   trackProviderProcess,
@@ -245,12 +246,13 @@ interface AcpRetainedRuntime {
   readonly history: AcpEventContext["tools"];
   readonly close: () => Promise<void>;
   readonly idle: () => void;
-  readonly activate: () => void;
+  readonly activate: (onUnexpectedExit: () => void) => void;
   readonly isClosed: () => boolean;
 }
 
 interface SessionState {
   readonly runtime: AcpRetainedRuntime;
+  readonly activeSession: ActiveProviderSession;
   completed: boolean;
   readonly releaseOwnership: () => void;
   readonly releaseTaskOwnership: () => void;
@@ -1285,14 +1287,7 @@ function makeConnection(
       state.managedTools = undefined;
       await state.runtime.close();
       state.releaseOwnership();
-      const nextCount = Math.max(
-        0,
-        options.runtimeRegistry.activeSessionCount(options.instanceId) - 1,
-      );
-      options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
-      if (nextCount === 0) {
-        options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
-      }
+      state.activeSession.end();
     };
 
     yield* Effect.addFinalizer(() =>
@@ -1672,9 +1667,14 @@ function makeConnection(
       releaseOwnership: () => void,
       releaseTaskOwnership: () => void,
       runtime: AcpRetainedRuntime,
+      assertReady: () => void,
     ): Promise<SessionState> => {
       const previous = sessions.get(input.sessionId);
       if (previous !== undefined) await closeState(previous);
+      assertReady();
+      if (runtime.isClosed()) {
+        throw failure("interrupted", "ACP process exited during startup.");
+      }
       const context: AcpEventContext = {
         instanceId: options.instanceId,
         sessionId: input.sessionId,
@@ -1696,6 +1696,7 @@ function makeConnection(
           : { unseenChildCalls: profile.unseenChildCalls }),
         ...(profile.toleratesStrayUpdates === true ? { toleratesStrayUpdates: true as const } : {}),
       };
+      const activeSession = options.runtimeRegistry.beginActiveSession(options.instanceId);
       let state!: SessionState;
       const removeNotification = client.onNotification((message) =>
         handleNotification(state, message),
@@ -1703,6 +1704,7 @@ function makeConnection(
       const removeRequest = client.onRequest((message) => handleRequest(state, message));
       state = {
         runtime,
+        activeSession,
         completed: false,
         releaseOwnership,
         releaseTaskOwnership,
@@ -1732,9 +1734,9 @@ function makeConnection(
         requestManagedTool(state, toolName, inputJson, signal, metadata),
       );
       sessions.set(input.sessionId, state);
-      const nextCount = options.runtimeRegistry.activeSessionCount(options.instanceId) + 1;
-      options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
-      options.runtimeRegistry.setObservedProcessState(options.instanceId, "running");
+      runtime.activate(() => {
+        if (!state.closed) activeSession.markProcessStopped();
+      });
       resumeIdentities.set(source.sessionId, {
         root: projectRoot,
         mode,
@@ -1969,6 +1971,12 @@ function makeConnection(
           const nativeKey = (identity: string) =>
             JSON.stringify(["acp-native", profile.kind, identity]);
           let shutdownRequested = false;
+          const assertReady = () => {
+            if (connectionClosing || shutdownRequested) {
+              throw failure("interrupted", "ACP connection is closing.");
+            }
+            assertCurrent();
+          };
           let finishStartup = () => {};
           const startup = new Promise<void>((resolve) => {
             finishStartup = resolve;
@@ -1990,9 +1998,7 @@ function makeConnection(
               assertCurrent();
               if (runtime?.isClosed()) runtime = undefined;
               if (runtime !== undefined) {
-                runtime.activate();
-                if (connectionClosing || shutdownRequested)
-                  throw failure("interrupted", "ACP connection is closing.");
+                assertReady();
                 registered = await register(
                   input,
                   runtime.source,
@@ -2003,8 +2009,12 @@ function makeConnection(
                   ownership.release,
                   ownership.release,
                   runtime,
+                  assertReady,
                 );
-                assertCurrent();
+                assertReady();
+                if (runtime.isClosed()) {
+                  throw failure("interrupted", "ACP process exited during startup.");
+                }
                 return registered;
               }
               claimNative(input.sourceSessionId);
@@ -2057,6 +2067,15 @@ function makeConnection(
             scope = started.scope;
             assertCurrent();
             const { client, connection } = started;
+            let connectionExited = false;
+            void connection.exited.then(
+              () => {
+                connectionExited = true;
+              },
+              () => {
+                connectionExited = true;
+              },
+            );
             let commandSessionId: string | undefined;
             let startupCommands: ReadonlyArray<string> = [];
             let commandsMismatch = false;
@@ -2287,10 +2306,12 @@ function makeConnection(
                 "invalid-configuration",
                 `${name} did not retain the selected model settings.`,
               );
-            if (connectionClosing || shutdownRequested)
-              throw failure("interrupted", "ACP connection is closing.");
+            assertReady();
+            if (connectionExited) {
+              throw failure("interrupted", "ACP process exited during startup.");
+            }
             let closed = false;
-            let active = false;
+            let onUnexpectedExit: (() => void) | undefined;
             let closing: Promise<void> | undefined;
             let removeIdle = () => {};
             const runtimeScope = scope;
@@ -2298,6 +2319,7 @@ function makeConnection(
             const close = (): Promise<void> => {
               if (closing !== undefined) return closing;
               closed = true;
+              onUnexpectedExit = undefined;
               removeIdle();
               runtimeTools?.bridge.bind(undefined);
               closing = (async () => {
@@ -2347,14 +2369,14 @@ function makeConnection(
               compatibility,
               history: new Map(),
               close,
-              isClosed: () => closed,
-              activate: () => {
-                active = true;
+              isClosed: () => closed || connectionExited,
+              activate: (reportUnexpectedExit) => {
+                onUnexpectedExit = reportUnexpectedExit;
                 removeIdle();
                 removeIdle = () => {};
               },
               idle: () => {
-                active = false;
+                onUnexpectedExit = undefined;
                 runtimeTools?.bridge.bind(undefined);
                 const refuse = () => {
                   void close().catch(() => undefined);
@@ -2377,9 +2399,9 @@ function makeConnection(
               },
             };
             const handleUnexpectedExit = () => {
-              if (!closed && active) {
-                options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
-              }
+              const report = !closed ? onUnexpectedExit : undefined;
+              onUnexpectedExit = undefined;
+              report?.();
               return close().catch(() => undefined);
             };
             void connection.exited.then(handleUnexpectedExit, handleUnexpectedExit);
@@ -2393,19 +2415,27 @@ function makeConnection(
               releaseOwnership,
               ownership.release,
               runtime,
+              assertReady,
             );
-            runtime.activate();
             registered = state;
             stateRef.state = state;
-            assertCurrent();
+            assertReady();
+            if (runtime.isClosed()) {
+              throw failure("interrupted", "ACP process exited during startup.");
+            }
             return state;
           } catch (error) {
-            // The bridge is opened before session/new so the agent can connect to
-            // it during setup. Close it if setup or model selection fails.
-            if (runtime !== undefined) await runtime.close();
-            await managedTools?.bridge.close().catch(() => undefined);
-            if (scope !== undefined) await Effect.runPromise(Scope.close(scope, Exit.void));
-            releaseOwnership();
+            if (registered !== undefined) {
+              await closeState(registered);
+              if (sessions.get(input.sessionId) === registered) sessions.delete(input.sessionId);
+            } else {
+              // The bridge is opened before session/new so the agent can connect to
+              // it during setup. Close it if setup or model selection fails.
+              if (runtime !== undefined) await runtime.close();
+              await managedTools?.bridge.close().catch(() => undefined);
+              if (scope !== undefined) await Effect.runPromise(Scope.close(scope, Exit.void));
+              releaseOwnership();
+            }
             throw error;
           } finally {
             removeUsage();
@@ -2868,14 +2898,7 @@ function makeConnection(
                   state.runtime.history.set(id, tool);
                 state.runtime.idle();
                 sessions.delete(sessionId);
-                const nextCount = Math.max(
-                  0,
-                  options.runtimeRegistry.activeSessionCount(options.instanceId) - 1,
-                );
-                options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
-                if (nextCount === 0) {
-                  options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
-                }
+                state.activeSession.end();
                 state.releaseTaskOwnership();
                 await options.runtimeRegistry.retainNativeSessionRuntime(
                   options.instanceId,

@@ -1880,3 +1880,169 @@ it("reports running during active Pi sessions, preserves it across probes, and r
   expect(registry.attentionReason()).toBeUndefined();
   await Effect.runPromise(Scope.close(scope, Exit.void));
 });
+
+it("restores running process state for surviving healthy Pi sessions once a crashed session finishes closing, and keeps provider-stopped while another session is still crashed", async () => {
+  const registry = new ProviderRuntimeRegistry();
+  const exitsBySession = new Map<string, ReturnType<typeof deferredExit>>();
+  const holdCloseBySession = new Set<string>();
+  const releaseCloseBySession = new Map<string, () => void>();
+  const clientsByRpc = new WeakMap<PiRpcConnection["rpc"], PiClientPort>();
+  const probeClient = new FakeClient();
+  const processPort: PiProcessPort = {
+    start: (input) => {
+      const exit = deferredExit();
+      const rpc = {} as PiRpcConnection["rpc"];
+      const baseClient = new FakeClient();
+      const sessionClient: PiClientPort = {
+        request: async (type, fields) => {
+          if (type === "get_state") {
+            return {
+              type: "response",
+              command: type,
+              success: true,
+              data: {
+                sessionId: input.sessionId ?? sessionId,
+                sessionFile: `/managed/sessions/${input.sessionId ?? "probe"}.jsonl`,
+              },
+            };
+          }
+          return baseClient.request(type, fields);
+        },
+        respondToUi: (id, response) => baseClient.respondToUi(id, response),
+        onEvent: (listener) => baseClient.onEvent(listener),
+      };
+      clientsByRpc.set(rpc, sessionClient);
+      if (input.sessionId !== undefined) {
+        exitsBySession.set(input.sessionId, exit);
+      }
+      return Effect.acquireRelease(
+        Effect.succeed({
+          version: "0.85.1",
+          pid: 705,
+          root: input.root,
+          rpc,
+          exited: exit.exited,
+        }),
+        () =>
+          input.sessionId !== undefined && holdCloseBySession.has(input.sessionId)
+            ? Effect.promise(
+                () =>
+                  new Promise<void>((resolveClose) => {
+                    if (input.sessionId !== undefined) {
+                      releaseCloseBySession.set(input.sessionId, resolveClose);
+                    }
+                  }),
+              )
+            : Effect.void,
+      );
+    },
+  };
+  const driver = makePiDriver({
+    instanceId,
+    binaryPath: "/opt/homebrew/bin/pi",
+    piHome: "/managed/pi",
+    process: processPort,
+    runtimeRegistry: registry,
+    clientFactory: (connection) => clientsByRpc.get(connection.rpc) ?? probeClient,
+    clock: () => "2026-07-18T06:00:00.000Z",
+    correlationId: () => "80000000-0000-4000-8000-000000000705",
+  });
+
+  await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+  expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+  expect(registry.attentionReason()).toBeUndefined();
+
+  const sessionA = decodeProviderSessionId("80000000-0000-4000-8000-000000000711");
+  const sessionB = decodeProviderSessionId("80000000-0000-4000-8000-000000000712");
+  const sessionC = decodeProviderSessionId("80000000-0000-4000-8000-000000000713");
+
+  const scopeA = await Effect.runPromise(Scope.make());
+  const scopeB = await Effect.runPromise(Scope.make());
+  try {
+    const connectionA = await Effect.runPromise(
+      driver
+        .acquire({ instanceId, projectRoot: root, mode: "code" })
+        .pipe(Effect.provideService(Scope.Scope, scopeA)),
+    );
+    const connectionB = await Effect.runPromise(
+      driver
+        .acquire({ instanceId, projectRoot: root, mode: "code" })
+        .pipe(Effect.provideService(Scope.Scope, scopeB)),
+    );
+
+    await Effect.runPromise(
+      connectionA.start({ sessionId: sessionA, modelId, executionPolicy: "approval-gated" }),
+    );
+    await Effect.runPromise(
+      connectionB.start({ sessionId: sessionB, modelId, executionPolicy: "approval-gated" }),
+    );
+    expect(registry.activeSessionCount(instanceId)).toBe(2);
+    expect(registry.observedState(instanceId)?.processState).toBe("running");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    // Crash sessionA while its cleanup waits and sessionB remains healthy.
+    holdCloseBySession.add(sessionA);
+    exitsBySession.get(sessionA)?.reject(new Error("crashed"));
+    await vi.waitFor(() => {
+      expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    });
+    expect(registry.activeSessionCount(instanceId)).toBe(2);
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    // Routine probe while crashed sessionA is still closing keeps provider-stopped.
+    const probeDuringCrash = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probeDuringCrash.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    // Finish closing sessionA: surviving healthy sessionB restores running.
+    holdCloseBySession.delete(sessionA);
+    releaseCloseBySession.get(sessionA)?.();
+    await vi.waitFor(() => {
+      expect(registry.activeSessionCount(instanceId)).toBe(1);
+    });
+    expect(registry.observedState(instanceId)?.processState).toBe("running");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    const probeAfterRecovery = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probeAfterRecovery.processState).toBe("running");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    // Start sessionC and crash both sessionB and sessionC.
+    await Effect.runPromise(
+      connectionA.start({ sessionId: sessionC, modelId, executionPolicy: "approval-gated" }),
+    );
+    expect(registry.activeSessionCount(instanceId)).toBe(2);
+    expect(registry.observedState(instanceId)?.processState).toBe("running");
+
+    holdCloseBySession.add(sessionB);
+    holdCloseBySession.add(sessionC);
+    exitsBySession.get(sessionB)?.reject(new Error("crashed"));
+    exitsBySession.get(sessionC)?.reject(new Error("crashed"));
+    await vi.waitFor(() => {
+      expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    });
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    // Closing sessionB keeps provider-stopped while sessionC is still crashed.
+    holdCloseBySession.delete(sessionB);
+    releaseCloseBySession.get(sessionB)?.();
+    await vi.waitFor(() => {
+      expect(registry.activeSessionCount(instanceId)).toBe(1);
+    });
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    // Closing sessionC clears attention once no active sessions remain.
+    holdCloseBySession.delete(sessionC);
+    releaseCloseBySession.get(sessionC)?.();
+    await vi.waitFor(() => {
+      expect(registry.activeSessionCount(instanceId)).toBe(0);
+    });
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBeUndefined();
+  } finally {
+    for (const release of releaseCloseBySession.values()) release();
+    await Effect.runPromise(Scope.close(scopeA, Exit.void));
+    await Effect.runPromise(Scope.close(scopeB, Exit.void));
+  }
+});

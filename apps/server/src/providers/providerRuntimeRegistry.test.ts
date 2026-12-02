@@ -341,6 +341,102 @@ describe("ProviderRuntimeRegistry", () => {
     expect(registry.attentionReason()).toBe("provider-stopped");
   });
 
+  it("tracks unexpectedly stopped active sessions per instance, keeps provider-stopped until every crashed session ends, and restores running for healthy survivors", () => {
+    const registry = new ProviderRuntimeRegistry();
+    const readyProbe = decodeProviderObservedState({
+      instanceId,
+      readiness: "ready",
+      processState: "stopped",
+      models: [],
+      capabilities,
+      observedAt: "2026-07-14T10:00:00.000Z",
+    });
+    registry.setObservedState(readyProbe);
+
+    const s1 = registry.beginActiveSession(instanceId);
+    const s2 = registry.beginActiveSession(instanceId);
+    expect(registry.activeSessionCount(instanceId)).toBe(2);
+    expect(registry.observedState(instanceId)?.processState).toBe("running");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    // Crash s1 (idempotent repeat call must not double-count).
+    s1.markProcessStopped();
+    s1.markProcessStopped();
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    // Starting s3 while s1 is still crashed must not clear provider-stopped.
+    const s3 = registry.beginActiveSession(instanceId);
+    expect(registry.activeSessionCount(instanceId)).toBe(3);
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    // Routine probes while s1 is crashed must not clear provider-stopped.
+    const probeDuringCrash = registry.setObservedState(readyProbe, {
+      preserveRunningProcess: true,
+    });
+    expect(probeDuringCrash.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    // Ending s1 clears the last crash and restores running for healthy s2 and s3.
+    s1.end();
+    s1.end();
+    expect(registry.activeSessionCount(instanceId)).toBe(2);
+    expect(registry.observedState(instanceId)?.processState).toBe("running");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    // Crash both s2 and s3; ending s2 alone must keep provider-stopped until s3 ends.
+    s2.markProcessStopped();
+    s3.markProcessStopped();
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    s2.end();
+    expect(registry.activeSessionCount(instanceId)).toBe(1);
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    s3.end();
+    expect(registry.activeSessionCount(instanceId)).toBe(0);
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    // A crash before any observation is not masked when the first routine probe arrives.
+    registry.clearObservedState(instanceId);
+    const s4 = registry.beginActiveSession(instanceId);
+    const s5 = registry.beginActiveSession(instanceId);
+    s4.markProcessStopped();
+    const firstProbe = registry.setObservedState(readyProbe, { preserveRunningProcess: true });
+    expect(firstProbe.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+    s4.end();
+    expect(registry.observedState(instanceId)?.processState).toBe("running");
+    expect(registry.attentionReason()).toBeUndefined();
+    s5.end();
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+
+    // A failed readiness probe during a crash is not overwritten back to running when the crashed session ends.
+    const s6 = registry.beginActiveSession(instanceId);
+    const s7 = registry.beginActiveSession(instanceId);
+    s6.markProcessStopped();
+    registry.setObservedState(
+      decodeProviderObservedState({
+        instanceId,
+        readiness: "unavailable",
+        processState: "stopped",
+        models: [],
+        capabilities,
+        observedAt: "2026-07-14T10:02:00.000Z",
+      }),
+      { preserveRunningProcess: true },
+    );
+    s6.end();
+    expect(registry.activeSessionCount(instanceId)).toBe(1);
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+    s7.end();
+  });
+
   it("shares an in-flight runtime for one instance and isolates different instances", async () => {
     const observedAcquireMs: number[] = [];
     const acquireKinds: string[] = [];

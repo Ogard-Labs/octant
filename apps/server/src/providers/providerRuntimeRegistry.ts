@@ -123,6 +123,17 @@ export class ProviderExecutableUpdateRejected extends Error {
 /** The category of what needs a look on this host; see `attentionReason`. */
 export type HostAttentionReason = "provider-not-ready" | "provider-stopped";
 
+/**
+ * Lifecycle handle for one active session backed by its own subprocess.
+ * Unexpected mid-session stops keep the instance `"stopped"` (raising
+ * `provider-stopped`) until every stopped session ends; once the last one
+ * ends, surviving healthy sessions restore `"running"`.
+ */
+export interface ActiveProviderSession {
+  readonly markProcessStopped: () => void;
+  readonly end: () => void;
+}
+
 export class ProviderRuntimeRegistry {
   readonly #receiptDirectory: string | undefined;
   readonly #processIdentity: ((pid: number) => Promise<string | undefined>) | undefined;
@@ -138,6 +149,7 @@ export class ProviderRuntimeRegistry {
     ReadonlyArray<ProviderModelId>
   >();
   readonly #activeSessionsByInstance = new Map<ProviderInstanceId, number>();
+  readonly #stoppedSessionsByInstance = new Map<ProviderInstanceId, number>();
   readonly #compatibleProtocols = new Map<ProviderInstanceId, CompatibleProtocol>();
   readonly #runtimes = new Map<string, RuntimeEntry>();
   #idleSequence = 0;
@@ -246,6 +258,7 @@ export class ProviderRuntimeRegistry {
       options?.preserveRunningProcess === true &&
       observed.processState === "stopped" &&
       this.activeSessionCount(observed.instanceId) > 0 &&
+      this.#stoppedSessionCount(observed.instanceId) === 0 &&
       (current === undefined || current.processState === "running") &&
       (observed.readiness === "ready" ||
         observed.readiness === "degraded" ||
@@ -313,8 +326,66 @@ export class ProviderRuntimeRegistry {
     if (count > 0 && this.executableUpdateInProgress(instanceId)) {
       throw new ProviderExecutableUpdateRejected(this.#executableUpdateBusyMessage(instanceId));
     }
-    if (count === 0) this.#activeSessionsByInstance.delete(instanceId);
-    else this.#activeSessionsByInstance.set(instanceId, count);
+    if (count === 0) {
+      this.#activeSessionsByInstance.delete(instanceId);
+      this.#stoppedSessionsByInstance.delete(instanceId);
+    } else {
+      this.#activeSessionsByInstance.set(instanceId, count);
+    }
+  }
+
+  /**
+   * Accounts for one active session backed by its own subprocess. While any
+   * active session on the instance has stopped unexpectedly, the instance stays
+   * `"stopped"` so `/health` raises `provider-stopped`; once the last stopped
+   * session ends, healthy survivors restore `"running"` instead of staying
+   * stuck in `provider-stopped` for their remaining lifetime.
+   */
+  beginActiveSession(instanceId: ProviderInstanceId): ActiveProviderSession {
+    const nextCount = this.activeSessionCount(instanceId) + 1;
+    this.setActiveSessionCount(instanceId, nextCount);
+    if (this.#stoppedSessionCount(instanceId) === 0) {
+      this.setObservedProcessState(instanceId, "running");
+    }
+    let stopped = false;
+    let ended = false;
+    return {
+      markProcessStopped: () => {
+        if (ended || stopped) return;
+        stopped = true;
+        this.#stoppedSessionsByInstance.set(instanceId, this.#stoppedSessionCount(instanceId) + 1);
+        this.setObservedProcessState(instanceId, "stopped");
+      },
+      end: () => {
+        if (ended) return;
+        ended = true;
+        const wasStopped = stopped;
+        if (wasStopped) {
+          const remainingStopped = Math.max(0, this.#stoppedSessionCount(instanceId) - 1);
+          if (remainingStopped === 0) this.#stoppedSessionsByInstance.delete(instanceId);
+          else this.#stoppedSessionsByInstance.set(instanceId, remainingStopped);
+        }
+        const remainingActive = Math.max(0, this.activeSessionCount(instanceId) - 1);
+        this.setActiveSessionCount(instanceId, remainingActive);
+        if (remainingActive === 0) {
+          this.setObservedProcessState(instanceId, "stopped");
+        } else if (wasStopped && this.#stoppedSessionCount(instanceId) === 0) {
+          const current = this.#observedByInstance.get(instanceId);
+          if (
+            current !== undefined &&
+            (current.readiness === "ready" ||
+              current.readiness === "degraded" ||
+              current.readiness === "checking")
+          ) {
+            this.setObservedProcessState(instanceId, "running");
+          }
+        }
+      },
+    };
+  }
+
+  #stoppedSessionCount(instanceId: ProviderInstanceId): number {
+    return this.#stoppedSessionsByInstance.get(instanceId) ?? 0;
   }
 
   takeNativeSessionRuntime<T>(

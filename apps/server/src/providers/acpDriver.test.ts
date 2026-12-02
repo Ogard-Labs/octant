@@ -5714,4 +5714,360 @@ describe("ACP runtime process state and attention", () => {
       ),
     );
   });
+
+  it("restores running process state for surviving healthy ACP sessions once a crashed session closes, and keeps provider-stopped while another session is still crashed", async () => {
+    const profile: AcpProviderProfile = { ...kilo, retainsSessions: true };
+    const exitsByRoot = new Map<string, Array<() => void>>();
+    let createdSessions = 0;
+    const base = fixture(profile);
+    base.client.newSession.mockImplementation(async () => {
+      createdSessions += 1;
+      const sourceSessionId = `agent-session-${createdSessions}`;
+      base.client.emitCommands(sourceSessionId);
+      return { sessionId: sourceSessionId, configOptions: base.client.configOptions };
+    });
+    const registry = new ProviderRuntimeRegistry();
+    const processPort: AcpProcessPort = {
+      start: (input) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            let resolveExit: (() => void) | undefined;
+            const exited = new Promise<void>((resolve) => {
+              resolveExit = resolve;
+            });
+            const list = exitsByRoot.get(input.root) ?? [];
+            if (resolveExit !== undefined) list.push(resolveExit);
+            exitsByRoot.set(input.root, list);
+            return {
+              version: "7.4.11",
+              pid: 4242 + createdSessions,
+              root: input.root,
+              initialized: {
+                protocolVersion: 1,
+                agentCapabilities: {
+                  loadSession: true,
+                  promptCapabilities: { image: false, audio: false, embeddedContext: false },
+                },
+                authMethods: [{ id: "provider-auth" }],
+                agentInfo: { name: profile.process.agentName, version: "0.0.0-dev" },
+              },
+              acp: {} as AcpConnection["acp"],
+              exited,
+            } satisfies AcpConnection;
+          }),
+          () => Effect.void,
+        ),
+    };
+    const driver = makeAcpDriver({
+      profile,
+      instanceId,
+      binaryPath,
+      managedHome,
+      process: processPort,
+      runtimeRegistry: registry,
+      credentialResolver: { has: async () => true, resolve: async () => "secret-provider-key" },
+      clientFactory: () => base.client,
+      clock: () => "2026-07-17T10:00:00.000Z",
+    });
+
+    await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    const sessionA = decodeProviderSessionId("80000000-0000-4000-8000-000000000321");
+    const sessionB = decodeProviderSessionId("80000000-0000-4000-8000-000000000322");
+    const sessionC = decodeProviderSessionId("80000000-0000-4000-8000-000000000323");
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connectionA = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          const connectionB = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+
+          yield* connectionA.start({
+            sessionId: sessionA,
+            modelId,
+            executionPolicy: "approval-gated",
+          });
+          const exitA = exitsByRoot.get(projectRoot)?.at(-1);
+          yield* connectionB.start({
+            sessionId: sessionB,
+            modelId,
+            executionPolicy: "approval-gated",
+          });
+          const exitB = exitsByRoot.get(projectRoot)?.at(-1);
+
+          expect(registry.activeSessionCount(instanceId)).toBe(2);
+          expect(registry.observedState(instanceId)?.processState).toBe("running");
+          expect(registry.attentionReason()).toBeUndefined();
+
+          // Crash sessionA while sessionB remains healthy.
+          exitA?.();
+          yield* Effect.promise(() => Promise.resolve());
+          expect(registry.activeSessionCount(instanceId)).toBe(2);
+          expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(registry.attentionReason()).toBe("provider-stopped");
+
+          // A routine probe while sessionA is still open must keep provider-stopped.
+          const probeWhileCrashed = yield* driver.probe({ instanceId });
+          expect(probeWhileCrashed.processState).toBe("stopped");
+          expect(registry.attentionReason()).toBe("provider-stopped");
+
+          // Closing crashed sessionA restores running for surviving healthy sessionB.
+          yield* connectionA.stop(sessionA);
+          expect(registry.activeSessionCount(instanceId)).toBe(1);
+          expect(registry.observedState(instanceId)?.processState).toBe("running");
+          expect(registry.attentionReason()).toBeUndefined();
+
+          const probeAfterRecovery = yield* driver.probe({ instanceId });
+          expect(probeAfterRecovery.processState).toBe("running");
+          expect(registry.attentionReason()).toBeUndefined();
+
+          // Warm-reused session crash also recovers cleanly for surviving healthy sessionB.
+          const sessionWarm = decodeProviderSessionId("80000000-0000-4000-8000-000000000324");
+          const warmStart = yield* connectionA.start({
+            sessionId: sessionWarm,
+            modelId,
+            executionPolicy: "approval-gated",
+          });
+          const exitWarm = exitsByRoot.get(projectRoot)?.at(-1);
+          const completedWarm = yield* Effect.forkChild(
+            Stream.runCollect(
+              (yield* connectionA.subscribe).pipe(
+                Stream.takeUntil((event) => event.kind === "completed"),
+              ),
+            ),
+          );
+          yield* connectionA.send({
+            sessionId: sessionWarm,
+            prompt: "park warm",
+            tools: [],
+            attachments: [],
+          });
+          yield* Fiber.join(completedWarm);
+          yield* connectionA.stop(sessionWarm);
+          if (warmStart.resumeCursor === undefined) throw new Error("Missing warm resumeCursor.");
+          const countBeforeWarmResume = exitsByRoot.get(projectRoot)?.length ?? 0;
+          yield* connectionA.resume({
+            sessionId: sessionWarm,
+            modelId,
+            executionPolicy: "approval-gated",
+            resumeCursor: warmStart.resumeCursor,
+          });
+          expect(exitsByRoot.get(projectRoot)?.length).toBe(countBeforeWarmResume);
+          exitWarm?.();
+          yield* Effect.promise(() => Promise.resolve());
+          expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(registry.attentionReason()).toBe("provider-stopped");
+          yield* connectionA.stop(sessionWarm);
+          expect(registry.activeSessionCount(instanceId)).toBe(1);
+          expect(registry.observedState(instanceId)?.processState).toBe("running");
+          expect(registry.attentionReason()).toBeUndefined();
+
+          // Start sessionC and crash both sessionB and sessionC.
+          yield* connectionA.start({
+            sessionId: sessionC,
+            modelId,
+            executionPolicy: "approval-gated",
+          });
+          const exitC = exitsByRoot.get(projectRoot)?.at(-1);
+          expect(registry.activeSessionCount(instanceId)).toBe(2);
+          expect(registry.observedState(instanceId)?.processState).toBe("running");
+
+          exitB?.();
+          exitC?.();
+          yield* Effect.promise(() => Promise.resolve());
+          expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(registry.attentionReason()).toBe("provider-stopped");
+
+          // Closing sessionB must keep provider-stopped because sessionC is still crashed.
+          yield* connectionB.stop(sessionB);
+          expect(registry.activeSessionCount(instanceId)).toBe(1);
+          expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(registry.attentionReason()).toBe("provider-stopped");
+
+          // Closing the last crashed session clears attention cleanly.
+          yield* connectionA.stop(sessionC);
+          expect(registry.activeSessionCount(instanceId)).toBe(0);
+          expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(registry.attentionReason()).toBeUndefined();
+        }),
+      ),
+    );
+  });
+
+  it("fails startup without leaking active sessions or marking a dead ACP subprocess running when the process exits during registration", async () => {
+    const profile: AcpProviderProfile = { ...kilo, retainsSessions: true };
+    const base = fixture(profile);
+    const registry = new ProviderRuntimeRegistry();
+    let createdSessions = 0;
+    const exits: Array<() => void> = [];
+
+    base.client.newSession.mockImplementation(async () => {
+      createdSessions += 1;
+      const sourceSessionId = `agent-session-${createdSessions}`;
+      base.client.emitCommands(sourceSessionId);
+      return { sessionId: sourceSessionId, configOptions: base.client.configOptions };
+    });
+
+    const processPort: AcpProcessPort = {
+      start: (input) => {
+        let resolveExit: (() => void) | undefined;
+        const exited = new Promise<void>((resolve) => {
+          resolveExit = resolve;
+        });
+        if (resolveExit !== undefined) exits.push(resolveExit);
+        return Effect.acquireRelease(
+          Effect.sync(
+            () =>
+              ({
+                version: "7.4.11",
+                pid: 4300 + exits.length,
+                root: input.root,
+                initialized: {
+                  protocolVersion: 1,
+                  agentCapabilities: {
+                    loadSession: true,
+                    promptCapabilities: { image: false, audio: false, embeddedContext: false },
+                  },
+                  authMethods: [{ id: "provider-auth" }],
+                  agentInfo: { name: profile.process.agentName, version: "0.0.0-dev" },
+                },
+                acp: {} as AcpConnection["acp"],
+                exited,
+              }) satisfies AcpConnection,
+          ),
+          () => Effect.void,
+        );
+      },
+    };
+    const driver = makeAcpDriver({
+      profile,
+      instanceId,
+      binaryPath,
+      managedHome,
+      process: processPort,
+      runtimeRegistry: registry,
+      credentialResolver: { has: async () => true, resolve: async () => "secret-provider-key" },
+      clientFactory: () => base.client,
+      clock: () => "2026-07-17T10:00:00.000Z",
+    });
+
+    await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+
+    const raceSessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000331");
+    const healthySessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000332");
+
+    // 1. Fresh-start race: subprocess exits right as startup finishes configuration and hands off
+    // to `register` (before `runtime.activate()` previously ran).
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          const originalSetConfigOption = base.client.setConfigOption.getMockImplementation();
+          base.client.setConfigOption.mockImplementation(async (sid, optionId, value) => {
+            const result =
+              originalSetConfigOption !== undefined
+                ? await originalSetConfigOption(sid, optionId, value)
+                : { configOptions: base.client.configOptions };
+            if (optionId === "mode") {
+              exits.at(-1)?.();
+            }
+            return result;
+          });
+
+          const startFailure = yield* Effect.flip(
+            connection.start({
+              sessionId: raceSessionId,
+              modelId,
+              executionPolicy: "approval-gated",
+            }),
+          );
+          base.client.setConfigOption.mockImplementation(
+            originalSetConfigOption ?? (async () => ({ configOptions: base.client.configOptions })),
+          );
+
+          expect(startFailure).toMatchObject({
+            category: "interrupted",
+            message: expect.stringMatching(/exited during startup/i),
+          });
+          expect(registry.activeSessionCount(instanceId)).toBe(0);
+          expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(registry.attentionReason()).toBeUndefined();
+        }),
+      ),
+    );
+
+    // 2. Warm-reuse race: park a completed session warm, keep another healthy session active, then
+    // resume the warm runtime while its subprocess exits during registration.
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+
+          const startedWarm = yield* connection.start({
+            sessionId: raceSessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+          });
+          const warmExit = exits.at(-1);
+          const completedWarm = yield* Effect.forkChild(
+            Stream.runCollect(
+              (yield* connection.subscribe).pipe(
+                Stream.takeUntil((event) => event.kind === "completed"),
+              ),
+            ),
+          );
+          yield* connection.send({
+            sessionId: raceSessionId,
+            prompt: "warm up",
+            tools: [],
+            attachments: [],
+          });
+          yield* Fiber.join(completedWarm);
+          yield* connection.stop(raceSessionId);
+          expect(registry.activeSessionCount(instanceId)).toBe(0);
+
+          // Keep a second healthy session active to verify warm-reuse abort does not clobber it.
+          yield* connection.start({
+            sessionId: healthySessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+          });
+          expect(registry.activeSessionCount(instanceId)).toBe(1);
+          expect(registry.observedState(instanceId)?.processState).toBe("running");
+
+          // Exit the warm runtime right as `register` attaches listeners before startup completes.
+          const spawnsBeforeResume = exits.length;
+          const originalOnNotification = base.client.onNotification.bind(base.client);
+          vi.spyOn(base.client, "onNotification").mockImplementationOnce((listener) => {
+            warmExit?.();
+            return originalOnNotification(listener);
+          });
+
+          if (startedWarm.resumeCursor === undefined) throw new Error("Missing warm resumeCursor.");
+          const resumeFailure = yield* Effect.flip(
+            connection.resume({
+              sessionId: raceSessionId,
+              modelId,
+              executionPolicy: "approval-gated",
+              resumeCursor: startedWarm.resumeCursor,
+            }),
+          );
+          expect(exits.length).toBe(spawnsBeforeResume);
+          expect(resumeFailure).toMatchObject({
+            category: "stale-resume",
+          });
+          expect(registry.activeSessionCount(instanceId)).toBe(1);
+          expect(registry.observedState(instanceId)?.processState).toBe("running");
+          expect(registry.attentionReason()).toBeUndefined();
+
+          yield* connection.stop(healthySessionId);
+          expect(registry.activeSessionCount(instanceId)).toBe(0);
+          expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+        }),
+      ),
+    );
+  });
 });
