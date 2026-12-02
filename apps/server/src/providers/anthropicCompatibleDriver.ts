@@ -371,25 +371,31 @@ function recordObservedTurn(
     current?.models ?? manualModels(options.configuration.manualModelIds),
     result.verifiedManualModelId ?? "",
   );
-  options.runtimeRegistry.setObservedState({
-    instanceId: options.instanceId,
-    readiness: current?.readiness ?? "degraded",
-    processState: "stopped",
-    ...(options.configuration.authentication !== "none" ? { credentialStatus: "stored" } : {}),
-    models,
-    capabilities: {
-      ...capabilitiesFor(options),
-      nativeAttachments: attachedImagesSupport(models),
-      streaming: "supported",
-      reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
-      usage: result.usage === undefined ? "unavailable" : "supported",
+  options.runtimeRegistry.setObservedState(
+    {
+      instanceId: options.instanceId,
+      readiness: current?.readiness ?? "degraded",
+      processState: "stopped",
+      ...(options.configuration.authentication !== "none" ? { credentialStatus: "stored" } : {}),
+      ...(current?.directoryBinding === undefined
+        ? {}
+        : { directoryBinding: current.directoryBinding }),
+      models,
+      capabilities: {
+        ...capabilitiesFor(options),
+        nativeAttachments: attachedImagesSupport(models),
+        streaming: "supported",
+        reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
+        usage: result.usage === undefined ? "unavailable" : "supported",
+      },
+      ...(current?.message === undefined ? {} : { message: current.message }),
+      ...(current?.lastSuccessfulProbeAt === undefined
+        ? {}
+        : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
+      observedAt: clock(),
     },
-    ...(current?.message === undefined ? {} : { message: current.message }),
-    ...(current?.lastSuccessfulProbeAt === undefined
-      ? {}
-      : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
-    observedAt: clock(),
-  });
+    { preserveRunningProcess: true },
+  );
 }
 
 function endpointFor(
@@ -538,8 +544,12 @@ function recordProbe(
     lastSuccessfulProbeAt: observedAt,
     observedAt,
   });
-  options.runtimeRegistry.setObservedState(probe);
-  return probe;
+  const stored = options.runtimeRegistry.setObservedState(probe, {
+    preserveRunningProcess: true,
+  });
+  return stored.processState === probe.processState
+    ? probe
+    : { ...probe, processState: stored.processState };
 }
 
 function anthropicOAuthInput(options: AnthropicCompatibleDriverOptions, clock: () => string) {

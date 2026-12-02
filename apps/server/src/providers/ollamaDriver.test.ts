@@ -141,6 +141,46 @@ describe("Ollama provider driver", () => {
     expect(fetch.mock.calls.some(([input]) => String(input).endsWith("/chat"))).toBe(false);
   });
 
+  it("keeps processState running across turns and probes during an active Ollama session", async () => {
+    const fetch = service(["completion"], () => reply({ content: "ok" }));
+    const fixture = driver(fetch);
+    const initialProbe = await Effect.runPromise(
+      Effect.scoped(fixture.driver.probe({ instanceId })),
+    );
+    expect(initialProbe.processState).toBe("stopped");
+    expect(fixture.registry.attentionReason()).toBeUndefined();
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* fixture.driver.acquire({
+            instanceId,
+            projectRoot: "/tmp/project",
+            mode: "chat",
+          });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+          expect(fixture.registry.observedState(instanceId)?.processState).toBe("running");
+          expect(fixture.registry.attentionReason()).toBeUndefined();
+
+          const collected = terminal(yield* connection.subscribe);
+          yield* connection.send({ sessionId, prompt: "hi", attachments: [], tools: [] });
+          expect((yield* Effect.promise(() => collected)).at(-1)?.kind).toBe("completed");
+
+          expect(fixture.registry.observedState(instanceId)?.processState).toBe("running");
+          expect(fixture.registry.attentionReason()).toBeUndefined();
+
+          const duringSessionProbe = yield* fixture.driver.probe({ instanceId });
+          expect(duringSessionProbe.processState).toBe("running");
+          expect(fixture.registry.attentionReason()).toBeUndefined();
+
+          yield* connection.stop(sessionId);
+          expect(fixture.registry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(fixture.registry.attentionReason()).toBeUndefined();
+        }),
+      ),
+    );
+  });
+
   it("streams normalized events and resumes the conversation the harness journaled", async () => {
     const requestBodies: unknown[] = [];
     const fetch = vi.fn<OllamaFetch>(async (input, init) => {

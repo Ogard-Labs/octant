@@ -5,6 +5,7 @@ import {
   type ProviderInstanceId,
   type ProviderModelId,
   type ProviderObservedState,
+  type ProviderProcessState,
   type ProviderSlashCommand,
 } from "@octant/contracts";
 import type { ProviderFailure } from "@octant/contracts";
@@ -171,9 +172,31 @@ export class ProviderRuntimeRegistry {
    * record is never taken from the value: drivers and probes write here, and a
    * driver that claimed a model verified would otherwise widen tool admission
    * for it. The host's own record is kept across the replacement instead.
+   *
+   * When `preserveRunningProcess` is set (routine probes and turn
+   * observations), a non-failure observation carrying `processState: "stopped"`
+   * does not clobber a live running process while sessions are active; an
+   * explicit stop or crash (without this option, or with failure readiness)
+   * still records `"stopped"` so `/health` raises `provider-stopped`.
    */
-  setObservedState(value: unknown): ProviderObservedState {
-    return this.#storeObservedState(decodeProviderObservedState(value));
+  setObservedState(
+    value: unknown,
+    options?: { readonly preserveRunningProcess?: boolean },
+  ): ProviderObservedState {
+    return this.#storeObservedState(decodeProviderObservedState(value), options);
+  }
+
+  /**
+   * Updates only the instance's observed process state, leaving the rest of
+   * its probe observation and verified tools intact. No-op when unobserved.
+   */
+  setObservedProcessState(
+    instanceId: ProviderInstanceId,
+    processState: ProviderProcessState,
+  ): ProviderObservedState | undefined {
+    const current = this.#observedByInstance.get(instanceId);
+    if (current === undefined || current.processState === processState) return current;
+    return this.#storeObservedState({ ...current, processState });
   }
 
   /**
@@ -213,11 +236,26 @@ export class ProviderRuntimeRegistry {
     this.#verifiedToolModelsByInstance.delete(instanceId);
   }
 
-  #storeObservedState(value: ProviderObservedState): ProviderObservedState {
+  #storeObservedState(
+    value: ProviderObservedState,
+    options?: { readonly preserveRunningProcess?: boolean },
+  ): ProviderObservedState {
     const { verifiedToolModelIds: _notTheHostRecord, ...observed } = value;
-    const verified = this.#verifiedToolModelsByInstance.get(observed.instanceId);
+    const current = this.#observedByInstance.get(observed.instanceId);
+    const preserveRunning =
+      options?.preserveRunningProcess === true &&
+      observed.processState === "stopped" &&
+      this.activeSessionCount(observed.instanceId) > 0 &&
+      (current === undefined || current.processState === "running") &&
+      (observed.readiness === "ready" ||
+        observed.readiness === "degraded" ||
+        observed.readiness === "checking");
+    const effective = preserveRunning
+      ? { ...observed, processState: "running" as const }
+      : observed;
+    const verified = this.#verifiedToolModelsByInstance.get(effective.instanceId);
     const stored: ProviderObservedState =
-      verified === undefined ? observed : { ...observed, verifiedToolModelIds: verified };
+      verified === undefined ? effective : { ...effective, verifiedToolModelIds: verified };
     this.#observedByInstance.set(stored.instanceId, stored);
     return stored;
   }

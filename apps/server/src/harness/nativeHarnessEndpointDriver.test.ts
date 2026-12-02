@@ -155,6 +155,49 @@ describe("native harness endpoint port", () => {
     ]);
   });
 
+  it("reports a running process while a harness endpoint session is active and returns to stopped when it ends", async () => {
+    const { driver } = portDriver([{ text: "Hello.", toolCalls: [] }]);
+    const runtimeRegistry = new ProviderRuntimeRegistry();
+    runtimeRegistry.setObservedState({
+      instanceId,
+      readiness: "ready",
+      processState: "stopped",
+      models: [],
+      capabilities: honestDirectEndpointCapabilities,
+      observedAt: "2026-10-26T09:00:00.000Z",
+    });
+    const composed = runOnNativeHarness(
+      driver,
+      host(
+        new MemoryNativeHarnessTranscriptStore(),
+        new NativeHarnessEndpointRegistry(),
+        runtimeRegistry,
+      ),
+    );
+
+    expect(runtimeRegistry.attentionReason()).toBeUndefined();
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* composed.acquire({ instanceId, projectRoot, mode: "chat" });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "plan" });
+          expect(runtimeRegistry.activeSessionCount(instanceId)).toBe(1);
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+          yield* runTurn(connection, []);
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+          yield* connection.stop(sessionId);
+          expect(runtimeRegistry.activeSessionCount(instanceId)).toBe(0);
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+        }),
+      ),
+    );
+  });
+
   it("tells the lead how full a named window is when no compaction point is set", async () => {
     const { driver, requests } = portDriver([{ text: "Hello.", toolCalls: [] }]);
     const runtimeRegistry = new ProviderRuntimeRegistry();

@@ -1170,8 +1170,12 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
           profile.discoverModelOptions === true ? optionsByModel : undefined,
         );
         const listed = advertised.length === 0 ? observed : { ...observed, commands: advertised };
-        options.runtimeRegistry.setObservedState(listed);
-        return listed;
+        const stored = options.runtimeRegistry.setObservedState(listed, {
+          preserveRunningProcess: true,
+        });
+        return stored.processState === listed.processState
+          ? listed
+          : { ...listed, processState: stored.processState };
       });
     },
     acquire: ({
@@ -1281,8 +1285,14 @@ function makeConnection(
       state.managedTools = undefined;
       await state.runtime.close();
       state.releaseOwnership();
-      const count = options.runtimeRegistry.activeSessionCount(options.instanceId);
-      options.runtimeRegistry.setActiveSessionCount(options.instanceId, Math.max(0, count - 1));
+      const nextCount = Math.max(
+        0,
+        options.runtimeRegistry.activeSessionCount(options.instanceId) - 1,
+      );
+      options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
+      if (nextCount === 0) {
+        options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
+      }
     };
 
     yield* Effect.addFinalizer(() =>
@@ -1722,10 +1732,9 @@ function makeConnection(
         requestManagedTool(state, toolName, inputJson, signal, metadata),
       );
       sessions.set(input.sessionId, state);
-      options.runtimeRegistry.setActiveSessionCount(
-        options.instanceId,
-        options.runtimeRegistry.activeSessionCount(options.instanceId) + 1,
-      );
+      const nextCount = options.runtimeRegistry.activeSessionCount(options.instanceId) + 1;
+      options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
+      options.runtimeRegistry.setObservedProcessState(options.instanceId, "running");
       resumeIdentities.set(source.sessionId, {
         root: projectRoot,
         mode,
@@ -2281,6 +2290,7 @@ function makeConnection(
             if (connectionClosing || shutdownRequested)
               throw failure("interrupted", "ACP connection is closing.");
             let closed = false;
+            let active = false;
             let closing: Promise<void> | undefined;
             let removeIdle = () => {};
             const runtimeScope = scope;
@@ -2339,10 +2349,12 @@ function makeConnection(
               close,
               isClosed: () => closed,
               activate: () => {
+                active = true;
                 removeIdle();
                 removeIdle = () => {};
               },
               idle: () => {
+                active = false;
                 runtimeTools?.bridge.bind(undefined);
                 const refuse = () => {
                   void close().catch(() => undefined);
@@ -2364,10 +2376,13 @@ function makeConnection(
                 };
               },
             };
-            void connection.exited.then(
-              () => close().catch(() => undefined),
-              () => close().catch(() => undefined),
-            );
+            const handleUnexpectedExit = () => {
+              if (!closed && active) {
+                options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
+              }
+              return close().catch(() => undefined);
+            };
+            void connection.exited.then(handleUnexpectedExit, handleUnexpectedExit);
             const state = await register(
               input,
               source,
@@ -2379,6 +2394,7 @@ function makeConnection(
               ownership.release,
               runtime,
             );
+            runtime.activate();
             registered = state;
             stateRef.state = state;
             assertCurrent();
@@ -2852,10 +2868,14 @@ function makeConnection(
                   state.runtime.history.set(id, tool);
                 state.runtime.idle();
                 sessions.delete(sessionId);
-                options.runtimeRegistry.setActiveSessionCount(
-                  options.instanceId,
-                  Math.max(0, options.runtimeRegistry.activeSessionCount(options.instanceId) - 1),
+                const nextCount = Math.max(
+                  0,
+                  options.runtimeRegistry.activeSessionCount(options.instanceId) - 1,
                 );
+                options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
+                if (nextCount === 0) {
+                  options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
+                }
                 state.releaseTaskOwnership();
                 await options.runtimeRegistry.retainNativeSessionRuntime(
                   options.instanceId,

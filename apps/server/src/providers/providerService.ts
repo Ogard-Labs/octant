@@ -2099,15 +2099,19 @@ export class ProviderService implements ProviderServiceApi {
                     : { ...model, dataTags: tagged.dataTags };
                 }),
               },
+          { preserveRunningProcess: true },
         );
         // A person's window override and what the endpoint taught about a
         // window live in the catalogue, which outlives the in-memory
         // observation a restart clears.
         if (taggedCatalog !== undefined) {
-          this.#runtime.setObservedState({
-            ...observed,
-            models: carryModelContextWindowFacts(observed.models, taggedCatalog.models),
-          });
+          this.#runtime.setObservedState(
+            {
+              ...observed,
+              models: carryModelContextWindowFacts(observed.models, taggedCatalog.models),
+            },
+            { preserveRunningProcess: true },
+          );
         }
         // The registry keeps the host's Verify tools record and ignores any
         // the driver's probe claims. After a restart that record is empty, so

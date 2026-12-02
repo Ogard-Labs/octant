@@ -128,11 +128,18 @@ export function runOnNativeHarness(
             ?.models.find((candidate) => String(candidate.id) === String(modelId));
           return model === undefined ? undefined : resolveModelContextWindow(model)?.contextWindow;
         },
-        onSessionCountChange: (delta) =>
-          host.runtimeRegistry.setActiveSessionCount(
-            host.instanceId,
-            Math.max(0, host.runtimeRegistry.activeSessionCount(host.instanceId) + delta),
-          ),
+        onSessionCountChange: (delta) => {
+          const nextCount = Math.max(
+            0,
+            host.runtimeRegistry.activeSessionCount(host.instanceId) + delta,
+          );
+          host.runtimeRegistry.setActiveSessionCount(host.instanceId, nextCount);
+          if (delta > 0 && nextCount > 0) {
+            host.runtimeRegistry.setObservedProcessState(host.instanceId, "running");
+          } else if (nextCount === 0) {
+            host.runtimeRegistry.setObservedProcessState(host.instanceId, "stopped");
+          }
+        },
         ...(host.onConnectionReleased === undefined
           ? {}
           : { onReleased: host.onConnectionReleased }),

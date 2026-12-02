@@ -328,8 +328,12 @@ async function probe(
     lastSuccessfulProbeAt: observedAt,
     observedAt,
   });
-  options.runtimeRegistry.setObservedState(observed);
-  return observed;
+  const stored = options.runtimeRegistry.setObservedState(observed, {
+    preserveRunningProcess: true,
+  });
+  return stored.processState === observed.processState
+    ? observed
+    : { ...observed, processState: stored.processState };
 }
 
 const EMPTY_PAYLOAD_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -465,24 +469,27 @@ function recordObservedTurn(
       ? { ...model, verification: "verified" as const }
       : model,
   );
-  options.runtimeRegistry.setObservedState({
-    instanceId: options.instanceId,
-    readiness: current?.readiness ?? "degraded",
-    processState: "stopped",
-    credentialStatus: "stored",
-    models,
-    capabilities: {
-      ...initialCapabilities,
-      streaming: "supported",
-      reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
-      usage: result.usage === undefined ? "unavailable" : "supported",
+  options.runtimeRegistry.setObservedState(
+    {
+      instanceId: options.instanceId,
+      readiness: current?.readiness ?? "degraded",
+      processState: "stopped",
+      credentialStatus: "stored",
+      models,
+      capabilities: {
+        ...initialCapabilities,
+        streaming: "supported",
+        reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
+        usage: result.usage === undefined ? "unavailable" : "supported",
+      },
+      ...(current?.message === undefined ? {} : { message: current.message }),
+      ...(current?.lastSuccessfulProbeAt === undefined
+        ? {}
+        : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
+      observedAt: clock(),
     },
-    ...(current?.message === undefined ? {} : { message: current.message }),
-    ...(current?.lastSuccessfulProbeAt === undefined
-      ? {}
-      : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
-    observedAt: clock(),
-  });
+    { preserveRunningProcess: true },
+  );
 }
 
 function sanitizeFailure(error: unknown): ProviderFailure {

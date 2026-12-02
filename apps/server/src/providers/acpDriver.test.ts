@@ -5623,3 +5623,95 @@ describe("ACP Chat on Windows", () => {
     });
   });
 });
+
+describe("ACP runtime process state and attention", () => {
+  it("reports running during active sessions, preserves it across probes, and raises provider-stopped if the subprocess exits mid-session", async () => {
+    let exitCurrentProcess: (() => void) | undefined;
+    const base = fixture(kilo);
+    const registry = new ProviderRuntimeRegistry();
+    const processPort: AcpProcessPort = {
+      start: (input) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const exited = new Promise<void>((resolveExit) => {
+              exitCurrentProcess = resolveExit;
+            });
+            return {
+              version: "7.4.11",
+              pid: 4242,
+              root: input.root,
+              initialized: {
+                protocolVersion: 1,
+                agentCapabilities: {
+                  loadSession: true,
+                  promptCapabilities: { image: false, audio: false, embeddedContext: false },
+                },
+                authMethods: [{ id: "provider-auth" }],
+                agentInfo: { name: kilo.process.agentName, version: "0.0.0-dev" },
+              },
+              acp: {} as AcpConnection["acp"],
+              exited,
+            } satisfies AcpConnection;
+          }),
+          () => Effect.void,
+        ),
+    };
+    const driver = makeAcpDriver({
+      profile: kilo,
+      instanceId,
+      binaryPath,
+      managedHome,
+      process: processPort,
+      runtimeRegistry: registry,
+      credentialResolver: { has: async () => true, resolve: async () => "secret-provider-key" },
+      clientFactory: () => base.client,
+      clock: () => "2026-07-17T10:00:00.000Z",
+    });
+
+    const initialProbe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(initialProbe.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+          expect(registry.activeSessionCount(instanceId)).toBe(1);
+          expect(registry.observedState(instanceId)?.processState).toBe("running");
+          expect(registry.attentionReason()).toBeUndefined();
+
+          const probeDuringTurn = yield* driver.probe({ instanceId });
+          expect(probeDuringTurn.processState).toBe("running");
+          expect(registry.observedState(instanceId)?.processState).toBe("running");
+          expect(registry.attentionReason()).toBeUndefined();
+
+          yield* connection.stop(sessionId);
+          expect(registry.activeSessionCount(instanceId)).toBe(0);
+          expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(registry.attentionReason()).toBeUndefined();
+
+          // Start a second session and simulate an unexpected subprocess exit before stop.
+          const secondSessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000319");
+          yield* connection.start({
+            sessionId: secondSessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+          });
+          expect(registry.observedState(instanceId)?.processState).toBe("running");
+          expect(registry.attentionReason()).toBeUndefined();
+
+          exitCurrentProcess?.();
+          yield* Effect.promise(() => Promise.resolve());
+          expect(registry.activeSessionCount(instanceId)).toBe(1);
+          expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(registry.attentionReason()).toBe("provider-stopped");
+
+          yield* connection.stop(secondSessionId);
+          expect(registry.activeSessionCount(instanceId)).toBe(0);
+          expect(registry.attentionReason()).toBeUndefined();
+        }),
+      ),
+    );
+  });
+});

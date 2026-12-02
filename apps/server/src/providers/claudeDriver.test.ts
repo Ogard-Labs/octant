@@ -10801,6 +10801,33 @@ describe("Claude Code on a server Project's server", () => {
     await acquired.close();
   });
 
+  it("reports a running process during active Claude sessions and returns to stopped after they end", async () => {
+    const f = harness();
+    const initialProbe = await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
+    expect(initialProbe.processState).toBe("stopped");
+    expect(f.runtimeRegistry.attentionReason()).toBeUndefined();
+
+    const acquired = await acquire(f.driver);
+    await Effect.runPromise(
+      acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+    );
+    expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(1);
+    expect(f.runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+    expect(f.runtimeRegistry.attentionReason()).toBeUndefined();
+
+    // A probe while a session is active must keep the running process state.
+    const duringTurnProbe = await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
+    expect(duringTurnProbe.processState).toBe("running");
+    expect(f.runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+    expect(f.runtimeRegistry.attentionReason()).toBeUndefined();
+
+    await Effect.runPromise(acquired.connection.stop(sessionId));
+    expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(0);
+    expect(f.runtimeRegistry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(f.runtimeRegistry.attentionReason()).toBeUndefined();
+    await acquired.close();
+  });
+
   it("matches the protected-file list by name for a path on the server", () => {
     const refusal = (tool: string, input: Record<string, unknown>) =>
       claudeServerFileToolSecretRefusal(tool, input, "/srv/app", true, (path) =>

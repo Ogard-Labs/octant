@@ -167,6 +167,54 @@ describe("makeOpenAiCompatibleDriver", () => {
     });
   });
 
+  it("keeps processState running across turns and probes during an active session without raising provider-stopped", async () => {
+    const runtimeRegistry = new ProviderRuntimeRegistry();
+    const fetch = vi.fn(async (url: string | URL | Request) =>
+      String(url).endsWith("/models") ? modelsResponse(url) : chatStream("hello"),
+    );
+    const driver = makeDriver({ fetch, runtimeRegistry });
+
+    const initialProbe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(initialProbe.processState).toBe("stopped");
+    expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({
+            instanceId,
+            projectRoot: "/tmp/project",
+            mode: "chat",
+          });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+          const events = yield* Effect.forkChild(
+            collectSessionEvents(yield* connection.subscribe, sessionId),
+          );
+          yield* connection.send({ sessionId, prompt: "hi", attachments: [], tools: [] });
+          expect(Array.from(yield* Fiber.join(events)).at(-1)?.kind).toBe("completed");
+
+          // recordObservedTurn ran mid-session; processState must stay running until the session ends.
+          expect(runtimeRegistry.activeSessionCount(instanceId)).toBe(1);
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+          const duringSessionProbe = yield* driver.probe({ instanceId });
+          expect(duringSessionProbe.processState).toBe("running");
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+          yield* connection.stop(sessionId);
+          expect(runtimeRegistry.activeSessionCount(instanceId)).toBe(0);
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+        }),
+      ),
+    );
+  });
+
   it("broadcasts each event to multiple subscribers instead of destructively sharing a queue", async () => {
     const driver = makeDriver({ fetch: vi.fn(async () => chatStream("broadcast")) });
 
@@ -893,6 +941,25 @@ describe("makeOpenAiCompatibleDriver", () => {
     await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
     expect(runtimeRegistry.observedState(instanceId)?.models[0]).toMatchObject(imageCapable);
   });
+
+  it("preserves directoryBinding in live runtime state after a turn completes", async () => {
+    const runtimeRegistry = new ProviderRuntimeRegistry();
+    const directoryBinding = {
+      issuer: "https://idp.example.test/oauth2",
+      clientId: "octant-gateway-client",
+      endpointOrigin: "https://provider.example",
+    };
+    const driver = makeDriver({
+      runtimeRegistry,
+      fetch: async (url) =>
+        String(url).endsWith("/models") ? modelsResponse(url) : chatStream("ok"),
+    });
+    const probed = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    runtimeRegistry.setObservedState({ ...probed, directoryBinding });
+
+    expect(await runTurns(driver, ["hi"])).toEqual(["completed"]);
+    expect(runtimeRegistry.observedState(instanceId)?.directoryBinding).toEqual(directoryBinding);
+  });
 });
 
 function observedManualModel() {
@@ -1104,6 +1171,7 @@ describe("makeOpenAiCompatibleDriver under the ChatGPT plan profile", () => {
     readonly fetch: CompatibleFetch;
     readonly protocol?: OpenAiCompatibleProviderConfiguration["protocol"];
     readonly manualModelIds?: ReadonlyArray<ProviderModelId>;
+    readonly subscriptionUsageGranted?: boolean;
   }) {
     const runtimeRegistry = new ProviderRuntimeRegistry();
     const driver = makeOpenAiCompatibleDriver({
@@ -1129,7 +1197,7 @@ describe("makeOpenAiCompatibleDriver under the ChatGPT plan profile", () => {
         access: async () => ({
           kind: "granted" as const,
           accessToken: "plan-access-token",
-          subscriptionUsageGranted: true,
+          subscriptionUsageGranted: options.subscriptionUsageGranted ?? true,
         }),
       },
       fetch: options.fetch,
@@ -1532,6 +1600,29 @@ describe("makeOpenAiCompatibleDriver under the ChatGPT plan profile", () => {
     expect(either.failure.category).toBe("unsupported");
     expect(either.failure.message).toContain("Responses API");
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("refuses to verify tool support without sending a request when the ChatGPT sign-in did not grant plan usage", async () => {
+    for (const protocol of ["responses", "auto"] as const) {
+      const fetch = vi.fn(async () => responsesTextStream("should not be reached"));
+      const driver = planDriver({
+        fetch,
+        protocol,
+        subscriptionUsageGranted: false,
+      });
+      if (driver.verifyToolCapability === undefined) {
+        throw new Error("expected the driver to verify tool capability");
+      }
+
+      const either = await Effect.runPromise(
+        Effect.result(Effect.scoped(driver.verifyToolCapability({ instanceId, modelId }))),
+      );
+      expect(Result.isFailure(either), protocol).toBe(true);
+      if (Result.isSuccess(either)) throw new Error("expected a typed provider failure");
+      expect(either.failure.category, protocol).toBe("unauthorized");
+      expect(either.failure.message, protocol).toContain("did not grant plan usage");
+      expect(fetch, protocol).not.toHaveBeenCalled();
+    }
   });
 });
 

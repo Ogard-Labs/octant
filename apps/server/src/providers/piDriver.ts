@@ -425,8 +425,12 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           lastSuccessfulProbeAt: observedAt,
           observedAt,
         });
-        options.runtimeRegistry.setObservedState(result);
-        return result;
+        const stored = options.runtimeRegistry.setObservedState(result, {
+          preserveRunningProcess: true,
+        });
+        return stored.processState === result.processState
+          ? result
+          : { ...result, processState: stored.processState };
       });
     },
     acquire: ({
@@ -611,10 +615,14 @@ function makeConnection(
       state.approvals.clear();
       cancelPendingTools(state);
       await state.runtime.close();
-      options.runtimeRegistry.setActiveSessionCount(
-        options.instanceId,
-        Math.max(0, options.runtimeRegistry.activeSessionCount(options.instanceId) - 1),
+      const nextCount = Math.max(
+        0,
+        options.runtimeRegistry.activeSessionCount(options.instanceId) - 1,
       );
+      options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
+      if (nextCount === 0) {
+        options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
+      }
     };
 
     yield* Effect.addFinalizer(() =>
@@ -1217,6 +1225,7 @@ function makeConnection(
               (event) => handleEvent(state, event),
               () => {
                 if (state.closed) return;
+                options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
                 if (!state.terminal) {
                   state.terminal = true;
                   reportSpentUsage(state);
@@ -1240,10 +1249,9 @@ function makeConnection(
               modelId: input.modelId,
               tools,
             });
-            options.runtimeRegistry.setActiveSessionCount(
-              options.instanceId,
-              options.runtimeRegistry.activeSessionCount(options.instanceId) + 1,
-            );
+            const nextCount = options.runtimeRegistry.activeSessionCount(options.instanceId) + 1;
+            options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
+            options.runtimeRegistry.setObservedProcessState(options.instanceId, "running");
             return state;
           } catch (error) {
             await acquiredRuntime.close();
@@ -1504,10 +1512,14 @@ function makeConnection(
                 for (const [id, tool] of [...state.tools].slice(-MAX_REMEMBERED_TOOL_CALLS))
                   state.runtime.history.set(id, tool.name);
                 sessions.delete(sessionId);
-                options.runtimeRegistry.setActiveSessionCount(
-                  options.instanceId,
-                  Math.max(0, options.runtimeRegistry.activeSessionCount(options.instanceId) - 1),
+                const nextCount = Math.max(
+                  0,
+                  options.runtimeRegistry.activeSessionCount(options.instanceId) - 1,
                 );
+                options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
+                if (nextCount === 0) {
+                  options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
+                }
                 await options.runtimeRegistry.retainNativeSessionRuntime(
                   options.instanceId,
                   sessionId,

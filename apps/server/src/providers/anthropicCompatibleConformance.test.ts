@@ -348,6 +348,77 @@ describe("Anthropic-compatible provider conformance", () => {
     await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
     expect(registry.observedState(instanceId)?.verifiedToolModelIds).toEqual([modelId]);
   });
+
+  it("keeps processState running during active sessions and preserves directoryBinding across turns", async () => {
+    const runtimeRegistry = new ProviderRuntimeRegistry();
+    const directoryBinding = {
+      issuer: "https://idp.example.test/oauth2",
+      clientId: "octant-gateway-client",
+      endpointOrigin: "https://anthropic.example",
+    };
+    const driver = runOnNativeHarness(
+      makeAnthropicCompatibleDriver({
+        instanceId,
+        configuration: configuration("messages"),
+        runtimeRegistry,
+        credentialResolver: { has: async () => true, resolve: async () => "fixture-secret" },
+        fetch: async (url) =>
+          String(url).endsWith("/models") ? models() : messagesStream("answer"),
+        clock: () => "2026-07-15T12:00:00.000Z",
+      }),
+      { instanceId, runtimeRegistry, clock: () => "2026-07-15T12:00:00.000Z" },
+    );
+
+    const probed = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    runtimeRegistry.setObservedState({ ...probed, directoryBinding });
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({
+            instanceId,
+            projectRoot: "/tmp/octant-anthropic-conformance",
+            mode: "chat",
+          });
+          yield* connection.start({
+            sessionId: successfulSessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+          });
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+          const events = yield* Effect.forkChild(
+            Stream.runCollect(
+              (yield* connection.subscribe).pipe(
+                Stream.filter((event) => event.sessionId === successfulSessionId),
+                Stream.takeUntil((event) => event.kind === "completed" || event.kind === "failed"),
+              ),
+            ),
+          );
+          yield* connection.send({
+            sessionId: successfulSessionId,
+            prompt: "hi",
+            attachments: [],
+            tools: [],
+          });
+          expect(Array.from(yield* Fiber.join(events)).at(-1)?.kind).toBe("completed");
+
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+          expect(runtimeRegistry.observedState(instanceId)?.directoryBinding).toEqual(
+            directoryBinding,
+          );
+
+          yield* connection.stop(successfulSessionId);
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(runtimeRegistry.observedState(instanceId)?.directoryBinding).toEqual(
+            directoryBinding,
+          );
+        }),
+      ),
+    );
+  });
 });
 
 describe("Anthropic-compatible harness endpoint conformance", () => {

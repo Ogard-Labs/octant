@@ -286,7 +286,59 @@ describe("ProviderRuntimeRegistry", () => {
     expect(registry.attentionRequired()).toBe(false);
     observe("stopped");
     expect(registry.attentionRequired()).toBe(true);
+    expect(registry.attentionReason()).toBe("provider-stopped");
     expect(registry.activeSessionTotal()).toBe(1);
+  });
+
+  it("preserves a running process across routine probe refreshes during active sessions while still reporting an actual stop", () => {
+    const registry = new ProviderRuntimeRegistry();
+    const readyProbe = decodeProviderObservedState({
+      instanceId,
+      readiness: "ready",
+      processState: "stopped",
+      models: [],
+      capabilities,
+      observedAt: "2026-07-14T10:00:00.000Z",
+    });
+    registry.setObservedState(readyProbe);
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    registry.setActiveSessionCount(instanceId, 1);
+    registry.setObservedProcessState(instanceId, "running");
+    expect(registry.observedState(instanceId)?.processState).toBe("running");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    // A routine probe refresh during an active session must not clobber running back to stopped.
+    const refreshed = registry.setObservedState(readyProbe, { preserveRunningProcess: true });
+    expect(refreshed.processState).toBe("running");
+    expect(registry.observedState(instanceId)?.processState).toBe("running");
+    expect(registry.attentionReason()).toBeUndefined();
+
+    // An actual mid-session stop must still raise provider-stopped and not be erased by a later probe.
+    registry.setObservedProcessState(instanceId, "stopped");
+    expect(registry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    const afterCrash = registry.setObservedState(readyProbe, { preserveRunningProcess: true });
+    expect(afterCrash.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
+
+    // A failed probe reporting unavailable during a live session must not stay running.
+    registry.setObservedProcessState(instanceId, "running");
+    const unavailable = registry.setObservedState(
+      decodeProviderObservedState({
+        instanceId,
+        readiness: "unavailable",
+        processState: "stopped",
+        models: [],
+        capabilities,
+        observedAt: "2026-07-14T10:01:00.000Z",
+      }),
+      { preserveRunningProcess: true },
+    );
+    expect(unavailable.processState).toBe("stopped");
+    expect(registry.attentionReason()).toBe("provider-stopped");
   });
 
   it("shares an in-flight runtime for one instance and isolates different instances", async () => {

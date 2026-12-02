@@ -2493,8 +2493,13 @@ function observation(
     ...(input.readiness === "ready" ? { lastSuccessfulProbeAt: observedAt } : {}),
     observedAt,
   });
-  options.runtimeRegistry.setObservedState(result);
-  return result;
+  const stored = options.runtimeRegistry.setObservedState(
+    result,
+    input.readiness === "ready" ? { preserveRunningProcess: true } : undefined,
+  );
+  return stored.processState === result.processState
+    ? result
+    : { ...result, processState: stored.processState };
 }
 
 function brokerHas(options: ClaudeDriverOptions): Effect.Effect<boolean, ProviderFailure> {
@@ -3383,10 +3388,14 @@ function makeConnection(
     const deactivate = (state: SessionState) => {
       if (!state.active) return;
       state.active = false;
-      options.runtimeRegistry.setActiveSessionCount(
-        options.instanceId,
-        Math.max(0, options.runtimeRegistry.activeSessionCount(options.instanceId) - 1),
+      const nextCount = Math.max(
+        0,
+        options.runtimeRegistry.activeSessionCount(options.instanceId) - 1,
       );
+      options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
+      if (nextCount === 0) {
+        options.runtimeRegistry.setObservedProcessState(options.instanceId, "stopped");
+      }
     };
     const clearAuthorityState = (state: SessionState) => {
       for (const pending of state.pendingAppTools.values()) {
@@ -5505,10 +5514,9 @@ function makeConnection(
         if (mode !== "chat" && announced !== undefined && announced.length > 0) {
           options.runtimeRegistry.setObservedCommands(options.instanceId, announced);
         }
-        options.runtimeRegistry.setActiveSessionCount(
-          options.instanceId,
-          options.runtimeRegistry.activeSessionCount(options.instanceId) + 1,
-        );
+        const nextCount = options.runtimeRegistry.activeSessionCount(options.instanceId) + 1;
+        options.runtimeRegistry.setActiveSessionCount(options.instanceId, nextCount);
+        options.runtimeRegistry.setObservedProcessState(options.instanceId, "running");
         startCollector(state);
         const claudeSessionId = await runSetupEffect(
           query.sessionId.pipe(

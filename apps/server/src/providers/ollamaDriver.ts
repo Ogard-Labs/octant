@@ -106,8 +106,12 @@ export function makeOllamaDriver(options: OllamaDriverOptions): HarnessEndpointD
             lastSuccessfulProbeAt: observedAt,
             observedAt,
           });
-          options.runtimeRegistry.setObservedState(result);
-          return result;
+          const stored = options.runtimeRegistry.setObservedState(result, {
+            preserveRunningProcess: true,
+          });
+          return stored.processState === result.processState
+            ? result
+            : { ...result, processState: stored.processState };
         },
         catch: sanitizeFailure,
       });
@@ -301,6 +305,7 @@ function recordObservedTurn(
       },
       observedAt: clock() as UtcTimestamp,
     }),
+    { preserveRunningProcess: true },
   );
 }
 
