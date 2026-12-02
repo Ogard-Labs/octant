@@ -566,6 +566,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
         <div className="first-run__buttons">
           {handoffOpen || back !== undefined ? (
             <OctantButton
+              className="first-run__back"
               disabled={importingProjects}
               onClick={() => {
                 if (importingProjects) return;

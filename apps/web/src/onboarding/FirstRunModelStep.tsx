@@ -53,7 +53,12 @@ export function FirstRunModelStep(props: FirstRunModelStepProps) {
       {empty ? (
         <OctantAlert
           action={
-            <OctantButton onClick={props.onOpenProviderSettings} type="button" variant="outline">
+            <OctantButton
+              onClick={props.onOpenProviderSettings}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
               Open provider settings
             </OctantButton>
           }

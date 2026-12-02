@@ -10,9 +10,24 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type {
   FirstRunDiscoveryNotice,
   FirstRunProviderReadiness,
+  FirstRunProviderState,
   FirstRunReadinessOverall,
   FirstRunReadinessSummary,
 } from "./firstRunReadinessModel";
+
+function providerStateTone(state: FirstRunProviderState): "ok" | "warn" | "danger" | undefined {
+  if (state === "ready") return "ok";
+  if (state === "unreachable" || state === "incompatible") return "danger";
+  if (
+    state === "degraded" ||
+    state === "no-models" ||
+    state === "authentication-required" ||
+    state === "credential-unavailable"
+  ) {
+    return "warn";
+  }
+  return undefined;
+}
 
 export interface FirstRunProviderStepProps {
   readonly readiness: FirstRunReadinessSummary;
@@ -118,52 +133,65 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
         </div>
 
         {/* The verdict speaks for the whole list rather than for one provider
-            in it, so it stands above the rows. */}
+            in it, so it stands above the framed card of rows. */}
         <section aria-label="Provider readiness" className="first-run__readiness">
           <p className="first-run__summary" data-overall={readiness.overall} role="status">
-            <SummaryIcon size={16} />
+            <SummaryIcon aria-hidden="true" className="first-run__summary-icon" size={16} />
             <span className="first-run__summary-headline">{readiness.headline}</span>
             <span className="first-run__summary-detail">{readiness.detail}</span>
           </p>
 
           {ordered.length > 0 ? (
-            <ul className="setgroup first-run__providers" role="list">
-              {shown.map((provider) => (
-                <li
-                  className="setrow first-run__provider"
-                  data-state={provider.state}
-                  key={String(provider.instanceId)}
-                >
-                  <span className="setrow-label">
-                    <ProviderGlyph
-                      displayName={provider.displayName}
-                      driverKind={provider.driverKind}
-                      size={16}
-                    />
-                    {provider.displayName}
-                  </span>
-                  <p className="setrow-hint">{provider.label}</p>
-                  {props.onSetProviderEnabled === undefined ? null : (
-                    <div className="setrow-control">
-                      <OctantSwitch
-                        checked={provider.state !== "disabled"}
-                        label={`Enable ${provider.displayName}, ${provider.label}`}
-                        onCheckedChange={(enabled) => {
-                          setHeldOrder(ordered.map((row) => String(row.instanceId)));
-                          props.onSetProviderEnabled?.(provider.instanceId, enabled);
-                        }}
-                      />
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <div className="settings-card-section settings-card-section--open">
+              <ul className="setgroup first-run__providers" role="list">
+                {shown.map((provider) => {
+                  const tone = providerStateTone(provider.state);
+                  return (
+                    <li
+                      className="setrow first-run__provider first-run__provider--with-glyph"
+                      data-state={provider.state}
+                      key={String(provider.instanceId)}
+                    >
+                      <span aria-hidden="true" className="first-run__provider-glyph">
+                        <ProviderGlyph
+                          displayName={provider.displayName}
+                          driverKind={provider.driverKind}
+                          size={20}
+                        />
+                      </span>
+                      <span className="setrow-label">{provider.displayName}</span>
+                      <p className="setrow-hint">
+                        <span
+                          className="prov-state"
+                          {...(tone === undefined ? {} : { "data-tone": tone })}
+                        >
+                          {provider.label}
+                        </span>
+                      </p>
+                      {props.onSetProviderEnabled === undefined ? null : (
+                        <div className="setrow-control">
+                          <OctantSwitch
+                            checked={provider.state !== "disabled"}
+                            label={`Enable ${provider.displayName}, ${provider.label}`}
+                            onCheckedChange={(enabled) => {
+                              setHeldOrder(ordered.map((row) => String(row.instanceId)));
+                              props.onSetProviderEnabled?.(provider.instanceId, enabled);
+                            }}
+                          />
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           ) : null}
           {folded > 0 ? (
             <OctantButton
               aria-expanded={showAll}
               className="first-run__fold"
               onClick={() => setShowAll((current) => !current)}
+              size="sm"
               type="button"
               variant="ghost"
             >
@@ -185,6 +213,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
           <OctantButton
             onClick={props.onOpenProviderSettings}
             ref={ref}
+            size="sm"
             type="button"
             variant="secondary"
           >
@@ -193,6 +222,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
           <OctantButton
             disabled={props.scanning}
             onClick={props.onRescan}
+            size="sm"
             type="button"
             variant="secondary"
           >
