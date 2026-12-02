@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, rm } from "node:fs/promises";
-import { sep } from "node:path";
+import { resolve, sep } from "node:path";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { HostUpdateFailureReason, HostUpdateStep } from "@octant/contracts/host-update";
 import {
@@ -179,12 +179,15 @@ export async function runHeadlessArtifactCliCommand(
   try {
     if (command.action === "install") {
       const { stateDirectory } = options;
+      const resolvedInstallRoot = resolve(command.installRoot);
+      const resolvedStateDirectory =
+        stateDirectory === undefined ? undefined : resolve(stateDirectory);
       if (
-        stateDirectory !== undefined &&
-        (command.installRoot === stateDirectory ||
-          command.installRoot.startsWith(stateDirectory + sep))
+        resolvedStateDirectory !== undefined &&
+        (resolvedInstallRoot === resolvedStateDirectory ||
+          resolvedInstallRoot.startsWith(resolvedStateDirectory + sep))
       ) {
-        const refusal = await makeStateDirectoryPrivate(stateDirectory);
+        const refusal = await makeStateDirectoryPrivate(resolvedStateDirectory);
         if (refusal !== undefined) {
           stderr.write(`${refusal}\n`);
           return 1;
@@ -444,10 +447,23 @@ export function createLocalHeadlessUpgradePorts(
     },
     startService: () => options.serviceManager.start(),
     stopService: () => options.serviceManager.stop(),
-    observeHealth: async () => {
+    observeHealth: async (expectedVersion) => {
       for (let attempt = 0; attempt < healthAttempts; attempt += 1) {
         const response = await options.control.request({ type: "status", principal: "local" });
-        if (response?.ok === true && response.owner !== undefined) return "ready";
+        const owner = response?.owner;
+        if (response?.ok === true && typeof owner === "object" && owner !== null) {
+          const observedVersion =
+            "serverVersion" in owner && typeof owner.serverVersion === "string"
+              ? owner.serverVersion
+              : undefined;
+          if (
+            expectedVersion === undefined ||
+            observedVersion === undefined ||
+            observedVersion === expectedVersion
+          ) {
+            return "ready";
+          }
+        }
         await sleep(500);
       }
       return "unready";

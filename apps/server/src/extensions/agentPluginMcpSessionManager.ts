@@ -1037,6 +1037,7 @@ export class AgentPluginMcpSessionManager {
       pluginIdentity: `${target.extensionId}-${target.packageId}`,
       baseEnv: this.#baseEnv,
       supportedTransports: new Set(["stdio", "streamable-http"]),
+      ...(target.userAdded ? { allowAbsoluteStdioCommand: true } : {}),
     });
     const selectedLaunch = selectMcpServer(
       plan.launches,

@@ -32,6 +32,7 @@ import {
 
 export function createComputerUseDesktopService(options: {
   readonly bundledPath: string;
+  readonly hostBundleId?: string;
   readonly displayHelperPath?: string;
   readonly onDisplayLock?: (close: () => void) => () => void;
   readonly displayUnlocked?: () => boolean;
@@ -85,6 +86,7 @@ export function createComputerUseDesktopService(options: {
     startComputerDriverRuntime({
       driver,
       profileDirectory,
+      ...(options.hostBundleId === undefined ? {} : { hostBundleId: options.hostBundleId }),
       signal: shutdown.signal,
       onExit: (generation) => {
         if (runtime?.generation !== generation) return;

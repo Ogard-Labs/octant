@@ -22,6 +22,7 @@ import {
   pairingStatusFailureKeepsClaim,
 } from "./pairingStatusPolicy";
 import { MOBILE_COPY, MOBILE_PRODUCT_NAME } from "../copy";
+import { mobileBuildVersion } from "../session/mobileBuildVersion";
 import { useTheme } from "../../design-system";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -212,19 +213,22 @@ export function PairingPanel(props: PairingPanelProps) {
       : `${MOBILE_PRODUCT_NAME} Mobile`);
 
   const startPairingFromCode = async (code: string) => {
+    const signal = lifetime.current.signal;
     setPhase({ kind: "working", message: MOBILE_COPY.pairContacting });
     try {
       const opened = await openAppPairingCode({
         code,
         transport: mobilePinnedListenerTransport,
-        webBuildVersion: `${MOBILE_PRODUCT_NAME}-mobile/0.1.0`,
+        webBuildVersion: mobileBuildVersion(),
         deviceKeyStore,
       });
+      if (signal.aborted) return;
       if (opened.status !== "opened") {
         setPhase({ kind: "failed", message: opened.message });
         return;
       }
       const claimed = await opened.claim(defaultDeviceLabel);
+      if (signal.aborted) return;
       if (claimed.status !== "claimed") {
         setPhase({ kind: "failed", message: claimed.message });
         return;
@@ -237,7 +241,7 @@ export function PairingPanel(props: PairingPanelProps) {
       });
     } catch (error) {
       // Without this a network failure leaves the "Contacting host" spinner up for good.
-      setPhase({ kind: "failed", message: pairingFailureMessage(error) });
+      if (!signal.aborted) setPhase({ kind: "failed", message: pairingFailureMessage(error) });
     }
   };
 
@@ -257,26 +261,31 @@ export function PairingPanel(props: PairingPanelProps) {
       return;
     }
 
+    const signal = lifetime.current.signal;
     setPhase({ kind: "working", message: MOBILE_COPY.pairContacting });
     try {
       const client = createRemotePairingClient({
         baseUrl: `${read.origin}/`,
         fetch: mobileRemoteFetch,
-        webBuildVersion: `${MOBILE_PRODUCT_NAME}-mobile/0.1.0`,
+        webBuildVersion: mobileBuildVersion(),
         deviceKeyStore,
       });
       const hostHello = await client.requestHostHello();
+      if (signal.aborted) return;
       const claim = await client.claimPairing({
         ticket: read.ticket,
         deviceLabel: defaultDeviceLabel,
         hostHello,
       });
+      if (signal.aborted) return;
       setPhase({ kind: "pending", claim, ticketProof: read.ticket.ticketProof });
     } catch (error) {
-      setPhase({
-        kind: "failed",
-        message: isRemotePairingFailure(error) ? error.message : MOBILE_COPY.pairFailedGeneric,
-      });
+      if (!signal.aborted) {
+        setPhase({
+          kind: "failed",
+          message: isRemotePairingFailure(error) ? error.message : MOBILE_COPY.pairFailedGeneric,
+        });
+      }
     }
   };
 
@@ -296,7 +305,7 @@ export function PairingPanel(props: PairingPanelProps) {
         createRemotePairingClient({
           baseUrl: `${origin}/`,
           fetch: mobileRemoteFetch,
-          webBuildVersion: `${MOBILE_PRODUCT_NAME}-mobile/0.1.0`,
+          webBuildVersion: mobileBuildVersion(),
           deviceKeyStore,
         });
       const status = await client.pollPairingStatus({

@@ -341,9 +341,18 @@ export class ShareStore {
   // A view counts in a small file beside the share rather than rewriting the
   // share: with a share's images a payload is megabytes, and rewriting it on
   // every view would cost a full write per reader.
-  recordView(id: string): void {
+  recordView(id: string, knownViewCount?: number): void {
+    if (this.#hasTombstone(id)) return;
+    if (
+      knownViewCount !== undefined &&
+      Number.isSafeInteger(knownViewCount) &&
+      knownViewCount >= 0
+    ) {
+      this.#writeAtomic(this.#viewsPath(id), String(knownViewCount + 1));
+      return;
+    }
     const current = this.#readShare(id);
-    if (current === undefined || this.#hasTombstone(id)) return;
+    if (current === undefined) return;
     this.#writeAtomic(this.#viewsPath(id), String(current.viewCount + 1));
   }
 
@@ -437,6 +446,27 @@ export class ShareStore {
       if (tombstone === undefined || this.#tombstoneExpired(tombstone, now)) {
         rmSync(join(this.#directory("tombstones"), name), { force: true });
       }
+    }
+    for (const name of readdirSync(this.#directory("reports"))) {
+      if (!name.endsWith(".json")) continue;
+      const reportPath = join(this.#directory("reports"), name);
+      if (this.#reportExpired(reportPath, now)) {
+        rmSync(reportPath, { force: true });
+      }
+    }
+  }
+
+  #reportExpired(reportPath: string, now: number): boolean {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(reportPath, "utf8"));
+      if (typeof parsed !== "object" || parsed === null) return true;
+      const createdAt = (parsed as { readonly createdAt?: unknown }).createdAt;
+      if (typeof createdAt !== "string") return true;
+      const createdMs = Date.parse(createdAt);
+      if (!Number.isFinite(createdMs)) return true;
+      return createdMs + CANVAS_PUBLIC_SHARE_TOMBSTONE_DAYS * DAY_MS <= now;
+    } catch {
+      return true;
     }
   }
 

@@ -443,13 +443,18 @@ class AgentScreen {
         // Kept as pasted (a PEM key spans lines); Enter, not a pasted newline, sends it.
         this.#typeSecret(request, new TextDecoder().decode(event.bytes).replace(/\r\n?/g, "\n"));
       });
+      const reportAsyncFailure = () => {
+        if (this.#destroyed) return;
+        this.#note = "The host request failed. Retry the command.";
+        this.#draw();
+      };
       this.#renderer.keyInput.on("keypress", (key) => {
         const secretRequest = this.#secretQuestion();
         if (secretRequest !== undefined && !key.ctrl && !key.meta) {
           const typed = key.sequence;
           if (key.name === "return" || key.name === "kpenter") {
             key.preventDefault();
-            void this.#sendSecret(secretRequest);
+            void this.#sendSecret(secretRequest).catch(reportAsyncFailure);
             return;
           }
           if (key.name === "escape" || key.name === "backspace") {
@@ -477,7 +482,7 @@ class AgentScreen {
           // it stops the turn first, and a second press right after quits.
           const selected = this.#renderer.getSelection()?.getSelectedText() ?? "";
           if (selected.trim().length > 0) {
-            void this.#copy(selected);
+            void this.#copy(selected).catch(reportAsyncFailure);
             this.#renderer.clearSelection();
             return;
           }
@@ -485,12 +490,12 @@ class AgentScreen {
           const again = now - this.#lastCtrlC < QUIT_WINDOW_MS;
           this.#lastCtrlC = now;
           if (again || !isAgentSnapshotRunning(this.#thread)) resolve(0);
-          else void this.#interrupt();
+          else void this.#interrupt().catch(reportAsyncFailure);
         } else if (key.name === "escape") {
           if (this.#diff !== undefined) {
             this.#diff = undefined;
             this.#draw();
-          } else void this.#interrupt();
+          } else void this.#interrupt().catch(reportAsyncFailure);
         } else if (key.ctrl && key.name === "b") {
           this.#showSidebar = !(this.#showSidebar ?? agentTuiLayout(this.#renderer.width).sidebar);
           this.#draw();
@@ -500,12 +505,12 @@ class AgentScreen {
         } else if ((key.ctrl && key.name === "j") || key.sequence === "\n") {
           // Ctrl+J is a raw line feed on terminals without modified-key support.
           key.preventDefault();
-          void this.#openNextWaiting();
+          void this.#openNextWaiting().catch(reportAsyncFailure);
         } else if (key.ctrl && key.name === "p") {
           this.#listing = this.#listing === "palette" ? undefined : "palette";
           this.#draw();
         } else if (key.ctrl && key.name === "o") {
-          void this.#pauseOrResume();
+          void this.#pauseOrResume().catch(reportAsyncFailure);
         } else if (key.name === "tab" && this.#suggestions?.items[0] !== undefined) {
           const suggestion = this.#suggestions.items[0];
           const completed =
@@ -535,16 +540,18 @@ class AgentScreen {
           this.#transcript.scrollTo(this.#transcript.scrollHeight);
         } else if (!key.ctrl && !key.meta) {
           // The composer has not taken the key yet; look after it has.
-          setTimeout(() => void this.#suggest(), 0);
+          setTimeout(() => void this.#suggest().catch(() => undefined), 0);
         }
       });
       void listAgentModels(
         this.#input.session,
         this.#port.mode === "code" ? "coding" : this.#port.mode,
-      ).then((models) => {
-        this.#models = models;
-        this.#draw();
-      });
+      )
+        .then((models) => {
+          this.#models = models;
+          this.#draw();
+        })
+        .catch(() => undefined);
       this.#input.signal?.addEventListener("abort", () => resolve(1), { once: true });
       const stopped = new AbortController();
       const stop = () => {
@@ -554,15 +561,17 @@ class AgentScreen {
       this.#input.signal?.addEventListener("abort", stop, { once: true });
       this.#renderer.on("destroy", stop);
       this.#follow(this.#mode);
-      void this.#redrawOnChange(stopped.signal);
+      void this.#redrawOnChange(stopped.signal).catch(() => undefined);
       const opening = this.#input.openingPrompt;
       if (opening !== undefined) {
         // Through the composer, so @file mentions and slash commands in the
         // opening prompt behave exactly as they would typed.
-        void this.refresh().then(() => {
-          this.#setComposerText(opening);
-          return this.#submit();
-        });
+        void this.refresh()
+          .then(() => {
+            this.#setComposerText(opening);
+            return this.#submit();
+          })
+          .catch(reportAsyncFailure);
       }
     });
   }
@@ -801,7 +810,7 @@ class AgentScreen {
     this.#draw();
     // Not awaited: a Chat send answers only when its turn ends, and the
     // redraws that show the reply arriving are this same loop.
-    void this.#flushSteering();
+    void this.#flushSteering().catch(() => undefined);
   }
 
   /** Live matches for an `@file` or `#thread` token at the end of the composer. */

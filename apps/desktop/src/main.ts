@@ -2301,6 +2301,7 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       DEVICE_HELPER_FILENAME,
     );
     const nextComputerService = createComputerUseDesktopService({
+      hostBundleId: applicationIdentity.bundleId,
       displayHelperPath: deviceHelperPath,
       onDisplayLock: (close) => {
         powerMonitor.on("lock-screen", close);
@@ -4194,7 +4195,8 @@ function installIpcHandlers(): void {
         readonly apps: ReturnType<typeof detectOpenInApplications>;
       }
     | undefined;
-  ipcMain.handle(IPC_CHANNELS.listOpenInApplications, () => {
+  ipcMain.handle(IPC_CHANNELS.listOpenInApplications, (event) => {
+    ownedWindowContext(event);
     const now = Date.now();
     const pathEnv = process.env.PATH;
     if (
@@ -5233,6 +5235,7 @@ function showRemoteServerPage(page: { readonly name: string; readonly pageOrigin
   const pageSession = session.fromPartition(partition);
   const currentOrigin = () => remoteServerPageOrigins.get(page.name) ?? page.pageOrigin;
   pageSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  pageSession.setPermissionCheckHandler(() => false);
   pageSession.webRequest.onBeforeSendHeaders((details, callback) => {
     const header = pageAccessHeader(details.url, currentOrigin(), (origin) =>
       remoteServerPages().accessFor(origin),
@@ -5264,12 +5267,14 @@ function showRemoteServerPage(page: { readonly name: string; readonly pageOrigin
     if (pageNavigation(url, currentOrigin()) === "external") void shell.openExternal(url);
     return { action: "deny" };
   });
-  window.webContents.on("will-navigate", (event, url) => {
+  const guardNavigation = (event: { preventDefault(): void }, url: string) => {
     const decision = pageNavigation(url, currentOrigin());
     if (decision === "stay") return;
     event.preventDefault();
     if (decision === "external") void shell.openExternal(url);
-  });
+  };
+  window.webContents.on("will-navigate", (event, url) => guardNavigation(event, url));
+  window.webContents.on("will-redirect", (event, url) => guardNavigation(event, url));
   window.on("closed", () => {
     remoteServerPageWindows.delete(page.name);
     remoteServerPageOrigins.delete(page.name);
@@ -5981,6 +5986,7 @@ async function ensureMenuWindow(): Promise<void> {
 
 const requestActiveWindow = async () => {
   if (!(await desktopClientLifetime.reopen())) return;
+  if (process.platform === "darwin") void app.dock?.show();
   await requestProjectWindowWhileRunning({
     isTearingDown: () => preparingQuit || quitPrepared,
     request: requestWindow,
@@ -6226,6 +6232,7 @@ function startDesktopInstance(): void {
           });
       }
       if (withoutWindow) {
+        if (process.platform === "darwin") app.dock?.hide();
         // The background service's host has no Nightly client to wait for: it
         // runs until an explicit quit. Only a Nightly-owned launch arms the
         // first-window grace that stops the host when no client arrives.
@@ -6366,4 +6373,7 @@ app.on("before-quit", (event) => {
   preparingQuit = true;
   void prepareToQuit();
 });
-app.on("will-quit", () => desktopClientLifetime.dispose());
+app.on("will-quit", () => {
+  remoteServerPagesInstance?.stop();
+  desktopClientLifetime.dispose();
+});

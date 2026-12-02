@@ -27,12 +27,18 @@ export interface LoadedAgentPlugin {
   readonly entries: ReadonlyArray<AgentPluginsPackageEntry>;
 }
 
+export interface LoadAgentPluginOptions {
+  /** Allow single-token absolute stdio paths for host-generated user-added MCP packages. */
+  readonly allowAbsoluteStdioCommand?: boolean;
+}
+
 /**
  * Load an Agent Plugin from an already-materialized package entry list.
  * Mirrors the normative client loading sequence against a virtual filesystem.
  */
 export function loadAgentPluginFromEntries(
   entries: ReadonlyArray<AgentPluginsPackageEntry>,
+  options?: LoadAgentPluginOptions,
 ): LoadedAgentPlugin {
   const diagnostics: AgentPluginsDiagnostic[] = [];
   enforcePackageBoundary(entries);
@@ -97,6 +103,9 @@ export function loadAgentPluginFromEntries(
       if (mcp === undefined) {
         mcp = validateAgentPluginsMcpDocument(rawMcp, {
           pluginSchema: AGENT_PLUGINS_PLUGIN_SCHEMA,
+          ...(options?.allowAbsoluteStdioCommand === true
+            ? { allowAbsoluteStdioCommand: true }
+            : {}),
         });
         diagnostics.push(...mcp.diagnostics);
       }

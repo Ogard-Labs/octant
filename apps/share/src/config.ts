@@ -115,6 +115,7 @@ export function readShareConfig(env: Environment): ShareConfigResult {
   const dataDir = env["OCTANT_SHARE_DATA_DIR"];
   if (dataDir === undefined || dataDir === "") return refuse("OCTANT_SHARE_DATA_DIR is required.");
 
+  const formattedHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
   const resolveOrigin = (
     explicit: string | undefined,
     boundPort: number,
@@ -123,7 +124,14 @@ export function readShareConfig(env: Environment): ShareConfigResult {
       const parsed = origin(explicit);
       return parsed === undefined ? undefined : { value: parsed };
     }
-    return { value: boundPort === 0 ? undefined : `http://${host}:${String(boundPort)}` };
+    if (boundPort === 0) {
+      // Ephemeral port is only valid on loopback hosts when no explicit origin is set.
+      return origin(`http://${formattedHost}:4100`) === undefined
+        ? undefined
+        : { value: undefined };
+    }
+    const parsed = origin(`http://${formattedHost}:${String(boundPort)}`);
+    return parsed === undefined ? undefined : { value: parsed };
   };
   const publicOrigin = resolveOrigin(env["OCTANT_SHARE_PUBLIC_ORIGIN"], port);
   if (publicOrigin === undefined) {

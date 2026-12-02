@@ -1988,7 +1988,21 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     const webContentsId = tab.contentsId;
     if (webContentsId !== undefined) surfaceByWebContents.set(webContentsId, owned);
     const diagnosticRequestContext = (id: number | undefined): OwnedSurface | undefined => {
-      const surface = id === undefined ? owned : surfaceByWebContents.get(id);
+      // Stored profiles share one Electron session across contexts, so an unattributed
+      // event cannot safely be pinned to whichever context attached a listener last.
+      if (
+        id === undefined &&
+        owned.policy.profile !== undefined &&
+        owned.policy.profile.kind !== "private"
+      ) {
+        return undefined;
+      }
+      const surface =
+        id === undefined
+          ? surfaces.get(contextId) === owned
+            ? owned
+            : undefined
+          : surfaceByWebContents.get(id);
       const page = surface?.tabs.find((entry) =>
         id === undefined ? entry === tab : entry.contentsId === id,
       );

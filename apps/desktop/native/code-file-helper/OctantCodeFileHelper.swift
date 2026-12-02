@@ -666,14 +666,25 @@ private func process(_ request: [String: Any]) throws -> [String: Any] {
                 try fail(.raced)
             }
         }
-        guard renameat(
-            session.parentDescriptor,
-            session.temporaryName,
-            session.parentDescriptor,
-            session.destinationName
-        ) == 0 else {
+        let renameStatus: Int32 =
+            session.expectedIdentity == nil
+            ? renameatx_np(
+                session.parentDescriptor,
+                session.temporaryName,
+                session.parentDescriptor,
+                session.destinationName,
+                UInt32(RENAME_EXCL)
+            )
+            : renameat(
+                session.parentDescriptor,
+                session.temporaryName,
+                session.parentDescriptor,
+                session.destinationName
+            )
+        guard renameStatus == 0 else {
+            let renameError = errno
             cancelWriteSession(identifier)
-            try fail(mapErrno())
+            try fail(mapErrno(renameError))
         }
         guard fsync(session.parentDescriptor) == 0 else {
             close(session.descriptor)

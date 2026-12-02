@@ -10,6 +10,7 @@ import { escapeHtml } from "./render.ts";
 import { carriedImageResponse } from "./images.ts";
 import {
   frameImageTokenIsValid,
+  isFrameTokenStructurallyLive,
   mintFrameImageToken,
   readFrameToken,
   type FrameMode,
@@ -300,11 +301,20 @@ export function handleFrame(request: Request, ctx: ServiceContext, client: strin
       ? frameImage(request, ctx, id, blockId, sha256, token)
       : plain(429, "Too many requests", refused);
   }
+  if (!ctx.limiter.allow("view", client)) {
+    return plain(429, "Too many requests", refused);
+  }
+  const now = ctx.store.now();
+  if (!isFrameTokenStructurallyLive(now, token)) {
+    return plain(403, "This frame address is not valid or has expired.", refused);
+  }
   const lookup = ctx.store.lookup(id);
   if (lookup.status !== "active") return plain(404, "Not found", refused);
   const { share } = lookup;
   const key = ctx.store.frameKey();
-  const now = ctx.store.now();
+  const mode: FrameMode | undefined = readFrameToken(key, id, share.revision, blockId, now, token);
+  if (mode === undefined)
+    return plain(403, "This frame address is not valid or has expired.", refused);
   const block = share.document.blocks.find(
     (candidate) => candidate.kind === "design" && String(candidate.blockId) === blockId,
   );
@@ -313,9 +323,6 @@ export function handleFrame(request: Request, ctx: ServiceContext, client: strin
     block?.kind === "design" ? (block.assets ?? []).map((asset) => String(asset.imageRef)) : [],
   );
   const images = (share.document.images ?? []).filter((image) => named.has(String(image.imageRef)));
-  const mode: FrameMode | undefined = readFrameToken(key, id, share.revision, blockId, now, token);
-  if (mode === undefined)
-    return plain(403, "This frame address is not valid or has expired.", refused);
   if (block?.kind !== "design") return plain(404, "Not found", refused);
   // A token minted for a static frame never opens the script policy, and a
   // running token only opens a design that declared it runs script.

@@ -233,7 +233,12 @@ export class DesktopRemoteUpdateController {
     // action === "start": ensure signed check & download, then respect resolveUpdateInstallReadiness.
     const requestKey = String(pending.requestId);
     let state = this.#options.updater.state();
-    if (state.status === "idle" || state.status === "up-to-date" || state.status === "failed") {
+    if (
+      state.status === "idle" ||
+      state.status === "up-to-date" ||
+      state.status === "failed" ||
+      (state.status === "refused" && state.refusal === "unreachable")
+    ) {
       state = await this.#options.updater.check();
       if (this.#disposed) return;
     }

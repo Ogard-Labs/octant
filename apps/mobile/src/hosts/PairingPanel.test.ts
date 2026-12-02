@@ -23,6 +23,7 @@ vi.mock("expo-camera", () => ({
   useCameraPermissions: () => [system.permission, async () => system.permission],
 }));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
+vi.mock("expo-constants", () => ({ default: { expoConfig: { version: "0.1.0" } } }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../ui/BottomSheet", () => ({
   BottomSheet: (props: { readonly visible: boolean; readonly children: ReactNode }) =>

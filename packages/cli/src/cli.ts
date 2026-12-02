@@ -154,6 +154,15 @@ export function agentShorthand(
   return argv;
 }
 
+function parseOptionalPortFlag(
+  value: string | boolean | undefined,
+): number | undefined | "invalid" {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return "invalid";
+  const port = Number(value);
+  return Number.isSafeInteger(port) && port >= 1 && port <= 65_535 ? port : "invalid";
+}
+
 /** What every command of one run reads instead of the process's own identity and environment. */
 interface CliContext {
   readonly identity: DesktopIdentity;
@@ -247,6 +256,11 @@ export async function runCli(
     return result.kind === "opened" || result.kind === "served" ? 0 : 1;
   }
   if (args.command === "web") {
+    const portFlag = parseOptionalPortFlag(args.flags.port);
+    if (portFlag === "invalid") {
+      printUsage(context.identity);
+      return 1;
+    }
     const result = await runWebCommand({
       bridgeSecret: context.environment.OCTANT_DESKTOP_BRIDGE_SECRET,
       bridgeSecretInput: {
@@ -258,11 +272,7 @@ export async function runCli(
       hostNotRunning: hostNotRunningMessage(context.identity, context.target),
       hostname: typeof args.flags.hostname === "string" ? args.flags.hostname : undefined,
       port:
-        typeof args.flags.port === "string"
-          ? Number(args.flags.port)
-          : context.target.kind === "test-host"
-            ? context.target.serverPort
-            : undefined,
+        portFlag ?? (context.target.kind === "test-host" ? context.target.serverPort : undefined),
       noOpen: args.flags["no-open"] === true,
       dev: args.flags.dev === true,
       servicePolicyStore: new ServicePolicyStore({
@@ -334,14 +344,15 @@ export async function runCli(
     }
   }
   if (args.command === "server" && args.positional[0] === "status") {
+    const portFlag = parseOptionalPortFlag(args.flags.port);
+    if (portFlag === "invalid") {
+      printUsage(context.identity);
+      return 1;
+    }
     const report = await runStatusCommand({
       hostname: typeof args.flags.hostname === "string" ? args.flags.hostname : undefined,
       port:
-        typeof args.flags.port === "string"
-          ? Number(args.flags.port)
-          : context.target.kind === "test-host"
-            ? context.target.serverPort
-            : undefined,
+        portFlag ?? (context.target.kind === "test-host" ? context.target.serverPort : undefined),
     });
     return report.status === "ready" ? 0 : 1;
   }

@@ -69,6 +69,9 @@ export function resolveStdioCwd(
   if (cwd === undefined || cwd === "" || cwd === "${PLUGIN_ROOT}") {
     return variables.PLUGIN_ROOT;
   }
+  if (cwd.includes("\\") || cwd.includes("\0")) {
+    fail("unsafe-path", "stdio cwd contains unsafe path characters.");
+  }
   if (cwd.startsWith("./")) {
     const relative = requirePluginRelativePath(cwd);
     return resolveWithinRoot(variables.PLUGIN_ROOT, relative);
@@ -87,27 +90,47 @@ export function resolveStdioCwd(
 }
 
 function assertUnderRoot(path: string, root: string): void {
+  if (path.includes("\0") || root.includes("\0")) {
+    fail("unsafe-path", "Resolved working directory contains unsafe path characters.");
+  }
   const normalizedRoot = trimTrailingSlashes(root);
   if (path !== normalizedRoot && !path.startsWith(`${normalizedRoot}/`)) {
     fail("unsafe-path", "Resolved working directory escapes its permitted root.");
   }
   const relative = path === normalizedRoot ? "" : path.slice(normalizedRoot.length + 1);
-  if (relative.split("/").some((segment) => segment === "..")) {
+  if (relative.includes("\\") || relative.split("/").some((segment) => segment === "..")) {
     fail("unsafe-path", "Resolved working directory escapes its permitted root.");
   }
 }
 
-/** Resolve stdio command: bare token or ./ plugin-relative path. */
+const WINDOWS_ABSOLUTE_COMMAND_PATTERN = /^[A-Za-z]:[\\/]/;
+
+/**
+ * Resolve stdio command: bare token or ./ plugin-relative path.
+ * Hand-added local MCP servers owned by the person may additionally opt into
+ * single-token absolute executables via `allowAbsolute`.
+ */
 export function resolveStdioCommand(
   command: string,
   pluginRoot: string,
-): { readonly kind: "bare" | "plugin-relative"; readonly executable: string } {
+  options?: { readonly allowAbsolute?: boolean },
+): { readonly kind: "bare" | "plugin-relative" | "absolute"; readonly executable: string } {
   if (command.length === 0 || command.includes("\0") || /\s/.test(command)) {
     fail("mcp-command-invalid", "stdio command must be a single executable token.");
   }
   if (command.startsWith("./")) {
     const relative = requirePluginRelativePath(command);
     return { kind: "plugin-relative", executable: resolveWithinRoot(pluginRoot, relative) };
+  }
+  if (
+    options?.allowAbsolute === true &&
+    (command.startsWith("/") || WINDOWS_ABSOLUTE_COMMAND_PATTERN.test(command))
+  ) {
+    const segments = command.split(/[\\/]/);
+    if (segments.some((segment) => segment === "..")) {
+      fail("mcp-command-invalid", "stdio command must not traverse parent directories.");
+    }
+    return { kind: "absolute", executable: command };
   }
   if (command.startsWith("/") || command.includes("/") || command.includes("\\")) {
     fail("mcp-command-invalid", "stdio command must be a bare name or ./ plugin-relative path.");

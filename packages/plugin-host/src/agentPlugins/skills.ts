@@ -49,38 +49,24 @@ export function discoverAgentPluginSkills(
 
   // If an explicit `skills` entry exists and is not a directory, component invalid.
   if (skillsDir !== undefined && skillsDir.kind !== "directory") {
-    // Allow a missing directory entry when children exist (archives often omit dirs).
-    if (
-      skillsDir.kind !== "file" &&
-      skillsDir.kind !== "symlink" &&
-      skillsDir.kind !== "hardlink"
-    ) {
-      // "other" still invalid
-    }
-    if (
-      skillsDir.kind === "file" ||
-      skillsDir.kind === "symlink" ||
-      skillsDir.kind === "hardlink"
-    ) {
-      diagnostics.push({
-        code: "skills-location-invalid",
-        severity: "error",
-        message: "skills/ exists but is not a directory; skills component type is invalid.",
-        path: "skills",
-      });
-      return { skills: [], diagnostics, componentInvalid: true };
-    }
+    diagnostics.push({
+      code: "skills-location-invalid",
+      severity: "error",
+      message: "skills/ exists but is not a directory; skills component type is invalid.",
+      path: "skills",
+    });
+    return { skills: [], diagnostics, componentInvalid: true };
   }
 
-  // Collect immediate child directory names that have skills/<name>/SKILL.md
+  // Collect immediate child entries that have skills/<name>/SKILL.md
   const candidates = new Map<string, AgentPluginsPackageEntry>();
   for (const entry of entries) {
-    if (entry.kind !== "file" || !entry.path.startsWith("skills/")) continue;
+    if (!entry.path.startsWith("skills/")) continue;
     const rest = entry.path.slice("skills/".length);
     const parts = rest.split("/");
     if (parts.length !== 2 || parts[1] !== "SKILL.md") continue;
-    const name = parts[0]!;
-    if (name.length === 0 || name === "." || name === "..") continue;
+    const name = parts[0];
+    if (name === undefined || name.length === 0 || name === "." || name === "..") continue;
     candidates.set(name, entry);
   }
 
@@ -89,12 +75,12 @@ export function discoverAgentPluginSkills(
     left.localeCompare(right),
   )) {
     try {
-      if (entry.content === undefined) {
-        throw new Error("SKILL.md content is missing.");
-      }
-      // Symlink SKILL.md is not a regular file for discovery purposes when kind is symlink.
+      // Symlink or non-regular SKILL.md is skipped with a warning diagnostic.
       if (entry.kind !== "file") {
         throw new Error("SKILL.md must be a regular file.");
+      }
+      if (entry.content === undefined) {
+        throw new Error("SKILL.md content is missing.");
       }
       const text = new TextDecoder().decode(entry.content);
       const parsed = parseSkillMd(text, directoryName);
@@ -132,10 +118,11 @@ function parseSkillMd(
   readonly frontmatter: Readonly<Record<string, unknown>>;
 } {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text);
-  if (match === null) {
+  const frontmatterSource = match?.[1];
+  if (match === null || frontmatterSource === undefined) {
     throw new Error("SKILL.md must begin with YAML frontmatter.");
   }
-  const frontmatter = parseYamlFrontmatter(match[1]!);
+  const frontmatter = parseYamlFrontmatter(frontmatterSource);
   const body = match[2] ?? "";
 
   const name = frontmatter.name;

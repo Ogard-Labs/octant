@@ -157,7 +157,14 @@ describe("a phone that joined a hub as a guest", () => {
     });
 
     expect(state.spokes).toEqual([
-      { memberId: String(id("2")), hostId: String(id("2")), deviceId: DEVICE_ID },
+      {
+        memberId: String(id("2")),
+        hostId: String(id("2")),
+        deviceId: DEVICE_ID,
+        origin: "https://100.101.102.104:8443",
+        hostKeyFingerprint: laptop.identityKeyFingerprint,
+        pin: expect.stringMatching(/^sha256-/),
+      },
     ]);
     expect(await world.registry.list()).toEqual({
       kind: "ok",
@@ -300,11 +307,55 @@ describe("a phone that joined a hub as a guest", () => {
 
     expect(world.removed).toEqual([String(id("2"))]);
     expect(second.spokes).toEqual([
-      { memberId: String(id("2")), hostId: String(id("2")), deviceId: freshDeviceId },
+      {
+        memberId: String(id("2")),
+        hostId: String(id("2")),
+        deviceId: freshDeviceId,
+        origin: "https://100.101.102.104:8443",
+        hostKeyFingerprint: laptop.identityKeyFingerprint,
+        pin: expect.stringMatching(/^sha256-/),
+      },
     ]);
     const listed = await world.registry.list();
     expect(listed.kind === "ok" && listed.hosts.map((host) => host.keyId)).toEqual(["key-2"]);
     expect(world.stored.get("key-2")?.metadata).toMatchObject({ deviceId: freshDeviceId });
+  });
+
+  it("re-saves a spoke when its pinned certificate or origin changes even with the same deviceId", async () => {
+    const world = await setup({ "100.101.102.104": "admit" });
+    const first = await connectGuestSpokes({
+      ...world,
+      record: recordWith(laptop),
+      deviceLabel: "Phone",
+    });
+
+    const rotatedLaptop = member("2", "spoke", {
+      addresses: ["100.101.102.104"],
+      listenerPort: 8443,
+      listenerPin: "c".repeat(64),
+    });
+    const second = await connectGuestSpokes({
+      ...world,
+      record: recordWith(rotatedLaptop),
+      deviceLabel: "Phone",
+      previous: first,
+    });
+
+    expect(world.removed).toEqual([String(id("2"))]);
+    expect(second.spokes).toEqual([
+      {
+        memberId: String(id("2")),
+        hostId: String(id("2")),
+        deviceId: DEVICE_ID,
+        origin: "https://100.101.102.104:8443",
+        hostKeyFingerprint: rotatedLaptop.identityKeyFingerprint,
+        pin: expect.stringMatching(/^sha256-/),
+      },
+    ]);
+    expect(second.spokes[0]?.pin).not.toBe(first.spokes[0]?.pin);
+    expect(world.stored.get("key-2")?.metadata).toMatchObject({
+      listenerTrust: { current: { kind: "pinned", pin: second.spokes[0]?.pin } },
+    });
   });
 
   it("keeps a saved spoke when it cannot be reached on reopening", async () => {

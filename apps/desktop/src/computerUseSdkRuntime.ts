@@ -23,6 +23,7 @@ export interface ComputerDriverRuntime {
 export async function startComputerDriverRuntime(options: {
   readonly driver: StagedComputerDriver;
   readonly profileDirectory: string;
+  readonly hostBundleId?: string;
   readonly signal?: AbortSignal;
   readonly onExit: (generation: string) => void;
 }): Promise<ComputerDriverRuntime> {
@@ -53,7 +54,7 @@ export async function startComputerDriverRuntime(options: {
     host = sdk.EmbeddedCuaDriverHost.withOptions(
       sdk.EmbeddedDriverHostOptions.create({
         binaryPath: options.driver.path,
-        hostBundleId: "app.octant.desktop",
+        hostBundleId: options.hostBundleId ?? "app.octant.desktop",
         socketPath: join(directory, "driver.sock"),
         startupTimeoutMs: 15_000n,
         shutdownTimeoutMs: 3_000n,

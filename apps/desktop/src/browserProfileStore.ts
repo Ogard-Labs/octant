@@ -346,9 +346,13 @@ function manifestPage(folder: string, kind: "popup" | "options"): string | undef
   const record = readManifest(folder);
   if (record === undefined) return undefined;
   const action =
-    typeof record.action === "object" ? (record.action as Record<string, unknown>) : {};
+    typeof record.action === "object" && record.action !== null
+      ? (record.action as Record<string, unknown>)
+      : {};
   const ui =
-    typeof record.options_ui === "object" ? (record.options_ui as Record<string, unknown>) : {};
+    typeof record.options_ui === "object" && record.options_ui !== null
+      ? (record.options_ui as Record<string, unknown>)
+      : {};
   const page = kind === "popup" ? action.default_popup : (record.options_page ?? ui.page);
   return typeof page === "string" &&
     page !== "" &&

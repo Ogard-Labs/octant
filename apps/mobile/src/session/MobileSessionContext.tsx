@@ -206,12 +206,11 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     const listed = read.hosts;
     setHosts(listed);
     setHealth(hub.health());
-    if (placementHostId !== undefined && !listed.some((host) => host.hostId === placementHostId)) {
-      setPlacementHostId(listed[0]?.hostId);
-    } else if (placementHostId === undefined && listed[0] !== undefined) {
-      setPlacementHostId(listed[0].hostId);
-    }
-  }, [hub, placementHostId, registry]);
+    setPlacementHostId((current) => {
+      if (current !== undefined && listed.some((host) => host.hostId === current)) return current;
+      return listed[0]?.hostId;
+    });
+  }, [hub, registry]);
 
   useEffect(() => {
     void refreshHosts();

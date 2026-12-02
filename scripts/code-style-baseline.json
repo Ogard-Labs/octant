@@ -107,7 +107,6 @@
     "packages/domain/src/threadMentionPolicy.ts": 1,
     "packages/domain/src/zenFocusZonePolicy.ts": 2,
     "packages/plugin-host/src/addressing.ts": 2,
-    "packages/plugin-host/src/agentPlugins/skills.ts": 2,
     "packages/plugin-host/src/collisions.ts": 1,
     "packages/plugin-host/src/composer.ts": 3,
     "packages/theme/src/backgrounds.ts": 4,

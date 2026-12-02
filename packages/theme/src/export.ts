@@ -1,6 +1,6 @@
 import type { ThemeSettings } from "@octant/contracts/theme";
-import { applySemanticOverrides, type DroppedOverride } from "./fallback";
-import { resolveThemePresetTokens, type ThemePreset } from "./presets";
+import { resolveEffectiveTokens, type DroppedOverride } from "./fallback";
+import type { ThemePreset } from "./presets";
 import { THEME_TOKEN_ROLES } from "./tokens";
 import { resolveTypographyProjection } from "./typography";
 
@@ -106,12 +106,12 @@ function resolveForMode(
   readonly tokens: Readonly<Record<string, string>>;
   readonly droppedOverrides: ReadonlyArray<DroppedOverride>;
 } {
-  const presetId = mode === "light" ? settings.lightPresetId : settings.darkPresetId;
-  return applySemanticOverrides(
-    resolveThemePresetTokens(presetId, mode, contributed),
-    settings.semanticOverrides,
-    mode,
-  );
+  const resolved = resolveEffectiveTokens({ ...settings, mode }, mode === "dark", contributed);
+  return { tokens: resolved.tokens, droppedOverrides: resolved.droppedOverrides };
+}
+
+function sanitizeCssComment(value: string): string {
+  return value.replaceAll("*/", "* /").replaceAll(/[\r\n]+/g, " ");
 }
 
 function css(
@@ -122,7 +122,7 @@ function css(
   typography: ReturnType<typeof resolveTypographyProjection> | undefined,
 ): string {
   const lines = [
-    `/* ${name} — exported from Octant. */`,
+    `/* ${sanitizeCssComment(name)} — exported from Octant. */`,
     ":root {",
     ...declarations(prefix, light),
     ...(typography === undefined ? [] : typographyDeclarations(prefix, typography)),

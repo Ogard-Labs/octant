@@ -249,7 +249,7 @@ async function viewShare(
   if (share.passwordHash !== null && !hasViewGrant(ctx, request, id, share)) {
     return lockedPage(ctx, id, false, 401);
   }
-  ctx.store.recordView(id);
+  ctx.store.recordView(id, share.viewCount);
   return renderShare(ctx, id, share, url.searchParams.get("run"), url.searchParams.get("frame"));
 }
 

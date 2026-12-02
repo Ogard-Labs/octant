@@ -60,7 +60,9 @@ export function normalizeAgentPluginPackage(
   const packageEntries = toPackageEntries(input.entries);
   let loaded: LoadedAgentPlugin;
   try {
-    loaded = loadAgentPluginFromEntries(packageEntries);
+    loaded = loadAgentPluginFromEntries(packageEntries, {
+      allowAbsoluteStdioCommand: input.source.kind === "user-added",
+    });
   } catch (error) {
     if (error instanceof AgentPluginsError) {
       throw new AgentPluginIngestionError(error.code, error.message);

@@ -61,6 +61,14 @@ export function mintFrameToken(
   return `${mode}.${expires}.${signature}`;
 }
 
+/** Cheap structural and expiry pre-check before reading a share from disk. */
+export function isFrameTokenStructurallyLive(now: number, token: string): boolean {
+  const parts = splitToken(token, 3);
+  const [mode, expires] = parts ?? [];
+  if (mode !== "static" && mode !== "running") return false;
+  return Number(expires) > now;
+}
+
 /** The mode a valid token was minted for, or undefined for a forged, stale, or expired one. */
 export function readFrameToken(
   key: Buffer,

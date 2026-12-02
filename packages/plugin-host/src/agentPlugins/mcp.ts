@@ -66,6 +66,8 @@ export function validateAgentPluginsMcpDocument(
     /** Schema identifier from the plugin manifest; versions must match. */
     readonly pluginSchema: string;
     readonly supportedTransports?: ReadonlySet<AgentPluginsTransport>;
+    /** Allow single-token absolute stdio paths for host-generated user-added MCP packages. */
+    readonly allowAbsoluteStdioCommand?: boolean;
   },
 ): AgentPluginsMcpDocument {
   const diagnostics: AgentPluginsDiagnostic[] = [];
@@ -112,7 +114,13 @@ export function validateAgentPluginsMcpDocument(
   const servers: AgentPluginsMcpServer[] = [];
   for (const [name, value] of Object.entries(raw.mcpServers)) {
     try {
-      const server = validateServerEntry(name, value, supported, diagnostics);
+      const server = validateServerEntry(
+        name,
+        value,
+        supported,
+        diagnostics,
+        options.allowAbsoluteStdioCommand === true,
+      );
       if (server !== undefined) servers.push(server);
     } catch (error) {
       diagnostics.push({
@@ -153,6 +161,7 @@ function validateServerEntry(
   value: unknown,
   supported: ReadonlySet<AgentPluginsTransport>,
   diagnostics: AgentPluginsDiagnostic[],
+  allowAbsoluteStdioCommand: boolean,
 ): AgentPluginsMcpServer | undefined {
   if (
     name.length < 1 ||
@@ -187,6 +196,7 @@ function validateServerEntry(
     if (typeof record.command !== "string" || record.command.length < 1) {
       throw new Error("stdio command is required.");
     }
+    resolveStdioCommand(record.command, "/plugin", { allowAbsolute: allowAbsoluteStdioCommand });
     const args = record.args;
     if (args !== undefined) {
       if (!Array.isArray(args) || args.some((entry) => typeof entry !== "string")) {
@@ -295,9 +305,12 @@ export function mapAgentPluginsMcpServerToLaunchSpec(
   server: AgentPluginsMcpServer,
   variables: AgentPluginsMcpRuntimeVariables,
   baseEnv: Readonly<Record<string, string>> = {},
+  options?: { readonly allowAbsoluteStdioCommand?: boolean },
 ): AgentPluginsMcpLaunchSpec {
   if (server.type === "stdio") {
-    const resolved = resolveStdioCommand(server.command, variables.PLUGIN_ROOT);
+    const resolved = resolveStdioCommand(server.command, variables.PLUGIN_ROOT, {
+      allowAbsolute: options?.allowAbsoluteStdioCommand === true,
+    });
     const args = (server.args ?? []).map((arg) => expandPluginPlaceholders(arg, variables));
     const env: Record<string, string> = { ...baseEnv };
     if (server.env !== undefined) {

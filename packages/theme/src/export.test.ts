@@ -74,4 +74,21 @@ describe("exporting a theme as design tokens", () => {
       "--octant-font-ui:",
     );
   });
+
+  it("exports effective mono and increased-contrast tokens and sanitizes CSS comment names", () => {
+    const colorExport = JSON.parse(
+      exportThemeTokens({ ...settings, style: "default" }, { format: "json" }).content,
+    ) as { modes: { light: Record<string, string>; dark: Record<string, string> } };
+    const monoExport = JSON.parse(
+      exportThemeTokens({ ...settings, style: "mono" }, { format: "json" }).content,
+    ) as { modes: { light: Record<string, string>; dark: Record<string, string> } };
+    expect(monoExport.modes.light["accent"]).not.toBe(colorExport.modes.light["accent"]);
+    expect(monoExport.modes.dark["accent"]).not.toBe(colorExport.modes.dark["accent"]);
+
+    const css = exportThemeTokens(settings, {
+      format: "css",
+      name: "My Theme */ body { color: red; } /*",
+    }).content;
+    expect(css).toContain("/* My Theme * / body { color: red; } /* — exported from Octant. */");
+  });
 });
