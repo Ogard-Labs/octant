@@ -100,7 +100,7 @@ const pages: Record<string, string> = {
     <div id="host"></div>
     <script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<input type="password" value="hunter2">';</script>`,
   "/moves-on": `<!doctype html><title>Moves on</title><button id="save">Save</button>
-    <script>setTimeout(() => { location.href = "/moved"; }, 2500);</script>`,
+    <script>fetch("/allow-move-on").then(() => { location.href = "/moved"; });</script>`,
   "/moved": `<!doctype html><title>Moved</title><button id="save">Save</button>`,
   "/controls": `<!doctype html><title>Controls</title>
     <nav id="menu" onmouseenter="document.getElementById('item').hidden = false">Menu
@@ -243,6 +243,7 @@ const localRuntime = createPlaywrightBrowserRuntime({
 const available = await runtime.available();
 let server: Server;
 let origin = "";
+let mayMoveOn: Promise<void> = Promise.resolve();
 /** Requests the fixture server actually received, by path — a refused navigation must leave its path's count untouched. */
 const hits = new Map<string, number>();
 const hitCount = (path: string) => hits.get(path) ?? 0;
@@ -251,6 +252,10 @@ beforeAll(async () => {
   server = createServer((request, response) => {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
     hits.set(path, hitCount(path) + 1);
+    if (path === "/allow-move-on") {
+      void mayMoveOn.then(() => response.end());
+      return;
+    }
     // A page on this origin that sends the browser to another one: the same
     // server under its other name is a different origin.
     // A page with a frame on this origin, one on the server's other name, and
@@ -849,12 +854,30 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
 
   it("refuses a ref after the page moved on by itself, even to an element of the same name", async () => {
     const tool = agentTool();
-    await tool.call({ operation: "navigate", url: `${origin}/moves-on` });
-    const outline = (await tool.call({ operation: "snapshot" })).result.page?.snapshot;
-    await new Promise((resolve) => setTimeout(resolve, 3_200));
-    const clicked = await tool.call({ operation: "click", ref: refFor(outline, /"Save"/) });
-    expect(clicked.result.failure?.category).toBe("stale");
-    await tool.stop();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    mayMoveOn = promise;
+    try {
+      await tool.call({ operation: "navigate", url: `${origin}/moves-on` });
+      const snapshot = (await tool.call({ operation: "snapshot" })).result.page;
+      expect(snapshot?.title).toBe("Moves on");
+      const save = refFor(snapshot?.snapshot, /"Save"/);
+      const contextId = tool.service.inspectThread(windowId, threadId).context?.contextId;
+      if (contextId === undefined) throw new Error("No browser context");
+      resolve();
+      const signal = AbortSignal.timeout(10_000);
+      // Peek at the live page without taking another tool snapshot that would replace the refs.
+      await vi.waitFor(
+        async () => {
+          expect((await runtime.peek(contextId, signal)).url).toBe(`${origin}/moved`);
+        },
+        { timeout: 10_000, interval: 100 },
+      );
+      const clicked = await tool.call({ operation: "click", ref: save });
+      expect(clicked.result.failure?.category).toBe("stale");
+    } finally {
+      resolve();
+      await tool.stop();
+    }
   });
 
   it("refuses a ref the page no longer matches, an unknown ref, and a ref from before a navigation", async () => {
@@ -980,10 +1003,14 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
       });
       expect(sent.result.page?.title).toBe("Attached notes.txt 5");
       // The page reads the file when a later action sends it.
-      await tool.call({ operation: "click", selector: "#read" });
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      const read = await tool.call({ operation: "read-page" });
-      expect(read.result.page?.title).toBe("Read hello");
+      expect((await tool.call({ operation: "click", selector: "#read" })).isError).toBe(false);
+      await vi.waitFor(
+        async () => {
+          const read = await tool.call({ operation: "read-page" });
+          expect(read.result.page?.title).toBe("Read hello");
+        },
+        { timeout: 10_000, interval: 100 },
+      );
       expect(tool.asked).toEqual([
         expect.objectContaining({
           origin,
