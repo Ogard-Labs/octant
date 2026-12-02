@@ -11,11 +11,8 @@ export function createProjectHookRunner(options: {
   readonly root: string;
   readonly scriptDirectory: string;
   readonly receiptDirectory: string;
-  readonly homeDirectory?: string;
 }): ProjectHookCommand {
-  const confinement = makeProcessConfinementLive(
-    options.homeDirectory === undefined ? {} : { homeDirectory: options.homeDirectory },
-  );
+  const confinement = makeProcessConfinementLive();
   return (scope, action) =>
     withoutSandboxToolPolicy(async (): Promise<BenchmarkCommandOutcome> => {
       // A Project binding is canonical. A replaced folder must not redirect a
