@@ -97,11 +97,18 @@ export function useCanvasEditSession<T>(
   onCommitRef.current = options.onCommit;
   const sequenceRef = useRef(options.baseSequence);
   const committedBaseRef = useRef<T>(options.baseValue);
+  const baseValueRef = useRef<T>(options.baseValue);
+  baseValueRef.current = options.baseValue;
+  const baseSequenceRef = useRef(options.baseSequence);
+  baseSequenceRef.current = options.baseSequence;
   const lastLocalCommitSequenceRef = useRef<number | undefined>(undefined);
   const pendingExternalRevisionRef = useRef<
     { readonly sequence: number; readonly value: T } | undefined
   >(undefined);
-  const hasMountedRef = useRef(false);
+  const syncedBaseRef = useRef<{ readonly value: T; readonly sequence: number }>({
+    value: options.baseValue,
+    sequence: options.baseSequence,
+  });
   const lastCoalesceRef = useRef<{ readonly key: string; readonly at: number } | undefined>(
     undefined,
   );
@@ -115,10 +122,16 @@ export function useCanvasEditSession<T>(
   // never advances past the revision it was edited from. When an update echoes
   // back our own local commit sequence, keep the undo/redo stack intact.
   useEffect(() => {
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
+    if (
+      Object.is(syncedBaseRef.current.value, options.baseValue) &&
+      syncedBaseRef.current.sequence === options.baseSequence
+    ) {
       return;
     }
+    syncedBaseRef.current = {
+      value: options.baseValue,
+      sequence: options.baseSequence,
+    };
     const isOwnCommitEcho =
       options.baseValue !== undefined &&
       lastLocalCommitSequenceRef.current !== undefined &&
@@ -289,6 +302,23 @@ export function useCanvasEditSession<T>(
   const edit = useCallback(
     (next: T | ((previous: T) => T), coalesceKey?: string) => {
       if (!options.editable) return;
+      // Adopt a newly loaded base value synchronously if an edit lands before
+      // the passive sync effect flushes after `baseValue` transitions from undefined.
+      // Record the adopted pair so the delayed passive effect for this render
+      // does not later overwrite a fast commit back to the pre-edit snapshot.
+      if (
+        !dirtyRef.current &&
+        draftRef.current === undefined &&
+        baseValueRef.current !== undefined
+      ) {
+        syncedBaseRef.current = {
+          value: baseValueRef.current,
+          sequence: baseSequenceRef.current,
+        };
+        draftRef.current = baseValueRef.current;
+        committedBaseRef.current = baseValueRef.current;
+        sequenceRef.current = baseSequenceRef.current;
+      }
       const previous = draftRef.current;
       const resolved = typeof next === "function" ? (next as (prev: T) => T)(previous) : next;
       if (Object.is(resolved, previous)) return;

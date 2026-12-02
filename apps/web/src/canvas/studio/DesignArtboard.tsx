@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -677,7 +678,11 @@ function StudioFrameCanvas({
     }
   }, [readOnly]);
 
+  const prevFrameHtmlKeyRef = useRef(`${frameId}\u0000${frame.html}`);
   useEffect(() => {
+    const nextKey = `${frameId}\u0000${frame.html}`;
+    if (prevFrameHtmlKeyRef.current === nextKey) return;
+    prevFrameHtmlKeyRef.current = nextKey;
     inlineEditSettledRef.current = true;
     inlineEditRef.current = undefined;
     setInlineEdit(undefined);
@@ -828,7 +833,7 @@ function StudioFrameCanvas({
   const commitInlineEditRef = useRef(commitInlineEdit);
   commitInlineEditRef.current = commitInlineEdit;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (registerDraftCommitter === undefined) return;
     return registerDraftCommitter(() => {
       const pending = inlineEditRef.current;

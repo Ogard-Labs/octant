@@ -1,5 +1,5 @@
-import { StrictMode, createElement, type ReactNode } from "react";
-import { act, renderHook } from "@testing-library/react";
+import { StrictMode, createElement, useLayoutEffect, type ReactNode } from "react";
+import { act, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCanvasEditSession } from "./useCanvasEditSession";
 
@@ -764,5 +764,52 @@ describe("useCanvasEditSession", () => {
     });
     expect(result.current.draft).toStrictEqual(edited);
     expect(result.current.dirty).toBe(false);
+  });
+
+  it("applies an edit synchronously right after baseValue loads before passive sync effects run", async () => {
+    const onCommit = vi.fn(
+      async (_draft: { readonly title: string } | undefined, expectedSequence: number) => ({
+        kind: "accepted" as const,
+        nextSequence: expectedSequence + 1,
+      }),
+    );
+
+    let firedBeforePassiveEffect = false;
+    let latestDraft: { readonly title: string } | undefined;
+    let latestDirty = false;
+    function Probe(props: {
+      readonly baseValue: { readonly title: string } | undefined;
+      readonly baseSequence: number;
+    }) {
+      const session = useCanvasEditSession<{ readonly title: string } | undefined>({
+        baseValue: props.baseValue,
+        baseSequence: props.baseSequence,
+        editable: props.baseValue !== undefined,
+        onCommit,
+        settleMs: 0,
+      });
+      latestDraft = session.draft;
+      latestDirty = session.dirty;
+      useLayoutEffect(() => {
+        if (props.baseValue !== undefined && !firedBeforePassiveEffect) {
+          firedBeforePassiveEffect = true;
+          session.edit((current) =>
+            current === undefined ? current : { title: `${current.title} Edited` },
+          );
+          void session.flush();
+        }
+      }, [props.baseValue, session]);
+      return null;
+    }
+
+    const { rerender } = render(<Probe baseSequence={0} baseValue={undefined} />);
+    await act(async () => {
+      rerender(<Probe baseSequence={3} baseValue={{ title: "Loaded" }} />);
+    });
+
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith({ title: "Loaded Edited" }, 3);
+    expect(latestDraft).toEqual({ title: "Loaded Edited" });
+    expect(latestDirty).toBe(false);
   });
 });
