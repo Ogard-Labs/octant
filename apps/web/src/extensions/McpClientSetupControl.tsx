@@ -251,8 +251,8 @@ function McpClientSetupDialog(
             </p>
             {props.setup.suggestedGoogleClientId === undefined ? null : (
               <p className="endpoint-flow__hint">
-                A Google Desktop client saved on this host is filled in. Review it before saving.
-                Google still asks for consent to this service.
+                Review the Google Desktop client ID saved on this computer before saving. Google
+                still asks for consent to this service.
               </p>
             )}
             <p className="endpoint-flow__hint">{google.description}</p>
