@@ -633,6 +633,9 @@ export async function runAcpAgentInstallScripts(
         TMPDIR: tempDir,
         npm_config_cache: cacheDir,
         npm_config_ignore_scripts: "false",
+        // On macOS, npm's bare `sh` lookup can hit a denied PATH entry before
+        // reaching the system shell. Keep the lifecycle process inside the same profile.
+        ...(process.platform === "darwin" ? { npm_config_script_shell: "/bin/sh" } : {}),
       });
       const node = await ports.findExecutable("node");
       const readRoots = await toolchainReadRoots([installFolder, tempDir, cacheDir], [npm, node]);

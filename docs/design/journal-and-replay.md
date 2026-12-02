@@ -1,0 +1,863 @@
+# Journal, projections, and replay
+
+[Architecture](../architecture.md#persistence) states the system boundary.
+
+## Persistence
+
+The host records a Code Project's lasting conversation with
+`code.project-conversation-bound@1` on the Project-keyed
+`code-project-conversation` aggregate. Its first append and the Code thread
+creation commit atomically. Window access to the Project guards resolution.
+[Coordinator threads](coordinator-threads.md#project-owned-conversation)
+owns dispatch, reporting, and lifecycle.
+
+```mermaid
+flowchart LR
+  cmd["Command<br/>(validated by contracts)"] --> policy["Domain policy<br/>mode · capability · authority"]
+  policy --> version["Expected aggregate version"]
+  version --> append["Append events<br/>(atomic, versioned envelope)"]
+  append --> journal[("event_journal<br/>aggregate_heads")]
+  journal --> proj["Projections<br/>(idempotent, checkpointed)"]
+  proj --> read[("Read tables<br/>chat · work · code · project · usage · theme · …")]
+  append --> publish["Publish committed sequence"]
+  publish --> reactors["Reactors<br/>provider turns · tools · subagents"]
+  read --> clients["Renderer / remote clients"]
+  journal -. "db:rebuild" .-> proj
+```
+
+- **Store.** One SQLite file under `OCTANT_DATA_DIR` (default
+  `~/Library/Application Support/Octant`), created with owner-only permissions.
+  A single narrow SQLite port has two adapters — `bun:sqlite` in production
+  and `better-sqlite3` for the Node portability smoke — that pass the same
+  conformance suite. Journal, migration, and projection code depend only on
+  the port. Both adapters run the store in WAL mode with `synchronous = NORMAL`,
+  a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`: a Chat reply's and a
+  Code turn's streamed deltas batch into one journal commit per short burst (a
+  Code burst also flushes before any other event of its turn and when the turn
+  ends), so the journal commits a bounded number of times per second instead
+  of once per token. Every commit survives a crash of the server process; an OS
+  crash or power loss may lose the commits since the last WAL checkpoint, never
+  leaves a torn or half-applied one, and the journal stays consistent.
+  Rationale (maintainer decision, 2026-11-14): `FULL` fsynced the WAL on every
+  commit, a full barrier on macOS that held the single-threaded control plane
+  2–15 ms per append, dozens of times a second with concurrent turns; the
+  local-first store accepts losing the newest seconds on power loss for that.
+  The size limit truncates the WAL after a checkpoint instead of leaving it at
+  its largest size. A burst is also
+  bounded in size (256 Ki characters of Code text, merged into one event; 64
+  Chat deltas, each its own event), so no single commit, including the one
+  that settles a Stop, grows with how fast the provider streams: an unbounded Chat burst under a flood held nearly 600 deltas and
+  its commit kept Stop waiting 1.4 s.
+  Projecting a streamed Chat delta costs the same however long the reply
+  already is: the Chat projection stores each appended reference as its own
+  row (`chat_streamed_response_projection`) instead of rewriting the attempt
+  row and its turn JSON, reads fold those rows onto the attempt in journal
+  order, and the next whole `chat.attempt-updated@1`, which carries every
+  reference streamed before it, replaces them. A replayed delta that a later
+  whole attempt already carries adds nothing, so rebuild and replay give the
+  same reply. Rationale: rewriting both rows per delta made 2,000 deltas take
+  21–30 s to project (2.7 s with one row per delta), each late delta binding about 580 KB, and a Stop
+  after a long flood waited behind those commits.
+  Settings → Data & storage exposes a read-only, server-authoritative data
+  map of those locations (and per-Project facts) so a person can see what
+  this host stores without opening a document. Categories the host cannot
+  verify are `unknown`; the map never carries secret values.
+
+## Code cache, journal writes, and projections
+
+- **Compiled code cache.** The host and the desktop app keep V8's compiled
+  code in a `compile-cache` folder inside the host data folder (for the
+  desktop, the folder its `main` later makes `userData`, resolved by the entry
+  without creating anything, so a test data folder never writes to the default
+  one; skipped on Windows), listed in
+  the host data map. It is enabled only when that data folder already exists,
+  is owned by the current user and is writable by nobody else, and only when
+  `compile-cache` itself is owned by the user, not a symlink and not writable
+  by others; neither process creates the data folder for it, and it is never
+  placed inside the signed app bundle.
+
+- **Streamed output and a full disk.** Text and reasoning deltas are exempt
+  from a turn's event budget, so each turn also has a streamed-output budget
+  of 32 MiB (`MAX_TURN_STREAMED_OUTPUT_BYTES`, far past any real answer). A
+  Chat or Code turn that streams past it keeps everything already journaled,
+  journals `[Output truncated by Octant.]` as its last text, interrupts the
+  provider, and ends (Chat: interrupted with `output-budget-exceeded`; Code:
+  failed, as at its event budget). A Work reply is held to the same 32 MiB
+  (`MAX_WORK_TURN_RESPONSE_BYTES`; 64 KiB until the maintainer decision of
+  2026-11-14) with the same marker, counted as it arrives and frozen once
+  truncated. Work journals the reply once, with the settled
+  `work.turn-updated@1`, and a settled turn too heavy for one stream frame
+  is read from the transcript snapshot (`snapshot-required`). An append that
+  fails on a full disk (`SQLITE_FULL`) commits nothing and carries
+  `reason: "disk-full"`, and every service that reports a failed write says
+  the disk is full and to free space, rather than that persistence is
+  temporarily unavailable.
+- **Startup check.** Startup decodes journal rows to prove the journal is
+  readable, then records a disposable watermark: the sequence it verified
+  through plus a fingerprint of the exact server build (a hash of every chunk of
+  the bundled server plus the `effect` version beside it, the only external
+  dependency that runs the journal's schemas), the registry's event names and
+  versions, and the schema head. A source run (no bundle) or an unreadable build
+  has no identity: it neither reads nor writes a watermark and scans
+  everything, and a start that migrated computes nothing. The first start of
+  every new build therefore runs one full scan; hashing the bundle costs about
+  10 ms. The next start of the same build decodes only rows after the watermark,
+  and its status inspection walks only those rows for version gaps and stale
+  aggregate heads (every stored head must still name a journal row) and skips
+  SQLite's `integrity_check`, which runs on every full scan; a tail that looks
+  wrong falls back to the full inspection, and a refused start clears the
+  watermark. A different fingerprint, a
+  migration in the same start, a missing, malformed or too-high watermark, or
+  any rewrite or delete of a journal row (a trigger clears it in the same
+  transaction, so purge, compaction and host-identity rewrites are covered;
+  nothing deletes at run time except a purge, an erase the person asks for, or
+  an entry's rewrite)
+  means a full scan. An incompatible row is quarantined wherever it sits, and a
+  diagnostics call with `fresh` always scans everything. Deleting the watermark
+  only makes the next start slower.
+- **Startup repair.** The journal is authoritative and projections are
+  rebuildable, so a start whose journal decodes and passes SQLite's integrity
+  check repairs damage confined to projections by itself: a checkpoint ahead
+  of the journal, aggregate heads that disagree with it, a lag catch-up did not
+  close, or a quarantine a compatible upcast can now read. It runs one full
+  rebuild, at most once per start, and logs that it did. Damage the rebuild
+  does not clear, a failed integrity check, a version gap inside the journal
+  and a row this build cannot decode are journal damage and still refuse the
+  start with `recovery-required`, leaving the journal unchanged. The refusal
+  record names what the store needs (`store-damaged`, or `removal-unfinished`
+  for a staged local data removal), and the desktop's
+  [recovery screen](host-lifecycle.md#quit-and-host-startup) offers only the matching actions.
+- **Envelope.** Every event carries schema version, event id, aggregate id and
+  version, global sequence, correlation and causation ids, actor, host id, and
+  timestamp. Unknown or future events are quarantined rather than dropped.
+  A command targets one aggregate with its expected version; a stale version
+  returns a typed conflict and writes nothing. A projection checkpoint may
+  trail the journal head, never lead it. A malformed, contract-invalid,
+  unsupported-version or unapplicable event is quarantined: its projection
+  keeps its last valid state, and readiness becomes recovery-required with a
+  typed reason that discloses no payload. Purgeable bulk content (terminal
+  transcripts, test output) lives outside the journal, referenced from it.
+- **Projections.** Each feature owns its projection and persistence schema
+  (`persistence/*Projection.ts`, `*PersistenceSchema.ts`). Projections are
+  checkpointed by sequence, detect lag, and can be rebuilt individually or
+  wholesale (`db:status`, `db:verify`, `db:rebuild` in a source checkout; the
+  recovery screen runs the same rebuild in the installed app). A projection whose state
+  lives only in process memory (AgentRuns, Canvases, image jobs, managed
+  GitHub clones, artifact replicas) declares `holdsStateInMemory` and replays
+  from the start of the journal at every host start, because its stored
+  checkpoint describes the previous process rather than this one. It names
+  the aggregate types it applies, and that replay reads only those rows.
+  Automations are also in memory; the host rebuilds them with their own
+  hydration after catch-up instead, which leaves them empty and reported
+  unloaded rather than partial when it cannot finish (see the next item).
+- **Authoritative projections and derived views.** Every projection applies
+  inside the append's transaction. A projection is authoritative unless it
+  declares `derived`: a failure in an authoritative projection rolls the
+  whole append back (`ProjectionApplicationFailed`), because a command,
+  authority check, or invariant reads its rows. A derived view is one nothing
+  decides from. It applies inside a savepoint; when it throws, its writes are
+  undone, it alone is quarantined at that event and held (it skips every
+  later event and its checkpoint stops advancing, so its lag shows), and the
+  append commits, so a bug in a view never blocks Stop, an approval, or a
+  turn's own events. A storage failure still fails the append. Startup
+  catch-up holds a failing derived view the same way instead of refusing to
+  start, and readiness (`state`) is judged by authoritative projections
+  alone: `db:status` lists a held view under `heldDerivedViews`, `db:verify`
+  still reports the store invalid, and `db:rebuild` replays it (authoritative
+  projections first as one unit, then each derived view on its own, reporting
+  any that still fail as `held` with exit code 1). An authoritative
+  projection may not depend on a derived one. Today only `diagnostics-exports`
+  is derived: its incidents are journaled beside failing turns, and the export
+  that reads them refuses when one is missing. Rationale: usage
+  (`usage`, `code-usage`) feeds spend-ceiling admission and product feedback
+  enforces its note limit and lifecycle from its rows, so both stay
+  authoritative; cache and latency statistics live in process memory, not in
+  journal projections. On the runtime registry (40 projections), a one-event
+  append measured p50 0.67–0.71 ms and p95 1.21–1.40 ms before the split and
+  p50 0.64–0.74 ms and p95 1.13–1.31 ms after, within run-to-run noise.
+- **Startup hydration reads a store's own rows.** Every in-memory store and
+  projection rebuilds at start from its own aggregate types, read in journal
+  order through the (type, sequence) index, so no store reads, decodes, or
+  counts another store's rows: a journal dominated by Code turn frames (one
+  row per streamed provider delta) cannot lock out an unrelated store or slow
+  its start. The start-up compatibility check still decodes every row, so a
+  row that no longer decodes stops the start as before. Each scan cap counts
+  only the store's own rows, and what passing it does differs by store:
+  - Work threads, Work settings, Work turns, Work artifacts, and agent
+    messages apply rows one batch at a time under a 1,000,000-row cap, and
+    refuse to start the host past it.
+  - Work promotions and workflows collect every frame in memory before
+    applying them, keep a 100,000-row cap, and refuse to start the host past
+    it.
+  - Work research keeps a 100,000-row cap; past it the host starts and
+    research reports unavailable.
+  - Automations apply rows one batch at a time under the 1,000,000-row cap.
+    Past it the host still starts, but the Automation list reports that
+    history could not be loaded (the Automation Center says so and that
+    nothing is scheduled), Automation commands are refused, and the
+    scheduler does not start, so nothing fires against history the host never
+    read. The journal is untouched; the state clears on a start that can read
+    it.
+  - Work requests and the uncapped stores read all of their own rows.
+- **Reads while a window is open stay off the full journal.** Every service
+  checks that the store is usable before each read, and that check answers
+  from the latest store inspection (the integrity check plus a decode of every
+  journal row): the one startup ran, or a newer one host diagnostics asked
+  for. It never starts one itself. A Code thread's whole operation history,
+  which the board, the sidebar's pull-request join and child observations
+  read every few seconds, is read through a (type, thread, sequence) index
+  and kept decoded between reads: a later read decodes only the rows appended
+  since, and a thread whose slice shrank (a purge) is read afresh. The kept
+  histories are shared by every reader of the journal and bounded at 100,000
+  frames across threads, least recently read dropped first. A Chat thread's
+  events stream holds the same rule: its frames journal on several aggregates —
+  the thread's own events, its work-list and follow-up entries, and the context
+  ledger that settles a compaction — all keyed by the thread id, so the stream
+  reads each slice through the (type, aggregate, sequence) index (migration 89)
+  instead of replaying the global journal, and a held stream that wakes on every
+  machine change decodes only its own thread's rows.
+- **Migrations.** Ordered, forward-only, checksum-verified, applied in
+  transactions before the server reports ready. A changed checksum or an
+  unknown newer migration fails closed; a store backup is taken before a
+  migration runs. Restart integration tests prove replay per feature.
+
+## Diagnostics, recovery, and reads
+
+- **Journal growth.** A diagnostics export carries journal events per aggregate
+  kind per day for the last 14 days, the journal head sequence, and the database
+  size, as kind names and counts only: no payload, identifier, or thread or
+  Project name. A packet carrying this section or the `hostHealth` counters
+  (see the development loop) is version 2, or version 3 when it also counts
+  debug sessions (below); a version 1 packet carries neither. One grouped query over the `event_journal_occurred_at` index
+  reads it when diagnostics are exported or Settings opens, never on a timer,
+  and Settings shows the same table. An export also counts Code debug
+  sessions started, and ended per end reason, over the same window
+  (`debugSessions`, a version 3 packet, absent when there were none), with
+  no session, thread, or Project named; the rule is in
+  [Debugger session rules](language-services.md#debugger-session-rules).
+- **Host health over time.** Once a minute the host samples its own process:
+  resident and heap memory, event-loop stalls and slow database statements
+  since the previous sample (count and worst), the journal database's size
+  (its main file, not the write-ahead log),
+  and each host latency measurement's count, p50, p95 and maximum over the
+  minute, plus the process start, which marks restarts. Samples are numbers
+  only: no route, SQL, thread, or Project. They live in `host-health.sqlite3`
+  beside the journal, not in it, because they are host diagnostics rather
+  than product state: they are kept 14 days, pruned hourly, never synced,
+  exported, or replayed, and deleting the file loses nothing a person made. A
+  sample that cannot be written is dropped; recording never fails the host.
+  `POST /api/usage/host-health` reads a span as minutes, or as hours when the
+  minutes would exceed 2,016 points (asked for minutes over a longer span, it
+  returns the newest 2,016); an hour sums its minutes' counts and keeps their
+  worst memory, stall, and latency. A paired device may read it like the usage reads. A restart is a process start inside the span that replaced an earlier process, judged against the last sample before the span
+  and read from the minutes before any roll-up, so restarts inside one hour all count.
+  Pruning runs on a host's first sample and then hourly, so a host that
+  restarts often still forgets samples past 14 days. It names nothing Project-scoped, so
+  any authenticated window may read it. The lifetime counters a diagnostics
+  export carries are unchanged.
+- **Support bundle.** The maintainer approved a diagnostics file the person
+  saves and sends themselves (2026-10-31); Octant never sends it. Host ›
+  Maintenance › Save diagnostics and `octant diagnostics export --out <folder
+or .zip>` write the same files, built by one host command
+  (`/api/diagnostics/bundle`, with a plain-list read at
+  `/api/diagnostics/bundle/preview`). A local window, the CLI on this machine,
+  and a device the host's own person paired at Full take a bundle alike
+  (maintainer decision, 2026-11-12): both routes are in the remote forward
+  list, the bundle's hand-over journal record names the device that asked, and
+  a restricted or hub-introduced device, a device below Full and an agent grant
+  are refused by the route itself, with no action in the product catalogue. The
+  diagnostics export (`/api/diagnostics/export`) and the journal growth read
+  are admitted the same way, and the export's receipt names the device. The
+  desktop's save to a chosen path stays on the loopback administration chain
+  beside host control and is never forwarded. The person sees the list of sections, with how many
+  entries each holds now, and what the file never holds, before anything is
+  written; the CLI prints it first and `--list` stops there. The files are a
+  readme plus one JSON file per section: versions (Octant, wire, runtime),
+  system (operating system, release, architecture, processor count, memory),
+  providers (each enabled provider by kind and position, its readiness,
+  process state, sign-in kind, detected version, and capability support, never
+  its name, address, models, or message), host log (the newest 200 lines with
+  time, level, event, and message cut to 240 characters, without details),
+  crash records (the newest 20 [local crash records](host-lifecycle.md#quit-and-host-startup): time,
+  process, how it ended, and the last output lines), recent activity (the newest 200 journal event names, sequences, and times
+  from the journal, with the payload column never selected), confinement and
+  guardrails (the default guardrail level and remembered-permission setting,
+  Code threads counted per execution policy, the sandbox tools the host
+  found, and whether the remote listener is on), and process (uptime, memory,
+  processor time, event-loop delay and slow-statement counters, clients,
+  active sessions, store state, and database size). A section the host cannot
+  read says so in its file; it never reads as empty. The fact types have no
+  field for a message, prompt, file content, or Project or thread name. Every
+  string is swept before it is written: the host's home folder becomes `~`,
+  the diagnostics redaction removes keys, tokens, credentialed addresses, and
+  other people's home paths, and a sentence that states a secret is withheld
+  whole. The host log is the same store `octant server logs` reads, which
+  already redacts on write; the bundle redacts it again. A hand-over is
+  journaled as `diagnostics.support-bundle-exported@1` with the time, the
+  sections, the file and byte counts, and the destination as a category
+  (`downloads`, `desktop`, `documents`, `home-folder`, `temporary-folder`,
+  `other-folder` for the CLI, `browser-download` for a browser or paired
+  client, or `chosen-by-person` for the desktop dialog), never a path or any
+  content. If the event cannot be recorded, no bundle is handed over. The desktop
+  app opens Electron's native save dialog (`dialog.showSaveDialog`, opening in
+  Downloads at `octant-diagnostics-<date>.zip`) from the main process over the
+  preload bridge's `saveSupportBundle`, and posts the chosen path with the
+  desktop secret to `/api/diagnostics/bundle/save`, a route no renderer origin
+  can call. The host stages the zip beside that path, journals the export, and
+  only then moves the file into place, so a refused record leaves no file and an
+  unwritable folder leaves no record. The renderer learns the saved file's name
+  and nothing else. A browser or paired client has no such bridge: the web app
+  builds a stored zip from the files the host hands over and saves it through
+  the browser's download, and the host records `browser-download`. Those
+  hand-overs are journaled before the caller writes the files, so a write that
+  then fails still shows as an export. The CLI writes a `.zip` or a new or empty
+  folder, refusing to overwrite. This
+  is separate from the failure report above, which exports one failed
+  operation by correlation ID.
+- **Recovery.** Sequence-based reconnect replay for local and remote clients —
+  a dropped stream catches up from the authoritative snapshot before it reopens,
+  keeps retrying while the host is unreachable, and a remote session whose window
+  closed during sleep is renewed from the device key rather than re-paired —
+  crash-safe
+  append, explicit terminal reasons for turns, tools, terminals, and subagents,
+  preservation of partial provider output, and recovery of outstanding
+  approvals after restart. A parked provider question is the exception: the
+  session that would consume the answer died with the process, so an answer
+  submitted after restart settles the attempt interrupted — naming the outcome
+  and leaving the turn retryable — instead of holding an undeliverable card
+  forever. Multi-host Settings uses the
+  same rule per registered host: reconnect renews from that host's device key;
+  only a revoked, expired, lost, or host-changed credential forces a new pair.
+  Revoke-self drops that host's sessions and streams before the client clears
+  the local registry entry.
+  Removing a host, from the desktop's federated hosts or the phone's host list,
+  stops that host's session and deletes its device key from secure storage;
+  other hosts' keys stay. On the phone, Remove works with no connection to the
+  host, asks first, and sends nothing to the host, so it does not revoke: the
+  host keeps listing the device until it is revoked from the desktop. The host
+  leaves the list even when the key cannot be deleted, and the phone says so.
+  Reopened Code terminals retain their runtime-work identity and resume at the
+  persisted aggregate version, including restart interruption events. Live
+  recorders keep their expected version so conflicting writes remain refused.
+
+  On host restart, orphaned running Code turns become Waiting in both runtime
+  and conversation state. Recovery appends a status event without replacing prompts,
+  provider session cursors, or earlier events. Already settled turns remain settled;
+  repeated startup does not append duplicate recovery events. A follow-up resumes
+  the retained native identity under the ordinary current-authority checks.
+  A clean shutdown, which a reboot performs, leaves a running turn exactly as a
+  crash does: its runtime-work record stays running and no outcome is journaled,
+  so the next start finds it the same way.
+
+  The host then continues, by itself, each Code turn this restart cut off
+  (maintainers decided on 2026-11-12; on by default). A turn qualifies only
+  when this start's reconciliation found its provider-turn record still
+  running: a turn the person stopped or that failed already reads settled, and
+  a turn already waiting before the restart (a usage-limit stop, or an earlier
+  restart's turn) is not this restart's. Only the thread's newest turn is
+  continued. The host settles the cut-off turn interrupted with the restart as
+  its reason, then starts one turn under the routine host scope with the same
+  message a person's Resume sends (inspect first, do not repeat what may
+  already have taken effect, ask again for approvals and answers). Turn
+  admission rechecks Project access, the harness pause, the provider policy
+  and the spend ceiling at that moment, as for any host turn, and the turn
+  resumes the provider session from the journaled `resumeCursor`. Its
+  operation id is derived from the cut-off turn's, so a repeated recovery lands
+  on the record the first one wrote. A thread waits for its person instead,
+  with the reason in the restart notice, when: Settings › Code › Continue after
+  restart is off; the thread's own switch is off (`restartContinuationOff`);
+  any of its runtime work is `ambiguous` (a push or pull request step whose
+  outcome the restart left unknown); the cut-off turn started a tool call
+  that may change something and nothing records that it finished (the
+  `uncertain-tool-call` hold, below); its own automatic continuation was cut
+  off by a restart twice (the crash-loop guard counts per thread in the host
+  store, keyed by the continuation it last started, and survives the restart
+  it counts); its newest provider session on the same provider and model has
+  no resume cursor, or the turn never reached its provider; its native harness
+  session's recovery is blocked; or admission refuses the turn. A held cut-off
+  turn is still settled interrupted, so the thread reads as stopped rather than
+  waiting for a caller that never comes. Messages the person queued behind the
+  cut-off turn follow the continuation: the host lifts only the queue's
+  `host-restart` hold, under its own scope, so the queue still waits for the
+  continuation to end and still holds on a failed or cancelled one; a queue the
+  person paused stays paused. The host scope reaches a queue only to release
+  it behind such a continuation, in Chat, Work and Code alike. Each
+  start keeps what it did as `restartRecovery` on the host control status (the
+  threads continued and held, ids and reasons only), and a window shows it as
+  "Octant restarted. Continued N threads; M need you", naming and linking only
+  threads that window can open. A client decodes a hold reason it does not
+  know as `other` and still shows the host's own sentence for it, so a reason
+  a later host adds does not fail the status (maintainer decision,
+  2026-11-13). The fallback and `uncertain-tool-call` shipped together, so the
+  minimum compatible client is Octant 0.1.0-preview.20261114.3: a client of
+  0.1.0-preview.20261113.2 or earlier reads the reason as a closed list and
+  refuses the whole status of a host that reports an `uncertain-tool-call`
+  hold, until that start's report is replaced by the next one; the window a
+  host serves is built with the host and is not affected. The host control
+  wire has no protocol version to raise for this, and recording more waits
+  for a person (below) adds no hold reason, so no client minimum moves with
+  it. A Code approval that offers "Remember for this Project" sets its own
+  client minimum: the first release built with it, after
+  0.1.0-preview.20261122.11
+  ([Disposable desktops: artifact transfer](disposable-desktops.md#artifact-transfer)).
+  Chat and Work turns are continued by the same
+  rule (Chat and Work restart recovery, below), and so are Work goal loops,
+  subagent runs (subagent restart recovery, below) and pending coordinator
+  wakes (coordinator wake restart recovery, below).
+
+  A restart cuts a turn off wherever it is, and a turn cut off inside a shell
+  command, an edit or an MCP call may or may not have changed something. The
+  host therefore records every tool call before it takes effect (maintainer
+  decision, 2026-11-12). `ToolEffectLedger` appends `tool-effect-intended@1`
+  before the call runs and `tool-effect-settled@1` (`succeeded` or `failed`; a
+  refused call is reported as an error result and reads `failed`) when its
+  outcome is known, on a `turn-tool-effects` aggregate keyed by the turn as
+  its mode names it: a Code operation, a Chat attempt, a Work turn request.
+  A frame carries the thread, the turn, the call id, the tool's name, its
+  effect class and who ran it, and never arguments, paths, commands or
+  results. Each append commits before the tool starts, so a call costs two
+  small frames and nothing else. The effect class fails closed: a tool is
+  `read-only` only when `READ_ONLY_TOOLS` declares it (`read`, `grep`, `glob`,
+  `web-fetch`, `web-search`, `context-remaining`, `journal-lookup`,
+  `octant_github`, `octant_past_threads` and the side chat's three file
+  tools), and every other tool is `side-effecting`. A family with one writing
+  operation is not declared, because the record never looks at arguments. A
+  call the journal refuses to record is not run. Nothing is rebuilt at start:
+  restart recovery reads only the cut-off turn's own aggregate, and a thread
+  whose turn left a `side-effecting` call with no settled frame is held with
+  the `uncertain-tool-call` reason and the tool's name ("Octant stopped while
+  the tool "shell" was running, so it may or may not have taken effect. Check
+  it, then continue."). A record the host cannot read holds the thread too. A
+  turn whose unsettled calls are all `read-only`, or that started none,
+  continues. The person's Resume or next message continues a held thread as
+  before, and the host never runs a call again. A thread's purge takes these
+  frames by the thread id they carry.
+
+  A call that was only waiting for its own approval when the host stopped
+  does not hold the thread: the turn continues and asks again (maintainer
+  decision, 2026-11-13). The first frame is still written before the tool is
+  entered, so a record always precedes any effect. When the tool then asks a
+  person, the approval service appends `tool-effect-awaiting-approval@1` for
+  the call, and when the person answers (allow, deny, expiry or cancel) it
+  appends `tool-effect-intended@1` again before the tool hears the answer; a
+  journal that refuses that second frame stops the call. Restart recovery
+  reads a call whose last frame is the awaiting one as a call that never ran.
+  Writing the first frame only after approval was rejected: the record cannot
+  know which tools will ask, so every tool would have to announce its own
+  effect and one that forgot would run unrecorded. This way a tool whose
+  approval service says nothing keeps today's hold. Every ask below goes
+  through the one wrapper, `whileAwaitingToolApproval`, at the service's own
+  wait, and each is asked before its call does anything (maintainer request,
+  2026-11-22):
+
+  - the harness's own tool approvals (shell, edit, goal checks and the rest
+    of `NativeHarnessApprovalStore`) and a selected MCP server's tool
+    approval;
+  - a Browser site, sign-in, upload, page-script or page-tool question
+    (`BrowserToolApprovalService`) before the first operation of the call.
+    A later operation in a batch or saved-flow replay keeps the restart hold
+    because an earlier operation may have taken effect. A download question
+    also keeps the hold because it can follow the action that started it;
+  - a routine proposal or change request and a Project memory proposal. A
+    confirm creates or changes the routine, or writes the memory, before the
+    tool hears it, so the service calls the wrapper's `answered` as the answer
+    arrives and before it acts; a journal that refuses the frame refuses the
+    answer ("not created", "not applied") and nothing is changed;
+  - an image generation offer, which comes before the generation, save or
+    icon set it offers;
+  - a tool's question to the person (`NativeHarnessQuestionStore`).
+
+  A runtime's own tool waiting on the runtime's approval request is recorded
+  the same way when the request names the call (`approval-request`'s
+  `toolCallId`) and the host recorded that call's start: the turn's record
+  appends the awaiting frame when it reads the request. The answer reaches
+  the runtime only through the connection, from whichever mode or reviewer
+  sent it, so `withRecordedApprovalAnswers` on every configured driver
+  appends the intended frame again before forwarding it, and turns an allow
+  into a refusal when the journal refuses that frame. The host keeps the link
+  from each such request to its awaiting frame in memory until the request is
+  answered, the call settles, or the turn ends, and never drops it earlier: an
+  answer the host could not match would reach the runtime with the record
+  still saying "waiting", and a restart could repeat the call. When that index
+  is full (512 waiting requests), the awaiting frame is not written and the
+  call keeps holding. Still not recorded,
+  so the call keeps holding: a Browser download question, which can follow
+  the click that started the download in the same call; a runtime approval
+  request that names no call, or names one whose start the host had not read.
+
+  What the record covers, by who runs the tool:
+
+  - Tools the host runs for a Chat, Work or Code turn (the harness's own
+    tools on key and endpoint providers, and Octant's app tools and selected
+    MCP servers' tools on every provider, including the runtimes that call
+    them back): the three turn runners record the call before they run it, so
+    a stop anywhere inside the call holds the thread, except while the call
+    waits for its own approval (above).
+  - A runtime's own tools (Codex, Claude Code, ACP agents, Pi, OpenCode): each
+    adapter reports `tool-start` and `tool-success` or `tool-failure`. The
+    host records the start when it reads it, always as `side-effecting`
+    because a runtime's tool name proves nothing, and the finish when it
+    reads that. A reported start with no finish holds the thread. A runtime
+    also reports a start for a call it hands to the host, under its own call
+    id and its own spelling of the tool, and the host already records that
+    call itself. Such a start is therefore not recorded (maintainer decision,
+    2026-11-13), so a read-only host tool never holds a thread through the
+    runtime's duplicate. It is recognized by name against the tools the turn
+    offers: the tool's own name (Codex, Pi), `mcp__octant__<tool>` (Claude
+    Code) and `octant-<16 hex>_<tool>` (OpenCode; this spelling is not
+    checked against a live OpenCode). Any other spelling stays a runtime
+    tool. An ACP agent titles its calls freely, so its start is recorded as a
+    runtime tool; when the agent then requests a host tool and exactly one
+    open call it reported, not yet paired, has a title naming Octant and the
+    tool (`mcp__octant-browser__read`, `read (octant-browser MCP Server)`),
+    the adapter names that report on the `tool-request` (`toolCallId`), and
+    the record closes it as `superseded` because the host records the request
+    itself. Anything less certain stays a runtime tool and can hold the
+    thread. Not provable from what a runtime reports: a tool the runtime
+    started that the host had not read when it stopped leaves no record, and
+    that turn continues as before.
+  - A managed child agent run (maintainer decision, 2026-11-13): the tools
+    the host runs for the child, including a delegated Browser child's, and
+    the child runtime's own reported tools are recorded the same way on one
+    record per run, keyed by the run and carrying the parent thread's id. At
+    a start, a thread's cut-off turn is also held when a child run of that
+    thread which the same start found cut off left a `side-effecting` call
+    unfinished ("Octant stopped while a child agent's tool ..."). When a run
+    executes again, the calls its earlier execution left open are closed as
+    `superseded`, so one restart's record never holds a later one. The host's
+    own resume of a cut-off run (subagent restart recovery, below) reads the
+    run's record first: a run that left a `side-effecting` call unfinished,
+    or whose record cannot be read, is held with the same reason and stays
+    Interrupted for a person's Resume, whether or not its parent thread had a
+    turn running.
+  - Not built yet: a terminal-started Browser session and a saved Browser
+    flow's run call the Browser tool outside any turn or run, so there is no
+    record a restart would read, and they write none.
+
+  Other running Code work has no process left after a restart. A push or pull
+  request step may already have landed on the remote, so it becomes `ambiguous`
+  and keeps the thread Waiting ("could not confirm how the last step ended")
+  rather than letting it read Ready; its runtime-work record keeps the remote step
+  it makes (a push's remote, branch and commit, or the pull request action) when
+  it opens. Observing the checkout (the Git tab) settles an unconfirmed push by
+  reading the remote branch: pointing at the pushed commit it is `completed`,
+  anywhere else or absent it is `failed` and pushing again is safe, and an
+  unreadable remote leaves it unconfirmed. Observing the pull request settles an
+  unconfirmed creation by looking for the thread's pull request, open or closed,
+  and an unconfirmed comment or review reply from the signed-in person's own
+  comments on the pull request it was posted to. Before posting, the record
+  keeps that pull request's repository and number, a SHA-256 of the text (never
+  the text), and how many of the person's comments there already carried it;
+  only a higher count now shows the post landed, so an older identical comment
+  ("Fixed.") never stands in for it. A comment record without that pull request
+  or count, or one whose branch now carries a different pull request, is never
+  judged against another pull request: it stays unconfirmed. An unconfirmed
+  update or merge cannot be told from an earlier one on GitHub, so the host
+  never settles it; the thread's board card offers Mark resolved instead. The
+  person checks GitHub and says it went through (`completed`), it did not
+  (`failed`), or just stops waiting (`interrupted`). That is the
+  `resolve-unconfirmed-step` operation: never gated, since it changes nothing
+  on GitHub, but accepted only from the person at a local window (an agent or
+  a paired device is refused), only for the thread's own still-unconfirmed
+  update or merge, after the same Project access check as any operation. The
+  runtime-work record and the operation result are journaled, and a repeat
+  on a step already settled is refused as stale.
+  File, terminal, test, review, and local Git work, whose result is in the
+  checkout, becomes `interrupted`.
+
+  The host does not wait for those looks. Once restart reconciliation has run,
+  it settles every thread's unconfirmed push and pull request steps once, in the
+  background, with the same reads the Git and pull request tabs make, so the
+  person who reopens the app finds them settled and a thread held only by one
+  is released when the remote proves how it ended. Start-up never waits on it:
+  at most three threads are read at a time, each step's reads stop after 20
+  seconds (the checkout-root probe included: its Git is killed and nothing
+  after an in-flight filesystem read starts), and server shutdown stops the
+  pass. It runs as the host (the scope
+  a routine runs under) and looks only at an active thread whose Project the
+  host still holds, through the thread's own checkout root, re-resolved and
+  re-checked against the Project binding, and its own remote, and at the pull
+  request a comment recorded. A restart marks every checkout waiting until a
+  window looks at it again, and settling only reads the remote, so a waiting
+  checkout is read; one recorded as gone, an archived thread, or a root that
+  no longer resolves is skipped. An unreachable remote, a read that times out,
+  or any failure leaves the step unconfirmed; nothing is marked failed without
+  the remote's answer. It reaches no destination the tabs do not: `git
+ls-remote` against the thread's remote and the GitHub reads they already
+  make. A person's look at the Git or pull request tab, and a push or comment
+  retried on the thread, waits for the host's pass on that thread first, so
+  the same comments are never counted around a new post.
+
+  The same uncertainty can arise without a restart. A push that fails without
+  Git reporting the remote's answer (a dropped connection, a `[remote failure]`
+  the remote never confirmed, a timeout) carries `unconfirmed` on its result
+  and is recorded `ambiguous`, to be settled from the remote branch like a lost
+  push; only a refusal Git did report (a `[rejected]` or `[remote rejected]`
+  ref such as a non-fast-forward or stale lease, refused credentials, a missing
+  repository) is `failed`. A comment posted again on the same pull request
+  while an earlier attempt at the same text is unconfirmed is looked for
+  first, by the same count: higher, the earlier attempt is settled `completed`
+  and nothing is posted; not higher, it is settled `failed` and the comment is
+  posted; unreadable, the comment is refused rather than risked twice. Submissions of one push or pull request step under the same
+  operation id run once: a second arriving while the first still runs waits
+  for it and is answered from the journal. A pull request creation is made
+  safe to repeat by its operation id and by locating the thread's pull request
+  first; the older `idempotencyKey` field is accepted and ignored.
+
+  A Work turn the journal still reads as accepted, running, or waiting after a
+  restart has no runtime left to finish it. The projection settles it as failed
+  with the `interrupted` category, so the header reads Interrupted, the Board
+  keeps the thread under Waiting with the interrupted reason, and the thread
+  takes its next message. The start journals that settlement as a system
+  `work.turn-updated@1`, so the next start reads the turn as settled and does
+  not count it as cut off again; a stream that moved on in between is left
+  for the next start, and rebuilding reads the same either way. A turn waiting
+  on a provider usage limit keeps waiting for the reset. An approval the lead
+  was blocked on stays `lost-in-restart` in the harness session: only Resume is
+  offered, and the call it guarded never runs.
+
+  Chat and Work restart recovery continues those turns the way Code restart
+  recovery does: once, as the host, with the message a person's Resume sends,
+  through the mode's ordinary send, which rechecks authority, posture, the
+  harness pause and the spend ceiling at that moment. In Chat the turns are the
+  attempts the start's sweep interrupts (`reapStaleProviderSessions`): an
+  attempt still queued or streaming that no process carries. An attempt already
+  interrupted, cancelled, failed, completed or waiting is retained and never
+  continued. In Work they are the turns the start settles above. Only the
+  thread's newest turn qualifies: for Chat, the newest attempt of the active
+  conversation's tail; a Retry, a rewind or a new message since means the
+  person moved on. The continuation is a send-chat-turn whose submission id, or
+  a Work turn whose request id, is derived from the cut-off attempt or turn, so
+  a repeated recovery finds the turn the first one admitted. That send takes up
+  the cut-off turn's provider session as any next message does: a provider that
+  keeps its own conversation resumes from the journaled `resumeCursor`, a
+  harness session continues when the session decision allows it, and a
+  host-owned conversation is rebuilt from the transcript, which keeps the
+  interrupted reply. The thread waits for its person, with the reason in the
+  restart notice, when Settings › Chat & Work › Continue after
+  restart is off; the thread's own switch is off (`restartContinuationOff` on
+  the Chat or Work thread, set only at a local window); its own continuations
+  were cut off twice (the same per-thread crash-loop store as Code, keyed by
+  thread id, which is unique across modes); its provider keeps its own
+  conversation and the cut-off turn carries no resume cursor; the Work turn was
+  still only accepted, or the Chat answer's provider-owned session had not
+  replied yet, so its message may never have reached the provider; its native
+  harness session's restart recovery is blocked (the host lifts it first,
+  through the same blockers a person's Resume checks, because admission refuses
+  a session still recovery-required); or admission refuses the send. Chat and
+  Work keep no journaled push or pull
+  request step, so the uncertain-external-action hold reads nothing there. A
+  Chat answer or Work turn that left a tool call nobody saw finish is held with
+  the `uncertain-tool-call` reason exactly as a Code turn is (Code restart
+  recovery, above); for the rest the
+  continuation message tells the agent to inspect before repeating. Queued
+  messages follow the continuation under the same release as Code. A Chat
+  attempt already waiting on a question or approval at the restart is retained
+  as before, and answering it still settles it interrupted.
+
+  A Work goal loop is journaled frame by frame (started, each round's start,
+  what a running round has charged at most every five seconds, each round with
+  whether its spend was seen, paused, resumed, stopped, and each narrowed
+  ceiling) and every start rebuilds loops from those frames, so a restart
+  never widens a loop's ceiling or forgets its rounds. A round started and
+  never recorded is the one the restart cut off: the start records it as
+  `interrupted` and charges the goal the spend it last journaled (the last few
+  seconds may be missing; a round that journaled none reads as unreported
+  spend, so a token budget is not trusted on it). This settles every open
+  round, a paused or stopped loop's too. The goal keeps the newest round ids
+  it was charged for (`recentChargeIds`) and refuses a charge id it holds, so a
+  host that stops between charging a round and recording it charges that
+  round once however often it restarts. A loop the start finds
+  running then follows its thread's decision. When the restart cut off the
+  loop's round turn, the loop's next round is that thread's continuation,
+  behind the same holds and harness lift as a cut-off turn and in place of a
+  separate continuation turn, so the thread never gets two turns at once. A
+  loop found running with no cut-off turn continues unless the Work setting,
+  the thread's switch, a person's quit or Work being off holds it, and the
+  restart notice lists it either way. A loop whose rounds restarts cut off
+  three times in a row (the restart's own round and two continuations, the
+  same allowance as a cut-off turn's) waits with the `crash-loop` reason; the
+  count is read from the journaled rounds, so it survives the restart it
+  counts. A held loop is paused with `held-after-restart` ("Octant restarted
+  while this loop ran and did not continue it by itself"), journaled, and only
+  a person's Resume runs it again. A loop that continues starts its round
+  through the ordinary round path, where the budget, ceiling and authority
+  checks apply again.
+
+  Subagent restart recovery resumes the runs the start's reconciliation
+  interrupted (`restart-without-resumable-execution`: a run that was starting,
+  running or waiting on its provider; a run parked on its dependencies, a pool
+  decision or a usage limit keeps its wait). It runs after the three modes, so
+  a parent thread's own continuation is admitted first. Each run is resumed
+  once, as the host, through the ordinary run resume with the same message a
+  person's Resume sends; the resume reads the parent thread's live grant at
+  that moment and rechecks the saved conversation, the workspace, approvals
+  and capacity, and never starts a turn on the parent thread. A run is its own
+  provider session and the resume refuses a run that is no longer Interrupted,
+  so a run never has two executions at once. A run waits for its person
+  instead, still Interrupted and resumable only by a person's Resume, when its
+  parent mode's Continue after restart setting is off, its parent thread's own
+  switch is off, it left a tool call nobody saw finish (the
+  `uncertain-tool-call` hold, above, read before the resume closes the run's
+  record), a person quit Octant while it ran, the parent's mode is turned
+  off (the run resume does not read the mode switch, so it is checked here),
+  its own automatic continuation was cut off by a restart twice, or the resume
+  refuses it. The
+  crash-loop count shares the thread store under the run's own key and is
+  keyed by the version the host's resume moved the run to; the chain goes on
+  only while the run's latest journaled start is that resume, so a person's
+  later start begins a fresh count. The restart notice names each continued or
+  held run under its parent thread.
+
+  Coordinator wake restart recovery starts the wakes the previous host decided
+  but never started a turn for. Each wake is journaled on the woken thread's
+  `coordinator-wake` aggregate when it is decided (its id, cause, sender, hop,
+  and for a state notice only the worker change it was decided on) and again
+  when its turn starts or it is dropped or held, so a wake with no second frame
+  is open; purging the thread takes its wakes. The other pending notices stay
+  in memory, since the woken turn's roster reads every worker's state again.
+  It runs after Code restart recovery. Each thread's newest open wake is
+  started once, as the host, through the ordinary wake turn: the recipient's
+  switches and idleness are read as they are now, and the hourly bound charged
+  when the wake was decided is not charged again. A thread that is not idle
+  already has a turn (a person's or its own restart continuation), so its wake
+  is dropped rather than run beside it. A wake is held (journaled `held`, so no
+  later start runs it, and the thread's next turn is a person's) when Settings
+  › Code › Continue after restart or the thread's switch is off, a person quit
+  Octant, Code is turned off (wakes only start Code turns, and that path does
+  not read the mode switch), Code restart recovery held the same thread, or
+  its own start was cut
+  off by a restart twice (the crash-loop count sits in the thread store under
+  the wake's own key).
+
+  A person who quits Octant while turns run chose to stop them, so the next
+  start holds those threads instead of continuing them (maintainers decided on
+  2026-11-12). Restart recovery in all three modes holds each cut-off thread
+  with the `quit` reason ("Octant was quit while this thread was working, so
+  it waits for you."), checked after the setting, the thread's switch and, in
+  Code, an unknown push or pull request step, which keep their own reasons. A
+  quit hold starts nothing, lifts no queue and leaves the crash-loop count
+  alone. The window's notice then reads "Octant was quit while threads were
+  working. N threads wait for you." and links the first thread; the person
+  continues it with that thread's ordinary Resume or next message. No
+  per-thread continue action exists for a held thread.
+
+  The hold is server-enforced; the desktop only reports how it is quitting.
+  Once a quit is accepted, and before it stops the host, the desktop calls
+  `POST /api/desktop/person-quit` on the loopback listener when, and only
+  when, all of these are true: the quit was interactive (the app menu's Quit,
+  ⌘Q, or closing the last window where that quits, the same quits that may
+  ask before stopping running work); no system shutdown was announced; and
+  the host is one this desktop owns and stops. The route admits only the
+  desktop bridge secret: a request with an Origin, a forwarded remote request
+  (it carries a principal route context), a Nightly main token and a
+  non-loopback host are refused, and `/api/desktop` is local-only on the
+  private listener, so a paired device or remote client reaches it on no
+  path. The host writes `person-quit.json` beside its store; the next start
+  reads it and removes it before restart recovery runs, whether or not
+  anything was cut off, so it answers for that one start. With no file
+  (a crash, a force quit, a signal, a report that did not land within its
+  one-second bound) the start continues as before; a file that cannot be
+  removed is read as no quit, so it never holds threads after a later crash.
+  The report waits for nothing else, and a quit with no turn running writes a
+  file that holds nothing.
+
+  A system restart or shutdown continues, like a crash. The desktop latches
+  Electron's `powerMonitor` `shutdown` event (macOS and Linux; it fires before
+  the system quits apps) and each window's `query-session-end` and
+  `session-end` (Windows, where the session end reaches windows, not the app).
+  A macOS restart, shutdown or logout also quits the app with an Apple event,
+  which is not an interactive quit, so it continues even if the event came
+  late. With the Background service on, the host is not this desktop's to
+  stop: quitting closes the windows, the host keeps running and its turns keep
+  going, so nothing is reported and nothing is held. Limits: the Dock's Quit
+  and an AppleScript `quit` arrive as the same Apple event a shutdown sends,
+  so they continue rather than hold; a Linux session that ends without
+  logind's shutdown signal, after closing the last window, reads as a
+  person's quit; an update's relaunch is not interactive and continues. A
+  native quit, a system shutdown and the Windows session end are maintainer
+  live checks.
+
+- **Fast thread reads.** A window owns Code navigation bootstrap and the
+  follow-up navigation list. Its open thread controllers consume that metadata
+  while keeping independent transcripts, streams and active-thread follow-up
+  reads; opening another tab does not bootstrap the window's list again.
+  A thread paints from an authoritative snapshot before
+  auxiliary Files, Git, Browser, or Computer Use observations begin; they wait
+  for the transcript or an explicit open. The host reports latency classes
+  (navigation, thread snapshots, conversation evidence, environment
+  observation) and returns `Server-Timing` on measured responses, without
+  identifiers. Code
+  conversation evidence is read in bounded batches and page results paint as
+  they arrive; live Code operation frames carry bounded display text beside
+  their durable evidence references. Work uses a bounded delta feed over its
+  durable transcript. Work, Chat, and Code threads open on their newest turns
+  through a windowed read and load earlier pages on request; each page is one
+  contiguous run of whole turns, bounded by count and by text, and the
+  journal and projection stay complete ([thread windows](host-reads-and-commands.md#thread-windows)).
+  Chat folds live reply deltas into its current view immediately but publishes
+  them to React and its read cursor on a 50 ms beat. Stream completion flushes
+  pending text; switching threads, replacing the authoritative view, or closing
+  the controller cancels the old beat. An old stream's teardown cannot cancel
+  a new thread's pending update.
+  Chat pages over the active conversation only and counts the turns edits
+  superseded or rewinds removed, so nothing derived from the whole thread goes partial; the
+  Markdown copy and the thread's totals read the whole thread first. A Code
+  page carries the usage of every older turn, so the thread's totals stay
+  whole, and its window read starts from the newest turns without scanning the
+  thread; a fork's earlier pages continue into its source at the fork point.
+  The forward Code conversation read is unchanged for export, forks, hand-off,
+  mentions, and the CLI's live feed. The phone and the CLI open a Code thread
+  on its newest window without Load earlier, and read the tail of the forward
+  read from a host without the window route.
+  The older whole-transcript route answers with the newest 64 turns of a longer
+  thread, oldest first; export and `#thread` mentions read the whole thread on
+  the host. One post-commit Machine change feed invalidates mode
+  navigation and Project/extension projections instead of independent polling
+  timers. Chat navigation selects active threads before reading their activity
+  through thread indexes, so archived history is not scanned during sidebar
+  refreshes. Hidden-thread filtering still precedes the service's result limit. An image job queued or finished journals on its own `image-jobs`
+  topic, so a thread's generated-image list re-reads when the agent's image
+  tool completes a job rather than on its idle cadence. Captures, tool
+  approvals, follow-up offers, message queues and the person's to-do list use
+  their own metadata-only Machine change topics. Feed sequences are per process, so every frame also
+  carries the host process's epoch, minted at start, and a client resumes
+  with both (`afterSequence` and `epoch`). A cursor from another process gets
+  `snapshot-required` whatever its sequence, since a restart's changes are
+  otherwise missed when the old cursor sits below the new head; a client
+  that sends no epoch (older than epochs) is judged by sequence alone, and a
+  client names an epoch only after a host has reported one, so it still
+  reads an older host. The renderer's reconnect backoff is jittered between
+  half and all of its delay, so a host's windows do not all retry at once. A
+  renderer re-reads the authoritative scoped API
+  after a notice, on reconnect or becoming visible, and every thirty seconds
+  as recovery. Hidden windows stop recovery timers. In-memory approval
+  services publish both creation and settlement, including expiry and
+  cancellation; the notice carries no approval body or authority. A notice
+  arriving during a read earns one trailing read. Consumers without the
+  Machine feed retain their bounded polling fallback. A running turn's start time and latest step (a tool name and one
+  redacted, truncated argument, or a wait on approval or an answer) ride on the
+  same Chat, Work, and Code navigation rows as `executing`, optional and absent
+  together outside a live turn. They are held in memory by one process-local
+  live-turn registry the three turn runners feed from the normalized runtime
+  events, are never journaled (a restart interrupts every turn, so there is
+  nothing to rebuild), and are cleared when the turn ends. A provider reports
+  an argument only where it can (Codex shell commands and file paths today);
+  the others show the tool name alone. Redaction happens at the adapter and
+  again when the event is observed: a login-shell wrapper is unwrapped, the first line only, no
+  heredoc body, secret-shaped values and environment assignments replaced, every
+  absolute path reduced to its last segment, then a length cap; a file change
+  names its Project-relative path and never its contents. A step change is not a
+  journal event, so the registry publishes a coalesced notice to the Machine
+  change feed for the mode's navigation topic; the reads still follow the feed
+  and add no timer. Rows are already filtered by the caller's Project and
+  thread authority, so a remote client sees a step only for a thread it can list.
+  Every process-local feed sends `snapshot-required` after gaps,
+  overflow, or host restart. The client transport bounds and prioritizes reads,
+  coalesces identical work, cancels obsolete thread switches, renews local
+  client context without replaying mutations, and windows long transcripts.
+- **Code reply metadata.** Newly sent and resumed Code replies apply the same
+  review-preview, changed-file, handoff and fork-return metadata rules. Live
+  metadata targets the assistant row created by that stream, including the
+  optimistic row of a newly sent turn. Send, resume and reconnect keep their
+  own lifecycles and draft recovery.

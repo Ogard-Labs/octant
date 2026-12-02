@@ -28,7 +28,7 @@ retried. Before a distinct reviewed submission the person can acknowledge exact
 prior unknown jobs, with a warning that earlier work may still run and bill.
 Unknown receipts and usage remain. Stale responses from another endpoint or
 thread cannot repopulate the new context. Account, spend and lifetime rules
-remain owned by [Architecture: provider cloud jobs](../architecture.md#provider-cloud-jobs).
+remain owned by [Architecture: provider cloud jobs](provider-runtimes.md#provider-cloud-jobs).
 
 ## Continuing after a restart
 
@@ -145,7 +145,7 @@ the source provider and the authoritative current destination. Choosing another
 provider uses the same provider/model command as its composer picker and sends
 nothing. Task state, the checkout and pending feedback remain on the execution
 host. The next turn uses the ordinary handoff and original-input checks described
-in the [architecture](../architecture.md#stop-reasons).
+in the [architecture](provider-sessions.md#stop-reasons).
 
 The person may explicitly choose **Text only: omit files and images** for the
 next continuation. The choice is scoped to this endpoint and task, survives a
@@ -333,7 +333,7 @@ shows nothing when there are none. The Files tool lists the extra folders'
 files after the main folder's, each file by its own name with its folder's
 full path beside the size (in Code, each extra folder is a tree of its own beneath the checkout's, headed by its last component, and its files open in the editor), and the Overview's folder list adds each extra
 folder's top level labelled with the folder's name. Rules for what an extra folder grants are
-in [Architecture: Projects with several folders](../architecture.md#projects-with-several-folders). Threads are rows
+in [Architecture: Projects with several folders](#projects-with-several-folders). Threads are rows
 in one card. A row holds the title, the status as a small dot and a word in
 a column of its own (the dot is filled for in progress, hollow for ready, warm
 for waiting, cool-grey for done, red for interrupted; the word always says it),
@@ -1293,6 +1293,16 @@ with the full-row selected fill, take a hover fill on the others, and end a chan
 success for added) read from the host's Git observation; the incomplete-tree
 note is one muted line.
 
+In a Code checkout, select lines or point at one and choose **Which turn wrote
+this?** in the editor. The popover gives the recorded turn's time, provider,
+model and prompt excerpt. **Show in thread** reveals that turn in the
+conversation. A line may instead say **Changed outside this thread**,
+**Not yet recorded**, or **History unavailable**. The reading relates a line to
+a recorded turn window and can include another writer's edit during that turn.
+Save an unsaved draft to attribute the displayed version. A local window or a
+device paired by this computer's person may read a thread it can open.
+Server Projects have no local line history.
+
 Closing a Files tab, a file opened in the main area, the Files tool, or
 its Code thread asks about every affected unsaved file, even if Files is
 no longer visible. Closing one view of a file that is still open in
@@ -1376,7 +1386,7 @@ and **Browser**. Review is the desktop's Review of the checkout's changes,
 opened at the turn a changed-files card names. Staging and reversing hunks
 just run in a Full-access thread; below it, a device its person paired at
 Full or at Approve and steer confirms each on the page, where a window
-confirms natively ([Architecture: Remote clients](../architecture.md#security-and-authority)).
+confirms natively ([Architecture: Remote clients](remote-client-authority.md#remote-client-authority-and-pairing)).
 Simulator is offered to those same devices, and Browser to a device the
 host's own person paired at Full, whose captures and prompts it reads.
 Simulator is the desktop's device pane over the session
@@ -1709,7 +1719,9 @@ per-person choice, kept in the browser profile and followed by every mounted vie
 commit diffs apply by asking Git for `-w`. It changes only the diff text: the
 changed-path list, line totals and checkout state token are unchanged.
 Local review findings belong to the Code thread and checkout that supplied the
-comparison. A completed turn's changed-file row opens that file in Review only
+comparison. When the person resolves a finding they can add a correction note
+to propose a [repository lesson](octant-instructions.md#repository-lessons) in that
+thread. A completed turn's changed-file row opens that file in Review only
 when its recorded checkout is still the thread's binding. Older receipts that
 did not record a checkout say so; a rebind never retargets their files. Review
 shows its current captured comparison for an unversioned receipt. A receipt with a
@@ -2211,7 +2223,7 @@ thread's open tools; the bottom panel never has one.
   under the same checks. A paired remote window has no dock and gets none of it.
 - **The Browser card** shows the page's title, or its host, with the page's own
   16px favicon before it when the host fetched one (see
-  [Architecture: favicons](../architecture.md#process-topology); the globe
+  [Architecture: favicons](browser-profiles.md#native-browser-broker-and-favicons); the globe
   otherwise), with the profile's
   name beside it where the page lives in one (a signed-in page acts as the
   person's account) and the page count past one, over a picture of the page
@@ -2388,7 +2400,7 @@ destination's own grant: the line's Allow opens the native confirmation that
 issues the grant, Not now leaves the screen view only, and clicking the screen or
 a key button cannot grant it. Toolbar Home, Lock, Back, and Type text share the
 ordered input queue with taps and typing. The host owns observation,
-input, and evidence safety under the [device transport contract](../architecture.md#device-transport-and-evidence).
+input, and evidence safety under the [device transport contract](device-workbench.md#device-transport-and-evidence).
 **Desktop** is a Code thread's disposable desktops
 ([Disposable desktops](disposable-desktops.md)), always offered on Code. It
 uses the device pane's toolbar, line, and cards. The toolbar names the
@@ -2587,7 +2599,7 @@ some computers, it reads, lists and names only those (maintainer decision,
   one is left out. A linked pull request's or issue's title is never carried.
 - **Who sees what.** Each computer answers for itself, and only with threads the
   asking window or device already lists there
-  ([Architecture: Active work read](../architecture.md#security-and-authority)). A
+  ([Architecture: Active work read](approvals.md#pending-requests-and-turn-decisions)). A
   subagent's task shows only where the Agents page's own rule lets the window
   read that run; elsewhere the row reads "Agent" under its thread. A subagent the host will start by itself is In progress, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is Waiting: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
 - **Opening** a row makes the choice the sidebar makes. A Code thread on a
@@ -3043,7 +3055,7 @@ plan exists it is a successful empty view. Saved observations retain their origi
 time after restart. Unknown limits and measurements remain unavailable, and
 fallback estimates are labeled explicitly. Spend ceilings are host-owner policy;
 the composer and Environment explain an admission refusal and its recovery.
-[Context and usage accounting](../architecture.md#context-and-usage-accounting)
+[Context and usage accounting](provider-usage.md#context-and-usage-accounting)
 owns budget enforcement, provenance, native-session identity, and journal rules.
 
 At the top of the Thread info panel of every thread, in Chat, Work, and Code and for every
@@ -3183,7 +3195,7 @@ terminals, with a **Restart terminal** button: one click starts a new shell at
 the Project's root through the ordinary start and pins it in the ended card's
 place; a refused start leaves the card as it was. Authority, lifecycle,
 and the journal record follow the
-[Project terminal rule](../architecture.md#security-and-authority). A Code
+[Project terminal rule](#project-and-provider-terminals). A Code
 Project's saved actions (Run, Test, Dev) are buttons in the window header, three
 inline and the rest under More, and entries in the command palette's Actions
 group. More is the header's one menu for this group: it also holds where the
@@ -3197,10 +3209,21 @@ choices. Output, exit status and Stop stay in the action dialog; Open terminal
 explicitly opens Zen. A run a host restart ended offers **Review and run
 again**, which reads the action's preview afresh; Run action stays the
 person's to press. A lost reply is never retried automatically (see
-[Project actions](../architecture.md#security-and-authority)). Add browser
+[Project actions](code-worktrees.md#project-actions-hooks-and-worktree-setup)). Add browser
 likewise offers the window's Work or Code Project as "This Project": the dock
 names the Project, never a thread, and shows that Project's own page under the
 Project browsing context rule in the same section.
+
+## Project hooks
+
+A bound Work or Code Project's settings offer **Hooks** in its local window.
+The person can name, enable and edit ten hooks. After-turn hooks run on a turn
+with recorded file changes and can run a check or send a prompt. Manual checks
+offer a **Run** action in the current thread. In Code, before-commit checks
+can report failure or block the Commit action in Octant's Git panel. Settings
+explains where checks run, that Plan skips them, and that shell commits have
+their own lifecycle. See [Project hooks](code-worktrees.md#project-actions-hooks-and-worktree-setup)
+for the host's execution and authority rules.
 
 ## Project planner
 
@@ -3218,7 +3241,7 @@ or missing task never releases it. Only confirmed creation or a newer host-prove
 precreation failure allows progress; an explicit retry reviews that new version.
 A disconnect disables decisions until the
 current host state has been refreshed. Resulting tasks remain reachable from
-approved proposals. See the [Project planner rule](../architecture.md#modes-chat-work-and-code).
+approved proposals. See the [Project planner rule](coordinator-threads.md#coordinator-and-planner-threads).
 The designated planner is a [coordinator](coordinator-threads.md) whose starts
 always need approval, and coordinators' proposals appear both here and as a
 card in the coordinator's own thread.
@@ -3400,7 +3423,7 @@ that task, including a selector for its child checkouts. It shows the reviewed
 command and relative folder, bounded output, exit result, Retry, Cancel and
 explicit Skip. The Project overview's Actions list lets the person review and
 designate one automatic worktree setup recipe. See the owning
-[worktree setup rule](../architecture.md#security-and-authority).
+[worktree setup rule](code-worktrees.md#project-actions-hooks-and-worktree-setup).
 
 The same dialog's **Child source** tab controls the parent task's source for
 future children. **Committed revision** is the default. **Review current edits**
@@ -3408,7 +3431,7 @@ captures a preview with base revision, snapshot identity, tracked changes and
 eligible untracked paths; **Use this snapshot** is the separate enabling
 choice. It shows the selected source and an actionable stale-source refusal.
 Existing children retain their recorded source. The rule belongs to
-[Code child workspaces](../architecture.md#modes-chat-work-and-code).
+[Code child workspaces](agent-runs.md#delegation-and-managed-child-runs).
 
 ## Presentation
 
@@ -4469,7 +4492,7 @@ Project, greyed with the reason while a turn runs or under Plan; its dialog
 (loaded when opened) takes an optional branch name, says the uncommitted
 changes are copied and the Project's folder keeps them, and after the move
 names the new branch and repeats that the source still has the changes
-([Architecture: moving a thread into its own worktree](../architecture.md#modes-chat-work-and-code)). Switch branch… appears only while the host
+([Architecture: moving a thread into its own worktree](code-worktrees.md#rebinding-and-managing-worktrees)). Switch branch… appears only while the host
 reports a readable local Git checkout — a remote root or a plain folder has
 no local HEAD to move, and neither gets it — and waits, greyed with the
 reason, while a turn runs: switching under a running turn would move the
@@ -4982,6 +5005,13 @@ pull request's diff, is one height, `--oct-line-diff` (the body leading on the 1
 size, in whole pixels): since 2026-11-16, because two panels drew the same line
 at 28px (the line-number buttons set the row) and 22px.
 
+**Attribute lines** marks the modified gutter on a text file in Changes and in
+a final turn's captured review, in Unified and Side by side. The legend names
+the turns and other line origins. The working comparison must still match
+the file on disk. Captured review reads the exact final capture shown,
+including after the checkout changes. Older captures may be unavailable after
+Git cleanup.
+
 ### What's new card and announcement
 
 After an update the person chose finishes applying, the full sidebar shows one
@@ -5314,3 +5344,846 @@ browser's own command).
   press quits directly. Choosing Quit with the pointer skips the second-press
   guard, not the unsaved-edits check. A menu accelerator cannot tell a held key from a tap, so a
   double press stands in for hold-to-quit.
+
+## Renderer startup and read budgets
+
+The packaged desktop has a fixed, one-file launch bootstrap that imports only
+launch-role admission. The host-owning main, Canvas prototype host, terminal
+launcher, and Nightly client are separate fixed one-file runtimes and load only
+after that role is selected; Stable does not ship the Nightly client, and
+packaging refuses undeclared desktop JavaScript chunks. Canvas role admission
+awaits its runtime load and pre-ready storage, scheme and Chromium-switch setup;
+the runtime then schedules page startup after Electron ready without holding
+entry evaluation open. The containment smoke exercises that same role-selecting
+entry and separate runtime. After host admission,
+Electron preconnects the renderer's loopback origin before constructing its
+`BrowserWindow`. Menu-bar activity and fleet refresh then run beside window
+preparation instead of delaying first paint; host readiness, bridge projection,
+and window-authority registration remain required before renderer navigation.
+
+The renderer defers code and styles used only by workspaces such as Browser
+and Canvas until they open. Shared shell controls keep their styles in the
+initial load. The command palette uses the Settings page labels from the shell.
+Settings loads the full registry of controls and search terms when it opens.
+
+The renderer's first load has a byte budget, recorded in
+`scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
+in CI. The budget counts the static graph Vite loads for `index.html`: the main
+entry is at most 1,609,737 B (1,572 KiB), the initial CSS at most 664,354 B
+(649 KiB), and the initial JavaScript and CSS at most 1,157,156 B after gzip
+level 6. A change that grows any measure past its budget fails. A change that
+shrinks one lowers the recorded budget. Raising a budget is a maintainer
+decision; the editable composer prompt that holds inline `@model` chips raised
+it once (maintainer decision, 2026-11-23), its picker and chip loading on first
+use. Before the workspace tree-shaking re-baseline, the maintainer also
+approved an increase for video offer schemas that the window decodes for
+Needs you (2026-11-22); the window now decodes an offer's envelope only, and a
+kind's payload schema loads with its card, which lowered the gzip budget by the
+1,991 B measured. The question card docked above the composer, with its
+1-9 number keys, raised it again (maintainer decision, 2026-11-24), React 19.3.1, which the
+phone's React Native needs and the workspace shares, raised it by its own size
+(maintainer decision, 2026-11-25), and the
+Settled thread state raised it by 1,592 B of main entry, 187 B of CSS and 358 B
+gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The budgets are exact bytes with no margin for measurement noise, because the same
+source measures identically on macOS and Linux with Bun 1.4.4.
+
+The window build marks every `Schema` call pure and treats every workspace
+package's `src` as free of import-time side effects, so the package barrels do
+not pull whole files into a load that needs only one export; this re-baseline
+(measured 2026-11-23) cut initial gzip by about 108 KiB, while more of the
+remaining startup code now lands in the main entry. The rule applies to the
+renderer build only — server and desktop bundles read `package.json` — and it
+is a contract on the packages: a package module the window imports must not
+run work at import time. Entry scripts that do, such as the CLI's, stay out of
+the window's graph.
+
+The sandbox restrictions notice and Settings share one poll per client and
+scope while the document is visible. A successful change publishes the host's
+snapshot immediately. An older in-flight read cannot replace it. The last
+subscriber stops polling and cancels any outstanding read.
+
+Chat navigation shares one in-flight read between timer and Machine invalidations,
+with one pending follow-up for notices received during that read. Hidden windows
+hold invalidations until visible. Reads have a ten-second deadline and are
+cancelled when their controller is replaced or unmounted; failure keeps the last
+authoritative facts. This bounds snapshot decoding as well as transport work
+without delaying transcript frames or dropping the final navigation refresh.
+
+## Human file editing
+
+**Human file editing.** Work previews of ordinary UTF-8 text and Markdown use
+the shared embedded editor and a Project-confined source read/save route for
+a local window or a paired device (maintainer decision, 2026-11-12; not built yet:
+today the route is local-window only). Full source, physical identity and revision are checked
+independently of preview chunks; no agent or remote write authority is added.
+Draft recovery remains on the client. Code keeps its authoritative file-helper
+save path. [Workspace: File editing](#file-editing) owns
+source restrictions, recovery, conflict comparison, reviewed workspace
+replacements and selection-to-agent proposals.
+
+## Renderer
+
+**Renderer (`apps/web`).** One React application served to the desktop window
+and to authenticated remote browsers alike. It talks to the server through
+`@octant/client-runtime` and never holds authority of its own. In development
+Vite serves it with hot reload; in a packaged build the server serves the
+built assets. A paired browser mounts the remote shell rather than the desktop
+workspace: the same Chat, Work, and Code thread workspaces, driven by the
+ordinary product clients over `createRemoteProductFetch`, which carries each
+request on the device session and never presents a window capability. The
+desktop's window-bound sidebar, dock, and Settings are not served remotely;
+a Code thread there opens its Files beside the thread instead, where a device
+the host's own person paired at Full edits and saves as a window does and any
+other session reads
+([Workspace: Files in a paired browser](#files-in-a-paired-browser)).
+
+## Local client context
+
+**Local client context.** Shared product state is host-owned; window bounds,
+panes, focus, scroll, and unsaved drafts stay client-context state. The local
+trust class is "holds a secret only the host's OS user can read", not "is on
+loopback". Loopback plus an admitted
+Origin says nothing about who is calling: another OS user on the same machine,
+an `ssh -L` forward, a proxy that rewrites `Host`, or a local service account
+all arrive that way, and a forged `Origin` header costs a non-browser caller
+nothing. The secret is the desktop bridge secret, which the host owner projects
+into the owner-only runtime directory. Electron windows and every CLI command
+(`octant agent`, `octant agent mcp`, `octant listener`, pairing, `octant web`) present it on the
+`/api/desktop/*` routes. A browser gets a session only through a one-time
+launch token: the launcher (`octant web`, `octant web --dev`, or the desktop's
+"Open in browser" action) mints it through `/api/desktop/launch-sessions` with
+the bridge secret and opens a URL carrying it in the fragment. `octant web`
+sends the secret only to the host that this OS user's owner-only host receipt
+names (same address and instance), never to an endpoint that merely answers
+`/health`, because another OS user can bind the port while the real host is
+stopped. The token is
+single-use, expires after five minutes, and is bound to the renderer origin it
+was minted for, which must be one this listener serves (below). The renderer
+strips it from the address bar with a history replace before it exchanges it at
+`/api/shell/launch-session`; an exchange from any other origin, or with no
+Origin, is refused and burns the token. `/api/shell/local-session` never mints
+authority: it only refreshes a capability the tab already holds (so a reload
+keeps its session) and answers 401 otherwise. Typing the host address by hand,
+reopening a tab after the host restarted, or opening a copied tab therefore
+shows "Open Octant from the desktop app or run `octant web`" instead of the
+app. Electron, ordinary browsers, and Vite still read the same Machine-owned
+Projects, threads, settings, and journal; a Vite renderer qualifies only when
+the host was started with its origin in `OCTANT_WEB_URL` (the desktop dev loop
+and `octant web --dev` set it for the host they start), and `octant web --dev`
+mints its token for that origin. The context id scopes window-local presentation
+and guards against accidental cross-window commands, but it is not a separate
+Machine or durable authentication epoch. The packaged renderer additionally
+proves its native renderer identity for desktop-only integration. When the host
+instance changes, Electron re-registers every live Project window, replaces the
+main-process authority and renderer identity, and publishes the new capability
+so the renderer rebuilds its clients before snapshot recovery. The loopback
+transport still validates the actual Host header, rejects non-loopback origins,
+and removes process-local registration when its owning client closes. The
+listener admits only its own loopback origin (under any loopback name), the
+packaged renderer, and the development renderer origin named by
+`OCTANT_WEB_URL`; a page on any other loopback port is refused before dispatch
+and gets no CORS grant, because agents start local dev servers whose pages the
+person opens in an ordinary browser. The listener never reflects a non-loopback
+web origin into local authority. One residual window remains: the launcher
+hands the token URL to the system browser as a process argument, which another
+OS user can read for the moment that process runs, and the token is valid until
+the browser exchanges it. The renderer holds the matching
+line before its first request: a launch address that is plain HTTP to a
+non-loopback host is refused with an explanation and never used.
+Requests that send the window capability set
+`redirect: "error"` so a later hop cannot carry the header to an address the
+parser never judged.
+
+## Desktop menu bar
+
+The menu bar is the closed-window fleet roster; the Inbox is the in-window list.
+It prioritizes Open Octant, New task, and three compact sections: **Needs you**,
+**Working**, and **Done since you looked**, at most six rows each. Empty
+sections disappear. A row names the thread title, its mode, and its Project,
+and choosing it opens and focuses that thread in the main window, opening the
+window first when none is open. Local host contains status, browser access,
+applicable lifecycle controls, and redacted diagnostics; Quit Octant retains
+the existing active-work confirmation. The text beside the glyph is `!` while
+the host itself needs attention (provider readiness, a lost host), otherwise the
+count of threads that need the person. The status line and the diagnostics say
+why in plain words ("A provider needs setup (Settings › Providers)", "A provider
+stopped during a task", "The host did not answer"), from a category the host's
+health answer carries; that answer is unauthenticated, so it never names a
+provider. A provider whose check is still running raises nothing.
+
+The roster comes from the host, not from open windows, so it stays current with
+every window closed. The shell registers its own local-window authority for the
+menu bar with the desktop bridge secret it already holds, replaces it when the
+host instance changes, and revokes it when the menu bar goes; it reads exactly
+what any local window could. It polls `GET /api/fleet-activity` with the host
+probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
+`activitySource`:
+
+- **Needs you** is the pending-requests read
+  ([pending requests across modes](approvals.md#pending-requests-and-turn-decisions)): a Work request or
+  any turn decision is `journal`; a Code approval or question, or a Chat
+  question, is `session`, the live provider session parked on it. Code reach is
+  per bound window and the menu bar's own window binds no Code Project, so its
+  Code rows are the requests and decisions each local window with a persisted
+  Code binding could answer, read once per distinct binding since what a window
+  can answer depends only on what it binds; a Code Project no local window
+  binds stays out. A
+  waiting subagent, the agent's own approval, and a Work agent's own question
+  are read the same way. The
+  menu bar's window binds no Project, so its Work and Code rows for them are the
+  waits that each saved local window with a Work or Code Project binding could
+  open, whether or not that window is open now; a window bound to no Project
+  adds none. A Chat thread's own approval is listed for any local window. Each parent is one needs-you
+  row whose `activitySource` is `session`, and like every fleet row it carries
+  the thread title, mode, Project name, state, and time, never the request
+  text, the child's task, or its role. A thread that is both waiting and
+  running is listed once, as needs you.
+- **Working** is each mode's own navigation run state, the journaled fold the
+  sidebar and board already use, so it is `journal`.
+- **Done since you looked** is the one state the host cannot know, because only
+  the shell knows when the person last opened a thread. A thread that leaves the
+  host's list between two successful reads finished; it stays done until the
+  thread is opened in a window or from the menu bar, or runs again. A focused
+  window showing the thread when it finishes never makes it done. A failed or
+  truncated read changes nothing, so a lost host cannot fake a finish. Done rows
+  live in memory and start empty with each app or host instance.
+- `screen` is reserved for an agent CLI seen only in a terminal pane. The
+  contract refuses it for needs you, it never becomes done, it never counts
+  toward the menu-bar number, and its row reads "seen in terminal". No current
+  producer emits it: Octant does not scrape a PTY or screen for agent state.
+
+Each row's tooltip names its source ("read from the journal", "read from the
+live session"). The menu bar raises no notifications; banners and the dock badge
+stay with the renderer's attention signals. The dock badge counts the threads
+that need the person (as the Inbox does), never a finished turn. Windows report only which thread
+they show, which clears that thread's done row and tells the shell the window
+can open a thread it is asked for. The read is answered to a local window or
+a paired device, like pending requests (maintainer decision, 2026-11-12; not built
+yet: today both are local-window only). Titles never enter the public health response or redacted
+diagnostics. Separately managed hosts retain their existing lifecycle
+restrictions. Nothing here writes provider MCP or hook configuration.
+
+Chromium's developer tools (View › Toggle Developer Tools and Reload, and their
+shortcut) stay in development builds and in packaged Preview and candidate
+builds, and are hidden in a packaged stable release, decided by the build's
+version (maintainer decision, 2026-11-06). Octant Nightly hides them whenever
+it is packaged.
+
+View leads with **Show or hide the sidebar**, **Show or hide the terminal** and
+**Show or hide Environment**, then zoom and Full Screen (maintainer request,
+2026-11-29; until then View held only zoom and Full Screen). Each sends one
+fixed command id to the focused window, which runs its own action: the sidebar
+chord's, and the Terminal and Environment tool buttons of the focused pane, so
+the menu reaches nothing a window could not already do. Only the sidebar has a
+chord, and the menu shows the one the window reports from Settings ›
+Keybindings (`Mod+\` by default); the terminal and Environment have none, so
+their items carry none. The menu shows the chord without registering it, so
+only the window's own listener runs it and the action never runs twice: on
+Windows and Linux a registered menu accelerator can fire beside the page's
+listener.
+
+## Desktop context menus
+
+Trusted top-level desktop windows may contribute a bounded native context menu
+through the preload bridge: at most 160 entries, four submenu levels, and labels
+up to 256 characters. Contributions contain presentation and opaque action IDs;
+they cannot supply Electron roles, callbacks, paths, URLs, or native commands.
+The shell returns the selected ID to the same window, which invokes its existing
+renderer action and ordinary server authority checks. Dismissed, refused, closed,
+or navigated windows select no action. Each window owns at most one contributed
+native popup. Embedded Nightly page editing menus use the same native presenter,
+with a separate main-only protocol and fixed Stable page editing commands. Their
+host-issued menu identity captures an already focused standard field's
+incarnation; current source, presentation, layout and native lease are checked
+after metadata waits. Source retirement cancels the owned popup without closing
+the Nightly window. No page labels, selection text or clipboard contents cross
+that protocol. Keyboard invocation binds its paired user gesture to a host-issued
+pending identity; main-only activation uses the current field's verified native
+caret and actual viewport. Cleanup releases cannot activate it, and pending IDs
+never reach the renderer. The supported subset and remaining clipboard acceptance
+are owned by [Nightly's page editing menu rules](nightly-app.md#standard-page-editing-menus).
+
+The desktop's own text editing menu uses Chromium's edit flags and
+fixed native roles; embedded browser frames cannot contribute workspace menus.
+
+## Default Projects and folders
+
+A Work or Code thread started without a chosen Project lands in the mode's
+**default Project**: the host provisions `<default folder>/Work` or
+`<default folder>/Code` on first use, binds it as an ordinary Project marked
+`origin: "default-folder"`, and reuses it after. The default folder is the
+`defaultFolder` shell setting (`~/Octant` unless changed, always inside the
+user's home, and stored by its real path when chosen; see
+[host reads of a bound root](code-worktrees.md#host-reads-of-a-bound-root)), and artifact files
+mirror under its `Artifacts` subfolder until a mirror setting says otherwise. It sits at the top of home rather than in
+`~/Documents`, which macOS guards with a privacy prompt. Work always offers its
+default Project. Code has one choice, the `requireGitRepository` setting ("Code
+needs a Git repository", on by default). Off, a Code thread may start in a
+folder that is not a repository on a `plain-folder` checkout whose head is
+`none`, and that includes the Code default Project; every Git-backed feature
+reports itself unavailable there rather than inventing a revision. On, both are
+refused.
+
+The default-folder wire value preserves the host's native absolute spelling:
+POSIX paths or Windows drive-absolute paths. Drive-relative paths, UNC/device
+namespaces and NUL bytes are refused. Decoding a path does not admit filesystem
+access: the host still checks its own native absolute form, resolves the actual
+ancestors and enforces the existing inside-home rule. A Windows value received
+on another platform is not reinterpreted as a local folder.
+
+The default folder used to be `~/Documents/Octant`, and threads without a
+Project in Code had a separate `allowDefaultFolderThreads` switch beside the Git
+requirement. A stored folder is kept, so an install that stored
+`~/Documents/Octant` keeps it; only an install that never stored one follows
+the new default. A window saves shell settings whole, filled-in folder
+included, so in practice any install that saved a setting while the old default
+was in effect stored it. Default Projects already bound under the old folder
+stay ordinary Projects with their threads, and a changed folder creates a new
+default Project beside them. Settings, journal events, and update commands that
+still carry `allowDefaultFolderThreads` decode, and the switch is dropped: the
+Git requirement each install stored is the one choice it keeps. The host only
+ever stored that switch on with Git not required, so on-and-on never existed;
+an install that had Git off and the switch off now also offers the Code
+default Project, which is the one combination the single choice cannot keep.
+
+Code task creation accepts a plain-folder checkout when the server admits it under
+Code settings. The renderer preserves its proposed branch as delivery intent without
+claiming a checked-out branch; detached Git checkouts remain refused. Git-dependent
+actions continue to report unavailable for plain folders.
+
+## Project scaffolds and colour
+
+A **project scaffold** is a curated catalog entry with a pinned generator, run
+as an ordinary approval-gated Code operation. A moving version fails to
+decode. The host composes the command line from the catalog record and one
+directory name; an entry adds no flag, path, or shell fragment. The directory
+is one segment with no separators, traversal, leading dot, or leading `-`, and
+an existing name refuses the run. Plan refuses a scaffold. It runs confined
+with network allowed, caches in a private directory, installs no
+dependencies, and is never reported created unless it exits cleanly.
+
+Every Project, in any mode, may carry one optional **colour**: a theme palette
+role (red, orange, yellow, green, teal, blue, purple, or pink) the person picks
+as the Project's identity. It lives on the Project record and is journaled as
+`project.color-changed@1`, so every client sees the same colour. Absent means no
+colour was picked and reads as a neutral mark; older Projects and events replay
+without it. `change-project-color` carries the role, or `null` to clear it, and
+follows the same rules as a rename: an archived Project refuses it, and a change
+that would leave the colour as it is journals nothing. The colour grants no
+authority and carries no status.
+
+## Projects with several folders
+
+A Work or Code Project has one **main folder** (its bound root) and any
+number of **extra folders** the person adds, up to 16 (maintainer decision,
+2026-10-31). An extra folder gets the same access as the main folder at each
+thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks may choose an approved working folder; Code checkouts and Git remain bound to their own checkout. Built.
+
+- **Adding and removing.** Only a person adds or removes one, from the
+  Project page's folders card. Add folder… opens the native folder picker on
+  desktop (the host folder browser elsewhere), which issues the same
+  single-use binding receipt a Project's creation or relink consumes, so the
+  path is the folder's real path and an agent, a routine, or an import never
+  supplies one. `add-project-extra-folder` and `remove-project-extra-folder`
+  journal `project.extra-folder-added@1` (the folder, who added it, and
+  when) and `project.extra-folder-removed@1` (the folder, who removed it,
+  and when), each with the whole Project after the change, so replay rebuilds
+  the list. A Project journaled before the field existed replays with none.
+- **Task working folder.** At creation, the person chooses a server-issued
+  folder identity from the current Project and an optional relative subdirectory.
+  The identity binds the Project's main binding revision and the extra folder's
+  journaled addition revision; remove/re-add produces a new identity even if the
+  path and timestamp match. A request supplies no arbitrary absolute root.
+  The provider, terminal default, saved actions and new Work artifacts use this
+  choice. The composer and Environment show it. The choice is immutable for that
+  task, including its subdirectory; a different choice starts a new task. Existing
+  threads without an identity retain their main-folder/checkout interpretation and
+  their existing relative-directory control. This avoids resuming a retained native
+  session against a different root. Missing, removed, relinked or replaced working
+  folders refuse rather than redirect output. A running turn checks its selected
+  identity and physical directory until settlement and cancels on revocation.
+  An extra working folder is shared, including for a child worktree. Code Git,
+  PRs, changed-file receipts and Review still describe that thread's primary
+  checkout only; the UI states that limit.
+- **What can be a folder.** The home folder is an extra folder only once the
+  person confirms its warning (under
+  [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies);
+  built): the add command answers a home folder with
+  `project-extra-folder-needs-confirmation`, the warning, and a fresh
+  single-use receipt for the same folder, window and Project type in place of
+  the spent one, and only a resend with `confirmHomeFolder` spends it. Under
+  the Project's Strict the home folder is refused without the warning,
+  confirmed or not. The confirmed home folder may hold the main folder and the other extra folders;
+  its credential folders stay denied for every confined launch, because the
+  secret guard's denials follow every folder grant. Relinking the main folder
+  inside it is refused until it is removed. The domain policy refuses any
+  folder above home, a system folder (`/`, `/System`, `/Library`, `/usr`,
+  `/etc`, `/private`, `/Volumes` itself and their peers) or a folder inside
+  a system-owned tree, a credential folder in home (`.ssh`, `.aws`,
+  `.azure`, `.gnupg`, `.kube`, `.docker`, `.password-store`,
+  `.config/gcloud`, `.config/gh`, `Library/Keychains`), anything inside or
+  containing one of those, the main folder, a folder inside or around the
+  main folder or another extra folder, and a seventeenth. Relinking the main
+  folder onto or around an extra folder is refused until that folder is
+  removed. A Chat Project has no folders.
+- **What the folders grant.** Every place that confines a thread treats
+  main and extra folders as the Project: the OS profiles give each extra
+  folder exactly the main folder's rule at that level (Seatbelt reads, and
+  writes or a trailing write denial; Bubblewrap a writable or read-only
+  bind), Claude's sandbox lists them in its read and write allow lists and
+  its `additionalDirectories`, Codex's wrapped profile and its approval
+  scope include them, OpenCode's session rules allow reaching them as a
+  folder of the session rather than an outside directory, ACP and Pi
+  profiles bind them, and the Octant Harness file tools accept an absolute
+  path in one, and Octant Shield's fast rules allow reads and edits in one
+  as in the main folder (its command rules keep to the main folder). Plan
+  reads them and writes none, as it does the main folder.
+  Full access stays unwrapped. The deny rules for secrets and the
+  `DEFAULT_DENY_READ_PATHS` refusal of ancestor roots apply to extra folders
+  unchanged. A folder missing on disk at launch is left out of the profile
+  rather than failing it. The lease or connection a runtime reuses is keyed
+  by its folders, and a change applies from the next turn. A Codex thread
+  that resumes after its folders changed first closes the idle lease of the
+  same root and mode that still holds it, as after a posture change.
+- **What the agent is told.** The runtime only sees its working directory,
+  so each Work and Code turn carries an instruction naming the extra folders
+  by absolute path and saying that commands, Git and checkouts start in the
+  main folder.
+- **Code.** A Code Project's main folder may be a Git repository or a plain
+  folder containing Git repositories (even when requiring a Git repository on
+  creation, a plain folder holding at least one discovered repository binds; an
+  empty plain folder without repositories is still refused when that check is
+  on). Repository discovery inspects the main folder, each granted extra folder,
+  and up to two levels beneath them without following symbolic links, skipping
+  hidden folders, dependency directories, and nested linked worktrees, capped at
+  16 repositories (`truncated: true` when more exist); committed submodules
+  (`HEAD:.gitmodules`) are listed under their parent repository without becoming
+  standalone repositories, and `.code-workspace` files offer outside folders
+  through the same single-use extra-folder picker receipt (never granting them
+  automatically; outside folders failing `extraFolderRefusal` are refused).
+  Multi-repository Code threads work both on current checkouts and in linked
+  worktree sets, carrying optional `linkedCheckouts` (up to 15) alongside their
+  primary checkout; single-repository Projects emit no `linkedCheckouts` field,
+  use the unchanged single-repo worktree path and receipt directory, and show no
+  repository picker. Each thread reaches its primary checkout and current
+  `linkedCheckouts` for Git observation, diff, stage, unstage, discard, commit,
+  push, branch switching, and pull-request operations (one repository at a time
+  via a repository picker in Diff and Git/PR, and grouped by repository in a
+  turn's changed-files card), while child runs, workers, automations, and Canvas
+  images remain primary-only and revoking an extra folder revokes root
+  resolution for repositories inside it.
+  Starting a managed worktree thread with `repositories` creates a linked
+  worktree set under one shared thread folder inside the confirmed managed
+  worktree root (one linked worktree per chosen repository on the same branch
+  name so relative sibling paths such as `../lib` keep working), without ever
+  binding the shared thread folder itself as a write root. Before creating any
+  worktree, the host checks branch-name collisions across every chosen
+  repository and issues one managed-root grant per repository. Worktree-set and
+  member receipts live in their own `managed-worktree-set-receipts` directory so
+  single-repository receipts and purge checks stay strictly isolated; any
+  creation failure rolls back already-created members in reverse order, and
+  per-thread roots resolve only while every member receipt is `ready`. For a
+  worktree-set thread, the turn's bound root is the primary repository's linked
+  worktree and its extra bound roots are the other members' linked worktrees
+  in place of their original repository folders (plus any unlinked extra
+  folders), so the original checkouts of chosen repositories are never writable
+  by the confined turn and only host Git launches receive each member's common
+  `.git` after verifying the reciprocal linked-worktree proof. Once every member
+  is `ready`, the host runs non-recursive `git submodule update --init` with
+  hooks (`core.hooksPath=/dev/null`) and `file` transport
+  (`protocol.file.allow=never`) disabled; an initialization failure leaves the
+  thread usable and surfaces a **Try again** action alongside the checkout's
+  submodule listing (state and commit pointer diff; committing and pushing
+  inside submodules stay deferred).
+  Archiving or removing a worktree set is all-or-nothing across every member
+  (locking member receipts in receipt order; every member must be clean,
+  delivered on archive, and idle, or nothing is removed). Any worktree holding
+  an initialized submodule is never force-removed: archive, cleanup, and Remove
+  refuse and name the submodule so unpushed submodule commits survive.
+  Confirmed thread erase still deletes the set's member worktrees, shared folder,
+  and verified linked-worktree Git admin directories (submodule commits
+  included) after warning explicitly that initialized submodule commits will be
+  deleted. In v1, restorable/automatic cleanup refuses worktree sets (and
+  submodules), file rewind on a worktree set covers the conversation only, and
+  forking or moving a worktree-set thread to another computer is refused with a
+  clear explanation; Settings › Code › Worktrees lists archived worktree sets
+  alongside single-repository worktrees.
+  Language services, debug sessions and repository tests also
+  cover an extra folder: a file there is named by its absolute path, and the
+  root authority places it in one of the Project's current extra folders (and
+  refuses any other absolute path) after resolving the checkout, so a window,
+  thread or checkout the main authority refuses reaches no extra folder. A
+  language server or debug adapter for such a file runs with the folder as its
+  own bound root, in a server keyed by the folder; the folder has no file
+  watch, and a debug session's breakpoints and stack frames belong to the
+  folder its program runs in, so one session never spans two folders. Test
+  discovery also reads each existing extra folder's `package.json` and
+  `.octant/tests.json`, with ids of their own and the folder's absolute path
+  as the working directory; a run starts there, with that folder as its root
+  for artifacts, and the sandbox binds the folder as it binds the checkout. Octant's own shell port
+  for the harness starts in the main folder but reads and writes each extra
+  folder as it does the main one, and the ACP client file and terminal tools
+  accept an absolute path or working directory inside an extra folder and
+  bind every Project folder for the command they launch; a path outside all
+  of them is refused. The editor and the Files explorer open, read and save
+  a file in an extra folder under the same checkout authority and the same
+  confinement as the checkout's own: the request names the file by absolute
+  path, the root authority places it in one of the Project's current extra
+  folders after resolving the checkout, and the folder is then the file's
+  root. The explorer lists each extra folder as its own tree beneath the
+  checkout's, labelled with the folder's last component. The explorer watches
+  the checkout and all sixteen eligible extra folders over one shared authenticated
+  stream per thread/window authority. Duplicate views share that stream; the host
+  shares an OS watcher for the same physical root. Each notice identifies its root
+  and names paths relative to it. The host rechecks the current binding and folder
+  membership before registration and delivery; removal or relink ends the stream.
+  Reconnection and truncated notices reconcile every visible tree. Language services
+  watch extra roots too and reconcile open documents after a dropped watch.
+  Requests may name only the checkout or an exact current extra root; a child path
+  is refused. A save there is
+  journaled like any other save of the thread.
+- **Terminals and Project actions.** A Project terminal starts in the main
+  folder unless the person picks an extra folder. A saved action previews its
+  host-resolved task working folder when selected, otherwise the active checkout
+  in a Code thread. Work task actions and new terminals use their task folder;
+  Project-level actions without a task use the main folder. The action's directory is relative to that
+  folder. Explicit picks accept only the main folder or an extra folder the
+  Project record lists, compared as the exact path. See the Project actions
+  rule under [Security and authority](../architecture.md#security-and-authority). Every Project terminal
+  binds all of the Project's folders that exist like the main folder, so the
+  shell can move between them; the pick only chooses where it starts. The
+  header's action buttons offer the pick
+  once a Project has an extra folder. A Code thread's terminal binds every
+  Project folder that exists as a Project terminal does, and its start command
+  may name an extra folder to start in, compared as the exact path the Project
+  lists; the host refuses any other, and a folder missing on disk is left out
+  of the binding. The Terminal tab's menu offers **Restart in** each extra
+  folder (a Project with none shows no pick, and Plan shows none). The pick
+  opens a confirmation naming the destination and explaining that restart stops
+  the shell and every command running in it. Only an explicit confirmation stops
+  it; Cancel preserves it, and New terminal offers a separate shell when available.
+  This terminal-only choice does not change the task's recorded working folder.
+  The first terminal a task opens starts in its recorded working directory.
+- **Work files.** A path relative to the main folder is always the main
+  folder's; a file in an extra folder is named by its absolute path, and the
+  host honours an absolute path only inside one of the Project's current
+  extra folders, never anywhere else. The Work Files listing walks the main
+  folder and then each extra folder under the same confinement and bounds,
+  names an extra folder's entries by absolute path, and opens one through a
+  preview token that resolves to that folder. The Work overview's folder
+  list adds each extra folder's top level after the main folder's, sharing
+  the item limit and naming each by its last component, so it carries no
+  host path. A turn's record of the files that changed while it ran watches
+  every folder the same way, so a file written in an extra folder lists as
+  Work's own. An artifact the host creates for a Work thread takes a name with
+  no path and is placed in the folder that thread works in: its working
+  directory relative to its selected approved root, read from the thread by
+  the host and never from the create request. Without a thread it goes to the
+  main folder. The artifact's record retains its folder identity and relative
+  destination, so revise, rename, conversion, export and preview continue there
+  after replay; a later thread change cannot retarget it. Removing/re-adding or
+  relinking that root refuses these operations without a fallback. Legacy records
+  without an identity retain their main-folder interpretation.
+- **`@file` picker and Code search.** A mention is the main folder's relative
+  path or the absolute path of a file inside one of the Project's current
+  extra folders; the host reads an absolute path only there and reports any
+  other as out of root. The picker lists each existing extra folder with the
+  main folder under the same confinement and root identity checks, and the
+  Code picker offers those files by absolute path. Code search walks the
+  checkout and then each extra folder under the shared budgets, and a match
+  there carries its folder; choosing it opens the file in the editor by the
+  folder's path joined to the match's.
+
+## Zen assistant tool
+
+Zen's assistant arranges the Zen space in front of its window through one
+family, `octant_zen`, offered only to the Chat thread bound as that space's
+assistant on that window ([Workspace]()); no other thread,
+and no other window's space, is reachable through it.
+
+- **Operations.** `get-space` returns the space's version, its dimming and
+  element opacity, and each element's id, kind, title, geometry, stacking, and
+  whether it is minimized, and nothing of what a note, checklist, or pinned
+  thread says. `search-threads` finds threads this window can open, and
+  `pin-thread` pins one as a card. `create-widget` adds an empty Notes,
+  Checklist, or Timer widget, the only kinds the assistant creates.
+  `place-element` moves, resizes, focuses, minimizes, restores, or removes an
+  element, and `update-appearance` changes dimming and element opacity. `help`
+  returns the full usage without touching the space.
+- **Recipes.** Nothing creates a recipe widget: the tool has no operation that
+  proposes one, and the host refuses a caller that tries to place one. A
+  recipe card a space saved before stays readable: it shows, moves, minimizes,
+  and can be removed, and its record still replays from the journal.
+  Rationale: a placed recipe only listed its primitive names and static field
+  values, so the preview and confirm pipeline protected nothing a person could
+  use (maintainer decision, 2026-11-30).
+- **Versions.** Every change names the version it applies to
+  (`expectedVersion`) and returns the new one. A change against an out-of-date
+  version changes nothing and comes back as a `conflict` carrying the space's
+  current version, so a model reads the space again and retries rather than
+  failing blind. `get-space` is how a model learns the version and element ids
+  before its first change.
+- **Authority.** The host decides every call against the window's own space and
+  the assistant binding; input naming a window or space is refused. A timer
+  runs at most eight hours (25 minutes by default).
+  A successful result is journaled as outside content under `octant_zen`; the
+  seven tools it replaced were journaled under their own `octant_zen_*` names,
+  which still read.
+- **Plugin switch.** Zen is a bundled first-party plugin (`zen`, a `ui-surface`
+  component allowed in every mode) that is on by default. While it is off, the
+  host refuses every `/api/zen` route, including the background routes, with a
+  typed `plugin-disabled` result, offers no `octant_zen` tool to any thread, and
+  the renderer cannot open Zen. Switching it off deletes nothing: layouts,
+  backgrounds, focus zones, and events stay on disk and reappear when it is
+  turned back on. The built-in background catalog stays in the host because app
+  backdrops use it too.
+
+## Composer window capture
+
+**Composer window capture.** In the macOS desktop app, the composer's attach
+menu offers **Capture window…** beside **Choose file…**: the person picks one open
+window and a PNG of it attaches through the ordinary image path, so the same
+model, size, and per-turn limits apply and the server checks authority before
+the bytes are stored. It is a person-driven action of the desktop shell, not a
+tool an agent can call, and it does not need Computer use turned on. Three
+steps keep the person in control, each re-checked in Electron main for an owned
+top-level window: listing reads window titles only (a zero-size thumbnail, so
+no pixels), the macOS Screen Recording permission is requested only after the
+composer explained it and the person chose Continue (a person who denied it is
+sent to System Settings instead of prompted again), and a capture reads exactly
+the one window id the list returned, through a display-media stream
+opened for that source alone in a hidden, network-free page on its own in-memory
+session, from which a single frame is drawn. Electron's thumbnail call is never
+used for the capture, because a non-zero thumbnail size reads the pixels of
+every open window before any can be filtered out. A window that closed before the capture is
+reported, never retargeted. Web and phone clients lack the bridge methods, so
+they never offer the entry; other desktop platforms omit them until their
+capture permission model is designed. Capture bytes go to the attachment path
+only, with no telemetry and no copy kept by the shell.
+
+## Project and provider terminals
+
+- **Project terminals.** A person may open a terminal for a Code Project with
+  no thread. It is the person's shell, not an agent's: no provider, tool call,
+  AgentRun, or thread can address it, read its output, or type into it, and
+  nothing it prints enters a prompt. An active Work or Code Project has one;
+  a Work window shows it once the person turns on the Project's **Developer
+  tools**, since a terminal is a developer surface, not authority (the host
+  serves a Work Project's terminal either way, as Work's shell is not the
+  switch's to grant). A server Work Project instead uses the explicit
+  person-operated SSH terminal in its bound Settings row, with Developer
+  tools required throughout its lifetime; its Full remote posture and exact
+  window/registry/binding checks are owned by
+  [Server Projects](server-projects.md#threads). It confers no task
+  authority and a closed SSH session is not proof all remote programs ended.
+  Chat has no root. A local shell runs at the
+  Project's bound root at its current binding revision (the Project's own
+  folder, never a thread's managed worktree) through the same confinement a
+  Code thread's terminal gets, with its own shell state and no credential
+  references. Only the person, at a local window whose workspace holds that
+  Work or Code Project or at a paired device that reaches it, may start, attach to, type into, resize, or stop it. That is the
+  user-initiated terminal the Code policy already lets a local person open in
+  an approval-gated thread without a prompt, so it asks for none and reaches no
+  further than that thread's terminal. A paired device uses it as the local
+  person does (maintainer decision, 2026-11-12). Built: a device that acts as
+  the person ([Paired devices act as the person](remote-client-authority.md#remote-client-authority-and-pairing))
+  starts, attaches to, types into, resizes, reads and stops a shell in a
+  local Work or Code Project it reaches. Its start is journaled with the
+  device as actor, and the host ends it as `authority-revoked` once the
+  device that opened it is revoked, signed out or expired, whoever else is
+  showing it: when the revoke commits to the journal, at the next command on
+  the shell, or at a check every 15 seconds. A device going quiet does not
+  end its shell, so a command started from a phone keeps running after the
+  phone locks (maintainer decision, 2026-11-30). _Rationale:_ this replaces
+  the rule that ended a device's shell as `transport-lost` after a minute
+  with no command from it. Ending it a minute after the last attached device
+  went quiet was considered and rejected, because a command started from the
+  phone would still end when the phone locks. A shell left running is never
+  out of reach: the person picks it up or stops it from any of their windows
+  and devices. Worktree setup stays at a window. The host answers a
+  device's saved-action run and its shell in a server Project as it answers a
+  window's, and no phone or paired-browser screen offers either yet. A device the hub's
+  roster introduced is refused: a remote Code terminal is gated as an agent,
+  and a Project terminal has no thread to hold that approval.
+  **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain
+  shell the person opened in a local Project can be continued from another
+  of their windows or devices. The `list-running` command tells a local
+  window that holds the Project, or a device that acts as the person, the
+  Project's running shells, each with where it was opened: the asker itself,
+  a window on the computer, or a paired device by the name the host holds
+  for it. Either may then attach to one, read its bounded recent output,
+  type into it, resize it and stop it. Nobody else is told of a shell or
+  reaches one: a device below Full, a hub member that is not an owner
+  device, and an agent grant are refused as before, and no window or device
+  learns of or reaches a shell of a Project it cannot open. A device session
+  that is no longer current picks nothing up. A saved action's run, a
+  provider program's terminal and a login on a server (a server Project's
+  shell) stay with the window or device that opened them and are named to
+  no other. One of those that a device opened still ends as `transport-lost`
+  after a minute with no command from that device: only the session that
+  opened it reaches it, so without that rule it would run on with nobody
+  able to read it or stop it. A shell shown in several places is the size of
+  whoever typed into it last: a `resize` from a window or device that is
+  only watching is remembered and applied when it types. Every view of a
+  shell answers a program's questions to the terminal by itself (where the
+  cursor is, which terminal this is, a colour, focus). The host sends the
+  shell only the answer of whoever typed last and never counts an answer as
+  typing, so a program gets one answer and a view that only watches does not
+  take the size by answering. A view that draws a shell's past output
+  (picking it up, or a card back in its slot) answers none of the questions
+  in it: they were asked of whoever watched then, and the view drawing them
+  may be the one that typed last. The one exception is the opening of a
+  shell that view just started, which may still be waiting on its answers
+  (fish waits about two seconds to learn which terminal it has); it is
+  answered once. A stop is journaled with whoever
+  stopped the shell as actor, and every other end with whoever opened it.
+  Each client lists the running shells in its terminal tool, with no screen
+  of their own: under This Project in Zen's Add terminal on the desktop, in
+  the paired browser's Project tools, and in the phone's terminal sheet.
+  Closing the phone's sheet or the paired browser's panel stops no shell,
+  one it opened included, so a command started there outlives the view;
+  every view of a shell has Stop terminal, and the shell stays in the list
+  to pick up or stop (maintainer decision, 2026-12-01). A start whose shell
+  opened only after the sheet or panel had gone is still stopped, because
+  the person never saw it. A window's Quick tools panel still stops a shell
+  it started when the panel closes, and a Zen card never stops its shell on
+  close. The shell runs under the posture a new thread
+  in the Project starts with, approval-gated or Full access where a Code
+  Project remembers it (a Work Project's terminal is approval-gated); Plan never applies, because nothing plans in it. Built: outside Strict the terminal runs unconfined, a Work Project's included, read at each start from the task's Strict value for a terminal opened for a Work task, else the Project's (its own default, else its mode's Settings default); a terminal on a Plan checkout stays read-only ([Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)). Who is
+  asking, the Project, and the binding revision are checked before every
+  command, and a shell that cannot be picked up answers only the window or
+  device session that opened it. Its lifecycle is journaled on its own
+  `project-terminal` aggregate (`code.project-terminal-started@1`,
+  `code.project-terminal-ended@1`); its output stays in the host's bounded
+  in-memory transcript and is never journaled, because it belongs to no
+  thread's record. Archiving the Project or relinking its root ends every one of
+  its terminals as `authority-revoked` at once, and a command that finds the
+  Project inactive or rebound ends the terminal the same way. A host restart
+  ends a terminal still recorded as running as `host-restarted`, since its
+  process did not survive.
+- **Provider terminals.** A Code thread's `start-terminal`, and a Work task's
+  Project terminal `start` (with its `workThreadId`), may ask for
+  `program: "provider"`. The host then resolves the thread's provider's own
+  command-line program with the account binary, folder and launch environment
+  its turns use at the thread's Strict value, and runs it in place of the
+  interactive shell, in the thread's folder: Claude Code and Codex through
+  their tooling account, and an ACP agent whose profile names `interactiveArgs`
+  (Google Antigravity's `agy`, Gemini CLI's `gemini`, both bare) with the
+  environment `sanitizeAcpEnvironment` builds for its launch, less the guards
+  that only keep the piped ACP stream clean (`PROTOCOL_STREAM_GUARDS`:
+  `NO_COLOR`), on the home a turn of that thread runs on (the person's real
+  home outside Strict where the profile's sessions stay in one place, else
+  its managed home;
+  [Provider runtimes](provider-runtimes.md#the-home-an-acp-agent-runs-on)),
+  with its host sign-in folder's variables, and no API key. A Work task's start journals `program: "provider"` on
+  `code.project-terminal-started@1` (optional; absent is a shell), and a Zen
+  card pinned for it records the same, with the program's name, from the
+  host's answer. A Work task's runs
+  by the same rule below in mode `work`, at the task's own level rather than
+  the Full access a plain Project terminal takes outside Strict. It runs the
+  way the thread's turns do (maintainer decision, 2026-11-21): where a turn
+  runs without Octant's sandbox (`providerHoldsLevelWithoutSandbox`: Work or
+  Code outside Strict, outside Plan, with no kept Full-access sandbox and no
+  chosen sandbox policy), the program starts with no confinement wall and no
+  egress proxy, on the provider's own approvals. Under Strict, or where the
+  thread kept its sandbox or a turn holds a chosen sandbox policy, it starts
+  under the thread terminal's confinement, unwidened: an account folder
+  outside the thread's folders stays unwritable there, so a program that must
+  write it can fail to sign in, and the person opens it outside Strict
+  instead. On Linux the confined shell's `HOME` is its own state folder and an
+  account folder outside the thread's folders is not mounted at all, so a
+  program there starts as on a fresh machine. Windows has no Octant terminal
+  sandbox, so a provider terminal that would start confined is refused there
+  rather than opened unconfined: under Strict, including verified Codex at Full
+  access, whose turns the Windows AppContainer sandbox runs, and for a thread
+  that kept its sandbox, whose turns Windows refuses. The command names no
+  program, path or variable. The host refuses the start, and any write to such a
+  terminal, for every caller but the person (their local window or a device
+  they paired), before any approval is consulted, since keystrokes there
+  reach the provider past Octant's approvals (a Work task's is a Project
+  terminal, which already admits only the person). Plan, a Project on a
+  server, a Browser grant, a Project terminal with no Work task, and a
+  provider with no program are refused. Its output follows
+  the thread terminal's replay path and never enters the conversation,
+  transcript or usage ([Workspace: provider terminal]()).
+
+## Terminal output and shell configuration
+
+- **Terminal output paths.** A Code thread terminal's output reaches a window by
+  two paths with different jobs, so latency and durability do not share one
+  setting. The _record path_ writes what the shell printed to the evidence store
+  and the thread's operation journal, coalesced to at most one write per 50 ms
+  per terminal (the first output after a quiet window is written at once), under
+  the unchanged bounds of 64 KiB per chunk and 8 MiB per transcript. That cadence
+  is what keeps a flooding shell away from the evidence store's global
+  100,000-entry ceiling, past which the write is refused and the shell is closed:
+  about 83 minutes of unbroken flood. It is a property of the record path alone;
+  no reader can move it. The _live path_ is a held, read-only
+  `GET /api/code/terminals/live` stream of newline-delimited frames
+  (`threadId`, `checkoutId`, `terminalId`, and an optional `afterCharacters`),
+  fed from the host's in-memory transcript at one frame (16 ms, first output
+  after a quiet window sent at once) and never written to the journal or the
+  store. A frame carries the text, whether it `replace`s what the window holds,
+  the terminal's absolute character offset (`characters`), and the shell's state.
+  A frame's text is at most 64 KiB of UTF-8, counted in encoded bytes rather
+  than characters, so CJK text and emoji are bounded the same as ASCII. Output
+  longer than that is split across consecutive frames in order, never inside a
+  character or a surrogate pair; each frame's `characters` is the offset its own
+  last character ends at, so a window that drops after any frame resumes
+  exactly there, and only the last frame of a publish carries the shell's state.
+  A publish of more than 64 Ki characters, or a reader that fell more than eight
+  frames behind, is sent the bounded tail of the transcript as a replace, not
+  every step it missed.
+  The journal stays authoritative: reload, export, and a window whose live
+  stream is refused or absent (a host without the route, a restarted host) read
+  it exactly as before, and a window that attaches reads its replay from it
+  first. Live frames and journal entries are cut from the same transcript, with
+  the same redaction and the same hold-back of a credential prefix still
+  arriving, so a window sees the same bytes by either path. A window with no
+  offset starts from the transcript's current tail as a replace; a window that
+  lost the stream resumes from the `characters` of its last frame and is sent
+  only what it missed, or the tail as a replace when the host no longer holds
+  that offset. A window may therefore see output that was never journaled: up
+  to one record window (about 50 ms) of it before the journal catches up, and
+  any the evidence store refused when it closed the shell. The journal is the
+  record; the live path is only how fast a window sees it. A window that also
+  reads the journal names that operation, so the host does not collect its
+  journal as one nobody reads while the window is reading live. Authority is the
+  terminal's own: opening the stream passes the
+  check that reading the terminal's state passes (the window that started the
+  shell, for the thread and checkout it belongs to, an active thread, a Project
+  the window can open, an available checkout), before the stream exists so a
+  refusal is a status. The host proves it again every second the stream stays
+  open and ends the stream when it fails, when the window's capability is
+  revoked (including while the shell is still launching, and without waiting
+  for the reader), when the shell is stopped or exits (the last frame carries
+  the state), or when the client leaves. A terminal holds at most four live
+  streams, and a window sixteen. A paired device's rechecks use the admission of
+  the request that opened the stream, which lasts as long as its connection and
+  its Project stays active. The route is a read, so a paired device
+  reaches it under the read authority of its window and sees only a terminal
+  that window owns. Project terminals are unchanged: their output is never
+  journaled and a window reads it from the host's transcript by offset.
+- **Terminal shell configuration.** On Windows a terminal opens the shell
+  Settings › Code › Terminal shell names, only at Full access (the
+  [Windows sequence](windows-platform.md#windows-sequence), step 3). On macOS a thread or Project terminal is
+  the person's login shell (`-l`), and its read roots add, read-only and only
+  where they exist, the shell's rc and login files, the framework trees they
+  source, and the tool homes PATH points into, each listed in
+  `apps/server/src/code/terminalProcessPort.ts`. The rest of the home stays
+  enumerated as denied and writes stay in the bound root and the shell's own
+  state directory. A file is named wherever a file is enough. A directory is
+  granted only when the tool reads it as a tree: a framework (`~/.oh-my-zsh`,
+  `~/.config/fish`) sources files throughout it, and a version manager's shims
+  resolve to toolchains elsewhere in its home (`~/.local/share/mise`,
+  `~/.asdf`, `~/.pyenv`, `~/.rbenv`, `~/.volta`, `~/.nvm`, `~/.bun`,
+  `~/.rustup`), so naming only the shim directory still breaks every command
+  behind it. No listed directory is where a tool keeps credentials; a home that
+  shares its directory with one is granted by its executable subdirectory
+  (`~/.cargo/bin`, never `~/.cargo`), and credential homes such as `~/.ssh`,
+  `~/.aws`, and `~/.config/gh` are never listed. Homebrew and other prefixes
+  outside the home are already readable. A path a rc sources that is not
+  listed fails at the prompt as a permission error rather than widening the
+  grant; adding one is a change to the list under this rule. On Linux the
+  shell's HOME is its state directory with a minimal rc, so none of this
+  applies there.

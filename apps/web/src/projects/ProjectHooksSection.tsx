@@ -1,0 +1,245 @@
+import { useState } from "react";
+import {
+  MAX_PROJECT_HOOKS,
+  decodeProjectHookId,
+  decodeProjectHooks,
+  type ProjectHook,
+  type ProjectHooks,
+} from "@octant/contracts";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantFieldError } from "../ui/base/OctantField";
+import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantTextarea } from "../ui/base/OctantTextarea";
+
+const emptyCommand = { kind: "command", command: "", timeoutSeconds: 60 } as const;
+
+export function ProjectHooksSection(props: {
+  readonly mode: "work" | "code";
+  readonly saved: ProjectHooks | undefined;
+  readonly disabled: boolean;
+  readonly onSave: (hooks: ProjectHooks) => Promise<boolean>;
+}) {
+  const savedKey = JSON.stringify(props.saved ?? []);
+  const [source, setSource] = useState(savedKey);
+  const [hooks, setHooks] = useState<ProjectHooks>(props.saved ?? []);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  if (source !== savedKey) {
+    setSource(savedKey);
+    setHooks(props.saved ?? []);
+  }
+  const disabled = saving || props.disabled;
+  const changed = JSON.stringify(hooks) !== savedKey;
+  const update = (id: string, patch: Partial<ProjectHook>) => {
+    setHooks((list) => list.map((hook) => (hook.id === id ? { ...hook, ...patch } : hook)));
+    setSaveFailed(false);
+  };
+  let valid: ProjectHooks | undefined;
+  try {
+    valid = decodeProjectHooks(hooks);
+  } catch {
+    // Incomplete fields can be edited before the list is saved.
+  }
+  const actions = [
+    { id: "after-turn", label: "After a turn changes files" },
+    ...(props.mode === "code" ? [{ id: "before-commit", label: "Before an Octant commit" }] : []),
+    { id: "manual", label: "Manual" },
+  ];
+  async function save(draft: ProjectHooks) {
+    setSaving(true);
+    try {
+      setSaveFailed(!(await props.onSave(draft)));
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="project-provider-policy project-hooks">
+      <p>
+        Checks run offline in the read-only Work Project folder or Code checkout. Plan turns skip
+        hooks.
+        {props.mode === "code"
+          ? " Before-commit hooks apply to the Commit action in Octant’s Git panel. Commits made in a shell are outside this check."
+          : ""}
+      </p>
+      {hooks.map((hook) => (
+        <fieldset className="project-hooks__rule" key={hook.id} disabled={disabled}>
+          <legend>{hook.name.trim() || "New hook"}</legend>
+          <label>
+            <span>Name</span>
+            <OctantInput
+              maxLength={80}
+              value={hook.name}
+              onChange={(event) => update(hook.id, { name: event.target.value })}
+            />
+          </label>
+          <label>
+            <span>When to run</span>
+            <OctantSelectField
+              aria-label="When to run"
+              disabled={disabled}
+              options={actions}
+              value={hook.event}
+              onValueChange={(event) => {
+                if (event !== "after-turn" && event !== "before-commit" && event !== "manual")
+                  return;
+                update(hook.id, {
+                  event,
+                  onFailure: "report",
+                  ...(event !== "after-turn" && hook.action.kind === "prompt"
+                    ? { action: emptyCommand }
+                    : {}),
+                });
+              }}
+            />
+          </label>
+          {hook.event === "after-turn" ? (
+            <label>
+              <span>Action</span>
+              <OctantSelectField
+                aria-label="Action"
+                disabled={disabled}
+                options={[
+                  { id: "command", label: "Run a command" },
+                  { id: "prompt", label: "Send a prompt" },
+                ]}
+                value={hook.action.kind}
+                onValueChange={(value) =>
+                  update(hook.id, {
+                    action: value === "prompt" ? { kind: "prompt", text: "" } : emptyCommand,
+                    onFailure: "report",
+                  })
+                }
+              />
+            </label>
+          ) : null}
+          {hook.action.kind === "command" ? (
+            <>
+              <label>
+                <span>Command</span>
+                <OctantInput
+                  maxLength={500}
+                  value={hook.action.command}
+                  onChange={({ target }) => {
+                    if (hook.action.kind === "command")
+                      update(hook.id, { action: { ...hook.action, command: target.value } });
+                  }}
+                />
+              </label>
+              <label>
+                <span>Timeout in seconds</span>
+                <OctantInput
+                  type="number"
+                  min={5}
+                  max={600}
+                  value={hook.action.timeoutSeconds}
+                  onChange={({ target }) => {
+                    if (hook.action.kind === "command")
+                      update(hook.id, {
+                        action: { ...hook.action, timeoutSeconds: Number(target.value) },
+                      });
+                  }}
+                />
+              </label>
+              {hook.event === "manual" ? null : (
+                <label>
+                  <span>On failure</span>
+                  <OctantSelectField
+                    aria-label="On failure"
+                    disabled={disabled}
+                    options={[
+                      { id: "report", label: "Report in the thread" },
+                      hook.event === "before-commit"
+                        ? { id: "block-commit", label: "Block the commit" }
+                        : { id: "ask-agent-to-fix", label: "Ask the agent to fix" },
+                    ]}
+                    value={hook.onFailure}
+                    onValueChange={(onFailure) => {
+                      if (
+                        onFailure === "report" ||
+                        onFailure === "block-commit" ||
+                        onFailure === "ask-agent-to-fix"
+                      )
+                        update(hook.id, { onFailure });
+                    }}
+                  />
+                </label>
+              )}
+            </>
+          ) : (
+            <label>
+              <span>Prompt</span>
+              <OctantTextarea
+                maxLength={2000}
+                value={hook.action.text}
+                onChange={(event) =>
+                  update(hook.id, { action: { kind: "prompt", text: event.target.value } })
+                }
+              />
+            </label>
+          )}
+          <label className="project-actions__preparation">
+            <OctantCheckbox
+              checked={hook.enabled}
+              onChange={(event) => update(hook.id, { enabled: event.target.checked })}
+            />
+            <span>Enabled</span>
+          </label>
+          <OctantButton
+            type="button"
+            variant="ghost"
+            aria-label={`Remove ${hook.name || "hook"}`}
+            onClick={() => setHooks((list) => list.filter((other) => other.id !== hook.id))}
+          >
+            Remove
+          </OctantButton>
+        </fieldset>
+      ))}
+      {changed && valid === undefined ? (
+        <OctantFieldError>
+          Enter a name and a command or prompt for each hook. Command timeouts must be 5–600
+          seconds.
+        </OctantFieldError>
+      ) : null}
+      {saveFailed ? (
+        <OctantFieldError>The Project hooks could not be saved.</OctantFieldError>
+      ) : null}
+      <div className="project-hooks__actions">
+        <OctantButton
+          type="button"
+          variant="ghost"
+          disabled={disabled || hooks.length >= MAX_PROJECT_HOOKS}
+          onClick={() =>
+            setHooks((list) => [
+              ...list,
+              {
+                id: decodeProjectHookId(crypto.randomUUID()),
+                name: "",
+                event: "after-turn",
+                enabled: true,
+                action: emptyCommand,
+                onFailure: "report",
+              },
+            ])
+          }
+        >
+          Add hook
+        </OctantButton>
+        <OctantButton
+          type="button"
+          disabled={disabled || !changed || valid === undefined}
+          onClick={() => {
+            if (valid !== undefined) void save(valid);
+          }}
+        >
+          Save hooks
+        </OctantButton>
+      </div>
+    </div>
+  );
+}

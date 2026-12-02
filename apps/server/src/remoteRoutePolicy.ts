@@ -19,10 +19,12 @@ import {
   OWNER_SESSION_HEADER,
   OWNER_UNLOCK_HEADER,
   PUBLIC_FORWARD_MAX_WIRE_BYTES,
+  PROJECT_HOOK_RESULTS_PATH,
   REMOTE_SERVER_PROXY_RELAYED,
   REMOTE_SERVER_PROXY_RELAYED_HEADER,
   SHELL_SETTINGS_PATH,
   VISITOR_FETCH_ANSWER_MAX_BYTES,
+  REPO_LESSON_PATH,
   SERVICE_OFFERS_DECIDE_PATH,
   SERVICE_OFFERS_PATH,
   SERVICE_OFFER_DECISION_MAX_BYTES,
@@ -100,6 +102,7 @@ const REMOTE_CONTENT_TYPES = [
 ] as const;
 
 const LOCAL_ONLY_PREFIXES = [
+  REPO_LESSON_PATH,
   "/api/desktop",
   // A window's own shell: its bootstrap, its workspace commands and the two
   // local sessions. The shell settings route beside them is forwarded below.
@@ -1406,6 +1409,12 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedRequestHeaders: [...REMOTE_REQUEST_HEADERS, "x-octant-code-thread-id"] as const,
     allowedContentTypes: ["text/plain"] as const,
     maxBodyBytes: 64 * 1_024,
+  },
+  {
+    kind: "exact" as const,
+    path: PROJECT_HOOK_RESULTS_PATH,
+    methods: ["GET"] as const,
+    maxResponseBytes: 2 * 1_048_576,
   },
   // Benchmark reads and the stars write. Saving or deleting a suite and starting,
   // cancelling, or purging a run are forwarded with the person-paired device

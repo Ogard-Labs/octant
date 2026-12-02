@@ -31,6 +31,15 @@ afterEach(() =>
   directories.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true })),
 );
 
+function nativePython(): string {
+  // Resolve the Xcode shim before launch so a socket test does not need access to its selector.
+  return process.platform === "darwin"
+    ? realpathSync(
+        execFileSync("/usr/bin/xcrun", ["--find", "python3"], { encoding: "utf8" }).trim(),
+      )
+    : "/usr/bin/python3";
+}
+
 function fixture() {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "octant-policy-native-")));
   directories.push(base);
@@ -469,7 +478,7 @@ if cat "$3/outside"; then exit 35; fi
     const server = createServer((socket) => socket.destroy());
     await new Promise<void>((resolve) => server.listen(socketPath, resolve));
     try {
-      const command = `/usr/bin/python3 -c 'import socket; print("unix-client-ready", flush=True); s=socket.socket(socket.AF_UNIX); s.connect("${socketPath}")'`;
+      const command = `"${nativePython()}" -c 'import socket; print("unix-client-ready", flush=True); s=socket.socket(socket.AF_UNIX); s.connect("${socketPath}")'`;
       const open = run(command, {
         ...sandboxPolicy,
         policy: { ...sandboxPolicy.policy, network: "unrestricted" },
@@ -608,7 +617,7 @@ s=socket.socket(); s.connect(("127.0.0.1", ${proxyPort})); s.sendall(b"GET http:
         },
       };
       const launch = makeProcessConfinementLive().prepare({
-        executable: "/usr/bin/python3",
+        executable: nativePython(),
         args: [join(f.project, "probe.py")],
         boundRoot: f.project,
         temporaryDirectory: f.scratch,

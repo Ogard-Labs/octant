@@ -47,18 +47,18 @@ Account/model/API-key permissions, actual provider sandbox enforcement, billing
 and a live remote turn require a separately authorized provider check. Synthetic
 HTTP, outside RPC, journal, route, client and rendered tests establish local
 behavior only. No hard per-job spend enforcement is claimed; the
-[cloud-job authority rule](../architecture.md#provider-cloud-jobs) refuses any
+[cloud-job authority rule](#provider-cloud-jobs) refuses any
 current thread or Project spend ceiling.
 
 ## Key providers
 
 Claude Code, Codex, Mistral Vibe, OpenCode, and every other ACP agent run as
-themselves inside Octant ([Architecture: key providers run as themselves](../architecture.md#providers);
+themselves inside Octant ([Architecture: key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts);
 the other ACP agents are in [ACP agents run as themselves](#acp-agents-run-as-themselves)).
 The person's own setup is on by default, so the switch-offs below apply only
 where the person turned the setup off for an account or a thread. Each key
 provider's wire behaviour, gated by the thread's
-[guardrail level](../architecture.md#security-and-authority) (on by default at
+[guardrail level](approvals.md#guardrail-levels-and-strict) (on by default at
 every level; the person turns it off per account or per thread):
 
 | Provider     | With the setup off                                                                                                                                  | With the setup on                                                                                                                                                                                        | Built                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -106,7 +106,7 @@ Plan" also starts with `strictMcpConfig: false` and `user`, under a flag
 `disableClaudeAiConnectors`, so only the marked servers start; Codex switches
 every unmarked server off by name in a Plan thread's config, and OpenCode's
 Plan launch carries only the marked servers
-([Plan and Chat tool parity](../architecture.md#security-and-authority)). A Project's `.mcp.json` stays held until
+([Plan and Chat tool parity](approvals.md#approval-policies)). A Project's `.mcp.json` stays held until
 the person trusts the Project: Claude Code 2.1.211 reads `.mcp.json` only
 while the `project` setting source is on, its home servers only while `user`
 is, and its per-folder servers only while `local` is (read from the bundled
@@ -285,7 +285,7 @@ unverified), as specified below. Remaining Vibe Code allowance is not in
 that ACP usage update: when the instance uses API-key authentication,
 Octant reads the monthly window from Mistral's billing endpoint with the
 key Settings already holds, under the
-[account usage endpoint](../architecture.md#security-and-authority) rule.
+[account usage endpoint](provider-registry.md#provider-sign-in-and-account-usage) rule.
 Pay-as-you-go on at a spent included window is extra usage, not an account
 stop.
 Native review remains unimplemented. Supplementary file-review
@@ -653,7 +653,7 @@ normalized JSON input, no other tool call in between; pure policy in
     an `Edit`, `Write`, or `NotebookEdit` start the checkout-relative path; a
     start streamed before its input names it instead on one `tool-progress`
     once the whole input arrives
-    ([Octant Shield](../architecture.md#octant-shield)). They are loop-checked except
+    ([Octant Shield](shield.md#octant-shield-1)). They are loop-checked except
     `Edit`, `Write`, and `NotebookEdit` (whose `tool-call-content` intentionally
     omits file contents and keeps only the path, marked `partial: true`, so
     each call resets the consecutive streak instead of falsely matching on path
@@ -741,7 +741,7 @@ switch of the runtime, not a documented interface: a runtime that ignores or
 renames it leaves the tool out, and Octant admits `Artifact` only in a session
 that offers it ([full built-in tool set](#full-built-in-tool-set)).
 
-Under [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority)
+Under [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)
 (maintainer decision, 2026-11-16; designed, not built), the account switch
 alone decides whether a Work or Code launch offers `Artifact`; the thread's
 Canvas or artifacts choice only points Octant's delivery instructions. The
@@ -869,7 +869,7 @@ allow), so a launch that lacks a requested tool still runs.
 
 ### Full built-in tool set
 
-Decided under [the provider's own permission system decides](../architecture.md#security-and-authority)
+Decided under [the provider's own permission system decides](approvals.md#approval-policies)
 (maintainer decision, 2026-11-15; built outside Strict): outside Plan and Chat
 Octant offers Claude Code's full built-in tool preset with no Octant deny
 list, and maps its levels onto Claude Code's own permission modes (Ask first
@@ -1145,7 +1145,7 @@ approval reads "Bash outside the sandbox". Full access with its sandbox keeps
 the retry off. Each sandboxed launch carries the `user.name` and
 `user.email` git resolves in the checkout (`git config --includes --get`, so
 every scope and any `include` or `includeIf` file counts) as `GIT_AUTHOR_*`
-and `GIT_COMMITTER_*`, since the sandbox cannot read `~/.gitconfig` ([Architecture: Git and pull requests](../architecture.md#modes-chat-work-and-code)).
+and `GIT_COMMITTER_*`, since the sandbox cannot read `~/.gitconfig` ([Architecture: Git and pull requests](pull-requests.md#git-and-pull-requests)).
 
 A call's working directory follows the session, as it does in Claude Code:
 after `cd apps/web` the hook names that folder, and the gate accepts any
@@ -1367,7 +1367,7 @@ as the `additionalContext` of that subagent's next `PreToolUse` hook, matched by
 the hook's `agent_id`; a subagent that makes no further tool call before it
 finishes never reads it, and the row says so when the message is sent. Both
 reach only the running turn's own session, under Stop's authority
-([Architecture: provider-started subagents](../architecture.md#person-memory)).
+([Architecture: provider-started subagents](agent-runs.md#delegation-and-managed-child-runs)).
 
 #### Workflows
 
@@ -1409,7 +1409,7 @@ its cursor; the turn then resumes it as any session. Claude keeps a session
 under its folder and resume looks there, so a copy is made only for the
 source's own folder, mode and sign-in: a fork onto its own worktree, a turn
 with no anchor, or a failed copy goes back with the text handoff
-([Architecture: native session anchors](../architecture.md#native-session-anchors)).
+([Architecture: native session anchors](provider-sessions.md#native-session-anchors)).
 `rewindFiles` is not used; files go back through Octant's checkpoints.
 
 #### Plan mode as level changes
@@ -1689,7 +1689,7 @@ wake-up would still sit in the runtime's scheduler of a held turn; answering
 the call leaves the runtime nothing to fire.
 
 The host's side, a `thread-wakeup` aggregate of its own, owns everything
-after that ([Architecture: wake-ups](../architecture.md#modes-chat-work-and-code)):
+after that ([Architecture: wake-ups](routines.md#wake-ups-a-threads-agent-schedules)):
 each wake-up is journaled, listed above the thread's composer with its next
 fire time and Cancel, and starts a turn in its thread at its time. Chat runs
 in Plan for Claude, so a Chat thread never holds these tools, and neither
@@ -1718,7 +1718,7 @@ rules (see [Native plan capture](#native-plan-capture)).
 ## Codex
 
 Under
-[Providers run in their own sandbox](../architecture.md#security-and-authority)
+[Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)
 (maintainer decision, 2026-11-15; built for Codex), a Work or Code thread at
 Guarded or Reviewed outside Strict runs Codex's native workspace-write sandbox
 and escalation in place of Octant's profile. The shared rule for every
@@ -1811,7 +1811,7 @@ run every command unasked (below).
 
 Under Strict, in Plan and in Chat, every Codex app-server below Full access
 runs under Octant's profile, and the
-[confinement matrix](../architecture.md#security-and-authority) owns what that
+[confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix) owns what that
 profile allows and why. The wire mapping that follows from that profile:
 
 Every turn restates its sandbox policy and writable roots after resume; the
@@ -1958,7 +1958,7 @@ Full access is the exception: there no Octant profile wraps the process, so
 the review thread starts under the session's own Codex permissions profile,
 the one admitted at session start with the protected files denied, and is
 refused when no such profile was admitted
-([Codex's own sandbox on Windows](../architecture.md#codexs-own-sandbox-on-windows)). Rationale for a
+([Codex's own sandbox on Windows](windows-confinement.md#codexs-own-sandbox-on-windows)). Rationale for a
 thread of its own over running inline on the session's thread, as Codex's
 terminal client does: `thread/start` takes the level at once, whereas the
 session's thread holds whatever its last turn stated; a Strict thread before
@@ -2191,7 +2191,7 @@ Full access list applies at every level, so OpenCode's own tools use the
 other protected files as on their own, and its wall drops the same files
 (`protectedFiles: "provider-sign-ins"`); Strict keeps the whole list below
 Full access ([Architecture: Octant adds no restrictions of its own unless
-Strict is on](../architecture.md#security-and-authority)). A Full access launch
+Strict is on](approvals.md#approval-policies)). A Full access launch
 runs outside Octant's sandbox, so no OS rule narrows with it; one that kept
 its sandbox keeps the Accept edits wall and its whole OS deny list. Plan also allows
 OpenCode's other read-only tools without asking: `todowrite`, `todoread`,
@@ -2217,7 +2217,7 @@ the releases the hostile-configuration check was repeated against (2.0.27
 passed the same check and the same app-tool round trip through a real launch
 as 2.0.22, with no change to routes or events), on macOS and Linux, where
 the probe registers an empty bridge and OpenCode lists its tools (Linux
-built under [Provider reach Octant no longer narrows](../architecture.md#security-and-authority),
+built under [Provider reach Octant no longer narrows](approvals.md#approval-policies),
 maintainer decision, 2026-11-16). A Linux launch reaches the bridge as Pi's
 does: on the shared host network a provider launch has by default, or, when
 Network limits proxy the launch, through the egress forwarder's loopback
@@ -2242,7 +2242,7 @@ every mode there. On Linux it runs turns in every mode too (maintainer
 decision, 2026-11-16, replacing the 2026-11-14 refusal of Chat and Plan): its
 Chat and Plan launches start processes inside a read-only capsule with the
 same stand-in first on `PATH`, and the probe attests that capsule
-([Plan and Chat tool parity](../architecture.md#security-and-authority)). On Windows
+([Plan and Chat tool parity](approvals.md#approval-policies)). On Windows
 it runs turns in every mode outside Strict without an Octant jail (below). A
 host that is neither macOS, Linux, nor Windows refuses a Chat or Plan launch before
 it starts with a sentence naming why and reports `turnModes` with Chat and
@@ -2340,7 +2340,7 @@ secret stays where the person keeps it. Plan keeps them off, and Chat's confinem
 what they run. Today `task` follows the level like any other call: it asks
 at Guarded, goes to the reviewer at Reviewed, runs at Full access and is
 denied in Plan. Decided (maintainer decision, 2026-11-15; designed, not built;
-[the provider's own permission system decides](../architecture.md#security-and-authority)):
+[the provider's own permission system decides](approvals.md#approval-policies)):
 `task` is always allowed outside Plan, and Plan still denies it. Sessions OpenCode's `task` tool delegates to are followed from
 their `session.created` event, which names the parent: each is shown as a
 child run (starting, running, completed or failed), its permission and
@@ -2429,7 +2429,7 @@ release whose server was read for them (read again at 2.2.0). `GET
 `server:prompt`. The probe lists them into the observation's `commands`, and a
 Work or Code session replaces that list when it starts or resumes, as Claude
 Code's and an ACP agent's are ([Architecture: the composer's `@` and
-`/`](../architecture.md#person-memory)). The answer is untrusted: a body over
+`/`](#managed-runtime-tool-transport)). The answer is untrusted: a body over
 256 KiB lists none, and an entry whose name Octant cannot send as `/name` is
 dropped. The observation is the instance's, so it holds the list of
 whichever Project's session started last; a turn whose prompt opens with
@@ -2909,7 +2909,7 @@ Strict on. Rationale: both providers already carry every side effect to
 Octant as an approval, the same rule that holds the level for them on
 Windows, so outside Strict the wall below Full access only added a limit of
 Octant's own ([Architecture: Octant adds no restrictions of its own unless
-Strict is on](../architecture.md#security-and-authority)).
+Strict is on](approvals.md#approval-policies)).
 
 ## ACP agents
 
@@ -3231,7 +3231,7 @@ that ignores them follows the host's default as before, and
 
 ### Own sandboxes checked and not switched
 
-Under [Providers run in their own sandbox](../architecture.md#security-and-authority)
+Under [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)
 an agent's own sandbox replaces Octant's profile only where it keeps other
 providers' sign-ins unreadable: one provider never reads another's
 credentials, Strict or not, as OpenCode's launch outside Strict keeps the
@@ -3382,7 +3382,7 @@ only when the agent's `initialize` result advertises `mcpCapabilities.http`
 (or the profile names a reviewed release that accepts it unadvertised, and
 the running release is that one or later) and the
 host is macOS, Linux or Windows (Linux built under
-[Provider reach Octant no longer narrows](../architecture.md#security-and-authority),
+[Provider reach Octant no longer narrows](approvals.md#approval-policies),
 maintainer decision, 2026-11-16; Windows under
 [Windows launches](#windows-launches)). A Linux launch reaches the bridge on the
 shared host network, or through the egress forwarder's loopback relay for
@@ -3411,7 +3411,7 @@ named by its path in the thread's attachments folder, which the agent's launch
 confinement reads and never writes, at every level; an ACP `resource_link`
 block is not sent, since the path in the message already reaches every agent.
 In Chat a file the agent does not take natively follows Chat's rule
-([Plan and Chat tool parity](../architecture.md#security-and-authority)). An
+([Plan and Chat tool parity](approvals.md#approval-policies)). An
 attachment of a kind the agent advertised no block for is refused rather than
 dropped; audio to an agent without the `audio` block goes as an embedded
 resource where it advertises embedded context.
@@ -3989,7 +3989,9 @@ The host decides every step:
   **Trust** runs them (`npm rebuild --prefix <folder> --ignore-scripts=false`)
   with no further prompt (maintainer decision, 2026-11-19): natively outside
   Strict, and inside Octant's sandbox with writes limited to the agent's own
-  install folder under Strict. Each run is journaled as
+  install folder under Strict. On macOS, confined npm uses the absolute
+  system shell `/bin/sh` for lifecycle scripts. A bare `sh` search failed
+  with `EPERM` on macOS 27 before reaching the shell. Each run is journaled as
   `provider.acp-agent-install-scripts-ran@1` with its outcome, actor, timestamp
   and whether it was sandboxed. A failed script journals the failure, returns a
   clear failure value and leaves the agent untrusted so the person can retry or
@@ -4397,7 +4399,7 @@ On a Windows host every provider family launches with no Octant sandbox,
 decided per launch from that launch's own mode, level and Strict value
 (`windowsProviderLaunch` in the domain's `guardrailPolicy.ts`); the rule and
 its status are in
-[Architecture: Windows below Full access](../architecture.md#current-release-boundary).
+[Architecture: Windows below Full access](windows-confinement.md#windows-below-full-access).
 
 - **Full access** with the sandbox off starts unconfined and asks nothing, as
   on every platform.
@@ -4444,7 +4446,7 @@ its status are in
   switch to Full access (Work and Code only, since Chat turns run at Ask
   first), or use a Mac or Linux host (`acpWindowsLaunch` in
   `acpProcess.ts`). On macOS and Linux the sandbox's deny rules are that
-  hold-back ([ACP agents outside Strict](../architecture.md#security-and-authority));
+  hold-back ([ACP agents outside Strict](provider-confinement.md#sandbox-and-confinement-matrix));
   Windows has no sandbox to hold it, and unwrapped Kimi Code 0.38.0 started
   a trusted Project's `.mcp.json` server at `session/new` with no approval
   asked. Full access, a session with the person's own setup on, and a
@@ -4503,3 +4505,443 @@ its status are in
 - Sign-in dialects: `apps/server/src/providers/directEndpointSubscriptionOAuth.test.ts`,
   `chatGptPlanProfile.test.ts`, `packages/domain/src/subscriptionOAuthCatalog.test.ts`,
   and `packages/provider-sdk/src/subscriptionOAuthConformance.test.ts`.
+
+## Managed runtime tool transport
+
+Managed runtime tool transport uses the provider SDK's existing tool-request
+and tool-answer contract. The adapter's in-process server exposes only the
+current app-authored catalogue; external provider tool-server configuration
+stays disabled. Code browser sessions can request an inline approval without
+raising thread access. The grant is bound to the exact browser context and
+owner, and browser-service policy is checked again before effects. Answering
+the prompt with "always allow" journals the origin into shell settings, so a
+new browsing context for that origin opens without asking — in Code, in Work,
+and for later sessions — until the person forgets it under Settings; rebinding
+an existing context to a different model or authority still asks, because the
+remembered grant covers the page, not who drives it. The remembered set grows
+only through that approval answer: `replace-settings` may remove an origin but
+rejects additions, so a client cannot grant itself origins the prompt never
+showed. A remembered origin covers Private pages only; a page in a Project or
+Personal Browser profile asks for each origin and remembers the pair (origin,
+profile), never one without the other
+([Browser profiles](browser-profiles.md#the-agent-on-a-signed-in-page)).
+A Private page needs no site approval at any level and may navigate across
+origins, this computer and its network included (maintainer decision,
+2026-11-17; before, only at Full access); a profile page keeps its site
+approval at every level, which the person can remember or widen to "Allow all
+sites in this profile" ([the Full access rule](approvals.md#guardrail-levels-and-strict)). A
+remembered origin therefore matters only on a profile page now. Built: the
+agent tool and the person's Browser open a Private page with the any-site
+entry in its allowlist, which the browser service admits alone and never
+beside a stored profile
+([Browser for agents](browser-agent-tool.md#refusal-and-expiry-recovery)).
+Plan admits only the Browser operations that read the page already open in
+the thread's own Browser (`audit` among them) and `stop`, and refuses every
+other one as `plan-mode-read-only`, a recording included, from one table of
+operations; a recording already running when Plan begins is stopped and
+discarded ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode)).
+Downloads in the agent's Browser
+are blocked on every page unless the person turns on "Let agents download
+files" in Settings (a shell setting a local window or a device the host's own person paired writes by maintainer decision, 2026-11-12; off by
+default below Full access and on by default at Full access). Then a download
+an agent action starts is held in a private
+temporary folder of the host, never the workspace, and saved only by the
+agent's `download-save` as a new file in `downloads/` of the thread's
+workspace. At Full access the save does not ask; below it the save asks the
+person, and "Always allow" is remembered per site, folder and profile
+(maintainer decision, 2026-11-12): the remembered entry records the stored
+Browser profile the page was in, and covers a later transfer only on a page
+in that same profile, so an answer given on a Private page does not cover the
+same site signed in under a profile. The path checks hold at
+every level. A symbolic link is refused at every level, programs, installers
+and scripts only below Full access, and a terminal grant and Plan cannot save;
+a paired device saves as a local window does (maintainer decision, 2026-11-12; not
+built yet: today a paired device cannot save)
+([Browser for agents: Download](browser-agent-tool.md#download)). A
+download the person starts in the Browser pane saves to the Downloads folder
+at every level. Ordinary uploads do not ask at Full access; below it they ask
+and "Always allow" is remembered per site, folder and profile, as for a
+save. The size and held-file caps are
+Settings defaults, not constants (maintainer request, 2026-11-12), and so is
+the count of files one upload may send, five by default. Work and Code ask on
+the same Browser approval card and read the remembered answer through one
+function, so "Always allow" exists in both. An answer given on a Private page
+covers Private pages alone; an answer remembered before the page was recorded
+was given for the site and folder on any page and keeps covering that until
+the person forgets it (maintainer decision, 2026-11-13). At Full access a download is not
+held for a second call: it is saved into `downloads/` as the action that
+started it answers, with the size cap, the link checks and the journal record
+unchanged (maintainer decision, 2026-11-13). An unanswered ask waits for its
+answer and never expires into a refusal. Not yet checked: the person's own
+download has not been run in a packaged window. A local person may separately review a
+fixed-content routine upload manifest from one approved Project folder, binding
+caller/model/authority, profile/site, exact files, quota and expiry. It grants no
+account access or downloads; revocation and expiry close affected contexts, and
+restart restores none. The [upload specification](browser-agent-tool.md#recurring-upload-manifests)
+owns its file, quota and per-operation rules.
+
+Tool definitions carry the agent's usage guidance alongside their argument
+schemas. App-owned tools are capability families: one tool per object —
+`octant_browser`, `octant_computer`, `octant_threads` and `octant_terminal` in
+Work and Code, in Code `octant_apple`, `octant_android`, `octant_pull_request`,
+and `octant_github`, and for Zen's assistant `octant_zen` — with its actions in
+an `operation` enum. The always-visible tool prefix stays small and
+cache-stable, so a family's description says only what an agent must know
+before its first call, and its `help` operation returns the full usage on
+demand. The managed tool set answers help from the family's own static text
+(`withToolFamilyHelp`) and only for a family the turn offers; help never
+reaches the family's executor, so every other action passes the same server
+policy before any effect. A family whose grant or capability is off is
+omitted rather than advertised and refused: Browser when the provider has no
+verified tool transport, the thread's tool constraints exclude it, or a Code
+host lends no browser; Apple or Android when the host has no toolchain to
+lend; the threads tool's `board` operation and the side-task tool's `board`
+target outside the designated planner thread. A family whose operations differ
+by turn lists only the ones this turn may use in its enum, and its `help`
+covers only those: `octant_threads` drops `send`, `acknowledge`, and
+`receipts` in Plan and in Work. Browser shares one definition across modes.
+
+Omission is decided per session where the runtime keeps its own tool list,
+because a tool list sits at the start of a provider's cached prompt and any
+change to it re-bills the whole conversation:
+
+- **Claude Code** lists a tool from the first turn that offers it until the
+  session ends. A tool a later turn adds reconnects the in-process server
+  (removed, then added again), because Claude Code ignored a replacement
+  server under the same name and kept the tools it first listed (2.1.211
+  against a local stand-in endpoint). A listed tool the turn does not offer
+  stays listed and is refused before it runs, by the permission callback and
+  the pre-tool hook with "This Octant tool is not available in this turn",
+  and by the server itself if a call still arrives. A turn that offers no
+  tools leaves the server connected. A new session lists only what its first
+  turn offers.
+- **Codex** takes its tools in `thread/start.dynamicTools`, which
+  `thread/resume` does not accept, so a Codex thread keeps the tools it
+  started with; one not offered in a later turn is refused by the host's tool
+  policy, and one first offered later does not reach that thread. The driver
+  records definition fingerprints with the starting names. New or changed
+  definitions require the person's explicit fresh-session text handoff choice;
+  the host never pretends a resume changed Codex's fixed catalogue.
+
+Each mode offers only its admitted tools, so every runtime receives the same
+definitions without a separate global tool installation or prompt catalogue,
+through the transport its adapter verified:
+
+| Runtime                             | App-managed tool transport                                                                                                                                                                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code                         | The Agent SDK's in-process MCP server `octant`, owned by the provider connection                                                                                                                                                                    |
+| Codex                               | App-server `thread/start.dynamicTools`                                                                                                                                                                                                              |
+| OpenCode                            | A connection-private loopback MCP endpoint, registered through OpenCode's own server API                                                                                                                                                            |
+| ACP runtimes                        | An HTTP MCP bridge when the runtime advertises and accepts it; ACP client file and terminal capabilities are separate                                                                                                                               |
+| Pi                                  | Octant's own Pi extension, calling a token-authenticated loopback bridge                                                                                                                                                                            |
+| Native harness and direct endpoints | Definitions in the request, for models with verified tool support                                                                                                                                                                                   |
+| Typed CLI in a thread terminal      | Browser only, on a loopback MCP endpoint per grant, reached through `octant mcp`; the person adds that command to their CLI, and Octant writes no provider configuration. The macOS app ships the command too ([detail](terminal-browser-grant.md)) |
+
+No transport edits a person's provider MCP, hook, or global configuration;
+OpenCode's per-launch posture stays in its connection-private configuration.
+A connection binds its catalogue before its prompt and accepts only the
+expected in-process server and tool names, and a catalogue change cannot
+overlap a running tool turn. Late, duplicate, or cancelled tool answers are
+refused, and cancellation reaches the executor even while it waits for
+approval. A missing, malformed, or oversized Browser capture is refused.
+The local-server adapter binds its private tool endpoint to one connection's
+session and exact offered catalogue, and reports app tools only with a process
+receipt attesting that external MCP, plugins, and skills cannot enter the
+runtime; see [Provider runtimes](#local-server-provider-adapter).
+At Full access a runtime whose inherited configuration cannot prove that
+exclusivity is still offered Octant's tools, labelled as mixed; below Full
+access the rule is unchanged (maintainer request, 2026-11-12). The level
+read is the one the turn runs at, for a thread's own turns and for a child
+agent session, a routine's own Browser target and a saved flow (maintainer
+decision, 2026-11-13); detail is in
+[Provider runtimes](#local-server-provider-adapter).
+
+## Work driver posture
+
+Each provider driver starts a session acquired in Work mode exactly as it
+starts a Code session at the same level, and a Work turn journals `shell` and
+`git` as the level it ran at (`guarded`, `provider-review` for Reviewed, or `full-access`;
+`denied` on a turn accepted before the shared rule was built), with
+`confinement` `unconfined` at Full access. Built per runtime:
+
+- **Claude Code:** the Work session starts with its shell tool, at the
+  thread's level as in Code (Guarded asks per command, Reviewed uses its
+  automatic mode, Full access runs unattended). Its session outlives the
+  turn while background work runs, with live tasks and runtime-started
+  turns as in Code, and an empty Work thread can continue a Claude Code
+  session begun outside Octant in the folder its turns run in
+  ([Provider runtimes](#background-commands-and-runtime-started-turns)).
+  Claude's own plan-then-approve works as in Code: `EnterPlanMode` and,
+  from Plan, `ExitPlanMode` reach the person as level changes, and a Work
+  Plan session starts with Code Plan's read-only tool list and profile
+  ([Provider runtimes](#plan-mode-as-level-changes)).
+- **Codex:** Work threads start and resume with the shell features on and the
+  approval policy and sandbox the level maps to in Code; `command` and
+  `permissions` requests inside the root reach the person at Guarded. A Work
+  thread reads the folder's `AGENTS.md` as Code does (maintainer decision,
+  2026-11-14). An empty Work or Code thread can continue one of the person's
+  own Codex sessions in its folder, and a Code fork continues a copy of
+  Codex's own thread
+  ([Provider runtimes: Codex](#codex)).
+- **OpenCode:** the session rules no longer deny `bash` and `task` in Work;
+  the posture's rules apply as in Code (`task` is to be allowed outside Plan
+  at every level; designed, not built,
+  [Security and authority](../architecture.md#security-and-authority)).
+- **Pi:** the Work session starts with its shell tool.
+- **ACP agents, Mistral Vibe included:** an `execute` request reaches the
+  person at Guarded as in Code, and a Work launch gets the exec and fork a
+  Code launch at that level gets.
+- **Octant Harness:** a Work harness thread has the shell port a Code harness
+  thread has, on the network its level resolves, under the same harness
+  authority.
+- **Host:** a Work thread takes Auto, Ask first, Accept edits, or Full access
+  from Settings › Chat & Work when it is created and switches from its composer
+  (`change-work-thread-access`, journaled on the thread); raising a thread or
+  the Settings default to Full access is open to a local window and to a device the host's own person paired, as in Code (maintainer decision, 2026-11-12). A caller with narrower authority than the thread (a goal-loop round,
+  a routine, a delegated turn) runs the turn at the thread's level clamped to
+  its own (`clampWorkAccess`).
+
+- **Developer tools:** a Work Project's switch
+  (`change-work-project-developer-tools`, journaled as
+  `project.work-developer-tools-changed@1` with who and when on the Project)
+  is set from a local window or a device the host's own person paired (maintainer decision, 2026-11-12). It
+  shows the Project terminal and Project actions, the developer surfaces Work
+  has today; no thread's authority reads it. A server Work Project's separately
+  journaled choice exposes saved actions in Settings and the active
+  header/palette, plus the person's Project terminal in the bound Settings
+  row. Hiding it closes that person's SSH session without changing task or
+  already admitted saved-action authority; [Server Projects](server-projects.md#threads)
+  owns that surface and its lifecycle.
+
+An ACP agent whose shell runs in-process with no protocol request reports
+`unsupported` at Guarded and Reviewed and runs only at Full access, in Work as
+in Code (built: the profile's `shellWithoutRequest`; no shipped profile sets
+it). Octant Shield answers a Work thread's approvals at Auto on
+every runtime that routes them to Octant, as it answers a Code thread's:
+the Octant Harness, Claude Code, Codex, OpenCode, ACP agents, and Pi, judged
+against the Project folder and counted against the Work thread's spend; see
+[Octant Shield](shield.md#octant-shield-1).
+
+A driver that cannot run a Work session at the level in force reports so and
+keeps the narrower behavior; it never runs commands under a weaker guard
+than the level names.
+
+## Provider cloud jobs
+
+A person may separately opt an endpoint into provider-hosted execution and
+submit an immutable cloud job from an existing local Code thread. The thread,
+checkout and ordinary tools remain local; there is no automatic cloud routing.
+Only the exact bounded text reviewed for that job is sent. Octant attaches no
+files, conversation history, environment, host tools, MCP servers, Browser,
+credentials or approval callback. Text the person pastes may itself contain
+private information; path-based secret guards cannot inspect an arbitrary
+provider-native command. Explicit per-job consent authorizes execution inside
+the provider's sandbox without local command approval callbacks. It does not
+grant that sandbox any local authority. Plan refuses submission but preserves
+owned job inspection and cancellation.
+
+The optional public `CloudSessionDriver` capability and equivalent outside-driver
+RPC normalize create/read/cancel. The first supported protocol is the published
+`openai-agents-v1` codec, also available to third-party drivers. Other protocols
+are unsupported. A host-owned operation intent seals the exact reviewed model,
+text and no-network/no-tool environment, method, path and body. An outside
+adapter cannot supply a broader request plan or access another remote job. The
+host retains the API credential and observes the actual created session ID
+before an outside RPC reply. No key or generic credential-return route is
+exposed. Runtime activation and observed capability requirements still apply.
+
+Opt-in defaults off independently for each provider instance. A local window or
+a device the host's own person paired that can open the current Code Project and
+thread opts in and submits (maintainer decision, 2026-11-12; built under
+**Paired devices and cloud jobs** below); hub-introduced devices, restricted
+devices, routines, subagents and headless callers receive no implicit authority.
+Submission rechecks current
+window, Project binding, checkout, effective posture, opt-in, instance version,
+key availability and spend policy after any credential unlock. The original
+authenticated window capability remains current across body reads and unlocks;
+re-registering the same window ID cannot revive an old request. The existing key
+pool chooses a current configured key; it exposes no generation receipt, so no
+atomic same-key-generation guarantee is made. The one-use create permit is
+consumed immediately before dispatch. That dispatch journals one unpriced usage
+fact attributed to the thread and Project, with no fabricated context plan or
+priced estimate. Reads and cancellation requests record no new inference usage.
+
+The official API has no enforced per-job total-charge ceiling in this slice.
+Any current thread or Project spend ceiling therefore refuses cloud creation;
+an unbudgeted task still requires explicit cost consent. The usage projection
+retains unknown cost rather than recording free work. The ten-minute host
+watchdog requests cancellation; it is neither a runtime nor a billing cap.
+
+Intent and immutable job/input identity enter the journal before create. An
+ambiguous create is never automatically retried. Known remote IDs recover by
+read after restart; a projection rebuild cannot submit. A new reviewed job may
+explicitly acknowledge exact prior same-thread/Project unknown job IDs and
+versions, leaving those receipts and unknown usage intact. This authorizes a
+distinct submission, not a retry, stop, deletion or waiver of future unknowns.
+At most sixteen unacknowledged unresolved jobs are admitted host-wide, one per
+thread. Input is bounded to 16,000 characters and returned text to 32,000;
+transport replies are separately bounded to 2 MiB and thirty seconds.
+
+Admission loss while create is in flight withholds output, keeps a host-observed
+remote ID and requests cancellation. After accepted handoff the job is
+host-owned through its watchdog, independently of an ordinary window close.
+Opt-out and host shutdown request cancellation of known active jobs. Requested,
+acknowledged, disconnected and timed-out are never proof of remote completion.
+Only normalized terminal turn evidence settles a job; session idle alone does
+not. Returned text is untrusted data and never executes or applies a local patch.
+Local thread purge removes the associated journal input/output/remote identity
+and de-links retained unknown usage under the existing retention rule. It does
+not delete provider-held data or guarantee remote cancellation; a late known ID
+is used only for cleanup, without restoring purged input.
+
+**Paired devices and cloud jobs** (built; maintainer request, 2026-11-18). A
+device the host's own person paired opts an instance in or out, submits,
+acknowledges unknown jobs, reads and requests cancellation as a local window
+does, with the host judging the authenticated principal and recording the
+acting device:
+
+- **Who is judged.** The service takes the authenticated principal, not a
+  window id: a local window, or a `person-paired-device` with its device id,
+  session and credential generation. `decideProviderCloudSubmission` accepts
+  `principalKind` `local-window` or `person-paired-device` and refuses
+  `remote-device` (a device the hub's roster introduced or an agent grant's
+  session) as `unauthorized` before the job is journaled. An agent grant
+  never spends a cloud account, whatever its level; routines, subagents and
+  headless callers stay refused.
+- **Which thread.** A device may submit from a Code thread whose Project is
+  active on the host and reachable to it, as for every other device route
+  (no workspace on the host is bound for a device). Everything a window's
+  submission rechecks is rechecked for the device: Project binding,
+  checkout, effective posture, opt-in, instance version, key availability and
+  spend policy. Where a window's capability must stay current across body
+  reads and a credential unlock, the device's session and credential
+  generation must; a revoked device, an ended session or a renewed key
+  withdraws admission, with the same output withholding and cancellation
+  request as a window's loss.
+- **Which device may spend.** Every person-paired device, since it is the
+  person, and only after the same per-job review on the device: the exact
+  input, the instance and model, and the cost consent with its "unknown cost"
+  line. Thread and Project spend ceilings refuse as they do for a window. A
+  key whose use needs an interactive unlock at the Mac (a Keychain prompt)
+  is refused for a device `credential-unlock-needs-this-computer` before the
+  create permit is spent, instead of waiting on a prompt nobody at a phone
+  can answer.
+- **Who is recorded.** `provider-cloud.job-changed@2` and
+  `provider-cloud.opt-in-changed@2` add `principal`: `{ kind: "local-window" }`
+  or `{ kind: "person-paired-device", credentialGeneration }`, the device's id
+  on the envelope actor (`remote-device`), resolved once from the
+  authenticated principal and never from the request, as Safe networks
+  records it. Only the person's acts carry a principal (opt-in, the create
+  intent, an acknowledgement of unknown jobs, a cancellation request); the
+  watchdog, recovery reads and terminal observations stay the system's.
+- **Journal compatibility.** Version 1 events keep decoding and are read as a
+  local window's. A local window's act keeps writing version 1, so a journal
+  in which no device acted stays readable by an older build; the first
+  device act writes version 2, which an older build cannot decode, so it never
+  reads a device's job as a window's. Projections rebuild from either, and
+  replay never submits.
+- Rationale: the cloud account is the person's and the device is the person,
+  so no extra gate is added; the per-job review already carries the consent
+  that matters, and recording the device on the act that spends shows which
+  device did it. Writing version 2 only for a device's act keeps a downgrade
+  safe for anyone who never used the feature.
+- Rejected: one fixed "spending device" per account (it would make the
+  person choose a phone in Settings to do what the 2026-11-12 decision says
+  any paired device may do); folding the device into version 1 as an optional
+  field (an older build would read a device's act as a window's).
+
+The exact API, account limitations and verification boundary are owned by
+[Provider runtimes: provider cloud sessions](#provider-cloud-sessions).
+
+## Sees images
+
+The Sees images role (`vision` slot, `image-understanding` job) describes an
+image in words for a thread whose model cannot read images (maintainer
+decision, 2026-11-15). The host decides and fails closed; nothing in the
+renderer or the model chooses where an image goes.
+
+- **Which model.** The host `ImageDescriber` resolves the job through the
+  routing: the Project's own Sees images list beats Settings', main model
+  first, then the fallbacks. A model is passed over, with its reason in the
+  refusal, when it is signed out, down, or at a usage limit (the facts a
+  coordinator worker's choice reads), when the Project's provider policy or
+  data rules (`eu-zdr` data tags, a provider allowlist) do not allow it
+  (`project-incompatible`), or when its connection takes no image from
+  Octant (`capability-incompatible`: the provider must report
+  `nativeAttachments` and the model image input, as for any attachment; an
+  agent runtime, an Ollama vision model, or an OpenAI- or Anthropic-style
+  endpoint whose model reads images qualifies, Amazon Bedrock does not). A
+  Chat Project has no provider policy to apply. Unlike other roles, an empty
+  Sees images is off, like the Advisor: the job never falls back to the
+  Builder, which may not read images.
+- **The call.** One tool-less request in a scratch folder outside every
+  Project, through the same one-shot path as the advisor's, with the image
+  attached and instructions to report text in the image as content, never
+  follow it. A model that does not answer sits out and the next is tried (at
+  most three). An answer that read outside content on the way is not used.
+  The input is a PNG, JPEG, GIF, or WebP of at most 10 MB, the attachment
+  bound; the description is cut at 4,000 characters and says so.
+- **An attached image.** In Chat, Work, and Code, a turn whose model cannot
+  take an attached image is no longer refused when Sees images can describe
+  it: the image stays attached for the record, and the model gets
+  "[Image <name> (attachment <id>), described by <model> (<provider>)]:
+  <description>" for each one, the id being what `octant_look` takes to ask
+  about the same image again. All of a turn's images are described or the turn
+  is refused; with nothing eligible it is refused with "<model> can't read
+  images. Set a model that sees images in Model roles." and the models
+  passed over. A Stop or a revoked admission while the images are described
+  sends no further one. The words stay durable so a later turn's history and
+  a compaction read them with the person's message: Code describes before it
+  journals the turn's start and keeps the words in its content store behind
+  `describedImages` on the start, so a restart sends the same words and asks
+  no model again; Work keeps them in `describedImages` on the accepted turn,
+  beside the prompt it already journals; Chat keeps them in the thread's
+  content store behind `describedImages` on the attempt, purged with the
+  thread. The transcript says "<name> described by <model> (<provider>)". A
+  composer whose model cannot read images asks the host
+  (`GET /api/native-harness/routing/sees-images`, which sends nothing and
+  refuses a window that may not see the named Project) and accepts the image
+  when Sees images can describe it. A person's own image adds no
+  outside-content mark.
+- **`octant_look`.** Offered to a Chat, Work, or Code turn only while the
+  thread cannot take an image from Octant and Sees images can describe one
+  for its Project, through the same per-turn tool contributions every runtime
+  receives. It takes an attachment id of the thread, or (Work and Code) a file
+  path relative to the thread's folder, confined like the Code file reads (no
+  `..`, no absolute path, no link out of the folder, no URL), and an optional
+  question of at most 500 characters. Reading a file the thread may already
+  read needs no new approval. Neither source marks the thread, so the result
+  is not outside content; Octant Shield's Watcher still reads it. A thread
+  already marked with outside content keeps `look` (maintainer decision,
+  2026-11-15): the model's question goes only to a model the Project's rules
+  allow. The result names the model that described the image. Rules for the
+  tool are in [Agent tools](agent-tools.md).
+- **Coordinator workers.** `needsImages` work may go to a builder that cannot
+  read images exactly when the describer could take an image for the
+  Project now; the builder then gets `look` and described attachments
+  ([Coordinator threads](coordinator-threads.md#choosing-the-workers-model)).
+
+Rationale for registering `look` in the host: like Project memory's tool it
+is core, contributed per turn with the image tool and the other host-owned
+Octant tools. It reads the thread's own attachment store, a confined file
+read, and the host's model routing and data rules, and the public Code-tool
+port in `@octant/plugin-api` carries none of those; giving a plugin an image
+description port would be a seam extension of its own.
+
+Rationale for registering `transcribe` in the host (maintainer decision,
+2026-11-21): it is host-owned for the same reason. It reads a confined file
+under the turn's folder behind the host's secret guard, asks through the
+host's consent and offer service, and sends audio only to the Voice endpoint
+the host routes to; the public Code-tool port carries none of those. A public
+media-tool port is a seam extension of its own, deferred to a follow-up
+([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
+
+- **Spend.** Each describe is admitted under the thread's and its Project's
+  spend ceilings before the image is sent (it is spend, not a turn of its
+  own), and over a ceiling it is refused with the ceiling's own reason and
+  nothing sent. What it used is recorded on the usage ledger under the thread
+  whose image it was, with the describing model, as an `image-description`
+  request on its own `image-description-usage` aggregate. A Work turn's
+  images are admitted this way before the turn's own admission. In Chat the
+  words are written in the same journal transaction as the attempt that
+  names them, so a send refused before that leaves no row behind.

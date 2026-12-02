@@ -6,7 +6,7 @@ import { verifiedSessionBinding, type SessionBinding } from "./sshSessionBind";
 
 /**
  * The SSH agent socket a provider runtime's own commands sign in through,
- * below Full access. Canonical: docs/architecture.md § Octant Shield
+ * below Full access. Canonical: docs/design/shield.md § Octant Shield
  * (provider runtimes' own commands).
  *
  * A runtime runs its shell commands itself, so Octant cannot open a path per

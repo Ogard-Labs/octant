@@ -593,6 +593,20 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       // window or on a device they paired.
       const principal = readPrincipalRouteContext(request)?.principal;
       if (
+        command.kind === "set-project-hooks" &&
+        principal !== undefined &&
+        principal.kind !== "local-window"
+      ) {
+        return response(
+          {
+            category: "unauthorized",
+            message: "Project hooks can only be changed in a local Project window.",
+          },
+          403,
+          origin,
+        );
+      }
+      if (
         command.kind === "change-project-native-providers" &&
         principal !== undefined &&
         !principalActsAsHostPerson(principal)

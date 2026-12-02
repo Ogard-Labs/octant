@@ -20,7 +20,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
  * Unix socket and its tool bridges through the forwarder's loopback relay;
  * OpenCode stays on open network there, because the host connects into its
  * server and the capsule's private network would cut that
- * (docs/architecture.md § Provider runtime network).
+ * (docs/design/network-egress.md § Provider runtime network).
  */
 export function wireRuntimeNetwork(input: {
   readonly persistence: Pick<

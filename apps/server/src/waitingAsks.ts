@@ -290,6 +290,8 @@ function serviceOfferText(offer: ServiceOffer): string {
       return `Make a ${String(offer.options.durationSeconds)}-second video clip?`;
     case "video-save":
       return "Save a video clip?";
+    case "repo-lesson":
+      return `Add a repository lesson to ${offer.path}?`;
   }
 }
 

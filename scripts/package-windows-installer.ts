@@ -19,8 +19,8 @@
  *
  * The CI job builds both unsigned and installs, launches and uninstalls the
  * result; the release workflow signs the package's programs, the uninstaller
- * and the installer through Artifact Signing (`docs/architecture.md`,
- * "Current Release Boundary").
+ * and the installer through Artifact Signing (`docs/design/windows-platform.md`,
+ * "Windows installer and signing").
  */
 
 import { execFile } from "node:child_process";

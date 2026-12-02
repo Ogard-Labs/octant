@@ -128,7 +128,7 @@ interface RunningDownload {
   current: MemberBuildDownload;
   /**
    * The open sheets reading this download. The feed is asked only while a
-   * sheet is open (docs/architecture.md, the headless feed), so the last one
+   * sheet is open (docs/design/release-engineering.md, the headless feed), so the last one
    * to close stops both requests and keeps nothing.
    */
   readers: number;

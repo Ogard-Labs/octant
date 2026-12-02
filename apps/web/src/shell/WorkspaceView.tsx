@@ -694,6 +694,7 @@ export interface WorkspaceViewProps {
     projectId: ProjectId,
     enabled: boolean,
   ) => Promise<boolean>;
+  readonly onHooksChange?: import("../projects/ProjectOverview").ProjectOverviewProps["onHooksChange"];
   readonly onActionsChange?: (
     projectId: ProjectId,
     actions: ReadonlyArray<ProjectAction>,
@@ -3344,6 +3345,7 @@ function renderNonCodeTab(
           {...(props.onDesktopRecipeChange === undefined
             ? {}
             : { onDesktopRecipeChange: props.onDesktopRecipeChange })}
+          {...(props.onHooksChange === undefined ? {} : { onHooksChange: props.onHooksChange })}
           {...(props.onActionsChange === undefined
             ? {}
             : { onActionsChange: props.onActionsChange })}

@@ -319,6 +319,8 @@ interface WorkUsageFacts {
 }
 
 export interface WorkTurnStartOptions {
+  /** Set only by the host when a Project hook continues a person-started turn. */
+  readonly projectHookRound?: number;
   /** Required framed data from an owned host workflow, never a wire-supplied instruction. */
   readonly externalData?: { readonly content: FramedExternalContent; readonly referenceId: string };
   /**
@@ -702,6 +704,14 @@ export interface WorkTurnServiceDependencies {
    * cannot watch, which records no written files rather than guessing at them.
    */
   readonly turnFileObserver?: WorkTurnFileObserver;
+  readonly onProjectHookTurnSettled?: (input: {
+    readonly windowId: WindowId;
+    readonly thread: WorkThread;
+    readonly requestId: WorkTurnRequestId;
+    readonly root: string;
+    readonly current: () => boolean;
+    readonly round: number;
+  }) => Promise<void>;
   /**
    * The Project's `AGENTS.md` and `STATUS.md`. Absent
    * on a host that keeps no brief files, which sends the turn with only its
@@ -879,6 +889,7 @@ export class WorkTurnService {
   readonly #planApprovedTurns = new Set<string>();
   readonly #onTurnCancelled: WorkTurnServiceDependencies["onTurnCancelled"];
   readonly #turnFileObserver: WorkTurnFileObserver | undefined;
+  readonly #onProjectHookTurnSettled: WorkTurnServiceDependencies["onProjectHookTurnSettled"];
   readonly #projectStatusFiles: WorkProjectStatusFiles | undefined;
   readonly #designSystemFiles: Pick<DesignSystemFiles, "primary"> | undefined;
   readonly #statusStaleAfterDays: number;
@@ -961,6 +972,7 @@ export class WorkTurnService {
     this.#onPlanApproved = dependencies.onPlanApproved;
     this.#onTurnCancelled = dependencies.onTurnCancelled;
     this.#turnFileObserver = dependencies.turnFileObserver;
+    this.#onProjectHookTurnSettled = dependencies.onProjectHookTurnSettled;
     this.#projectStatusFiles = dependencies.projectStatusFiles;
     this.#designSystemFiles = dependencies.designSystemFiles;
     this.#statusStaleAfterDays =
@@ -2850,6 +2862,16 @@ export class WorkTurnService {
       // thread's runtime is on its server, where this folder is not.
       const attachmentsFolder =
         server === undefined ? this.#attachments?.threadFolder(command.threadId) : undefined;
+      const hookRound =
+        options?.projectHookRound ?? (isRoutineHostScope(authenticatedWindowId) ? undefined : 0);
+      const hookRoot = project?.binding.canonicalRoot;
+      const hookRootCurrent =
+        this.#onProjectHookTurnSettled === undefined ||
+        project?.type !== "work" ||
+        !project.hooks?.some((hook) => hook.enabled && hook.event === "after-turn") ||
+        hookRoot === undefined
+          ? undefined
+          : this.#workingDirectories.current?.(hookRoot, hookRoot);
       const launch = this.#runTurn({
         command,
         ...(thread === undefined ? {} : { thread }),
@@ -2884,6 +2906,7 @@ export class WorkTurnService {
         signal: controller.signal,
       }).finally(() => {
         clearInterval(folderWatch);
+        const endedInPlan = this.#runningAccess.get(String(command.threadId))?.access === "plan";
         if (
           this.#runningAccess.get(String(command.threadId))?.requestId === String(command.requestId)
         ) {
@@ -2896,6 +2919,29 @@ export class WorkTurnService {
         this.#liveTasks.delete(String(command.requestId));
         this.#liveToolSteps.delete(String(command.requestId));
         this.#liveReasoningMs.delete(String(command.requestId));
+        const settled = this.#projection.lookup(command.requestId);
+        if (
+          thread !== undefined &&
+          hookRoot !== undefined &&
+          hookRootCurrent !== undefined &&
+          hookRound !== undefined &&
+          options?.routineRun === undefined &&
+          server === undefined &&
+          turnAccess !== "plan" &&
+          !endedInPlan &&
+          !controller.signal.aborted &&
+          settled?.wroteFiles !== undefined &&
+          settled.wroteFiles.paths.length > 0
+        ) {
+          void this.#onProjectHookTurnSettled?.({
+            windowId: authenticatedWindowId,
+            thread,
+            requestId: command.requestId,
+            root: hookRoot,
+            current: hookRootCurrent,
+            round: hookRound,
+          }).catch(() => undefined);
+        }
         // Under Strict the host starts no turn of its own here: the thread
         // waits for the person's next message, as before plans continued.
         if (

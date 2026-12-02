@@ -1,0 +1,838 @@
+# Code checkouts and worktrees
+
+[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+
+## Code line attribution
+
+- **Code line attribution.** A checkout-bound read reuses that thread's final
+  review captures. A private bare Git repository under the host data directory
+  links each changed baseline to the previous final tree and each final tree
+  to its turn. Git alternates read the checkout's common object store, including
+  for a linked worktree. Git writes synthetic objects and refs only in the
+  private repository. Live attribution blames confined file bytes and captured
+  review blames its exact final tree. For a working comparison, if the raw
+  bytes do not match its blob, only CRLF-to-LF conversion may be tried. Blame
+  uses those converted bytes only when they match, and runs no checkout
+  filters. The retained history is keyed by the
+  checkout and its final captures and rechecks tree availability on every
+  read. A missing tree breaks the chain at that turn and the reachable newer
+  suffix can still identify lines it changed. Thread purge removes its private
+  repository. [Workspace](workspace.md#file-editing) owns the controls
+  and meaning of the readings.
+
+## Repository identity
+
+A repository is identified by an opaque digest of its canonical Git common
+directory, never by a path. File, terminal, test, and Git operations are
+server-owned services; panes are their clients. Managed worktrees (single-repo,
+multi-repo worktree sets, and delegated child worktrees) live under a sibling
+root by default—or under a host-configured custom worktree location (global or
+per Project, with `null` in a Project override resetting to the sibling root,
+Stable and Nightly isolated by host folder name, missing folders auto-created
+only when their parent/mount is present and unmounted drives refused with
+`location-unavailable`, and existing worktrees staying where they were created,
+tracked by `customWorktreeRoot` on their host-owned receipt; maintainer
+decision, 2026-11-29)—need their own confirmed grant, get an ownership receipt
+before use, and are never silently reset or reused. When starting from remote,
+the host fetches and resolves the base branch's tracked upstream branch even
+when its remote branch name differs from local, falling back to
+`<remote>/<branch>`. Operations use checkout-relative targets, symlink and
+identity checks, atomic writes, bounded output, and structured verdicts.
+
+## Turn changes and checkout records
+
+**Records of what a turn changed** describe the observed checkout delta. A
+Work turn watches its folder from before the provider starts until it settles
+and records relative paths only, reading no file; an unnameable or refused
+path marks the record truncated, and a host that cannot watch records
+nothing. A Code turn compares the checkout tree to tree at start and settle
+and journals at most 32 paths with lines added and removed and a binary flag;
+a rename is both paths. With no starting capture (Plan, an unreadable
+checkout) or no change it records nothing. Recording never fails or delays a
+turn. [Line attribution](workspace.md#file-editing) uses those
+recorded comparisons to infer the turn window in which surviving lines changed.
+
+## Rebinding and managing worktrees
+
+Rebinding a Code Project supersedes the checkout its existing threads were
+created against, and no later observation can produce those threads' checkout
+ids again, so the server reports them as unavailable rather than waiting on a
+reconnection nobody is attempting. That refusal names
+a way out: the thread's fail-closed surface offers an explicit rebind that moves
+it onto the checkout the Project binds now. The server authorizes and journals
+the move, and it never happens on its own — a matching filesystem root is not
+consent to change what authority a thread holds. A session grant of Full access
+does not survive the move; the thread lands on its persisted posture. A thread
+that owns a managed worktree is refused, because that checkout is the thread's
+own tree rather than the Project's.
+
+**Moving a thread into its own worktree.** A thread on the checkout it shares
+with its Project can move onto a managed worktree of its own
+(`move-code-thread-to-worktree`; maintainer decision, 2026-11-26). The person
+starts it from the Branch row's "Move to a new worktree…", from a window or a
+device the host's own person paired; an agent asks through `octant_threads`'
+`move-to-worktree`, which asks the person at every level, Full access
+included, is refused in Plan, and is offered only to a turn a local window
+or a device the host's own person paired started (never one the host started
+on its own or a device the hub introduced, which could otherwise allow its
+own ask); only such a window may allow the ask. The move runs only after the
+agent's turn completed (a stopped, interrupted or failed turn moves nothing),
+and the thread is then marked for the person's follow-up with what happened:
+"Moved to worktree <branch>", or the refusal and its reason. The host captures the source
+checkout as Git trees (objects only, as a fork's fresh capture does), makes a
+managed worktree at the captured head on a new branch (the one the person
+named, otherwise one derived as for a fork), and lays the trees over it, so
+staged, unstaged and untracked work all arrive; the move writes none of the
+source checkout's files, so it keeps every change, and the dialog says so
+(Octant does not remove them there; a one-click reviewed Discard of them is
+not built). It refuses an archived or completed thread, a thread that already owns a
+worktree, a plain folder, a server Project's checkout, Plan, a task working
+in another of the Project's folders (a worktree of the main folder does not
+hold it, so the task would keep editing that folder), a running turn, and
+another thread's running turn on the same checkout, and reads the last
+two again inside the journal unit that records the move, so a turn started
+during the copy refuses it. A second move of the same thread is refused
+while the first runs. It refuses too, naming the paths and which case applies, when a
+submodule has changes of its own (commit them there first) or an untracked folder, at any depth below
+an untracked parent, is a repository of its own (move it out, add it to `.gitignore`, or add it as a submodule): a capture records either
+only as a commit pointer, so a copy would leave that work behind. The search
+for such folders walks at most 100,000 untracked entries per move, skipping
+folders Git ignores; past that it refuses rather than claim a full copy. A
+rolled-back creation removes its worktree forced (no thread ever owned it, so
+it holds only what creation put there, such as the copied changes the source
+still has) and deletes the branch it made while that branch still points at
+its start and no worktree holds it, so a retry under the same name is not
+refused as a collision. Only after the
+worktree holds the changes does it journal, in one unit, the new checkout's
+`code.checkout-observed@1` and, on the thread's aggregate,
+`code.thread-moved-to-worktree@1` (the checkout it left, the new one, the
+branch, the captured head and trees) followed by `code.thread-updated@1` with
+the new checkout and branch. Any earlier failure removes the new worktree and
+leaves the thread as it was. Grants are revoked as for a rebind. The thread
+keeps its id and history; its next turn finds its last session on the
+checkout the move record names and, because every provider keeps its session
+under the folder it ran in, starts a new session on the worktree with the
+same disclosed text handoff a provider switch takes (journaled as
+`context-handoff-attached`, reason `provider-switch`, with the same provider
+and model on both sides). A session from any other checkout is still
+refused.
+
+Archiving a Code thread, by a person or the host's completed-thread timer,
+keeps the thread and tells the host once the journal records it. The host then
+asks `ManagedWorktreeService.cleanup` to remove the thread's managed worktree
+with `onArchive`, which stands in for a person's confirmation only when the
+worktree has no uncommitted or untracked changes and its commit is delivered:
+contained in a remote-tracking branch (pushed) or in a local branch other than
+its own (merged), as `git for-each-ref --contains HEAD` reports. Anything else
+is refused before anything is touched and the worktree stays. Archiving does
+not stop a turn that is starting, running, or waiting on the person, and its
+commands still use the folder, so while the runtime reports one
+(`turnInProgress`) the host skips the removal and the worktree stays listed.
+Removal keeps the
+branch, so committed work is never lost; a squash or rebase merge leaves the
+original commit uncontained, and that worktree stays for a person to remove.
+A worktree holding an initialized submodule is never force-removed by archive,
+cleanup, or Settings Remove: non-erase removal refuses and names the submodule
+so unpushed submodule commits survive, whereas confirmed erase deletes it after
+warning explicitly that initialized submodule commits will also be deleted.
+Multi-repository worktree sets are listed in Settings › Code › Worktrees
+alongside single-repository worktrees and follow all-or-nothing archive and
+Remove checks across every member (locking receipts in receipt order);
+restorable/automatic cleanup refuses worktree sets.
+Settings › Code › Worktrees lists the managed worktrees archived threads still
+keep, largest first, with the Project, branch, folder, and a bounded size
+(200,000 entries, then "more than"). Remove asks once and runs the same
+cleanup as a confirmed local-user request: it refuses uncommitted changes, an
+active thread, and a thread whose turn is still in progress, and keeps the
+branch. Listing and removing are the person's, at a local window or a paired
+device (maintainer decision, 2026-11-12; a browser the host's own person paired
+lists and removes them, and a hub-introduced or restricted device is refused
+both, because the list names folders on this
+computer and removal deletes from its disk). The receipt's
+`cleanup-pending` and `removed` states record each removal, as they do for the
+other cleanup callers. Cleanup on archive is on unless a person turns it off in
+Settings › Code › Worktrees.
+
+_Restorable cleanup (maintainer decision, 2026-11-25, extended 2026-11-29)._ A managed worktree folder can also be removed so that it can be brought back
+(`ManagedWorktreeReclaimService`). It runs for a person's global or per-Project choices in
+`worktrees.cleanup`: **inactivity** (a number of days without a turn or change,
+off by default; open and archived threads alike; a restore, or a cleanup the
+person's choices abandoned, counts as a change, through the receipt's
+`readyAgainAt`, so a worktree just restored is not removed again by the next
+pass), **settled** (a number of days after the thread's `completedAt`, `0` for
+the next pass; off by default), **merged** (a day after the
+last activity, once the branch has a commit of its own that is pushed, merged,
+or delivered by a merged pull request whose `headBranch` matches with no local
+commits newer than the merge, covering squash and rebase merges as well as
+archive cleanup; a worktree nobody committed to is not counted as delivered;
+off by default), and **unchanged** (after an hour idle when the worktree is
+clean and has zero commits beyond its starting commit; off by default). By
+default (`ignoredFiles: "keep"`), restorable cleanup refuses any worktree that
+holds ignored files; setting `ignoredFiles: "remove"` keeps uncommitted edits
+and untracked files refused while allowing `git worktree remove` to delete
+ignored files (such as `.env` and `node_modules`). With no automatic rule on
+(globally or per Project) the host removes nothing, and the timer reads no thread's
+activity: it looks at the receipts once at startup, to settle a cleanup a restart
+cut short, and then only while a cleanup it began is unsettled. The person's
+choices are read for each worktree, not once for the pass, and again right
+before a removal starts, together with the idle check: one turned off during a
+pass stops the folders not yet begun, while a removal Git already started is
+settled as below. The service removes a folder only when
+all of these hold, each read fresh from the server: the receipt is Octant's own
+and `ready` (or an interrupted restorable cleanup of the same record); the thread
+and checkout it names are the host's and the folder is the one derived for that
+thread; the repository identity, branch and head match; the receipt's own worktrees
+are unambiguous (its folder and any worktree holding one of its branches are not
+locked, prunable or detached; a locked, missing or prunable worktree of
+something else in the repository never refuses it); nothing the host tracks for the
+thread is working (the idle check below), asked before and again after the
+receipt leaves `ready`, and the branch, commit, changes, ignored files and hidden
+edits are read once more, right before Git is asked (a commit, checkout or edit in a terminal outside
+Octant in between gives the worktree back, so the recorded commit never differs
+from the folder's); the folder is clean; it holds nothing a branch cannot
+give back, meaning no untracked file, ignored file or empty folder; and Git is
+not hiding anything: no file marked skip-worktree or assume-unchanged (an edit
+to one shows in neither status nor removal), no sparse checkout, no submodule or
+gitlink, no merge, rebase, cherry-pick, revert or bisect under way in the
+worktree's own Git directory, and no `config.worktree` there: settings kept only
+for that checkout are not in the receipt, which holds the branch and the commit,
+so a restore would not bring them back and the folder stays. These are read without running anything the
+repository configured; a repository whose config names a filter command, a
+read that fails or whose output does not fit its bound, and a Git port that
+cannot look are all refused, never taken as clear. The idle check is one
+predicate (`threadHasWork`) over what the host itself tracks, with no process
+scanning: a turn starting, running or waiting on the person; a live turn; a child
+run or a task handed to another member; a debug session; a terminal of the Code
+thread itself, starting or running (counted from the moment the start is asked
+for, before it resolves its checkout, and an owner only while its process runs);
+a running shell or
+development server of the thread's Project (a shell records its Project, not a
+folder, so any of the Project's running shells holds every one of its worktrees);
+a queued message, paused and held ones included, since it is a person's unsent
+work; and a waiting wake-up. A read that cannot answer counts as work. Removal
+on archive makes the same check, except that it does not count a shell
+somewhere in the Project: the host cannot say which folder a shell is in (it can
+move between the Project's folders), and archive has never waited for one. A
+language server the host started for the folder is not stopped by cleanup,
+because the host has no per-folder stop; it ends with its own idle sweep, and
+the host's own dev-server listings only observe a server, so neither is counted
+as work or made to register before it resolves a folder: neither writes a
+person's files. A shell or a debug session does, so each counts as work from the
+first line of its start, before it resolves any folder: a start that resolved
+the folder just before the receipt left `ready` and spawns after the second idle
+check is therefore seen by that check, and one that resolves after finds the
+receipt not `ready` and is refused. Removal on archive asks the idle check again
+once it has the receipt's lock, since a restore or another cleanup may have held
+it while work began. It
+uses `git worktree remove` without force and never deletes a branch or
+releases checkpoint refs, so the thread's history and checkpoints survive. Git
+is not stopped once it has started deleting: the host's stop does not reach the
+removal. A removal Git rejects while the folder is still whole returns the
+receipt to `ready`. A cut-short removal is settled by what it left,
+and never leaves the thread without a way back. A folder with tracked files
+missing and nothing else changed is finished with force on the next pass (the
+recorded branch and commit hold every file), but only after a removal of this
+host's was started: the receipt's record notes that just before Git is asked
+(`reclaim.removalStarted`, in the receipt, not the journal), because before it a
+missing file is one the person deleted while the cleanup sat pending, and that
+folder is handed back as it is with their deletion left alone. That forced removal, the only one
+the service makes, is proven fresh each time: the folder is still registered on
+the recorded branch and commit, no hidden flag, sparse checkout, submodule or
+operation is present, the thread is idle, and, read last, right before the
+removal, only tracked files are missing; any failing proof hands the folder back
+instead. A folder with other changes
+beside the missing files, or with a hidden flag, is handed back whole: the
+missing tracked files are put back from the folder's own index with
+`checkout-index`, which replaces no existing file, the cleanup is dropped and the
+receipt is `ready`; nothing is deleted. Handing back never leaves the receipt
+`cleanup-pending`: when nothing is missing it goes straight to `ready`, and when
+putting files back fails it still goes to `ready` (the thread has its folder)
+and the person is told what to do (`git checkout -- .` in the folder). A person's Restore of a cleanup still
+pending does the same and never forces a removal. A removal that stopped after
+Git deleted the folder's `.git` file, or while it was deleting the registration's own
+admin directory, leaves the receipt's own registration: its path with the
+recorded branch and commit, or with no branch, a detached HEAD or an all-zero
+head, listed as prunable. An entry at the receipt's own path is matched on that
+path alone and its branch and head are taken from the receipt. If the folder is gone, that
+one registration is dropped with `git worktree remove` on its path, which deletes
+that admin entry and nothing else (never the repository-wide `git worktree
+prune`, which would also drop other worktrees' entries), and the cleanup
+finishes. If the folder remains and the entry is the recorded branch and commit, its `.git`
+file is written back, naming the registration's own admin directory (found the
+way worktree discovery finds it, so relative paths and Windows separators and
+case match) and replacing nothing, so Git lists it as the
+worktree it was and any file the commit does not hold is an ordinary change;
+the rules above then decide between finishing and handing back. A folder Octant
+cannot relink asks the person to move it away. So does a pending cleanup whose
+registration is gone (someone ran `git worktree prune`) while its folder is
+still there: Restore refuses with a message naming the folder, and works once
+the folder is moved. Every Git call made under a receipt's lock is bounded and the lock is
+released only after the child's whole process group is gone: SIGTERM to the
+group, a two-second grace, then SIGKILL, and the call settles only when the
+group is confirmed absent, however the direct child and its pipes ended (a
+helper that ignores SIGTERM and closed its pipes is still found and killed). A
+group still there ten seconds after SIGKILL (a process stuck in the kernel)
+settles the call so it cannot hang, but is kept in a registry that is looked
+at and killed again every quarter second, under the receipt whose operation
+started that Git. That receipt's lock neither starts nor releases an operation
+while the registry holds one of its groups: a restore that has to wait is told
+a cleanup still holds the receipt, and nothing writes in the folder while that
+helper might. Other receipts are not held up by it. Once killed, a group counts as
+gone when it has no running process: one that has exited and that its parent
+never reaps (a container without an init) writes nothing and cannot be killed. A process
+list that cannot be read counts the group as still there. Windows has no process groups: the tree is
+ended with `taskkill /T /F` at the stop, while the root still names it, and
+only the root is confirmed gone. Reads stop at two
+minutes and a removal, forced removal, leftover drop, `git worktree add`, the
+removal of a folder a restore made itself, an archive removal and a Benchmarks discard at fifteen, and a
+stopped call is interrupted, not failed, so the next pass settles it. A person's
+Restore waits at most 10 seconds in all, however many are queued, and says
+whether a cleanup or another restore holds the receipt; the ones that gave up
+do not run later. The receipt records the branch and commit (`reclaim`) when the
+cleanup starts and ends `reclaimed`; `cleanup-pending` with a record is an
+interrupted restorable cleanup, which the sweep resumes while its choice still
+stands, or returns to a working checkout when it does not and the folder is
+whole, and which the plain cleanup refuses to finish as a removal. One receipt
+changes one step at a time: cleanup, resume, abandon and restore, and the
+archive cleanup of the same receipt, take turns on one in-memory lock per
+receipt in the service, so a restore of a row still cleaning up waits for the
+removal and then restores what it left. A restore never demotes `restoring` to
+`reclaimed` while a matching folder is there. Erasing a thread and a
+Benchmarks discard take the same lock, so a restore in flight cannot recreate a
+folder and branch for a thread being erased. The erase takes the locks of all
+the thread's receipts before it stops, releases or deletes anything, and holds
+them until it is done. It takes them in receipt order, every other operation
+holds one receipt and waits for no second, and it waits at most 30 seconds for
+each, so no two can wait for each other; a wait that gives up leaves the thread
+whole to be purged again. A turn cannot start between the `ready` read and the receipt
+leaving `ready`: a turn holds its thread as starting before it reads any
+receipt, and the second idle check, made after the receipt has left `ready`,
+sees that hold or the live turn it became, while a turn that reads the receipt
+after that finds it not `ready` and is refused. The checkout root resolves only for a `ready` receipt, and every
+reader of a managed receipt's folder (turns, tools, terminals, child runs,
+mentions, Files) checks that state, so a thread takes no turn while its cleanup
+is under way, once it is cleaned up, and while a restore is under way. The
+thread says so: `CodeThreadView.worktreeCleanup` (sent only to a client that
+reads the thread with `?reads=worktree-cleanup`, because an earlier client's
+strict view decoder refuses a key it does not know; it sees the unavailable
+checkout it always saw; an earlier host answers 400 to any query, so a client
+reads again without it and remembers that for the host, while a 400 the plain
+read shares is shown as it is) makes the thread view show "This thread's worktree was cleaned up…" with
+**Restore worktree** and hold sending, and the host's refusal of a turn, a
+queued message or a wake-up that fires names the same sentence. **Restore
+worktree** (the thread's notice and Settings › Code › Worktrees › Cleaned-up
+worktrees) recreates the folder with `git worktree add` on the recorded branch
+and makes the receipt `ready` only after the new folder reports that branch and
+commit and its own index exists, no `index.lock` is left and status is clean;
+a branch that moved or was deleted (the refusal names the recorded branch and
+commit, so the person can put the branch back; Restore then works), a branch
+another worktree holds, or a folder that is already there refuses it. `git
+worktree add` runs with `core.hooksPath` pointing nowhere, so no hook the
+repository or the person's config names (a `post-checkout` that writes a file)
+runs, and the restore recreates only the recorded checkout. A folder found at
+the path that is not on the recorded branch and commit is never removed: Git
+deletes ignored files even without force, and the folder may be the person's
+after an interrupted restore, so it is kept, the checkout stays cleaned up and
+Restore names the folder to move away. Only a folder this very call made, and
+only when every file in it is the commit it landed on, is taken away again. A restore killed during `git worktree add` leaves its entry locked
+`initializing` with a partial folder, an `index.lock` and no index: it is
+recognised as this service's own on its path and recorded branch, discarded
+(`git worktree remove --force --force`) only when every file in the folder is
+the recorded commit's file, byte for byte, and added again once. A folder with
+anything else is kept, nothing is deleted, and the person is told to move it
+away; a checkout filter that changes file bytes also keeps the folder. A refusal that needs the person says what to do (move or
+unlock the folder, look at the repository's worktrees); "try again in a moment"
+is said only where waiting can help. A restore a restart interrupted resumes the same way. The
+setup recipe is not run again by a restore; it stays under its existing explicit
+recovery controls. Listing and restoring follow the archived list's admission: a
+window on this computer, or a device the host's own person paired, whose
+browser restores over its session (`/api/code/cleaned-up-worktrees/restore` is
+forwarded with a one-thread body limit); a hub-introduced or restricted device
+reads the sentence and gets neither the button nor the route. The notice goes
+with the host's answer, and a worktree another window already restored counts
+as back. A cleanup writes no journal event, so an open managed-worktree thread
+reads its standing again on the navigation refresh already running, at most
+every 30 seconds and only for that kind of thread, in both directions (cleaned
+up under it, restored from another window). A window the desktop opens on a
+person-paired computer's thread gets the same restore over that session. A
+warning from a restore that handed the folder back with files missing stays on
+screen after its row or card is gone, until it is dismissed or the next restore. No new journal event is involved: the choices ride on the Code
+settings event and the record lives in the receipt.
+
+_Version skew._ `worktrees` is an optional field of `CodeSettings` and
+`worktreeCleanup` an optional field of the thread view. A client reads a host's
+answer through `decodeHostAnswer`, which drops a field its build does not know,
+so an earlier client reads the settings without the worktree choices and keeps
+the stored choice when it saves (an update without `worktrees` keeps them). The
+host's own decodes stay strict, so an earlier host rejects an update that names
+`worktrees.cleanup`: a host that has cleanup therefore always answers with a
+`cleanup` object (empty for the defaults, though storage keeps none, and
+whatever naming choices are stored), and a window shows the naming controls on
+every host and the cleanup controls only for an answer that carries one. A receipt in a state or with a `reclaim` record an earlier host does not
+know fails that host's strict receipt decode, so the receipt reads as invalid
+and the thread takes no turn rather than running in a folder that is gone.
+
+_Branch naming (maintainer decision, 2026-11-25)._ A new managed worktree's
+delivery branch is a configurable prefix (`octant/` unless changed in Settings ›
+Code › Worktrees) and either a short id, the default, or words from the person's
+own prompt (`deriveDeliveryBranch` in the domain, derived on this computer). The
+words are conservative, because a branch name is pushed: after a word that says
+a secret follows (password, passwd, pass, secret, token, key, credential,
+bearer, auth, pin, login code, compounds such as `DB_PASS` and `API_KEY`, and the
+Norwegian passord, hemmelig, nøkkel and kode) the rest of that clause is dropped;
+so is every word with `=`, every URL, path, email and host, every word that
+mixes letters and digits beyond an ordinary shape (`v2`, `utf8`, `h264`,
+`oauth2`, issue numbers such as `#123` stay), long digit runs and protected
+names (`.env`, `.ssh`, `id_rsa`). A clause ends at a sentence stop or a line end.
+When a line ends inside a clause that named a secret, the lines after it are left
+out too, up to a blank line, since the value is often pasted there.
+The text is redacted first, so a token shaped like a key never gets this far.
+At most 40 characters are kept, and with fewer than two words left the id name
+is used. Windows reserved names (`con`, `prn`, `aux`, `nul`, `com1` to `com9`,
+`lpt1` to `lpt9`, with or without an extension) are never produced and are
+refused when typed or used as a prefix segment. A name is always a valid Git ref
+and never the base branch (a prefix that is not one is ignored). A branch or tag
+named like the prefix, or like a part of it, blocks every name below it, so the
+prefix's slashes then become dashes (`feature/` with a `feature` branch gives
+`feature-abc123`). The phone's start, which shows the
+name in its delivery target sheet when the person asks to check the branch
+first, and the starts that show none (a paired browser, a worker) read the
+taken names too when the person chose a prefix; a
+host that cannot say leaves the name to its own check.
+
+A name is numbered (`-2`, `-3`) when a branch of that name, or one above or below
+it, exists, compared without case, against every name the host lists with
+`list-code-worktree-branch-names`: local branches, remote branches with the
+remote's name removed, and tags. That read is names only, apart from the
+200-entry display list the Where picker shows, and returns at most 20,000
+names; a repository with more, a host that cannot read them, and a Project on a
+server (whose refs this host cannot read) answer `truncated`, and the composer
+then falls back to the id name, since nothing proves a worded name is free. The
+composer shows the name in Worktree options before Send and sends exactly it. The
+host holds creation to the same rule (the same names, case-insensitive, above and
+below) before it makes the worktree, and when the previewed name was taken in the
+meantime it refuses with a message and does not choose another name; the composer
+reads the names again after a refused creation, so the name shown is the one
+that would be tried next. The host keeps its exact local-branch check when the
+listing is cut short or fails. A choice (typed or suggested) belongs to the
+Project and base branch it was made for, and is forgotten when either changes.
+A typed name that is refused is not shown as if it would be used: the field
+returns to the name Send will create and says why.
+
+A model is asked for words only when the person presses **Suggest name**:
+`suggest-code-worktree-branch` carries the draft and the model the composer has
+selected, and nothing else about the Project or checkout. The client sends the
+draft after redaction and after the reduction above, so no dropped clause is
+sent, and at most 2,000 characters, so a long draft works. The host redacts and
+reduces it again, checks the Project's provider rules, sign-in and spend ceilings
+(the request is not a turn and is reserved against token ceilings as 4,000
+tokens, or refused where a monetary ceiling cannot price it), runs one short
+request, and reduces the reply with the same word rules. What a sent request used
+is recorded under the Code Project on the usage ledger before its reservation is
+released (a `worktree-branch-suggestion` request on its own
+`worktree-branch-suggestion-usage` aggregate, whose id is the Project's, since no
+thread exists yet), so the Project's ceilings and the usage view count it. A sent
+request that got no answer is recorded as unreported usage, as a stopped turn is;
+one that was never sent gives its reservation back. The call stops when the composer goes away, when the
+Project changes, or when the person types a name; a window has at most one
+suggestion in flight on the host, and a second is declined as busy. A refused,
+failed or outdated answer changes nothing and the local name stays. A device the host's own person paired
+may ask for one; a hub-introduced or agent-gated caller may not.
+
+The prefix applies wherever a person starts a new Code thread: the composer on
+the host's start screen, a paired browser's thread start, the phone's thread
+start, and a worker approved from a paired browser or the phone or started by a
+coordinator on the host. Follow-up suggestion, checkpoint, automation,
+delegation, benchmark and other host-made threads keep their own names
+(`octant/<short id>` and the like). The words of a prompt are used only on the
+host's start screen, where the taken names are known; the other starts use the
+prefix and an id. The `settings.worktrees` field is read by older clients as a
+host answer, which ignores a field it does not know, so they keep working
+without showing the choices.
+
+The host reads a worktree's changes outside any sandbox, so it runs nothing a
+repository configured: Git starts with `core.fsmonitor=false`,
+`GIT_OPTIONAL_LOCKS=0`, no global or system config, and
+`--ignore-submodules=dirty`, and a repository whose local or worktree config
+gives a filter a clean or process command is not read at all (its worktree is
+never found clean). Checked with a fixture whose fsmonitor and clean filter
+write a marker file: plain `git status` runs both, the host's read runs
+neither.
+
+Settings › Code › Worktrees on this computer lists the Git worktrees other
+tools and agents made, found without an index: a bounded walk of the home
+folder (400,000 entries, 20 seconds, depth 10) reads names only and follows
+each linked worktree's `.git` file to its repository's common folder, and
+each Code Project's repository is added whatever the walk finds; each
+repository is then asked once with `git worktree list`, so a worktree is
+found wherever it lives. The walk skips package and toolchain caches,
+`node_modules`, the Trash, and the platform's per-user application data
+(`Library` on macOS, `AppData` on Windows, `.local` on Linux), does not enter
+a repository's working tree once found, and asks a clone with no
+`worktrees` folder nothing. Spotlight is not used: it does not index `.git`
+files. A scan runs only when the person asks, one at a time, and its result
+is kept in memory until the host restarts; worktrees Octant owns are left
+out. Each row says whether its folder is gone, Git locked it, its commit is
+pushed or merged, when Git last recorded using it, and a bounded size.
+Removing one works everything out again from Git: it refuses the
+repository's own checkout, a bare repository, a locked worktree, one Octant
+owns, a folder now linked to another repository or whose link is broken,
+uncommitted or untracked changes, and a repository that sets a filter
+command. Commits only this worktree's branch reaches are listed and must be
+confirmed as the same set (up to 200), a detached HEAD's are refused, and
+Git's own records changing in the last 15 minutes ask once more, since
+another program may be working there. Then `git worktree remove`, never
+forced, removes it and the branch stays. A worktree whose folder is gone has
+only its own `worktrees/<name>` record removed, not the repository's other
+prunable entries, and is refused when it was on a detached HEAD whose commits
+no branch, tag or remote-tracking ref keeps: that record's HEAD and reflog may
+be all that keeps them from collection. Removing several at once asks once
+first, as removing one does. Paths are compared as the host compares them:
+on Windows without regard to letter case or slash direction, because Git for
+Windows records a worktree as `c:/Users/…` beside the `C:\Users\…` the
+person or another tool used, and an exact comparison would report a present
+worktree as not found or list one Octant owns. Settings › Code › Xcode builds, on a Mac, lists the build
+folders in `~/Library/Developer/Xcode/DerivedData` whose `info.plist`
+workspace is gone (orphaned) or that Xcode has not opened for 30 days
+(unused); a workspace on an unmounted volume is neither. Removing one reads
+it again and keeps a folder Xcode has opened since. Both lists and every
+removal are the person's, at a local window or a paired device (maintainer
+decision, 2026-11-12; a browser the host's own person paired does both as a
+window does, and a hub-introduced or restricted device is refused); nothing is journaled, because none of
+these folders is Octant's.
+
+## Forking a checkout
+
+A Code fork (`fork-code-thread`) is a managed-worktree creation the host
+resolves itself: the client names the source thread and a finished turn, and
+the host picks the files from its own record — the checkpoint the next writing
+turn captured before it ran (a Plan turn in between writes nothing and is
+skipped), or a fresh capture of the source checkout when the named turn is the
+newest. It refuses a turn that has not finished and a point a writing turn
+passed without a capture rather than guess. The worktree starts at that
+checkpoint's commit on a new delivery branch, and the captured trees are laid
+over it, so uncommitted work arrives too; a failure to lay them down removes
+the worktree and creates nothing. The fork starts approval-gated with
+current-session persistence and inherits no profile, pending outcome proposal,
+running turn, or session grant. Every Code thread creation checks a
+`forkedFrom` origin on the server: it must name another thread of the same
+Project, and the fork's text handoff (below, "Fork handoff (Code)") must be
+selectable from that thread through the named turn right now. A fork or
+Restore from here whose handoff cannot be built is refused with the reason
+before any worktree is prepared, because the text handoff is the one
+conversation transfer every fork can fall back to.
+
+## Checkout restore and hunk operations
+
+An in-place restore writes back only a restore point the thread recorded on the
+checkout it targets. A point is either the checkout as it stood before one of
+the thread's turns, which `conversation-turn-started` records with its
+`checkoutId`, or what one of its restores replaced, which the restore result
+records with the `checkoutId` it ran on; the files part of a rewind records it
+too. Worktrees of one repository share Git objects, so another checkout's point
+would apply there and overwrite work it never saw. `restore-git-checkpoint`
+refuses any other point as a `conflict` before it takes an undo point or
+touches a file, and refuses as `unavailable` when it cannot read the thread's
+points. The files part of a rewind takes the same check on the turn checkpoint
+it would put back. When the point belongs to another checkout, the preview
+reports the files `unavailable` with reason `unreadable` and detail
+`other-checkout`, and a rewind that includes files is refused as `unavailable`
+before any file or turn changes. A rewind of the conversation only is still
+offered. The detail is a field of its own, not a new reason: a phone built
+before it decodes only the reasons it knows, so a new reason would fail the
+whole preview and leave the phone unable to rewind at all. A host answer drops
+a field the phone does not know, so an older phone still decodes the preview,
+shows its own sentence for `unreadable`, and rewinds the conversation only. A
+point that recorded no checkout (journaled before turns or restores recorded
+one) is trusted only on a thread whose every recorded turn names the target
+checkout. A turn that recorded none counts as having run elsewhere, so a thread
+holding one has moved (maintainer decision, 2026-11-26). The conversation page
+offers Undo restore only for the thread's newest restore that ran, and only
+when that restore belongs to the thread's current checkout by the same rule.
+After a move to a replacement checkout, the page carries no `restoreUndo` until
+a restore runs there. The renderer offers Restore files to this point only on a
+message whose recorded checkout is the view's, and a declined approval leaves
+the earlier Undo restore in place.
+
+An in-place restore (`restore-git-checkpoint`, sent by both Restore files to
+this point and Undo restore) overwrites a checkout other threads may share, so
+the host refuses it, as a `conflict` before Git is touched and before any undo
+point is taken, while another thread has a live turn that may write there: a
+turn in state `running` or `waiting` whose posture is not Plan. A turn parked
+on an approval counts, because it writes as soon as it is answered. "The same
+checkout" is the same resolved checkout root path, not the same checkout id:
+the id derives from Project and binding revision, so two Projects on one folder
+have different ids for one directory, and a managed worktree has its own path
+and so never matches. The refusal names the other thread by title (cut to 100
+characters) only when it is in the requesting thread's Project; otherwise it
+says a thread in another Project is writing. A writing turn counts from just
+before the host captures its checkpoint, through the runtime's preparation
+(credentials, session seeding, fork preparation), until the runtime has taken
+it on, so a restore cannot land between the capture and the launch. A start
+that is refused or fails while preparing stops counting at once and holds
+nothing back after that. Stopping a turn that is still preparing releases its
+root at once, even if a preparation step never returns, and the turn is
+refused at its next admission check, at the latest just before the runtime
+takes it on, so it never reaches its provider. The stop is journaled as the
+start's result when Stop returns, so the transcript shows the turn stopped and a
+retry of that operation, including a start recovered after a restart, answers
+from the journal instead of launching it. A stopped start whose preparation
+settles later clears and settles only its own runtime bookkeeping (pending
+start, spend reservation), keyed by its operation, never that of a newer turn
+on the same thread. The other order is serialized
+by root too: a turn that starts while a restore that passed this check is still
+overwriting the same root holds the root, so no further restore starts, and
+waits for the overwrite to finish before it captures its checkpoint, so it
+starts from the restored files. A second restore of a root that is being
+overwritten is refused as a `conflict` as well. Git alone queues only per
+checkout id, which would let a turn or a restore in another Project on the same
+folder, or a recovered start that captures nothing, run on a half-restored
+tree. Restore from here and Fork from here create a thread on its own worktree
+and are not subject to the check. The files part of a rewind (below) is an
+in-place restore and takes the same check and the same serialization. Discard
+uses the same live-writer check and root serialization, checked after approval
+and immediately before Git is called. A writing turn that starts during discard
+waits before capturing its checkpoint; another restore or discard is refused
+until the overwrite finishes, including when it fails. Discard also refuses
+while its own thread has a starting or live turn, as a rewind does: that turn
+could otherwise write the files being discarded. The existing reviewed-state
+token and tracked-path checks still apply. Stage and unstage do not discard
+files and keep their existing rules. Reversing selected unstaged hunks uses
+this same destructive-operation gate, own-turn refusal and root writer hold.
+It reverses only the selected patch; it never substitutes whole-file discard.
+No command here reaches commit revert.
+
+Current Review can select exact text hunks from **Index → Working tree** for
+stage or reversal, or **HEAD → Index** for unstage. A combined HEAD-to-working-tree
+view is not an unstaged comparison. The host retains the canonical comparison,
+its digest, hunk identities and an opaque digest of the original host root/binding
+witness; commands carry only its operation reference and
+selected identities, never renderer-supplied patches. Before applying, the host
+revalidates the original live principal, Project binding, checkout and physical
+root, current posture, reviewed state and exact canonical bytes. It checks again
+after queued work and native preflight, with a final synchronous authority/root
+proof after launch preparation. Git receives a bounded patch on stdin with no
+three-way or whitespace fallback. The host recounts each selected hunk's
+header for omitted earlier hunks that change the line count, so a preflight that
+still relocates a hunk is genuine drift and is refused.
+A replaced physical root cannot adopt an old comparison even when its Git bytes
+match. A missing original witness requires a fresh comparison; the stable host
+witness remains usable after restart while the same root and authority remain.
+The managed writer hold excludes competing Octant writes during reversal.
+Unmanaged external processes can still race after the last native preflight and
+state check; this is not a filesystem-wide atomic compare-and-swap.
+
+Binary, rename, conflict, nonregular-file/mode and ambiguous-path comparisons
+explain why selection is unavailable. Truncated or non-UTF-8 bytes cannot become
+an editable patch. Captured, historical and branch review views remain read-only.
+The person confirms reversal and ordinary approval policy still applies. After a
+write, Review rereads current state. If authority retires after a launched write,
+the private operation stream retains only its minimal mutation outcome, never
+fresh comparison or error bytes; the retired caller is told the checkout may
+have changed and must Refresh. An authorized replay reads that outcome instead
+of applying the same operation again; an uncertain native result stays failed
+rather than being presented as proof that nothing changed.
+
+## Host reads of a bound root
+
+- **Host reads of a bound root.** Every read, listing, and search the host
+  process makes in a Code checkout or Work folder (file reads, search,
+  repository-test discovery, ACP client reads, file mentions, the Files panel,
+  Side Chat reads, Canvas design images) and every Work write runs one confinement
+  sequence: `lstat` the candidate, check a link's target, `realpath`, check the
+  canonical path against the canonical root, then open that canonical path and
+  require the handle's device and inode to be the ones resolution saw. Each
+  step resolves the path afresh and `O_NOFOLLOW` guards only the final
+  component, so an agent that flips an ancestor between a directory and a link
+  to a host folder can make `stat` and the open both reach the host object; a
+  rename loop on Linux read host bytes in roughly one attempt in fifty to one
+  in a hundred on every such surface. The open must therefore itself land on
+  the canonical path. On Linux the kernel's path for the handle
+  (`/proc/self/fd/N`) must equal it. On macOS the open carries `O_NOFOLLOW_ANY`
+  (macOS 11+, so every supported Apple Silicon host), and the kernel refuses a
+  link in any component; a canonical path holds none. Any other platform
+  refuses the open. The identity `stat` itself is read from such an open,
+  because listings report its kind and size without opening the file: a path
+  `stat` after the swap put a host file's size in the Files panel. An entry
+  the host process cannot open is therefore not listed. Canvas refresh opens its source through the same open, so
+  a link anywhere in that path refuses it too. Artifact mirror re-import reads
+  its bundle the same way: the bundle must resolve inside the destination root
+  it was written under, and the open must land on that path, because a plain
+  read followed a mirrored folder swapped for a link to a host folder. Mirror
+  writes and removals, including a thread or Project purge's removal of each
+  Canvas's mirrored files, are held inside the destination root the same way.
+  Creating the folders by path and then checking where they resolved compared
+  a folder with itself, so a mirrored folder swapped for such a link received
+  the bundle and its sidecars, and removing a renamed artifact's stale file or
+  purging a thread's mirrored files deleted the host files of those names. A
+  purge removes each path a mirror receipt names from under that receipt's
+  destination root (the folder destination's stored root, used only while it
+  still resolves to exactly that path, since such a folder can sit inside a
+  checkout where the root itself can be swapped for a link; or the Project's
+  checkout for a repository destination, whose receipt paths already begin
+  with the destination folder); a re-import's recorded bundle path is removed
+  only from under one of those roots. A refused or
+  failed removal leaves that file and the purge goes on, so a planted link
+  cannot make a thread impossible to purge. A mirror write takes Work's
+  confined write: a file being replaced is opened where the open must land on
+  its canonical path, and a new file and any missing folders are created
+  relative to folders held open from the root down, one no-follow name at a
+  time. A removal unlinks the name relative to a folder proved to sit at its
+  canonical path: on Linux under `/proc/self/fd/N` of a proved open; on macOS,
+  which offers Node no descriptor-relative unlink, from a child process whose
+  working directory `/bin/pwd -P` reports at that path. On macOS a folder
+  create that loses a race against such a swap can leave one empty folder in
+  the host folder; no file is written or removed there. A global-folder
+  destination's root is held to its stored path as the export folder's is. The
+  chosen folder is stored by its real path (a folder named through a link, or
+  one not created yet, by where it resolves), and a materialization whose root
+  no longer resolves to exactly that path is refused as an unavailable
+  destination before anything is written or removed. A folder stored earlier
+  by a path that is not its real path, and the host default
+  `<default folder>/Artifacts` under a default folder stored as typed through
+  a link before the default folder was stored by its real path, refuse the
+  same way until a folder is chosen again. The refusal is journaled in the
+  mirror receipt, which records the refusal reason, and the mirror settings
+  read reports it for the Project (see the artifact mirror under
+  [Persistence](../architecture.md#persistence)), because a receipt nothing on screen read left
+  a mirror that stopped writing with nothing shown. The default folder is
+  stored by its real path when it is chosen, and until one is chosen it sits
+  under the home folder's real path, so the host default holds to the same
+  rule. The inside-home check for a mirror, export, or synced replica folder
+  and for the default folder compares real paths on both sides: folders are
+  stored by their real path, so where the home folder is itself a link
+  (some Linux hosts) a home compared as written refused every newly chosen
+  folder, and a link inside home that leads out of it is outside home.
+  Resolving the root afresh
+  for each use let a folder inside a checkout, swapped itself for a link to a
+  host folder, receive every write the confinement above then held inside the
+  link's target. A missing root is created on demand only beneath a folder
+  still at its own real path; a swap between that check and the create can
+  leave one empty folder in the host folder, never a file. Removals and
+  re-import stay anchored on the stored path through the confined operations
+  above. A
+  checkout's `.git` marker is read through the same open; see the confined Git
+  rule for the linked-worktree pointers it leads to. The managed-worktree
+  identity check, the folder browser's repository test, and managed-clone
+  verification never read a marker themselves: Git reads it, and each acts only
+  on an answer it checks again (the gitdir's backlink and an unchanged marker
+  inode, a reported top level equal to the browsed folder, a common directory
+  inside a staging folder Octant created), so a swapped marker yields a refusal
+  rather than host bytes or a grant. A Linux listing enumerates the held directory through
+  `/proc/self/fd/N`; a macOS listing resolves the path once more, so every name
+  it yields is re-resolved and a name present in both the root and the
+  swapped-in folder is the remaining residual there. Hard links are not
+  refused. On Linux a top-level exclusive create that loses the race can leave
+  one empty file at the swapped-in location; it never receives bytes.
+  Work renames and deletes, and the native harness's `write` and `edit`, act
+  the same way. Each runs after its containment check and authority decision,
+  on the canonical path the check returned, and a path `rename`, `unlink`, or
+  `writeFile` resolved the ancestors again: an ancestor swapped for a link to a
+  host folder in that window moved, removed, or wrote the host file of that
+  name from the unsandboxed server. A Work rename stays within its directory
+  and renames relative to that directory proved at its canonical path (on
+  Linux under `/proc/self/fd/N`; on macOS by `mv -h` from a child whose working
+  directory `/bin/pwd -P` reports at that path, refusing first when the new
+  name is an existing folder, which `mv` would move the entry into), and a
+  delete removes the name
+  as a mirror removal does. A harness write or edit takes Work's confined
+  write: an existing file is opened where the open must land on its canonical
+  path, and a new file and any missing folders are created under the existing
+  contained folder held open, one no-follow name at a time, with the mode a
+  plain write gave a new file. A write that cannot be proved is refused and
+  writes nothing; another platform refuses all of them.
+
+## Project actions, hooks, and worktree setup
+
+- **Project actions.** A Work or Code Project keeps up to twelve named
+  actions on its record: a unique name, a one-line command and a relative
+  directory. The person saves the list from the Project overview through the
+  existing versioned Project events; a paired device saves and launches them too
+  (maintainer decision, 2026-11-12; not built yet: today paired devices cannot).
+  Suggestions from package scripts and Makefile targets remain read-only until
+  confirmed. Running first previews the host-resolved folder and branch.
+  A task with a recorded working-folder choice defaults to that approved folder
+  and relative subdirectory; a legacy Code thread defaults to its active checkout.
+  The Project folder and approved extra folders remain explicit choices. A selected extra folder
+  is shared, not a child worktree. A Project-level run uses the Project folder.
+  Changed checkout identities, revisions, bindings, task authority or saved
+  commands refuse stale launch. Plan never starts an action. A task-bound run
+  stops when its task, checkout or execution authority is revoked.
+
+  `start-action` launches a fresh command process under the existing terminal
+  confinement and sanitized environment, not input into a running shell.
+  Server Projects instead resolve actions and task identity on their server
+  and use dedicated, explicitly reviewed SSH runs with no OS confinement;
+  see [Server Projects](server-projects.md#threads). Their remote completion
+  remains uncertain after connection loss or Stop. The
+  request names a saved action and checkout identities, never executable text.
+  Its terminal start is journaled before launch; a repeated request identity,
+  including after host restart, never starts another process. The legacy
+  `run-action` command refuses rather than writing into an existing shell.
+  Output, completion, exit status and cancellation use the terminal lifecycle.
+  The action dialog stays beside the task without entering Zen; **Open terminal**
+  is the explicit handoff to that view. Closing the dialog leaves the run alone;
+  the window retains its run identity in session storage and reattaches on
+  reopening, with host authority checked again. A lost response is unknown,
+  never automatically retried. Preparing a new run is an explicit decision;
+  an interrupted run is never restarted by reopening or restarting the host.
+
+- **Project hooks.** The person configures up to ten named hooks in a local
+  Work or Code Project window. The host journals the setting on the Project.
+  Paired devices can read a thread's results through its usual read authority.
+  A routine, an agent grant, or a window outside the Project cannot change the
+  setting. Chat, server Projects and Plan have no hook execution.
+
+  An enabled after-turn hook uses the settled turn's Work file observation or
+  Code checkout comparison. No recorded file changes means no trigger. The
+  observation describes changes during the turn and can include another
+  writer. Stopping a turn stops its automatic continuation. A manual hook
+  runs from the open thread at the person's local window. A before-commit
+  hook runs inside the serialized Git commit operation, after the staged
+  selection is verified and before Git changes the index or commit. A failed,
+  refused or timed-out blocking check refuses the commit. A reporting check
+  records its result and the commit can proceed if the staged state still
+  matches. Commits issued by a provider or person in a shell do not pass
+  through the Octant commit operation.
+
+  Each command starts in the Work Project's bound folder or the Code thread's
+  checkout. It uses the offline benchmark check shell with a read-only
+  workspace and a private writable temporary home. The runner never receives
+  a request's tool grants, cloud or SSH credentials, or network access. This
+  boundary protects host authority, secrets and the staged state the person
+  reviewed, including at Full access. An unavailable OS confinement backend
+  refuses the command. The journal keeps the redacted first 8 KiB of each
+  result along with its hook, trigger, turn or operation and outcome.
+
+  An after-turn prompt, or a failure configured to ask the agent to fix it,
+  can start a follow-up at the same thread's current level through ordinary
+  admission. Command output is framed as outside content and its taint is
+  recorded before delivery. A chain runs at most two host-started follow-ups
+  per person turn. The limit preserves the person's authority over unattended
+  work and each turn still obeys spend ceilings, Plan and host-started tool
+  restrictions. A refusal or a reached limit is visible with the result.
+  Provider-native hooks remain subject to the runtime's own settings.
+
+- **Worktree setup.** A Code Project may designate one saved action as its
+  optional worktree preparation recipe. The person reviews the command and
+  relative folder before enabling automatic use. Each new managed worktree
+  records the reviewed recipe separately from its Git readiness. The first
+  agent task waits for preparation; child runs use their admitted task access.
+  Plan and tasks without shell/write authority cannot execute setup. A child’s admitted network ceiling remains enforced. Enabling a recipe does not grant wider access.
+  The shared confined process runner owns the recipe's shell, bounded output,
+  ten minute timeout, cancellation and descendant cleanup; an existing task startup ceiling may end automatic child preparation earlier. Its environment is
+  allowlisted; no secret files, arbitrary credentials or parent environment are
+  copied. The recipe folder resolves inside the new checkout. A changed recipe
+  or revoked task authority refuses launch and cancels an active preparation.
+
+  Pending, running, succeeded, failed, cancelled, interrupted, skipped and
+  uncertain cleanup are separate recorded states. Running is journaled before
+  spawn. Retry carries a durable decision identity; replay never starts it again, even after another attempt or host restart. Failure needs an explicit Retry or Skip in **Worktrees → Setup**, beside
+  the task; child checkouts are selectable there. A skipped preparation stays
+  visible. Restart first reconciles owned processes, then exposes interrupted
+  setup without replaying it. Unconfirmed descendant cleanup blocks Retry and
+  Skip. Failed startup reconciliation leaves the host usable and refuses setup
+  launches and Skip until cleanup is confirmed and the host restarts.
+  Output is a bounded host-lifetime tail, not journal content, and is
+  unavailable after restart. The recipe’s ordinary action button opens this same lifecycle for a managed checkout, avoiding an independent second preparation. A new recipe does not retroactively alter an
+  existing worktree's recorded recipe.

@@ -9,7 +9,7 @@ setting that restricts it, how a coordinator and its workers reach each other,
 and its bounds. Architecture owns the boundaries it extends:
 [modes and thread authority](../architecture.md#modes-chat-work-and-code)
 (the Project planner, `octant_threads`, agent-to-agent messaging and its wake),
-[outside-content marks](../architecture.md#persistence), and
+[outside-content marks](thread-data.md#untrusted-content-taint), and
 [security and authority](../architecture.md#security-and-authority). The
 sidebar and board presentation is in
 [Workspace: Coordinators](workspace.md#coordinators).
@@ -79,7 +79,7 @@ unanswered request until the person answers it.
   dependency audit). Each coordinator has its own workers. The host reads the
   setting when a person makes a coordinator or designates a planner; lowering
   it stops none that exist (maintainer decision, 2026-11-16; built, under
-  [Octant's own limits become settings](../architecture.md#security-and-authority)).
+  [Octant's own limits become settings](approvals.md#approval-policies)).
 - **It replaces the planner role.** The Project's designated planner reads as a
   coordinator whose starts always need approval, derived from the designation
   with no journal change: it takes the roster and, under Strict, the read-only
@@ -119,7 +119,7 @@ make changes itself.
   own turn runs at its thread's level, like any thread's (maintainer
   decision, 2026-11-25, replacing the 2026-11-16 rule that lifted the
   read-only gate only at Full access; built, under
-  [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority)).
+  [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)).
   Rationale: the gate was a limit Octant added, and a coordinator that could
   not write handed every small edit to a worker. Under the thread's Strict,
   read as each turn starts, it reads and its workers write: its own file,
@@ -202,7 +202,7 @@ A coordinator starts a worker with the `start` operation of `octant_threads`.
   Full access included; every
   worker then
   starts at that level, and a mark on the coordinator does not lower it
-  ([the Full access rule](../architecture.md#security-and-authority);
+  ([the Full access rule](approvals.md#guardrail-levels-and-strict);
   maintainer request, 2026-11-12). With no fixed level, the worker's guardrail
   level is the one named, or the coordinator's level when none is named, and
   never higher than the coordinator's. Under Strict a worker started by a
@@ -278,7 +278,7 @@ every `start`; the renderer and the agent decide nothing.
    the role the Project's rules allow, ready, and on a connection that takes
    images from Octant), image work may go to a builder that cannot read
    images: the builder is offered `look`, and an image attached to its turn
-   is described for it ([Architecture: Sees images](../architecture.md#sees-images)). A review passes over models on the reviewed worker's provider
+   is described for it ([Architecture: Sees images](provider-runtimes.md#sees-images)). A review passes over models on the reviewed worker's provider
    while one on another provider is left.
 4. **Answer.** The first model left starts. The host records whether it was
    the main model or the n-th fallback, and why ("main Opus 5.5 at usage limit
@@ -541,7 +541,7 @@ capped ([Starting workers](#starting-workers)).
   journaled when it is decided and when its turn starts or it is dropped, with
   only the worker change a notice wake was decided on, so a restart continues
   or holds a wake that never started its turn
-  ([Architecture: coordinator wake restart recovery](../architecture.md#persistence)).
+  ([Architecture: coordinator wake restart recovery](journal-and-replay.md#diagnostics-recovery-and-reads)).
 
 Rationale: without notices, a coordinator learns that a worker finished only by
 polling with `wait`, which spends its turn budget and its context. A closed set
@@ -683,7 +683,7 @@ tier, asking before a role, and continuing a running worker on the fallback
 are built ([Choosing the worker's model](#choosing-the-workers-model),
 [Running workers](#running-workers)), and Sees images describes an image for
 a worker whose model cannot read one
-([Architecture: Sees images](../architecture.md#sees-images)).
+([Architecture: Sees images](provider-runtimes.md#sees-images)).
 
 ## Not in this design
 
@@ -812,3 +812,128 @@ llama-server --model Qwen3-4B-Q4_K_M.gguf --alias qwen3-4b-q4 \
   --host 127.0.0.1 --port 19373 --jinja --ctx-size 4096 --parallel 1 \
   --chat-template-kwargs '{"enable_thinking":false}' --reasoning-budget 0
 ```
+
+## Coordinator and planner threads
+
+**Coordinator threads start and direct worker threads.** A person may make a
+Code thread a coordinator: a long-lived thread whose own actions follow its
+thread's level outside Strict and are read-only under Strict (maintainer
+decision, 2026-11-25; built;
+[Coordinator threads]()),
+which starts worker threads without asking (or proposes them, when the person
+restricts that globally or per Project), messages them, receives their state,
+and brings their requests to the person. Its wake, round and start bounds
+are per-coordinator settings with defaults of 30 wakes an hour, 10 rounds and
+60 starts an hour, and the person may fix the workers' level when creating the
+coordinator at a local window or a device the host's own person paired (built for that device; maintainer decision, 2026-11-13), Full access included; a mark on the coordinator
+does not lower a fixed level (maintainer request, 2026-11-12). The planner below is now a
+coordinator whose starts always need approval: the designated planner's turns
+take the coordinator's roster and, under Strict, its read-only gate, its `start` proposes through
+the planner's proposal path whatever the start setting, and designation also
+refuses a worker or a fifth coordinator in the Project. The Code navigation and
+bootstrap reads carry `plannerThreadIds`, derived from the designation, so the
+renderer lists the planner among coordinators. The board read leaves the
+planner out like any coordinator, so the planner's own `board` read no longer
+lists its card. A worker's model comes from the person's model roles once
+Builder has a model: the coordinator names the task and size (or a role or a
+role-card handle with a reason), and the host chooses with the pure
+`chooseWorkerModel` policy, passing over models that are signed out, down, at
+a usage limit, disallowed by Project policy or data rules, or without proven
+tools; it falls back down the role's list, borrows the next tier's list when
+all are unavailable, journals the choice on the worker's record, refuses raw
+provider and model ids from the agent, and turns a start in an ask-first role
+into a proposal. With no roles set up, a worker starts on the coordinator's
+own model as before. Availability marks (5 minutes after an availability
+failure, or until a usage limit's reset) are host memory fed by the shared
+runtime-event tap, and a worker whose first request failed before any work
+starts again on the next model. A running worker whose model stops on a usage
+limit or an outage continues on its role's next model under the role's
+**Continue on the fallback** setting
+([Coordinator threads: Running workers](#running-workers))
+(maintainer decision, 2026-11-15). The rules are in
+[Coordinator threads]().
+
+**The Project planner thread proposes work for a person to review.** A Code Project may
+designate one of its own Code threads as its planner, whose agent surveys the
+Project's board and proposes new Code threads for a person to accept. The
+server, contracts, domain policy (`@octant/domain/code-planner-policy`), and
+client-runtime transport implement it. The Code Project overview's **Project
+planner** section lets a person designate an existing same-Project thread,
+inspect proposals, remove the designation and approve or decline. A paired
+browser and phone approve or decline a coordinator's proposed worker as it was
+asked for (a new managed worktree from the coordinator's base branch, on the
+named provider and model, at the requested level), journaled as the device;
+CLI designation or resolution are not added. The rules are:
+
+- **Routes.** `GET /api/code/planner/:projectId` returns the designation, its
+  version, and the proposals; it needs only the authenticated window's access
+  to that Project. `POST /api/code/planner/commands` (designate or undesignate)
+  and `POST /api/code/planner/proposals/commands` (confirm or decline) accept
+  only the `user` initiator, which a local window or a paired device is
+  (maintainer decision, 2026-11-12; not built yet: today a paired remote device
+  is gated as an agent and refused as unauthorized before decoding). Every
+  command
+  carries the expected aggregate version, and a stale one is refused, never
+  merged. A body cannot supply window identity.
+- **Designation.** Only an active Code Project, one planner per Project, and
+  only a non-archived thread of that same Project. Designating while one is
+  designated refuses, even for the same thread; undesignate first.
+- **Agent tools.** The planner reads its board with the `board` operation of
+  `octant_threads` and proposes a task with `octant_offer_side_task` and target
+  `board`. Both are offered only to the currently designated planner thread,
+  and both re-resolve the designation on every call, so an undesignation takes
+  effect mid-turn. The board read is the same server read-model the board UI
+  queries, scoped to the planner's own Project, with no GitHub call, at most
+  100 cards with truncation stated; its cards are text agents wrote, so a read
+  marks the planner as having read outside content (source `octant_threads`).
+  A board offer maps the side task's title, reason, and prompt onto the
+  proposal's title, rationale, and intent; the tool's schema states the tighter
+  of each pair of bounds (title 80, reason 280, prompt 4,000 characters), and
+  the planner service decodes the proposal's own bounds again. A proposal
+  executes nothing: it is journaled as pending (at most ten unresolved per
+  Project) with the planner thread as actor, and is not a side-task card, so
+  the side-task cap of five does not apply. Neither needs an approval or
+  passes the Code posture gate, because neither touches the checkout. A
+  non-empty profile allowlist must name `octant_threads.board` for the board
+  read and `octant_offer_side_task.board` for board offers: each was a tool of
+  its own a profile could leave out, and folding them in must not hand an
+  existing allowlist either.
+- **Resolution.** Only a person confirms or declines. A confirm creates its
+  thread through the ordinary Code creation command, inside the proposal's own
+  Project only; the planner has no creation authority of its own.
+- **Review and execution.** The overview shows the proposal's title, exact
+  intent, rationale and current status. **Review and approve** opens the ordinary
+  Code creation controls for provider/model, checkout and access, with the Project
+  and proposal text fixed, under a heading that names the decision rather than
+  the start screen's new-task question. **Approve and start described task** sends the current
+  proposal version and ordinary creation command, then starts the exact intent
+  as the first message only after confirmed creation, through the normal thread
+  authority path. An unavailable selected provider prevents approval. Created
+  tasks remain reachable from the proposal; a failed first turn remains on its
+  created task with the prompt and refusal for explicit recovery.
+- **Freshness and uncertainty.** The overview refreshes proposals and designation
+  on entry, reconnect and after decisions; disconnected, failed or stale review
+  state cannot submit another decision. Commands use the displayed aggregate
+  version and never retry automatically. Before ordinary creation awaits, the
+  host journals a `creating` attempt with the exact submitted thread id on that
+  proposal's aggregate. This versioned admission belongs to one attempt across
+  windows and host restarts; a second confirm or decline cannot overtake it.
+  Reads and decision replies have a thirty-second wait bound; a timeout does not
+  prove cancellation. The renderer writes and verifies that attempt's id and
+  expected version in session storage before dispatch, retaining it across
+  review close, remount and reload. Missing storage makes approval unavailable.
+  A missing task, a fresh pending proposal or declined status never proves that
+  a previous creation ended, and never releases an unknown attempt.
+  The host may record `failed` only from a trusted built-in creation refusal
+  before its worktree-commit or plain-thread-journal boundary was entered. A
+  typed pre-boundary refusal permits an explicit repair retry after a newer
+  authoritative proposal version; generic, custom-service, post-boundary and
+  final-append failures retain `creating`. The observer is host-only, never a
+  wire assertion. Restart with no stored task remains uncertain. A stored
+  same-Project task may repair the proposal linkage, but that observation returns
+  no creation/first-turn permission. The renderer reads only the retained task
+  id and offers inspection; a refused or uncertain response never starts a
+  provider turn or submits a replacement. Only a matching confirmed response
+  enters the ordinary first-send path. Admission/failure facts carry bounded
+  metadata, not raw provider errors. The list bounds rendered history to fifty
+  proposals, pending first.

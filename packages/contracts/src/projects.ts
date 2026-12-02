@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { ProjectHooks } from "./projectHooks";
 import {
   GuidString,
   NonEmptyTrimmedString,
@@ -593,6 +594,7 @@ export const WorkProject = Schema.Struct({
   autoReviewer: Schema.optional(AutoReviewer),
   /** Named commands for the Project terminal. Absent means none were defined. */
   actions: Schema.optional(ProjectActions),
+  hooks: Schema.optional(ProjectHooks),
 });
 export type WorkProject = typeof WorkProject.Type;
 
@@ -648,6 +650,7 @@ export const CodeProject = Schema.Struct({
   desktopRecipe: Schema.optional(DesktopRecipe),
   /** Named commands for the Project terminal. Absent means none were defined. */
   actions: Schema.optional(ProjectActions),
+  hooks: Schema.optional(ProjectHooks),
 });
 export type CodeProject = typeof CodeProject.Type;
 
@@ -677,6 +680,7 @@ const WorkProjectSummary = Schema.Struct({
   defaultStrict: Schema.optional(Schema.Boolean),
   autoReviewer: Schema.optional(AutoReviewer),
   actions: Schema.optional(ProjectActions),
+  hooks: Schema.optional(ProjectHooks),
   designSystem: Schema.optional(DesignSystemChoice),
   linearTarget: Schema.optional(ProjectLinearTarget),
 });
@@ -714,6 +718,7 @@ const CodeProjectSummary = Schema.Struct({
   autoReviewer: Schema.optional(AutoReviewer),
   desktopRecipe: Schema.optional(DesktopRecipe),
   actions: Schema.optional(ProjectActions),
+  hooks: Schema.optional(ProjectHooks),
   connectedRepository: Schema.optional(ConnectedGitHubRepository),
   providerPolicy: Schema.optional(ProjectProviderPolicy),
   crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
@@ -1002,6 +1007,11 @@ export const ProjectCommand = Schema.Union([
     actions: ProjectActions,
   }),
   Schema.Struct({
+    kind: Schema.Literal("set-project-hooks"),
+    ...ProjectCommandFields,
+    hooks: ProjectHooks,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("change-project-provider-policy"),
     ...ProjectCommandFields,
     policy: ProjectProviderPolicy,
@@ -1171,6 +1181,10 @@ export const ProjectCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("code-project-actions-changed"),
     project: CodeProject,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("project-hooks-changed"),
+    project: BoundProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("project-provider-policy-changed"),
@@ -1472,6 +1486,9 @@ export const ProjectProviderPolicyChanged = Schema.Struct({
 });
 export type ProjectProviderPolicyChanged = typeof ProjectProviderPolicyChanged.Type;
 /** A person changed which key providers this Project trusts, from a window on this host. */
+export const ProjectHooksChanged = Schema.Struct({ project: BoundProject });
+export const decodeProjectHooksChanged = Schema.decodeUnknownSync(ProjectHooksChanged);
+
 export const ProjectNativeProvidersChanged = Schema.Struct({
   project: BoundProject,
 });

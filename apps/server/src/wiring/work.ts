@@ -213,6 +213,8 @@ import type { HarnessStateWiring } from "./harnessState";
 import type { WorkRequestStateWiring } from "./workRequestState";
 import { workTurnToolLevel } from "../work/workTurnToolLevel";
 
+import type { ProjectHookService } from "../projectHooks/projectHookService";
+
 export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   /** The network a chosen sandbox policy routes a terminal through. */
   readonly providerRuntimeNetwork?: ProviderRuntimeNetworkPort;
@@ -223,6 +225,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly narrationForTurn: NarrationForTurn;
   readonly transcriptionForTurn: TranscriptionForTurn;
   readonly threadSecretFacts: ThreadSecretTurnFacts;
+  readonly projectHooks: ProjectHookService;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
 } & Pick<
     AuthorityWiring,
@@ -864,6 +867,91 @@ export function wireWork(deps: WorkDependencies) {
       spendCeiling,
       onTurnRequested: (threadId) => workThreadService.noteTurnRequested(threadId),
       onReportAdmitted: (threadId) => workThreadService.noteReportAdmitted(threadId),
+      onProjectHookTurnSettled: async (input) => {
+        if (!isRoutineHostScope(input.windowId) && isRestrictedDeviceScope(input.windowId)) return;
+        const thread = input.thread;
+        const project = persistence.readProject(thread.projectId);
+        if (
+          project?.type !== "work" ||
+          project.hooks === undefined ||
+          thread.bindingRevisionId === undefined
+        )
+          return;
+        const current = () => {
+          const liveThread = workThreadProjection.read(thread.id);
+          const liveProject = persistence.readProject(thread.projectId);
+          return (
+            liveThread?.lifecycle === "active" &&
+            liveThread.completedAt === undefined &&
+            liveThread.access !== "plan" &&
+            liveThread.bindingRevisionId === thread.bindingRevisionId &&
+            liveThread.projectId === thread.projectId &&
+            liveProject?.type === "work" &&
+            liveProject.lifecycle === "active" &&
+            liveProject.version === project.version &&
+            liveProject.binding.canonicalRoot === input.root &&
+            liveProject.bindingHistory.at(-1)?.revisionId === thread.bindingRevisionId &&
+            input.current()
+          );
+        };
+        await deps.projectHooks.afterTurn(
+          {
+            mode: "work",
+            threadId: String(thread.id),
+            operationId: String(input.requestId),
+            root: input.root,
+            current,
+          },
+          project.hooks,
+          true,
+          input.round,
+          async (prompt, round, outside) => {
+            if (
+              !current() ||
+              workTurnService.isTurnActive(thread.id) ||
+              workTurnService.isTurnStarting(thread.id) ||
+              workTurnProjection.latestForThread(thread.id)?.requestId !== input.requestId
+            )
+              return false;
+            const bindingRevisionId = thread.bindingRevisionId;
+            if (bindingRevisionId === undefined) return false;
+            if (outside) {
+              const mark = externalContentIngestionStore.record({
+                threadId: String(thread.id),
+                provenance: { origin: "external-content", sourceLabel: "Project hook output" },
+                contentReference: `project-hook:${String(input.requestId)}`,
+                correlationId: randomUUID(),
+                authorized: true,
+              });
+              if (mark.kind !== "recorded" && mark.kind !== "already-recorded") return false;
+            }
+            const result = await workTurnService.startHostTurn(
+              ROUTINE_HOST_SCOPE_ID,
+              {
+                kind: "start-work-thread-turn",
+                requestId: decodeWorkTurnRequestId(randomUUID()),
+                threadId: thread.id,
+                turnId: decodeWorkTurnId(randomUUID()),
+                prompt,
+                authority: {
+                  hostId: LOCAL_HOST_ID,
+                  projectId: thread.projectId,
+                  bindingRevisionId,
+                  workingDirectory: thread.workingDirectory ?? ".",
+                  ...(thread.workingFolderId === undefined
+                    ? {}
+                    : { workingFolderId: thread.workingFolderId }),
+                  confinementPosture: "project-root-confined",
+                  providerInstanceId: thread.providerInstanceId,
+                  modelId: thread.modelId,
+                },
+              },
+              { projectHookRound: round, admissionCurrent: current },
+            );
+            return result.kind === "accepted";
+          },
+        );
+      },
       onUsageLimitStop: (threadId) => workThreadService.handOffAfterUsageLimit(threadId),
       // The turn that carries an approved plan out starts as a wake-up's
       // does: the host's own turn, through the ordinary admission, at the

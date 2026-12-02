@@ -1328,6 +1328,31 @@ describe("Project icon change route", () => {
     expect(ids(paired.active)).toEqual(ids(projects));
   });
 
+  it("refuses Project hook edits from a device paired by the host's own person", async () => {
+    const executeProject = vi.fn();
+    const route = routeFixture({ executeProject });
+    const request = new Request("http://127.0.0.1/api/projects/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "set-project-hooks", projectId, expectedVersion: 1, hooks: [] }),
+    });
+    bindPrincipalRouteContext(request, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: pairedDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000714" as never,
+        admittedBy: "host-person",
+      }),
+      scopeId: windowId,
+    });
+    expect((await route(request))?.status).toBe(403);
+    expect(executeProject).not.toHaveBeenCalled();
+  });
+
   it("admits a person-paired device and local window on change-project-linear-target while refusing hub-introduced and restricted devices", async () => {
     const executeProject = vi.fn(() => ({
       kind: "project-linear-target-changed",

@@ -4,6 +4,7 @@ import {
 } from "@octant/client-runtime/service-offer-client";
 import {
   decodeNarrationOffer,
+  decodeRepoLessonOffer,
   decodeTranscriptionOffer,
   type ServiceOffer,
 } from "@octant/contracts";
@@ -569,4 +570,61 @@ describe("ServiceOfferPrompt", () => {
     expect(card).toHaveTextContent("App/Assets.xcassets");
     expect(card).toHaveTextContent("nothing is written");
   });
+});
+
+it("requires a fresh diff before applying an edited repository rule", async () => {
+  const user = userEvent.setup();
+  const repoLesson = vi.fn<NonNullable<ServiceOfferClient["repoLesson"]>>();
+  const lesson = decodeRepoLessonOffer({
+    kind: "repo-lesson",
+    offerId,
+    scopeId,
+    threadKind: "code-thread",
+    requestedAt: "2026-11-07T10:00:00.000Z",
+    path: "AGENTS.md",
+    section: "Lessons",
+    branch: "feature/lesson",
+    reading: "Codex reads AGENTS.md in Code.",
+  });
+  const firstPreview = "cc000000-0000-4000-8000-000000000021";
+  const secondPreview = "cc000000-0000-4000-8000-000000000022";
+  const draftPreview = {
+    kind: "lesson-preview",
+    previewId: firstPreview,
+    path: lesson.path,
+    section: lesson.section,
+    reading: lesson.reading,
+    diff: "+- Keep data local.",
+  } as const;
+  repoLesson
+    .mockResolvedValueOnce(draftPreview)
+    .mockResolvedValueOnce({
+      ...draftPreview,
+      previewId: secondPreview,
+      diff: "+- Keep secrets local.",
+    })
+    .mockResolvedValueOnce({ kind: "lesson-applied" });
+  renderPrompt({ ...client([lesson]), repoLesson });
+
+  expect(await screen.findByText("Couldn’t suggest a rule. Write one yourself.")).toBeVisible();
+  expect(screen.getByText("Branch feature/lesson")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+  const rule = screen.getByRole("textbox", { name: "Repository rule" });
+  await user.type(rule, "Keep data local.");
+  await user.click(screen.getByRole("button", { name: "Preview changes" }));
+  expect(await screen.findByLabelText("Instruction file diff")).toHaveTextContent(
+    "+- Keep data local.",
+  );
+  await user.clear(rule);
+  await user.type(rule, "Keep secrets local.");
+  expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Preview changes" }));
+  expect(await screen.findByLabelText("Instruction file diff")).toHaveTextContent(
+    "+- Keep secrets local.",
+  );
+  await user.click(screen.getByRole("button", { name: "Apply" }));
+  expect(repoLesson).toHaveBeenLastCalledWith({ kind: "apply", offerId, previewId: secondPreview });
+  await waitFor(() =>
+    expect(screen.queryByLabelText("Review repository lesson")).not.toBeInTheDocument(),
+  );
 });

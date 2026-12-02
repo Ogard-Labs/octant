@@ -1,3 +1,9 @@
+import {
+  CodeLineAttributionPopover,
+  type EditorLineAttributionRequest,
+} from "./CodeLineAttributionPopover";
+import { LINE_ATTRIBUTION_ACTION, LINE_ATTRIBUTION_COMMAND } from "./lineAttributionAction";
+import { MAX_CODE_LINE_ATTRIBUTION_LINES } from "@octant/contracts/code-operations";
 import "../styles/code-editor-readonly.css";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { pathBasename } from "../lib/fileName";
@@ -37,6 +43,7 @@ import {
   type MonacoEditorRange,
   type MonacoEditorPosition,
   type MonacoEditorView,
+  type MonacoHoveredLine,
   type MonacoLanguageBridge,
 } from "./MonacoEditorAdapter";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -109,7 +116,7 @@ export interface MonacoEditorPaneProps {
     CodeClient,
     "content" | "save" | "syncLanguageDocument" | "readLanguage" | "approveLanguageServer"
   > &
-    Partial<Pick<CodeClient, "openFile">>;
+    Partial<Pick<CodeClient, "openFile" | "readLineAttribution">>;
   readonly draftStore?: CodeEditorDraftStore;
   readonly file: CodeEditorFileProjection;
   readonly loadRuntime?: () => Promise<MonacoAdapterRuntime>;
@@ -625,6 +632,30 @@ function AvailableEditor(
   const cursor = useRef<MonacoEditorPosition>({ lineNumber: 1, column: 1 });
   const referenceSequence = useRef(0);
   const paneRef = useRef<HTMLElement>(null);
+  const [attributionHover, setAttributionHover] = useState<MonacoHoveredLine>();
+  const [attributionTop, setAttributionTop] = useState(0);
+  const [attribution, setAttribution] = useState<EditorLineAttributionRequest>();
+  const readLineAttribution = path.startsWith("/") ? undefined : props.client.readLineAttribution;
+  function askLineAttribution(startLine: number, endLine: number, top: number) {
+    setAttributionTop(top);
+    if (dirtyRef.current) {
+      setAttribution({ kind: "unavailable", message: "Save the file to attribute these lines." });
+    } else if (endLine - startLine >= MAX_CODE_LINE_ATTRIBUTION_LINES) {
+      setAttribution({ kind: "unavailable", message: "Select 5,000 lines or fewer." });
+    } else {
+      setAttribution({
+        kind: "read",
+        query: {
+          threadId,
+          checkoutId,
+          path,
+          startLine,
+          endLine,
+          expectedDigest: metadataRef.current.digest,
+        },
+      });
+    }
+  }
   const editorControls = useRef<MonacoEditorControls | undefined>(undefined);
   const [editAction, setEditAction] = useState<"rename" | "quick-fixes">();
   const restoreReferenceFocus = useRef(false);
@@ -892,6 +923,9 @@ function AvailableEditor(
           { id: "quick-fixes", label: "Find quick fixes", disabled: !editorReady },
         ]
       : []),
+    ...(readLineAttribution === undefined
+      ? []
+      : [{ id: "line-attribution", label: LINE_ATTRIBUTION_ACTION, disabled: !editorReady }]),
     ...(props.onOpenInMainArea === undefined
       ? []
       : [{ id: "open-main", label: "Open in main area" }]),
@@ -920,6 +954,8 @@ function AvailableEditor(
       case "rename":
       case "quick-fixes":
         return setEditAction(id);
+      case "line-attribution":
+        return void controls?.run(LINE_ATTRIBUTION_COMMAND);
       case "open-main":
         return props.onOpenInMainArea?.();
     }
@@ -997,6 +1033,7 @@ function AvailableEditor(
     <section
       aria-label={`Code editor for ${props.file.path}`}
       className="code-editor-pane"
+      onPointerLeave={() => setAttributionHover(undefined)}
       ref={paneRef}
       onFocus={(event) => {
         // Coming back to a file is when another file's edits may have changed
@@ -1379,7 +1416,17 @@ function AvailableEditor(
                 },
                 onReferences: (position: MonacoEditorPosition) => void findReferences(position),
               })}
+          {...(readLineAttribution === undefined
+            ? {}
+            : {
+                onLineAttribution: askLineAttribution,
+                onLineAttributionHover: (hover) =>
+                  setAttributionHover((current) =>
+                    current?.line === hover?.line && current?.top === hover?.top ? current : hover,
+                  ),
+              })}
           onChange={(value) => {
+            setAttribution(undefined);
             setDraft(value);
             draftRef.current = value;
             const nextDirty = value !== loadState.text;
@@ -1408,6 +1455,22 @@ function AvailableEditor(
           value={draft}
         />
       ) : null}
+      {readLineAttribution === undefined || loadState.kind !== "ready" ? null : (
+        <CodeLineAttributionPopover
+          client={readLineAttribution}
+          threadId={threadId}
+          hoveredLine={attributionHover}
+          top={attributionTop}
+          request={
+            attribution?.kind !== "read" ||
+            (!dirty && attribution.query.expectedDigest === metadataRef.current.digest)
+              ? attribution
+              : undefined
+          }
+          onAsk={askLineAttribution}
+          onClose={() => setAttribution(undefined)}
+        />
+      )}
     </section>
   );
 }

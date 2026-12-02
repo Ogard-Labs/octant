@@ -4,7 +4,7 @@ import type { EgressProxyEndpoint } from "./threadEgressPolicy";
  * What a `proxied` launch needs beside its OS rules: the proxy variables its
  * clients read, and on Linux the forwarder that carries a loopback connection
  * inside the capsule to the host proxy's Unix socket. Canonical:
- * docs/architecture.md § Harness tool egress rules.
+ * docs/design/network-egress.md § Harness tool egress rules.
  */
 
 /**

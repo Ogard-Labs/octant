@@ -1,3 +1,4 @@
+import { PROJECT_HOOK_RESULTS_PATH, RUN_PROJECT_HOOK_PATH } from "@octant/contracts";
 import { classifyRemoteAction } from "@octant/domain";
 import { classifyProductAction } from "./authenticatedProductRoutes";
 import { createRemoteRoutePolicy, listDefaultRemoteAuthenticatedRoutes } from "./remoteRoutePolicy";
@@ -11,6 +12,7 @@ const GATE_ORIGIN = "https://octant.example:8443";
 const LOCAL_ONLY_PROBES = [
   { path: "/api/diagnostics/bundle/save", method: "POST" },
   { path: "/api/host-control/export", method: "GET" },
+  { path: RUN_PROJECT_HOOK_PATH, method: "POST" },
   { path: "/api/extensions/skill-folder-selection", method: "POST" },
   { path: "/api/extensions/worktree-folder-selection", method: "POST" },
   { path: "/api/extensions/import-local", method: "POST" },
@@ -53,10 +55,12 @@ const PRODUCT_PROBES = [
   { path: "/api/work/attachments/picture?size=small", method: "GET" },
   { path: "/api/code/attachments/picture?size=small", method: "GET" },
   { path: "/api/code/board", method: "POST" },
+  { path: PROJECT_HOOK_RESULTS_PATH, method: "GET" },
   { path: "/api/work/board", method: "POST" },
   { path: "/api/chat/transcript-search?q=release", method: "GET" },
   { path: "/api/work/transcript-search?q=release", method: "GET" },
   { path: "/api/code/transcript-search?q=release", method: "GET" },
+  { path: "/api/code/files/line-attribution", method: "GET" },
   { path: "/api/search?q=release&scope=all", method: "GET" },
   {
     path: "/api/work/turns/window/00000000-0000-4000-8000-000000000001?limit=30",

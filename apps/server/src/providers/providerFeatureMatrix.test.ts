@@ -11,7 +11,7 @@ import { unsupportedChatCapabilities } from "@octant/provider-sdk/chat-conforman
 import { describe, expect, it } from "vitest";
 
 /**
- * The "degraded on" matrix in the architecture's security section tells a
+ * The "degraded on" matrix in the provider capability specification tells a
  * person what each provider can do beside Claude Code and Codex. Nothing else
  * makes the providers match, so a driver that changes a declaration, or a new
  * driver kind, would leave the matrix quietly wrong.
@@ -35,9 +35,10 @@ function read(path: string): string {
 }
 
 const architecture = read(join(repositoryRoot, "docs", "architecture.md"));
-const matrixStart = architecture.indexOf('- **Provider capability matrix ("degraded on").**');
-const matrixEnd = architecture.indexOf("- **ACP client capabilities.**");
-const matrixSection = architecture.slice(matrixStart, matrixEnd);
+const capabilities = read(join(repositoryRoot, "docs", "design", "provider-capabilities.md"));
+const matrixStart = capabilities.indexOf('- **Provider capability matrix ("degraded on").**');
+const matrixEnd = capabilities.indexOf("- **ACP client capabilities.**");
+const matrixSection = capabilities.slice(matrixStart, matrixEnd);
 
 type Declaration = "supported" | "unsupported" | "unavailable" | "absent" | "varies";
 const declarations: ReadonlySet<string> = new Set<Declaration>([
@@ -231,8 +232,14 @@ const expectedRowKeys = [
 ];
 
 describe("provider capability matrix", () => {
-  it("is present in the architecture beside the confinement matrix", () => {
-    expect(matrixStart).toBeGreaterThan(architecture.indexOf("\n## Security and authority\n"));
+  it("remains reachable from the architecture's security and authority section", () => {
+    const securitySection = architecture
+      .split("\n## Security and authority\n")[1]
+      ?.split("\n## ")[0];
+    expect(securitySection).toContain(
+      "(design/provider-capabilities.md#provider-capability-matrix)",
+    );
+    expect(matrixStart).toBeGreaterThanOrEqual(0);
     expect(matrixEnd).toBeGreaterThan(matrixStart);
     expect(columnNames.length).toBeGreaterThan(0);
   });
@@ -306,7 +313,7 @@ describe("provider capability matrix", () => {
   it("is the one place the specifications say which providers are first-class", () => {
     const agents = read(join(repositoryRoot, "AGENTS.md"));
     expect(agents).not.toMatch(/matrix is not written/i);
-    expect(architecture).not.toMatch(/matrix is not written/i);
-    expect(architecture).toContain("Claude Code, Codex, Mistral Vibe, and OpenCode are");
+    expect(capabilities).not.toMatch(/matrix is not written/i);
+    expect(capabilities).toContain("Claude Code, Codex, Mistral Vibe, and OpenCode are");
   });
 });

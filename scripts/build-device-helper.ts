@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmod, mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { macosSwiftModuleCache } from "./macos-sdk-toolchain";
 
 const repositoryRoot = resolve(import.meta.dirname, "..");
 const defaultSourceDirectory = resolve(repositoryRoot, "apps/desktop/native/device-helper");
@@ -54,9 +54,8 @@ export async function buildDeviceHelper(
   if (!shouldBuildDeviceHelper()) return;
   const resolvedSources = resolve(repositoryRoot, sourceDirectory);
   const resolvedDestination = resolve(repositoryRoot, destination);
-  const moduleCache = resolve(tmpdir(), "octant-swift-module-cache");
+  const moduleCache = await macosSwiftModuleCache();
   await mkdir(dirname(resolvedDestination), { recursive: true });
-  await mkdir(moduleCache, { recursive: true });
   const [command, ...args] = deviceHelperBuildArgs(resolvedSources, resolvedDestination);
   const child = spawn(command, args, {
     env: { ...process.env, CLANG_MODULE_CACHE_PATH: moduleCache },

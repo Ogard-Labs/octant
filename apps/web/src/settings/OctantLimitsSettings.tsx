@@ -78,7 +78,7 @@ const STRICT_ONLY = "Outside Strict there is no limit.";
 
 /**
  * Octant's own limits that protect no hard line, each a host setting the
- * person may change (docs/architecture.md, Octant's own limits become
+ * person may change (docs/design/approvals.md, Octant's own limits become
  * settings). The server reads each one where it applies; this page only
  * shows and replaces them through the ordinary journaled settings write.
  */

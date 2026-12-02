@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
@@ -25,7 +25,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 async function setup(filesystem: WorkFilesystemPort = liveWorkFilesystem) {
-  const path = await mkdtemp(join(tmpdir(), "octant-arrivals-"));
+  const path = await realpath(await mkdtemp(join(tmpdir(), "octant-arrivals-")));
   roots.push(path);
   await mkdir(join(path, "Inbox"));
   const controller = new AbortController();
@@ -200,13 +200,17 @@ describe("confined file-arrival observations", () => {
     }
   });
   it("blocks an overlong nested relative path without reporting a partial baseline", async () => {
-    const source = await setup();
-    const nested = Array.from({ length: 6 }, (_, index) => `${index}${"a".repeat(180)}`);
+    const nested = Array.from({ length: 4 }, (_, index) => `${index}${"a".repeat(200)}`);
+    const source = await setup({
+      ...liveWorkFilesystem,
+      openDirectory: async (path) => {
+        const directory = await liveWorkFilesystem.openDirectory(path);
+        if (!path.endsWith(join(...nested))) return directory;
+        // macOS can reject the absolute fixture path before the scan sees this entry.
+        return { ...directory, read: async () => [{ name: `${"b".repeat(240)}.txt` }] };
+      },
+    });
     await mkdir(join(source.path, "Inbox", ...nested), { recursive: true });
-    await writeFile(
-      join(source.path, "Inbox", ...nested, "new.txt"),
-      "not a complete permitted scan",
-    );
     await expect(source.scan()).rejects.toMatchObject({ reason: "source-limit" });
   });
   it("blocks unsupported nonhidden names instead of publishing a truncated baseline", async () => {

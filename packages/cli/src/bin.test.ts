@@ -48,16 +48,21 @@ describe("server lifecycle CLI positionals", () => {
 });
 
 describe("server lifecycle CLI output", () => {
-  it("prints a bounded human status report", async () => {
+  // A cold CLI subprocess can take more than Vitest's 15 seconds when the
+  // other workspace suites are running. Keep the child itself bounded.
+  it("prints a bounded human status report", { timeout: 40_000 }, async () => {
     const dataDirectory = await mkdtemp(join(tmpdir(), "octant-cli-status-"));
     try {
       const { stdout, stderr } = await new Promise<{ stdout: string; stderr: string }>(
-        (resolve) => {
+        (resolve, reject) => {
           execFile(
             "bun",
             [new URL("./bin.ts", import.meta.url).pathname, "server", "status"],
-            { env: { ...process.env, OCTANT_DATA_DIR: dataDirectory } },
-            (_error, stdout, stderr) => resolve({ stdout, stderr }),
+            { env: { ...process.env, OCTANT_DATA_DIR: dataDirectory }, timeout: 30_000 },
+            (error, stdout, stderr) => {
+              if (error === null) resolve({ stdout, stderr });
+              else reject(error);
+            },
           );
         },
       );

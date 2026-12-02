@@ -221,6 +221,11 @@ export async function withSandboxToolPolicy<T>(
     }
   });
 }
+/** Run a host-owned check under its own fixed sandbox instead of a tool call's grants. */
+export function withoutSandboxToolPolicy<T>(run: () => T): T {
+  return toolPolicy.exit(run);
+}
+
 export function sandboxToolPolicy(): SandboxPolicySelection | undefined {
   const context = toolPolicy.getStore();
   if (context === undefined) return undefined;

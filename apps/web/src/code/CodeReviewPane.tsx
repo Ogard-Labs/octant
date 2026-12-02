@@ -13,6 +13,7 @@ import type {
   CodeReviewFinding,
 } from "@octant/contracts/code-operations";
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
+import { MAX_REPO_LESSON_CORRECTION } from "@octant/contracts";
 import {
   CodeDigest,
   type CodeReviewDiffAnchor,
@@ -149,6 +150,7 @@ export interface CodeReviewTarget {
 
 export interface CodeReviewPaneProps {
   readonly client: Pick<CodeClient, "executeOperation">;
+  readonly repoLessonNotes?: true;
   readonly createFindingId: () => CodeReviewFindingId;
   readonly createOperationId: () => CodeOperationId;
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -200,6 +202,10 @@ function findingProvenanceText(finding: CodeReviewFinding): string | undefined {
 
 export function CodeReviewPane(props: CodeReviewPaneProps) {
   const [summary, setSummary] = useState("");
+  const [lessonNote, setLessonNote] = useState<{
+    readonly findingId: CodeReviewFindingId;
+    readonly text: string;
+  }>();
   const [selected, setSelected] = useState<ReadonlySet<CodeReviewFindingId>>(new Set());
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -262,11 +268,19 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
         findingId: finding.id,
         expectedVersion: finding.version,
         state,
+        ...(state === "resolved" &&
+        props.repoLessonNotes &&
+        lessonNote?.findingId === finding.id &&
+        lessonNote.text.trim() !== ""
+          ? { note: lessonNote.text.trim() }
+          : {}),
         ...props.scope,
       } as const;
       const result = await props.client.executeOperation(command);
       if (result.kind === "review-finding-state") {
         adoptFinding(result.finding);
+        setLessonNote(undefined);
+        setFailure(result.lessonRefusal);
         props.onFindingChanged?.();
       }
       if (result.kind === "operation-failed") setFailure(result.failure.message);
@@ -344,6 +358,20 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                       ? "Legacy finding: original comparison revision unrecorded."
                       : `Captured ${finding.anchor.capturedAt}; original comparison digest ${finding.fileDigest}.`)}
                 </p>
+                {finding.state === "open" &&
+                props.repoLessonNotes === true &&
+                lessonNote?.findingId === finding.id ? (
+                  <label>
+                    Note for a repository lesson (optional)
+                    <OctantTextarea
+                      value={lessonNote.text}
+                      maxLength={MAX_REPO_LESSON_CORRECTION}
+                      onChange={(event) =>
+                        setLessonNote({ findingId: finding.id, text: event.target.value })
+                      }
+                    />
+                  </label>
+                ) : null}
                 {finding.state !== "open" ? null : (
                   <div>
                     <OctantButton
@@ -355,6 +383,17 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                     >
                       Resolve
                     </OctantButton>
+                    {props.repoLessonNotes === true && lessonNote?.findingId !== finding.id ? (
+                      <OctantButton
+                        disabled={saving}
+                        onClick={() => setLessonNote({ findingId: finding.id, text: "" })}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Add lesson note…
+                      </OctantButton>
+                    ) : null}
                     <OctantButton
                       disabled={saving}
                       onClick={() => void changeState(finding, "dismissed")}

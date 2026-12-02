@@ -185,6 +185,7 @@ import { DescribedImagesNote } from "../harness/DescribedImagesNote";
 import { CodeTurnChangedFilesCard } from "./CodeTurnChangedFilesCard";
 import { CodeTurnReviewPreviewCard } from "./CodeTurnReviewPreviewCard";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
+import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import {
   NO_TURN_ACTIVITY,
@@ -248,6 +249,7 @@ import {
   type RewindScope,
 } from "../transcript/RewindDialog";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
+import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { turnMenuTrigger, useFocusAfterTurnMenuCloses } from "../transcript/turnPanelFocus";
 import { ThreadCheckpointControls } from "../checkpoints/ThreadCheckpointControls";
@@ -454,6 +456,11 @@ export interface CodeThreadWorkspaceProps {
  * Overview/Git/Terminal remain secondary surfaces opened from the thread toolbar.
  */
 export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
+  const [lessonSource, setLessonSource] = useState<{
+    readonly threadId: string;
+    readonly excerpt: string;
+  }>();
+  const repoLesson = props.serviceOfferClient?.repoLesson;
   const readOnly = props.readOnly === true;
   const turnSendPreference = useTurnSendPreference();
   const worktreeLaunch = useContext(WorktreeLaunchContext)?.launches.get(props.threadId);
@@ -2375,6 +2382,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       serverUrl={props.serverUrl}
                       windowCapability={props.windowCapability}
                     />
+                    {!serverCheckout ? (
+                      <ProjectHookResultsPanel
+                        key={`hooks-${String(props.threadId)}`}
+                        mode="code"
+                        threadId={String(props.threadId)}
+                        client={codeClient}
+                        readOnly={readOnly}
+                      />
+                    ) : null}
                     <ThreadSecrets
                       key={`secrets-${String(props.threadId)}`}
                       threadId={String(props.threadId)}
@@ -2629,6 +2645,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                     message.operationId !== undefined &&
                                     message.status === "completed",
                                   merging,
+                                  canTeach:
+                                    repoLesson !== undefined &&
+                                    !serverCheckout &&
+                                    message.role === "assistant" &&
+                                    !hostDelivered &&
+                                    message.text.trim().length > 0,
                                   canCopyMarkdown:
                                     message.role === "assistant" &&
                                     message.status === "completed" &&
@@ -2658,6 +2680,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               void forkFrom(forkPoint);
                             else if (value === "rewind" && rewindFrom !== undefined)
                               void openRewind(rewindFrom);
+                            else if (value === "teach-repo")
+                              setLessonSource({
+                                threadId: String(props.threadId),
+                                excerpt: message.text,
+                              });
                             else if (value === "merge-back") void mergeBackThrough(message);
                             else if (value === "checkpoint-mark") {
                               setCheckpointDraft({ messageId: message.id, kind: "mark" });
@@ -3225,6 +3252,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             turnActive={busy}
           />
           {props.coordinatorProposals}
+          {lessonSource?.threadId !== String(props.threadId) || repoLesson === undefined ? null : (
+            <TeachRepoDialog
+              client={repoLesson}
+              threadKind="code-thread"
+              scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+              excerpt={lessonSource.excerpt}
+              onClose={() => setLessonSource(undefined)}
+            />
+          )}
           <ServiceOfferPrompt
             className="thread-column"
             client={props.serviceOfferClient}
@@ -4020,6 +4056,7 @@ function codeTurnActions(input: {
   readonly canMergeBack: boolean;
   readonly merging: boolean;
   readonly canCopyMarkdown: boolean;
+  readonly canTeach: boolean;
   readonly canCheckpoint: boolean;
   readonly canRestoreFiles: boolean;
   readonly checkpointBusy: boolean;
@@ -4045,6 +4082,7 @@ function codeTurnActions(input: {
       ...(input.merging ? { disabled: true } : {}),
     });
   }
+  if (input.canTeach) actions.push({ label: "Teach the repo", value: "teach-repo" });
   if (input.canCopyMarkdown) {
     actions.push({ label: "Copy as Markdown", value: "copy-markdown" });
   }

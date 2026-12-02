@@ -54,14 +54,13 @@ type ServiceConstructor = new (options: Record<string, unknown>) => {
 let AppleToolchainService: ServiceConstructor;
 let isReplayedEvidence: (value: unknown) => boolean;
 
+// A cold import transforms the service's full dependency graph in the worker.
 beforeAll(async () => {
   const path = "./appleToolchainService";
-  const loaded = await import(path).catch(() => undefined);
-  expect(loaded).toBeDefined();
-  expect(loaded?.AppleToolchainService).toBeTypeOf("function");
-  AppleToolchainService = loaded!.AppleToolchainService as ServiceConstructor;
-  isReplayedEvidence = loaded!.isReplayedEvidence as typeof isReplayedEvidence;
-});
+  const loaded = await import(path);
+  AppleToolchainService = loaded.AppleToolchainService as ServiceConstructor;
+  isReplayedEvidence = loaded.isReplayedEvidence as typeof isReplayedEvidence;
+}, 30_000);
 
 const ids = {
   action: "30000000-0000-4000-8000-000000000001",

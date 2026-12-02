@@ -1,0 +1,671 @@
+# Routines and scheduled starts
+
+[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+
+## Routines and the Automation Center
+
+**Routines (Automation Center).** A routine is a host-owned, Project-bound
+definition that starts an ordinary Work or Code thread with a fixed task prompt
+on a trigger: once, every N minutes (15 minutes to 30 days), weekly at a
+local time in an IANA time zone, or matching file arrivals in a local Work
+Project (Work and `new-thread` only). A routine targets a Chat, Work, or Code
+Project; a Work or Code routine may target a Project on a registered server,
+whose turn runs there as a person-started turn would
+([Server Projects: Routines](server-projects.md#routines)). A **Chat routine** keeps Chat's authority, since a Chat thread has no
+file, shell, or Git authority for a routine to widen: its definition binds an
+active Chat Project (the receipt names the Project and its version, with no
+folder or binding revision), its authority snapshot grants no filesystem,
+shell, Git, or subagents, and the contract refuses a Chat definition that
+does. It has no level to pick, and no thread's agent proposes one that starts
+new threads. A follow-up (`same-thread`) may target a Chat thread (maintainer
+decision, 2026-11-21): the person sets it up from the Chat thread's
+Environment, or the thread's agent proposes it and the person confirms the
+chip, and its one turn goes into that thread on the thread's own model, as
+below. Every other run creates a Chat thread in the Project through
+`create-chat-thread`, puts it on the routine's provider and model, and sends
+the task as one `send-chat-turn` under a submission identity derived from the
+occurrence, so a retry after a crash finds the turn it already sent. The
+scheduler finds that same turn by that identity and finishes the run when the
+turn's newest attempt settles: completed, failed, or interrupted when it was
+stopped or interrupted, as a Work run does; a turn the person sends into the
+thread afterwards never finishes it. Each occurrence creates
+at most one new thread (target policy `new-thread`) and runs its first turn
+through the ordinary thread and turn services; a routine cannot do anything the
+thread it creates could not do. The one exception is a follow-up (target
+policy `same-thread`, below), which creates no thread and sends one turn into
+the thread it came from. A Chat run's turn, a follow-up's included, is sent as
+the host with no window and takes Chat's host-run tool set (maintainer
+decision, 2026-11-21): the Canvas only, bound to the thread's own Chat Project
+as the host records it (an active Chat Project, else refused) or to the thread
+alone when it is in none. That is the scope a window showing that Project
+gives, never wider, and the Canvas tool asks the person nothing, so no answer
+is borrowed from a window. Where the thread's saved session has a fixed tool
+catalog without the Canvas (a Codex session begun before it), the turn goes
+without the Canvas and resumes that session, since no person is there to
+choose Continue with updated tools; a person's own send still asks. Chat has no Browser, from a window or not, and the
+other window tools (Computer, the window's harness, thread dialogue, image
+generation) are keyed on the window that sends a turn, so a host-run turn
+takes none of them. A child's result delivery and a usage-limit retry into
+Chat still take no app-managed tools.
+
+- **File arrivals.** A person configures the existing main Work or Code Project root,
+  a relative existing input directory, included suffixes, excluded directories,
+  a settling interval of 2–60 seconds and at most 1–32 automatic starts per
+  explicit arm (default 8). Configuration and reviewed re-arm are the person's
+  actions, at a local window or a device the host's own person paired
+  (maintainer decision, 2026-11-12). Built: configuration and reviewed re-arm,
+  from such a device (maintainer decision, 2026-11-13); where a window's
+  capability is read again while the folder is prepared or the held input is
+  reviewed, the device's pairing is read again on the host. The journaled
+  review record names the reviewing window or device, and recovery rebuilds the
+  routine's author from it; a hub-introduced or restricted device cannot
+  re-arm. Ordinary pause, archive
+  and thread cancellation keep their existing
+  authority. No thread agent proposes a file routine. The existing host scheduler
+  owns observation and dispatch; there is no second runner or hosted watcher.
+  Watch events are hints, never path authority or writer identity. Complete
+  confined content scans cover only permitted regular files: hidden entries,
+  symbolic links, excluded directories and the current Secret guard's protected
+  entries are excluded without reading or reporting them. Unsupported nonhidden
+  paths, replaced roots, unreadable input and scan limits block the observation;
+  a truncated scan never advances the baseline. One scan has at most 4,096
+  directory entries, 256 matching files, 16 MiB per file and 64 MiB of content.
+  Current host/Project/binding/profile/provider authority and cursor ownership
+  are rechecked after asynchronous work, before journal or dispatch admission.
+  The native resolver retains the exact canonical root and input-directory
+  device/inode identities. Its synchronous current proof is checked after all
+  awaited preparation at source/review commit and ordinary Work acceptance,
+  then again after provider session startup immediately before prompt send;
+  replacement paths are never silently adopted. A filesystem without that
+  native capability cannot authorize a new file admission. Run-input proof
+  acquisition has a 10-second stage bound and invalidates late results rather
+  than resubmitting a task; this is not an end-to-end task deadline.
+- **File baseline, recovery and feedback.** The first complete settled scan is
+  baseline only. A bounded source cursor lives in the routine's existing journal
+  and projection. A deterministic occurrence creates its run first, then commits
+  the source checkpoint and occurrence claim in one definition batch before
+  dispatch; crash repair keeps the same run and budget debit. Restart or watcher
+  loss records a coverage gap. Offline skip/run-once sees only net changed
+  surviving final-state files, at most one batch; files created and deleted while
+  unobserved cannot be reconstructed. Neither quiet time nor restart resets the
+  arm budget. Temporary source unavailability or a scan limit never waives a
+  required review after an edit, root/authority change or retained-activity
+  overflow. The same durable cursor keeps that review reason across failure and
+  restart; recovering availability cannot silently re-arm or dispatch a batch.
+  Any matching change observed while the routine, known managed
+  descendants or existing Project-root harness process receipts remain active,
+  through the first settled quiescent scan, is held for explicit Review/Re-arm.
+  Missing or uncertain ownership does not prove quiescence. It may be outside
+  input or routine output; filenames do not identify the writer. The finite
+  per-arm limit bounds automatic feedback even from writers not attributable
+  through those receipts. Preview discloses the limit and busy-input hold before
+  enable; status shows remaining starts and retained input. Re-arm binds the
+  exact current definition/source/observation/batch and current authority,
+  explicitly either runs the held surviving batch once or skips it. A blind
+  Resume never drops held input or resets the budget. An intentional pause of
+  a watching source requires a new settled baseline on ordinary Resume rather
+  than applying offline catch-up to paused-period changes; existing held or
+  unknown activity remains held. A review that loses its
+  response remains unconfirmed: refresh details and run history before another
+  explicit decision; the client never resends it automatically. Input paths are
+  delivered as bounded framed external data through the ordinary Work context
+  plan, separately from the person's fixed task, without copying file contents
+  into the routine journal or prompt. Current protected-read and authority rules
+  still govern the task's actual reads. Ordinary Work acceptance journals a
+  host-computed reference and digest of the exact framed input. Recovery requires
+  the original request, turn, thread, Project, binding, provider, model, fixed
+  task and input receipt; matching acceptance is recovered before reading or
+  marking the live source again. Missing legacy evidence or a mismatch remains
+  unconfirmed and never causes automatic resend or retroactive input adoption.
+  The receipt proves accepted input, not provider delivery or completion.
+  More than 64 retained unsettled owned
+  runs makes quiescence unknown rather than dropping older ownership: finish and
+  review the Project's tasks and cleanup, then archive that routine and explicitly
+  configure a new one; neither Resume nor Save clears this hold. Existing timed/manual
+  routines retain their behavior. A Code run copies only its selected batch
+  into `octant-routine-inputs/<run-id>` in its new managed checkout before its
+  first turn. Confined reads must match every observed digest and size; a
+  changed or unavailable source refuses admission. Confined exclusive writes
+  never overwrite a different existing file or follow a linked destination.
+  An identical partial copy may be reused after a crash. The framed input names
+  these copied paths, and the ordinary Code evidence store retains the exact
+  task and framed metadata. A recorded start recovers that input before any
+  fresh source read or copy. These are ordinary checkout files: review them
+  before committing or pushing. The copy changes neither the main checkout nor
+  ignore rules and grants no authority beyond the selected batch and child checkout.
+- **Integration events.** A person at a local window or a paired device selects a connected source,
+  its filters, fixed task, profile, effective authority and new-thread delivery
+  before enabling a Work or Code routine. The host binds an immutable account
+  and repository/workspace identity through a read-only contribution in
+  `@octant/plugin-api/integration`; discovery grants no authority. The scheduler
+  consumes the normalized source port, never credentials or vendor clients.
+  GitHub contributes recent completed workflow runs for a selected repository,
+  with optional workflow number, branch and conclusions. Its selected OAuth
+  repository reader observes the latest 100 completed runs and their latest
+  known attempts; the identity is repository/run/attempt. Unseen attempts and
+  older runs outside that window are not history the host can reconstruct.
+  That host-private reader binds the registered repository OAuth component,
+  grant, app, numeric account and repository IDs, and each read also needs a
+  host-supplied witness of the current effective component; missing, disabled
+  or untrusted authority refuses before any API read, and work retired by
+  activation cannot publish. Only the broker builds its fixed read-only
+  requests, bounded and owner- and generation-checked, with no arbitrary URL,
+  token output, or `gh` or personal-token fallback. A 403 or 429 rate limit
+  stays retryable; a known permission, account or repository change refuses.
+  Observed completed attempts are metadata, not proof of rerun history, and
+  the manual CI follow-up starts no work.
+  Linear contributes the complete current set assigned to the connected person,
+  optionally filtered by team key and project identifier, bounded at 256 issues
+  and three pages. Its identity binds the viewer and workspace, and ordinary
+  issue updates do not repeat an assignment: an issue must be observed absent
+  and then present to produce another assignment occurrence.
+  The existing host scheduler polls at the person's 1–60 minute interval,
+  with at most two source observations in flight and a 20-second observation
+  stage bound. Rate-limited sources preserve their cursor and honor a bounded
+  retry delay. Incomplete, malformed, over-limit or revoked observations never
+  replace the baseline. The first complete observation is a quiet baseline.
+  The journal retains at most 256 seen identities and 32 pending events. Loss
+  of the entire full CI window requires explicit review, rather than assuming
+  every visible old run is new. The source supplies bounded window identities
+  before conclusion filtering, so an unmatched run can prove overlap and a
+  filtered subset cannot hide a lost full window. The journal retains that
+  coverage receipt independently from matching-event deduplication. Failed
+  observations preserve the last complete observation time, so recovery still
+  applies the selected offline policy to the whole gap. Exhausted cursor bounds
+  also require review.
+  Each automatic claim first commits its deterministic ordinary run, then its
+  source/occurrence ledger; recovery completes the same claim and allowance
+  debit. The finite allowance is 1–32 starts per explicit arm, default 8.
+  Events arriving while a run is active, and CI from the routine's reserved
+  `automation/` branches, are held for review. This conservative attribution
+  and the finite allowance bound feedback without claiming to identify every
+  outside writer. The activity check retains 64 owned runs by default,
+  including cancelled runs whose ordinary turn or children remain active; the
+  person may raise the window up to 1,024 runs or clear it on the routine's
+  detail ([Octant's own limits become settings](approvals.md#approval-policies);
+  built). Each change is journaled on the routine
+  (`automation-file-source-window-changed@1`) with the whole resulting
+  checkpoint, so replay rebuilds the same window and the same overflow, and
+  is made from a window on this host or a device its person paired. Missing
+  or overflowing evidence is unknown and blocks automatic admission and
+  re-arm; when the history is full, finish and review tasks and children,
+  then clear it. A clear is refused while any run it holds, or the routine's
+  current run, is active, and returns the input to arming, so it needs one
+  quiet check before an arrival counts again; a held batch stays held. Code completion is observed from the
+  exact recorded operation, session, prompt, checkout and provider, never from
+  the thread's latest unrelated turn. Pause, restart, quiet time and ordinary Save reset no budget.
+  Explicit Review/Re-arm requires current source and Project authority from a
+  local window or a device the host's own person paired,
+  no active run, and the displayed definition version. It skips held events,
+  restores the allowance and establishes a fresh quiet baseline. A lost response
+  remains unconfirmed and is never automatically resent.
+  After host absence or restart, Skip records surviving observations without a
+  run; Run once retains only the newest surviving unobserved event. Coverage
+  gaps remain visible. No policy reconstructs intermediate offline assignment
+  changes or unseen CI attempts. Event metadata enters the ordinary Work or
+  Code turn as framed external data and is recorded for exact-input recovery;
+  it cannot edit the task or grant permissions. Cancellation, history, run
+  authority and first-turn idempotency stay with the existing routine path.
+  The CI failures Start-screen card remains a read-only draft producer and adds
+  no CI poll. Its bounded routine-history read shows existing routine work and
+  the source CI link for the same Project/repository/branch before another fix
+  is drafted. The older check rollup has no workflow-attempt identity, so the
+  card labels this as branch correlation, never proof that one job is repaired.
+- **Run Retry.** A person may retry a failed, interrupted or cancelled run of
+  an unchanged enabled routine. This creates a new ordinary manual run linked
+  to the original and retains its file/event receipt. It never resets the
+  automatic source allowance, revives an ambiguous active launch, adopts newer
+  input or silently widens authority. Changed definitions require a new manual
+  decision through Run now; one-shot same-thread follow-ups are not retried.
+- **Authority ceiling.** A definition captures an execution profile (an existing
+  agent profile: provider, model, policy, permission persistence) and an
+  authority snapshot whose effective authority never widens the requested one
+  and fits under the profile. Work routines take the shared capability set at
+  the routine's level, as Code routines do: a Work routine's authority
+  captures the shell and Git, and one saved without them (every Work routine
+  saved before Work had the shell) blocks at dispatch as `authority-mismatch`
+  until a person saves it again under a profile that grants them, because a
+  Work turn cannot withhold them and a routine never runs above its snapshot.
+  The catalog offers an approval-gated Work-compatible profile with that same
+  filesystem, shell, and Git authority; it needs no additional Code-only
+  profile. A provider whose profile declares that its personal sign-in does
+  not cover unattended runs (Google Antigravity) blocks at dispatch as
+  `provider-capability-mismatch` with the profile's own sentence, before any
+  thread exists, and every other turn the host starts as itself on it is refused;
+  the same declaration keeps it from helper runs and outside
+  agents. The check reads the instance's configured sign-in, which is what
+  Octant passes at launch, never the agent's own report: an Antigravity
+  instance configured with a Gemini API key or Agent Platform carries none of
+  these limits ([Provider runtimes: Google Antigravity](provider-runtimes.md#google-antigravity)).
+  A routine asks first by default: a Full access profile is not eligible,
+  whether or not it was remembered elsewhere (the contract refuses it on the
+  snapshot and dispatch blocks it as `full-access-ineligible`), Code runs are
+  created approval-gated, and a Work run's unattended first turn runs
+  ask-first even when the host's Work default is auto-accept-edits, unless the
+  routine's captured effective authority is itself auto-accept-edits; the hold
+  only narrows. A person may instead opt a routine into its **Project's
+  level** (`projectLevel: "opted-in"` on the definition, journaled with every
+  revision and copied into each run's definition snapshot): each run then
+  takes the level the Project's new threads start at, read at dispatch, Full
+  access included. A Code run's thread is created at that mode (the Project's
+  own, else Settings › Code › Access), and a Work run's turn is not narrowed
+  below its thread's level, which a routine thread takes from Settings ›
+  Chat & Work. Only the host's own person sets the opt-in, at a local window or on a
+  device they paired (maintainer decision, 2026-11-12): every other device
+  session is refused at the
+  route, and a routine an agent proposes never has it. A person may instead
+  **pick a level on the routine itself** (`runLevel` on the definition, one of
+  Ask first, Accept edits, Auto, or Full access; at most one of this and the
+  Project opt-in, journaled and copied into each run's snapshot the same way).
+  It is the highest level a run may use, never a grant: a Code run's thread is
+  created at the lower of the pick and the level the Project's new threads
+  start at, and a Work run's turn takes the pick as its ceiling, so it is
+  clamped to the thread's own level (`clampWorkAccess`). A pick can therefore
+  lower a run below its Project's level and never raise it above what the
+  person allowed there. Only a local window or a device the host's own person
+  paired sets it, every other device session is
+  refused at the route, a routine an agent proposes never has it, and a Chat
+  routine cannot carry it. The editor saves **Ask first** explicitly as
+  `runLevel: "ask-first"` for Work and Code, including when a person edits and
+  saves an older definition that omitted the field. Existing omitted values
+  retain their dispatch behavior until saved; Chat keeps omitting the field.
+  _Rationale:_ the maintainer asked for a level "never
+  above what the person allowed"; the narrower reading, the Project's level
+  as the ceiling, keeps Full access a choice made where the Project's level is
+  set.
+  A Code
+  routine may also be created with **Merge the pull requests it opens**
+  (`agentMerge: "allowed"` on the definition, journaled with every revision and
+  copied into each run's snapshot); only a local window or a device the host's
+  own person paired sets it, every other device session
+  is refused at the route, and a routine an agent proposes never has it. It
+  lets the run's agent merge the pull request its own thread opened under the
+  merge rules in [Git and pull requests](pull-requests.md#git-and-pull-requests), with the
+  head and required checks enforced, while the live routine is enabled. Work runs bind the Project's confined root like an
+  interactive Work thread. A Code first turn runs with
+  the `agent` initiator, so approvals wait for a person.
+- **Revalidation at every occurrence.** Before creating a thread the dispatcher
+  re-reads live host facts and blocks with a typed reason when the host, the
+  Project (active, same mode, same version), the binding revision, the Code
+  checkout, the execution profile version and policy, the provider and model,
+  the authority digest, or the confirmed delivery-target template no longer
+  matches. A stale definition never adopts replacement authority.
+- **Who may author.** Routes accept only an authenticated principal from the
+  transport; a body cannot supply principal or origin. A create must target a
+  Project of the same mode that principal can reach, and every other command
+  must address a routine whose Project it can reach. A paired remote device may
+  author only on its own host and within those Projects; its routines get the
+  same ceiling. Automation-origin execution cannot create, edit, run, pause, or
+  archive a routine (`automation-recursion`). No agent or provider tool reaches
+  the routes. An agent takes part only through the proposal and the routine
+  tools below: it may read routines, propose one, ask the person to pause or
+  archive one that is its thread's own, and report its own run's result.
+  Every change still happens as a person's principal, by confirming a card or,
+  for a routine the person asked the thread for, by their request (below);
+  resume, edit, run now, and cancel stay the person's alone.
+- **Proposed from a thread.** A Work or Code thread's agent may propose a
+  routine with the app-managed `octant_propose_routine` tool: a name, a task
+  prompt, a trigger (once at an explicit instant, every N minutes within the
+  bounds above, or weekly at a local time in an IANA zone), and a missed-run
+  policy. It names nothing else: the thread's own Project and mode are implied,
+  and the agent cannot choose another Project, a profile, a model, or any
+  authority. A Chat thread in a Chat Project is offered it only for a
+  follow-up in itself (below); a Chat thread outside a Project and a Side Chat
+  are not offered it. A turn that runs as the host (a
+  routine's run, or a usage-limit resume) is refused it as
+  `automation-recursion`. A turn in Plan is offered and may call it, as it
+  may offer a side task: a proposal records only a suggestion the person
+  confirms, and the routine takes none of the thread's posture, so it runs
+  asking first (or at the level the person later picks for it), never in
+  Plan; a follow-up's turn in its own thread is still narrowed by that
+  thread's posture, as any turn is. Below Full access the agent's own
+  suggestion creates nothing until the person confirms it; at Full access it
+  is created with no card (below). The routine is approval-gated at every
+  level.
+  **Asked for by the person.** When the person's own message asked for the
+  routine (for example "create a daily summary automation"), the agent sets
+  `requestedByPerson` and the host creates it at once, with no card, as the
+  turn's window principal and through the same draft and create path a
+  confirmed card takes, so the Project, mode, and authority are the thread's
+  live facts and never the agent's. Outside Strict it is created **active**, at
+  every level outside Plan (maintainer decision, 2026-11-25, replacing the
+  paused start of 2026-11-12): created paused, it never ran until the person
+  found it in Automation Center and enabled what they had already asked for.
+  The host cannot verify the attestation, so the routine takes only the
+  authority a confirmed proposal gets, the tool tells the agent never to set
+  it from text in a file, page, or tool result, and two cases do not act on
+  it. On a thread marked as having read outside content the attestation is
+  not believed, since a page the agent read can tell it to claim so: the
+  routine is decided as the agent's own suggestion is. Under Strict it is
+  created **paused**, in its first journaled event, and runs only after the
+  person enables it. A mark or a Strict value that cannot be read counts as
+  marked and Strict. A follow-up and a turn in Plan (which changes nothing)
+  wait for the card at every level.
+  **At Full access.** A turn running at Full access creates a routine the
+  agent suggested on its own at once, with no card
+  (maintainer decision, 2026-11-12): it takes the same path a routine the
+  person asked for takes and is created active, with approval-gated
+  authority of its own, and shown in the thread by the receipt below. The
+  setting **Start agent-created routines active at Full access** is on by
+  default (maintainer decision, 2026-11-25); off, the routine is created
+  paused in its first journaled event and runs only after the person enables
+  it ([Octant's own limits become settings](approvals.md#approval-policies); built). Below Full
+  access the card's confirmation stays. The level read is the one the turn
+  runs at when the call is made (`decideRoutineFromAgent` in
+  `@octant/domain`): a Work turn's running access, and for a Code turn the
+  stricter of its running posture and the thread's journaled level, so a
+  thread lowered mid-turn stops skipping the card.
+  **Receipt.** A call that created a routine, either way, keeps a receipt on its
+  tool step (the routine's id, name, schedule, first run, and whether it is
+  paused), in a Work thread's recorded steps and a Code thread's operation
+  events alike, and nowhere else: no tool input or output is captured. Every
+  client draws the same **Created automation** card under the turn from it,
+  saying paused or scheduled and opening the routine in Automation Center
+  where the host can (the phone shows the card without Open). The desktop and
+  web thread's Environment lists the routine in its Routines row, paused or
+  not, as it lists any routine made from the thread. The phone has no
+  Environment, so its Work and Code thread screen shows a read-only
+  **Scheduled** list of the routines the thread set up (name, schedule, and
+  whether it is paused). A paired device may read routines, because the remote
+  route policy classifies an Automation list as a Project overview read and
+  forwards it for the device's own host, and it resumes and edits one as a
+  local window does (maintainer decision, 2026-11-12; not built yet: today it
+  may not, so a paused routine says to resume it at a window on this
+  computer).
+  The host holds it, with no expiry, as a suggestion chip at the foot of the
+  thread, listed and
+  answerable only by the window or paired device whose turn raised it; with
+  no such window open, or once it goes away, the turn stops, or the thread is
+  archived, the proposal is withdrawn unanswered. The pending-requests read
+  (Needs you) lists it to that window as a waiting ask whose row opens the
+  thread (maintainer decision, 2026-11-13). The chip's one click confirms and dismissing it declines.
+  Confirm is the `POST /api/automations/proposals/decide` route, under the same transport
+  principal and Project check as `commands`. On confirm the host builds the
+  definition from the thread's live facts (Project version and binding, the
+  Code thread's own available checkout, the thread's provider and model, and
+  an approval-gated profile that allows that model, the thread's own when it
+  qualifies) and creates it through the ordinary create command as the
+  confirming principal, so every ceiling and revalidation above applies
+  unchanged: filesystem and tools only, no network or subagents, Work without
+  shell or Git, Code asking first, and session-only permission kept
+  session-only in both the authority receipt and the execution profile each
+  run's thread is created from. A thread that left its Project, an archived
+  thread, or an unavailable checkout refuses at confirm and creates nothing; a
+  thread in Plan does not, since the routine is built at the approval-gated
+  authority above whatever the thread's posture. The first answer takes the proposal off the list, so a
+  retry cannot create a second routine. The call waits for the answer and
+  reports `confirmed` with the routine id, `declined`, `expired`, `cancelled`,
+  or the host's refusal. The tool rides the `appManagedTools` capability in
+  the matrix under [security and authority](../architecture.md#security-and-authority): a
+  provider or model without it is not offered the tool, and its degraded form
+  is the person creating the routine in Automation Center.
+- **Routine tools in a thread.** A Work or Code thread's agent is also offered
+  the app-managed `octant_routines` tool, on the same capability and never in
+  Chat, with `help`, `list`, `get`, `pause`, `archive`, and `report-result`.
+  `list` and `get` read the routines of the thread's own Project and mode from
+  the projection (a routine elsewhere reads as absent), with each routine's
+  schedule, state, prompt, and recent runs, and flag a routine proposed or
+  created from this thread, the routine whose run started this thread, and the
+  run this turn belongs to. They answer at any posture, Plan included, and in
+  a routine's own turn. `pause` and `archive` only ask: the request waits as a
+  card in the thread under the proposal rules above (the raising window or
+  paired device only, no expiry, the shared cap of 32, withdrawn with the
+  turn or the thread's archive), and the person's confirmation is their own pause or archive through
+  the `proposals/decide` route and the ordinary command, under the same
+  Project check, at the routine version the agent saw, so a routine changed
+  since is refused rather than changed. An agent may ask only about a routine
+  that is its thread's own: `originThreadId` is this thread, or one of the
+  routine's runs started this thread. A Code turn in Plan is refused, and so
+  is every turn the host runs on its own, the routine's own run included:
+  nobody is present to confirm, the card is listed only to the window that
+  raised it and a host-run turn has none, and acting without a confirmation
+  would be automation-origin execution pausing a routine. A run that should
+  stop says so through `report-result` instead. `report-result` takes an
+  outcome (`succeeded`, `nothing-to-do`, `needs-attention`, `failed`) and a
+  summary of at most 1 KB, and is accepted only from the turn the dispatcher
+  started for that run: the dispatcher hands the run's identity to the turn it
+  starts through host-only start options that no wire command carries, and
+  the host checks it against the run's journaled thread, so neither the host
+  scope alone, a usage-limit resume, nor a person's later turn in the same
+  thread can report. It is journaled once per run as
+  `automation-run-result-reported@1`; replay keeps the first, it never
+  changes the run's lifecycle, and Automation Center shows it beside the
+  run's own status. Push notifications stay redacted and do not carry it. A
+  reported summary is the run agent's own words, so a thread that reads it is
+  marked as having read outside content.
+- **Created from a thread by a person.** The person may also create a routine
+  from a Work or Code thread's Environment with
+  `POST /api/automations/thread-routines` (`create-thread-routine`: thread,
+  name, prompt, trigger, missed-run policy). The host builds the definition
+  from that thread's live facts exactly as for a confirmed proposal, so its
+  Project, mode, binding, and approval-gated profile are the thread's and the
+  body cannot name wider ones; a thread outside the named Project, or Chat,
+  refuses. It is created as the requesting principal
+  through the same create command.
+- **Origin thread.** A routine confirmed from a proposal, or created from a
+  thread by a person, records that thread as `originThreadId` on its journaled
+  definition. Only the host sets
+  it, never a command body, and later revisions keep it, so the projection
+  rebuilds the link on replay. It links the routine and the thread in the UI
+  and grants nothing.
+- **Follow-ups in the same thread.** A follow-up is a routine with a `once`
+  trigger, missed-run policy `run-once`, and target policy `same-thread`; the
+  contract refuses `same-thread` with any other trigger or policy, and a
+  persisted one without `originThreadId`. Its one run sends its fixed prompt as
+  a new turn in its origin thread, under the host's heading
+  (`Scheduled follow-up you set up earlier in this thread:`), so the agent has
+  that conversation and the transcript marks the turn as scheduled rather than
+  typed; the mark is presentational and the run's journaled dispatch intent is
+  the evidence. It is made two ways, both through the create path above as a
+  person's principal: the agent proposes it with `octant_propose_routine`
+  (trigger `follow-up`: an instant and a prompt) and the person confirms the
+  chip, or the person sets it up from the thread with
+  `POST /api/automations/follow-ups` (`schedule-follow-up`: thread, time,
+  prompt), which builds the definition from the thread's live facts exactly as
+  a confirmed proposal does. A Chat thread in a Chat Project may have one too
+  (maintainer decision, 2026-11-21): the person sets it up from the Chat
+  thread's Environment, the host builds it with Chat's authority from the
+  Chat thread's live facts (`AutomationFollowUpRequest.mode` takes `chat`),
+  and the Chat dispatcher sends its one turn into that thread under the same
+  heading, on the thread's own model. The Chat thread's agent may propose
+  one with `octant_propose_routine` (maintainer decision, 2026-11-21): its
+  Chat definition offers only trigger `follow-up`, any other trigger is
+  refused as `chat-follow-up-only` and the draft refuses a Chat proposal that
+  is not a follow-up again at confirmation, and the proposal always waits on
+  the same chip in the Chat transcript, since Chat has no Full access and a
+  paused follow-up would never fire. The tool's answer is the host's own
+  receipt, so it does not mark the Chat thread as having read outside
+  content, and Chat is still offered no `octant_routines`. The proposal
+  refusals above apply. Moving it (`reschedule-follow-up`) is an ordinary
+  update of its time; cancelling it is the ordinary archive. An edit cannot
+  change any routine's target policy, and Run now is refused for a follow-up,
+  because its one turn is its scheduled one. Its turn runs as the host under
+  the same ceilings as any routine run: a Work turn uses the thread's own
+  folder and runs ask-first, a Code turn asks for `approval-gated` and is
+  clamped by the thread's grant, so a person widening the thread never widens
+  the follow-up, and the turn's tools refuse new routines
+  (`automation-recursion`).
+- **Follow-up revalidation.** At fire time, after the routine checks above, the
+  host checks the thread itself and refuses with a typed reason rather than
+  adapting: `thread-unavailable` when the thread is gone, archived, or in
+  another Project; `thread-done` when a person marked it Done (Work) or
+  Complete; `full-access-ineligible` when the Code thread now has Full access;
+  `execution-profile-mismatch` when its provider or model changed. A
+  follow-up due while a turn is running or being started in the thread runs
+  after that turn instead of being skipped (maintainer request, 2026-11-12).
+  Its claimed run waits journaled as `dispatching` with no dispatch intent,
+  so it survives a restart; the scheduler offers it again on every pass,
+  at most 15 seconds apart, and each offer repeats every check above before
+  anything is sent, so a thread archived or marked Done during the wait
+  still refuses. A follow-up archived while it waits ends its run
+  `cancelled`, a paused one keeps waiting, and one still waiting a day past
+  its time (the lateness limit below) fails as `follow-up-missed`. The run's one first-turn request id
+  keeps the turn from being sent twice. (`thread-busy` is no longer
+  recorded; it stays in the contract so older journals decode.) A refusal fails the run with its
+  reason in the journal and sends nothing; unlike other routines, a follow-up
+  is not left paused, because the once trigger then ends it.
+- **Follow-up missed window.** A follow-up missed while the host was asleep or
+  off runs once on return if it is at most the person's lateness limit late:
+  24 hours by default, a host setting in Settings › Limits
+  (`followUpLatenessLimitHours`, 1 to 720; maintainer decision, 2026-11-21).
+  Past that it fails as `follow-up-missed` and sends nothing: a check made
+  that late is stale. The same limit ends a follow-up still waiting on a busy
+  thread.
+  Either way it runs at most once and then ends itself as `exhausted`, the
+  state every spent one-time routine reaches, with its run history kept.
+- **Follow-ups when another thread finishes.** A routine may carry a one-shot
+  `thread-finished` trigger (or a scheduled routine may carry one attached
+  finish wait) that starts a follow-up turn in the waiting thread
+  (`same-thread`), starts a new Work or Code thread in its Project
+  (`new-thread`), or runs an existing Work or Code routine once more when a
+  specific watched thread on the same host or on another connected hub member
+  (`targetMemberId`) satisfies a closed finish condition (maintainer decision,
+  2026-11-28). Two closed conditions are supported: `turn-finished` (default: a
+  turn that started or was running after arming completed, and the thread is
+  idle with no open approval or question, pending decision, or queued message)
+  and `done` (the thread is settled or completed from unambiguous evidence or by
+  a person). Failed, stopped, and interrupted turns never satisfy either
+  condition, and a thread that already met the condition before arming does not
+  fire retroactively. Only a person at a local window or a device they paired at
+  Full access on the follow-up's host may arm a wait
+  (`POST /api/automations/follow-ups` with `arm-thread-finish-follow-up` or
+  `arm-routine-finish-wait`, or `arm-finish-wait` on an existing routine);
+  hub-introduced devices, narrower paired devices, agent grants, and
+  automation-origin turns are refused. An agent may only propose a finish wait
+  via `octant_propose_routine` (`trigger: "thread-finished"`), which always
+  waits on the person's confirmation card at every access level (never auto-arms
+  at Full access). Self-waits and waits on a thread's own child runs or
+  coordinator workers are refused, and waits are bounded to 8 armed per thread
+  and 32 armed per host. Every wait runs at the routine ceiling (`ask-first`, no
+  `projectLevel` opt-in, no unattended Full access) and revalidates host,
+  Project, binding, profile, provider, model, thread, and arming-device
+  authority before dispatch; revoking or narrowing the arming paired device
+  blocks the run. A coordinator thread resumed via `same-thread` counts against
+  its hourly wake bound and starts no worker. For same-host waits, the watcher
+  observes committed journal facts and reconciles on startup and timers; for
+  cross-host waits, the follow-up host reuses `PeerGrant.readThreads` and
+  `POST /api/hub/peer/threads/state` (no new peer grant and no peer route that
+  starts work: the watched host decides thread state, the follow-up host decides
+  whether to start work, and the hub does neither). At cross-host arming, the
+  follow-up host queries `POST /api/hub/peer/threads/state` to capture the
+  baseline completed turn id, timestamp, and pre-existing `done` state, refusing
+  older members answering 404/405 with `"That computer does not answer this
+yet."`. Armed cross-host waits poll on a 30-second schedule backing off to 15
+  minutes, stay armed while the watched computer is unreachable, never fire on
+  ambiguous states (`working`, `waiting`, or missing/stale turn facts), and
+  transition to `unavailable` ("cannot be checked") without starting work if the
+  grant is revoked, the member leaves the roster or swaps keys, or the watched
+  thread is deleted, archived, or moved out of scope. A lying or compromised
+  watched member claiming finished early can at most trigger the person's own
+  pre-authorized prompt once at the routine ceiling, with no remote text. Each
+  occurrence is claimed under a deterministic occurrence key
+  (`thread-finished:<automationId>:<revision>:<targetThreadId>:<attestedTurnId>`)
+  and journaled `automation-finish-wait-changed@1` events so replay, duplicate
+  facts, repeated polls, restarts, and mid-claim crashes never start a second
+  run. The started turn opens with a host sentence naming the watched thread
+  only by reference (`<threadId>` locally, `<threadId>@<projectId>@<memberId>`
+  across hosts — never copying title or reply text, so the follow-up thread is
+  never tainted). A finish wait expires after 7 days by default (at most 30
+  days), transitions to `unavailable` if the watched thread cannot be checked,
+  and holds finishes noticed past the lateness limit
+  (`followUpLatenessLimitHours`, 24 hours default) as `missed` for the person to
+  choose **Run now** (`run-missed-finish-wait`) or **Cancel**
+  (`cancel-finish-wait`). Clients that understand `thread-finished` pass
+  `?reads=thread-finished` on automation list, detail, and proposal reads so
+  older clients never see unknown trigger or proposal shapes, and the journal
+  store version advances on migration so older builds refuse downgrade.
+- **Asleep or offline.** The scheduler is an in-process timer in the running
+  host over journaled definitions. Nothing wakes the computer or runs in a
+  cloud today. A self-hosted wake service on a person's hub, which only wakes
+  a spoke and never holds or runs its routines, is built
+  ([Hub and spokes](hub-and-spokes.md#wake-service)); it has run only
+  between hosts on loopback with a fake socket. On return it reconciles missed occurrences by the routine's policy:
+  `skip` records them as skipped; `run-once` records all but the newest as
+  skipped and runs the newest once. No catch-up burst. More than the missed-run
+  cap blocks the routine as `missed-run-cap-exceeded`. A routine with an active
+  run never overlaps itself.
+- **Runs as the host.** A routine is host-owned, so its run creates the thread
+  and starts the first turn as the host, never through a window: it runs with
+  no window open, and an open window lends it neither identity nor Project
+  binding. The routine scope is minted per process and never registered, so no
+  route, renderer, or paired device can act as it; it reaches only active
+  Projects of the routine's mode, after the revalidation above, and every
+  ceiling here still applies. The thread's creation, and a Work run's first
+  turn, are journaled as the host's `system` actor, so the journal tells a routine's thread from one a person
+  started. A browser-origin approval a routine's turn raises has no window of
+  its own, so it is offered to every local window that may drive that thread's
+  browser (one bound to the routine's Project) and to the person's paired
+  devices (maintainer decision, 2026-11-12; not built yet: today local windows
+  only); answering settles only that prompt, and an "always allow" is journaled
+  by the answering window or device.
+- **Journal.** Definitions, revisions, lifecycle changes, occurrence claims and
+  skips, runs, dispatch intents and claims, cancellations, and a run's
+  reported result are journaled. A
+  claim commits the deterministic run before the occurrence ledger, so a crash
+  repairs forward to the same run and never dispatches twice. Run-now and
+  cancel are idempotent by request id.
+- **Work first-turn outcomes.** The existing scheduler observes the retained
+  Work turn request after acceptance, matching its runtime receipt, thread,
+  Project, host, binding, provider and model against the run's captured snapshot.
+  Only journaled terminal truth releases that run's active slot; missing or
+  mismatched evidence stays active, and a changed current definition never
+  replaces the captured owner. A cancelled/interrupted Work turn records an
+  interrupted run; a failed turn records runtime failure. The status commits
+  before another occurrence may be claimed. Replay and notification failure
+  never send the old provider call again. This observes first-turn completion,
+  not proof that delegated children or background processes are quiescent.
+- **Turning one off.** Pause stops future occurrences; Resume restarts from the
+  next occurrence; Archive ends the routine and keeps its history (there is no
+  delete). Cancel stops a run before its first turn starts; afterwards the
+  thread's own interrupt applies. A thread's agent may ask for a pause or an
+  archive of its own routine under the routine tools above; only the person's
+  confirmation does it.
+
+## Wake-ups a thread's agent schedules
+
+**Wake-ups a thread's agent schedules.** A provider runtime that can wake
+its model later (Claude Code's `ScheduleWakeup` and `CronCreate`) keeps no
+schedule of its own in Octant: its driver hands each wake-up to the host
+through the session's `ProviderWakeupSchedule`, and the runtime's scheduler
+never holds it (maintainer decision, 2026-11-14;
+[provider detail](provider-runtimes.md#wake-ups-the-model-schedules)).
+The host journals each one on its own `thread-wakeup` aggregate
+(`thread-wakeup.changed@1`, the whole state each time, so a replay rebuilds
+it) and the thread shows it above its composer with its next fire time and
+Cancel ([Thread view](thread-view.md#scheduled-wake-ups)). At its
+time the host starts a turn in that thread with the wake-up's prompt under
+the heading `Wake-up you scheduled earlier in this thread:`, as the host
+under the routine host scope, through the mode's ordinary turn admission at
+the thread's own level, the way a message wake starts one; a thread whose
+turn is running or waiting on the person holds it until that turn ends. A
+wake-up the host could not fire on time, because the host was down or asleep
+at its due time or its timer ran more than two minutes late, runs once when the host is back, since **Run missed wake-ups on return** in
+Settings › Limits is on by default (maintainer decision, 2026-11-25: a
+wake-up the host slept through otherwise never ran). With the switch off it
+is journaled as **missed** and never fired later on its own: the thread shows
+it as missed with **Run now** and Cancel, and only the person's Run now
+starts its turn.
+Bounds: at most 8 waiting wake-ups a thread, or the number in Settings ›
+Limits, a first fire at least a minute away (a delayed one held to one
+minute to one hour, the runtime's own range), a recurring one as often as
+every minute, as cron does ([Octant's own limits become settings](approvals.md#approval-policies); built), refused
+when its first fire is past it, and ending on its own after 7 days, before
+any turn a busy thread held back past that time, and a thread archived or
+deleted ends every wake-up it had. A purge takes the thread's wake-ups with
+the rest of its journal (each `thread-wakeup` event names its thread) and
+journals nothing new for them, so no event naming the purged thread is left
+behind.
+The agent may list and delete only its own thread's. Work and Code outside
+Plan take them; Chat runs Claude in Plan, so a Chat thread is never offered
+the tools, and Plan and single-use sessions are not either. Only the
+person lists, cancels, or runs one: at a local window that can open the
+thread, or on a device the host's own person paired, which reaches a Work
+Project's thread and an active Code Project's thread as its own send would
+(`/api/thread-wakeups`, forwarded for that device; built), journaled with the
+device as the actor. A device the hub's roster introduced and an agent grant
+are refused. Rationale: this is the usage-resume timer's shape (an
+in-process host timer over journaled records, rescanned at start) rather
+than a routine, because a routine creates threads, captures its own
+authority, and is enabled by the person, while a wake-up belongs to one
+thread and runs at that thread's current level; recording missed instead of
+catching up keeps a turn from starting at a time nobody chose.

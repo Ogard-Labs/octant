@@ -5,7 +5,7 @@ import type { HostDrainStatus } from "@octant/contracts/host-control";
  * routine runs are refused while the turns already running go on, until no
  * turn runs or the wait the person chose passes. Then the update stops the
  * host, and restart continuation resumes any turn the stop cut off.
- * Canonical: docs/architecture.md § Draining before an update.
+ * Canonical: docs/design/host-lifecycle.md § Draining before an update.
  *
  * Nothing here cancels a turn: only stopping the host does, and that is the
  * update's step, run after the wait or at once when the person chose to.

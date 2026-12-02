@@ -218,6 +218,8 @@ import type {
 import type { TurnAcceptance } from "../hostDrain";
 import { withPromptDigest, type TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
+import { WorkTurnFileObserver, type WorkTurnObservation } from "../work/workTurnFileObserver";
+import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { AutomaticCompactionSighting } from "../context/automaticCompaction";
 import type { RuntimeOutsideContentMarking } from "../context/runtimeOutsideContentMark";
@@ -398,6 +400,15 @@ export interface CodeTrackerToolInput {
 }
 
 export interface CodeOperationRuntimeOptions {
+  readonly projectHooksBeforeCommit?: CodeOperationServiceOptions["projectHooksBeforeCommit"];
+  readonly onProjectHookTurnSettled?: (input: {
+    readonly windowId: WindowId;
+    readonly thread: CodeThread;
+    readonly operationId: CodeOperationId;
+    readonly root: string;
+    readonly current: () => boolean;
+    readonly changed: boolean;
+  }) => Promise<void>;
   readonly connectorHistory?: ConnectorHistoryPolicy;
   readonly prepareWorktree?: CodeOperationServiceOptions["prepareWorktree"];
   readonly checkoutObserved?: CodeOperationServiceOptions["checkoutObserved"];
@@ -1717,6 +1728,9 @@ export function createCodeOperationRuntime(
   const readRuntimeWorks = options.persistence.readCodeRuntimeWorks;
   const service = new CodeOperationService({
     authority: authorityForTurn,
+    ...(options.projectHooksBeforeCommit === undefined
+      ? {}
+      : { projectHooksBeforeCommit: options.projectHooksBeforeCommit }),
     ...(options.continueImportedThread === undefined
       ? {}
       : { continueImportedThread: options.continueImportedThread }),
@@ -3776,6 +3790,9 @@ interface ActiveTurn {
   lastPersistedFailure?: string | undefined;
   /** In-flight change-list recording, so a second terminal path waits instead of skipping. */
   changedFilesRecording?: Promise<void>;
+  changedFilesObserved?: true;
+  readonly hookFileObservation?: WorkTurnObservation;
+  readonly hookRootCurrent?: () => boolean;
   /**
    * Starting working-tree snapshots across all reachable Git repositories for
    * a multi-repository thread. Undefined on single-repository threads so their
@@ -4771,11 +4788,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // when the turn took its folders, in the same step: a folder removed
     // while the turn starts is still in the session, and terms read later
     // would match the narrower Project and keep that session past its turn.
-    const sessionTerms = codeSessionTerms(
-      input.thread,
-      this.#options.readProject?.(input.thread.projectId),
-      threadExtraFolders,
-    );
+    const projectAtStart = this.#options.readProject?.(input.thread.projectId);
+    const sessionTerms = codeSessionTerms(input.thread, projectAtStart, threadExtraFolders);
     // Read before the final admission check, which must not yield before the
     // turn is owned. A server Project's folder is on another machine, so its
     // design system is the runtime's to read there.
@@ -4926,7 +4940,23 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...transferredAttachments,
       ...(feedback?.attachments ?? []),
     ];
+    const runProjectHooks =
+      !remoteThread &&
+      input.thread.executionPolicy !== "plan" &&
+      this.#options.onProjectHookTurnSettled !== undefined &&
+      projectAtStart?.type === "code" &&
+      projectAtStart.hooks?.some((hook) => hook.enabled && hook.event === "after-turn") === true;
+    const hookRootCurrent = runProjectHooks
+      ? threadWorkingDirectoryCurrent(input.checkoutRoot, input.checkoutRoot)
+      : undefined;
+    const hookFileObservation =
+      runProjectHooks &&
+      this.#options.persistence.readCodeCheckout(input.thread.checkoutId)?.kind === "plain-folder"
+        ? new WorkTurnFileObserver().observe(input.checkoutRoot)
+        : undefined;
     const active: ActiveTurn = {
+      ...(hookRootCurrent === undefined ? {} : { hookRootCurrent }),
+      ...(hookFileObservation === undefined ? {} : { hookFileObservation }),
       ...(releaseDrain === undefined ? {} : { releaseDrain }),
       ...(linkedCheckpoints === undefined || linkedCheckpoints.length === 0
         ? {}
@@ -7821,6 +7851,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       })
       .finally(() => {
         clearInterval(folderWatch);
+        const observedFiles = active.hookFileObservation?.finish();
         active.reviewCapture?.close();
         // A flush failure here has already marked the turn; the terminal state
         // is journaled, so only the open burst is lost.
@@ -7829,6 +7860,27 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
         if (this.#active.get(String(active.thread.id)) === active)
           this.#active.delete(String(active.thread.id));
+        if (this.#options.onProjectHookTurnSettled !== undefined && active.state !== "waiting") {
+          const changed =
+            (active.changedFilesObserved === true || (observedFiles?.paths.length ?? 0) > 0) &&
+            active.shutDown !== true &&
+            !active.abort.signal.aborted &&
+            active.routineRun === undefined &&
+            active.serverPlacement === undefined &&
+            active.thread.executionPolicy !== "plan" &&
+            this.#effectiveThread(active.windowId, active.thread.id)?.executionPolicy !== "plan";
+          void this.#options
+            .onProjectHookTurnSettled({
+              windowId: active.windowId,
+              thread: active.thread,
+              operationId: active.operationId,
+              root: active.checkoutRoot,
+              current: () =>
+                active.hookRootCurrent?.() === true && active.folderCurrent?.() !== false,
+              changed,
+            })
+            .catch(() => undefined);
+        }
         // The move the person allowed during the turn runs now that its
         // session is over; the host's move command decides it afresh.
         const move = active.pendingWorktreeMove;
@@ -8573,6 +8625,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             event: { kind: "conversation-turn-changed-files", changedFiles },
           });
           active.cursor = frame.cursor;
+          if (changedFiles.files.length > 0) active.changedFilesObserved = true;
           return;
         }
         if (this.#git.supportsCapturedDiff) {
@@ -8584,6 +8637,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             event: { kind: "conversation-turn-changed-files", changedFiles },
           });
           active.cursor = frame.cursor;
+          if (changedFiles.files.length > 0) active.changedFilesObserved = true;
           return;
         }
         const replay = this.#events.replay({
@@ -8618,6 +8672,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           event: { kind: "conversation-turn-changed-files", changedFiles },
         });
         active.cursor = frame.cursor;
+        if (changedFiles.files.length > 0) active.changedFilesObserved = true;
       } catch {
         // Evidence only; see above.
       }

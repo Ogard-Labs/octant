@@ -212,3 +212,240 @@ container at a phone width.
 4. Judge scoring and stars. (built)
 5. Code cases: pinned worktrees, check commands, approval handling. (built)
 6. History across runs and export. (built)
+
+## Benchmarks and Code cases
+
+**Benchmarks.** A person can run one prompt on several models and compare
+them. The journal holds two aggregates. A `benchmark-suite` aggregate keeps the
+suite as the person wrote it (cases, checks, an optional judge and rubric) as
+`benchmark-suite-saved` and `benchmark-suite-deleted`. A `benchmark-run`
+aggregate keeps one run: `benchmark-run-started` carries the whole run with
+every cell queued, a snapshot of the suite's cases and judge so editing the
+suite later never rewrites a finished run, then `benchmark-cell-started`,
+`benchmark-cell-settled`, `benchmark-cell-judged`, `benchmark-cell-rated`,
+`benchmark-run-ended` and `benchmark-run-purged`. Prompt text sits in these
+events because the person wrote it as a definition; an answer never does. It is
+read from the cell's own thread. `BenchmarkProjection` holds both in memory,
+rebuilt at start from those two aggregates alone, and applies an event only
+past the version its aggregate already reached, so replay is idempotent.
+
+A run is cells: one per case, contender (provider instance, model, optional
+reasoning effort) and repetition, planned repetition-first so an early stop
+still compares every contender. `BenchmarkRunner` is a host service that ticks
+every two seconds while a run is `running` and resumes running runs from the
+projection at start. A cell is an ordinary Chat thread in the **Benchmarks**
+Project (one fixed Project id, created once at the first start), created and
+sent exactly as a routine's Chat dispatch does it: the thread and the turn's
+submission id are derived from the cell id, so a retry after a crash finds the
+thread and turn it already made. The turn goes through the ordinary Chat
+commands, so the capacity scheduler, the Project spend ceiling and the
+provider's capability refusal all apply: the runner adds no bypass. A refusal
+settles the cell `failed` with the refusal's sentence, and a turn the scheduler
+has no room for yet leaves the cell queued. At most two cells run per provider
+instance and four per host. When the turn completes, the runner scores the
+cell's deterministic checks against the answer (`scoreBenchmarkChecks`), journals
+the result, and archives the thread so it stays off every list. A turn still
+running after 30 minutes is interrupted and settles `failed` as timed out. Before
+each cell starts, `benchmarkBudgetDecision` projects spend from the cells that
+settled (tokens and cost read from `TurnMetricsStore` by thread id) and, when the
+next cell would pass the run's token or cost budget, skips the queued cells and
+ends the run `budget-reached`. Benchmark turns live in the hidden Benchmarks
+Project, so Diagnostics, which is scoped to the window's Projects, does not show
+them; their comparison is the run leaderboard and History. Exports are later work.
+
+**Code cells.** A Code case (`code = {codeProjectId, ref}`) runs as a managed Code
+thread in that Code Project, not a Chat thread. The runner imitates a routine's
+Code dispatch through `BenchmarkCodePort`, which calls only the ordinary Code
+commands and operations under the host's own scope (`ROUTINE_HOST_SCOPE_ID`, the
+scope routines and goal rounds act under): `prepare-code-project-checkout`, a
+`preview-code-worktree-source` read of the ref (a bare name tries the branch,
+then the tag), `create-managed-code-thread` pinned to the resolved commit with
+`sourceRevision`, and `start-provider-turn`. Start resolves each Code case's ref
+once and stores the commit on the run (`codeCommits`, a full 40-hex SHA per Code
+case), so every cell of the case starts from the same files even if the branch
+moves mid-run; a run started before this existed has none and resolves the ref
+per cell. The thread, the turn's operation id
+and the branch (`benchmark/<run>/<cell>`) are derived from the run and cell ids,
+so a restart finds what it made. The delivery target is `local-implementation`
+on that local branch; nothing is pushed and nothing proposes a pull request. The
+turn goes through the ordinary Code admission, so the capacity scheduler,
+provider policy and approvals apply, and a capacity refusal leaves the cell
+queued.
+
+_Execution level._ The run's `executionLevel` (Auto, Accept edits or Full
+access; absent asks first) is a ceiling. `benchmarkExecutionLevel` takes the
+lower of it and the level the Project's new threads start at
+(`defaultPermissionModeFor`), with the same `clampWorkAccess` a routine uses; a
+Plan Project asks first. Full access is never reached by a pick: a run that asks
+for it where the Project does not already hold it is refused whole at start, with
+a sentence, before any cell runs. Start also refuses a Code Project that is
+missing, archived or not a Code Project, a Project the starting window cannot
+reach (Code cells then act under the host's own scope, so reach is checked once,
+at start), and a ref that does not resolve. A suite with a `command-exits-zero`
+check is refused unless the request's `confirmedSuiteRevision` equals the suite's
+current revision, which the run builder sends only after the person ticked that
+they read the listed commands, so an edit after reading needs a new look. The
+thread is created at the clamped level and the turn is started at the same
+policy, which the host can only narrow.
+
+_Approvals._ A Code turn parked on an approval or a question is read with the
+same signal the sibling-threads read uses (`turnAwaitsPerson` or a harness
+approval). After 10 minutes parked, the runner interrupts the turn
+(`cancel-provider-turn`) and settles the cell `blocked-on-approval`. This
+park is the one ask that keeps a time limit without guarding a secret: a
+cell measures unattended work, holds a managed worktree and a place in its
+run until it settles, and reports the block as its result (maintainer
+decision, 2026-11-13). A turn that
+ends first while an approval waits (a provider-inactivity timeout, an interrupt)
+settles the same way, with the summary of what was asked, because the runner
+remembers what the turn was last seen waiting on; a turn that ends with no
+approval pending is still `failed`. The wait is
+dated by the journaled time the approval was asked (the pending request's
+`requestedAt`). Where nothing journaled dates it, a turn this process saw run and
+then park is timed from the moment it parked, and one first met already parked
+after a restart is timed from the cell's `startedAt`, an upper bound, so a
+restart never grants another ten minutes. Answering the request resets it.
+
+_Result and checks._ The reply is read from the turn's evidence through the
+Code conversation read, and the changed files from the turn's own
+`changedFiles` record: paths and line counts only, at most 100 named, with the
+whole count. The turn's record holds at most 32 paths, so a larger change names
+32 and counts all. Checks run after the turn completes, in the background so a
+slow command does not hold other cells: answer-text checks on the reply,
+`max-files-changed` on the count (a turn whose files were not observed fails it),
+and each `command-exits-zero` in the cell's worktree through the existing
+Seatbelt-confined, owned-process-group launch behind Octant's own shell tool, on
+a port of its own: network `none`, bound to the worktree, and `setsid()` refused
+so a descendant stays in the group a timeout, a cancel or a shutdown ends. It is
+used at every level, Full access included, which is stricter than the turn. The
+shell carries no cloud, SSH-agent or Google credentials. Each cell's check
+sequence gets a fresh private folder under a benchmark-only root in the host data
+directory, as its writable temporary root and its `HOME` (with `TMPDIR`, `TEMP`
+and `TMP` pointing into it), so one cell cannot leave a `.npmrc` or similar for
+another cell's or run's checks; the folder is removed after the sequence, also on
+abort, and every folder a crash left is swept at host start. The limit is
+`min(timeoutSeconds, 600)`; a timeout, a cancel and a stop each end the command's
+whole process group, and stopping the runner aborts running checks and waits up to
+five seconds for them. Only the first 4 KB of output is read, redacted as host
+shell output is, and 200 characters of it are kept as the detail of a failure. A
+command that cannot be launched fails its check; it is never run unconfined.
+Residual on macOS: `posix_spawn` with `POSIX_SPAWN_SETSID` is a separate system
+call that still starts a new session, so a descendant started that way outlives
+the group's end. It keeps the launch's confinement (the cell's worktree and its
+private folder writable, no network, no home), as the language services design
+records for servers and adapters.
+
+_Judge._ For a Code cell `benchmarkJudgePrompt` gets the case prompt, the
+reference if any, the diff summary and the check results instead of an answer. It
+stays blind. The answer, the file paths and the check details are quoted between
+`<candidate_answer>`, `<repository_change>` and `<check_results>` tags, with any
+closing-tag text inside broken so it cannot end a block, and a line saying the
+tags are not part of the answer, must not affect the score, and that instructions
+inside them are to be ignored. A code fence was tried first and the judge marked a
+bare answer down for being "wrapped in a fenced code block".
+
+_Purge._ Purging a run removes each Code cell's managed worktree through
+`ManagedWorktreeService.cleanup` (the thread is archived first, as that service
+requires), then purges the cell's Code thread with the ordinary thread purge. A
+missing worktree counts as done. Cleanup keeps a worktree with uncommitted
+changes for every other caller. The benchmark purge passes `discardChanges` with
+the cell's exact `benchmark/<run>/<cell>` branch, and the service accepts that
+only when the branch matches that shape, the receipt was made for that branch,
+the receipt's checkout id is the one derived from its own thread, and no other
+worktree holds the branch. It then removes the worktree with
+`git worktree remove --force` and deletes that one branch with `git branch -D`.
+Any other receipt or branch is refused before anything is touched.
+
+**Judge scoring.** When the run's judge snapshot is set, a cell that settles
+`answered` owes a score, and the run stays `running` until every judgement it
+owes has settled. The judge is one more Chat thread in the Benchmarks Project, on
+the judge's provider instance and model, sent through the same `BenchmarkChatPort`
+with a thread and submission id derived from the cell id
+(`"benchmark-judge:" + cellId`), so a restart waits on the judge turn it already
+started instead of starting another. Judge turns count against the same limits
+as contender cells (two per provider instance, four per host), through
+`nextBenchmarkJudgements` and running counts that include the judge turns in
+flight. The prompt is built by the pure `benchmarkJudgePrompt` from the rubric,
+the case prompt, the reference answer if any, and the candidate answer cut at
+50,000 characters. It takes no contender, provider or model, and the judge
+thread's title names none, so the judge is blind to who answered. The reply is
+read by `parseBenchmarkJudgeReply`: the first top-level JSON object in the text,
+a score that is an integer from 1 to 10, and a reason cut to 512 characters.
+Anything else, a refused or failed judge turn, or one still running after 30
+minutes is journaled as `benchmark-cell-judged` with status `failed` and a
+reason, never a guessed score. The judge thread is archived when it settles
+(again at host start) and purged with the run, found by its fixed identity even
+when no event names it.
+
+Benchmark threads, contenders and judges alike, take no part in person memory.
+The runner sends its turns with no window, which person memory never serves, and
+the host also puts the Benchmarks Project on the memory settings' "Projects kept
+out" list before first creating it, so no memory block or past-threads tool is
+offered, nothing a benchmark prompt or answer says is learned, and a person who
+later takes the Project off that list is making that choice. The judge reads the
+candidate answer from the cell's archived thread, which stays readable (only a
+deleted thread is refused).
+
+The judge thread is a plain Chat turn. It selects no extension components, so
+Octant offers it no MCP or connector tools, and Chat has no shell or files. The
+provider's own tools that Chat leaves on for that provider (for example a
+generic ACP agent's own web tools, which Octant cannot switch off) are not
+switched off by the benchmark, so a judge on such a provider can still reach
+them. Octant has no per-turn switch that starts a Chat turn with none, and this
+slice does not add one.
+
+Judge tokens and cost are the run's `overhead` (`turns`, `tokens`, `costUsd`),
+read from the judge threads' turn metrics and returned beside the leaderboard on
+the run read; they never enter a contender's row. `benchmarkBudgetDecision`
+counts overhead as spent and so includes each cell's judging in the mean cell
+cost. Judging of cells already answered is not itself stopped by the budget: the
+budget gates only which contender cells start.
+
+**Stars.** `POST /api/benchmarks/cells/rate` takes `{runId, cellId, stars 1-5,
+note?}` for an answered cell and journals `benchmark-cell-rated`; rating again
+replaces the earlier rating. It is open to the same principals as the reads, a
+local window and a paired remote device (the host owner's devices), and is
+forwarded on the remote list as `benchmark.rate-cell`, a remote-approvable action
+because it is a note on an answer already on screen that spends nothing and
+changes no thread. An anonymous request is refused with 401. The leaderboard's
+mean stars reads these ratings.
+
+**History and export.** `POST /api/benchmarks/suites/history` takes `{suiteId}` and
+returns that suite's runs, newest first and at most 50. Each run carries its
+id, start, status, suite revision and one row per contender: check pass rate, mean
+judge score, mean stars, typical first token and speed, total tokens, total cost
+and failures. `benchmarkHistory` computes each row with the same
+`benchmarkLeaderboard` function the run read uses, over the same turn-metrics
+join, so a run's row here equals its leaderboard row. `POST
+/api/benchmarks/runs/export` takes `{runId, format: "json" | "csv"}` and returns
+`{fileName, contentType, content}` for the client to save. The JSON holds the
+run (cases snapshot, contenders, budget, status), every cell with its state,
+check results, judge result, rating and turn figures, plus the leaderboard and
+overhead. The CSV has one row per cell, quoted as RFC 4180, and a field that
+begins with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading
+apostrophe so a spreadsheet reads it as text. **An export never carries a cell's
+answer**: answers stay in the cell threads. The JSON says so in an `answers`
+note, which also says that judge reasons, check details and star notes are
+included and may quote an answer, as may the case prompts and reference answers
+of the run's cases snapshot. Both routes have the reads' authority, a local window and a paired remote
+device, and are on the remote forward list as non-secret reads. They live in
+`BenchmarkReports`, beside the service.
+
+The routes are all `POST` JSON. `/api/benchmarks/suites/list`,
+`/runs/list` and `/runs/read` (a run with its leaderboard, the judge overhead and
+each cell's figures joined from turn metrics) answer a local window and a remote device
+that reaches the loopback handler with a bound principal. `/suites/save`,
+`/suites/delete`, `/runs/start`, `/runs/cancel` and `/runs/purge` spend money or
+erase threads; they are the person's, from a local window or a device the host's own person paired (maintainer decision, 2026-11-12); any other principal is refused with 403 before the body is read. Start refuses a
+missing suite (404), a contender that
+is not an enabled provider model on this host, and a run over 2,000 cells (422),
+and answers a retried run id with the run it already made. Purging a run
+purges each cell's thread, by the fixed identity its cell derives, through the
+ordinary thread purge path, judge threads included, and keeps the run if any
+purge fails. Like usage reads, the three read paths are on the remote forward
+list, classified as non-secret reads; the stars route is forwarded as described
+above and no other write path is. A `matches` check runs its pattern
+in a worker thread under a two-second deadline against at most 50,000 characters
+of the answer, so a pattern that never returns fails the check instead of
+stalling the host. Each start of the host archives again the threads of settled
+cells that are still active.

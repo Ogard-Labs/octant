@@ -8,7 +8,7 @@ Architecture owns the
 Canvas boundary and authority rules
 ([Architecture: process topology](../architecture.md#process-topology)) and the
 approved direction for documents, designs, and prototypes
-([Canvas documents, designs, and prototypes](../architecture.md#canvas-documents-designs-and-prototypes)).
+([Canvas documents, designs, and prototypes](#canvas-documents-designs-and-prototypes)).
 Frames follow the
 [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md).
 
@@ -110,7 +110,7 @@ revises it with its own tools under the thread's existing authority.
 
 Every Chat thread is offered `octant_canvas`, as people expect of an
 assistant that makes documents. A Side Chat is not: it only reads (see
-[Architecture: Side Chat reads](../architecture.md#security-and-authority)). A Chat thread in a Chat Project writes into
+[Architecture: Side Chat reads](thread-messaging.md#side-chat-reads)). A Chat thread in a Chat Project writes into
 that Project, through the window's active Chat Project as before. A Chat
 thread in no Chat Project owns its Canvas itself: the Canvas's provenance
 names the thread and no Project (`projectId: null`, Canvas schema version 20,
@@ -367,7 +367,7 @@ which stays a row; a host that predates this recorded `sidebar`, so such a
 Canvas stays a row there. The refusal bounds only the author's unprompted request: a
 person may expand any Canvas in its thread, and that view preference never
 reaches the server
-(see [Canvas documents, designs, and prototypes](../architecture.md#canvas-documents-designs-and-prototypes)).
+(see [Canvas documents, designs, and prototypes](#canvas-documents-designs-and-prototypes)).
 A revise without a choice keeps the current presentation.
 
 **Why inline stays typed blocks and static designs.** An inline summary could
@@ -1056,7 +1056,7 @@ Code) sends it. Sending enqueues one message on the Canvas's owning thread
 the window the person is in, the same queue a composer send uses: an idle
 thread takes it as its next turn through the mode's ordinary turn admission,
 and a running turn keeps it queued behind with the queue's usual holds (see
-[Architecture: accepted message queue](../architecture.md#persistence)). It
+[Architecture: accepted message queue](thread-data.md#drafts-and-accepted-messages)). It
 is never a host-initiated turn and never an approval, and it runs under the
 thread's existing authority. The message is host-framed text naming the
 Canvas by title and id, the block by id and prompt, and each question with
@@ -2660,3 +2660,395 @@ agent co-editing cues without widening frame isolation.
   **Restore before this turn** action backed by the server's conflict-previewed
   `POST /api/canvas/version-restore` flow, requiring explicit confirmation when
   manual or newer edits would be overwritten.
+
+## Canvas tool discovery
+
+Canvas follows the same rule through its read-only `describe` operation: the
+always-visible `octant_canvas` description says only what an agent needs before
+its first call, and `describe` answers per-block guidance, recipes, and schemas.
+The tool, recipes, presentation, preview, block catalogue, boards, comments, and
+the `design` block are specified in [Canvas](). Their boundaries:
+`describe` reads no Project data and creates no artifact, and a recipe is a
+starting shape, not authority; every new block kind or field is gated by a Canvas
+schema version, so an older runtime refuses a document rather than misreading
+it (the presentation-only table column `display` and chart, table, and metric
+`format` fields are the one ungated exception, which the strict schema still
+refuses on a runtime that predates them); a version is immutable, and a person's change (a plan task's status, a
+diagram layout) is journaled as a new head version with the `local-user` actor
+the host stamps itself; the host stamps comment authors, so a renderer never
+authors as an agent; only a host window moves board nodes; `preview` renders
+with the network off and no server address or credential; a static `design`
+frame never receives `allow-scripts` and no frame has both `allow-scripts` and
+`allow-same-origin`; a share carries a design only with the sharer's
+acknowledgement that markup is shared as written, refuses an action block,
+and carries every image the document displays, each shown on the approval
+card it was approved from and nothing the document does not display
+([Canvas: Shares](#shares));
+nothing drawn inline in the thread can journal a version; and Plan keeps
+`create` and `revise` (the thread's own document) while the tool offers no
+publish or share and the mirror and replica sync write nothing for a Plan
+thread.
+
+Descriptions explain the existing presentation flows and distinguish creation,
+queued jobs, and work proposals from opened previews or completed work.
+Work also includes a short, budgeted artifact instruction in its required
+context, so runtimes that use their own file tools know how written documents
+appear in Files and Document, and every turn that offers `octant_canvas` (Work,
+Code, and every Chat thread) includes a short, budgeted Canvas
+delivery instruction, so a runtime delivers kept or shared work as a Canvas
+rather than as its own file or a long reply; its text is owned by
+[Canvas](#agent-tool-and-recipes). Neither instruction offers
+tools or authority, and the Canvas one is absent wherever the tool is not
+offered.
+
+## Canvas documents, designs, and prototypes
+
+Canvas produces three kinds of finished work: documents a person reads (a
+spec, an article, a brief with tabs, metrics, diagrams, and badge tables),
+designs they review (app screens, a site, a deck, a design system), and
+prototypes they try (a flow that reacts to input and keeps state). It does so
+in three tiers that an author mixes in one Canvas, using the lowest tier that
+delivers the result. The static frames' `document` size and workspace theme
+(Canvas schema version 16), their images named by asset id (version 17), and
+running frames (version 18) have shipped, as described with the
+[`design` block](#design-block). The rest is accepted
+direction: each rule below replaces the matching shipped rule in
+[Canvas]() when its slice ships, and until then the shipped
+rule holds. Each tier is a Canvas schema bump, so an older runtime refuses the
+document as a future version. Frames follow the
+[Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md).
+
+- **A Canvas belongs to its thread's Project, or to the thread.** A Work or
+  Code Canvas belongs to the thread's Project and the root or worktree the
+  host resolves for it; a Chat Canvas to the thread's Chat Project, or, when
+  the thread is in none, to the thread alone, with no Project in its
+  provenance (Canvas schema version 20). A thread-owned Canvas holds what a
+  Chat Project Canvas holds and no more (no file, shell, Git, or network
+  authority; images only from its own thread), is reached by its own thread's
+  agent and by a window in Chat, follows its thread into a Chat Project
+  without joining that Project's inventory or memory, is erased with the
+  thread's purge, exports to the host folder, can be shared through the
+  export destinations (maintainer request, 2026-11-12), and is never mirrored
+  or published to a replica. [Canvas](#agent-tool-and-recipes)
+  owns the rule. This has shipped.
+- **Typed blocks carry data.** Metrics, tables, charts, plans, and the diagram
+  family stay the catalog, because comments anchor to them, revision edits
+  them, and shares keep their structure. Shipped at schema version 19 (see
+  [Canvas]()): `tabs` and `columns`, which name existing child
+  blocks, a dashboard among them; closed diagram node roles (process, decision,
+  terminator), edge styles, and group tones drawn by the one deterministic
+  layout; a Gantt view of `plan`; and import of a bounded Mermaid subset into
+  typed diagram blocks. The translator is widened to the constructs models
+  use most, with no new dependency and no Mermaid renderer; a diagram still
+  outside the translated subset stays a code block showing its raw source
+  (maintainer decision, 2026-11-12, which replaces the earlier bundled-renderer
+  direction).
+- **Static frames carry the look.** A `design` keeps a frame that runs
+  nothing and has a `document` size whose height the host measures, which
+  needs `allow-same-origin` and therefore never `allow-scripts`, and an opt-in
+  workspace theme (semantic tokens, light or dark, the bundled fonts, and a
+  first-party stylesheet for articles, cards, CSS-only tabs, badges, metric
+  tiles, tables, callouts, and code), unthemed by default at device sizes,
+  and images named by asset id, which the server resolves under the thread's
+  mode and Project authority and the host inlines before drawing; all three
+  have shipped. The frame itself loads nothing.
+- **Running frames carry behavior.** A `design` may declare that it runs
+  script. Its page comes from a host route fetched with a single-use ticket
+  scoped to one Canvas version, never the session credential, with a
+  `sandbox allow-scripts` response directive and a policy that allows inline
+  script and style and no connection; the parent sandboxes the frame without
+  `allow-same-origin`, `allow-top-navigation`, `allow-popups`, or
+  `allow-forms`. A host-written bridge reports size, script errors, and a
+  heartbeat, grants no tool, journal, or file capability, and a frame that
+  stops answering or loads a second page is removed. Desktop does not draw a
+  running design in a frame: a page policy does not cover WebRTC or name
+  lookups, so the prototype runs in the prototype host, a process of its own
+  that `apps/desktop` starts from its own executable with the agent's preview
+  browser's no-route switches: every connection, loopback included, goes to a
+  proxy that is never a proxy, and a resolver rule answers every name with
+  not-found. The host draws the page offscreen; the window paints its pixels
+  and forwards the person's pointer and keys. The main process opens a page
+  there only for a ticketed design page it was named and fetches that page
+  itself; the host refuses new windows, navigation, permissions, and downloads,
+  and the reserved shortcut that returns focus to host chrome is never
+  forwarded to the page. If the host cannot read back that its network and
+  resolver are closed, the prototype does not run. A remote browser cannot
+  cancel a frame's own navigation or contain its peer connections, so there a
+  running frame is not network-contained; that exposure is accepted, bounded
+  by what the frame holds, and the Run control there says so. This tier has
+  shipped. A design or prototype also has a per-Canvas "Allow network" switch
+  that only the person sets, off by default and journaled (maintainer
+  decision, 2026-11-12; a browser the host's own person paired is offered the
+  switch as a local window is, and a hub-introduced or restricted device is
+  not). While it is on, a running page of that Canvas may ask
+  the host to fetch for it through token-bound proxy paths its page policy
+  names: a script's `GET`, a script's `POST` of a JSON body of at most
+  256 KiB, an image, and a font, and no WebSocket, media, or other method
+  (maintainer decision, 2026-11-13). The host fetches only `http` and `https`
+  addresses that resolve to public addresses, never loopback, a private,
+  link-local, or overlay range, or one of its own listeners, pins the resolved
+  address for the connection, judges every redirect again, sets every outgoing
+  header itself so that no cookie, credential, Octant header, or header the
+  page chose leaves, passes on an image or a font only when the response
+  declares that type, and bounds size, time, and rate per Canvas. The page's
+  token lives one hour and is renewed while the page is open, by the window
+  that ran it and by the page's ticket, never by the token (maintainer
+  decision, 2026-11-13). Turning the switch off revokes the token at once, and
+  no share, export, or public link carries it. In
+  the desktop app the prototype host keeps no route and no resolver: the
+  page asks an address of the host's private scheme, and the main process
+  relays that one question to the proxy path under a token the host minted
+  for the desktop bridge secret and the page never holds
+  ([Canvas: Allow network](#allow-network)).
+- **A person can bring a page.** **Import HTML…** turns one HTML page a
+  person chooses or pastes (for example, a page an AI assistant made) into a
+  new Canvas holding one `document`-size `design`. It is a create in every
+  respect authority sees: the same window context, Project, and create-policy
+  checks run on the host before the page is read, the server writes the
+  Canvas, and a paired device imports and creates as a local window does
+  (maintainer decision, 2026-11-12). Built for import: a device the host's own
+  person paired has no window context, so its import is checked against the
+  mode and Project its request's workspace scope names (an active Project of
+  that mode, or a Chat thread's own Canvas in no Project) and journaled with
+  the device as actor, while the version keeps the person as author; the
+  paired browser offers no create panel yet, and a device's plain create is
+  not built. The host
+  bounds the page (256 KiB, and one frame and stylesheet after the import)
+  and answers `too-large`, `not-html`, `unparseable`, `empty`, or
+  `unsupported` before anything is journaled. The tier is the design policy's
+  own reading: a page that keeps inline script or an event handler is a
+  running design under the running tier's page, sandbox, policy, bridge, and
+  prototype host; every other page is static. Everything the page would load
+  or leave for is taken out and listed to the person; nothing is fetched. The
+  Canvas carries outside content from its first version, so every agent that
+  reads it is marked, the importing thread included. This has shipped (see
+  [Canvas](#html-import)).
+- **The thread can hold the whole Canvas.** A person may expand any Canvas in
+  its thread; the agent may ask for `inline` on a visualization (a chart,
+  dashboard, table, math, or diagram) or a reading document, or on a
+  `document`-size design with or without script, without the 12-block cap; a
+  plan, mockup, or device-size design asked for inline stays a sidebar Canvas
+  shown in the thread as a preview card. A running frame in the thread is the
+  sidebar's sandboxed frame and starts only on **Run**. Editing,
+  comments, and sharing stay in the sidebar, and nothing drawn in the thread
+  writes a version.
+- **Agents are taught and checked.** `describe` presents the tiers with a
+  finished example of each, in-tree recipes cover an article, a design brief,
+  a design system, and a clickable prototype, and `preview` draws frames and
+  returns overflow, contrast, missing-asset, and script-error warnings. This
+  has shipped (see [Canvas]()).
+- **Shares and exports carry what they can draw safely.** Typed blocks travel
+  as today. A frame travels in an authenticated snapshot only when the viewer
+  draws it under the same frame policy and the sharer acknowledges that markup
+  is shared as written, because the secret filter reads values, not markup;
+  this has shipped at share version 10 (see [Canvas](#shares)).
+  HTML export writes frames as sandboxed `srcdoc` pages with the policy
+  inside, the approval card names the markup it writes, and a themed design
+  is drawn in the theme the person's window hands over; this has shipped.
+  Markdown export writes the title. A public link is an export too: off until
+  the person turns on Settings › Permissions › Public links, published only from
+  the approval card in a local window or on a paired device (maintainer
+  decision, 2026-11-12; a browser the host's own person paired shows the card
+  too) and never by an agent, it carries the
+  share filter's blocks without host, Project, thread, or source identity to
+  the public Canvas share service, which can read it, draws design frames only
+  from a separate user-content origin, and deletes it on revoke or expiry (see
+  [Canvas public links](canvas-public-links.md)).
+
+_Rationale:_ a `srcdoc` frame inherits the app policy (`script-src 'self'`),
+so a running frame needs a page the host serves, and a frame sandboxed without
+`allow-same-origin` has an opaque origin wherever it is served, so no separate
+origin or desktop protocol is needed for that isolation. Growing only the
+typed catalog was rejected because every new look becomes a schema change and
+no closed set reaches a finished design or article. A separate origin, or an
+Electron view per artifact, was rejected because it cannot be laid out in the
+thread and does not exist for a remote browser; revisit if a frame ever needs
+script with `allow-same-origin`. Rendering Mermaid for the translated subset was rejected as a second
+layout, and an external design service because it sends Project content to a
+third party and makes a core capability depend on one vendor.
+
+## Artifact mirror
+
+- **Artifact mirror.** The first mirror command journals the effective
+  fallback (the default folder's Artifacts subfolder), so one override never
+  quietly turns mirroring off. After each committed artifact version the host
+  rewrites that artifact's mirrored files in place (removing old names on
+  rename) and journals every outcome as a receipt, including skipped and
+  refused, with the refusal reason; a write failure never unwinds the
+  version. The mirror settings read (`GET /api/artifacts/mirror`) returns the
+  settings with each Project's latest outcome for the destination it uses
+  now, rebuilt from the receipts at startup. A Plan-mode refusal, which says
+  nothing about the destination, and a receipt for a destination the Project
+  no longer uses are not reported, so choosing a folder again clears a
+  refusal at once. Mirror Settings shows each refused or failed Project with
+  the host's reason and asks for the folder again; it never resubmits the
+  stored path, which a link could now lead elsewhere. Plan, an unbound or
+  unavailable destination (including a folder that no longer resolves to the
+  real path it was stored by; see
+  [host reads of a bound root](code-worktrees.md#host-reads-of-a-bound-root)), and an unauthorized
+  one are refused. A repository
+  destination writes the working tree only; optional auto-commit (off by
+  default, refused without a repository destination) commits only the files
+  it just wrote, refuses when other work is staged, and never pushes.
+  Settings changes need the current `expectedVersion`. An external edit comes
+  back only through an explicit re-import that appends a version. The
+  `/api/artifacts/mirror` route answers a local window or a paired device
+  (maintainer decision, 2026-11-12): the server admits a device the host's own
+  person paired and refuses a hub-introduced or restricted one; the paired
+  clients do not offer it yet.
+
+## Canvas export destinations
+
+**Canvas export.** A destination plugin contributes an export target through
+`@octant/plugin-api`. The contribution names the formats it accepts. The host
+offers it only when the package is installed, trusted, enabled, and effective;
+a disabled or uninstalled target is omitted, not listed as refused. The server
+renders the Canvas to Markdown or HTML, shows an approval card with that
+payload and the destination, and calls the target only after approval. PNG and
+PDF are drawn in the host's own browser, the one the Canvas preview uses
+([Canvas visuals](canvas-visuals.md)): a card for them names each file
+and its size instead of showing a body, and a destination receives named files
+only if it declared the format. A host with no browser refuses a picture export
+as a value (`unavailable`) before anything is held. The
+call returns a receipt (a link, a path, or a remote id) or a typed refusal.
+A local package declares exactly one `canvas-export-target` component in
+`octant-canvas-export.json`, with a bundled JavaScript entry, its contribution
+and a bounded set of exact HTTPS origins. The host assigns identity, source,
+digest and review; package code runs no installation scripts and receives no
+filesystem, shell or credential authority. Package/component activation is
+resolved in the Canvas's current host, mode, Project and thread scope. Install,
+trust and enablement remain distinct. Duplicate target IDs are omitted.
+
+Executable exports use the portable `canvas-export/1` stdio protocol through a
+host-owned supervised worker; package modules never enter the server process.
+Each invocation gets a fresh process and private temporary directory. The OS
+profile denies ambient host data, direct network, child execution and fork.
+macOS uses the existing deny-default native process boundary; Linux and Windows
+remain host-prohibited until their corresponding boundary is implemented and
+verified. A shared protocol is not evidence of platform confinement.
+
+The reference page-host example includes a local package document naming its
+built `dist/index.mjs`. Bundle the public SDK schemas with the entry before
+installation: an isolated package cannot resolve SDK imports from the host
+checkout. Its endpoint and allowed-origin declaration belong to the reviewed
+package; a worker inherits neither host endpoint environment variables nor
+keys. The installed-example native smoke exercises the real folder loader,
+journal, separate trust and enablement, approval and supervised process with a
+controlled HTTP response. That proves package integration, not a live external
+publication or the packaged window's approval interaction.
+
+Destination descriptions may be synchronous or asynchronous, with a ten-second
+host deadline and an eight-second worker deadline. Inspection/module loading
+and description have no network access. A changed activation or package identity
+invalidates the pending card. The host binds a journal-derived admission revision,
+not the general package state version or catalogue epoch: starting/stopping one
+isolated invocation must neither invalidate itself nor drain sibling invocations.
+Explicit disable/uninstall, integrity holds and uncertain startup cleanup keep
+their ordinary gates, and replay rebuilds the admission revision.
+The approval names the declared HTTPS destinations;
+only the approved export phase may request mediated HTTP operations, with no
+ambient cookies, credentials or authorization headers. The host enforces the
+exact origin, public IP addresses at connection time, bounded requests and
+responses, and no automatic redirect following. It rechecks current activation
+before dispatch and completion. At most eight requests (four in flight) and a
+thirty-second export deadline apply; termination and revocation stop the owned
+process and abort its requests. Failure after possible external effects requires
+checking the destination before retrying; the host never retries automatically.
+
+Each approved export journals its intent (`canvas.export-intent@1`) before the
+destination is called, and its outcome (`canvas.export@1`) after; both are
+rebuilt by replay. When the intent cannot be journaled, nothing is sent and the
+answer is an `unavailable` refusal. When the destination was called but the
+journal could not take the outcome, the answer is `unrecorded` and carries the
+destination's outcome; it is never reported as a failed export. At startup,
+before any export is decided, the host settles every intent with no outcome as
+`unconfirmed`: a restart cut it off mid-delivery, the host cannot read an
+arbitrary destination back to learn whether it published, so it records
+neither success nor failure and never delivers it again. The Canvas's export
+offers list those exports, newest first and at most eight, and the export panel
+says each was not confirmed and asks the person to check the destination before
+exporting again. A later recorded export to the same destination retires the
+notice, and so does the person's Dismiss (`POST
+/api/canvas/export-notice-dismiss`), journaled as
+`canvas.export-notice-dismissed@1` and accepted only from a local window; a
+paired device's dismissal is refused, so a remote client cannot quietly clear
+the host's record of an uncertain publish. Exports journaled before intents
+existed replay as they were. In-app Canvas sharing records no separate intent:
+creating a share is a single journal append with nothing sent off the host
+and is idempotent on its snapshot id, so there is no window in which it can be
+half done. A target that passed activation is still reported honestly as
+`not-connected`, `ready`, or `refused`. A local target may describe the exact
+file it would write, and the card then names that path: approving a card that
+names an existing file is the confirmation to replace it, and a call without
+that confirmation writes a numbered copy beside the file instead of over it.
+The rendered Markdown, HTML, and the artifact preview SVG read numbers through
+the shared Canvas formatter and draw marks to the shared chart specifications
+and the shared squarified treemap layout, so an exported reading matches the
+screen rather than growing a second reading.
+
+**Canvas HTML file.** Save as HTML file and Copy HTML on the Canvas surface are
+not a destination: `POST /api/canvas/html-file` renders the HTML export's
+document for the version the window names, under the same window
+authorization as reading the Canvas (a paired device's read grant included),
+and returns it to that window, which downloads it or puts it on its clipboard.
+No plugin is called, no approval card is held, and nothing is journaled, because
+nothing leaves to anyone but the reader. The file carries its own
+`default-src 'none'` policy and loads nothing; each design's declared images
+that resolve under the version's provenance are written in as `data:` images
+within a per-file image budget, and the file has its own size cap so the answer
+fits the remote gateway. The owning rule is in
+[Canvas: HTML file](#design-block).
+
+The folder destination ships in-tree on that same port, so it is offered,
+approved, and journaled exactly as a plugin's contribution is. Its folder comes
+from the host folder browser — a renderer sends a candidate the host listed, and
+the host resolves the path — and is remembered per Project, with a host-wide
+folder for a thread filed nowhere, in a `canvas.export-folder-changed@1` journal
+frame rebuilt on restart. A folder must be inside the person's home unless the
+standing access-outside-project approval exists, the same rule the artifact
+mirror's global folder follows. Writes are confined to the chosen folder and are
+atomic: a temporary file is renamed into place, so a reader never sees a
+half-written export. The folder is stored by its real path, and a write whose
+folder no longer resolves to that path — because it or a folder above it was
+replaced by a link after it was chosen — is refused rather than followed. The
+user guide's exporting page (`octant-site/docs/guide/export.md`) states the same rules
+for a person.
+
+The GitHub Gist destination ships in-tree on the same port. It reuses the GitHub
+connection Octant already resolved through the `gh` command — the host-managed
+credential, never a token read by this code — so a host with no usable
+connection reports `not-connected` and one whose credential is stored in plain
+text reports `refused`, the same states the other GitHub capabilities report.
+The connection state is read on demand, when an export lists or prepares its
+destinations, and kept until Octant's own GitHub commands report a change; a
+state that cannot offer the gist is read again on the next listing. No GitHub
+call happens at host start. A GitHub refusal other than a rejected credential
+(for example a connection without the `gist` scope) is reported as declined, not
+as GitHub being unreachable. A remote destination can describe more than a file:
+`describeDestination` names the account the export acts as and the audience the
+result will have, and a destination's own note, which the approval card shows
+verbatim. The person chooses `secret` or `public` on the card, the choice
+travels back through the `canvas-export-decision` request into `exportDocument`,
+and the card states plainly that a public result is visible to anyone. A gist is
+Markdown only and one file named from the Canvas title with a `.md` extension;
+the rendered document passes the same secret-and-path filter every exported
+document does, and one that fails it is refused rather than published. The
+receipt is the gist URL and its id, journaled in `canvas.export@1` like any
+other destination's.
+
+## Canvas design image authority
+
+- **Canvas design images.** A design frame never loads anything itself. The
+  server resolves the images a design declares on every read, through the
+  authorized Canvas read and under the version's mode, Project, and thread: a
+  Chat Project reaches only images generated in its own threads, a Chat
+  thread outside every Project only images generated in that thread, and Work
+  and Code files pass the Work confinement sequence. Only sniffed raster images
+  within the per-image and per-design budgets are returned, the renderer
+  inlines them as `data:` images, and the journal holds references only
+  ([Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md), F5).
+  An image block that draws a generated image resolves through the same read,
+  as one declared image ([Canvas: Image block](#image-block)).
+  A share copies the images its version displays, resolved the same way when
+  the share is made (maintainer decision, 2026-11-22); a snapshot's bytes are
+  kept in the host's managed store under their digest, never in the journal.

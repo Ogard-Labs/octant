@@ -2,7 +2,10 @@ import type * as monaco from "monaco-editor";
 import type { NativeMenuEntry } from "@octant/contracts/shell";
 
 /** Keep editor commands in the renderer; the host presents only their labels. */
-export function installNativeEditorMenu(editor: monaco.editor.IStandaloneCodeEditor): () => void {
+export function installNativeEditorMenu(
+  editor: monaco.editor.IStandaloneCodeEditor,
+  readAction?: { readonly command: string; readonly label: string },
+): () => void {
   const popup = window.octantHost?.popupNativeMenu;
   if (popup === undefined) return () => undefined;
   editor.updateOptions({ contextmenu: false });
@@ -22,6 +25,7 @@ export function installNativeEditorMenu(editor: monaco.editor.IStandaloneCodeEdi
       { command: "editor.action.selectAll", label: "Select All", enabled: true },
       { command: "actions.find", label: "Find", enabled: true },
       { command: "editor.action.startFindReplaceAction", label: "Replace", enabled: !readOnly },
+      ...(readAction === undefined ? [] : [{ ...readAction, enabled: true }]),
       ...["editor.action.formatDocument", "editor.action.rename"].flatMap((id) => {
         const action = editor.getAction(id);
         return action === null || !action.isSupported()
@@ -45,12 +49,14 @@ export function installNativeEditorMenu(editor: monaco.editor.IStandaloneCodeEdi
       // Read-only may have changed while the native menu was tracking.
       if (
         editor.getRawOptions().readOnly === true &&
+        command.command !== readAction?.command &&
         !["editor.action.clipboardCopyAction", "editor.action.selectAll", "actions.find"].includes(
           command.command,
         )
       )
         return;
-      editor.trigger("native-menu", command.command, undefined);
+      if (command.command === readAction?.command) void editor.getAction(command.command)?.run();
+      else editor.trigger("native-menu", command.command, undefined);
     });
   };
   const subscription = editor.onContextMenu((event) => {

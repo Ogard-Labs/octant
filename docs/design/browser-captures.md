@@ -650,3 +650,29 @@ attached the same way.
 `threadPurge.test.ts`, `threadExportService.test.ts`, `canvasDesignAssets.test.ts`, `BrowserCaptureList.test.tsx`, and `BrowserWorkspace.test.tsx`.
 Proof adds `browserProofPolicy.test.ts`, the steps cases of `browserCaptureService.test.ts`, `browserAutomationService.test.ts`, and `browserAutomationRoutes.test.ts`, `CodePullRequestPane.test.tsx`, and the desktop `browserProofSaver.test.ts` and `preload.test.ts`.
 Recordings add `browserRecording.test.ts` (an animated PNG read back by a parser in the test: frame count, delays, size, CRCs, the still frame, every bound, and which frames may be kept), the recording cases of `browserCapture.test.ts`, `browserCapturePolicy.test.ts` (the recording cap: newest eight kept, screenshots never dropped), `browserCaptureService.test.ts` (a ninth recording drops the oldest one and its bytes, recovery finishes the removal), `browserAutomationPolicy.test.ts`, `browserProofPolicy.test.ts`, `browserAutomationService.test.ts`, `browserAppManagedTools.test.ts`, `browserAutomationRoutes.test.ts`, `desktopBrowserRuntime.test.ts`, `BrowserCaptureList.test.tsx`, and the desktop `browserRuntimeBroker.test.ts` and `browserProofSaver.test.ts`; and real Chromium pages in `browserAgentTool.smoke.test.ts` (headless) and `browserSurfaceHost.realPage.test.ts` (the desktop Browser's code), which read the pixels of every kept frame to show that no page off the approved origin, and no blank or error page, was recorded.
+
+## Browser captures
+
+- **Browser captures.** Only a screenshot the agent asks for with the browser
+  tool, or the person takes with the Browser pane's Screenshot control (or
+  Draw on page, which takes the same capture to draw on), is kept
+  with the thread that owns the Browser, and so is a short recording (an
+  animated PNG) of the agent's page during one call that asked for it with
+  `record`. The bytes live in the host's managed
+  attachment store and the journal holds only a reference, the page origin, URL,
+  title, content hash, and time. A thread keeps its newest 200 captures by
+  default, a number the person can change from 1 to 500 in Settings ›
+  Permissions (maintainer request, 2026-11-12), and they
+  are erased with the thread. A local window or a paired device that can open the thread reads
+  them (maintainer decision, 2026-11-12; not built yet: today a paired device never does). They never reach a Canvas share, replica sync, or
+  a diagnostics export. They leave the host only in an export the local owner
+  takes: that thread's export, or the host-wide data export that embeds it. A capture adds no Project filesystem authority and no
+  second taint mechanism: the observation that produced it already taints the
+  thread. A thread also keeps the agent's last 50 Browser steps as `browser.step-recorded@1`
+  events on a per-thread aggregate, bounded and erased like captures: the
+  operation, the element's role and name, the page's origin and path, and the
+  one-line result or failure category, never typed text or a field's value. With the
+  captures they are the thread's Browser proof, read by a local window or, not
+  built yet, a paired device that can open the thread,
+  added to a pull request body only when the person chooses, and never in
+  telemetry. Detail is in [Browser captures]().

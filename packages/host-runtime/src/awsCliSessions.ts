@@ -8,7 +8,7 @@ import {
 
 /**
  * Short-lived AWS command-line credentials from a linked secret store
- * (docs/architecture.md, Secret guard).
+ * (docs/design/secret-guard.md, Secret guard).
  *
  * The person points the AWS command line at the two items that hold their
  * access key pair. When Octant's own shell runs a command, the broker reads

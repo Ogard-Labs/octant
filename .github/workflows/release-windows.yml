@@ -18,7 +18,7 @@
 # Signing fails closed: with any Azure variable unset, or any program not
 # signed by Octant's publisher afterwards, the job fails and nothing is
 # published. The unsigned QA zip from `windows-desktop.yml` never reaches a
-# release (`docs/architecture.md`, "Current Release Boundary").
+# release (`docs/design/windows-platform.md`).
 #
 # The repository (or the named environment) must define these variables, and
 # the Entra application must trust GitHub's OIDC token for that environment:

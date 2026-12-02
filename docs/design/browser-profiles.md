@@ -168,7 +168,7 @@ Missing or invalid native metadata refuses creation/use without removing stores.
 A restart or crash of the host ends every Browser page, and the person had one
 open in a thread's Browser pane. The pane offers it back (maintainer decision,
 2026-11-25); the rules for what is recorded and who may reopen are in
-[Architecture: Browser sessions](../architecture.md#browser-sessions).
+[Architecture: Browser sessions](#browser-sessions).
 
 - The thread's Browser pane shows, in place of a page, a line that Octant
   restarted and closed the page the person had open, with **Reopen page** and
@@ -250,7 +250,7 @@ permits the exact task/context. The snapshot expires on host restart or after
 eight hours. Cookies never renew it. Clearing a profile invalidates its pending
 reviews and saved permissions. Matching reads revalidate item/link facts and
 remove changed permission; no atomic/background invalidation or credential
-fill is implied. See [the credential boundary](../architecture.md#linked-secret-stores).
+fill is implied. See [the credential boundary](credentials.md#linked-secret-stores).
 
 ## Cookie import
 
@@ -337,7 +337,7 @@ thread made.
   The approval covers reading (snapshots, screenshots, text) as well as acting,
   because reading a signed-in page reads the person's account. It is asked at
   every level, Full access included: it is on the closed list of
-  [the Full access rule](../architecture.md#security-and-authority), where a
+  [the Full access rule](approvals.md#guardrail-levels-and-strict), where a
   Private page needs no site approval. An unanswered approval waits in Needs
   you instead of expiring (maintainer request, 2026-11-12): no Browser ask has
   an expiry, and each ends with an answer, its turn, its thread's archive, its
@@ -888,5 +888,214 @@ SSO outbound/return hops preserve the task/profile with a bounded temporary
 permission for that view's top frame. They grant no iframe, other-tab,
 agent-origin or credential use on the SSO site. Cookies do not renew the grant.
 MFA, CAPTCHA, passkeys and unsupported forms remain manual. See the
-[credential boundary](../architecture.md#linked-secret-stores) for custody,
+[credential boundary](credentials.md#linked-secret-stores) for custody,
 cancellation, observation exclusion and the site's ability to reflect inputs.
+
+## Native browser broker and favicons
+
+The Browser runtime broker owns its acquired surface subscriptions and loopback
+listener even when listening fails. Failed startup and ordinary close share one
+idempotent completion. Cleanup attempts both subscription removals, surface
+shutdown, and HTTP shutdown in that order even if an earlier stage throws;
+held HTTP connections are closed and listener completion is awaited. Failures
+remain explicit, including startup and cleanup errors together. This reuses the
+desktop's existing quit deadline rather than adding a separate watchdog.
+
+A Browser page's favicon is the one image the desktop host fetches for the
+person's tab strip. On the page's `page-favicon-updated` the host takes the first
+http(s) icon address and fetches it once, through the page's own session (so it
+follows the profile and network rules the page already has, without the page's
+cookies), only from a site the context admits for the page itself. A redirect is
+refused, not followed: only the declared address is checked against the admitted
+sites, and an admitted site must not be able to send the host on to an address
+the page is kept from, such as one on this computer or its network. One fetch
+runs per tab; a newer declaration ends the older fetch, and a page that rewrites
+its icon address in a loop starts at most one fetch a second. The fetch has
+a 5 second timeout and a 64 KB cap, accepts only PNG, ICO, JPEG, GIF, WebP and SVG
+by sniffing the bytes (the declared type and the address are not trusted), and
+keeps the result as a `data:` URL in memory for the tab, refetched only when the
+icon address changes. Any failure leaves no icon, which the renderer draws as
+the globe. The icon is never written to disk, its address is never logged, and
+it rides only the person's own reads: the preview read (the `faviconDataUrl`
+of the Browser observation, at most 90,000 characters, validated by the server
+before it is kept) and, for every tab of a context rather than only the front
+one, the desktop's own tab-icons IPC. The strip's read is narrower than the
+observation's: the preload and the in-memory Recent list keep only the raster
+types (PNG, ICO, JPEG, GIF, WebP) under the same 90,000-character bound — a
+page's SVG markup never becomes a tab-strip or Recent image. That read is
+person-only in the same way as the preview picture — the window and thread
+must own the context, a context an agent owns answers nobody, and no owner of
+agent kind ever reads any context's images — and it answers as a delta against
+the icon revisions the window already holds, so an unchanged icon never crosses
+the bridge twice and a tab the read no longer lists is forgotten. It is a
+memory read only: it never wakes a hibernated context, never fetches an icon
+to answer, and a row it returns for a sleeping tab carries the retained icon
+marked `sleeping` so the strip draws it dimmed. Today that mark has no reader:
+only execution-owned contexts hibernate, and they have no window to own them,
+so the read refuses them before the sleeping rows are reached — the flag is
+contract-ready for an authorized person presentation of an agent's context
+rather than evidence such a read exists. A top-level navigation, including one
+inside the same site, clears the old icon until the new document declares its
+own. None of it is ever part of an agent's tool result.
+
+## Browser sessions
+
+- **Browser sessions.** A Browser session is the person's open page in a
+  thread's Browser pane in a Work or Code thread (maintainer decision,
+  2026-11-25). The host journals its start as `browser.page-opened@1` and its
+  end as `browser.page-closed@1`, one aggregate per page, so a start with no end
+  when the host next starts is what a restart, a crash or a Quit took. A record
+  names the page id, the thread, the window, the mode, the profile kind
+  (Private, Project, Personal, or a named account by its stored profile id,
+  never a site account or an email) and the thread's Project, and never an
+  address, a title, or page content. Only the person's own open route records a
+  page: it says the person opened it, and an agent, a subagent, a routine, a
+  saved flow, a terminal grant and a page the host runs for its own owner open
+  pages in the same context without saying so, so none is recorded, nor is a
+  page opened for one Open of its own, and Chat has no Browser. Every ordinary
+  ending writes the end, with the actor of the request that caused it (the
+  device at any access level, the local person for a window, the agent whose
+  Browser stop it was): the person closing the page, the agent stopping its
+  Browser, the window closing, a remote device's session ending, the thread's
+  authority ending, a cleared or removed profile, a profile switch (which
+  records the replacement page and ends the old record as superseded), the page
+  expiring, and the Browser runtime being lost; the last two are the host's own
+  doing and carry the host's actor. Only a Quit and the host's own shutdown
+  keep the record open. The desktop says on the window-revoke request itself
+  that its app is quitting (`desktopQuitAccepted`, set once the quit was
+  accepted, whether the person, the system, a signal or an update asked for it,
+  and for a Quit that closes the windows and leaves a host running for other
+  clients); the host reads it per request, holds that window's pages' records,
+  and offers them again at once from the running host as well as at the next
+  start. Only the desktop's bridge secret reaches that route, so no paired
+  device can use the field, and a desktop or host that predates it keeps
+  working (the desktop asks again without the field when a host refuses it).
+  After a quit is accepted the desktop stops reporting pages gone to the host,
+  so its windows closing is not recorded as a lost Browser runtime. A person
+  closing a window while the app keeps running writes the end. A crash or a power
+  loss revokes nothing and
+  offers the page. The start settles what is left: a page whose thread is
+  archived or deleted is ended, a page whose thread is live but cannot open a
+  Browser now (its mode switched off, its Project archived) is held and not
+  shown until it can, only the newest page of each thread stays, and no more
+  than 25 pages stay in all. The projection holds only the pages open now. A run
+  deletes nothing from the journal: the persistence start removes the events of
+  ended pages before it records the journal verification watermark, as it does
+  for superseded checkout observations. A whole ended page leaves with both of
+  its events, so the rows that stay are the rows the scan decoded, and that
+  start records the watermark again at the head that is left. Superseded person
+  memory leaves the same way: each block cut, distilled digest and typed-turn
+  mark is an aggregate of its own, a run erases none of them, and the start
+  removes the cuts and digests a thread has outlived (all but the newest) and
+  the marks beyond its newest 200, whole aggregates with their heads and
+  quarantine rows in one transaction, never a released event, and records the
+  watermark after it. A start that stops between the two only loses the
+  watermark and scans everything the next time. A thread purge takes a thread's records
+  and a Project erase takes a Project's, and no export, replica sync, usage or
+  activity view, or support bundle carries them beyond the event name in the
+  bundle's recent-event list and the kind-name count in Journal growth. The
+  thread's Browser read carries the offer for the host's person only: a local
+  window, or a device the person paired at Full; a device paired below Full, a
+  restricted device, and a hub-introduced device see no offer and cannot claim,
+  release or dismiss one, checked on the host before any record is read. A claim
+  is a short exclusive reservation in memory for one window or device: of two
+  windows only one holds the page, and it is given back when the open it was for
+  fails or is declined, when the window goes away, or after two minutes (a remote device's session ending leaves its reservation to lapse that way). An
+  open that names the page after its reservation lapsed takes it again in one
+  step unless another window or device holds it, which refuses that open with
+  a reason the pane shows and keeps what the person typed. The offer ends only
+  when the reserved open's first navigation succeeds, which records the new page,
+  ends the old record as reopened and supersedes the thread's other older
+  offers, or on dismiss, archive, delete or purge. A reserved page that has
+  loaded no address records nothing, so a failed first address, a page that
+  ends first, or a crash in between leaves exactly the old offer, and the next
+  start offers that one alone. The thread's Browser
+  read carries the offer while no page of the thread is open, and a dock tab
+  reads it from the thread when its saved page is gone or it is added fresh,
+  without taking another tab's page. Reopening never restores the page: it names the profile, the
+  start page preselects it, and the person's address goes through the ordinary
+  open with its site approval. A profile that no longer exists is said so
+  instead of offered; a profile list that cannot be read now keeps the offer and
+  says it could not be checked. Detail is in
+  [Browser profiles: Reopening a page a restart took](#reopening-a-page-a-restart-took).
+
+## Project browsing contexts, pages, and profiles
+
+- **Project browsing contexts.** A person may open a browser for a Work or Code
+  Project with no thread, under the same separation: it is the person's
+  browser, never an agent's. Its page lives in its own isolated, ephemeral
+  context unless the person chose a Browser profile for it, registered with the browser runtime under an owner id derived from
+  the Project (never a thread id), so no thread's surface can attach to it and
+  no thread's origin approval carries into it. A separate Project browser
+  service owns these contexts; the agent's browser tools resolve contexts only
+  through the thread-owned automation service, which never sees them, and the
+  runtime is handed only the page action, never an authority. Only the person,
+  at a local window whose workspace holds that Project for its mode or at a
+  paired device that reaches it, may open, read, or close it (maintainer
+  decision, 2026-11-12). Built: a device the host's own person paired opens,
+  reads and closes its own Private page for an active Work or Code Project;
+  the page belongs to the device's scope and closes when the device is
+  revoked or expires. A profile page, which opens in the desktop's native
+  Browser with the person's sign-ins, opens only at a window, and a device
+  the hub's roster introduced is refused, because a Project page has no
+  thread whose approval could stand in. It opens only http and https addresses; a
+  page on the same site takes a new address in place, and another site starts
+  a fresh context whose allowlist is that site. It carries the host's usual
+  session ceiling and is not journaled, like a thread's browsing context.
+  Archiving the Project, relinking its root, turning its mode off, the window
+  moving to another Project, or the window's authority ending closes it. On the desktop app the page is a live native view; elsewhere the
+  host drives a headless page and shows its picture.
+- **Parallel thread pages.** A thread's Browser page is reachable only through
+  that thread: its agent tool, a subagent's, and a terminal grant are each built
+  for one thread, and the automation service refuses an agent action that names
+  a context another thread owns, though the two threads of a Project hold the
+  same authority. Actions queue per context, never across contexts, on the
+  headless and the desktop Browser. The list of a Project's live agent pages is
+  a server route for a window that holds the Project and the thread: it returns
+  names (page title and host, thread id and title, whether an agent drives it)
+  and never page text or a picture; a paired device reads the same list
+  (maintainer decision, 2026-11-12; built for a device the host's own person
+  paired; a hub-introduced or restricted device is told only that a
+  stored-profile page exists).
+- **Browser profiles and extensions.** A Browser page is Private (in-memory,
+  per browsing context) unless the person, at a local window or a paired device, puts it in their
+  Project's persistent profile or the host's Personal profile; a profile page
+  opens only in the desktop app's native Browser, never headless. Octant never
+  opens another browser's profile in place. The Work and Code agent adapters
+  accept a stored profile request and the task's journaled default profile;
+  neither grants access by itself. An agent reads or acts on an origin in a profile page only after a site approval naming the profile;
+  a paired device uses profile pages and answers their site approvals as a local window does (maintainer decision, 2026-11-12; built for a device the host's own person paired; a hub-introduced or restricted device is still refused on profile pages). A managed child, named routine
+  or selected terminal session may use an existing sign-in only through an
+  explicit grant from the person, "this routine or child may use this profile on
+  these sites", which is persistent and survives a host restart and an app
+  update (maintainer request, 2026-11-12). It keeps its reviewed expiry and
+  its host/recipient/model/authority/profile/HTTPS binding, and is restored
+  only when a clean host close journaled it as still live; a terminal's
+  permission ends with the host. Not built yet: a restored grant takes no
+  lease on the background native owner. It is
+  revalidated before effects and observations; it owns its context and receives
+  no parent authority or transfer permission. See [delegated sessions](#delegated-sessions).
+  A hub-introduced or restricted device sees only that a signed-in page exists.
+  The person signs out of a profile (closing its pages and removing its storage)
+  at a local window or a device they paired (the host admits a person-paired
+  device; the phone has no control for it yet), and the host journals
+  that it happened without naming a site or
+  a cookie. The person may also import another browser's cookies into one
+  profile, only by picking a browser and profile in Settings: the host reads a
+  copy of that browser's cookie database, asks macOS for the browser's cookie key
+  through its own Keychain prompt (a refusal imports nothing), verifies each
+  decrypted value against its host, and hands the cookies to the desktop app's
+  store without logging, journaling, or returning them; the journal records the
+  source, the profile, and counts. The import may be limited to one site and its
+  parent domains, which the journal records only as a flag. Purging a Project
+  clears its profile with its other data. Browser extensions install only from an
+  unpacked Manifest V3 folder chosen with the native picker, or from a copy of
+  an extension in another Chromium-family browser on this Mac that the person
+  picks in Settings (the native picker needs a local window; the host copies it under
+  `browser-extensions/<id>/` and journals the install), start disabled, are
+  enabled per profile after the person reads what they can read and change, and
+  never load into a Private page; an update that asks for more turns off
+  everywhere until reconfirmed, and the desktop app loads them into the profile's
+  Electron session, with `chrome.tabs` for the profile's own pages and
+  `chrome.action.onClicked` answered by the app. A signed-in page's approval from a phone-started turn is answered on that phone or at any window or paired device that may drive the thread
+  (maintainer decision, 2026-11-12; a browser the host's own person paired reads and answers it; a hub-introduced or restricted device never sees it), and a kept screenshot's record names the profile. Detail is in [Browser profiles and extensions]().

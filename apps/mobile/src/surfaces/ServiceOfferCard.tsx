@@ -30,6 +30,8 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
 import { AskSlot } from "./AskSlot";
 
+type MobileServiceOffer = Exclude<ServiceOffer, { readonly kind: "repo-lesson" }>;
+
 export function ServiceOfferCard(props: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
@@ -68,10 +70,13 @@ export function ServiceOfferCard(props: {
  * envelopes, so each offer meets its kind's strict decode here, before anything
  * of it is shown: an unknown kind or payload field leaves that offer waiting.
  */
-function firstShownOffer(listed: ReadonlyArray<ServiceOfferEnvelope>): ServiceOffer | undefined {
+function firstShownOffer(
+  listed: ReadonlyArray<ServiceOfferEnvelope>,
+): MobileServiceOffer | undefined {
   for (const envelope of listed) {
     try {
-      return decodeServiceOffer(envelope);
+      const offer = decodeServiceOffer(envelope);
+      if (offer.kind !== "repo-lesson") return offer;
     } catch {
       continue;
     }
@@ -83,7 +88,7 @@ function OfferCard(props: {
   readonly authenticator?: BiometricAuthenticator | undefined;
   readonly client: ServiceOfferClient;
   readonly inProject: boolean;
-  readonly offer: ServiceOffer;
+  readonly offer: MobileServiceOffer;
   readonly profiles: ServiceOfferEnvelopes["imageProfiles"];
   readonly reload: () => Promise<void>;
   readonly stale: boolean;

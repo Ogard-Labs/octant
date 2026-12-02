@@ -3,7 +3,7 @@ import { commandPathWords } from "./secretGuardPolicy";
 
 /**
  * Octant Shield's Watcher, the deterministic part: detectors that label
- * injection-shaped outside content as it enters a thread (docs/architecture.md,
+ * injection-shaped outside content as it enters a thread (docs/design/shield.md,
  * Octant Shield). Pure: the server runs them on each tool result and journals
  * the labels.
  *

@@ -5,7 +5,7 @@ panes: pane states, discovery, screen capture, input delivery, keyboard layouts,
 the agent's screen and log inspection, and the managed streaming tools. Architecture owns the device authority rules,
 including how `octant_apple` and `octant_android` follow the thread's turn
 posture and what **Allow input** grants
-([Architecture: device transport and evidence](../architecture.md#device-transport-and-evidence)).
+([Architecture: device transport and evidence](#device-transport-and-evidence)).
 
 ## Device pane
 
@@ -48,13 +48,13 @@ Full-access thread or on a live input grant; an action the desktop would
 confirm natively, such as Allow input, the device confirms on its own
 screen (the page's dialog, the phone's system alert), and the host mints a
 one-use approval for that device and that action
-([Architecture: Remote clients](../architecture.md#security-and-authority)).
+([Architecture: Remote clients](remote-client-authority.md#remote-client-authority-and-pairing)).
 The fifteen-minute grant that Allow input opens is the person's: allowed from
 the desktop, a paired browser or the phone, it holds on their other windows
 and devices for that thread and destination, so they are not asked again when
 they pick up another device. A device at Approve and steer holds a grant of
 its own (maintainer decision, 2026-11-30;
-[Architecture: device transport and evidence](../architecture.md#device-transport-and-evidence)).
+[Architecture: device transport and evidence](#device-transport-and-evidence)).
 Apple artifact and restart-receipt reads validate regular-file identity and size
 on an open handle before allocation. Reads reject linked files and size changes,
 with a 16 MiB artifact limit and 1 MiB receipt limit; existing records are not
@@ -719,3 +719,161 @@ still open (see Verification). The same holds for screen and log inspection:
   `apps/server/src/code/codeAppManagedTools.test.ts`.
 - Rendered input on a real Simulator or emulator remains a manual device check,
   as do inspection reads against a real emulator and a real Simulator.
+
+## Device transport and evidence
+
+The iOS Simulator and Android emulator are dock device panes: the screen is
+streamed through the host, authorized like a screenshot, and never stored, and
+closing a tab does not shut the destination down. An agent's request to raise
+the pane lives only in server memory for the same thread and checkout. A raw
+screen capture lands in a host-private directory only its own capture launch
+may read or write. `octant_android` installs only a checkout-relative APK.
+Input (tap, swipe, typed text, and hardware keys) rides the workbench control
+channel with actor attribution and the remote/headless fail-closed attach gate;
+an input whose delivery is unknown is reported `interrupted`, not `failed`, and an off-screen point or unsupported keyboard layout is refused,
+never clamped or guessed. Octant does not script Simulator.app, and an agent
+must not launch Simulator.app, `serve-sim`, or `serve-avd`. **Repair input**
+is input like a tap: a live Allow input grant or a one-shot approval covers
+it, whoever asks, and the agent's `octant_apple` tool offers it as
+`repair-input` (maintainer decision, 2026-11-13). **Record screen** starts and stops a time-limited recording a person asked for;
+the video is stored as evidence under the screenshot rules and starting is an
+effect confirmed per recording. **Open URL** opens a credential-free
+`http`/`https` address a person asked for; it is an effect confirmed per
+address (Allow input never covers it), and evidence keeps only the origin. **Rotate** turns the device between portrait
+and landscape for a person who asked; it is an effect confirmed on its own
+(Allow input never covers it). An agent may request these device effects too
+(a recording, a URL, a rotation, and the rest): unasked at Full access and
+approval-gated below it, through `octant_apple` and `octant_android`; the
+host asking on its own is refused (maintainer request, 2026-11-12). An agent can also read a device without a
+picture: `octant_android` `describe-ui` lists the labelled elements on screen
+with centres in tap pixels, and its `tap` takes an element `target` matched
+exactly by resource-id, then content-desc, then text, refusing none or several
+matches; both tools' `logs` return a bounded tail of an app's own log, with
+the crash buffer or the app's newest crash reports when asked. The text comes
+back in the tool result and is kept as a log artifact under the screenshot
+rules; durable evidence records only a one-line note. Describing the UI and
+tapping an element by name are Android-only: the iOS Simulator's element
+lookup needs the native device helper, so a Simulator tap by `target` is
+refused. Pane states, discovery, capture, input delivery, keyboard layouts,
+inspection, and the managed streaming tools are specified in
+[Device workbench](). Octant drives the iOS
+Simulator only. Physical iPhones and iPads, and App Store Connect upload,
+submission, and release, are out of scope (maintainer decision, 2026-10-29):
+the host runs no `devicectl`, signs nothing for a device, and serves no
+`/api/apple/devices`, `/api/apple/device-*`, or `/api/apple/distribution*`
+route, and `octant_apple` offers no device or distribution operation. An agent
+that needs a device or the store uses its own provider tools under the thread's
+ordinary sandbox and approvals. Journals that hold `validation.*` events with
+`apple-device-*` or `apple-distribution-*` step ids from earlier releases
+still replay unchanged: those events are generic validation records.
+Files the removed feature wrote stay in place and nothing reads them:
+`device-identities.json`, `signing/`, `devicectl/`, `device-captures/`, and
+`distribution-keys/` under the data directory's `apple-runtime/` folder. Every
+Apple launch is still denied `signing/`, `devicectl/`, `device-captures/`, and
+`distribution-keys/`, because they may hold device listings, entitlements, or
+a key file; a person can delete them. The macOS Keychain item
+`app.octant.app-store-connect-keys.v1`, where a person may have saved an App
+Store Connect key, is likewise left in place: nothing reads or writes it, the
+host data map no longer lists it, and the Keychain helper still enumerates it
+so a full data purge removes it. The broker has no
+`/v1/app-store-connect-keys/*` routes and `octant apple key` is gone; a key
+saved in 1Password was only ever a reference and is untouched.
+
+Apple discovery is derived from the checkout; Octant never rewrites projects,
+schemes, build settings, or manifests to make it pass. A test run keeps its
+result bundle and logs as evidence and reports a structured verdict, or the raw
+artifact and an incomplete verdict when parsing fails. A build's derived data
+is private to its action and removed when it ends, after a test's result bundle
+is kept, and the host clears leftovers at start (maintainer request,
+2026-11-10). After a restart, ambiguous device work is waiting or
+inconclusive, never verified. A destination has a stable host-local identity
+and an exclusive owner or lease: no other thread may reset, erase, shut down,
+or take over a destination another workflow owns. Erase, content reset, or
+runtime installation is never an implicit recovery step, and Octant stops only
+a process it owns, never by broad name. Device activity, evidence, and
+cancellation are scoped to the requesting task, checkout, and authority; an
+action id alone grants no access. Replaying a completed input needs current
+authorization and an exact request fingerprint, reusing an action id with
+changed input or while it runs is refused, and device artifacts keep task and
+checkout ownership on disk. An explicit screenshot may deliver one PNG through
+the provider image channel under thread and checkout authority; anything else
+is refused, never resized, and no other operation sends screen images.
+
+On an approval-gated thread, **Allow input** is the confirmation that opens
+that destination; clicks, typing, Home, and Lock never raise it. It opens the
+destination for fifteen minutes for that thread and destination, and
+only a delivered input renews it. The grant is the person's: allowed from one
+of their windows or devices, it holds on the others (maintainer decision,
+2026-11-30). A device held to less than the person (Approve and steer, or one
+only the hub introduced) holds a grant of its own, which no other client rides
+and which ends with that device's authority. The grant lives in host memory,
+ends with a shutdown or the destination no longer booted, and never
+covers boot, shutdown, Open URL, or Rotate.
+The agent's `octant_apple` and `octant_android` tools follow the thread's
+turn posture per operation, not a Full-access gate on the whole tool:
+`discover`, `status`, `screenshot`, `logs`, and Android's `describe-ui` are
+reads and run under every posture, Plan included, as is `open` of a destination
+already booted or booting: it only
+shows the pane, changes nothing on the device, and has no host action an
+approval could bind to. Every other operation is an effect, including `open` of
+a shut-down destination, which boots it. Plan refuses it; Full access
+sends it with no approval; under approval-gated and auto-accept-edits the
+server asks in the thread (an `approval-requested` turn event, answered like a
+Browser session ask) before the pane opens or the host is called, and an
+approval mints the host's one-use, five-minute approval bound to exactly that
+request and its checkout context — the same receipt a workbench confirmation
+yields, validated by the same Apple or Android policy. A denial, expiry, or
+thread that went stale or into Plan while waiting refuses the call. Input to a
+destination the turn's window, or its person, already holds open under Allow input rides that
+grant without asking; an approved agent input opens or renews it as a pane
+input does. `octant_terminal` follows the thread's level: Plan refuses it,
+Full access runs it, and below Full access each command the agent types into
+it (`run` or `write`) asks the person in the thread with the command shown
+first; an approval for a command that starts the terminal also mints the
+host's one-use approval for that start. Reading and stopping it ask nothing.
+A host that cannot ask refuses it below Full access. The ask shows the whole
+command; one too long to show whole (over 8,192 characters) is refused. `run`
+waits up to 30 seconds for its command to finish; one still running then,
+such as a dev server started in the foreground, is left running, and `run`
+returns its output so far with `commandCompleted: false`, in Code, Work and a
+helper's terminal alike (maintainer decision, 2026-11-26). While that command
+still owns the terminal, a new `run` is refused as busy rather than typed into
+it, and `read`, `write` and `stop` still work; the next `read` after it ends
+reports its exit code. It stops holding the terminal only when it ends, when
+it is stopped, or when the agent has sent it Ctrl-C through `write` and its
+shell is back in the foreground with no completion; then `read` says it ended
+with its exit code unknown. A shell in the foreground alone frees nothing,
+since it may be in its own `read` rather than at its prompt, and Windows
+cannot report the foreground at all. The completion is typed in the same
+input the shell parses with the command, so a program reading its input
+cannot take it, and it follows the shell the terminal started in, which the
+terminal keeps, with that command, across turns. A clean PowerShell `return`
+reports zero. When the final PowerShell pipeline fails on a native command,
+its exit code can be reported even if an earlier cmdlet wrote an error.
+`$LASTEXITCODE` remains available to later input. In Work it is one shell per
+thread in the thread's folder, at the thread's level and confined as its own
+commands are; on macOS and Linux it is confined at that level below Full
+access even outside Strict, and runs natively only at Full access outside
+Strict. Windows has no Octant sandbox, so there it runs unconfined outside
+Strict at every level, and below Full access every command and every input
+typed into a running program asks, with no answer remembered (maintainer
+decision, 2026-11-26); under Strict it is refused. A routine's run is offered
+none. It outlives the turn that started
+it, under Strict too, and ends when the agent stops it or as soon as the
+thread is archived or deleted, its Project unbound, its folder changed, or
+its ceiling narrowed: Plan, a narrower level, Strict turned on, or its
+sandbox scope or chosen policy no longer current.
+
+## Managed device tools
+
+**Managed device tools.** The iOS Simulator and Android emulator panes ride
+upstream streaming tools (`serve-sim`, `serve-avd`) that Octant vendors as
+pinned, integrity-verified npm releases. Electron main runs them under the
+desktop runtime, never a system Node, and each launch receives only an
+allowlisted environment, never provider keys, tokens, broker credentials, or
+other `OCTANT_*` values. They run unconfined under Octant's signed identity.
+Automatic updates check the npm registry only when the person turns them on in
+Settings › Computer use › Device tool updates (off by default), and never run an upstream installer
+or lifecycle script. OpenCode's managed copy rides the same channel. Packaging,
+signing, staging, resolution, and the streaming attach and fallbacks are
+specified in [Device workbench](#managed-device-tools).

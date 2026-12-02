@@ -29,8 +29,8 @@ here is merged or being hardened for it.
   and the same shell, Git, and tools as Code at the thread's guardrail level.
 - **Guardrails** — guardrail levels (Ask first, Accept edits, Auto, Full
   access) set globally, per Project, and per thread;
-  [Octant Shield](architecture.md#octant-shield) and its Watcher; the
-  [secret guard](architecture.md#secret-guard); network limits for provider
+  [Octant Shield](design/shield.md#octant-shield-1) and its Watcher; the
+  [secret guard](design/secret-guard.md#secret-guard); network limits for provider
   runtimes; extra folders on a Project.
 - **App-managed, provider-neutral tools** — browser automation, macOS
   computer use with allowlists, confined test runner, Apple Development
@@ -65,7 +65,7 @@ here is merged or being hardened for it.
 - **Connectors** — MCP servers added by hand, imported from other tools on
   this Mac, or chosen from a bundled catalog, with sign-in through the MCP
   authorization flow, under the architecture's
-  [connector rules](architecture.md#extensions-and-skills).
+  [connector rules](design/connectors.md#connectors-and-user-added-mcp-servers).
 - **Agent Browser** — the agent's Browser tool with page snapshots, flows,
   proof, downloads behind a switch, and the person's hand-over
   ([Browser for agents](design/browser-agent-tool.md)).
@@ -106,7 +106,7 @@ Hardening in progress for the preview:
   separable first-party features ship as toggleable `@octant/*` plugins with
   the same manifest, activation ladder, and enable/disable controls as
   third-party ones. Direction and migration order are in
-  [Architecture: plugin boundaries and remaining extraction](architecture.md#plugin-boundaries-and-remaining-extraction).
+  [Architecture: plugin boundaries and remaining extraction](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
   - `@octant/plugin-api` extracted as a narrow, curated re-export of
     `@octant/contracts/extensions` (manifest, component kinds, capabilities),
     plus `board`/`integration`/`ui-surface`/`appearance-pack`/`preview-viewer`
@@ -205,7 +205,7 @@ Intentionally out of scope; changing this requires an approved design change.
   merge a hub or peer host starts. A Code thread's own pull-request work, a
   merge or plain force-push the person asked for or allowed, and a person's
   merge from any of their clients are allowed under
-  [Git and pull requests](architecture.md#modes-chat-work-and-code).
+  [Git and pull requests](design/pull-requests.md#git-and-pull-requests).
 - **Octant-operated cloud accounts or telemetry** — the product stays
   local-first and privacy-preserving by default.
 - **Auto-installing or auto-updating provider runtimes** — Octant detects

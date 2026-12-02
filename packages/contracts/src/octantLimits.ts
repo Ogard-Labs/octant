@@ -1,7 +1,6 @@
 /**
  * Octant's own limits that protect no hard line, each a setting whose default
- * is the value it had as a fixed limit (docs/architecture.md, Security and
- * authority: Octant's own limits become settings). Each top stays finite: the
+ * is the value it had as a fixed limit (docs/design/approvals.md, Octant's own limits become settings). Each top stays finite: the
  * journal, spend ceilings and the person's Stop bound what an agent does, and
  * a finite top keeps a mistyped number from meaning "without end".
  *

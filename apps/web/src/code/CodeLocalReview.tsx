@@ -299,6 +299,9 @@ function BoundCodeLocalReview(props: CodeLocalReviewProps) {
       )}
       <CodeReviewPane
         client={boundedClient}
+        {...(props.client.repoLessonNotes === undefined
+          ? {}
+          : { repoLessonNotes: props.client.repoLessonNotes })}
         scope={props.scope}
         executionPolicy={props.executionPolicy}
         findings={assessments.map((item) => item.finding)}

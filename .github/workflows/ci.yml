@@ -93,6 +93,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -109,6 +112,7 @@ jobs:
           bun run --cwd apps/server test --
           src/process/macosSandboxScopeProcess.test.ts src/process/macosSandboxSupervisorProcess.test.ts
           src/process/sandboxLaunchPolicyProcess.test.ts src/process/claudeApprovalProcess.test.ts
+          src/projectHooks/projectHookRunner.process.test.ts
 
   # One machine ran every step below in a row and took about 28 minutes, 25 of
   # them in the web and server suites. The jobs now run side by side, and the
@@ -228,6 +232,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -250,6 +257,9 @@ jobs:
       # Keep fixtures byte-identical to the Linux checkout.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -275,6 +285,9 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -358,6 +371,9 @@ jobs:
         shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -376,6 +392,9 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -385,6 +404,34 @@ jobs:
           # The runner image ships kotlinc and java, so the pairing smoke test
           # runs the phone's Android TLS exchange on a JVM. Required here so an
           # image without them fails the shard instead of skipping it.
+          OCTANT_REQUIRE_KOTLINC: "1"
+        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/4
+
+  # The unsharded suites can exhaust a runner's timeout even while tests are passing.
+  node-compatibility:
+    name: Web and server unit tests (Node 26, ${{ matrix.shard }}/4)
+    needs: scope
+    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Web tests
+        run: bun run --cwd apps/web test -- --shard=${{ matrix.shard }}/4
+      - name: Server unit tests
+        env:
+          OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
           OCTANT_REQUIRE_KOTLINC: "1"
         run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/4
 
@@ -402,6 +449,9 @@ jobs:
         shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -421,7 +471,8 @@ jobs:
     # Skipped on a draft along with the jobs it needs. A draft cannot merge, and
     # marking it ready runs this again before the merge queue runs it once more.
     if: always() && github.event.pull_request.draft != true
-    needs: [scope, static, packages, web, server, server-process, sandbox-native]
+    needs:
+      [scope, static, packages, web, server, server-process, sandbox-native, node-compatibility]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -429,7 +480,7 @@ jobs:
           SCOPE_RESULT: ${{ needs.scope.result }}
           STATIC_RESULT: ${{ needs.static.result }}
           CODE_SCOPE: ${{ needs.scope.outputs.code }}
-          CODE_RESULTS: ${{ needs.packages.result }} ${{ needs.web.result }} ${{ needs.server.result }} ${{ needs.server-process.result }} ${{ needs.sandbox-native.result }}
+          CODE_RESULTS: ${{ needs.packages.result }} ${{ needs.web.result }} ${{ needs.server.result }} ${{ needs.server-process.result }} ${{ needs.sandbox-native.result }} ${{ needs.node-compatibility.result }}
         run: |
           echo "scope=$SCOPE_RESULT static=$STATIC_RESULT code=$CODE_SCOPE jobs=($CODE_RESULTS)"
           [ "$SCOPE_RESULT" = "success" ] || exit 1
@@ -447,7 +498,8 @@ jobs:
     needs: scope
     if: github.event.pull_request.draft != true && needs.scope.outputs.download_manifest == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # A cold runner may need several minutes to download Chromium's system dependencies.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -480,6 +532,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -588,11 +643,13 @@ jobs:
         timeout-minutes: 12
         run: >-
           bun run --cwd apps/server test --
+          src/automation/automationFileSources.test.ts
           src/canvas/artifactMirrorFilePort.test.ts
           src/persistence/threadArtifactPurge.test.ts
           src/code/codeDirectoryPort.test.ts
           src/work/workFilesystemPort.test.ts
           src/work/workConfinedWrite.test.ts
+          src/work/workTurnService.test.ts
           src/code/codeLanguageServiceProcess.test.ts
           src/code/installedLanguageServersProcess.test.ts
           src/code/codeDebugServiceProcess.test.ts
@@ -613,6 +670,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4

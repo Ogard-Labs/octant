@@ -19,6 +19,7 @@ import {
   decodeCodeProjectPullRequestBackgroundRefreshChanged,
   decodeProjectProviderPolicyChanged,
   decodeProjectNativeProvidersChanged,
+  decodeProjectHooksChanged,
   decodeProjectCreated,
   decodeProjectId,
   decodeProjectLifecycleChanged,
@@ -211,6 +212,7 @@ const projectDecoders = {
     decodeCodeProjectIssueUpdatesChanged(payload).project,
   "project.provider-policy-changed@1": (payload: unknown) =>
     decodeProjectProviderPolicyChanged(payload).project,
+  "project.hooks-changed@1": (payload: unknown) => decodeProjectHooksChanged(payload).project,
   "project.native-providers-changed@1": (payload: unknown) =>
     decodeProjectNativeProvidersChanged(payload).project,
   "project.work-status-file-changed@1": (payload: unknown) =>

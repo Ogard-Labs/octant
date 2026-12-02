@@ -31,7 +31,7 @@ import { forgeShellChanges } from "./forgeShellChangePolicy";
  * that judges the rest. Pure: the server runs the model, keeps the brakes, and
  * journals what is decided here.
  *
- * Stage order is fixed (docs/architecture.md, Octant Shield):
+ * Stage order is fixed (docs/design/shield.md, Octant Shield):
  *
  * 1. Hard lines and deny rules. Anything outside Shield's authority, and the
  *    malicious-call patterns, go to the person or are refused. Shield never

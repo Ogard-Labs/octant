@@ -3,7 +3,7 @@ import type { CredentialStore } from "./credentialStore";
 
 /**
  * SSH sign-in keys Octant keeps for a registered server, in a credential
- * namespace of their own. Canonical: docs/architecture.md § Octant Shield
+ * namespace of their own. Canonical: docs/design/shield.md § Octant Shield
  * (servers as built).
  *
  * The broker makes each key itself and never hands it out: no route returns

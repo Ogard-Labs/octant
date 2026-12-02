@@ -20,7 +20,7 @@ export function openNodeSqlite(
       PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
-      -- NORMAL in WAL mode keeps every commit across a process crash and syncs only at checkpoints, so an OS crash or power loss may drop commits since the last checkpoint (see docs/architecture.md#persistence). FULL fsynced each append and stalled the control plane on macOS.
+      -- NORMAL in WAL mode keeps every commit across a process crash and syncs only at checkpoints, so an OS crash or power loss may drop commits since the last checkpoint (see docs/design/journal-and-replay.md#persistence). FULL fsynced each append and stalled the control plane on macOS.
       PRAGMA synchronous = NORMAL;
       PRAGMA journal_size_limit = 67108864;
       PRAGMA mmap_size = 268435456;

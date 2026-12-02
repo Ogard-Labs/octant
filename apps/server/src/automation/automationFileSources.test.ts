@@ -1,6 +1,6 @@
 import { workExternalInputReceipt } from "../work/workExternalInput";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, mkdir, rm, writeFile, rename } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, rm, writeFile, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -72,7 +72,8 @@ async function fixture(
   missedRunPolicy: "skip" | "run-once" = "skip",
   resumeDirectory?: string,
 ) {
-  const directory = resumeDirectory ?? (await mkdtemp(join(tmpdir(), "octant-file-source-")));
+  const directory =
+    resumeDirectory ?? (await realpath(await mkdtemp(join(tmpdir(), "octant-file-source-"))));
   if (resumeDirectory === undefined) {
     cleanups.push(() => rm(directory, { recursive: true, force: true }));
     await mkdir(join(directory, "Inbox"));

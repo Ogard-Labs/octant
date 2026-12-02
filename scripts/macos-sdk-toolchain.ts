@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -72,6 +73,14 @@ export function macosToolchainEnvironment(
   return toolchain.kind === "installed"
     ? { ...environment, DEVELOPER_DIR: toolchain.developerDirectory }
     : environment;
+}
+
+export async function macosSwiftModuleCache(temporaryDirectory = tmpdir()): Promise<string> {
+  // A compiled module records its cache path. Mixing /var and /private/var
+  // in one cache made Swift load the same module as two definitions.
+  const cache = join(await realpath(temporaryDirectory), "octant-swift-modules");
+  await mkdir(cache, { recursive: true });
+  return cache;
 }
 
 const liveProbes: MacosToolchainProbes = {

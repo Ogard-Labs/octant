@@ -1,3 +1,4 @@
+import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
 import {
   decodeLeasableDesktopProvider,
   decodeProjectExtraFolder,
@@ -1337,6 +1338,51 @@ describe("ProjectService", () => {
     ]);
   });
 
+  it("journals hooks only from a local window that holds the Project", async () => {
+    const fixture = fixtureService({ projects: [codeProject()], hookProjectWindow: windowId });
+    const command = {
+      kind: "set-project-hooks",
+      projectId: workId,
+      expectedVersion: 1,
+      hooks: [
+        {
+          id: "92000000-0000-4000-8000-000000000002",
+          name: "Lint",
+          event: "after-turn",
+          enabled: true,
+          action: { kind: "command", command: "bun run lint", timeoutSeconds: 90 },
+          onFailure: "report",
+        },
+      ],
+    };
+    await expect(
+      fixture.service.executeProject(ROUTINE_HOST_SCOPE_ID, command),
+    ).rejects.toMatchObject({
+      failure: { category: "unauthorized" },
+    });
+    await expect(
+      fixture.service.executeProject(
+        decodeWindowId("00000000-0000-4000-8000-000000000699"),
+        command,
+      ),
+    ).rejects.toMatchObject({
+      failure: { category: "unauthorized" },
+    });
+    expect(fixture.append).not.toHaveBeenCalled();
+    await expect(fixture.service.executeProject(windowId, command)).resolves.toMatchObject({
+      kind: "project-hooks-changed",
+      project: { version: 2, hooks: command.hooks },
+    });
+    expect(fixture.append.mock.calls[0]?.[0]?.events?.[0]?.eventName).toBe(
+      "project.hooks-changed@1",
+    );
+    expect(
+      (await fixture.service.search("")).find((project) => project.id === workId),
+    ).toMatchObject({
+      hooks: command.hooks,
+    });
+  });
+
   it("saves a Code Project's terminal actions as one journaled event and refuses a Work Project", async () => {
     const fixture = fixtureService({ projects: [codeProject()] });
     const actions = [
@@ -2373,6 +2419,7 @@ function codeProject(): Extract<Project, { readonly type: "code" }> {
 function fixtureService(
   options: {
     projects?: Project[];
+    hookProjectWindow?: typeof windowId;
     receipts?: BindingReceiptStore;
     nowMs?: number;
     settings?: { chatEnabled: boolean; workEnabled: boolean };
@@ -2430,6 +2477,16 @@ function fixtureService(
   const persistence = {
     journal: { append, transaction: <A>(body: () => A): A => body() },
     readProject: (id: typeof chatId) => projects.find((project) => project.id === id),
+    readWindowWorkspace: (id: typeof windowId) =>
+      options.hookProjectWindow === id
+        ? {
+            workspace: {
+              activePaneIds: { code: "fixture-active-pane" },
+              layouts: { code: { kind: "pane", id: "fixture-inactive-pane" } },
+              contextByMode: { code: { host: "local", projectId: workId } },
+            },
+          }
+        : undefined,
     readProjects: (filter?: { lifecycle?: string }) => {
       const result = projects.filter(
         (project) => filter?.lifecycle === undefined || project.lifecycle === filter.lifecycle,

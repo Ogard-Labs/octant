@@ -3,7 +3,7 @@ import type { ServerSshKeys } from "./sshKeyBrokerClient";
 
 /**
  * An SSH agent socket that holds one registered server's Octant key, for one
- * command. Canonical: docs/architecture.md § Octant Shield (servers as built).
+ * command. Canonical: docs/design/shield.md § Octant Shield (servers as built).
  *
  * It lists that key and passes each sign request for it to the credential
  * broker, which signs only a login for that key. It holds no private key and

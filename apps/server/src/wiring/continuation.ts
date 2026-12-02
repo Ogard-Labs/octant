@@ -603,7 +603,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
 
 /**
  * Continues, as the host, the turns the previous host was running when it
- * stopped, in every mode (docs/architecture.md, restart recovery). It runs
+ * stopped, in every mode (docs/design/journal-and-replay.md, restart recovery). It runs
  * once per start, after the queues have recovered, and answers the summary
  * the restart notice reads.
  */
@@ -765,7 +765,7 @@ export interface ChatRestartContinuationDependencies {
   readonly releaseQueue: (threadId: string) => Promise<void>;
 }
 
-/** Continues the Chat answers this start interrupted (docs/architecture.md, Chat restart recovery). */
+/** Continues the Chat answers this start interrupted (docs/design/journal-and-replay.md, Chat restart recovery). */
 export function continueChatTurns(deps: ChatRestartContinuationDependencies) {
   const { chat, cutOff } = deps;
   const byAttempt = new Map(cutOff.map((cut) => [String(cut.attemptId), cut] as const));
@@ -854,7 +854,7 @@ export interface WorkRestartContinuationDependencies {
 
 /**
  * Continues the Work turns this start settled as cut off, and the goal loops
- * it found running (docs/architecture.md, Work restart recovery).
+ * it found running (docs/design/journal-and-replay.md, Work restart recovery).
  *
  * A loop follows its thread's decision. On a thread whose round turn the
  * restart cut off, the loop's next round is the continuation, through the same
@@ -1004,7 +1004,7 @@ function continueCutOffWorkTurns(deps: WorkRestartContinuationDependencies) {
   });
 }
 
-/** Resumes the subagent runs this start interrupted (docs/architecture.md, subagent restart recovery). */
+/** Resumes the subagent runs this start interrupted (docs/design/journal-and-replay.md, subagent restart recovery). */
 function continueAgentRuns(deps: ContinuationDependencies, quitByPerson: boolean) {
   const { agentRunOrchestration, agentRunParentAuthority, agentRunPersistence, persistence } = deps;
   return continueAgentRunsCutOffByRestart({
@@ -1071,7 +1071,7 @@ function continueAgentRuns(deps: ContinuationDependencies, quitByPerson: boolean
   });
 }
 
-/** Continues the Code turns this start found cut off (docs/architecture.md, Code restart recovery). */
+/** Continues the Code turns this start found cut off (docs/design/journal-and-replay.md, Code restart recovery). */
 function continueCodeTurns(
   deps: ContinuationDependencies,
   quitByPerson: boolean,

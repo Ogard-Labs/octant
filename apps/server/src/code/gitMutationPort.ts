@@ -462,6 +462,7 @@ export class GitMutationPort {
   async commit(
     input: {
       readonly checkoutRoot: string;
+      readonly beforeWrite?: () => boolean;
       readonly message: string;
       readonly stagedSummary: readonly GitStatusEntry[];
     } & GitMutationPolicy,
@@ -479,6 +480,7 @@ export class GitMutationPort {
       input.executionPolicy,
     );
     if (identity === undefined) return { status: "rejected", reason: "identity-missing" };
+    if (input.beforeWrite?.() === false) return { status: "rejected", reason: "stale-state" };
     // The host profile fills only the fields the checkout could not supply;
     // a checkout that names its own author keeps that author, because per-
     // field -c overlays cannot lose to config already resolved by git.

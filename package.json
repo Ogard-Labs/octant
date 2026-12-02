@@ -91,6 +91,9 @@
   "overrides": {
     "node-addon-api": "8.9.2"
   },
+  "engines": {
+    "node": ">=24"
+  },
   "packageManager": "bun@1.4.4",
   "patchedDependencies": {
     "@trycua/cua-driver@0.62.1": "patches/cua-driver-0.62.1.patch"

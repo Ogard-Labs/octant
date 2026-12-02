@@ -49,6 +49,8 @@ import { ProjectMemorySection } from "./ProjectMemorySection";
 import { ProjectThreadsSection } from "./ProjectThreadsSection";
 import { ProjectBrandKitSection } from "./ProjectBrandKitSection";
 import { ProjectDesignSystemSection } from "./ProjectDesignSystemSection";
+import { ProjectHooksSection } from "./ProjectHooksSection";
+import type { ProjectHooks } from "@octant/contracts";
 import { ProjectActionsSection } from "./ProjectActionsSection";
 import { ProjectFoldersSection } from "./ProjectFoldersSection";
 import type { ExtraFolderChange, ProjectChange } from "./useProjectController";
@@ -171,6 +173,7 @@ export interface ProjectOverviewProps {
     key?: DesktopRecipeKeyChange,
   ) => Promise<boolean>;
   /** Absent when the host cannot accept the change; a Code Project's actions are then not shown. */
+  readonly onHooksChange?: (projectId: ProjectId, hooks: ProjectHooks) => Promise<boolean>;
   readonly onActionsChange?: (
     projectId: ProjectId,
     actions: ReadonlyArray<ProjectAction>,
@@ -929,6 +932,19 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     (await props.onActionsChange?.(props.project.id, actions)) ?? false
                   }
                   project={props.project}
+                />
+              </ProjectOverviewInspector>
+            ) : null}
+            {props.project.type !== "chat" && props.onHooksChange !== undefined ? (
+              <ProjectOverviewInspector label="Hooks" summary="Checks and prompts for this Project">
+                <ProjectHooksSection
+                  key={String(props.project.id)}
+                  mode={props.project.type}
+                  saved={props.project.hooks}
+                  disabled={archived || connectionStale}
+                  onSave={async (hooks) =>
+                    (await props.onHooksChange?.(props.project.id, hooks)) ?? false
+                  }
                 />
               </ProjectOverviewInspector>
             ) : null}

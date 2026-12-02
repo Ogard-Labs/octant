@@ -26,7 +26,7 @@ import type { Journal } from "../persistence/journal";
 
 /**
  * The places a person trusts, journaled per scope and rebuilt from the
- * journal at startup. Canonical: docs/architecture.md § Octant Shield (safe
+ * journal at startup. Canonical: docs/design/shield.md § Octant Shield (safe
  * networks).
  *
  * The account holds a default list; a Project may hold its own, which then

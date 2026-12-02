@@ -432,6 +432,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   ): Promise<ReadonlyArray<ServiceOffer>> => {
     const waiting = serviceOffers
       .listForWindow(windowId)
+      .filter((offer) => offer.kind !== "repo-lesson" || principal?.kind !== "remote-device")
       .filter((offer) => !imageOffersOnly || offer.kind === "generate" || offer.kind === "save");
     if (waiting.length === 0) return [];
     const checked = await Promise.all(

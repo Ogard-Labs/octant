@@ -245,7 +245,7 @@ swatches and their per-mode fills are in
 from the same roles through `packages/theme/src/editorColors.ts` and
 `terminalColors.ts`. A plugin may contribute themes as data only, listed beside the built-in
 presets while the plugin is installed, trusted and enabled
-([Architecture: Themes as plugin contributions](docs/architecture.md#plugin-boundaries-and-remaining-extraction));
+([Architecture: Themes as plugin contributions](docs/design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction));
 a stored choice whose plugin is off draws the default theme and comes back with the plugin.
 
 ### Translucency

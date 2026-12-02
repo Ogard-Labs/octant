@@ -48,7 +48,7 @@ import {
   type ProviderSignInFacts,
 } from "@octant/contracts";
 import { SIDE_CHAT_RETURN_UNAVAILABLE, type SideChatReturnResolver } from "../chat/sideChatReturn";
-import type { GitService } from "./gitService";
+import type { GitCommitCheck, GitService } from "./gitService";
 import {
   coveredAgentResultDeliveryMembers,
   validateAgentResultDelivery,
@@ -782,6 +782,7 @@ export interface CodeOperationGitPort {
     readonly executionPolicy: CodeThread["executionPolicy"];
   }) => Promise<GitMutationOutcome>;
   readonly commit: (input: {
+    readonly beforeCommit?: GitCommitCheck;
     readonly checkoutId: string;
     readonly checkoutRoot: string;
     readonly message: string;
@@ -1410,6 +1411,11 @@ export interface CodeOperationExecuteOptions {
    */
   readonly typedByPerson?: true;
   readonly connectorTransferSignal?: AbortSignal;
+  /** A local window's lesson request, after a newly resolved finding is recorded. */
+  readonly onFindingResolved?: (
+    finding: CodeReviewFinding,
+    note: string,
+  ) => Promise<string | undefined>;
   /** Host-only revocation check; never grants authority or travels on the wire. */
   readonly admissionCurrent?: () => boolean;
   /** Host-owned input preparation, only for a fresh start after checkout authority resolves. */
@@ -1428,6 +1434,12 @@ export interface CodeOperationExecuteOptions {
 }
 
 export interface CodeOperationServiceOptions {
+  readonly projectHooksBeforeCommit?: (input: {
+    readonly thread: CodeThread;
+    readonly operationId: CodeOperationCommand["operationId"];
+    readonly root: string;
+    readonly current: () => boolean;
+  }) => GitCommitCheck | undefined;
   /**
    * Gives a thread imported from Octant a worktree of this host's own before
    * its first turn here; absent, every thread is taken as this host's own.
@@ -2722,6 +2734,24 @@ export class CodeOperationService {
       this.#activateTerminalOutput(command.terminalId, command.operationId, resultCursor + 1);
     } else if (command.kind === "stop-terminal" && result.kind === "terminal-state") {
       this.#deactivateTerminalOutput(command.terminalId);
+    }
+    if (
+      command.kind === "update-review-finding" &&
+      command.note !== undefined &&
+      result.kind === "review-finding-state" &&
+      result.finding.state === "resolved" &&
+      result.finding.version === command.expectedVersion + 1 &&
+      initiator === "user"
+    ) {
+      const lessonRefusal =
+        options.onFindingResolved === undefined
+          ? "Propose a repository lesson from a local window."
+          : await options
+              .onFindingResolved(result.finding, command.note)
+              ?.catch(
+                () => "The finding was resolved. The repository lesson could not be proposed.",
+              );
+      if (lessonRefusal !== undefined) return { ...result, lessonRefusal };
     }
     return result;
   }
@@ -5059,14 +5089,30 @@ export class CodeOperationService {
           ),
         );
       }
-      case "commit-git":
+      case "commit-git": {
         if (git === undefined)
           return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);
+        const beforeCommit =
+          checkout.kind === "remote-root" || thread.executionPolicy === "plan"
+            ? undefined
+            : this.#options.projectHooksBeforeCommit?.({
+                thread,
+                operationId: command.operationId,
+                root: root.checkoutRoot,
+                current: this.#hunkCurrent(
+                  windowId,
+                  thread,
+                  checkout,
+                  root,
+                  admissionCurrent ?? (() => true),
+                ),
+              });
         return this.#gitMutation(
           command.operationId,
           command.gitOperationId,
           "commit",
           await git.commit({
+            ...(beforeCommit === undefined ? {} : { beforeCommit }),
             checkoutId: checkout.id,
             checkoutRoot: root.checkoutRoot,
             message: command.message,
@@ -5075,6 +5121,7 @@ export class CodeOperationService {
             executionPolicy: thread.executionPolicy,
           }),
         );
+      }
       case "push-git": {
         if (git === undefined)
           return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);

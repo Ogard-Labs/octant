@@ -15,7 +15,7 @@ and [Decisions and requirements](decisions.md).
 An agent running on another machine can start and follow work in Octant: a bot
 on a home server, a coding CLI on a second laptop, a script on a build box. It
 uses the same tools `octant agent mcp` offers on the host itself
-([Architecture: scripted callers and other agents](../architecture.md#native-harness)),
+([Architecture: scripted callers and other agents](native-harness.md#native-harness)),
 under a grant the person creates, scopes, and can revoke at any time.
 
 ## 1. Names

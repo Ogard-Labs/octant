@@ -47,7 +47,7 @@ import { defaultResolveAll, isPrivateAddress } from "./nativeHarnessWebFetch";
  * and launch token, `CONNECT` tunnels and absolute-form plain `http://`
  * requests, resolution pinned to the addresses it checked, and the batched
  * decision records and launch summary the journal keeps. Canonical:
- * docs/architecture.md § Harness tool egress rules.
+ * docs/design/network-egress.md § Harness tool egress rules.
  *
  * Every allow or refuse comes from `decideToolEgress`; the proxy adds only
  * what that pure decision cannot know: the token, the resolved addresses, the
@@ -190,7 +190,7 @@ export interface ToolEgressProxyOptions {
 
 /**
  * How a provider runtime's proxy decides, read afresh for every request and
- * relayed chunk. Canonical: docs/architecture.md § Provider runtime network.
+ * relayed chunk. Canonical: docs/design/network-egress.md § Provider runtime network.
  */
 export interface ProviderRuntimeEgressDecider {
   readonly kind: "provider-runtime";

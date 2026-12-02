@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmod, mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { findMacosToolchain, macosToolchainEnvironment } from "./macos-sdk-toolchain";
+import {
+  findMacosToolchain,
+  macosSwiftModuleCache,
+  macosToolchainEnvironment,
+} from "./macos-sdk-toolchain";
 
 const repositoryRoot = resolve(import.meta.dirname, "..");
 const defaultSource = resolve(
@@ -53,9 +56,8 @@ export async function buildSpeechHelper(
   if (toolchain.kind === "absent") return "skipped";
   const resolvedSource = resolve(repositoryRoot, source);
   const resolvedDestination = resolve(repositoryRoot, destination);
-  const moduleCache = resolve(tmpdir(), "octant-swift-module-cache");
+  const moduleCache = await macosSwiftModuleCache();
   await mkdir(dirname(resolvedDestination), { recursive: true });
-  await mkdir(moduleCache, { recursive: true });
   const child = spawn(
     "/usr/bin/xcrun",
     speechHelperBuildArgs(resolvedSource, resolvedDestination),

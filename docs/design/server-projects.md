@@ -3,7 +3,7 @@
 This topic specification owns Code and Work Projects bound to a folder on one
 of the person's registered servers, reached over SSH. Architecture owns the boundary
 ([Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code),
-[Octant Shield: servers over SSH](../architecture.md#octant-shield), and the
+[Octant Shield: servers over SSH](shield.md#octant-shield-1), and the
 [Current Release Boundary](../architecture.md#current-release-boundary)).
 
 **Delivery state.** Built: the server Project catalog, its journal and replay,
@@ -109,7 +109,7 @@ checks never change registry/configuration or journal state.
 
 - **Registered server.** A server in the person's Octant Shield registry
   (Settings › Permissions › Servers): a host alias from their SSH config and a user
-  ([Octant Shield](../architecture.md#octant-shield)).
+  ([Octant Shield](shield.md#octant-shield-1)).
 - **Server Project.** A Code Project whose folder is an absolute path on one
   registered server. It has no folder on this host.
 - **Hands.** The file tools, shell, and terminals a thread acts through.
@@ -415,7 +415,7 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
   returns a notice naming the folder left on the server
   (`~/.octant/thread-attachments/` or the specific thread folder(s)) so the
   person knows what to clean up. The same holds for a Work thread there
-  ([Plan and Chat tool parity](../architecture.md#security-and-authority)).
+  ([Plan and Chat tool parity](approvals.md#approval-policies)).
 - **The same levels.** The thread's guardrail level is resolved as it is for
   any Code thread (thread, then the account default), and decides each call as
   it does locally for Octant's own tools: Plan is read-only, Guarded asks for
@@ -1003,7 +1003,7 @@ the person's cloud account.
 
 Partly built (maintainer decision, 2026-11-14). Octant may create a machine in
 the person's own cloud account and bind it as a server Project, as a
-[delivery target the person owns](../architecture.md#modes-chat-work-and-code).
+[delivery target the person owns](thread-lifecycle.md#delivery-and-cloud-account-scope).
 Octant operates no hosted machines of its own; an Octant-operated hosted
 service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
@@ -1240,3 +1240,60 @@ the local port, never the server's address, an endpoint or what travels. A
 closing names its reason (`stopped`, `expired`, `revoked`, `lost`,
 `host-stopped`), and a starting host records closed (`host-stopped`) every
 forward the journal still shows open, since no forward outlives its run.
+
+## Binding a Code Project to a server folder
+
+A Code Project may be bound to a folder on one of the person's registered
+servers over SSH (maintainer decision, 2026-10-31, replacing the 2026-10-29
+removal; [Server Projects]() owns the detail).
+Inference, approvals, every authority check, and the journal stay on this
+host; a thread's files, shell, Git, and terminals are on the server. A person
+may instead run Claude Code or Codex itself on the server, signed in there, so
+its model requests leave from the server while approvals, authority checks and
+the journal stay on this host (maintainer decision, 2026-11-19; designed, not
+built; [Server Projects: Providers running on the server](#providers-running-on-the-server)).
+Server Projects are a catalog of their own, never the local Project catalog, so no
+service that reads a local Project's folder can be handed a server path.
+Octant connects with this host's own `ssh`, the person's SSH config, and their
+agent: keys stay with the host, nothing is forwarded, an unknown host key is
+refused, and a call that cannot reach the server fails with nothing run on
+this host instead. Built: the catalog, the connection, and the folder check
+at binding (Settings › Permissions › Servers); Code threads there, which run only
+on the Octant Harness, with file tools, commands, and Git on the server under
+the same levels, approvals, and journal as a local Project; thread
+terminals that are logins on the server; the Git tab, whose Git runs on
+the server; the dock's Review tool; the Files panel, file editor, and Tests
+panel, which read, write, and run on the server; the Project terminal; one
+shared SSH connection per server; and a thread's own worktree, made with Git on the server, and its
+pull request, opened by repository and branch name. A Work Project may be
+bound there too, in the same catalog: its Work threads run on the Octant
+Harness with file tools and commands on the server under the same rules, opened from the
+Work sidebar and composer. A local window's Work Files panel lists names and
+sizes on the server with explicit Refresh and inert rows, without previews,
+editing, watching, or output attribution. Not built: Work file previews and
+editing, research sources, the status
+file and due dates, and the Project terminal for a Work Project on a server;
+extra folders; saved Project actions; a Project-level guardrail level or
+reviewer. It is tested only against a throwaway local `sshd`, never a real
+server. Octant has no sandbox on the server,
+so below Full access a remembered approval does not cover a command there. An agent in a local Project still
+reaches a remote machine with `ssh` through its shell (above), and Octant on
+another computer is a hub-and-spoke member
+([Hub and spokes](hub-and-spokes.md)). The earlier SSH target binding
+was removed, and its records are handled as follows. A journal written by a build that
+could bind a Project to an SSH target still replays: its thirteen event names
+(`ssh-target.*`, `ssh-remote-*`, `provider-runtime-egress.*`) are retired, and
+a thread left on a `remote-root` checkout keeps its history but refuses every
+operation, because its Project is no longer in the catalog and no window opens
+it. A restart interrupts such a thread's turn that was still running and
+withdraws the approvals and questions it left pending. A migration drops the
+five `ssh_*` projection tables, which nothing fills any more. The
+`<data>/ssh-targets/` folder of host-key pin files is left in place and
+listed in the host data map as an unused leftover; Octant never deletes it. An
+export written before the removal still assembles: its `ssh-targets` page is
+read and dropped.
+
+An authorized repository test remains cancellable while the host rediscovers its
+command definition. Cancellation during discovery prevents process launch; runtime
+shutdown also cancels pending discovery and waits for it to settle. Thread and
+checkout authority checks still precede both run and cancellation.

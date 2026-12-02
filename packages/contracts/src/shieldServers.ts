@@ -1,6 +1,6 @@
 /**
  * Octant Shield's server registry and the record of remote commands.
- * Canonical: docs/architecture.md § Octant Shield (servers over SSH).
+ * Canonical: docs/design/shield.md § Octant Shield (servers over SSH).
  *
  * A person registers their own servers: a host alias from their SSH config, a
  * user, and an action profile. SSH to a registered server passes Shield's

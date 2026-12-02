@@ -16,6 +16,7 @@ import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement"
 import { makeProcessConfinementLive, ProcessConfinementError } from "../process/seatbeltProfile";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
+import { buildSandboxScope } from "../../../../scripts/build-sandbox-scope";
 import {
   ensureNodePtySpawnHelperExecutable,
   shellStateEnvironment,
@@ -27,6 +28,7 @@ const directories: string[] = [];
 
 afterEach(() => {
   configureSandboxRestrictionsAuthority(undefined);
+  vi.unstubAllEnvs();
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -59,6 +61,11 @@ describe("TerminalProcessPort", () => {
         shared = join(base, "shared");
       for (const path of [project, work, authority, external, shared])
         mkdirSync(path, { mode: 0o700 });
+      if (process.platform === "darwin") {
+        const executable = join(base, "octant-sandbox-scope");
+        await buildSandboxScope(undefined, executable, process.arch === "x64" ? "x86_64" : "arm64");
+        vi.stubEnv("OCTANT_SANDBOX_SCOPE_PATH", executable);
+      }
       const selection = decodeSandboxPolicySelection({
         policy: {
           schemaVersion: 1,

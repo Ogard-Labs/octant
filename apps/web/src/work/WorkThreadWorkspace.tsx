@@ -235,7 +235,9 @@ import {
 } from "../transcript/LoadEarlierMessages";
 import { ThreadTasksPanel, type ThreadTaskRow } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
+import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
+import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
 import {
@@ -1024,6 +1026,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
   const readOnly = props.readOnly === true;
   const [thread, setThread] = useState<WorkThread | undefined>(props.initialThread);
+  const [lessonSource, setLessonSource] = useState<{
+    readonly threadId: string;
+    readonly excerpt: string;
+  }>();
+  const repoLesson = props.serviceOfferClient?.repoLesson;
   const continuation = useContinuationInputPolicy("work", String(props.threadId), props.serverUrl);
   // A Work turn keeps the turn id its sender chose, which is how a turn an
   // outside agent sent is named for that agent.
@@ -3274,8 +3281,20 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     row.handoff,
                     <article aria-label="Assistant message" className="turn-agent">
                       <TurnActionMenu
-                        actions={turnActionsFor("assistant", row.turn).actions}
-                        onAction={(value) => onTurnAction(value, "assistant", row.turn)}
+                        actions={[
+                          ...turnActionsFor("assistant", row.turn).actions,
+                          ...(!readOnly && repoLesson !== undefined && row.entry.text.trim() !== ""
+                            ? [{ label: "Teach the repo", value: "teach-repo" }]
+                            : []),
+                        ]}
+                        onAction={(value) => {
+                          if (value === "teach-repo")
+                            setLessonSource({
+                              threadId: String(props.threadId),
+                              excerpt: row.entry.text,
+                            });
+                          else onTurnAction(value, "assistant", row.turn);
+                        }}
                       >
                         {row.head === undefined ? null : (
                           <>
@@ -3475,6 +3494,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               role="log"
               trail={
                 <>
+                  {serverWorkProject === undefined ? (
+                    <ProjectHookResultsPanel
+                      key={`hooks-${String(props.threadId)}`}
+                      mode="work"
+                      threadId={String(props.threadId)}
+                      client={props.turnClient}
+                      readOnly={readOnly}
+                    />
+                  ) : null}
                   <ThreadSecrets
                     key={`secrets-${String(props.threadId)}`}
                     threadId={String(props.threadId)}
@@ -3580,6 +3608,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             threadId={String(props.threadId)}
             turnActive={turnRunning}
           />
+          {lessonSource?.threadId !== String(props.threadId) || repoLesson === undefined ? null : (
+            <TeachRepoDialog
+              client={repoLesson}
+              threadKind="work-thread"
+              scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+              excerpt={lessonSource.excerpt}
+              onClose={() => setLessonSource(undefined)}
+            />
+          )}
           <ServiceOfferPrompt
             className="thread-column"
             client={props.serviceOfferClient}

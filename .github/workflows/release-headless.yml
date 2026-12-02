@@ -1,5 +1,5 @@
 # The headless build for a release: the host and `octant` command a computer
-# with no desktop installs (`docs/architecture.md`, "Headless install"),
+# with no desktop installs (`docs/design/host-lifecycle.md`, "Headless install"),
 # built for each target, signed with the ring's release key, and attached to
 # the release.
 #

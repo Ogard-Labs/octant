@@ -15,7 +15,7 @@ import type { ServerSshKeys } from "./sshKeyBrokerClient";
 
 /**
  * How a provider runtime's own commands reach the Project's registered
- * servers below Full access. Canonical: docs/architecture.md § Octant Shield
+ * servers below Full access. Canonical: docs/design/shield.md § Octant Shield
  * (provider runtimes' own commands).
  *
  * The runtime gets, for the life of its launch, a private folder it reads and

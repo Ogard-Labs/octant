@@ -404,7 +404,7 @@ the CLI. The hub depends on that:
     This boundary does not protect from other unconfined programs running as
     the same owner. Admitted remote clients, provider replies and plugins must
     have no store-path mutation route. Work and Code turns on Windows follow
-    [Windows below Full access](../architecture.md#current-release-boundary):
+    [Windows below Full access](windows-confinement.md#windows-below-full-access):
     outside Strict every level below Full access runs with the provider's own
     approvals, and Strict below Full access is refused.
     The Windows foreground entry resolves the fixed native artifacts from the
@@ -413,7 +413,7 @@ the CLI. The hub depends on that:
     authority stores, closed credential namespaces, logs and discovery ports.
     It starts the ordinary server on loopback (`apps/server/src/windowsForeground.ts`);
     which Work and Code turns it admits is the
-    [Windows below Full access](../architecture.md#current-release-boundary) rule,
+    [Windows below Full access](windows-confinement.md#windows-below-full-access) rule,
     and executable extensions stay unavailable until they have native private admission.
     CLI-backed provider construction is unavailable before catalog or session
     work; only existing in-process API providers are composed. This also keeps
@@ -450,7 +450,7 @@ the CLI. The hub depends on that:
     described above. Desktop and Nightly consumers require their own actual
     bootstrap evidence. Boot-service installation and encrypted-disk setup
     remain separate from this foreground implementation. Work and Code on
-    Windows follow [Windows below Full access](../architecture.md#current-release-boundary),
+    Windows follow [Windows below Full access](windows-confinement.md#windows-below-full-access),
     which owns their admission; storage or packaging evidence alone does not
     grant it.
 
@@ -568,7 +568,7 @@ otherwise.
   there uses that member's own folder check, for a device the member admits
   as its person. Until the window can route a create, a create aimed at
   another computer is refused with a reason and never runs on this one, as
-  [Hosts never trust each other](../architecture.md#security-and-authority)
+  [Hosts never trust each other](remote-client-authority.md#host-trust-and-platform-identity)
   requires. Built for a computer the window paired directly (slice 13): when
   the Code start screen's picker names it and its session is ready, the pane
   shows that computer's own Code start screen and threads, the paired
@@ -695,7 +695,7 @@ confirm you`, and a member held locally under Confirm new members shows as
   or the server no longer holds the port. Any other port is refused with a
   reason. The forward stays on the private listener, lasts an hour, and is
   journaled with the thread and Project ([Architecture: port
-  forwards](../architecture.md#security-and-authority)); a device the
+  forwards](remote-server-access.md#local-servers-proxy-sessions-and-port-forwards)); a device the
   member's own person paired still forwards any port, an agent grant none,
   and a host in no hub forwards nothing for such a device. A desktop window
   offers Forward port on a hub member's Running services only for a server
@@ -1045,7 +1045,7 @@ servers through this same route and drain choice, with no new authority;
 standalone headless hosts and remote desktop apps paired directly at Full update
 through the host-owned `/api/host-control/update` route described in
 [Architecture: Security and authority, Fleet updates across connected
-computers](../architecture.md#security-and-authority). Preparing
+computers](release-engineering.md#feed-signing-publication-and-fleet-updates). Preparing
 reads the install over SSH (the version its `current` link names, that
 version's manifest, and the login's state and data folders) and this
 computer's build, and changes nothing on the server. When no build newer
@@ -1071,7 +1071,7 @@ connection:
    member refuses every new turn and routine run at once, lets running turns
    finish, and answers `drained` once none runs or `timed-out` with how many
    still run when the wait passes
-   ([Architecture: draining before an update](../architecture.md#draining-before-an-update)).
+   ([Architecture: draining before an update](host-lifecycle.md#draining-before-an-update)).
    Then `octant server stop`; a turn still running is stopped then, and the
    step says how many were. **Stop now** runs only `octant server stop`.
    Either way the member's owner stops gracefully and the turns the stop cuts
@@ -1321,7 +1321,7 @@ default.
 A device paired with a host, which that host's person approved from a party
 the host already trusted, is the person on that host and holds what a local
 window holds there with no owner mark and no unlock (maintainer decision, 2026-11-12;
-[Architecture: Remote clients](../architecture.md#security-and-authority)). That
+[Architecture: Remote clients](remote-client-authority.md#remote-client-authority-and-pairing)). That
 holds at the Full access level, the default; a device the person paired at
 Approve and steer or Read only is held to that level instead (maintainer
 decision, 2026-11-22). Pausing remote access on a host refuses its paired
@@ -1462,7 +1462,7 @@ owner list is not the person there; it keeps its peer or guest grant.
   open to a device the host's own person
   paired with that host, with no owner mark and no unlock
   (maintainer decision, 2026-11-12; who is asking is not an exception of
-  [the Full access rule](../architecture.md#security-and-authority)), and to an
+  [the Full access rule](approvals.md#guardrail-levels-and-strict)), and to an
   owner device the host honors as its person (maintainer decision,
   2026-11-30). The host reads who admitted a device from its own approval
   record and its own owner list: a device it knows only through the hub's
@@ -1485,7 +1485,7 @@ owner list is not the person there; it keeps its peer or guest grant.
   off by default; the owner device answers a challenge this host's owner route
   issued for the merge route's own path and body, and the merge carries the
   proof. The rule and its rationale are in
-  [Architecture: pull-request merge](../architecture.md#modes-chat-work-and-code).
+  [Architecture: pull-request merge](pull-requests.md#git-and-pull-requests).
 - **What it never allows.** An unlock answers one person's direct action in a
   client. An agent, a routine, the hub principal, a standby, and a peer
   never carry one, and no tool can ask a device for it. An agent still cannot
@@ -1917,7 +1917,7 @@ thread cannot.
 An agent's thread on one member can message a running thread on another
 member, so agents on the person's computers can coordinate, whichever provider
 each runs. It extends the one-host channel in
-[Architecture: agent-to-agent messaging](../architecture.md#modes-chat-work-and-code):
+[Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads):
 everything that rule says holds on each host, and this section states only what
 changes when the two threads live on different members. Delegation hands work
 to another spoke; a message hands text to a thread that already runs there.
@@ -2038,7 +2038,7 @@ below. The agent on B replies by sending to the reference in that sentence.
 #### Waking an idle thread
 
 Waking follows the one-host rule in
-[Architecture: agent-to-agent messaging](../architecture.md#modes-chat-work-and-code):
+[Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads):
 a message to an idle thread whose **Wake when a message arrives** switch is on
 starts one bounded, `agent`-initiated turn there. Across members, only these
 parts differ:
@@ -2705,7 +2705,7 @@ transcript the first turn carries once; past operations are not recreated
 one by one.
 The next turn runs on the destination's own sign-in with the ordinary
 disclosed text handoff and original-input checks
-([Architecture: stop reasons](../architecture.md#stop-reasons)). The
+([Architecture: stop reasons](provider-sessions.md#stop-reasons)). The
 provider's own session never moves.
 
 #### Prepare to shut down

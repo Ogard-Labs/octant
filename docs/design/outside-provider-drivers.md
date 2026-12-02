@@ -6,7 +6,7 @@ updated. Architecture owns the boundaries it builds on: the driver interface and
 honest capability ([Architecture: providers](../architecture.md#providers)), the
 activation ladder and plugin seams
 ([Architecture: extensions and skills](../architecture.md#extensions-and-skills)
-and [plugin boundaries](../architecture.md#plugin-boundaries-and-remaining-extraction)),
+and [plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)),
 and credentials and confinement
 ([Architecture: security and authority](../architecture.md#security-and-authority)).
 
@@ -461,7 +461,10 @@ the fail-closed option.
   `/private/etc/localtime` and the root link `/etc` it is opened through,
   the data devices `/dev/null`, `/dev/zero`,
   `/dev/random`, and `/dev/urandom`, `/` itself, and metadata of every parent
-  folder of those. These began as the extension profile's measured roots
+  folder of those. The `/var` link also grants metadata only. Electron on
+  macOS 27 needs that metadata to follow the zone link and otherwise
+  returns UTC. Directory listings of `/var` and `/var/db` stay refused.
+  These began as the extension profile's measured roots
   less `/bin` and `/sbin` (programs the driver may not exec) and less the
   rest of `/dev`, since the person's own terminals are devices there their
   user may read, and were narrowed further as listed below. Write: the
@@ -874,7 +877,7 @@ implementation; each takes the fail-closed option.
   it needs no local window, and the manual button stays as it is (maintainer
   request, 2026-11-12). A first-use run that fails, or a model that does not
   call the echo tool, leaves the model without tools and never blocks the
-  turn; [Architecture: Native harness](../architecture.md#native-harness)
+  turn; [Architecture: Native harness](native-harness.md#native-harness)
   owns when it is tried again and where its reason is shown.
 - **Digest-bound records.** An instance's observation, Verify tools record,
   and conformance belong to the digest it binds. A package that selects
@@ -1396,7 +1399,7 @@ alternatives considered and the reason for the choice follow it.
 5. **Platforms.** macOS only. Linux follows a Linux extension-process
    confinement design; until then Linux reports `host-prohibited`.
    Revised (maintainer decision, 2026-11-16; built; see
-   [Provider reach Octant no longer narrows](../architecture.md#security-and-authority)):
+   [Provider reach Octant no longer narrows](approvals.md#approval-policies)):
    an outside driver is admitted on Linux under the same installation,
    trust and enablement steps as on macOS. Until a Linux extension-process
    confinement exists its process runs without one, and its Settings row says

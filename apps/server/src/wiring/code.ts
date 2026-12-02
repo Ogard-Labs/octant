@@ -21,6 +21,11 @@ import {
 } from "@octant/contracts";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
+import { LineAttribution } from "../code/lineAttribution";
+import {
+  THREAD_RETENTION_EVENT_NAMES,
+  decodeThreadRetentionThreadPurged,
+} from "@octant/contracts/thread-retention";
 import { GitHistoryPort } from "../code/gitHistoryPort";
 import {
   deriveExistingWorktreeCheckoutId,
@@ -1446,6 +1451,18 @@ export function wireCode(deps: CodeDependencies) {
     // merge-back, so the runtime's area builds the service once the runtime
     // exists; everything else the service reads is this area's.
     const serverGitHistories = new Map<string, GitHistoryPort>();
+    const lineAttribution = new LineAttribution(
+      join(persistence.dataDirectory, "code", "line-attribution"),
+    );
+    const unsubscribeLineAttribution = persistence.journal.subscribeCommitted(({ events }) => {
+      for (const event of events) {
+        if (event.eventName !== THREAD_RETENTION_EVENT_NAMES.threadPurged) continue;
+        const purged = decodeThreadRetentionThreadPurged(event.payload);
+        if (purged.mode === "code")
+          void lineAttribution.purge(decodeCodeThreadId(purged.threadId)).catch(() => {});
+      }
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(unsubscribeLineAttribution));
     const buildCodeService = (
       codeOperationRuntime: CodeOperationRuntime | undefined,
       threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>,
@@ -1485,6 +1502,26 @@ export function wireCode(deps: CodeDependencies) {
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .putAwayThreadsWhenDone,
           gitHistory: new GitHistoryPort(),
+          lineAttribution: {
+            history: (threadId, checkoutId) =>
+              codeBoardEventStore
+                .finalReviewCaptures(threadId, checkoutId)
+                .map(({ operationId, start, at, capture }) => ({
+                  operationId,
+                  at,
+                  cursor: capture.cursor,
+                  baseline: capture.baseline,
+                  tree: capture.tree,
+                  describe: () => ({
+                    operationId,
+                    at,
+                    providerInstanceId: start.providerInstanceId,
+                    modelId: start.modelId,
+                    promptExcerpt: (codeEvidence.read(start.prompt) ?? "").trim().slice(0, 200),
+                  }),
+                })),
+            read: lineAttribution.read.bind(lineAttribution),
+          },
           serverGitHistory: (thread) => {
             const project = serverProjectOf(serverProjectStore, thread);
             if (project === undefined) return undefined;

@@ -10,7 +10,7 @@ import {
  * as Octant sees them: the runtime reports a command only as it starts, so
  * nothing here can stop one. Each is journaled under the thread, and at Full
  * access, where no one was asked, one that crosses a hard line is flagged
- * with it. Canonical: docs/architecture.md § Modes (Git and pull requests).
+ * with it. Canonical: docs/design/pull-requests.md.
  */
 export interface RuntimeForgeChangeObserver {
   readonly observe: (input: {

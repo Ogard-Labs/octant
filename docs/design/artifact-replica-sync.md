@@ -666,3 +666,116 @@ Tests beside the implementation in `apps/server/src/replica/`:
 `replicaDeviceKeyService.test.ts`, `replicaStoreSettingsService.test.ts`,
 `replicaStoreSettingsRoutes.test.ts`, `syncedFolderReplicaStore.test.ts`,
 `s3ReplicaStore.test.ts`, and `syncedArtifactRoutes.test.ts`.
+
+## Artifact replicas
+
+- **Artifact replicas.** A replica is an append-only log in a store the user
+  owns — a synced folder, or an S3-compatible bucket. Each host writes only
+  its own write-once entries, one per committed artifact version or deletion,
+  named by host id and sequence. No file is written by two computers, so a
+  sync client's conflict copies and lost updates cannot happen. An entry is a
+  readable JSON bundle in the
+  artifact mirror's format, with a detached
+  signature from the writing instance's device signing key. The storage provider can
+  read those files; they are not encrypted. Before an entry is written, and
+  before an imported entry is accepted, the host applies the same refusal and
+  redaction as a shared bundle: credentials, secret-shaped values, and absolute
+  filesystem paths in free-form text do not leave, and a bundle that still
+  contains them is refused. Each host's own journal stays the source of truth.
+  A pull imports other hosts' entries as appended versions with provenance —
+  the computer's name, the host id, and the origin sequence. It never adopts
+  another journal and never overwrites a version. An imported entry keeps that
+  origin identity. The importing host does not publish it again under its own
+  sequence. A later edit on this host is a new version and a new entry. If two
+  computers revise the same artifact from the same parent, the library shows
+  both heads. The person picks one or merges them, and the merge is a new
+  version. Nothing is silently chosen. Deletion is a tombstone entry. A
+  tombstone and a revision from the same parent are two heads: the revision
+  stays visible, and the tombstone is not discarded. Other computers hide the
+  artifact only when the tombstone is the only head, and they offer to undo.
+  A later version from another computer after a tombstone is a new version;
+  the tombstone stays in the log. Each host's own erase and purge rules still
+  apply locally. The mirror and the export stay separate. They still write
+  plain files for people and other tools, and they still never push to git.
+  Sync is Octant to Octant through the store. The log holds every artifact
+  version, so a computer that joins can import those versions. It does not
+  recreate threads, Projects, or settings. Binding an imported version to a
+  local Project follows the existing artifact import rule and is not widened
+  here. Scope is artifact and Canvas versions and tombstones, and changes to
+  a Canvas's comment threads under the same rules; a Canvas owned by a Chat
+  thread outside every Project has no Project to file under and is never
+  published. Threads and settings are
+  not in this log. A
+  replica-store contribution offers list, get, and put-if-absent. A folder
+  store and an S3-compatible store ship in-tree on that seam. Direct cloud
+  APIs for a host with no desktop sync client come later as plugins. Every
+  publish, pull, refusal, and failure is journaled. A failed upload never
+  unwinds a local version. Plan mode, and a host with sync off, make no store
+  calls.
+- **Artifact replica sync.** The entry format, store contract, membership
+  derivation, publish, pull, restore, comment sync, synced library, binding, and
+  store selection are specified in
+  [Artifact replica sync](). Their boundaries:
+  membership is derived from signed, write-once records and never journaled as
+  a fact; only an admitted computer's entries within its cut are imported, and
+  an import enters no thread until a person binds it under that thread's
+  authority; store selection, membership commands, and binding are the
+  person's, from a local window or a paired device (maintainer decision, 2026-11-12;
+  not built yet: today they refuse a paired device, which may read only the
+  status view under `project.overview.read`); store credentials and device keys live in their own
+  credential-store namespaces and never leave the host; and with sync off, no
+  store chosen, or Plan mode, no store call is made.
+
+## Replica membership and endpoints
+
+- **Artifact replica membership.** Each replica entry carries a detached
+  Ed25519 signature from the device signing key the writing host holds for its
+  replica instance, in a credential namespace of its own that provider
+  credentials cannot reach — not a paired client's device key. There is no
+  replica key. The entry names that key, and the instance id is derived from
+  it, so a record that fails verification under its own key, names an id
+  that is not its key's, or is not the canonical encoding of its entry with
+  the canonical base64 text of its signature, is not valid and is journaled as
+  unreadable.
+  Membership is derived from the valid records a host holds and the founder it
+  pinned; an entry counts only when its writer is admitted through a chain of
+  signed approvals and acceptances from that founder and the entry sits at or
+  before any cut on it and, when a revocation names the slots its writer read
+  as the subject's own (`kept`), in every such revocation's kept slots, so a
+  slot the revoker did not read as the subject's stays closed to its key. A new computer joins by writing a join request into
+  the store, signed over the time it was written; a request older than a day
+  is not offered for approval. A member in good standing approves it by name,
+  and only the store's own copy of the request can be approved, not a copy a
+  caller hands over. A short matching code, compared on both screens, is a
+  consistency check that the request, the approving computer's key, and the
+  founder are the ones the joining computer means. It is not a secret and not
+  a tamper proof: six digits leave room for someone who can write the store
+  to search offline for a substituted join request that yields the same
+  code. The signatures and the verified approval chain, not the code, make
+  the records authoritative. The joining
+  computer then signs its acceptance of that one approval, which makes the
+  approver its only parent. Revoke writes a signed revocation, and only a
+  computer that brought the revoked one in, directly or through others, can
+  revoke it. A member leaves by signing a left record with its own key, which
+  cuts it just before that record; it then forgets its identity and deletes
+  its device key. Store setup, joining, revoking, and leaving are done by the
+  person at a local window or a paired device (maintainer decision, 2026-11-12;
+  not built yet: today never from a paired phone). Store credentials live in the host credential store — macOS
+  Keychain or freedesktop Secret Service — and are not written into the
+  replica. An S3-compatible store is contacted only over authenticated TLS. A
+  plaintext endpoint is refused, and store credentials are not sent on it.
+  The storage provider can read the synced content: the artifact versions and
+  tombstones are plain files. Settings and the user guide
+  (`octant-site/docs/guide/sync-artifacts.md`) say so before sync is turned on.
+  Opt-in encryption of replicas is not this rule. A replica import appends
+  versions to this journal and adopts nothing else. Membership accepts an
+  entry signed by an admitted instance's device signing key, within its cut
+  and its kept slots, as authentic. It does not delegate host authority between hosts.
+- **Replica store endpoints.** A bucket endpoint must be `https` with no path,
+  query, or user info, and must not be link-local — IPv4 `169.254.0.0/16` or
+  IPv6 `fe80::/10`, literal or IPv4-mapped — where cloud instance metadata
+  answers; the contract refuses it before any request is signed. Loopback and
+  private ranges stay allowed, because a self-hosted bucket server such as
+  MinIO on the same machine or LAN is a legitimate store. A host name is not
+  resolved to check where it points; the endpoint is whatever the person on
+  the host typed, and only that person can set it.

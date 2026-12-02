@@ -69,6 +69,7 @@ describe("confined named credential process", () => {
         if (proxyUrl === undefined) throw Error("Fixture proxy environment unavailable");
         const cli = join(account, "fixture-op"),
           authFile = `${cli}.account`,
+          launcher = join(project, "recipient"),
           script = join(project, "recipient.cjs");
         writeFileSync(authFile, "synthetic-auth-parent-only");
         writeFileSync(
@@ -76,6 +77,10 @@ describe("confined named credential process", () => {
           '#!/bin/sh\n[ -z "$HTTP_PROXY$HTTPS_PROXY$ALL_PROXY$http_proxy$https_proxy$all_proxy" ] || exit 91\n[ "$(cat "$0.account")" = synthetic-auth-parent-only ] || exit 92\nprintf %s $$ > "$0.pid"\nexport API_TOKEN=synthetic-sentinel\nshift 4\n"$@" &\nwait $!\n',
           { mode: 0o700 },
         );
+        // Keep the pinned executable below the production size limit while the
+        // same confined child still runs the test's real Node runtime.
+        const node = process.execPath.replaceAll("'", "'\\''");
+        writeFileSync(launcher, `#!/bin/sh\nexec '${node}' "$@"\n`, { mode: 0o700 });
         writeFileSync(
           script,
           `const fs=require("node:fs");(async()=>{
@@ -90,7 +95,7 @@ describe("confined named credential process", () => {
       })().catch(()=>process.exitCode=95);`,
         );
         const op = await pinCommandExecutable(cli),
-          recipient = await pinCommandExecutable(process.execPath);
+          recipient = await pinCommandExecutable(launcher);
         if (op === undefined || recipient === undefined)
           throw Error("Fixture executable unavailable");
         const binding = decodeCommandCredentialBinding({

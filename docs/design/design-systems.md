@@ -70,14 +70,13 @@ this sense too.
   instruction lists every other design system by path. The Project's own file
   follows as keyed standing context (`project-design-system`), read from the
   folder on every turn, so a runtime that keeps its own conversation is sent it
-  again only when it changed ([Held standing context](../architecture.md#held-standing-context)).
+  again only when it changed ([Held standing context](provider-sessions.md#held-standing-context)).
   A file longer than 16,000 characters is cut there with a note to read the
   rest from the file. A Code turn reads from the folder its runtime works in,
   so a worktree's own `DESIGN.md` is the one it follows. A server Project's
   folder is on another machine, so the host adds nothing and the runtime reads
-  the file there. This is not an agent brief: Octant reads it as product
-  context, writes nothing on its own, and the rule that a Work turn loads no
-  `AGENTS.md` is unchanged.
+  the file there. Octant reads it as product context. Each runtime loads its
+  own [Project instruction files](provider-runtimes.md) independently.
 - **Canvas designs.** `describe` returns `designSystem` (path, name, and
   tokens as `brand`) when the Project's own `DESIGN.md` carries at least one
   token, with guidance to author every design with `theme: "brand"` and those
@@ -200,3 +199,26 @@ existing folder, and refuses to replace a file that exists.
 - `apps/web/src/projects/ProjectDesignSystemSection.test.tsx`: list, drawn
   tokens, saves over the opened revision, a stale save keeps the draft,
   create, and swapping the Project's design system.
+
+## Brand kits and design systems
+
+Any Project may hold a **brand kit**: named colour, font, radius, and spacing
+tokens that designs draw with under the Canvas `brand` theme. It lives on the
+Project record as `brandKit`, is set by `change-project-brand-kit`, and is
+journaled as `project.brand-kit-changed@1`; absent means no kit. The domain
+validates every value with the same rule a design's own brand passes
+(`designBrandTokenRefusal`), so nothing a kit holds can end a stylesheet
+declaration or load a resource. A kit carries no filesystem, shell, or provider
+authority, so Chat Projects hold one too. See [Canvas](canvas.md) for how
+it reaches an agent and a frame.
+
+A Work or Code Project's **design system** is a `DESIGN.md` in its folder,
+whose content is read from the file and never stored on the record or
+journaled. Which file speaks for the Project (or none) is the person's choice,
+kept on the record as `designSystem` and journaled as
+`project.design-system-changed@1`; without one, the top-level file does. Every
+Work and Code turn is told to follow it and carries the Project's own file as
+keyed standing context; Canvas designs draw with its tokens, which take the
+place of the brand kit when present, and a Canvas that follows it (Canvas
+schema version 28) draws its typed blocks' colours from it. A local window or a device the host's own person paired lists, reads, creates, or saves one (maintainer decision, 2026-11-12), a save replaces only the revision it was opened at, and no read or
+write follows a link. See [Project design systems]() for this product context and [Repository lessons](octant-instructions.md#repository-lessons) for reviewed edits to instruction files.

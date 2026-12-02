@@ -7,7 +7,7 @@ them, and how a provider's own built-in search, both in the native harness and
 in a vendor runtime, sits beside them outside that policy. Architecture owns
 the tool itself, its
 one definition, and its result shape
-([Architecture: Web search](../architecture.md#web-search)); the patterns the
+([Architecture: Web search](#web-search)); the patterns the
 harness refuses on a tainted thread stay in
 [Search queries on a tainted thread](search-query-taint.md).
 
@@ -317,7 +317,7 @@ Rationale: each citation event is kept as a new citation, so one emitted at the
 first report could neither gain a page the reply cited later nor replace an
 address standing in for a missing title. Each search's count, and its price where the provider reports
 or publishes one, joins the turn's usage and cost
-([Architecture: context and usage accounting](../architecture.md#context-and-usage-accounting)).
+([Architecture: context and usage accounting](provider-usage.md#context-and-usage-accounting)).
 
 ### In a vendor runtime
 
@@ -416,3 +416,78 @@ next one:
   its ZDR terms place on it.
 - Whether a local cache of results is allowed under a vendor's terms (one
   vendor's starter terms limit caching to an hour); this design adds none.
+
+## Web search
+
+Octant has one web search, `web-search` (`WEB_SEARCH_TOOL_DEFINITION`): one
+name, one argument schema, and one result shape wherever a model meets it. It
+searches the host's web search backends for a query of 1 to 512 characters
+and returns that query with each result's title, URL, and snippet, 5 results
+unless the call asks for 1 to 10. It opens no page.
+
+- **Backends and data policy.** The host keeps an ordered list of backends
+  and one data policy (Any, ZDR only, EU only, EU and ZDR), journaled under
+  `web-search-settings` and changed only by the host's own person through
+  `/api/host-control/web-search`. A pure policy in `packages/domain` returns
+  the entries the policy leaves eligible, in the person's order; with none,
+  `web-search` is not offered. A SearXNG address Chat settings held becomes
+  the first entry, under Any, until a list is saved. Kinds are `searxng`,
+  `staan`, `mojeek`, `linkup`, `brave`, and `exa`; a vendor's key lives only
+  in the credential broker's `/v1/web-search-credentials/*` namespace, under a
+  reference the host assigns, and a new address deletes it. A query moves to
+  the next eligible entry only when one did not answer (network, timeout, rate
+  limit, server error, refused or missing key), inside a 20-second budget with
+  at most 15 seconds each; an empty result stops it. Each call journals where
+  the query went (`web-search.call-routed@1`). The policy covers only these
+  backends: a vendor runtime's own web tools follow its native setup under
+  every policy, and a provider's own search is not governed by it.
+- **A provider's own search in the native harness.** On Anthropic's own API
+  (the basic `web_search_20250305` server tool, `max_uses: 1`) and OpenAI's own
+  API over Responses (`web_search`, `max_tool_calls: 1`), a harness turn whose
+  research route picks the provider's search offers that search in place of
+  `web-search`, never beside it (`decideHarnessProviderSearch`), under every
+  data policy: the policy governs only Octant's own backends (maintainer
+  decision, 2026-11-15: provider search behaves as it does on its own). The stream adapters accept one built-in
+  search per response and refuse a second, and every other built-in tool, as
+  `unsupported`. Below Full access a tainted thread is not offered it and
+  searches through `web-search` when a backend is eligible, and the offer ends
+  within a turn at its first search or tool answer. The offer is asked again
+  before each request, so lowering a running turn's level or marking its thread
+  withdraws it, and a lead that falls back to another model is offered the
+  provider's search exactly when the fallback's endpoint runs its own, under the
+  thread's same rules, and `web-search` otherwise. Each search marks the
+  thread as having read outside content (`outside-content-read`, with titles,
+  addresses, and cited text for the Watcher) and is journaled as
+  provider-native research with its citations once its request settles
+  ([Web search backends and data policy]()).
+
+- **Where.** A Chat thread is offered it on every provider while its research
+  is on and its research route is ready through Octant's own backends (the
+  `searxng` route value, labelled "Octant web search"); a provider-native
+  route uses the provider's own search instead. Automatic routing picks the
+  provider's own search first and Octant's own backends only when the
+  provider has none, so a fresh install searches without an endpoint. The
+  native harness offers the
+  same definition as its own tool in Work and Code, and in Chat under the
+  same research grant ([Native harness](native-harness.md#native-harness)). A harness Chat
+  thread gets it once, from the harness's own tool set: the turn adds no second
+  copy beside it.
+- **Invalid queries.** A call with a missing, empty, blank, or over-long query
+  is refused as `invalid-query` and searches nothing. It never stands in
+  other text for the query: Chat's earlier search, `octant_web_research`,
+  searched the person's whole prompt when the query was missing, sending text
+  they never meant as a query to the search service. A search the endpoint
+  does not answer comes back to the model as `search-failed` rather than
+  ending the turn.
+- **Outside content.** A successful result marks the thread as having read
+  outside content. On a harness thread the call also passes the harness's
+  tool-call policy, which under Strict refuses a tainted thread's query that
+  looks like it carries data ([Search queries on a tainted thread](search-query-taint.md));
+  a Chat thread on another provider searches through its research route, as
+  its search did before, without that refusal.
+- **Rationale for the name.** `web-search` was already the harness's tool, with
+  its policy, Plan rule, and outside-content label keyed to it. Giving every
+  Chat provider that name, rather than keeping `octant_web_research` beside it,
+  is what lets a harness Chat thread carry one search instead of two, one of
+  which skipped the taint rule. The earlier label `octant_web_research` still
+  reads in a journaled outside-content list.

@@ -48,7 +48,11 @@ import {
   bundledLanguageServerComponent,
   resolveBundledLanguageServerActivation,
 } from "@octant/plugin-host/language-servers";
-import { createCodeRouteHandler, MAX_CODE_FILE_BODY_SIZE } from "../codeRoutes";
+import {
+  createCodeRouteHandler,
+  MAX_CODE_FILE_BODY_SIZE,
+  type CodeRouteDependencies,
+} from "../codeRoutes";
 import {
   initializeWorktreeSubmodules,
   observeCheckoutSubmodules,
@@ -153,6 +157,7 @@ import { homedir } from "node:os";
 export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence" | "version"> & {
   /** Where the route records a turn the person sent, for the usage-limit defaults. */
   readonly personSentTurns: PersonSentTurns;
+  readonly proposeFindingLesson?: NonNullable<CodeRouteDependencies["proposeFindingLesson"]>;
 } & Pick<ComputerUseWiring, "desktopLeases" | "installDesktopPreviewRequest"> &
   Pick<
     AuthorityWiring,
@@ -1192,6 +1197,9 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     };
     const codeRoutes = createCodeRouteHandler({
       service: routeCodeService,
+      ...(deps.proposeFindingLesson === undefined
+        ? {}
+        : { proposeFindingLesson: deps.proposeFindingLesson }),
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
       notePersonSentTurn: (operationId) => deps.personSentTurns.note("code", operationId),
       homeActivity: codeHomeActivity,

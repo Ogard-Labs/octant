@@ -469,7 +469,7 @@ describe("sandbox launch policy", () => {
               ...selection.policy,
               filesystem: {
                 ...selection.policy.filesystem,
-                readWriteRoots: ["/etc"],
+                readWriteRoots: ["/usr"],
               },
             },
           },

@@ -744,7 +744,17 @@ async function quarantineSocketlessSecret(
   // authenticate status, stop, and attachment.
   if ((await safeLstat(paths.socketPath)) !== undefined) return;
   try {
-    await renameIfSame(paths.controlSecretPath, quarantined, fileIdentity(secretNode));
+    // A stopping owner removes its secret after its socket and receipt. If
+    // that cleanup finishes here, the contender can proceed to the socket bind.
+    const moved = await renameIfSame(
+      paths.controlSecretPath,
+      quarantined,
+      fileIdentity(secretNode),
+      {
+        allowMissingSource: true,
+      },
+    );
+    if (!moved) return;
   } catch (error) {
     if (error instanceof HostRuntimeOwnershipError) throw error;
     throw new HostRuntimeOwnershipError(
@@ -945,8 +955,14 @@ function sameFileIdentity(current: Stats | undefined, expected: FileIdentity): b
   );
 }
 
-async function renameIfSame(from: string, to: string, expected: FileIdentity): Promise<void> {
+async function renameIfSame(
+  from: string,
+  to: string,
+  expected: FileIdentity,
+  options?: { readonly allowMissingSource: boolean },
+): Promise<boolean> {
   const current = await safeLstat(from);
+  if (current === undefined && options?.allowMissingSource) return false;
   if (!sameFileIdentity(current, expected)) {
     throw new HostRuntimeOwnershipError(
       "ambiguous-owner-node",
@@ -954,7 +970,15 @@ async function renameIfSame(from: string, to: string, expected: FileIdentity): P
       from,
     );
   }
-  await rename(from, to);
+  try {
+    await rename(from, to);
+  } catch (error) {
+    if (options?.allowMissingSource && isMissing(error) && (await safeLstat(from)) === undefined) {
+      return false;
+    }
+    throw error;
+  }
+  return true;
 }
 
 async function unlinkReceiptIfOwned(path: string, instanceId: string): Promise<void> {

@@ -10,7 +10,7 @@ DESIGN.md owns Settings presentation.
 
 Scope hold: Nightly as a client of the host it shares with Octant takes no
 new scope until
-[the Full access rule](../architecture.md#security-and-authority) is built
+[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
 (maintainer request, 2026-11-12).
 
 Status: Octant Nightly is a usable second client. A compatible signed Octant
@@ -1928,3 +1928,54 @@ Nightly would then test everything, but once it migrated the data Octant
 alone could not open it until Octant updated (the host keeps a backup before
 every migration), and a broken nightly host would hold the data until a fix or
 a restore.
+
+## Packaged desktop client and host roles
+
+On macOS, both trusted desktop executables use sealed ASAR entries and fixed
+launch roles. Each app's separately identified, same-version bundled runtime runs
+its host, managed tools and executable extensions as Node (Stable's also runs its
+scoped terminal CLI; Nightly's host is only its own-data host). The worker runtime is
+not a trusted desktop peer, and Node consumers keep physical server files and
+stdin supervision. The runtime has independent Framework/fuse bytes; no arbitrary
+script runs under the trusted desktop executable's identity. See the owning
+[fixed-entry rules](#fixed-packaged-entry).
+
+The ordinary packaged macOS main owns a bounded native status preflight for
+Nightly, authenticated in both directions from kernel audit tokens, same-user
+login scope and strict signed primary-app policy. Its discovery name grants no
+authority; the status response includes no endpoint or lease. A separate
+closed window protocol issues a fresh server window identity and short native
+lease to an authenticated Nightly main. The lease is enforced on window and
+renderer requests and held responses; administrative bridge secrets remain in
+Stable. A separate closed human presentation route carries bounded frames and
+input for the existing native Browser owner. A closed Stable app can start in
+its fixed host-only role after installed-artifact validation; fresh authenticated
+status still precedes window registration. See the owning
+[host-only launch rules](#starting-a-closed-stable-host).
+Agent observations remain separate;
+Standard-text composition uses a separate native input context and no-content
+field/caret metadata.
+Explicit in-app UI quit can retain the host for current authenticated Nightly
+clients; accepted terminal quit closes admission before cleanup. See the owning
+[client lifetime rules](#keeping-the-host-for-current-clients).
+Nightly's own updater uses its local preference storage and current window
+authority; it never changes Stable's channel or stops Stable's host. See
+[Nightly update ownership](#nightlys-own-updates).
+Lease loss destroys the old Nightly renderer before a bounded fresh native
+registration retry; only an already retained current client receives managed
+restart grace. See [reconnect rules](#reconnecting-after-host-loss).
+Packaged Linux has no signature or audit token, so the same status and window
+protocols run over a `0600` `SOCK_SEQPACKET` path socket in the private
+per-user runtime folder. Each side admits the other only for the same user, a
+pidfd-held process incarnation with the same mount, user and PID namespaces
+and root, and a kernel credential on every message; pidfd exit or EOF revokes
+leases. Executable paths and `$APPIMAGE` grant nothing, and a Nightly whose
+renderers run unsandboxed registers no window. A closed Linux Octant starts
+only from the launcher record its last packaged launch wrote, by descriptor,
+with the host-only role and a minimal environment. Same-user unconfined code
+can pass this check, an accepted limit. See
+[Linux client trust](#linux-client-trust).
+Full IME reconversion, accessibility, native popups and full lifecycle
+acceptance remain unfinished. See
+[native client window leases](#native-client-window-leases) and
+[desktop status preflight](#authenticated-desktop-status-preflight).

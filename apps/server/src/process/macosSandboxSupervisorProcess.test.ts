@@ -433,8 +433,11 @@ const timer=setInterval(()=>{try {if(fs.readFileSync(process.argv[4],"utf8")!==p
           renameSync(heldProject, project);
         }
 
+        const python = execFileSync("/usr/bin/xcrun", ["--find", "python3"], {
+          encoding: "utf8",
+        }).trim();
         const live = makeProcessConfinementLive().prepare({
-          executable: "/usr/bin/python3",
+          executable: realpathSync(python),
           args: [
             "-c",
             "import signal,time; signal.alarm(12); f=open('live-heartbeat','w'); exec(\"for i in range(600):\\n f.seek(0); f.write(str(i)); f.flush(); time.sleep(.02)\")",

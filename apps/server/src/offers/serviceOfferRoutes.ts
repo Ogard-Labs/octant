@@ -6,6 +6,8 @@ import {
   decodeServiceOfferDecision,
   decodeServiceOfferDecisionResult,
   decodeServiceOffersResponse,
+  REPO_LESSON_PATH,
+  decodeRepoLessonRequest,
   SERVICE_OFFERS_DECIDE_PATH,
   SERVICE_OFFERS_PATH,
   SERVICE_OFFER_DECISION_MAX_BYTES,
@@ -21,14 +23,19 @@ import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "../prin
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import { resolveServiceOfferDecision, type ServiceOfferRules } from "./serviceOfferDecision";
+import type { RepoLessonService } from "../lessons/repoLessonService";
 import type { ServiceOfferService } from "./serviceOfferService";
 
 export function createServiceOfferRouteHandler<Outcome>(input: {
   readonly offers: Pick<ServiceOfferService<ServiceOffer, Outcome>, "list" | "find" | "claim">;
-  readonly rules: ServiceOfferRules<
-    ServiceOffer,
-    ServiceOfferDecision,
-    Outcome | { readonly status: "cancelled" }
+  readonly lessons?: Pick<RepoLessonService, "execute">;
+  readonly rules: Omit<
+    ServiceOfferRules<
+      ServiceOffer,
+      ServiceOfferDecision,
+      Outcome | { readonly status: "cancelled" }
+    >,
+    "repo-lesson"
   >;
   readonly authorizeScope: (
     windowId: WindowId,
@@ -47,7 +54,8 @@ export function createServiceOfferRouteHandler<Outcome>(input: {
     const list = url.pathname === SERVICE_OFFERS_PATH || url.pathname === "/api/image/offers";
     const decide =
       url.pathname === SERVICE_OFFERS_DECIDE_PATH || url.pathname === "/api/image/offers/decide";
-    if (!list && !decide) return undefined;
+    const lesson = url.pathname === REPO_LESSON_PATH;
+    if (!list && !decide && !lesson) return undefined;
 
     const origin = request.headers.get("origin");
     const headers = {
@@ -87,6 +95,29 @@ export function createServiceOfferRouteHandler<Outcome>(input: {
     });
     const { offers } = input;
     try {
+      if (lesson && request.method === "POST" && input.lessons !== undefined) {
+        if (context.principal.kind !== "local-window") {
+          return reply({
+            kind: "lesson-refused",
+            reason: "Review and apply a repository lesson from a local window.",
+          });
+        }
+        const body = await readDecision(request);
+        if (body.kind === "too-large") return fail("Request body is too large.", 413);
+        let lessonRequest;
+        try {
+          if (body.kind !== "ok") return fail("Lesson request must be valid JSON.", 400);
+          lessonRequest = decodeRepoLessonRequest(body.value);
+        } catch {
+          return fail("Lesson request is invalid.", 400);
+        }
+        return reply(
+          await input.lessons.execute(
+            { windowId, local: true, current, signal: request.signal },
+            lessonRequest,
+          ),
+        );
+      }
       if (list && request.method === "GET") {
         const kind = url.searchParams.get("threadKind");
         if (kind !== "chat-thread" && kind !== "work-thread" && kind !== "code-thread") {
@@ -107,6 +138,13 @@ export function createServiceOfferRouteHandler<Outcome>(input: {
         const supportsReferences = !legacy && url.searchParams.get("referenceImages") === "1";
         const waiting = offers
           .list(windowId, { threadKind: kind, scopeId })
+          .filter(
+            (offer) =>
+              offer.kind !== "repo-lesson" ||
+              (!legacy &&
+                context.principal.kind === "local-window" &&
+                url.searchParams.get("repoLessons") === "1"),
+          )
           .filter(
             (offer) =>
               offer.kind !== "transcribe" ||
@@ -183,7 +221,10 @@ export function createServiceOfferRouteHandler<Outcome>(input: {
                     offer.scopeId,
                     context.principal,
                   )) && current(),
-                rules: input.rules,
+                rules: {
+                  ...input.rules,
+                  "repo-lesson": () => ({ reason: "Use the repository lesson's reviewed edit." }),
+                },
               });
         if (result.kind === "offer-inaccessible") return fail("Offers are unavailable.", 404);
         return reply(

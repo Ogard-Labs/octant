@@ -3,7 +3,7 @@
  * continues the turns it cut off by itself (wiring/continuation.ts), because a
  * crash, a force quit or a reboot is nobody's choice; a person who quits while
  * turns run has chosen to stop them, so the next start holds those threads
- * for them instead (docs/architecture.md, restart recovery).
+ * for them instead (docs/design/journal-and-replay.md, restart recovery).
  *
  * The desktop that owns this host says so once the person's quit is
  * accepted, on a loopback route only its bridge secret opens. The host keeps

@@ -10,14 +10,14 @@ Architecture owns the
 boundary: the external call it adds
 ([Overview and principles](../architecture.md#overview-and-principles)), what
 a share carries
-([Canvas documents, designs, and prototypes](../architecture.md#canvas-documents-designs-and-prototypes)),
+([Canvas documents, designs, and prototypes](canvas.md#canvas-documents-designs-and-prototypes)),
 and the release scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
 Authenticated snapshots and exports to a folder or a gist stay as
 [Canvas: Shares](canvas.md#shares) describes them.
 
 Scope hold: public Canvas links take no new scope until
-[the Full access rule](../architecture.md#security-and-authority) is built
+[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
 (maintainer request, 2026-11-12).
 
 Approved by the maintainer on 2026-10-20: the service can read what it is

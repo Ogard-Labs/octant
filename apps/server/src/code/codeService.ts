@@ -258,6 +258,11 @@ import {
   CodeAttachmentTooLarge,
 } from "./codeAttachmentStore";
 import type { CodeFileService, CodeFileOpenResult, CodeFileSaveResult } from "./codeFileService";
+import type {
+  CodeLineAttributionQuery,
+  CodeLineAttributionResult,
+} from "@octant/contracts/code-operations";
+import type { AttributionCapture, LineAttribution } from "./lineAttribution";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./codeFileService";
 import { locateCitedFile, readCitedHostFile } from "./citedFile";
 import { secretGuardRefusal } from "../process/secretGuard";
@@ -963,6 +968,13 @@ export interface CodeServiceOptions {
   readonly serverGitHistory?: (
     thread: CodeThread,
   ) => { readonly root: string; readonly reader: Pick<GitHistoryPort, "read"> } | undefined;
+  readonly lineAttribution?: {
+    readonly history: (
+      threadId: CodeThreadId,
+      checkoutId: CodeCheckoutId,
+    ) => ReadonlyArray<AttributionCapture>;
+    readonly read: LineAttribution["read"];
+  };
   readonly persistence: CodePersistencePort;
   /** How many coordinators a Code Project may hold, read from Settings at each change; absent is 4. */
   readonly coordinatorsPerProject?: () => number;
@@ -1428,6 +1440,7 @@ export class CodeService {
   readonly #checkouts: CodeCheckoutObservationPort;
   readonly #roots: CodeFileRootAuthorityPort;
   readonly #gitHistory: CodeServiceOptions["gitHistory"];
+  readonly #lineAttribution: CodeServiceOptions["lineAttribution"];
   readonly #serverGitHistory: CodeServiceOptions["serverGitHistory"];
   readonly #files: Pick<CodeFileService, "open" | "save"> & Partial<Pick<CodeFileService, "list">>;
   readonly #tests: CodeRepositoryTestDiscoveryPort | undefined;
@@ -1526,6 +1539,7 @@ export class CodeService {
     this.#roots = options.roots;
     this.#resolveThreadExtraFolders = options.resolveThreadExtraFolders;
     this.#gitHistory = options.gitHistory;
+    this.#lineAttribution = options.lineAttribution;
     this.#serverGitHistory = options.serverGitHistory;
     this.#files = options.files;
     this.#tests = options.tests;
@@ -5103,6 +5117,80 @@ export class CodeService {
       relativePath: pathInResolvedRoot(root, input.relativePath),
       maximumBytes: input.maximumBytes,
     });
+  }
+
+  async readLineAttribution(
+    windowId: WindowId,
+    input: CodeLineAttributionQuery,
+    options: { readonly signal: AbortSignal; readonly admissionCurrent: () => boolean },
+  ): Promise<CodeLineAttributionResult> {
+    const { threadId, checkoutId, path } = input;
+    const authorize = () =>
+      this.#authorizeCheckoutRead(
+        windowId,
+        threadId,
+        checkoutId,
+        "Line attribution is unauthorized.",
+      );
+    const authorized = await authorize();
+    if (authorized.checkout.kind === "remote-root")
+      return { status: "unavailable", message: "Not available for server Projects." };
+    const attribution = this.#lineAttribution;
+    if (attribution === undefined || authorized.checkout.kind === "plain-folder")
+      return { status: "unavailable", message: "Line attribution requires a Git checkout." };
+    if (path.split("/").some((part) => part.toLowerCase() === ".git"))
+      return {
+        status: "unavailable",
+        message: "Line attribution is only available for checkout files.",
+      };
+
+    const resolveRoot = (scope: Awaited<ReturnType<typeof authorize>>) =>
+      this.#roots.resolve(windowId, scope.effectiveThread, scope.checkout, path, options.signal);
+    const root = await resolveRoot(authorized);
+    const current = () => {
+      const thread = this.#persistence.readCodeThread(threadId);
+      return (
+        options.admissionCurrent() &&
+        !options.signal.aborted &&
+        root?.current?.() !== false &&
+        thread?.checkoutId === checkoutId &&
+        thread.bindingRevisionId === authorized.thread.bindingRevisionId
+      );
+    };
+    if (root === undefined || root.relativePath !== undefined || !current())
+      return { status: "unavailable", message: "Checkout access changed. Open the file again." };
+
+    const file =
+      input.capture === undefined
+        ? await readConfinedCodeFile({
+            port: this.#fileSource,
+            canonicalRoot: root.rootPath,
+            relativePath: path,
+            maximumBytes: MAX_EDITABLE_CODE_FILE_BYTES,
+          })
+        : undefined;
+    if (file?.status === "refused")
+      return { status: "unavailable", message: "This file does not have readable text." };
+    if (!current())
+      return { status: "unavailable", message: "Checkout access changed. Open the file again." };
+    const captures = attribution.history(threadId, checkoutId);
+    const result = await attribution.read({
+      checkoutRoot: root.rootPath,
+      query: input,
+      captures,
+      signal: options.signal,
+      current,
+      ...(file === undefined ? {} : { bytes: file.bytes }),
+    });
+    const checked = await resolveRoot(await authorize());
+    if (
+      !current() ||
+      checked?.rootPath !== root.rootPath ||
+      checked.rootIdentity.device !== root.rootIdentity.device ||
+      checked.rootIdentity.inode !== root.rootIdentity.inode
+    )
+      return { status: "unavailable", message: "Checkout access changed. Open the file again." };
+    return result;
   }
 
   /**

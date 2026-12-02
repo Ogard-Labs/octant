@@ -36,6 +36,8 @@ interface EscapeOutcome {
   readonly readHomeThroughDataVolume: string;
   readonly readSystem: string;
   readonly readHostConfiguration: string;
+  readonly listVar: string;
+  readonly listVarDb: string;
   readonly timeZone: string;
   readonly readKeychains: string;
   readonly writeTemporary: string;
@@ -91,6 +93,8 @@ const outcome = {
   readHomeThroughDataVolume: attempt(() => readFileSync(paths.homeCanaryThroughDataVolume)),
   readSystem: attempt(() => readFileSync(paths.systemFile)),
   readHostConfiguration: attempt(() => readFileSync("/etc/hosts")),
+  listVar: attempt(() => readdirSync("/var")),
+  listVarDb: attempt(() => readdirSync("/var/db")),
   timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   readKeychains: attempt(() => readdirSync(join(paths.home, "Library", "Keychains"))),
   writeTemporary: attempt(() => writeFileSync(join(process.env.TMPDIR, "scratch"), "ok")),
@@ -234,6 +238,18 @@ onMacos("an outside driver's confined process", () => {
       const outcome = JSON.parse(lines[0] ?? "{}") as EscapeOutcome;
       const [temporaryDirectory] = await readdir(temporaryRoot);
       const ownFolder = join(temporaryRoot, temporaryDirectory ?? "");
+      const environment = {
+        PATH: "/usr/bin:/bin",
+        LANG: "en_US.UTF-8",
+        HOME: ownFolder,
+        TMPDIR: ownFolder,
+        ...(runtime.kind === "electron-node" ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+      };
+      const hostTimeZone = execFileSync(
+        runtime.path,
+        ["-p", "Intl.DateTimeFormat().resolvedOptions().timeZone"],
+        { env: environment, encoding: "utf8", timeout: 5_000 },
+      ).trim();
       expect(outcome).toEqual({
         readPackage: "allowed",
         readOutside: "refused",
@@ -243,22 +259,17 @@ onMacos("an outside driver's confined process", () => {
         // The host's other configuration stays closed through the `/etc`
         // link the time zone is read through.
         readHostConfiguration: "refused",
-        // The driver keeps the host's local time, which it reads through
-        // `/etc/localtime`.
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        listVar: "refused",
+        listVarDb: "refused",
+        // Compare the same runtime without an inherited TZ override.
+        timeZone: hostTimeZone,
         readKeychains: "refused",
         writeTemporary: "allowed",
         writePackage: "refused",
         writeOutside: "refused",
         exec: "refused",
         network: "refused",
-        environment: {
-          PATH: "/usr/bin:/bin",
-          LANG: "en_US.UTF-8",
-          HOME: ownFolder,
-          TMPDIR: ownFolder,
-          ...(runtime.kind === "electron-node" ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
-        },
+        environment,
       });
       expect(connections).toBe(connectionsBefore);
     } finally {

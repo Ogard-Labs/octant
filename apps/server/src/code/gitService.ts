@@ -141,6 +141,11 @@ export type GitCheckpointResult =
   | { readonly status: "captured"; readonly snapshot: GitTreeSnapshot }
   | { readonly status: "unavailable" };
 
+export interface GitCommitCheck {
+  readonly run: () => Promise<string | undefined>;
+  readonly current: () => boolean;
+}
+
 export class GitService {
   get supportsCapturedDiff(): boolean {
     return (
@@ -436,6 +441,7 @@ export class GitService {
 
   commit(
     input: {
+      readonly beforeCommit?: GitCommitCheck;
       readonly checkoutId: string;
       readonly checkoutRoot: string;
       readonly message: string;
@@ -452,11 +458,19 @@ export class GitService {
         return { status: "rejected", reason: "stale-state" };
       if (!sameSummary(current.stagedSummary, input.stagedSummary))
         return { status: "rejected", reason: "staged-summary-mismatch" };
+      if (input.beforeCommit !== undefined) {
+        const blocked = await input.beforeCommit.run();
+        if (blocked !== undefined) return { status: "failed", detail: blocked };
+        const refreshed = await this.#ready(input.checkoutRoot, signal);
+        if (refreshed?.stateToken !== current.stateToken || !input.beforeCommit.current())
+          return { status: "rejected", reason: "stale-state" };
+      }
       return this.#mutation.commit(
         {
           checkoutRoot: current.checkoutRoot,
           message: input.message,
           stagedSummary: input.stagedSummary,
+          ...(input.beforeCommit === undefined ? {} : { beforeWrite: input.beforeCommit.current }),
           ...mutationPolicy(input.executionPolicy),
         },
         signal,

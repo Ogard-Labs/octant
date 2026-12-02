@@ -4,7 +4,7 @@
 # `<base>/stable/<platform>-<arch>.json` for the release matrix (darwin-arm64
 # plus linux-x64 AppImage dogfood), and the signed Windows installer through
 # `release-windows.yml`. The same one-deliverable rule as the
-# preview ring applies (`docs/architecture.md`, "Current Release Boundary"): a
+# preview ring applies (`docs/design/release-engineering.md`): a
 # live feed is signed or not published at all.
 #
 # The `stable` environment carries a required reviewer, so pushing a tag

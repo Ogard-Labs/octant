@@ -174,6 +174,7 @@ export interface ThreadPaneContainerProps {
     | "setProjectLinearTarget"
     | "setProjectDesktopRecipe"
     | "setProjectActions"
+    | "setProjectHooks"
     | "setProjectWorkStatusFile"
     | "setProjectOwnToolchain"
     | "setCodeIssueUpdates"
@@ -469,6 +470,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setProjectLinearTarget,
     setProjectDesktopRecipe,
     setProjectActions,
+    setProjectHooks,
     setProjectWorkStatusFile,
     setProjectOwnToolchain,
     setCodeIssueUpdates,
@@ -971,6 +973,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     onLinearTargetChange={setProjectLinearTarget}
                     onDesktopRecipeChange={setProjectDesktopRecipe}
                     onActionsChange={setProjectActions}
+                    onHooksChange={setProjectHooks}
                     onWorkStatusFileChange={(projectId, enabled) =>
                       setProjectWorkStatusFile(projectId, enabled ? "enabled" : "disabled")
                     }

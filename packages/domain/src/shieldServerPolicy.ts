@@ -4,7 +4,7 @@ import type { ShieldServer, ShieldServerProfile } from "@octant/contracts";
  * Octant Shield's rules for the person's own servers over SSH: reading an
  * `ssh` command, placing its remote command in a tier, and framing the
  * person's runbooks as context. Pure; the Judge applies the outcome
- * (docs/architecture.md, Octant Shield, servers over SSH).
+ * (docs/design/shield.md, Octant Shield, servers over SSH).
  */
 
 /** What a server registration tells the Judge. */

@@ -54,11 +54,15 @@ const questionnaire = {
 const roots: Root[] = [];
 let sends: Array<unknown>;
 
-// The remembered layout lives in a module and in storage; each test starts
-// from a phone where nobody has chosen yet.
+// Each test starts without a chosen layout. Supply browser storage explicitly
+// because newer Node versions can shadow the jsdom storage global.
 beforeEach(() => {
   vi.resetModules();
-  globalThis.localStorage.clear();
+  const stored = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+  });
   sends = [];
 });
 
@@ -70,6 +74,7 @@ afterEach(() => {
     });
   }
   document.body.replaceChildren();
+  vi.unstubAllGlobals();
 });
 
 async function render(draftKey = "request-1") {

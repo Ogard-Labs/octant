@@ -5,8 +5,8 @@ itself: one text for the person, an optional one per Project, and an
 orchestration text for coordinator threads. It owns where they are kept, who
 may change them, how they reach a turn, and how they stand beside a provider's
 own instruction files. Architecture owns the context a turn is built from
-([Held standing context](../architecture.md#held-standing-context)) and person
-memory ([Person memory](../architecture.md#person-memory)); Coordinator threads
+([Held standing context](provider-sessions.md#held-standing-context)) and person
+memory ([Person memory](memory.md#person-memory)); Coordinator threads
 owns the coordinator role ([Coordinator threads](coordinator-threads.md)).
 
 Status: built. The contracts and journal events; your instructions as a
@@ -52,9 +52,8 @@ guides its choices and grants nothing.
 
 The texts are added to what a provider already reads, never put in its place:
 
-- **No file is written.** Octant never writes the texts into a Project folder,
-  a home folder, `CLAUDE.md`, `AGENTS.md`, or any file a provider reads, the
-  rule Architecture already sets for agent briefs.
+- **These settings travel as context.** To add a rule to the Project's
+  instruction file, review and apply a [repository lesson](#repository-lessons).
 - **No system prompt is replaced.** The texts travel as standing context beside
   the person's message (below), so a provider's own system prompt and its own
   instruction files reach the model exactly as they do outside Octant.
@@ -78,7 +77,7 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   instructions and before person memory, Project memory, and the conversation,
   in that order.
 - **Standing.** Each is a standing block under the rules of
-  [Held standing context](../architecture.md#held-standing-context): a
+  [Held standing context](provider-sessions.md#held-standing-context): a
   session that holds it is not sent it again, so a provider's prompt cache
   keeps its prefix. A thread takes the texts as they are when its session
   starts or resumes; a change the person makes reaches a running session once,
@@ -199,3 +198,69 @@ Each slice lands on its own:
   tool, and a routine are refused a change.
 - Web: the fields save, show their limit, warn on a likely secret, and render
   read-only where the window cannot change them.
+
+## Project status files
+
+A Work Project may opt into a **status file**: `STATUS.md` at the top of its
+folder, where the work stands, with dated follow-ups and deadlines. The setting
+lives on the Project record as `statusFile` and is journaled as
+`project.work-status-file-changed@1`; absent reads as disabled, so every
+Project, including one created before the setting existed or whose folder
+already holds a `STATUS.md`, starts off. The default-folder Project refuses it
+on the server: it holds what nobody gave a home, so there is no single piece of
+work for a status to describe. Enabling seeds `STATUS.md` if it is missing.
+While enabled, the file is read into every Work turn ahead of the thread's
+transcript with a standing instruction to update it when the turn changes where
+the work stands and to leave it unchanged for questions and conversation; a
+completed turn that changed files without touching it gets a `Recent changes`
+line appended from the turn's observed-changes record; and a stale status or a
+near or passed date makes the next task open by taking stock and asking for an
+update, unless its request is a greeting or unrelated to the work, which is
+answered first with the update offered at the end. An unconditional "update
+before you finish" rule asked the model to rewrite the file after a one-word
+greeting. The file reaches the model as keyed standing context, so a runtime
+that keeps its own conversation receives it again only when it changed; the
+take-stock request is a one-turn instruction on the task's first turn, so the
+standing rule's text never changes (see
+[Held standing context](provider-sessions.md#held-standing-context)). The Work Project page, the
+Work board's follow-up mark, and the inbox's `follow-up-due` attention signal
+read the same file on demand; nothing about its content is journaled. While
+disabled, Octant reads nothing from the folder for this purpose, adds no
+instruction, and writes nothing there; turning the setting off leaves an
+existing file untouched. Octant writes an agent brief in a user folder only
+when the person asks for an agent edit or applies a [repository lesson](#repository-lessons). Claude Code reads the
+person's global and the Project's `CLAUDE.md` in Work and Code: it loads them
+itself where its `user` and `project` setting sources are on, and Octant reads
+them as text with no authority only where those sources are off, while the
+Project's settings and code still follow trust (maintainer decision,
+2026-11-14; [Provider instruction files](decisions.md#provider-instruction-files)).
+Codex Work threads read the Project's `AGENTS.md` as Code threads do, by
+Codex's own discovery from the repository root down to the Project root
+(maintainer decision, 2026-11-14, replacing the zero `project_doc_max_bytes`
+budget Work threads had). This narrows the always-on behavior the status file
+had at first.
+
+## Repository lessons
+
+A local window can choose **Teach the repo** on a Work or Code assistant message,
+or add a correction note when resolving a local Code review finding. The host
+asks the configured [summary job](model-endpoints.md#model-roles) once
+with the correction, at most 2,000 characters of the message or finding, and
+the root brief's section headings. The call uses the Project's model and data
+rules, account readiness and spend limits, with tools disabled. A refused,
+unavailable or malformed answer leaves an editable rule in the thread.
+
+The proposal appears in the thread and in Needs you. It targets the bound Work
+folder or Code checkout, including its branch when applicable. It chooses
+`AGENTS.md`, falls back to an existing `CLAUDE.md` when `AGENTS.md` is absent,
+or creates a new `AGENTS.md` with `# Agent instructions` and `## Lessons`. The
+card says what the current runtime is known to read. The rule is instruction
+text and carries no additional authority.
+
+A local window edits the proposed line, previews the exact diff, then chooses
+**Apply** or **Dismiss**. Apply is refused in Plan. The host checks the current
+binding, file identity and reviewed contents again before committing the
+confined edit. A changed file requires a fresh review and a duplicate rule is
+refused. Edits preserve the original bytes outside the inserted line and its
+section separators. This action is local, and protected files, runtime homes,
+links and server Project roots are outside its write boundary.

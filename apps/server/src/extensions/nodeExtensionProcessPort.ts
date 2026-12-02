@@ -578,11 +578,14 @@ async function prepareOutsideDriverLaunch(
     ...OUTSIDE_DRIVER_SYSTEM_FILE_READS,
     ...(runtime === input.command ? [] : [input.command]),
   ]);
-  const metadataLiterals = uniqueAbsolutePaths(
-    [...readRoots, ...readLiterals, sandbox.temporaryDirectory].flatMap((path) =>
+  const metadataLiterals = uniqueAbsolutePaths([
+    // Electron follows the host zone link through /var on macOS 27. It
+    // only needs the link's metadata, not a read of the directory it names.
+    "/var",
+    ...[...readRoots, ...readLiterals, sandbox.temporaryDirectory].flatMap((path) =>
       parentFolders(path),
     ),
-  );
+  ]);
   const launch = makeProcessConfinementLive({
     platform,
     sandboxPath,

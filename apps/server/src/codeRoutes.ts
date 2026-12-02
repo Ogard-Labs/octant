@@ -1,3 +1,8 @@
+import {
+  decodeCodeLineAttributionQuery,
+  decodeCodeLineAttributionResult,
+  type CodeLineAttributionQuery,
+} from "@octant/contracts/code-operations";
 import type { EventActor } from "@octant/contracts";
 import { requiresLiveCodeReviewAuthority } from "./code/codeReviewAuthority";
 import {
@@ -12,6 +17,7 @@ import {
   type CodeProviderFileReviewRequest,
   type CodeProviderFileReviewRead,
 } from "@octant/contracts/code-provider-file-review";
+import type { CodeReviewFinding } from "@octant/contracts";
 import type { CodeOperationExecuteOptions } from "./code/codeOperationService";
 import {
   attachmentPictureResponse,
@@ -229,6 +235,7 @@ import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import {
   isAgentGrantSession,
   principalActsAsHostPerson,
+  principalIsDirectlyPaired,
   resolveLocalWindowPrincipal,
   WINDOW_CAPABILITY_HEADER,
 } from "./clientPrincipal";
@@ -591,6 +598,7 @@ export interface CodeRouteService {
    * serves it; Side Chat's read tool calls it. Optional like `listFiles`.
    */
   readonly readFile?: CodeService["readFile"];
+  readonly readLineAttribution?: CodeService["readLineAttribution"];
   /**
    * Bounded search of the thread's checkout by path or by content. Optional
    * for the same reason as `listFiles`.
@@ -679,6 +687,13 @@ export interface CodeRouteService {
 }
 
 export interface CodeRouteDependencies {
+  readonly proposeFindingLesson?: (
+    windowId: WindowId,
+    finding: CodeReviewFinding,
+    note: string,
+    current: () => boolean,
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
   readonly service: CodeRouteService;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
@@ -784,6 +799,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
     // judged as a local window is; it stays the principal and the actor.
     let callerAuthority: "local-window" | "remote-device";
     let agentGrantSession: boolean;
+    let directlyPaired: boolean;
     // A device only the hub introduced: it starts threads, answers approvals
     // and questions, and stops turns within the member's Act item.
     let hubIntroduced = false;
@@ -812,6 +828,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         ? "local-window"
         : "remote-device";
       agentGrantSession = isAgentGrantSession(principalContext.principal);
+      directlyPaired = principalIsDirectlyPaired(principalContext.principal);
       hubIntroduced =
         principalContext.principal.kind === "remote-device" &&
         callerAuthority === "remote-device" &&
@@ -1343,6 +1360,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           ) {
             dependencies.notePersonSentTurn?.(String(operation.operationId));
           }
+          const proposeFindingLesson = dependencies.proposeFindingLesson;
           const operationResult = decodeCodeOperationResult(
             await dependencies.service.executeOperation(authenticatedWindowId, operation, {
               initiator: operationInitiator,
@@ -1354,6 +1372,21 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               operationInitiator === "user" &&
               !agentGrantSession
                 ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
+                : {}),
+              ...(operation.kind === "update-review-finding" &&
+              operation.note !== undefined &&
+              callerKind === "local-window" &&
+              proposeFindingLesson !== undefined
+                ? {
+                    onFindingResolved: (finding: CodeReviewFinding, note: string) =>
+                      proposeFindingLesson(
+                        authenticatedWindowId,
+                        finding,
+                        note,
+                        () => liveAdmissionCurrent() && admissionCurrent(),
+                        request.signal,
+                      ),
+                  }
                 : {}),
               ...(operation.kind === "start-provider-turn" ||
               // An answer is kept for the session or the Project only while the
@@ -2713,6 +2746,42 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
           );
         }
+        case "line-attribution": {
+          if (request.method !== "GET" || url.searchParams.size !== 1)
+            throw new CodeRouteRejected("Line attribution request is invalid.", 400);
+          if ((callerKind !== "local-window" && !directlyPaired) || !admissionCurrent())
+            return failureResponse(
+              { category: "unauthorized", message: "Line attribution is unauthorized." },
+              403,
+              origin,
+            );
+          const raw = url.searchParams.get("query");
+          let input: CodeLineAttributionQuery;
+          try {
+            if (raw === null || raw.length > 32_768) throw new Error();
+            input = decodeCodeLineAttributionQuery(JSON.parse(raw));
+          } catch {
+            throw new CodeRouteRejected("Line attribution request is invalid.", 400);
+          }
+          const result = (await dependencies.service.readLineAttribution?.(
+            authenticatedWindowId,
+            input,
+            {
+              signal:
+                principalAbortSignal === undefined
+                  ? request.signal
+                  : AbortSignal.any([request.signal, principalAbortSignal]),
+              admissionCurrent,
+            },
+          )) ?? { status: "unavailable", message: "Line attribution is unavailable on this host." };
+          if (!admissionCurrent())
+            return failureResponse(
+              { category: "unauthorized", message: "Line attribution is unauthorized." },
+              403,
+              origin,
+            );
+          return jsonResponse(decodeCodeLineAttributionResult(result), 200, origin);
+        }
         case "git-history": {
           if (
             request.method !== "GET" ||
@@ -3107,6 +3176,7 @@ type MatchedRoute =
         | "file-open"
         | "file-cited"
         | "git-history"
+        | "line-attribution"
         | "file-listing"
         | "file-search"
         | "file-watch"
@@ -3315,6 +3385,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/files/content") return { kind: "file-save" };
   if (pathname === "/api/code/files/open") return { kind: "file-open" };
   if (pathname === "/api/code/files/cited") return { kind: "file-cited" };
+  if (pathname === "/api/code/files/line-attribution") return { kind: "line-attribution" };
   if (pathname === "/api/code/git/history") return { kind: "git-history" };
   if (pathname === "/api/code/files/listing") return { kind: "file-listing" };
   if (pathname === "/api/code/files/search") return { kind: "file-search" };

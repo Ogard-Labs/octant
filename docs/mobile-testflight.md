@@ -134,7 +134,7 @@ Trust the test certificate only in that Simulator; never disable TLS verificatio
 4. Verify NDJSON event replay, terminate/relaunch, and resume with the saved
    device key. Confirm the routes this build still keeps host-only are refused
    to the remote principal (the rule is that a paired device may do what a local
-   window may; [Remote clients](architecture.md#security-and-authority) lists
+   window may; [Remote clients](design/remote-client-authority.md#remote-client-authority-and-pairing) lists
    what is not built yet).
 5. Revoke that test device on the host and verify that resumption is refused.
 6. Test background/foreground and network loss through the ordinary app UI;

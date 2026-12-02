@@ -295,6 +295,9 @@ export function withCodeOperationRuntime(
     ...(service.readGitHistory === undefined
       ? {}
       : { readGitHistory: service.readGitHistory.bind(service) }),
+    ...(service.readLineAttribution === undefined
+      ? {}
+      : { readLineAttribution: service.readLineAttribution.bind(service) }),
     ...(service.listFiles === undefined ? {} : { listFiles: service.listFiles.bind(service) }),
     ...(service.readFile === undefined ? {} : { readFile: service.readFile.bind(service) }),
     ...(service.listTests === undefined ? {} : { listTests: service.listTests.bind(service) }),
@@ -352,6 +355,9 @@ export function withCodeBoard(
     ...(service.readGitHistory === undefined
       ? {}
       : { readGitHistory: service.readGitHistory.bind(service) }),
+    ...(service.readLineAttribution === undefined
+      ? {}
+      : { readLineAttribution: service.readLineAttribution.bind(service) }),
     ...(service.listFiles === undefined ? {} : { listFiles: service.listFiles.bind(service) }),
     ...(service.readFile === undefined ? {} : { readFile: service.readFile.bind(service) }),
     ...(service.listTests === undefined ? {} : { listTests: service.listTests.bind(service) }),
@@ -430,7 +436,10 @@ import { serverPullRequestRepository } from "../serverProjects/serverWorktrees";
 import { ServerRuntimeRecords } from "../serverProjects/serverRuntimeRecords";
 import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 
+import type { ProjectHookService } from "../projectHooks/projectHookService";
+
 export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  readonly projectHooks: ProjectHookService;
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
   readonly narrationForTurn: NarrationForTurn;
@@ -765,6 +774,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     let startCodeRuntimeTurn: RuntimeTurnStarter = () =>
       Promise.resolve({ status: "refused", message: "Code turns are unavailable on this host." });
     const runtimeStartedCodeTurns = new Set<string>();
+    const projectHookRounds = new Map<string, number>();
     const outlivingCodeSessions = new OutlivingSessions({
       idleLimitMs: () =>
         backgroundSessionIdleLimitMs(
@@ -1266,6 +1276,96 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }),
       );
       codeOperationRuntime = createCodeOperationRuntime({
+        projectHooksBeforeCommit: (input) => {
+          const project = persistence.readProject(input.thread.projectId);
+          if (
+            project?.type !== "code" ||
+            !project.hooks?.some((hook) => hook.enabled && hook.event === "before-commit")
+          )
+            return undefined;
+          const hooks = project.hooks;
+          const current = () =>
+            input.current() && persistence.readProject(project.id)?.version === project.version;
+          return {
+            current,
+            run: () =>
+              deps.projectHooks.beforeCommit(
+                {
+                  mode: "code",
+                  threadId: String(input.thread.id),
+                  operationId: String(input.operationId),
+                  root: input.root,
+                  current,
+                },
+                hooks,
+              ),
+          };
+        },
+        onProjectHookTurnSettled: async (input) => {
+          const operationId = String(input.operationId);
+          const round = projectHookRounds.get(operationId);
+          projectHookRounds.delete(operationId);
+          if (
+            !input.changed ||
+            (round === undefined &&
+              (isRoutineHostScope(input.windowId) || deps.isRestrictedDeviceScope(input.windowId)))
+          )
+            return;
+          const { thread } = input;
+          const project = persistence.readProject(thread.projectId);
+          if (project?.type !== "code" || project.hooks === undefined) return;
+          const current = () => {
+            const live = persistence.readCodeThread(thread.id);
+            return (
+              live?.lifecycle === "active" &&
+              live.completedAt === undefined &&
+              live.executionPolicy !== "plan" &&
+              live.checkoutId === thread.checkoutId &&
+              live.projectId === thread.projectId &&
+              persistence.readProject(project.id)?.version === project.version &&
+              input.current()
+            );
+          };
+          const currentTurn = (followingOperationId?: string) => {
+            const latest = String(
+              latestProviderTurn(persistence.readCodeRuntimeWorks(thread.id))?.work.id,
+            );
+            return current() && (latest === operationId || latest === followingOperationId);
+          };
+          await deps.projectHooks.afterTurn(
+            {
+              mode: "code",
+              threadId: String(thread.id),
+              operationId,
+              root: input.root,
+              current,
+            },
+            project.hooks,
+            true,
+            round ?? 0,
+            async (prompt, nextRound, outside) => {
+              if (!currentTurn()) return false;
+              if (outside) {
+                const mark = externalContentIngestionStore.record({
+                  threadId: String(thread.id),
+                  provenance: { origin: "external-content", sourceLabel: "Project hook output" },
+                  contentReference: `project-hook:${operationId}`,
+                  correlationId: randomUUID(),
+                  authorized: true,
+                });
+                if (mark.kind !== "recorded" && mark.kind !== "already-recorded") return false;
+              }
+              return (
+                (
+                  await startHostCodeTurn(String(thread.id), prompt, "host", {
+                    round: nextRound,
+                    current: currentTurn,
+                  })
+                ).status === "started"
+              );
+            },
+          );
+        },
         connectorHistory: deps.connectorHistory,
         pullRequestLinks: pullRequestLinkService,
         stalledTurnLimitMs: (turn) =>
@@ -3329,6 +3429,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       threadId: string,
       prompt: string,
       origin: "host" | "runtime",
+      hook?: {
+        readonly round: number;
+        readonly current: (followingOperationId?: string) => boolean;
+      },
     ): Promise<
       | { readonly status: "started"; readonly turnId: string }
       | { readonly status: "busy" }
@@ -3350,23 +3454,30 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           threadAwaitsHarnessApproval(String(candidate)),
         decisionPending: (candidate) => codeTurnDecisions.forThread(candidate) !== undefined,
       }).state;
-      if (state !== "idle") return { status: "busy" };
+      if (state !== "idle" || hook?.current() === false) return { status: "busy" };
       const staged = await baseRouteCodeService.stageEvidence(ROUTINE_HOST_SCOPE_ID, id, prompt);
+      if (hook?.current() === false) return { status: "busy" };
       const operationId = randomUUID();
+      if (hook !== undefined) projectHookRounds.set(operationId, hook.round);
       // The runtime's own turn attaches to what its kept session already
       // runs. The runtime reads the mark once, when it launches the turn.
       if (origin === "runtime") runtimeStartedCodeTurns.add(operationId);
       let result: Awaited<ReturnType<typeof baseRouteCodeService.executeOperation>>;
       try {
-        result = await baseRouteCodeService.executeOperation(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-provider-turn",
-          operationId: decodeCodeOperationId(operationId),
-          threadId: id,
-          checkoutId: thread.checkoutId,
-          sessionId: decodeProviderSessionId(randomUUID()),
-          prompt: staged,
-        });
+        result = await baseRouteCodeService.executeOperation(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "start-provider-turn",
+            operationId: decodeCodeOperationId(operationId),
+            threadId: id,
+            checkoutId: thread.checkoutId,
+            sessionId: decodeProviderSessionId(randomUUID()),
+            prompt: staged,
+          },
+          hook === undefined ? undefined : { admissionCurrent: () => hook.current(operationId) },
+        );
       } catch (error) {
+        projectHookRounds.delete(operationId);
         runtimeStartedCodeTurns.delete(operationId);
         throw error;
       }
@@ -3375,6 +3486,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         (result.state === "running" || result.state === "waiting" || result.state === "completed")
       )
         return { status: "started", turnId: operationId };
+      projectHookRounds.delete(operationId);
       runtimeStartedCodeTurns.delete(operationId);
       return {
         status: "refused",

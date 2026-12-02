@@ -81,7 +81,7 @@ export interface NativeHarnessRoutingPanelProps {
  *   only takes over when that model stops answering.
  * - `advisor` runs only on the Advisor role, so the Advisor row's Off and
  *   removal are the whole truth.
- * - `planner`, `explorer`, `title`, `summary`, and `compaction` stay in the
+ * - `planner`, `explorer`, `title`, and `compaction` stay in the
  *   wire schema so saved routing still decodes, but are hidden here while no
  *   server caller resolves them.
  */
@@ -90,6 +90,7 @@ const EDITABLE_JOBS = [
   "implementer",
   "reviewer",
   "image-understanding",
+  "summary",
   "custom",
 ] as const satisfies ReadonlyArray<NativeHarnessJob>;
 type EditableJob = (typeof EDITABLE_JOBS)[number];
@@ -99,6 +100,7 @@ const JOB_LABELS: Readonly<Record<EditableJob, string>> = {
   implementer: "Implementing",
   reviewer: "Reviewing finished work",
   "image-understanding": "Reading images",
+  summary: "Repository lessons",
   custom: "Custom agents",
 };
 

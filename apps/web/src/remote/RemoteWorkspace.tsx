@@ -1,3 +1,4 @@
+import type { CodeOperationId } from "@octant/contracts/code-operations";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { readContinuationLink } from "../continuity/continuationLink";
@@ -12,7 +13,7 @@ import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { WorkThread } from "@octant/contracts/work-threads";
 import { buildModelPickerGroups, type PickerGroup } from "@octant/domain";
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CanvasWorkspaceTab } from "../canvas/CanvasWorkspaceTab";
 import { useChatController } from "../chat/useChatController";
 import { CodeThreadWorkspace } from "../code/CodeThreadWorkspace";
@@ -819,22 +820,39 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
   // captures and prompts are the person's on the host.
   const browserClient = props.actsAsHostPerson ? props.clients.browserAutomation : undefined;
   const [tool, setTool] = useState<RemoteThreadTool>();
+  const [attributionTurn, setAttributionTurn] = useState<{
+    readonly threadId: CodeThreadId;
+    readonly operationId: CodeOperationId;
+  }>();
   const [citedRequest, setCitedRequest] = useState<{ readonly file: CitedFile }>();
   const [reviewRequest, setReviewRequest] = useState<CodeReviewFileRequest>();
   // Another tool unmounts Files, so leaving it asks about unsaved edits as
   // its own close button does, and Cancel keeps it open with them.
-  const chooseTool = (next: RemoteThreadTool | undefined, chosen?: () => void) => {
-    if (tool !== "files" || next === "files" || activeThreadId === undefined) {
-      setTool(next);
-      chosen?.();
-      return;
-    }
-    void confirmFilesClose(filesCloseScope(undefined, String(activeThreadId))).then((ok) => {
-      if (!ok) return;
-      setTool(next);
-      chosen?.();
-    });
-  };
+  const chooseTool = useCallback(
+    (next: RemoteThreadTool | undefined, chosen?: () => void) => {
+      if (tool !== "files" || next === "files" || activeThreadId === undefined) {
+        setTool(next);
+        chosen?.();
+        return;
+      }
+      void confirmFilesClose(filesCloseScope(undefined, String(activeThreadId))).then((ok) => {
+        if (!ok) return;
+        setTool(next);
+        chosen?.();
+      });
+    },
+    [activeThreadId, tool],
+  );
+  const attributionReveal = useMemo(
+    () => ({
+      providers: props.providerGroups,
+      reveal: (threadId: CodeThreadId, operationId: CodeOperationId) => {
+        if (String(threadId) !== String(activeThreadId)) return;
+        chooseTool(undefined, () => setAttributionTurn({ threadId, operationId }));
+      },
+    }),
+    [activeThreadId, chooseTool, props.providerGroups],
+  );
   // Only a device offered the Simulator reads the checkout's root for an
   // Xcode project.
   const appleProjects = useAppleProjects(
@@ -986,6 +1004,13 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
           )}
           <div className="remote-code-thread" data-tool={tool === undefined ? "closed" : "open"}>
             <CodeThreadWorkspace
+              {...(attributionTurn !== undefined &&
+              String(attributionTurn.threadId) === String(activeThreadId)
+                ? {
+                    revealOperationId: attributionTurn.operationId,
+                    onTurnRevealed: () => setAttributionTurn(undefined),
+                  }
+                : {})}
               actsAsHostPerson={props.actsAsHostPerson}
               {...(codeCanvasClient === undefined ? {} : { canvasClient: codeCanvasClient })}
               {...(props.clients.browserAutomation === undefined
@@ -1020,6 +1045,7 @@ export function RemoteCodeSurface(props: RemoteCodeSurfaceProps) {
             {tool === "files" && listingClient !== undefined && activeThread !== undefined ? (
               <RemoteCodeFiles
                 controller={controller}
+                attributionReveal={attributionReveal}
                 editable={props.actsAsHostPerson && !threadReadOnly}
                 key={activeThread.id}
                 listingClient={listingClient}

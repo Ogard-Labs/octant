@@ -71,6 +71,7 @@ async function harness(timeoutMs = 10000) {
     status: "read" as "read" | "locked",
     reads: 0,
     gate: Promise.resolve(),
+    onRead: (): void => undefined,
   };
   const linked = makeLinkedSecretStores({
     statePath: join(directory, "linked.json"),
@@ -82,6 +83,7 @@ async function harness(timeoutMs = 10000) {
         probe: async () => "ready",
         read: async (requested) => {
           item.reads += 1;
+          item.onRead();
           await item.gate;
           return requested !== reference
             ? { status: "missing" }
@@ -97,14 +99,17 @@ async function harness(timeoutMs = 10000) {
   const endpoint: {
     status: number;
     gate: Promise<void>;
+    onRequest: () => void;
     body: { access_token: string; token_type: string; expires_in: number; scope?: string };
   } = {
     status: 200,
     gate: Promise.resolve(),
+    onRequest: () => undefined,
     body: { access_token: "fixture-short-token-12345", token_type: "Bearer", expires_in: 3600 },
   };
   const fetchPort = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
     requests.push({ url: String(input), ...(init === undefined ? {} : { init }) });
+    endpoint.onRequest();
     await endpoint.gate;
     return Response.json(endpoint.body, { status: endpoint.status });
   });
@@ -202,22 +207,39 @@ describe("Google command-line sessions from an explicitly selected linked accoun
     expect(h.requests).toHaveLength(0);
   });
   it("bounds a non-answering linked store and token endpoint without a late grant", async () => {
-    // The deadline also bounds the unblocked steps between the gated ones; at
-    // 50ms a loaded CI runner missed it on the second point, which left no
-    // pointer and answered "none" where the endpoint's bound was under test.
-    const h = await harness(500);
-    const blocked = Promise.withResolvers<void>();
-    h.item.gate = blocked.promise;
-    expect((await h.post("point", pointer)).body).toEqual({ status: "unavailable" });
-    blocked.resolve();
-    expect((await h.post("reference")).body).toEqual({ status: "none" });
-    await h.post("point", pointer);
+    const timeout = 50;
+    const h = await harness(timeout);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const itemStarted = Promise.withResolvers<void>();
+    const item = Promise.withResolvers<void>();
+    const endpointStarted = Promise.withResolvers<void>();
     const endpoint = Promise.withResolvers<void>();
-    h.endpoint.gate = endpoint.promise;
-    expect((await h.post("session")).body).toEqual({ status: "unavailable" });
-    endpoint.resolve();
-    await h.post("clear");
-    expect((await h.post("session")).body).toEqual({ status: "none" });
+    try {
+      h.item.onRead = itemStarted.resolve;
+      h.item.gate = item.promise;
+      const blockedPoint = h.post("point", pointer);
+      await itemStarted.promise;
+      await vi.advanceTimersByTimeAsync(timeout);
+      expect((await blockedPoint).body).toEqual({ status: "unavailable" });
+      item.resolve();
+      expect((await h.post("reference")).body).toEqual({ status: "none" });
+      expect((await h.post("point", pointer)).body).toEqual({ status: "pointed" });
+
+      h.endpoint.onRequest = endpointStarted.resolve;
+      h.endpoint.gate = endpoint.promise;
+      const blockedSession = h.post("session");
+      await endpointStarted.promise;
+      await vi.advanceTimersByTimeAsync(timeout);
+      expect((await blockedSession).body).toEqual({ status: "unavailable" });
+      expect(h.requests.at(-1)?.init?.signal?.aborted).toBe(true);
+      endpoint.resolve();
+      await h.post("clear");
+      expect((await h.post("session")).body).toEqual({ status: "none" });
+    } finally {
+      item.resolve();
+      endpoint.resolve();
+      vi.useRealTimers();
+    }
   });
   it.each(["wrong-account", "delegated-kind", "invalid-key"])(
     "refuses %s material without an exchange",

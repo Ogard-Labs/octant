@@ -1,3 +1,4 @@
+import { decodeCodeLineAttributionQuery } from "@octant/contracts/code-operations";
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import {
@@ -6323,6 +6324,77 @@ describe("Git history authority", () => {
   });
 });
 
+describe("line attribution authority", () => {
+  const query = decodeCodeLineAttributionQuery({
+    threadId: ids.thread,
+    checkoutId: ids.checkout,
+    path: "src/example.ts",
+    startLine: 1,
+    endLine: 3,
+    capture: { operationId: "00000000-0000-4000-8000-000000000998", cursor: 3 },
+  });
+  const call = { signal: new AbortController().signal, admissionCurrent: () => true };
+
+  it("reads only the thread's own checkout and rechecks window access before releasing its answer", async () => {
+    const history = vi.fn(() => []);
+    const read = vi.fn(async () => ({ status: "attributed" as const, ranges: [], turns: [] }));
+    const fixture = serviceFixture({ lineAttribution: { history, read } });
+
+    fixture.access.canAccessProject.mockReturnValueOnce(false);
+    await expect(fixture.service.readLineAttribution(ids.window, query, call)).rejects.toThrow();
+    await expect(
+      fixture.service.readLineAttribution(
+        ids.window,
+        {
+          ...query,
+          checkoutId: "00000000-0000-4000-8000-000000000999" as typeof query.checkoutId,
+        },
+        call,
+      ),
+    ).rejects.toThrow();
+    expect(history).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(fixture.roots.resolve).not.toHaveBeenCalled();
+
+    expect(await fixture.service.readLineAttribution(ids.window, query, call)).toMatchObject({
+      status: "attributed",
+    });
+    expect(history).toHaveBeenCalledWith(ids.thread, ids.checkout);
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query,
+        checkoutRoot: "/private/authorized-root",
+      }),
+    );
+
+    fixture.access.canAccessProject.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    await expect(fixture.service.readLineAttribution(ids.window, query, call)).rejects.toThrow();
+  });
+
+  it("refuses server Projects before reading a local path or its review history", async () => {
+    const history = vi.fn(() => []);
+    const read = vi.fn();
+    const fixture = serviceFixture({
+      checkout: decodeCodeCheckoutIdentity({
+        id: ids.checkout,
+        repositoryId,
+        kind: "remote-root",
+        availability: "available",
+        head: { kind: "none" },
+        observedAt: now,
+      }),
+      lineAttribution: { history, read },
+    });
+    expect(await fixture.service.readLineAttribution(ids.window, query, call)).toEqual({
+      status: "unavailable",
+      message: "Not available for server Projects.",
+    });
+    expect(fixture.roots.resolve).not.toHaveBeenCalled();
+    expect(history).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
 describe("a server Project's file browser and tests", () => {
   const serverCheckout = decodeCodeCheckoutIdentity({
     id: ids.checkout,
@@ -7489,6 +7561,7 @@ function serviceFixture(
     readonly unfinishedWork?: CodeServiceOptions["unfinishedWork"];
     readonly openFollowUps?: CodeServiceOptions["openFollowUps"];
     readonly gitHistory?: CodeServiceOptions["gitHistory"];
+    readonly lineAttribution?: CodeServiceOptions["lineAttribution"];
     readonly serverGitHistory?: CodeServiceOptions["serverGitHistory"];
     readonly liveTurns?: CodeServiceOptions["liveTurns"];
     readonly awaitsHarnessApproval?: CodeServiceOptions["awaitsHarnessApproval"];
@@ -7633,6 +7706,7 @@ function serviceFixture(
       : { managedThreadCreation: options.managedThreadCreation }),
     ...(options.probeProvider === undefined ? {} : { probeProvider: options.probeProvider }),
     ...(options.gitHistory === undefined ? {} : { gitHistory: options.gitHistory }),
+    ...(options.lineAttribution === undefined ? {} : { lineAttribution: options.lineAttribution }),
     ...(options.serverGitHistory === undefined
       ? {}
       : { serverGitHistory: options.serverGitHistory }),

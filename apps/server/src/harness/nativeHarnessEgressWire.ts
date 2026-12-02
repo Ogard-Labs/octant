@@ -1,7 +1,7 @@
 /**
  * What the harness tool egress proxy reads before it decides: one HTTP/1.x
  * request head from a confined command and, inside a tunnel, the server name
- * of a TLS ClientHello. Canonical: docs/architecture.md § Harness tool egress
+ * of a TLS ClientHello. Canonical: docs/design/network-egress.md § Harness tool egress
  * rules.
  *
  * Both readers refuse what they cannot read one way only. A proxy and an
