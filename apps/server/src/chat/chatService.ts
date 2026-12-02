@@ -1113,10 +1113,7 @@ export type ChatExtensionSelectionContextResolver = (input: {
 }>;
 
 interface ProviderRuntimeRegistryLike {
-  readonly setObservedState: (
-    value: unknown,
-    options?: { readonly preserveRunningProcess?: boolean },
-  ) => ProviderObservedState;
+  readonly setObservedState: (value: unknown) => ProviderObservedState;
   readonly observedState: (instanceId: ProviderInstanceId) => ProviderObservedState | undefined;
   readonly setVerifiedToolModels: (
     instanceId: ProviderInstanceId,
@@ -6725,13 +6722,10 @@ export class ChatService {
       // kept with the catalogue; after a restart the probe knows neither.
       const withFacts = carryModelContextWindowFacts(probe.models, persistedCatalog?.models);
       if (withFacts !== probe.models) {
-        probe = this.#providerRuntimeRegistry?.setObservedState(
-          {
-            ...probe,
-            models: withFacts,
-          },
-          { preserveRunningProcess: true },
-        ) ?? {
+        probe = this.#providerRuntimeRegistry?.setObservedState({
+          ...probe,
+          models: withFacts,
+        }) ?? {
           ...probe,
           models: withFacts,
         };
@@ -6758,9 +6752,7 @@ export class ChatService {
       // accepting the SearXNG research tool) sees it. Without this, preflight
       // would pass but the actual turn would fail as "App-managed tools are
       // unsupported" until the user runs Settings → Check connection.
-      probe =
-        this.#providerRuntimeRegistry?.setObservedState(probe, { preserveRunningProcess: true }) ??
-        probe;
+      probe = this.#providerRuntimeRegistry?.setObservedState(probe) ?? probe;
       this.#providerRuntimeRegistry?.setVerifiedToolModels(providerInstanceId, hostVerified);
       return { ...probe, verifiedToolModelIds: hostVerified };
     } catch (error) {

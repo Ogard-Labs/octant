@@ -68,7 +68,12 @@ import {
   type AcpReportedUsageState,
   type AcpUsageState,
 } from "./acpUsage";
-import { ACP_CLIENT_TERMINAL_TOOL_NAMES, ACP_CLIENT_TOOL_NAMES } from "@octant/provider-sdk";
+import {
+  ACP_CLIENT_TERMINAL_TOOL_NAMES,
+  ACP_CLIENT_TOOL_NAMES,
+  type ProviderActiveSessionHandle,
+  type ProviderRuntimeLifecyclePort,
+} from "@octant/provider-sdk";
 import {
   attachmentMediaTypeToModality,
   rejectUnsupportedChatTurn,
@@ -115,8 +120,6 @@ import {
 import type { ManagedToolAnswer, ManagedToolCallContext } from "./managedMcpTools";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import {
-  type ActiveProviderSession,
-  type ProviderRuntimeRegistry,
   type ProviderDriverRuntimeRegistry,
   trackProviderProcess,
 } from "./providerRuntimeRegistry";
@@ -175,6 +178,7 @@ export interface AcpDriverOptions {
   readonly managedHome: string;
   readonly process: AcpProcessPort;
   readonly runtimeRegistry: ProviderDriverRuntimeRegistry;
+  readonly runtimeLifecycle?: ProviderRuntimeLifecyclePort;
   /** The sign-in the instance is configured with. */
   readonly authentication?: AcpAgentAuthentication;
   /** The Google Cloud project an `agent-platform` instance signs in to. */
@@ -252,7 +256,7 @@ interface AcpRetainedRuntime {
 
 interface SessionState {
   readonly runtime: AcpRetainedRuntime;
-  readonly activeSession: ActiveProviderSession;
+  readonly activeSession: ProviderActiveSessionHandle | undefined;
   completed: boolean;
   readonly releaseOwnership: () => void;
   readonly releaseTaskOwnership: () => void;
@@ -909,7 +913,7 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
   /** A managed-home process used for probing and delegated authentication. */
   const managedHomeClient = Effect.gen(function* () {
     const apiKey = yield* resolveApiKey(options);
-    let receipt: Awaited<ReturnType<ProviderRuntimeRegistry["trackProcess"]>> | undefined;
+    let receipt: Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>> | undefined;
     const connection = yield* options.process.start({
       profile,
       binaryPath: options.binaryPath,
@@ -1172,9 +1176,7 @@ export function makeAcpDriver(options: AcpDriverOptions): ProviderDriver {
           profile.discoverModelOptions === true ? optionsByModel : undefined,
         );
         const listed = advertised.length === 0 ? observed : { ...observed, commands: advertised };
-        const stored = options.runtimeRegistry.setObservedState(listed, {
-          preserveRunningProcess: true,
-        });
+        const stored = options.runtimeRegistry.setObservedState(listed);
         return stored.processState === listed.processState
           ? listed
           : { ...listed, processState: stored.processState };
@@ -1287,7 +1289,7 @@ function makeConnection(
       state.managedTools = undefined;
       await state.runtime.close();
       state.releaseOwnership();
-      state.activeSession.end();
+      state.activeSession?.end();
     };
 
     yield* Effect.addFinalizer(() =>
@@ -1696,7 +1698,7 @@ function makeConnection(
           : { unseenChildCalls: profile.unseenChildCalls }),
         ...(profile.toleratesStrayUpdates === true ? { toleratesStrayUpdates: true as const } : {}),
       };
-      const activeSession = options.runtimeRegistry.beginActiveSession(options.instanceId);
+      const activeSession = options.runtimeLifecycle?.beginActiveSession(options.instanceId);
       let state!: SessionState;
       const removeNotification = client.onNotification((message) =>
         handleNotification(state, message),
@@ -1735,7 +1737,7 @@ function makeConnection(
       );
       sessions.set(input.sessionId, state);
       runtime.activate(() => {
-        if (!state.closed) activeSession.markProcessStopped();
+        if (!state.closed) activeSession?.markProcessStopped();
       });
       resumeIdentities.set(source.sessionId, {
         root: projectRoot,
@@ -1779,7 +1781,7 @@ function makeConnection(
           );
         }
         const apiKey = apiKeyExit.value;
-        let receipt: Awaited<ReturnType<ProviderRuntimeRegistry["trackProcess"]>> | undefined;
+        let receipt: Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>> | undefined;
         const startedExit = await Effect.runPromiseExit(
           options.process
             .start({
@@ -2898,7 +2900,7 @@ function makeConnection(
                   state.runtime.history.set(id, tool);
                 state.runtime.idle();
                 sessions.delete(sessionId);
-                state.activeSession.end();
+                state.activeSession?.end();
                 state.releaseTaskOwnership();
                 await options.runtimeRegistry.retainNativeSessionRuntime(
                   options.instanceId,

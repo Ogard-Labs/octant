@@ -989,7 +989,7 @@ export function makeOutsideHarnessEndpointProxy(
       lastSuccessfulProbeAt: observedAt,
       observedAt,
     });
-    const stored = registry.setObservedState(observed, { preserveRunningProcess: true });
+    const stored = registry.setObservedState(observed);
     return stored.processState === observed.processState
       ? observed
       : { ...observed, processState: stored.processState };
@@ -1013,7 +1013,6 @@ export function makeOutsideHarnessEndpointProxy(
         }),
         observedAt: clock() as UtcTimestamp,
       }),
-      { preserveRunningProcess: true },
     );
   };
 

@@ -628,32 +628,29 @@ function recordObservedTurn(
     current?.models ?? manualModels(options.configuration.manualModelIds),
     result.verifiedManualModelId ?? "",
   );
-  options.runtimeRegistry.setObservedState(
-    {
-      instanceId: options.instanceId,
-      readiness: current?.readiness ?? "degraded",
-      processState: "stopped",
-      observedProtocol: result.protocol,
-      ...(authStrategyOf(options) !== "none" ? { credentialStatus: "stored" } : {}),
-      ...(current?.directoryBinding === undefined
-        ? {}
-        : { directoryBinding: current.directoryBinding }),
-      models,
-      capabilities: {
-        ...capabilitiesFor(options),
-        nativeAttachments: attachedImagesSupport(models),
-        streaming: result.protocol === "chat-completions" ? result.streaming : "supported",
-        reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
-        usage: result.usage === undefined ? "unavailable" : "supported",
-      },
-      ...(current?.message === undefined ? {} : { message: current.message }),
-      ...(current?.lastSuccessfulProbeAt === undefined
-        ? {}
-        : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
-      observedAt: clock(),
+  options.runtimeRegistry.setObservedState({
+    instanceId: options.instanceId,
+    readiness: current?.readiness ?? "degraded",
+    processState: "stopped",
+    observedProtocol: result.protocol,
+    ...(authStrategyOf(options) !== "none" ? { credentialStatus: "stored" } : {}),
+    ...(current?.directoryBinding === undefined
+      ? {}
+      : { directoryBinding: current.directoryBinding }),
+    models,
+    capabilities: {
+      ...capabilitiesFor(options),
+      nativeAttachments: attachedImagesSupport(models),
+      streaming: result.protocol === "chat-completions" ? result.streaming : "supported",
+      reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
+      usage: result.usage === undefined ? "unavailable" : "supported",
     },
-    { preserveRunningProcess: true },
-  );
+    ...(current?.message === undefined ? {} : { message: current.message }),
+    ...(current?.lastSuccessfulProbeAt === undefined
+      ? {}
+      : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
+    observedAt: clock(),
+  });
 }
 
 function oauthResolverInput(
@@ -786,9 +783,7 @@ function recordProbe(
     lastSuccessfulProbeAt: observedAt,
     observedAt,
   });
-  const stored = options.runtimeRegistry.setObservedState(probe, {
-    preserveRunningProcess: true,
-  });
+  const stored = options.runtimeRegistry.setObservedState(probe);
   return stored.processState === probe.processState
     ? probe
     : { ...probe, processState: stored.processState };

@@ -20,6 +20,10 @@ import {
 } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import type {
+  ProviderActiveSessionHandle,
+  ProviderRuntimeLifecyclePort,
+} from "@octant/provider-sdk/runtime-lifecycle";
+import type {
   ProviderConnection,
   ProviderDriver,
   ProviderOwnChannels,
@@ -52,8 +56,6 @@ import {
   type PiManagedToolsBridge,
 } from "./piManagedTools";
 import {
-  type ActiveProviderSession,
-  type ProviderRuntimeRegistry,
   type ProviderDriverRuntimeRegistry,
   trackProviderProcess,
 } from "./providerRuntimeRegistry";
@@ -82,6 +84,7 @@ export interface PiDriverOptions {
   readonly piHome: string;
   readonly process: PiProcessPort;
   readonly runtimeRegistry: ProviderDriverRuntimeRegistry;
+  readonly runtimeLifecycle?: ProviderRuntimeLifecyclePort;
   readonly clientFactory?: (connection: PiRpcConnection) => PiClientPort;
   readonly clock?: () => string;
   readonly correlationId?: () => string;
@@ -131,7 +134,7 @@ interface SessionState {
   readonly client: PiClientPort;
   readonly removeEvent: () => void;
   readonly runtime: PiRuntime;
-  readonly activeSession: ActiveProviderSession;
+  readonly activeSession: ProviderActiveSessionHandle | undefined;
   completed: boolean;
   readonly approvals: Map<string, PendingApproval>;
   readonly tools: Map<
@@ -375,7 +378,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           description: "Octant provider capability probe.",
           inputSchema: { type: "object", properties: {} },
         } satisfies ProviderToolDefinition;
-        let receipt: Awaited<ReturnType<ProviderRuntimeRegistry["trackProcess"]>> | undefined;
+        let receipt: Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>> | undefined;
         const connection = yield* options.process.start({
           binaryPath: options.binaryPath,
           root: options.piHome,
@@ -427,9 +430,7 @@ export function makePiDriver(options: PiDriverOptions): ProviderDriver {
           lastSuccessfulProbeAt: observedAt,
           observedAt,
         });
-        const stored = options.runtimeRegistry.setObservedState(result, {
-          preserveRunningProcess: true,
-        });
+        const stored = options.runtimeRegistry.setObservedState(result);
         return stored.processState === result.processState
           ? result
           : { ...result, processState: stored.processState };
@@ -617,7 +618,7 @@ function makeConnection(
       state.approvals.clear();
       cancelPendingTools(state);
       await state.runtime.close();
-      state.activeSession.end();
+      state.activeSession?.end();
     };
 
     yield* Effect.addFinalizer(() =>
@@ -1082,7 +1083,9 @@ function makeConnection(
                   resultJson: '{"error":"tool-unavailable"}',
                   isError: true,
                 }));
-              let receipt: Awaited<ReturnType<ProviderRuntimeRegistry["trackProcess"]>> | undefined;
+              let receipt:
+                | Awaited<ReturnType<ProviderDriverRuntimeRegistry["trackProcess"]>>
+                | undefined;
               const processConnection = await Effect.runPromise(
                 options.process
                   .start({
@@ -1191,7 +1194,7 @@ function makeConnection(
                 ...(rememberedToolCalls.get(input.sessionId) ?? []),
               ].slice(-MAX_REMEMBERED_TOOL_CALLS),
             );
-            const activeSession = options.runtimeRegistry.beginActiveSession(options.instanceId);
+            const activeSession = options.runtimeLifecycle?.beginActiveSession(options.instanceId);
             const state: SessionState = {
               sessionId: input.sessionId,
               executionPolicy: input.executionPolicy,
@@ -1224,7 +1227,7 @@ function makeConnection(
               (event) => handleEvent(state, event),
               () => {
                 if (state.closed) return;
-                activeSession.markProcessStopped();
+                activeSession?.markProcessStopped();
                 if (!state.terminal) {
                   state.terminal = true;
                   reportSpentUsage(state);
@@ -1508,7 +1511,7 @@ function makeConnection(
                 for (const [id, tool] of [...state.tools].slice(-MAX_REMEMBERED_TOOL_CALLS))
                   state.runtime.history.set(id, tool.name);
                 sessions.delete(sessionId);
-                state.activeSession.end();
+                state.activeSession?.end();
                 await options.runtimeRegistry.retainNativeSessionRuntime(
                   options.instanceId,
                   sessionId,

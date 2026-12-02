@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Effect, Exit, Scope } from "effect";
-import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000001");
 const otherId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000002");
@@ -292,6 +295,7 @@ describe("ProviderRuntimeRegistry", () => {
 
   it("preserves a running process across routine probe refreshes during active sessions while still reporting an actual stop", () => {
     const registry = new ProviderRuntimeRegistry();
+    const lifecycle = createProviderRuntimeLifecyclePort(registry);
     const readyProbe = decodeProviderObservedState({
       instanceId,
       readiness: "ready",
@@ -304,13 +308,12 @@ describe("ProviderRuntimeRegistry", () => {
     expect(registry.observedState(instanceId)?.processState).toBe("stopped");
     expect(registry.attentionReason()).toBeUndefined();
 
-    registry.setActiveSessionCount(instanceId, 1);
-    registry.setObservedProcessState(instanceId, "running");
+    const session = lifecycle.beginActiveSession(instanceId);
     expect(registry.observedState(instanceId)?.processState).toBe("running");
     expect(registry.attentionReason()).toBeUndefined();
 
     // A routine probe refresh during an active session must not clobber running back to stopped.
-    const refreshed = registry.setObservedState(readyProbe, { preserveRunningProcess: true });
+    const refreshed = registry.setObservedState(readyProbe);
     expect(refreshed.processState).toBe("running");
     expect(registry.observedState(instanceId)?.processState).toBe("running");
     expect(registry.attentionReason()).toBeUndefined();
@@ -320,7 +323,7 @@ describe("ProviderRuntimeRegistry", () => {
     expect(registry.observedState(instanceId)?.processState).toBe("stopped");
     expect(registry.attentionReason()).toBe("provider-stopped");
 
-    const afterCrash = registry.setObservedState(readyProbe, { preserveRunningProcess: true });
+    const afterCrash = registry.setObservedState(readyProbe);
     expect(afterCrash.processState).toBe("stopped");
     expect(registry.attentionReason()).toBe("provider-stopped");
 
@@ -335,14 +338,15 @@ describe("ProviderRuntimeRegistry", () => {
         capabilities,
         observedAt: "2026-07-14T10:01:00.000Z",
       }),
-      { preserveRunningProcess: true },
     );
     expect(unavailable.processState).toBe("stopped");
     expect(registry.attentionReason()).toBe("provider-stopped");
+    session.end();
   });
 
   it("tracks unexpectedly stopped active sessions per instance, keeps provider-stopped until every crashed session ends, and restores running for healthy survivors", () => {
     const registry = new ProviderRuntimeRegistry();
+    const lifecycle = createProviderRuntimeLifecyclePort(registry);
     const readyProbe = decodeProviderObservedState({
       instanceId,
       readiness: "ready",
@@ -353,8 +357,8 @@ describe("ProviderRuntimeRegistry", () => {
     });
     registry.setObservedState(readyProbe);
 
-    const s1 = registry.beginActiveSession(instanceId);
-    const s2 = registry.beginActiveSession(instanceId);
+    const s1 = lifecycle.beginActiveSession(instanceId);
+    const s2 = lifecycle.beginActiveSession(instanceId);
     expect(registry.activeSessionCount(instanceId)).toBe(2);
     expect(registry.observedState(instanceId)?.processState).toBe("running");
     expect(registry.attentionReason()).toBeUndefined();
@@ -366,15 +370,13 @@ describe("ProviderRuntimeRegistry", () => {
     expect(registry.attentionReason()).toBe("provider-stopped");
 
     // Starting s3 while s1 is still crashed must not clear provider-stopped.
-    const s3 = registry.beginActiveSession(instanceId);
+    const s3 = lifecycle.beginActiveSession(instanceId);
     expect(registry.activeSessionCount(instanceId)).toBe(3);
     expect(registry.observedState(instanceId)?.processState).toBe("stopped");
     expect(registry.attentionReason()).toBe("provider-stopped");
 
     // Routine probes while s1 is crashed must not clear provider-stopped.
-    const probeDuringCrash = registry.setObservedState(readyProbe, {
-      preserveRunningProcess: true,
-    });
+    const probeDuringCrash = registry.setObservedState(readyProbe);
     expect(probeDuringCrash.processState).toBe("stopped");
     expect(registry.attentionReason()).toBe("provider-stopped");
 
@@ -403,10 +405,10 @@ describe("ProviderRuntimeRegistry", () => {
 
     // A crash before any observation is not masked when the first routine probe arrives.
     registry.clearObservedState(instanceId);
-    const s4 = registry.beginActiveSession(instanceId);
-    const s5 = registry.beginActiveSession(instanceId);
+    const s4 = lifecycle.beginActiveSession(instanceId);
+    const s5 = lifecycle.beginActiveSession(instanceId);
     s4.markProcessStopped();
-    const firstProbe = registry.setObservedState(readyProbe, { preserveRunningProcess: true });
+    const firstProbe = registry.setObservedState(readyProbe);
     expect(firstProbe.processState).toBe("stopped");
     expect(registry.attentionReason()).toBe("provider-stopped");
     s4.end();
@@ -416,8 +418,8 @@ describe("ProviderRuntimeRegistry", () => {
     expect(registry.observedState(instanceId)?.processState).toBe("stopped");
 
     // A failed readiness probe during a crash is not overwritten back to running when the crashed session ends.
-    const s6 = registry.beginActiveSession(instanceId);
-    const s7 = registry.beginActiveSession(instanceId);
+    const s6 = lifecycle.beginActiveSession(instanceId);
+    const s7 = lifecycle.beginActiveSession(instanceId);
     s6.markProcessStopped();
     registry.setObservedState(
       decodeProviderObservedState({
@@ -428,7 +430,6 @@ describe("ProviderRuntimeRegistry", () => {
         capabilities,
         observedAt: "2026-07-14T10:02:00.000Z",
       }),
-      { preserveRunningProcess: true },
     );
     s6.end();
     expect(registry.activeSessionCount(instanceId)).toBe(1);

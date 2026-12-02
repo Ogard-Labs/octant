@@ -85,7 +85,10 @@ import {
   makeClaudeProcessLive,
   type ClaudeProcessPort,
 } from "./claudeProcess";
-import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 import { draftGitText } from "../code/codeGitDraftService";
 import { makeContextSummaryGenerator } from "../context/contextSummaryGenerator";
 import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
@@ -440,6 +443,7 @@ function harness(
       sdk,
       credentialResolver,
       runtimeRegistry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(runtimeRegistry),
       resumeIdentityPort,
       permissionPersistence: () => permissionPersistence,
       makeEnvironmentScope: options.makeEnvironmentScope ?? makeEnvironmentScope,

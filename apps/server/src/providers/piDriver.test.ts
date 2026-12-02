@@ -23,7 +23,10 @@ import { makePiDriver, type PiClientPort } from "./piDriver";
 import { piToolCatalogAttestation, type PiProcessPort, type PiRpcConnection } from "./piProcess";
 import { createPiManagedToolsBridge, type PiManagedToolsBridge } from "./piManagedTools";
 import type { PiRpcEvent } from "./piRpcClient";
-import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000701");
 const sessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000702");
@@ -164,6 +167,7 @@ function fixture(
     piHome,
     process: processPort,
     runtimeRegistry: registry,
+    runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
     clientFactory: () => client,
     clock: () => "2026-07-18T06:00:00.000Z",
     correlationId: () => "80000000-0000-4000-8000-000000000703",
@@ -1718,6 +1722,7 @@ describe("Pi provider driver", () => {
       piHome: "/managed/pi",
       process: processPort,
       runtimeRegistry: registry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
       clientFactory: () => client,
       clock: () => "2026-07-18T06:00:00.000Z",
       correlationId: () => "80000000-0000-4000-8000-000000000703",
@@ -1824,6 +1829,7 @@ it("reports running during active Pi sessions, preserves it across probes, and r
     piHome: "/managed/pi",
     process: processPort,
     runtimeRegistry: registry,
+    runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
     clientFactory: () => client,
     clock: () => "2026-07-18T06:00:00.000Z",
     correlationId: () => "80000000-0000-4000-8000-000000000704",
@@ -1943,6 +1949,7 @@ it("restores running process state for surviving healthy Pi sessions once a cras
     piHome: "/managed/pi",
     process: processPort,
     runtimeRegistry: registry,
+    runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
     clientFactory: (connection) => clientsByRpc.get(connection.rpc) ?? probeClient,
     clock: () => "2026-07-18T06:00:00.000Z",
     correlationId: () => "80000000-0000-4000-8000-000000000705",

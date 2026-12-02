@@ -129,9 +129,7 @@ export function makeAzureFoundryDriver(options: AzureFoundryDriverOptions): Harn
           // base probe already saved the generic observation before this
           // wrapper runs, so without this the registry would not carry the
           // filtered catalog, degraded readiness, or warning message.
-          const stored = options.runtimeRegistry.setObservedState(adjusted, {
-            preserveRunningProcess: true,
-          });
+          const stored = options.runtimeRegistry.setObservedState(adjusted);
           return stored.processState === adjusted.processState
             ? adjusted
             : { ...adjusted, processState: stored.processState };

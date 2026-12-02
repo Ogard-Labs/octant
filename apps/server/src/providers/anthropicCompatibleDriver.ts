@@ -371,31 +371,28 @@ function recordObservedTurn(
     current?.models ?? manualModels(options.configuration.manualModelIds),
     result.verifiedManualModelId ?? "",
   );
-  options.runtimeRegistry.setObservedState(
-    {
-      instanceId: options.instanceId,
-      readiness: current?.readiness ?? "degraded",
-      processState: "stopped",
-      ...(options.configuration.authentication !== "none" ? { credentialStatus: "stored" } : {}),
-      ...(current?.directoryBinding === undefined
-        ? {}
-        : { directoryBinding: current.directoryBinding }),
-      models,
-      capabilities: {
-        ...capabilitiesFor(options),
-        nativeAttachments: attachedImagesSupport(models),
-        streaming: "supported",
-        reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
-        usage: result.usage === undefined ? "unavailable" : "supported",
-      },
-      ...(current?.message === undefined ? {} : { message: current.message }),
-      ...(current?.lastSuccessfulProbeAt === undefined
-        ? {}
-        : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
-      observedAt: clock(),
+  options.runtimeRegistry.setObservedState({
+    instanceId: options.instanceId,
+    readiness: current?.readiness ?? "degraded",
+    processState: "stopped",
+    ...(options.configuration.authentication !== "none" ? { credentialStatus: "stored" } : {}),
+    ...(current?.directoryBinding === undefined
+      ? {}
+      : { directoryBinding: current.directoryBinding }),
+    models,
+    capabilities: {
+      ...capabilitiesFor(options),
+      nativeAttachments: attachedImagesSupport(models),
+      streaming: "supported",
+      reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
+      usage: result.usage === undefined ? "unavailable" : "supported",
     },
-    { preserveRunningProcess: true },
-  );
+    ...(current?.message === undefined ? {} : { message: current.message }),
+    ...(current?.lastSuccessfulProbeAt === undefined
+      ? {}
+      : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
+    observedAt: clock(),
+  });
 }
 
 function endpointFor(
@@ -544,9 +541,7 @@ function recordProbe(
     lastSuccessfulProbeAt: observedAt,
     observedAt,
   });
-  const stored = options.runtimeRegistry.setObservedState(probe, {
-    preserveRunningProcess: true,
-  });
+  const stored = options.runtimeRegistry.setObservedState(probe);
   return stored.processState === probe.processState
     ? probe
     : { ...probe, processState: stored.processState };

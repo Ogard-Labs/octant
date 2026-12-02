@@ -9,6 +9,10 @@ import {
   type ProviderSlashCommand,
 } from "@octant/contracts";
 import type { ProviderFailure } from "@octant/contracts";
+import type {
+  ProviderActiveSessionHandle,
+  ProviderRuntimeLifecyclePort,
+} from "@octant/provider-sdk";
 import { Effect } from "effect";
 import type { CompatibleProtocol } from "./openAiProtocolSelection";
 import {
@@ -62,9 +66,29 @@ export interface ProviderRuntimeAcquireOptions<T> {
 /**
  * The registry as a provider driver holds it. The Verify tools record is the
  * host's: a driver that could write it would admit Octant's tools for a model
- * no person verified, so the record's writer is left out.
+ * no person verified, so the record's writer is left out. Active-session
+ * lifecycle reporting goes through the public `ProviderRuntimeLifecyclePort`
+ * from `@octant/provider-sdk`, so host-internal lifecycle accounting methods
+ * are left out too.
  */
-export type ProviderDriverRuntimeRegistry = Omit<ProviderRuntimeRegistry, "setVerifiedToolModels">;
+export type ProviderDriverRuntimeRegistry = Omit<
+  ProviderRuntimeRegistry,
+  "setVerifiedToolModels" | "beginActiveSession" | "setObservedProcessState"
+>;
+
+/**
+ * Adapts the host's runtime registry to the public, provider-neutral
+ * {@link ProviderRuntimeLifecyclePort} so provider drivers report active
+ * session lifecycle through `@octant/provider-sdk` without holding direct
+ * access to host-internal registry accounting.
+ */
+export function createProviderRuntimeLifecyclePort(
+  registry: ProviderRuntimeRegistry,
+): ProviderRuntimeLifecyclePort {
+  return {
+    beginActiveSession: (instanceId) => registry.beginActiveSession(instanceId),
+  };
+}
 
 export function trackProviderProcess<
   T extends { readonly pid: number; readonly exited: Promise<void> },
@@ -123,15 +147,8 @@ export class ProviderExecutableUpdateRejected extends Error {
 /** The category of what needs a look on this host; see `attentionReason`. */
 export type HostAttentionReason = "provider-not-ready" | "provider-stopped";
 
-/**
- * Lifecycle handle for one active session backed by its own subprocess.
- * Unexpected mid-session stops keep the instance `"stopped"` (raising
- * `provider-stopped`) until every stopped session ends; once the last one
- * ends, surviving healthy sessions restore `"running"`.
- */
-export interface ActiveProviderSession {
-  readonly markProcessStopped: () => void;
-  readonly end: () => void;
+function isNonFailureReadiness(readiness: ProviderObservedState["readiness"]): boolean {
+  return readiness === "ready" || readiness === "degraded" || readiness === "checking";
 }
 
 export class ProviderRuntimeRegistry {
@@ -149,6 +166,7 @@ export class ProviderRuntimeRegistry {
     ReadonlyArray<ProviderModelId>
   >();
   readonly #activeSessionsByInstance = new Map<ProviderInstanceId, number>();
+  readonly #lifecycleSessionsByInstance = new Map<ProviderInstanceId, number>();
   readonly #stoppedSessionsByInstance = new Map<ProviderInstanceId, number>();
   readonly #compatibleProtocols = new Map<ProviderInstanceId, CompatibleProtocol>();
   readonly #runtimes = new Map<string, RuntimeEntry>();
@@ -185,17 +203,15 @@ export class ProviderRuntimeRegistry {
    * driver that claimed a model verified would otherwise widen tool admission
    * for it. The host's own record is kept across the replacement instead.
    *
-   * When `preserveRunningProcess` is set (routine probes and turn
-   * observations), a non-failure observation carrying `processState: "stopped"`
-   * does not clobber a live running process while sessions are active; an
-   * explicit stop or crash (without this option, or with failure readiness)
-   * still records `"stopped"` so `/health` raises `provider-stopped`.
+   * For instances whose active sessions are tracked through
+   * {@link beginActiveSession}, a non-failure observation carrying
+   * `processState: "stopped"` (such as a routine probe or turn summary) does
+   * not clobber a live running process while every tracked session is healthy;
+   * an explicit stop, a crashed session, or a failure readiness still records
+   * `"stopped"` so `/health` raises `provider-stopped`.
    */
-  setObservedState(
-    value: unknown,
-    options?: { readonly preserveRunningProcess?: boolean },
-  ): ProviderObservedState {
-    return this.#storeObservedState(decodeProviderObservedState(value), options);
+  setObservedState(value: unknown): ProviderObservedState {
+    return this.#storeObservedState(decodeProviderObservedState(value), true);
   }
 
   /**
@@ -208,7 +224,7 @@ export class ProviderRuntimeRegistry {
   ): ProviderObservedState | undefined {
     const current = this.#observedByInstance.get(instanceId);
     if (current === undefined || current.processState === processState) return current;
-    return this.#storeObservedState({ ...current, processState });
+    return this.#storeObservedState({ ...current, processState }, false);
   }
 
   /**
@@ -224,7 +240,7 @@ export class ProviderRuntimeRegistry {
     const current = this.#observedByInstance.get(instanceId);
     if (current === undefined) return undefined;
     this.#verifiedToolModelsByInstance.set(instanceId, [...modelIds]);
-    return this.#storeObservedState(current);
+    return this.#storeObservedState(current, false);
   }
 
   /**
@@ -240,7 +256,7 @@ export class ProviderRuntimeRegistry {
     const current = this.#observedByInstance.get(instanceId);
     if (current === undefined) return undefined;
     const { commands: _previous, ...rest } = current;
-    return this.#storeObservedState(commands.length === 0 ? rest : { ...rest, commands });
+    return this.#storeObservedState(commands.length === 0 ? rest : { ...rest, commands }, false);
   }
 
   clearObservedState(instanceId: ProviderInstanceId): void {
@@ -250,19 +266,17 @@ export class ProviderRuntimeRegistry {
 
   #storeObservedState(
     value: ProviderObservedState,
-    options?: { readonly preserveRunningProcess?: boolean },
+    preserveRunningLifecycleProcess: boolean,
   ): ProviderObservedState {
     const { verifiedToolModelIds: _notTheHostRecord, ...observed } = value;
     const current = this.#observedByInstance.get(observed.instanceId);
     const preserveRunning =
-      options?.preserveRunningProcess === true &&
+      preserveRunningLifecycleProcess &&
       observed.processState === "stopped" &&
-      this.activeSessionCount(observed.instanceId) > 0 &&
+      this.#lifecycleSessionCount(observed.instanceId) > 0 &&
       this.#stoppedSessionCount(observed.instanceId) === 0 &&
       (current === undefined || current.processState === "running") &&
-      (observed.readiness === "ready" ||
-        observed.readiness === "degraded" ||
-        observed.readiness === "checking");
+      isNonFailureReadiness(observed.readiness);
     const effective = preserveRunning
       ? { ...observed, processState: "running" as const }
       : observed;
@@ -328,6 +342,7 @@ export class ProviderRuntimeRegistry {
     }
     if (count === 0) {
       this.#activeSessionsByInstance.delete(instanceId);
+      this.#lifecycleSessionsByInstance.delete(instanceId);
       this.#stoppedSessionsByInstance.delete(instanceId);
     } else {
       this.#activeSessionsByInstance.set(instanceId, count);
@@ -335,15 +350,17 @@ export class ProviderRuntimeRegistry {
   }
 
   /**
-   * Accounts for one active session backed by its own subprocess. While any
-   * active session on the instance has stopped unexpectedly, the instance stays
-   * `"stopped"` so `/health` raises `provider-stopped`; once the last stopped
-   * session ends, healthy survivors restore `"running"` instead of staying
-   * stuck in `provider-stopped` for their remaining lifetime.
+   * Accounts for one active session backed by its own subprocess or managed
+   * transport. While any active session on the instance has stopped
+   * unexpectedly, the instance stays `"stopped"` so `/health` raises
+   * `provider-stopped`; once the last stopped session ends, healthy survivors
+   * restore `"running"` instead of staying stuck in `provider-stopped` for
+   * their remaining lifetime.
    */
-  beginActiveSession(instanceId: ProviderInstanceId): ActiveProviderSession {
+  beginActiveSession(instanceId: ProviderInstanceId): ProviderActiveSessionHandle {
     const nextCount = this.activeSessionCount(instanceId) + 1;
     this.setActiveSessionCount(instanceId, nextCount);
+    this.#lifecycleSessionsByInstance.set(instanceId, this.#lifecycleSessionCount(instanceId) + 1);
     if (this.#stoppedSessionCount(instanceId) === 0) {
       this.setObservedProcessState(instanceId, "running");
     }
@@ -365,23 +382,25 @@ export class ProviderRuntimeRegistry {
           if (remainingStopped === 0) this.#stoppedSessionsByInstance.delete(instanceId);
           else this.#stoppedSessionsByInstance.set(instanceId, remainingStopped);
         }
+        const remainingLifecycle = Math.max(0, this.#lifecycleSessionCount(instanceId) - 1);
+        if (remainingLifecycle === 0) this.#lifecycleSessionsByInstance.delete(instanceId);
+        else this.#lifecycleSessionsByInstance.set(instanceId, remainingLifecycle);
         const remainingActive = Math.max(0, this.activeSessionCount(instanceId) - 1);
         this.setActiveSessionCount(instanceId, remainingActive);
         if (remainingActive === 0) {
           this.setObservedProcessState(instanceId, "stopped");
         } else if (wasStopped && this.#stoppedSessionCount(instanceId) === 0) {
           const current = this.#observedByInstance.get(instanceId);
-          if (
-            current !== undefined &&
-            (current.readiness === "ready" ||
-              current.readiness === "degraded" ||
-              current.readiness === "checking")
-          ) {
+          if (current !== undefined && isNonFailureReadiness(current.readiness)) {
             this.setObservedProcessState(instanceId, "running");
           }
         }
       },
     };
+  }
+
+  #lifecycleSessionCount(instanceId: ProviderInstanceId): number {
+    return this.#lifecycleSessionsByInstance.get(instanceId) ?? 0;
   }
 
   #stoppedSessionCount(instanceId: ProviderInstanceId): number {

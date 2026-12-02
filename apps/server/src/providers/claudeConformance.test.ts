@@ -31,7 +31,10 @@ import {
 } from "./chatProviderMatrixEvidence.test-support";
 import type { ClaudeEnvironmentScope } from "./claudeEnvironment";
 import type { ClaudeProcessPort } from "./claudeProcess";
-import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000721");
 const sessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000722");
@@ -112,6 +115,7 @@ function conformanceDriver(
     },
     sdk,
     runtimeRegistry: registry,
+    runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
     resumeIdentityPort,
     permissionPersistence: () => "current-session",
     makeEnvironmentScope: () =>

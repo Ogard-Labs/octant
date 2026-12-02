@@ -328,9 +328,7 @@ async function probe(
     lastSuccessfulProbeAt: observedAt,
     observedAt,
   });
-  const stored = options.runtimeRegistry.setObservedState(observed, {
-    preserveRunningProcess: true,
-  });
+  const stored = options.runtimeRegistry.setObservedState(observed);
   return stored.processState === observed.processState
     ? observed
     : { ...observed, processState: stored.processState };
@@ -469,27 +467,24 @@ function recordObservedTurn(
       ? { ...model, verification: "verified" as const }
       : model,
   );
-  options.runtimeRegistry.setObservedState(
-    {
-      instanceId: options.instanceId,
-      readiness: current?.readiness ?? "degraded",
-      processState: "stopped",
-      credentialStatus: "stored",
-      models,
-      capabilities: {
-        ...initialCapabilities,
-        streaming: "supported",
-        reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
-        usage: result.usage === undefined ? "unavailable" : "supported",
-      },
-      ...(current?.message === undefined ? {} : { message: current.message }),
-      ...(current?.lastSuccessfulProbeAt === undefined
-        ? {}
-        : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
-      observedAt: clock(),
+  options.runtimeRegistry.setObservedState({
+    instanceId: options.instanceId,
+    readiness: current?.readiness ?? "degraded",
+    processState: "stopped",
+    credentialStatus: "stored",
+    models,
+    capabilities: {
+      ...initialCapabilities,
+      streaming: "supported",
+      reasoning: result.reasoning.length > 0 ? "supported" : "unavailable",
+      usage: result.usage === undefined ? "unavailable" : "supported",
     },
-    { preserveRunningProcess: true },
-  );
+    ...(current?.message === undefined ? {} : { message: current.message }),
+    ...(current?.lastSuccessfulProbeAt === undefined
+      ? {}
+      : { lastSuccessfulProbeAt: current.lastSuccessfulProbeAt }),
+    observedAt: clock(),
+  });
 }
 
 function sanitizeFailure(error: unknown): ProviderFailure {

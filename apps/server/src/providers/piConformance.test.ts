@@ -14,7 +14,10 @@ import {
 } from "./chatProviderMatrixEvidence.test-support";
 import type { PiProcessPort, PiRpcConnection } from "./piProcess";
 import type { PiRpcEvent } from "./piRpcClient";
-import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000711");
 const sessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000712");
@@ -55,6 +58,7 @@ describe("Pi provider conformance", () => {
       piHome: "/managed/pi",
       process: processPort,
       runtimeRegistry: registry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
       clientFactory: () => clients.at(-1)!,
       clock: () => "2026-07-18T06:00:00.000Z",
       correlationId: () => "80000000-0000-4000-8000-000000000713",
@@ -166,6 +170,7 @@ function createPiConformanceFixture() {
           }),
       ),
   };
+  const registry = new ProviderRuntimeRegistry();
   let approval = 0;
   return {
     driver: makePiDriver({
@@ -173,7 +178,8 @@ function createPiConformanceFixture() {
       binaryPath: "/opt/homebrew/bin/pi",
       piHome: "/managed/pi",
       process: processPort,
-      runtimeRegistry: new ProviderRuntimeRegistry(),
+      runtimeRegistry: registry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
       clientFactory: () => clients.at(-1)!,
       clock: () => "2026-07-18T06:00:00.000Z",
       correlationId: () => "80000000-0000-4000-8000-000000000713",

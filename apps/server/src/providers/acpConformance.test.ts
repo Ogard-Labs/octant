@@ -14,7 +14,10 @@ import {
   recordProviderChatConformanceEvidence,
   recordProviderConformanceEvidence,
 } from "./chatProviderMatrixEvidence.test-support";
-import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000331");
 const sessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000332");
@@ -218,6 +221,7 @@ function createFixture(
           }),
       ),
   };
+  const registry = new ProviderRuntimeRegistry();
   return {
     driver: makeAcpDriver({
       profile,
@@ -225,7 +229,8 @@ function createFixture(
       binaryPath: "/Users/example/.local/bin/agent",
       managedHome,
       process: processPort,
-      runtimeRegistry: new ProviderRuntimeRegistry(),
+      runtimeRegistry: registry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
       ...(profile.authentication.kind === "delegated-browser"
         ? { authentication: "subscription" as const }
         : {}),

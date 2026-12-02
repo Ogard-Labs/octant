@@ -24,7 +24,10 @@ import { makeAcpProcessLive, sanitizeAcpEnvironment } from "./acpProcess";
 import { acpProviderProfiles, type AcpProviderKind, type AcpProviderProfile } from "./acpProfiles";
 import { addedAcpAgentProfile } from "./addedAcpAgent";
 import { AcpFailure, type AcpNewSessionResult, type AcpConfigOptionsResult } from "./acpProtocol";
-import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 import type { ManagedToolAnswer, ManagedToolCallContext } from "./managedMcpTools";
 import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
 import { redactProviderRuntimeSecrets } from "./secretRedactingDriver";
@@ -285,6 +288,7 @@ function fixture(
     managedHome,
     process: processPort,
     runtimeRegistry: registry,
+    runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
     credentialResolver,
     clientFactory: () => client,
     clock: () => "2026-07-17T10:00:00.000Z",
@@ -5663,6 +5667,7 @@ describe("ACP runtime process state and attention", () => {
       managedHome,
       process: processPort,
       runtimeRegistry: registry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
       credentialResolver: { has: async () => true, resolve: async () => "secret-provider-key" },
       clientFactory: () => base.client,
       clock: () => "2026-07-17T10:00:00.000Z",
@@ -5765,6 +5770,7 @@ describe("ACP runtime process state and attention", () => {
       managedHome,
       process: processPort,
       runtimeRegistry: registry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
       credentialResolver: { has: async () => true, resolve: async () => "secret-provider-key" },
       clientFactory: () => base.client,
       clock: () => "2026-07-17T10:00:00.000Z",
@@ -5948,6 +5954,7 @@ describe("ACP runtime process state and attention", () => {
       managedHome,
       process: processPort,
       runtimeRegistry: registry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(registry),
       credentialResolver: { has: async () => true, resolve: async () => "secret-provider-key" },
       clientFactory: () => base.client,
       clock: () => "2026-07-17T10:00:00.000Z",
