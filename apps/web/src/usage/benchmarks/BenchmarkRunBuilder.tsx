@@ -1,6 +1,7 @@
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { Play } from "../../ui/icons";
 import { useMemo, useState } from "react";
+import { thisComputerName, useHostPlatform } from "../../platform";
 import {
   decodeBenchmarkRunStartRequest,
   MAX_BENCHMARK_CELLS,
@@ -58,6 +59,7 @@ function positiveNumber(text: string): number | undefined {
  * go on, rather than showing a number it made up.
  */
 export function BenchmarkRunBuilder(props: BenchmarkRunBuilderProps) {
+  const computer = thisComputerName(useHostPlatform());
   const [chosen, setChosen] = useState<ReadonlyArray<string>>([]);
   const [repetitions, setRepetitions] = useState(1);
   const [maxTokens, setMaxTokens] = useState("");
@@ -243,7 +245,7 @@ export function BenchmarkRunBuilder(props: BenchmarkRunBuilderProps) {
               }
             />
             <span>
-              I&apos;ve read these commands. They run on this Mac, confined to each cell&apos;s
+              I&apos;ve read these commands. They run on {computer}, confined to each cell&apos;s
               copy, with no network.
             </span>
           </label>
