@@ -289,8 +289,13 @@ async function createShare(
     });
     const outcome = ctx.store.create(id, share);
     if (outcome.status === "id-taken") {
-      if (owned !== undefined)
+      if (owned !== undefined) {
+        // Another identical owned-create or cancellation may have won after
+        // `replayOwned()` looked up the missing id; re-check before refusing.
+        const raced = await replayOwned();
+        if (raced !== undefined) return raced;
         return refusal("conflict", "This id already belongs to a publication.");
+      }
       continue;
     }
     if (outcome.status === "unavailable") {

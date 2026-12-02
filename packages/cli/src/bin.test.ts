@@ -2,9 +2,10 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { describe, expect, it } from "vitest";
+import { desktopIdentity } from "@octant/host-runtime";
+import { describe, expect, it, vi } from "vitest";
 import { hasInvalidLifecyclePositionals, parseArgs } from "./bin";
-import { agentShorthand, refusesOnWindows } from "./cli";
+import { agentShorthand, refusesOnWindows, runCli } from "./cli";
 
 describe("starting the agent without a subcommand", () => {
   it("keeps the prompt's words in order around the agent's switches", () => {
@@ -65,6 +66,30 @@ describe("server lifecycle CLI output", () => {
       expect(stderr).toBe("");
     } finally {
       await rm(dataDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects invalid --port values on `octant status` with usage and exit code 1", async () => {
+    for (const argv of [
+      ["status", "--port", "abc"],
+      ["status", "--port", "0"],
+      ["status", "--port", "70000"],
+      ["status", "--port"],
+    ]) {
+      const writes: string[] = [];
+      const stdoutSpy = vi
+        .spyOn(process.stdout, "write")
+        .mockImplementation((chunk: string | Uint8Array) => {
+          writes.push(String(chunk));
+          return true;
+        });
+      try {
+        const code = await runCli(argv, desktopIdentity("stable"));
+        expect(code).toBe(1);
+        expect(writes.join("")).toContain("octant status");
+      } finally {
+        stdoutSpy.mockRestore();
+      }
     }
   });
 });

@@ -18,6 +18,8 @@ import {
 
 const execFileAsync = promisify(execFile);
 const LAUNCHD_LABEL = "app.octant.server";
+const LAUNCHD_STOP_POLL_MS = 50;
+const LAUNCHD_STOP_ATTEMPTS = 200;
 const SYSTEMD_UNIT = "octant.service";
 
 export type ServiceManagerKind = "launchd" | "systemd" | "run-key";
@@ -99,6 +101,7 @@ export interface UserServiceManagerOptions {
   /** Non-secret environment inherited by the foreground host runtime. */
   readonly runtimeEnvironment?: Readonly<Record<string, string | undefined>>;
   readonly runner?: ServiceCommandRunner;
+  readonly sleep?: (milliseconds: number) => Promise<void>;
   readonly platform?: NodeJS.Platform;
   /**
    * Runs `executable` with exactly these arguments instead of the CLI's
@@ -123,6 +126,9 @@ export function createLaunchdUserServiceManager(
   options: UserServiceManagerOptions,
 ): UserServiceManager {
   const runner = options.runner ?? nodeServiceCommandRunner;
+  const sleep =
+    options.sleep ??
+    ((milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
   const home = options.home ?? homedir();
   const descriptorPath = join(home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
   const invocation = resolveServiceInvocation(options);
@@ -170,11 +176,34 @@ export function createLaunchdUserServiceManager(
       ]);
     },
     stop: async () => {
-      await runManagerCommand(runner, "/bin/launchctl", [
-        "kill",
-        "SIGTERM",
-        `gui/${options.uid}/${LAUNCHD_LABEL}`,
-      ]);
+      // `launchctl kill` delivers SIGTERM asynchronously and exits 3 or 113 when
+      // the job is already stopped or unloaded; wait until launchd reports it
+      // is no longer running so callers like rollback do not race shutdown.
+      const signaled = await runManagerStatusCommand(
+        runner,
+        "/bin/launchctl",
+        ["kill", "SIGTERM", `gui/${options.uid}/${LAUNCHD_LABEL}`],
+        [3, 113],
+      );
+      if (signaled === undefined) return;
+      for (let attempt = 0; attempt < LAUNCHD_STOP_ATTEMPTS; attempt += 1) {
+        const result = await runManagerStatusCommand(
+          runner,
+          "/bin/launchctl",
+          ["print", `gui/${options.uid}/${LAUNCHD_LABEL}`],
+          [3, 113],
+        );
+        if (result === undefined || !/\bstate\s*=\s*running\b/i.test(result.stdout)) {
+          return;
+        }
+        if (attempt + 1 < LAUNCHD_STOP_ATTEMPTS) {
+          await sleep(LAUNCHD_STOP_POLL_MS);
+        }
+      }
+      throw new ServiceManagerError(
+        "manager-failed",
+        "The per-user /bin/launchctl service did not stop after SIGTERM.",
+      );
     },
     enable: async () => {
       await runManagerCommand(runner, "/bin/launchctl", [
@@ -980,11 +1009,16 @@ export function createHubBootService(options: HubBootServiceOptions): HubBootSer
             "/bin/sh",
             "-c",
             [
-              `printf %s ${shellQuote(encoded)} | /usr/bin/base64 -D > ${LAUNCH_DAEMON_PATH}`,
-              `/usr/sbin/chown root:wheel ${LAUNCH_DAEMON_PATH}`,
-              `/bin/chmod 644 ${LAUNCH_DAEMON_PATH}`,
-              // The login agent runs the same label; it must stop before the daemon starts.
+              `tmp="$(/usr/bin/mktemp ${LAUNCH_DAEMON_PATH}.XXXXXX)"`,
+              `trap '/bin/rm -f "$tmp"' EXIT`,
+              `printf %s ${shellQuote(encoded)} | /usr/bin/base64 -D > "$tmp"`,
+              `/usr/sbin/chown root:wheel "$tmp"`,
+              `/bin/chmod 644 "$tmp"`,
+              `/bin/mv -f "$tmp" ${LAUNCH_DAEMON_PATH}`,
+              // The login agent or an earlier daemon may run the same label;
+              // both must stop before the replacement daemon bootstraps.
               `(/bin/launchctl bootout gui/${options.uid}/${LAUNCHD_LABEL} 2>/dev/null || true)`,
+              `(/bin/launchctl bootout system/${LAUNCHD_LABEL} 2>/dev/null || true)`,
               `/bin/launchctl bootstrap system ${LAUNCH_DAEMON_PATH}`,
             ].join(" && "),
           ],

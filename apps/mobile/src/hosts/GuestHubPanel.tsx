@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from "react-native";
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Switch, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import {
   joinHubAsGuest,
@@ -9,12 +9,13 @@ import {
 import { mobilePinnedListenerTransport } from "../runtime/mobilePinnedListenerTransport";
 import { MOBILE_PRODUCT_NAME } from "../copy";
 import { mobileBuildVersion } from "../session/mobileBuildVersion";
-import { useTheme } from "../../design-system";
+import { fonts, useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { PairingCodeScanner } from "./PairingCodeScanner";
 import type { MobileHostRegistry } from "./HostRegistry";
 import {
   finishGuestJoin,
+  withAbortSignal,
   type GuestHubState,
   type GuestHubStore,
   type GuestSpokeRefusal,
@@ -43,7 +44,9 @@ type GuestPhase =
       readonly hubName: string;
       readonly comparisonCode: string;
       readonly finish: () => ReturnType<Parameters<typeof finishGuestJoin>[0]["finish"]>;
+      readonly attempt: AbortController;
       readonly unlock?: UnlockKeyIdentity;
+      readonly notice?: string;
     }
   | {
       readonly kind: "joined";
@@ -66,17 +69,38 @@ export interface GuestHubPanelProps {
 
 /** Joins a hub as a guest with the hub's join code, then adds every spoke that admits the phone. */
 export function GuestHubPanel(props: GuestHubPanelProps) {
+  const { registry, deviceKeyStore, guestHubStore, removeHost, unlockKey, onJoined } = props;
   const { colors } = useTheme();
   const [code, setCode] = useState("");
   const [scanning, setScanning] = useState(false);
   const [asOwner, setAsOwner] = useState(false);
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const [phase, setPhase] = useState<GuestPhase>({ kind: "idle" });
   const deviceLabel = props.deviceLabel ?? `${MOBILE_PRODUCT_NAME} Mobile`;
+  const onJoinedRef = useRef(onJoined);
+  onJoinedRef.current = onJoined;
+  const activeCheck = useRef<AbortController | undefined>(undefined);
   const lifetime = useRef(new AbortController());
+  const resetAttempt = useCallback(() => {
+    lifetime.current.abort();
+    activeCheck.current = undefined;
+    const next = new AbortController();
+    lifetime.current = next;
+    return next;
+  }, []);
   useEffect(() => {
     const current = new AbortController();
     lifetime.current = current;
-    return () => current.abort();
+    return () => {
+      lifetime.current.abort();
+      activeCheck.current = undefined;
+    };
+  }, []);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => {
+      setAppActive(next === "active");
+    });
+    return () => subscription.remove();
   }, []);
 
   const styles = useMemo(
@@ -109,6 +133,12 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
           borderRadius: mobileRadii.pill,
         },
         buttonLabel: { color: colors.accent, fontWeight: "500" },
+        link: { alignItems: "center", paddingVertical: mobileSpacing.xs },
+        linkLabel: {
+          color: colors.accent,
+          fontWeight: "500",
+          fontSize: mobileTypography.body.fontSize,
+        },
         box: {
           gap: mobileSpacing.sm,
           padding: mobileSpacing.md,
@@ -119,7 +149,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
         body: { color: colors.textSecondary },
         mono: {
           color: colors.textSecondary,
-          fontFamily: "Menlo",
+          fontFamily: fonts.mono,
           fontSize: mobileTypography.micro.fontSize,
         },
         switchRow: {
@@ -133,18 +163,32 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
   );
 
   const begin = async (hubCode: string) => {
-    const signal = lifetime.current.signal;
+    const attempt = resetAttempt();
+    const signal = attempt.signal;
     setPhase({ kind: "working" });
-    try {
-      // Making the key asks for nothing; it is only used, after an unlock, to answer a computer's challenge.
-      const unlock = asOwner ? await props.unlockKey?.ensure() : undefined;
+    let unlock: UnlockKeyIdentity | undefined;
+    if (asOwner && unlockKey !== undefined) {
+      try {
+        unlock = await unlockKey.ensure();
+      } catch {
+        if (!signal.aborted) {
+          setPhase({
+            kind: "failed",
+            message:
+              "Couldn't create the owner unlock key in this phone's secure storage. Check that Face ID, a fingerprint, or a device passcode is enabled and try again.",
+          });
+        }
+        return;
+      }
       if (signal.aborted) return;
+    }
+    try {
       const started = await joinHubAsGuest({
         code: hubCode,
         deviceLabel,
-        transport: mobilePinnedListenerTransport,
+        transport: withAbortSignal(mobilePinnedListenerTransport, signal),
         webBuildVersion: mobileBuildVersion(),
-        deviceKeyStore: props.deviceKeyStore,
+        deviceKeyStore,
         ...(unlock === undefined ? {} : { ownerUnlockPublicKey: unlock.publicKey }),
       });
       if (signal.aborted) return;
@@ -157,6 +201,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
         hubName: started.hubName,
         comparisonCode: started.comparisonCode,
         finish: started.finish,
+        attempt,
         ...(unlock === undefined ? {} : { unlock }),
       });
     } catch {
@@ -166,21 +211,26 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
 
   const check = useCallback(
     async (current: Extract<GuestPhase, { kind: "comparing" }>) => {
-      const signal = lifetime.current.signal;
+      const attempt = current.attempt;
+      const signal = attempt.signal;
+      if (signal.aborted || activeCheck.current === attempt) return;
+      activeCheck.current = attempt;
       try {
         const outcome = await finishGuestJoin({
           finish: current.finish,
           deviceLabel,
           owner: current.unlock !== undefined,
-          store: props.guestHubStore,
+          store: guestHubStore,
           transport: mobilePinnedListenerTransport,
-          deviceKeyStore: props.deviceKeyStore,
-          registry: props.registry,
-          removeHost: props.removeHost,
+          deviceKeyStore,
+          registry,
+          removeHost,
+          signal,
         });
-        if (signal.aborted) return;
+        if (signal.aborted || outcome.status === "canceled") return;
         if (outcome.status === "waiting") {
-          setPhase({ ...current });
+          const { notice: _cleared, ...base } = current;
+          setPhase({ ...base });
           return;
         }
         if (outcome.status === "refused") {
@@ -192,20 +242,28 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
           state: outcome.state,
           ...(current.unlock === undefined ? {} : { unlock: current.unlock }),
         });
-        props.onJoined();
+        onJoinedRef.current();
       } catch {
-        if (!signal.aborted) setPhase({ ...current });
+        if (!signal.aborted) {
+          setPhase({
+            ...current,
+            notice: "Couldn't reach the hub yet. Still waiting for approval.",
+          });
+        }
+      } finally {
+        if (activeCheck.current === attempt) activeCheck.current = undefined;
       }
     },
-    [deviceLabel, props],
+    [deviceKeyStore, deviceLabel, guestHubStore, registry, removeHost],
   );
 
   // Each check that finds the hub still waiting replaces the phase, which re-arms this timer.
+  // Polling pauses while the app is backgrounded and resumes when active.
   useEffect(() => {
-    if (phase.kind !== "comparing") return;
+    if (phase.kind !== "comparing" || !appActive) return;
     const timer = setTimeout(() => void check(phase), POLL_MS);
     return () => clearTimeout(timer);
-  }, [phase, check]);
+  }, [phase, appActive, check]);
 
   return (
     <View style={styles.panel} testID="mobile-guest-hub-panel">
@@ -275,6 +333,22 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
             Comparison code {phase.comparisonCode} · {phase.hubName}. Approve only if the hub shows
             the same code.
           </Text>
+          {phase.notice === undefined ? null : (
+            <Text style={styles.error} testID="mobile-guest-hub-notice">
+              {phase.notice}
+            </Text>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              resetAttempt();
+              setPhase({ kind: "idle" });
+            }}
+            style={styles.link}
+            testID="mobile-guest-hub-cancel"
+          >
+            <Text style={styles.linkLabel}>Cancel and start over</Text>
+          </Pressable>
         </View>
       ) : null}
       {phase.kind === "joined" ? (

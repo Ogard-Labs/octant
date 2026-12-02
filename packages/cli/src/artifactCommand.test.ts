@@ -14,8 +14,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  acquireHostRuntimeOwner,
+  deriveHostRuntimeHostId,
   encodeHeadlessArtifactManifest,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
+  HostRuntimeOwnershipError,
+  prepareHostRuntimePaths,
+  readHostRuntimeProcessStart,
+  requestHostRuntimeControl,
+  resolveHostRuntimePaths,
   type HeadlessArtifactManifest,
   type HostRuntimeControlResponse,
 } from "@octant/host-runtime";
@@ -741,5 +748,165 @@ describe("createLocalHeadlessUpgradePorts", () => {
     expect(recoveryRequired).toBe(1);
     expect(failedStderr.text()).toContain("Octant is stopped.");
     expect(started).toEqual(["start", "stop"]);
+  });
+
+  it("waits for a stopping owner that exits asynchronously after acknowledging stop before acquiring maintenance ownership", async () => {
+    const base = temporaryRoot("octant-cmd-async-stop-");
+    const installRoot = join(base, "install");
+    const dataDirectory = join(base, "data");
+    const paths = resolveHostRuntimePaths({
+      env: { OCTANT_DATA_DIR: dataDirectory },
+      platform: runtime.platform,
+      home: join(base, "home"),
+      temporaryDirectory: tmpdir(),
+      uid: process.getuid?.() ?? 0,
+    });
+    await prepareHostRuntimePaths(paths);
+    const hostId = deriveHostRuntimeHostId(paths.dataDirectory);
+    const processStart = await readHostRuntimeProcessStart(process.pid);
+
+    let ownerHandle: { release(): Promise<void> } | undefined;
+    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+    const runningOwner = await acquireHostRuntimeOwner({
+      paths,
+      hostId,
+      instanceId: "11111111-1111-4111-8111-111111111111",
+      serverVersion: "1.0.0",
+      wireVersion: "1",
+      serviceMode: "service",
+      processStart,
+      onStopRequested: () => {
+        // Real servers answer { ok: true } first and finish closing the control
+        // socket and releasing ownership ~150ms later.
+        releaseTimer = setTimeout(() => {
+          void ownerHandle?.release();
+        }, 150);
+      },
+    });
+    expect(runningOwner.kind).toBe("owner");
+    if (runningOwner.kind !== "owner") throw new Error("expected owner");
+    ownerHandle = runningOwner;
+
+    try {
+      await runHeadlessArtifactCliCommand({
+        command: {
+          action: "install",
+          artifactRoot: writeArtifact({ version: "1.0.0", storeVersion: 1 }),
+          installRoot,
+          selfBuilt: true,
+        },
+        runtime,
+        dataDirectory,
+        ports: fixturePorts(),
+        stdout: collector(),
+        stderr: collector(),
+      });
+
+      const events: string[] = [];
+      let replacementOwner: { release(): Promise<void> } | undefined;
+      const ports = createLocalHeadlessUpgradePorts({
+        dataDirectory,
+        control: { request: (request) => requestHostRuntimeControl(paths, request) },
+        serviceManager: {
+          start: async () => {
+            events.push("start");
+            const next = await acquireHostRuntimeOwner({
+              paths,
+              hostId,
+              instanceId: "22222222-2222-4222-8222-222222222222",
+              serverVersion: "1.1.0",
+              wireVersion: "1",
+              serviceMode: "service",
+              processStart,
+            });
+            if (next.kind === "owner") replacementOwner = next;
+          },
+          stop: async () => {
+            events.push("stop");
+            await replacementOwner?.release();
+          },
+        },
+        acquireMaintenance: async () => {
+          const acquisition = await acquireHostRuntimeOwner({
+            paths,
+            hostId,
+            instanceId: "33333333-3333-4333-8333-333333333333",
+            serverVersion: "0.0.0-maintenance",
+            wireVersion: "1",
+            serviceMode: "maintenance",
+            processStart,
+          });
+          return acquisition.kind === "owner"
+            ? { kind: "owner", release: () => acquisition.release() }
+            : { kind: "attached" };
+        },
+        healthAttempts: 2,
+      });
+
+      try {
+        const stdout = collector();
+        const stderr = collector();
+        const code = await runHeadlessArtifactCliCommand({
+          command: {
+            action: "upgrade",
+            artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+            installRoot,
+            selfBuilt: true,
+          },
+          runtime,
+          dataDirectory,
+          ports,
+          stdout,
+          stderr,
+        });
+        expect(code).toBe(0);
+        expect(stderr.text()).toBe("");
+        expect(stdout.text()).toContain("1.1.0");
+        expect(events).toEqual(["start"]);
+        expect(readlinkSync(join(installRoot, "current"))).toBe(
+          join(installRoot, "versions", "1.1.0"),
+        );
+      } finally {
+        await replacementOwner?.release();
+      }
+    } finally {
+      if (releaseTimer !== undefined) clearTimeout(releaseTimer);
+      await ownerHandle.release();
+    }
+  });
+
+  it("retries transient owner-unhealthy teardown states during maintenance acquisition and fails fast on unsafe errors", async () => {
+    let attempts = 0;
+    const transient = createLocalHeadlessUpgradePorts({
+      control: { request: async () => undefined },
+      serviceManager: { start: async () => undefined, stop: async () => undefined },
+      acquireMaintenance: async () => {
+        attempts += 1;
+        if (attempts === 1) return { kind: "attached" };
+        if (attempts === 2) {
+          throw new HostRuntimeOwnershipError("owner-unhealthy", "still tearing down");
+        }
+        return { kind: "owner", release: async () => undefined };
+      },
+      sleep: async () => undefined,
+    });
+    const lease = await transient.acquireMaintenanceOwner();
+    await lease.release();
+    expect(attempts).toBe(3);
+
+    let unsafeAttempts = 0;
+    const unsafe = createLocalHeadlessUpgradePorts({
+      control: { request: async () => undefined },
+      serviceManager: { start: async () => undefined, stop: async () => undefined },
+      acquireMaintenance: async () => {
+        unsafeAttempts += 1;
+        throw new HostRuntimeOwnershipError("unsafe-owner-artifact", "unsafe secret");
+      },
+      sleep: async () => undefined,
+    });
+    await expect(unsafe.acquireMaintenanceOwner()).rejects.toMatchObject({
+      code: "unsafe-owner-artifact",
+    });
+    expect(unsafeAttempts).toBe(1);
   });
 });

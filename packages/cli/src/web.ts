@@ -181,9 +181,9 @@ export async function runWebCommand(options: WebCommandOptions): Promise<WebComm
       stderr.write(`${launchUrl}\n`);
       return { kind: "auth-failed", reason: launchUrl };
     }
-    if (!options.noOpen) {
-      await openBrowserSafely(options.openBrowser ?? defaultOpenBrowser, launchUrl, stdout);
-    }
+    const opened = options.noOpen
+      ? false
+      : await openBrowserSafely(options.openBrowser ?? defaultOpenBrowser, launchUrl, stdout);
     stdout.write(`Octant Vite renderer listening on ${devUrlObject.toString()}\n`);
     stdout.write(`Octant host API and authority remain on ${host.url.toString()}.\n`);
     stdout.write(
@@ -191,11 +191,11 @@ export async function runWebCommand(options: WebCommandOptions): Promise<WebComm
         ? "Octant development renderer uses the canonical Machine store.\n"
         : `Octant isolated development history persists in ${developmentDataDirectory}.\n`,
     );
-    stdout.write(
-      options.noOpen
-        ? `Octant web client ready at ${launchUrl.toString()}\n`
-        : `Octant web client opened at ${devUrlObject.toString()}\n`,
-    );
+    if (options.noOpen) {
+      stdout.write(`Octant web client ready at ${launchUrl.toString()}\n`);
+    } else if (opened) {
+      stdout.write(`Octant web client opened at ${devUrlObject.toString()}\n`);
+    }
     return { kind: "dev", url: launchUrl };
   }
 
@@ -210,8 +210,14 @@ export async function runWebCommand(options: WebCommandOptions): Promise<WebComm
     stdout.write(`Octant web client ready at ${launchUrl.toString()}\n`);
     return { kind: "served", url: launchUrl };
   }
-  await openBrowserSafely(options.openBrowser ?? defaultOpenBrowser, launchUrl, stdout);
-  stdout.write(`Octant web client opened at ${host.url.toString()}\n`);
+  const opened = await openBrowserSafely(
+    options.openBrowser ?? defaultOpenBrowser,
+    launchUrl,
+    stdout,
+  );
+  if (opened) {
+    stdout.write(`Octant web client opened at ${host.url.toString()}\n`);
+  }
   return { kind: "opened", url: launchUrl };
 
   /**
@@ -282,13 +288,15 @@ async function openBrowserSafely(
   open: (url: URL) => void | Promise<void>,
   url: URL,
   stdout: { write: (chunk: string) => unknown },
-): Promise<void> {
+): Promise<boolean> {
   try {
     await open(url);
+    return true;
   } catch {
     stdout.write(
       `Octant could not open a browser automatically. Open this URL manually: ${url.toString()}\n`,
     );
+    return false;
   }
 }
 
@@ -343,8 +351,25 @@ function defaultBridgeSecretInput(developmentDataDirectory?: string): BridgeSecr
   };
 }
 
+export interface BrowserOpenerProcess {
+  once(event: "error", listener: (error: Error) => void): unknown;
+  once(
+    event: "exit",
+    listener: (code: number | null, signal: NodeJS.Signals | null) => void,
+  ): unknown;
+}
+
+export type SpawnBrowserOpener = (
+  command: string,
+  args: readonly string[],
+  options: { readonly stdio: "ignore"; readonly shell: false; readonly windowsHide: true },
+) => BrowserOpenerProcess;
+
 /** Node's spawn, not Bun's: `octant-nightly` runs under the app's Node runtime. */
-export async function defaultOpenBrowser(url: URL): Promise<void> {
+export async function defaultOpenBrowser(
+  url: URL,
+  spawnOpener: SpawnBrowserOpener = (command, args, options) => spawn(command, [...args], options),
+): Promise<void> {
   let command: string;
   let args: readonly string[];
   if (process.platform === "win32") {
@@ -356,9 +381,25 @@ export async function defaultOpenBrowser(url: URL): Promise<void> {
     args = [url.toString()];
   }
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, [...args], { stdio: "ignore", shell: false, windowsHide: true });
+    const child = spawnOpener(command, args, {
+      stdio: "ignore",
+      shell: false,
+      windowsHide: true,
+    });
     child.once("error", reject);
-    child.once("exit", () => resolve());
+    child.once("exit", (code, signal) => {
+      if (code === 0 && signal === null) {
+        resolve();
+        return;
+      }
+      reject(
+        new Error(
+          signal !== null
+            ? `Browser opener ${command} exited with signal ${signal}.`
+            : `Browser opener ${command} exited with code ${String(code ?? 1)}.`,
+        ),
+      );
+    });
   });
 }
 

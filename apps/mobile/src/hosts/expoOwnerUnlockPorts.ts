@@ -1,4 +1,5 @@
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
+import { beginMobileHighRiskPrompt } from "../security/mobileAuthPromptState";
 import { createExpoSecureStringStorage } from "./expoSecureStorage";
 import { createPhoneUnlockKey, type PhoneUnlockKey, type UnlockKeyVault } from "./ownerUnlockKey";
 
@@ -31,7 +32,16 @@ function createNativeVault(): UnlockKeyVault {
         return { status: "refused" };
       }
     },
-    write: (pkcs8) => SecureStore.setItemAsync(PRIVATE_KEY_NAME, pkcs8, options),
+    async write(pkcs8) {
+      // Android prompts for biometric/passcode authentication on write when
+      // `requireAuthentication` is set; guard the app-lock gate just as read does.
+      const releasePrompt = beginMobileHighRiskPrompt();
+      try {
+        await SecureStore.setItemAsync(PRIVATE_KEY_NAME, pkcs8, options);
+      } finally {
+        releasePrompt();
+      }
+    },
     remove: () => SecureStore.deleteItemAsync(PRIVATE_KEY_NAME, options),
   };
 }

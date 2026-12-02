@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHostRuntimePaths } from "@octant/host-runtime";
 import {
+  createHubBootService,
   createLaunchdUserServiceManager,
   createSystemdUserServiceManager,
   createWindowsUserServiceManager,
@@ -405,6 +406,93 @@ describe("per-user service managers", () => {
       ["--user", "--no-ask-password", "disable", "--now", "octant.service"],
       ["--user", "--no-ask-password", "daemon-reload"],
     ]);
+  });
+
+  it("waits for the launchd service to finish exiting after sending SIGTERM", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-launchd-stop-wait-"));
+    roots.push(root);
+    const uid = process.getuid?.() ?? 501;
+    const calls: Array<readonly string[]> = [];
+    let printPolls = 0;
+    const manager = createLaunchdUserServiceManager({
+      paths: paths(root),
+      uid,
+      home: join(root, "home"),
+      executable: "/opt/octant/bin/octant",
+      sleep: async () => undefined,
+      runner: {
+        run: vi.fn(async (_command: string, args: readonly string[]) => {
+          calls.push(args);
+          if (args[0] === "print") {
+            printPolls += 1;
+            return {
+              stdout: printPolls < 3 ? "state = running\npid = 4242\n" : "state = not running\n",
+              stderr: "",
+            };
+          }
+          return { stdout: "", stderr: "" };
+        }),
+      },
+    });
+
+    await manager.stop();
+
+    expect(calls[0]).toEqual(["kill", "SIGTERM", `gui/${uid}/app.octant.server`]);
+    expect(calls.slice(1)).toEqual([
+      ["print", `gui/${uid}/app.octant.server`],
+      ["print", `gui/${uid}/app.octant.server`],
+      ["print", `gui/${uid}/app.octant.server`],
+    ]);
+  });
+
+  it("treats an already-stopped launchd service as stopped without failing", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-launchd-stop-absent-"));
+    roots.push(root);
+    const uid = process.getuid?.() ?? 501;
+    const notRunning = Object.assign(new Error("No such process"), { code: 3 });
+    const manager = createLaunchdUserServiceManager({
+      paths: paths(root),
+      uid,
+      home: join(root, "home"),
+      executable: "/opt/octant/bin/octant",
+      sleep: async () => undefined,
+      runner: {
+        run: vi.fn(async () => {
+          throw notRunning;
+        }),
+      },
+    });
+
+    await expect(manager.stop()).resolves.toBeUndefined();
+  });
+
+  it("writes the macOS LaunchDaemon plist atomically and boots out any existing system daemon before bootstrapping", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-hub-launchdaemon-"));
+    roots.push(root);
+    const boot = createHubBootService({
+      paths: paths(root),
+      uid: 501,
+      home: "/Users/henrik",
+      userName: "henrik",
+      executable: "/opt/octant/bin/octant",
+      platform: "darwin",
+    });
+
+    const plan = boot.installPlan();
+    const script = plan.administratorCommand[3] ?? "";
+
+    // Writes to a temporary file first, sets root:wheel 644 on it, then moves it atomically.
+    expect(script).toMatch(/mktemp \/Library\/LaunchDaemons\/app\.octant\.server\.plist\./);
+    expect(script).not.toContain("> /Library/LaunchDaemons/app.octant.server.plist");
+    expect(script).toMatch(
+      /\/bin\/mv -f "\$tmp" \/Library\/LaunchDaemons\/app\.octant\.server\.plist/,
+    );
+    // Boots out any existing system LaunchDaemon before bootstrapping the replacement.
+    const systemBootout = "(/bin/launchctl bootout system/app.octant.server 2>/dev/null || true)";
+    const bootstrap =
+      "/bin/launchctl bootstrap system /Library/LaunchDaemons/app.octant.server.plist";
+    expect(script).toContain(systemBootout);
+    expect(script.indexOf(systemBootout)).toBeLessThan(script.indexOf(bootstrap));
   });
 });
 

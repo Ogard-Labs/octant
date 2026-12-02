@@ -303,6 +303,9 @@ export async function upgradeHeadlessArtifact(
       guidance: `Octant is stopped. Restore the store manually from ${backup.path} with the offline database CLI, then restart.`,
     };
   }
+  // Remove the rolled-back candidate once `current` points back to the previous
+  // build so a retry to the same version is not blocked by `version-already-installed`.
+  await cleanupStaged();
   await ports.startService();
   return { outcome: "rolled-back", fromVersion, toVersion, storeRestored: backup !== undefined };
 }

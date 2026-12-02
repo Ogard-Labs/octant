@@ -345,6 +345,56 @@ describe("share service", () => {
     expect(readFileSync(path, "utf8")).toBe(updated);
   });
 
+  test("returns idempotent 201 when an identical concurrent owned-create wins between lookup and store.create", async () => {
+    start();
+    const ownerSecret = "r".repeat(43);
+    const shareId = createHash("sha256")
+      .update("octant-canvas-public-share-id-v1\0" + ownerSecret)
+      .digest()
+      .subarray(0, 16)
+      .toString("base64url");
+    const body = {
+      ...createBody(),
+      kind: "canvas-public-share-owned-create",
+      shareId,
+      ownerSecret,
+    };
+    const originalCreate = ShareStore.prototype.create;
+    let raced = false;
+    const createSpy = spyOn(ShareStore.prototype, "create").mockImplementation(
+      function (this: ShareStore, id, share) {
+        if (!raced && id === shareId) {
+          // Simulate a concurrent identical request winning store.create right
+          // after this request passed its pre-write replayOwned() check.
+          raced = true;
+          expect(originalCreate.call(this, id, share)).toEqual({ status: "created" });
+        }
+        return originalCreate.call(this, id, share);
+      },
+    );
+    try {
+      const response = await fetch(`${service?.publicUrl}/api/v1/shares`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(201);
+      const created = (await response.json()) as Created;
+      expect(created.shareId).toBe(shareId);
+      expect(created.ownerSecret).toBe(ownerSecret);
+      expect(created.url).toBe(`${service?.publicUrl}/s/${shareId}`);
+      expect(raced).toBe(true);
+    } finally {
+      createSpy.mockRestore();
+    }
+
+    // A conflicting owned-create for the same id still returns 409 conflict.
+    const conflict = await fetch(`${service?.publicUrl}/api/v1/shares`, {
+      method: "POST",
+      body: JSON.stringify({ ...body, document: documentWith([heading], "Different title") }),
+    });
+    expect(conflict.status).toBe(409);
+  });
+
   test("refuses owned-create conflicts after checking the owner without mutating the link", async () => {
     start();
     const body = {

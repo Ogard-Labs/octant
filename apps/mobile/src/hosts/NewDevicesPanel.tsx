@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useTheme } from "../../design-system/theme";
+import { fonts } from "../../design-system/tokens";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import {
   dismissMobileNewDeviceAlert,
@@ -131,7 +132,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
         body: { color: colors.textSecondary },
         mono: {
           color: colors.textSecondary,
-          fontFamily: "Menlo",
+          fontFamily: fonts.mono,
           fontSize: mobileTypography.micro.fontSize,
         },
         actions: { flexDirection: "row", gap: mobileSpacing.sm, flexWrap: "wrap" },

@@ -1,6 +1,6 @@
 import { OwnerPosturePanel } from "./OwnerPosturePanel";
 import { OwnerApprovalPanel } from "./OwnerApprovalPanel";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
@@ -15,7 +15,7 @@ import {
   type RemoteDeviceKeyStore,
 } from "@octant/client-runtime";
 import { mobilePinnedListenerTransport } from "../runtime/mobilePinnedListenerTransport";
-import { useTheme } from "../../design-system";
+import { fonts, useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import type { GuestHubStore } from "./hubGuestFlow";
 import { OwnerDevicesPanel } from "./OwnerDevicesPanel";
@@ -26,6 +26,8 @@ export interface OwnerAlertsPanelProps {
   readonly guestHubStore: GuestHubStore;
   readonly deviceKeyStore: RemoteDeviceKeyStore;
   readonly unlockKey: PhoneUnlockKey;
+  /** Changes when Settings regains focus or hosts update, so owner standing re-evaluates. */
+  readonly refreshKey?: string | number | undefined;
 }
 
 const ACTION_LABEL: Readonly<Record<OwnerAlertAction, string>> = {
@@ -52,8 +54,10 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
   const [reading, setReading] = useState<OwnerAlertReading>();
   const [notice, setNotice] = useState<OwnerActionNotice>();
   const [busy, setBusy] = useState(false);
+  const generation = useRef(0);
 
   const load = useCallback(async () => {
+    const operation = ++generation.current;
     setBusy(true);
     try {
       const state = await props.guestHubStore.load();
@@ -67,20 +71,26 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
               unlockKey: props.unlockKey,
             });
       const owned = ownerSpokesAmong(reached);
+      const nextReading = owned.length === 0 ? undefined : await readOwnerAlerts(owned);
+      if (operation !== generation.current) return;
       setComputers(reached);
       setSelfMemberId(state?.record.selfMemberId);
       setSpokes(owned);
-      setReading(owned.length === 0 ? undefined : await readOwnerAlerts(owned));
+      setReading(nextReading);
     } catch {
+      if (operation !== generation.current) return;
       setNotice({ tone: "problem", message: "Couldn't read the alerts. Try again." });
     } finally {
-      setBusy(false);
+      if (operation === generation.current) setBusy(false);
     }
   }, [props.deviceKeyStore, props.guestHubStore, props.unlockKey]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+    return () => {
+      generation.current += 1;
+    };
+  }, [load, props.refreshKey]);
 
   const act = async (row: OwnerAlertRow, action: OwnerAlertAction) => {
     const spoke = spokes.find((entry) => entry.memberId === row.spoke.memberId);
@@ -118,7 +128,7 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
         body: { color: colors.textSecondary },
         mono: {
           color: colors.textSecondary,
-          fontFamily: "Menlo",
+          fontFamily: fonts.mono,
           fontSize: mobileTypography.micro.fontSize,
         },
         actions: { flexDirection: "row", gap: mobileSpacing.sm, flexWrap: "wrap" },
@@ -136,7 +146,7 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
     [colors],
   );
 
-  if (computers.length === 0 && reading === undefined && !busy) return null;
+  if (computers.length === 0 && spokes.length === 0 && notice === undefined) return null;
 
   return (
     <View style={styles.panel} testID="mobile-owner-alerts">
@@ -146,55 +156,63 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
       />
       <OwnerPosturePanel spokes={spokes} />
       <OwnerApprovalPanel spokes={spokes} />
-      <Text style={styles.title}>Owner alerts</Text>
-      <Text style={styles.help}>
-        A computer raises an alert when a newer roster adds a member. If you did not add it, tap
-        Remove, then check the hub. Every action asks for your unlock first.
-      </Text>
-      {busy ? <ActivityIndicator color={colors.accent} /> : null}
-      {notice === undefined ? null : (
+      {spokes.length > 0 ? (
+        <>
+          <Text style={styles.title}>Owner alerts</Text>
+          <Text style={styles.help}>
+            A computer raises an alert when a newer roster adds a member. If you did not add it, tap
+            Remove, then check the hub. Every action asks for your unlock first.
+          </Text>
+          {busy ? <ActivityIndicator color={colors.accent} /> : null}
+          {notice === undefined ? null : (
+            <Text style={notice.tone === "problem" ? styles.problem : styles.body}>
+              {notice.message}
+            </Text>
+          )}
+          {reading?.unanswered.length ? (
+            <Text style={styles.help}>No answer from {reading.unanswered.join(", ")}.</Text>
+          ) : null}
+          {reading !== undefined && reading.rows.length === 0 && !busy ? (
+            <Text style={styles.body} testID="mobile-owner-alerts-empty">
+              No new members to look at.
+            </Text>
+          ) : null}
+          {reading?.rows.map((row) => (
+            <View
+              key={`${row.spoke.memberId}:${String(row.member.memberId)}`}
+              style={styles.box}
+              testID="mobile-owner-alert"
+            >
+              <Text style={styles.boxTitle}>
+                {row.member.name} joined {row.spoke.name}
+              </Text>
+              <Text style={styles.mono} selectable>
+                {row.member.identityKeyFingerprint}
+              </Text>
+              <View style={styles.actions}>
+                {(["remove", "confirm", "dismiss"] as const)
+                  .filter((action) => (action === "confirm" ? row.held : row.alert !== undefined))
+                  .map((action) => (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busy}
+                      key={action}
+                      onPress={() => void act(row, action)}
+                      style={styles.button}
+                      testID={`mobile-owner-alert-${action}`}
+                    >
+                      <Text style={styles.buttonLabel}>{ACTION_LABEL[action]}</Text>
+                    </Pressable>
+                  ))}
+              </View>
+            </View>
+          ))}
+        </>
+      ) : notice === undefined ? null : (
         <Text style={notice.tone === "problem" ? styles.problem : styles.body}>
           {notice.message}
         </Text>
       )}
-      {reading?.unanswered.length ? (
-        <Text style={styles.help}>No answer from {reading.unanswered.join(", ")}.</Text>
-      ) : null}
-      {reading !== undefined && reading.rows.length === 0 && !busy ? (
-        <Text style={styles.body} testID="mobile-owner-alerts-empty">
-          No new members to look at.
-        </Text>
-      ) : null}
-      {reading?.rows.map((row) => (
-        <View
-          key={`${row.spoke.memberId}:${String(row.member.memberId)}`}
-          style={styles.box}
-          testID="mobile-owner-alert"
-        >
-          <Text style={styles.boxTitle}>
-            {row.member.name} joined {row.spoke.name}
-          </Text>
-          <Text style={styles.mono} selectable>
-            {row.member.identityKeyFingerprint}
-          </Text>
-          <View style={styles.actions}>
-            {(["remove", "confirm", "dismiss"] as const)
-              .filter((action) => (action === "confirm" ? row.held : row.alert !== undefined))
-              .map((action) => (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  key={action}
-                  onPress={() => void act(row, action)}
-                  style={styles.button}
-                  testID={`mobile-owner-alert-${action}`}
-                >
-                  <Text style={styles.buttonLabel}>{ACTION_LABEL[action]}</Text>
-                </Pressable>
-              ))}
-          </View>
-        </View>
-      ))}
     </View>
   );
 }

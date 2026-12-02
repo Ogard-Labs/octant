@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
+import { fonts } from "../../design-system/tokens";
 import { NewDevicesPanel } from "./NewDevicesPanel";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -141,5 +142,11 @@ describe("NewDevicesPanel", () => {
     expect(host.textContent).toContain("Ada's laptop paired with Studio Mac");
     expect(host.querySelector(`[data-testid="mobile-new-device-remove-${deviceId}"]`)).toBeNull();
     expect(host.querySelector(`[data-testid="mobile-new-device-dismiss-${alertId}"]`)).toBeNull();
+    const fingerprint = [...host.querySelectorAll("*")].find(
+      (element) => element.textContent === "d".repeat(64),
+    );
+    expect(
+      fingerprint instanceof HTMLElement ? window.getComputedStyle(fingerprint).fontFamily : "",
+    ).toContain(fonts.mono);
   });
 });

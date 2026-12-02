@@ -384,11 +384,23 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
   );
 }
 
+function useFocusRefreshKey(): number {
+  const [focusKey, setFocusKey] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      setFocusKey((count) => count + 1);
+    }, []),
+  );
+  return focusKey;
+}
+
 /** Settings as a place of its own in the phone's bar. */
 function SettingsRootRoute({ navigation, route }: ScreenProps<"settingsRoot">) {
+  const focusRefreshKey = useFocusRefreshKey();
   return (
     <HostsScreen
       entryMode="manage"
+      focusRefreshKey={focusRefreshKey}
       newDevicesRefreshKey={route.params?.linkOpened ?? 0}
       notice={route.params?.notice}
       onAddComputer={() => navigation.push("pair", { entryMode: "add" })}
@@ -459,9 +471,11 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
 }
 
 function SettingsRoute({ navigation, route }: ScreenProps<"settings">) {
+  const focusRefreshKey = useFocusRefreshKey();
   return (
     <HostsScreen
       entryMode="manage"
+      focusRefreshKey={focusRefreshKey}
       newDevicesRefreshKey={route.params.linkOpened ?? 0}
       notice={route.params.notice}
       onAddComputer={() => navigation.push("pair", { entryMode: "add" })}

@@ -150,27 +150,46 @@ export async function acquireHostRuntimeOwner(
       const initializingOwner = await waitForAttachment(options.paths, expectedOwner);
       if (initializingOwner !== undefined) return initializingOwner;
     }
-    const staleReceipt = await readVerifiedStaleReceipt(options.paths, expectedOwner);
-    if (staleReceipt === undefined) {
-      throw new HostRuntimeOwnershipError(
-        "owner-unhealthy",
-        "Octant found an unreachable owner socket without a valid receipt.",
-        options.paths.socketPath,
+    // A shutting-down owner may finish unlinking its socket while we waited;
+    // re-stat before treating a missing receipt as an unhealthy live socket.
+    const remainingSocket = await safeLstat(options.paths.socketPath);
+    if (remainingSocket === undefined) {
+      await recoverSocketlessStaleOwner(
+        options.paths,
+        expectedOwner,
+        processAlive,
+        options.beforeSocketlessSecretQuarantine,
+      );
+    } else {
+      if (!remainingSocket.isSocket() || remainingSocket.uid !== options.paths.uid) {
+        throw new HostRuntimeOwnershipError(
+          "ambiguous-owner-node",
+          "Octant found an unsafe or ambiguous control-socket path.",
+          options.paths.socketPath,
+        );
+      }
+      const staleReceipt = await readVerifiedStaleReceipt(options.paths, expectedOwner);
+      if (staleReceipt === undefined) {
+        throw new HostRuntimeOwnershipError(
+          "owner-unhealthy",
+          "Octant found an unreachable owner socket without a valid receipt.",
+          options.paths.socketPath,
+        );
+      }
+      if (await processAlive(staleReceipt.receipt.pid, staleReceipt.receipt.processStart)) {
+        throw new HostRuntimeOwnershipError(
+          "owner-unhealthy",
+          "Octant owner is present but its authenticated control endpoint is unavailable.",
+          options.paths.socketPath,
+        );
+      }
+      await quarantineStaleOwner(
+        options.paths,
+        staleReceipt,
+        fileIdentity(remainingSocket),
+        options.afterStaleArtifactsQuarantined,
       );
     }
-    if (await processAlive(staleReceipt.receipt.pid, staleReceipt.receipt.processStart)) {
-      throw new HostRuntimeOwnershipError(
-        "owner-unhealthy",
-        "Octant owner is present but its authenticated control endpoint is unavailable.",
-        options.paths.socketPath,
-      );
-    }
-    await quarantineStaleOwner(
-      options.paths,
-      staleReceipt,
-      fileIdentity(existing),
-      options.afterStaleArtifactsQuarantined,
-    );
   } else {
     await recoverSocketlessStaleOwner(
       options.paths,

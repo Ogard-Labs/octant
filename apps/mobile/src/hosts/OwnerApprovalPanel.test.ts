@@ -136,6 +136,20 @@ describe("phone owner file approval recovery", () => {
       expect(f.answerApproval).toHaveBeenCalledOnce();
     },
   );
+  it("describes file and sandboxed shell recovery accurately while keeping credentials, Browser, publishing and Git administration excluded", async () => {
+    const f = fixture(true);
+    mount([f.spoke]);
+    expect(document.body.textContent).toMatch(/file or sandboxed shell/i);
+    expect(document.body.textContent).not.toContain("One Code or Work file action only.");
+
+    await press("Unlock and read approvals");
+    expect(document.body.textContent).toMatch(/file or sandboxed shell/i);
+    expect(document.body.textContent).not.toContain("Shell, credentials");
+    expect(document.body.textContent).toContain(
+      "Credentials, Browser, publishing and Git administration stay excluded",
+    );
+  });
+
   it("discards private facts from a replaced owner client", async () => {
     const old = fixture(),
       next = fixture(),

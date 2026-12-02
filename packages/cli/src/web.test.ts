@@ -1,8 +1,10 @@
+import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  defaultOpenBrowser,
   resolveWebRoot,
   runWebCommand,
   windowsBrowserOpenCommand,
@@ -687,13 +689,46 @@ describe("runWebCommand", () => {
     );
   });
 
-  it("prints the URL manually when the browser opener throws", async () => {
+  it("prints the URL manually and omits the opened confirmation when the browser opener throws", async () => {
     const openBrowser = vi.fn(() => {
       throw new Error("no xdg-open");
     });
-    const stdout = { write: vi.fn((chunk: string) => chunk.length > 0) };
+    const chunks: string[] = [];
+    const stdout = { write: vi.fn((chunk: string) => void chunks.push(chunk)) };
     const result = await runWebCommand(baseOptions({ openBrowser, stdout }));
     expect(result.kind).toBe("opened");
-    expect(stdout.write).toHaveBeenCalledWith(expect.stringContaining("Open this URL manually"));
+    const output = chunks.join("");
+    expect(output).toContain("Open this URL manually:");
+    expect(output).toContain(`#launchToken=${launchToken}`);
+    expect(output).not.toContain("Octant web client opened at");
+  });
+
+  it("rejects non-zero or signaled browser-opener exits and falls back to printing the manual URL", async () => {
+    const url = new URL("http://127.0.0.1:13773/#launchToken=test-token");
+    const spawnReturning = (code: number | null, signal: NodeJS.Signals | null) => () => {
+      const child = new EventEmitter();
+      queueMicrotask(() => child.emit("exit", code, signal));
+      return child;
+    };
+
+    await expect(defaultOpenBrowser(url, spawnReturning(0, null))).resolves.toBeUndefined();
+    await expect(defaultOpenBrowser(url, spawnReturning(3, null))).rejects.toThrow(/code 3/);
+    await expect(defaultOpenBrowser(url, spawnReturning(null, "SIGTERM"))).rejects.toThrow(
+      /SIGTERM/,
+    );
+
+    const chunks: string[] = [];
+    const stdout = { write: vi.fn((chunk: string) => void chunks.push(chunk)) };
+    const result = await runWebCommand(
+      baseOptions({
+        openBrowser: (target) => defaultOpenBrowser(target, spawnReturning(4, null)),
+        stdout,
+      }),
+    );
+    expect(result.kind).toBe("opened");
+    const output = chunks.join("");
+    expect(output).toContain("Open this URL manually:");
+    expect(output).toContain(`#launchToken=${launchToken}`);
+    expect(output).not.toContain("Octant web client opened at");
   });
 });
