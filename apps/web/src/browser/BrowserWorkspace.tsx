@@ -431,6 +431,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const actionScopeGeneration = useRef(0);
   useEffect(() => {
     actionScopeGeneration.current += 1;
+    startInFlight.current = false;
+    setStarting(false);
     remoteActionTail.current = Promise.resolve();
     return () => {
       actionScopeGeneration.current += 1;
@@ -992,8 +994,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
       applyFailure(error, setStatus, setMessage);
     } finally {
-      startInFlight.current = false;
-      if (sameActionScope(generation)) setStarting(false);
+      if (sameActionScope(generation)) {
+        startInFlight.current = false;
+        setStarting(false);
+      }
       if (reserved !== undefined && reservedAttempted) {
         // An open that failed or was declined gives the reservation back, so
         // the offer stays for another try; one that opened is the reopen.
@@ -1310,8 +1314,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
    */
   async function openServer(server: LocalServerSnapshot["currentCheckout"][number]): Promise<void> {
     if (startInFlight.current) return;
+    const generation = actionScopeGeneration.current;
     setUrl(server.url);
     const target = await localServers.open(server.listenerId);
+    if (!sameActionScope(generation)) return;
     if (target === undefined) {
       localFailure.current = true;
       setStatus("failed");
