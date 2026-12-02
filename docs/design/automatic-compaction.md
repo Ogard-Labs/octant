@@ -9,7 +9,7 @@ Working assumptions: rules are host-wide (Q-3 ruled Later).
 This topic specification owns when Octant compacts a session without being asked
 each time, and how a person sets those rules. Architecture owns what a
 compaction is, who performs it, and its refusals
-([Architecture: compacting a session on request](../architecture.md#context-and-usage-accounting)).
+([Architecture: compacting a session on request](provider-sessions.md#compacting-a-session-on-request)).
 DESIGN.md owns the Settings controls.
 
 ## 1. Requirements

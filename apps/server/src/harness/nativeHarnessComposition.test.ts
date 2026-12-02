@@ -647,7 +647,7 @@ describe("native harness composition", () => {
       tools.definitions.map((definition) => definition.name);
 
     // The offered tool set per mode is the first item of the Harness parity checklist in
-    // docs/architecture.md; changing it means changing that checklist with it.
+    // docs/design/native-harness.md; changing it means changing that checklist with it.
     it("offers the task list, context-remaining and second-opinion in Chat without any file or shell reach", () => {
       const tools = harness().composition.forChat({ thread: chatThread, windowId: "window-1" });
       expect(names(tools!)).toEqual(["todo-write", "context-remaining", "second-opinion"]);
@@ -753,7 +753,7 @@ describe("native harness composition", () => {
 
     // Plan is read-only, so its lead is offered only what Plan lets through. Every other
     // posture keeps the full Code set; the matrix is the second half of the parity checklist's
-    // first item in docs/architecture.md.
+    // first item in docs/design/native-harness.md.
     it.each([
       ["approval-gated", true],
       ["auto-accept-edits", true],

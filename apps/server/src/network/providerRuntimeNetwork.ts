@@ -52,7 +52,7 @@ import type { SafeNetworkStore } from "./safeNetworkStore";
 
 /**
  * The network of a provider runtime launched below Full access.
- * Canonical: docs/architecture.md § Provider runtime network.
+ * Canonical: docs/design/network-egress.md § Provider runtime network.
  *
  * Each launch gets its own listener on the host's egress proxy, the one
  * harness commands use, and its OS rules reach nothing but that listener. A
@@ -692,7 +692,7 @@ export function acquireProviderRuntimeNetwork(
  * The Project's registered servers, as the runtime network seam hands them to
  * a launch below Full access: the host opens them (Octant Shield's
  * `runtimeServerAccess`), and a driver only adds what it gets to its launch,
- * so no driver reaches the server registry. Canonical: docs/architecture.md
+ * so no driver reaches the server registry. Canonical: docs/design/network-egress.md
  * § Octant Shield (provider runtimes' own commands).
  */
 export interface ProviderRuntimeServerFolder {

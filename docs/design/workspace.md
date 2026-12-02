@@ -28,7 +28,7 @@ retried. Before a distinct reviewed submission the person can acknowledge exact
 prior unknown jobs, with a warning that earlier work may still run and bill.
 Unknown receipts and usage remain. Stale responses from another endpoint or
 thread cannot repopulate the new context. Account, spend and lifetime rules
-remain owned by [Architecture: provider cloud jobs](../architecture.md#provider-cloud-jobs).
+remain owned by [Architecture: provider cloud jobs](provider-runtimes.md#provider-cloud-jobs).
 
 ## Continuing after a restart
 
@@ -145,7 +145,7 @@ the source provider and the authoritative current destination. Choosing another
 provider uses the same provider/model command as its composer picker and sends
 nothing. Task state, the checkout and pending feedback remain on the execution
 host. The next turn uses the ordinary handoff and original-input checks described
-in the [architecture](../architecture.md#stop-reasons).
+in the [architecture](provider-sessions.md#stop-reasons).
 
 The person may explicitly choose **Text only: omit files and images** for the
 next continuation. The choice is scoped to this endpoint and task, survives a
@@ -333,7 +333,7 @@ shows nothing when there are none. The Files tool lists the extra folders'
 files after the main folder's, each file by its own name with its folder's
 full path beside the size (in Code, each extra folder is a tree of its own beneath the checkout's, headed by its last component, and its files open in the editor), and the Overview's folder list adds each extra
 folder's top level labelled with the folder's name. Rules for what an extra folder grants are
-in [Architecture: Projects with several folders](../architecture.md#projects-with-several-folders). Threads are rows
+in [Architecture: Projects with several folders](#projects-with-several-folders). Threads are rows
 in one card. A row holds the title, the status as a small dot and a word in
 a column of its own (the dot is filled for in progress, hollow for ready, warm
 for waiting, cool-grey for done, red for interrupted; the word always says it),
@@ -1386,7 +1386,7 @@ and **Browser**. Review is the desktop's Review of the checkout's changes,
 opened at the turn a changed-files card names. Staging and reversing hunks
 just run in a Full-access thread; below it, a device its person paired at
 Full or at Approve and steer confirms each on the page, where a window
-confirms natively ([Architecture: Remote clients](../architecture.md#security-and-authority)).
+confirms natively ([Architecture: Remote clients](remote-client-authority.md#remote-client-authority-and-pairing)).
 Simulator is offered to those same devices, and Browser to a device the
 host's own person paired at Full, whose captures and prompts it reads.
 Simulator is the desktop's device pane over the session
@@ -1720,7 +1720,7 @@ commit diffs apply by asking Git for `-w`. It changes only the diff text: the
 changed-path list, line totals and checkout state token are unchanged.
 Local review findings belong to the Code thread and checkout that supplied the
 comparison. When the person resolves a finding they can add a correction note
-to propose a [repository lesson](../architecture.md#repository-lessons) in that
+to propose a [repository lesson](octant-instructions.md#repository-lessons) in that
 thread. A completed turn's changed-file row opens that file in Review only
 when its recorded checkout is still the thread's binding. Older receipts that
 did not record a checkout say so; a rebind never retargets their files. Review
@@ -2223,7 +2223,7 @@ thread's open tools; the bottom panel never has one.
   under the same checks. A paired remote window has no dock and gets none of it.
 - **The Browser card** shows the page's title, or its host, with the page's own
   16px favicon before it when the host fetched one (see
-  [Architecture: favicons](../architecture.md#process-topology); the globe
+  [Architecture: favicons](browser-profiles.md#native-browser-broker-and-favicons); the globe
   otherwise), with the profile's
   name beside it where the page lives in one (a signed-in page acts as the
   person's account) and the page count past one, over a picture of the page
@@ -2400,7 +2400,7 @@ destination's own grant: the line's Allow opens the native confirmation that
 issues the grant, Not now leaves the screen view only, and clicking the screen or
 a key button cannot grant it. Toolbar Home, Lock, Back, and Type text share the
 ordered input queue with taps and typing. The host owns observation,
-input, and evidence safety under the [device transport contract](../architecture.md#device-transport-and-evidence).
+input, and evidence safety under the [device transport contract](device-workbench.md#device-transport-and-evidence).
 **Desktop** is a Code thread's disposable desktops
 ([Disposable desktops](disposable-desktops.md)), always offered on Code. It
 uses the device pane's toolbar, line, and cards. The toolbar names the
@@ -2599,7 +2599,7 @@ some computers, it reads, lists and names only those (maintainer decision,
   one is left out. A linked pull request's or issue's title is never carried.
 - **Who sees what.** Each computer answers for itself, and only with threads the
   asking window or device already lists there
-  ([Architecture: Active work read](../architecture.md#security-and-authority)). A
+  ([Architecture: Active work read](approvals.md#pending-requests-and-turn-decisions)). A
   subagent's task shows only where the Agents page's own rule lets the window
   read that run; elsewhere the row reads "Agent" under its thread. A subagent the host will start by itself is In progress, like a queued one: one waiting for room under the subagent limit, for a free request slot, or for siblings that are themselves on their way. One that needs a person is Waiting: a wait for room, a slot or siblings under a paused parent, one held since a restart until it is resumed, one whose sibling must be retried, one whose pool named no eligible model (it must be requested again), and any other wait.
 - **Opening** a row makes the choice the sidebar makes. A Code thread on a
@@ -3055,7 +3055,7 @@ plan exists it is a successful empty view. Saved observations retain their origi
 time after restart. Unknown limits and measurements remain unavailable, and
 fallback estimates are labeled explicitly. Spend ceilings are host-owner policy;
 the composer and Environment explain an admission refusal and its recovery.
-[Context and usage accounting](../architecture.md#context-and-usage-accounting)
+[Context and usage accounting](provider-usage.md#context-and-usage-accounting)
 owns budget enforcement, provenance, native-session identity, and journal rules.
 
 At the top of the Thread info panel of every thread, in Chat, Work, and Code and for every
@@ -3195,7 +3195,7 @@ terminals, with a **Restart terminal** button: one click starts a new shell at
 the Project's root through the ordinary start and pins it in the ended card's
 place; a refused start leaves the card as it was. Authority, lifecycle,
 and the journal record follow the
-[Project terminal rule](../architecture.md#security-and-authority). A Code
+[Project terminal rule](#project-and-provider-terminals). A Code
 Project's saved actions (Run, Test, Dev) are buttons in the window header, three
 inline and the rest under More, and entries in the command palette's Actions
 group. More is the header's one menu for this group: it also holds where the
@@ -3209,7 +3209,7 @@ choices. Output, exit status and Stop stay in the action dialog; Open terminal
 explicitly opens Zen. A run a host restart ended offers **Review and run
 again**, which reads the action's preview afresh; Run action stays the
 person's to press. A lost reply is never retried automatically (see
-[Project actions](../architecture.md#security-and-authority)). Add browser
+[Project actions](code-worktrees.md#project-actions-hooks-and-worktree-setup)). Add browser
 likewise offers the window's Work or Code Project as "This Project": the dock
 names the Project, never a thread, and shows that Project's own page under the
 Project browsing context rule in the same section.
@@ -3222,7 +3222,7 @@ with recorded file changes and can run a check or send a prompt. Manual checks
 offer a **Run** action in the current thread. In Code, before-commit checks
 can report failure or block the Commit action in Octant's Git panel. Settings
 explains where checks run, that Plan skips them, and that shell commits have
-their own lifecycle. See [Project hooks](../architecture.md#security-and-authority)
+their own lifecycle. See [Project hooks](code-worktrees.md#project-actions-hooks-and-worktree-setup)
 for the host's execution and authority rules.
 
 ## Project planner
@@ -3241,7 +3241,7 @@ or missing task never releases it. Only confirmed creation or a newer host-prove
 precreation failure allows progress; an explicit retry reviews that new version.
 A disconnect disables decisions until the
 current host state has been refreshed. Resulting tasks remain reachable from
-approved proposals. See the [Project planner rule](../architecture.md#modes-chat-work-and-code).
+approved proposals. See the [Project planner rule](coordinator-threads.md#coordinator-and-planner-threads).
 The designated planner is a [coordinator](coordinator-threads.md) whose starts
 always need approval, and coordinators' proposals appear both here and as a
 card in the coordinator's own thread.
@@ -3423,7 +3423,7 @@ that task, including a selector for its child checkouts. It shows the reviewed
 command and relative folder, bounded output, exit result, Retry, Cancel and
 explicit Skip. The Project overview's Actions list lets the person review and
 designate one automatic worktree setup recipe. See the owning
-[worktree setup rule](../architecture.md#security-and-authority).
+[worktree setup rule](code-worktrees.md#project-actions-hooks-and-worktree-setup).
 
 The same dialog's **Child source** tab controls the parent task's source for
 future children. **Committed revision** is the default. **Review current edits**
@@ -3431,7 +3431,7 @@ captures a preview with base revision, snapshot identity, tracked changes and
 eligible untracked paths; **Use this snapshot** is the separate enabling
 choice. It shows the selected source and an actionable stale-source refusal.
 Existing children retain their recorded source. The rule belongs to
-[Code child workspaces](../architecture.md#modes-chat-work-and-code).
+[Code child workspaces](agent-runs.md#delegation-and-managed-child-runs).
 
 ## Presentation
 
@@ -4492,7 +4492,7 @@ Project, greyed with the reason while a turn runs or under Plan; its dialog
 (loaded when opened) takes an optional branch name, says the uncommitted
 changes are copied and the Project's folder keeps them, and after the move
 names the new branch and repeats that the source still has the changes
-([Architecture: moving a thread into its own worktree](../architecture.md#modes-chat-work-and-code)). Switch branch… appears only while the host
+([Architecture: moving a thread into its own worktree](code-worktrees.md#rebinding-and-managing-worktrees)). Switch branch… appears only while the host
 reports a readable local Git checkout — a remote root or a plain folder has
 no local HEAD to move, and neither gets it — and waits, greyed with the
 reason, while a turn runs: switching under a running turn would move the
@@ -5520,7 +5520,7 @@ probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
 `activitySource`:
 
 - **Needs you** is the pending-requests read
-  ([pending requests across modes](../architecture.md#security-and-authority)): a Work request or
+  ([pending requests across modes](approvals.md#pending-requests-and-turn-decisions)): a Work request or
   any turn decision is `journal`; a Code approval or question, or a Chat
   question, is `session`, the live provider session parked on it. Code reach is
   per bound window and the menu bar's own window binds no Code Project, so its
@@ -5614,7 +5614,7 @@ A Work or Code thread started without a chosen Project lands in the mode's
 `origin: "default-folder"`, and reuses it after. The default folder is the
 `defaultFolder` shell setting (`~/Octant` unless changed, always inside the
 user's home, and stored by its real path when chosen; see
-[host reads of a bound root](../architecture.md#security-and-authority)), and artifact files
+[host reads of a bound root](code-worktrees.md#host-reads-of-a-bound-root)), and artifact files
 mirror under its `Artifacts` subfolder until a mirror setting says otherwise. It sits at the top of home rather than in
 `~/Documents`, which macOS guards with a privacy prompt. Work always offers its
 default Project. Code has one choice, the `requireGitRepository` setting ("Code
@@ -5677,7 +5677,7 @@ authority and carries no status.
 A Work or Code Project has one **main folder** (its bound root) and any
 number of **extra folders** the person adds, up to 16 (maintainer decision,
 2026-10-31). An extra folder gets the same access as the main folder at each
-thread's [guardrail level](../architecture.md#security-and-authority). New tasks may choose an approved working folder; Code checkouts and Git remain bound to their own checkout. Built.
+thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks may choose an approved working folder; Code checkouts and Git remain bound to their own checkout. Built.
 
 - **Adding and removing.** Only a person adds or removes one, from the
   Project page's folders card. Add folder… opens the native folder picker on
@@ -5707,7 +5707,7 @@ thread's [guardrail level](../architecture.md#security-and-authority). New tasks
   checkout only; the UI states that limit.
 - **What can be a folder.** The home folder is an extra folder only once the
   person confirms its warning (under
-  [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority);
+  [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies);
   built): the add command answers a home folder with
   `project-extra-folder-needs-confirmation`, the warning, and a fresh
   single-use receipt for the same folder, window and Project type in place of
@@ -5986,7 +5986,7 @@ only, with no telemetry and no copy kept by the shell.
   an approval-gated thread without a prompt, so it asks for none and reaches no
   further than that thread's terminal. A paired device uses it as the local
   person does (maintainer decision, 2026-11-12). Built: a device that acts as
-  the person ([Paired devices act as the person](../architecture.md#security-and-authority))
+  the person ([Paired devices act as the person](remote-client-authority.md#remote-client-authority-and-pairing))
   starts, attaches to, types into, resizes, reads and stops a shell in a
   local Work or Code Project it reaches. Its start is journaled with the
   device as actor, and the host ends it as `authority-revoked` once the
@@ -6049,7 +6049,7 @@ only, with no telemetry and no copy kept by the shell.
   it started when the panel closes, and a Zen card never stops its shell on
   close. The shell runs under the posture a new thread
   in the Project starts with, approval-gated or Full access where a Code
-  Project remembers it (a Work Project's terminal is approval-gated); Plan never applies, because nothing plans in it. Built: outside Strict the terminal runs unconfined, a Work Project's included, read at each start from the task's Strict value for a terminal opened for a Work task, else the Project's (its own default, else its mode's Settings default); a terminal on a Plan checkout stays read-only ([Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority)). Who is
+  Project remembers it (a Work Project's terminal is approval-gated); Plan never applies, because nothing plans in it. Built: outside Strict the terminal runs unconfined, a Work Project's included, read at each start from the task's Strict value for a terminal opened for a Work task, else the Project's (its own default, else its mode's Settings default); a terminal on a Plan checkout stays read-only ([Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)). Who is
   asking, the Project, and the binding revision are checked before every
   command, and a shell that cannot be picked up answers only the window or
   device session that opened it. Its lifecycle is journaled on its own
@@ -6166,7 +6166,7 @@ only, with no telemetry and no copy kept by the shell.
   journaled and a window reads it from the host's transcript by offset.
 - **Terminal shell configuration.** On Windows a terminal opens the shell
   Settings › Code › Terminal shell names, only at Full access (the
-  [Windows sequence](../architecture.md#current-release-boundary), step 3). On macOS a thread or Project terminal is
+  [Windows sequence](windows-platform.md#windows-sequence), step 3). On macOS a thread or Project terminal is
   the person's login shell (`-l`), and its read roots add, read-only and only
   where they exist, the shell's rc and login files, the framework trees they
   source, and the tool homes PATH points into, each listed in

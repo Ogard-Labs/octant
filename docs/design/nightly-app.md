@@ -10,7 +10,7 @@ DESIGN.md owns Settings presentation.
 
 Scope hold: Nightly as a client of the host it shares with Octant takes no
 new scope until
-[the Full access rule](../architecture.md#security-and-authority) is built
+[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
 (maintainer request, 2026-11-12).
 
 Status: Octant Nightly is a usable second client. A compatible signed Octant

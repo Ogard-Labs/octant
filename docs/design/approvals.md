@@ -25,7 +25,7 @@ mechanisms are:
   A paired remote client keeps its own device-session path (device key,
   pinned host identity, session) and never holds the bridge secret; an
   authenticated session on that path carries what a local window's capability
-  carries (maintainer decision, 2026-11-12). Built for a device the host's own person paired, on every route the private listener forwards ([Remote clients](../architecture.md#security-and-authority)); for a device the host knows only through the hub's roster, the owner-device path above is the only one that gives a device window authority.
+  carries (maintainer decision, 2026-11-12). Built for a device the host's own person paired, on every route the private listener forwards ([Remote clients](remote-client-authority.md#remote-client-authority-and-pairing)); for a device the host knows only through the hub's roster, the owner-device path above is the only one that gives a device window authority.
   **A native Nightly main is admitted per window.** Octant Nightly never holds
   the bridge secret. Its window registration adds a main-only token, distinct
   from the window capability and renderer identity, that Stable's main hands
@@ -135,12 +135,12 @@ mechanisms are:
   exception to the wider one. Full access shows a one-time warning the first
   time a machine or a Project picks it.
 
-  | Level                                    | Who approves tool calls                                                                                                                  | Prompt-injection gate                                       | Sandbox                                                                                                                                         | Git and pull requests                                                                                      | Default for                                                               |
-  | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-  | Guarded (Ask first)                      | The person, for anything with effects                                                                                                    | On: fresh confirmation after reading outside content        | Octant's OS confinement plus the provider's                                                                                                     | Opens and updates pull requests after asking; merges only when the person asked                            | Ask first in the first-run picker; the fallback where no reviewer can run |
-  | Guarded with edits waived (Accept edits) | The person, except file edits inside the folder                                                                                          | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded                                                                                                 | Accept edits in the first-run picker                                      |
-  | Reviewed (Auto)                          | A reviewer the person chooses: the provider's own or [Octant Shield](../architecture.md#octant-shield); the person for what it escalates | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded, with the reviewer standing in for the person's click                                           | Auto in the first-run picker, pre-selected                                |
-  | Full access                              | Nobody: no prompts, every approval answered allow                                                                                        | Off: outside content is recorded and marked, never a prompt | None: no Octant sandbox and no provider sandbox; protected files are guarded by redaction, and Octant's own tools refuse only provider sign-ins | Opens, updates, merges, and force-pushes the pull requests and branches the person asked for in the thread | Full access in the first-run picker, never pre-selected                   |
+  | Level                                    | Who approves tool calls                                                                                                           | Prompt-injection gate                                       | Sandbox                                                                                                                                         | Git and pull requests                                                                                      | Default for                                                               |
+  | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+  | Guarded (Ask first)                      | The person, for anything with effects                                                                                             | On: fresh confirmation after reading outside content        | Octant's OS confinement plus the provider's                                                                                                     | Opens and updates pull requests after asking; merges only when the person asked                            | Ask first in the first-run picker; the fallback where no reviewer can run |
+  | Guarded with edits waived (Accept edits) | The person, except file edits inside the folder                                                                                   | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded                                                                                                 | Accept edits in the first-run picker                                      |
+  | Reviewed (Auto)                          | A reviewer the person chooses: the provider's own or [Octant Shield](shield.md#octant-shield-1); the person for what it escalates | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded, with the reviewer standing in for the person's click                                           | Auto in the first-run picker, pre-selected                                |
+  | Full access                              | Nobody: no prompts, every approval answered allow                                                                                 | Off: outside content is recorded and marked, never a prompt | None: no Octant sandbox and no provider sandbox; protected files are guarded by redaction, and Octant's own tools refuse only provider sign-ins | Opens, updates, merges, and force-pushes the pull requests and branches the person asked for in the thread | Full access in the first-run picker, never pre-selected                   |
   - **Full access means no sandbox and no prompts,** as in the providers'
     own apps (maintainer decision, 2026-10-31). Per runtime: Claude Code
     runs `permissionMode: "bypassPermissions"`; Codex runs
@@ -166,7 +166,7 @@ mechanisms are:
        Octant's own pull-request tool or Octant Harness, which follow the
        pull-request merge rules and the Project's "Agents may merge"
        switch. A provider's own commands are not on the list outside
-       Strict ([Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority);
+       Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);
        built for Octant Shield's forge hard lines).
     3. Computer use under Strict: outside Strict, Full access needs no
        first-action approval (maintainer decision, 2026-11-19; built). Under
@@ -252,7 +252,7 @@ mechanisms are:
     lives, without an idle deadline, for as long as the ask waits; the first
     navigate's site approval has no page yet and ends only with its call. The pending-requests read (Needs you) lists every one of these
     asks, and each new one is told to the paired phones
-    ([Pending requests across modes](../architecture.md#security-and-authority)). Expiry stays
+    ([Pending requests across modes](#pending-requests-and-turn-decisions)). Expiry stays
     where a live secret or the host's own authority is at stake, each stated
     by its owner: a pairing ticket, a sign-in or device-code flow, a one-use
     credential request (ten minutes), and the desktop authority confirmation.
@@ -260,7 +260,7 @@ mechanisms are:
     of unattended work that holds a managed worktree and a place in its run,
     and `blocked-on-approval` is its result, not a refusal given to the
     agent in the person's name
-    ([Context and usage accounting](../architecture.md#context-and-usage-accounting), _Approvals_). Not built yet: the limits the owning
+    ([Context and usage accounting](provider-usage.md#context-and-usage-accounting), _Approvals_). Not built yet: the limits the owning
     sections name are still constants.
   - **Legacy opt-in sandbox at Full access.** The retained compatibility
     choice described here predates the shared Strict preference below. New
@@ -319,7 +319,7 @@ mechanisms are:
       egress proxy: Codex's app-server, Claude Code, Pi, OpenCode and ACP
       agents ask for the runtime proxy with the Accept edits posture, and Harness commands run
       on their own proxy. The runtime's proxy follows the Network limits switch, which ships
-      off ([provider runtime network](../architecture.md#provider-runtime-network)); with
+      off ([provider runtime network](network-egress.md#provider-runtime-network)); with
       the switch off the OS rule is `allow`, as at the guarded levels.
     - **Helpers.** A helper run carries a posture, not the parent's sandbox
       choice, so a helper of a sandboxed Full access Code thread runs at
@@ -520,7 +520,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Full access is full access for secret files too** (maintainer
     decision, 2026-10-31: "softer guard — full access is full access").
     No runtime or command runs under an OS wall at this level, and a shell
-    command can read a protected file. The [secret guard](../architecture.md#secret-guard) is
+    command can read a protected file. The [secret guard](secret-guard.md#secret-guard) is
     soft there. Claude Code's own file tools are Claude's, not Octant's: at
     Full access its gate allows any path, outside the Project's folders and
     protected files included, as Claude Code does on its own (maintainer
@@ -532,7 +532,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     and Octant's managed account homes), with the same plain message, as the
     account's sign-in stays out of the instruction files Octant reads for
     Claude at every level, and the folder of the
-    [secrets a person gave a thread](../architecture.md#thread-secrets) (maintainer decision,
+    [secrets a person gave a thread](credentials.md#thread-secrets) (maintainer decision,
     2026-11-24). Below Full access they refuse every protected path.
     OpenCode's own file tools are held to the same narrowing: at Full access
     its read and list refusals name only the Provider
@@ -545,17 +545,17 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     through the gate (Reviewed's reviewer decides it) rather than being
     refused; Plan refuses it (maintainer decision, 2026-11-14;
     [detail](provider-runtimes.md#full-built-in-tool-set)).
-    [Octant Shield](../architecture.md#octant-shield)'s Watcher flags a call that names a
+    [Octant Shield](shield.md#octant-shield-1)'s Watcher flags a call that names a
     protected path and the Octant Harness's secret-then-network commands are
     tagged, both journaled and never blocking (the
-    [secret guard](../architecture.md#secret-guard) states the rules), and secret redaction
+    [secret guard](secret-guard.md#secret-guard) states the rules), and secret redaction
     stays on at every level: Octant never journals a secret value. Below Full
     access the list is
     an OS rule on every confined launch.
   - **Outside content is recorded only** at Full access: a quiet tag on the
     tool row, a small mark on the thread card, and the taint in the journal
     and export. It never prompts and never blocks
-    ([Octant Shield's Watcher](../architecture.md#octant-shield) does this tagging).
+    ([Octant Shield's Watcher](shield.md#octant-shield-1) does this tagging).
   - **The one-time warning** reads: agents can change any file and run any
     command without asking, with no sandbox, and can read protected files such
     as SSH and cloud keys. Secret values are redacted from what Octant records.
@@ -656,7 +656,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Subagents start at their parent's level** and go lower only when the
     person says so; a child run never exceeds its parent. A routine runs at
     the level the person picked when creating it, Full access included, and
-    captured then ([Routines](../architecture.md#modes-chat-work-and-code)).
+    captured then ([Routines](routines.md#routines-and-the-automation-center)).
   - **Work and Code are guarded identically.** A level means the same in
     both modes: who approves each command, write, Git operation, and native
     tool, and what confines it. Work's focus hides developer surfaces, never
@@ -692,7 +692,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
 
 - **Reviewed.** A reviewer answers the prompts that would otherwise go to
   the person: the provider's own, where it has one, or
-  [Octant Shield](../architecture.md#octant-shield) for any runtime that routes approvals
+  [Octant Shield](shield.md#octant-shield-1) for any runtime that routes approvals
   through Octant. The person chooses in Settings › Code › Access or Settings ›
   Work › Access (with per-Project overrides); the provider's own is the default
   where it exists, Shield everywhere else. Claude Code's automatic mode
@@ -755,7 +755,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   runs at it only up to the loop's own ceiling, which today allows at most
   auto-accept-edits. A goal-loop round runs as the host,
   under the same per-process host scope a
-  [routine](../architecture.md#modes-chat-work-and-code) runs under, never through a window: it
+  [routine](routines.md#routines-and-the-automation-center) runs under, never through a window: it
   runs with no window open, an open window lends it neither identity nor
   Project binding, its turn is journaled as the host's `system` actor, and the
   ordinary Work turn path still rechecks the thread, its active Work Project,
@@ -804,7 +804,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   of the external one, with the same approval policies except Accept edits,
   which runs `on-request` there so Codex decides when to ask, as in its own
   CLI (maintainer decision, 2026-11-21; built;
-  [Providers run in their own sandbox](../architecture.md#security-and-authority)). The Claude
+  [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)). The Claude
   Code column is Strict's, and Plan's and Chat's at every setting; outside
   Strict a Work or Code thread outside Plan runs Claude Code's own modes and
   sandbox (below). Under Strict Claude Code's Accept edits runs Claude's
@@ -812,7 +812,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   judges each call before Claude's own rules see the ones it would ask about
   ([Provider runtimes: Full built-in tool set](provider-runtimes.md#full-built-in-tool-set)).
   The Codex column is today's; its sandbox changes per
-  [Providers run in their own sandbox](../architecture.md#security-and-authority) (designed,
+  [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix) (designed,
   not built for Codex).
 
   **The provider's own permission system decides, as on its own**
@@ -946,7 +946,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     Strict: outside Strict its wall and its permission rules refuse only
     other providers' sign-ins, and a process started under one Strict value
     refuses a session asking for the other. Until
-    [Providers run in their own sandbox](../architecture.md#security-and-authority) is built for
+    [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix) is built for
     a runtime, its wall still keeps files outside the Project's folders
     unreadable, so outside Strict the narrowing reaches the protected files
     inside them (a home folder opened as a Project).
@@ -1070,7 +1070,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     Project's terminal no longer runs at the approval-gated posture. Octant's
     sandbox applies to it only under Strict, where it runs under a Code
     thread terminal's confinement as before (built;
-    [Project terminals](../architecture.md#security-and-authority)).
+    [Project terminals](workspace.md#project-and-provider-terminals)).
   - **After outside content.** Below Full access a thread that has read
     outside content is still marked, but the mark no longer makes a network
     MCP server ask again, every Computer action ask again, delegation ask
@@ -1086,7 +1086,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     card back. Strict keeps today's card. Built: Settings › Voice & images ›
     At Full access names the profile.
   - **Resource queue.** A launch waiting on the host's
-    [local work resource limits](../architecture.md#local-work-resource-limits) keeps waiting,
+    [local work resource limits](host-lifecycle.md#local-work-resource-limits) keeps waiting,
     cancellable and shown as waiting, instead of being refused after 30
     minutes; the operation's own deadline and the queue's 128 entries stay
     (built).
@@ -1102,7 +1102,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     access on the Project. A tool call another agent makes through
     `octant agent mcp` still cannot choose it, outside an agent grant the
     person set to Full access. Built as `octant agent --full-access`
-    ([Native harness: scripted callers](../architecture.md#native-harness)). Strict refuses
+    ([Native harness: scripted callers](native-harness.md#native-harness)). Strict refuses
     the flag with a sentence naming Strict (built: a new Code thread and a
     Work thread's level change read Strict as the thread would resolve it,
     its own choice, else its Project's default, else Settings, before
@@ -1111,7 +1111,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     home folder, behind a warning naming what it opens; the credential
     folders inside it (`.ssh`, `.aws`, `.gnupg`, `Library/Keychains` and the
     rest) stay protected, a folder above home and the system folders stay
-    refused ([Projects with several folders](../architecture.md#projects-with-several-folders));
+    refused ([Projects with several folders](workspace.md#projects-with-several-folders));
     built: the host answers the home folder with its warning and a fresh
     single-use receipt, and a confirmed resend adds it. Under the Project's
     Strict, read as the folder is added, the host refuses the home folder
@@ -1189,7 +1189,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   at a local window or a device the host's own person paired, and read by the
   server where it applies; the routine window is set per routine and
   journaled with it). Under the
-  [unattended-work rule](../architecture.md#security-and-authority) a fixed constant needs a
+  [unattended-work rule](#guardrail-levels-and-strict) a fixed constant needs a
   reason beside it; these have none that protects a hard line, so each
   becomes a setting with today's value as its default, and each owner keeps
   today's text with a pointer here:
@@ -1197,7 +1197,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     minute, as cron does, instead of every 5 minutes; the cap of 8 waiting a
     thread and what happens to a missed run (run once on return by default;
     with the setting off, journaled as missed and run only by the person's
-    **Run now**) become settings ([Scheduled wake-ups](../architecture.md#person-memory)).
+    **Run now**) become settings ([Scheduled wake-ups](routines.md#wake-ups-a-threads-agent-schedules)).
   - **Message wakes.** The wake bounds a thread outside a coordinator takes
     (one wake turn at a time, 30 an hour, a hop count of ten) become settings
     for every thread, as they already are per coordinator.
@@ -1224,7 +1224,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Harness asks.** The native harness's 32 waiting approvals and 32
     waiting questions across the host apply under Strict only; outside
     Strict an ask waits until answered or its turn stops (maintainer
-    decision, 2026-11-26; built; [Native harness](../architecture.md#native-harness)).
+    decision, 2026-11-26; built; [Native harness](native-harness.md#native-harness)).
   - **Octant Shield, follow-ups and shown commands** (maintainer decision,
     2026-11-21; built). Shield's brakes (3 denials in a row, 20 in a thread),
     how late a follow-up may still run (24 hours, up to 720) and how long a
@@ -1246,19 +1246,19 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
 
   **Paired devices act as the person** (maintainer decision, 2026-11-16;
   partly built). "An authenticated paired device is the person" (the
-  [Full access rule](../architecture.md#security-and-authority)) is to be built for each place
+  [Full access rule](#guardrail-levels-and-strict)) is to be built for each place
   that still refuses a device the host's own person paired, stopping computer
   use first. Built: stopping computer use, which such a device does for every
   session on the host
-  ([Computer use plugin](../architecture.md#extensions-and-skills)); the Project switches for
+  ([Computer use plugin](computer-use.md#computer-use-plugin)); the Project switches for
   agents writing Project memory, pushing to the default branch, commenting
   on pull requests, Project own toolchain, and Project image generation; a
-  thread's wake-ups ([wake-ups](../architecture.md#modes-chat-work-and-code)); Safe networks and
+  thread's wake-ups ([wake-ups](routines.md#wake-ups-a-threads-agent-schedules)); Safe networks and
   Network limits; local work resource limits; growing an MCP grant by
   answering any prompt whose thread still stands in its Project; a Project
   terminal, which such a device opens and picks up as a window does and
   which ends when the device that opened it is revoked, not when it goes
-  quiet ([Project terminals](../architecture.md#security-and-authority)); a Private Project
+  quiet ([Project terminals](workspace.md#project-and-provider-terminals)); a Private Project
   browser page; saving a Code file from a paired
   browser's Files, and a file a Code thread's reply cites from outside the
   thread's folder, opened read-only in Files and refused by the person's
@@ -1302,14 +1302,14 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   finishing a connector sign-in from a paired browser or phone, by device
   authorization where the issuer offers it and otherwise a one-time relay
   bound to the device that began it
-  ([Finishing a connector sign-in from a paired device](../architecture.md#extensions-and-skills));
+  ([Finishing a connector sign-in from a paired device](connectors.md#connectors-and-user-added-mcp-servers));
   the Browser's dedicated streaming lease and UI for Take over, Hand back,
   `sign-in`, profile pages and saved flows
   ([A paired device holds the page](browser-agent-tool.md#a-paired-device-holds-the-page),
   [what a device sees of a signed-in page](browser-profiles.md#what-a-paired-device-sees-of-a-signed-in-page));
   and provider cloud sessions and server Projects beyond reading, whose
   records carry a versioned device principal
-  ([Paired devices and cloud jobs](../architecture.md#provider-cloud-jobs),
+  ([Paired devices and cloud jobs](provider-runtimes.md#provider-cloud-jobs),
   [Server Projects: Paired devices](server-projects.md#paired-devices)).
   Each is listed in
   [Decisions and requirements](decisions.md#paired-devices-act-as-the-person).
@@ -1322,7 +1322,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Ollama off loopback.** An Ollama address on the local network or a
     hosted Ollama is allowed, and plain HTTP to a private-network address is
     allowed with a warning; a public address still needs HTTPS
-    ([Native harness](../architecture.md#native-harness)).
+    ([Native harness](native-harness.md#native-harness)).
   - **Bedrock request signing.** The designed "Use my AWS profile" is built,
     and long-lived access keys are allowed with a warning (built, a profile
     that assumes a role included)
@@ -1626,7 +1626,7 @@ access` agree); a thread's own change is journaled as
   session-only Full access is gone, and a session grant left from before is
   revoked on the thread's next mode change. A device the host's own person
   paired raises a thread to Full access and starts one there as a local window
-  does ([the Full access rule](../architecture.md#security-and-authority)), and so does an owner
+  does ([the Full access rule](#guardrail-levels-and-strict)), and so does an owner
   device the host honors as its person (maintainer decision, 2026-11-30). Any
   other device the host knows only through the hub's roster, an owner device
   the person requires an unlock of included, may lower a
@@ -1657,8 +1657,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
   honours permission grants the person saved in OpenCode itself for the same
   repository, so such an action runs without an Octant prompt. Octant's
   denies still win, and Octant never writes such a grant; the
-  [OpenCode runtime specification](provider-runtimes.md#opencode) states the details.
-  [Octant Shield](../architecture.md#octant-shield) answers these prompts at Reviewed.
+  [OpenCode runtime specification](provider-runtimes.md#opencode-2-on-the-persons-own-configuration) states the details.
+  [Octant Shield](shield.md#octant-shield-1) answers these prompts at Reviewed.
   A denial goes back to the model, and no count of denials ends a Code turn.
   An approval answered after the thread's posture changed asks again
   (maintainer decision, 2026-11-12). Each pending approval records the
@@ -1868,7 +1868,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   needs you; fleet activity contains neither the offer nor its answer.
   The read takes a local window or a device the host's own person paired.
   Only local reads include the extra waits from persisted local windows.
-  The [desktop menu bar](../architecture.md#desktop-menu-bar) is its reader.
+  The [desktop menu bar](workspace.md#desktop-menu-bar) is its reader.
 - **Active work read.** `GET /api/active-work` returns this host's work that is
   not Done, at most 200 rows, waiting first, with a `truncated` flag. It adds no
   authority, state, journal event, or forge read: each mode's threads are that

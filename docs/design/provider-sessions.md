@@ -67,7 +67,7 @@ Cancellation, a manual retry, archival, a provider change, or any superseding
 turn transition settles a stale recovery as `invalidated` rather than letting
 it fire against newer state; a dispatch the admission path refuses settles as
 `failed`. The dispatch runs as the host, under the same per-process host
-scope a [routine](../architecture.md#modes-chat-work-and-code) runs under, never through a
+scope a [routine](routines.md#routines-and-the-automation-center) runs under, never through a
 window: it resumes with no window open, and an open window lends it neither
 identity nor Project binding. The admission path still rechecks the thread's
 Project access (an inactive Project refuses and settles `failed`), mode, and
@@ -78,7 +78,7 @@ way a routine's is: a browser-origin or extension-tool prompt goes to every
 local window that may drive that thread (one bound to the Project the prompt
 recorded; any local window for a Chat thread) and, once built, to the person's paired devices, and answering settles
 only that prompt. This resume timer is deliberately narrow and separate from
-[routines](../architecture.md#modes-chat-work-and-code): an in-process host timer over journaled
+[routines](routines.md#routines-and-the-automation-center): an in-process host timer over journaled
 opt-ins that only continues a stopped turn — no cloud wake, no background claim
 beyond the host's own running process, and no billing automation. A host that was down or unreachable at the reset instant
 rescans `status = scheduled` rows on return and dispatches the still-valid
@@ -388,7 +388,7 @@ carrying only the reference it appended and the attempt's `updatedAt`, so
 journal bytes per reply are linear in its length. Deltas inside a short burst
 share one journal commit, folded ahead of any full attempt update in the same
 transaction, so the store commits per burst rather than per token. A tool event journals `chat.attempt-tool-step@1` the same way
-([Tool calls in Chat and Work](../architecture.md#tool-calls-in-chat-and-work)). The appended frame goes only
+([Tool calls in Chat and Work](thread-view.md#tool-calls-in-chat-and-work)). The appended frame goes only
 to a subscriber that asks with `appended=1`; every other subscriber still
 receives each delta as a full `attempt-updated` frame read back from the
 projection, which folds the references streamed so far onto the attempt. An opt-in
@@ -1032,7 +1032,7 @@ fork yet) carries the source's conversation through the fork point, never
 past it. When the fork's provider instance and model can take up the
 source's own session there (the Octant Harness, `seedCodeForkHarnessSession`,
 below; Claude Code when the fork works in the source's own folder, since its
-sessions are kept per folder, see [native session anchors](../architecture.md#native-session-anchors);
+sessions are kept per folder, see [native session anchors](#native-session-anchors);
 OpenCode and Pi in the source's own folder and mode, through their own fork),
 the fork resumes that copy and is sent no text. Otherwise, including
 every fork onto a provider instance other than the one that wrote the fork

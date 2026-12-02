@@ -38,7 +38,7 @@ apps gives nobody a reason to use it.
    Protection against malicious tool calls and prompt injection stays strong
    out of the box. A person may relax it per Project, per thread, or globally;
    the choice is visible and journaled
-   ([Guardrail levels](#security-and-authority)). The first run asks which
+   ([Guardrail levels](design/approvals.md#guardrail-levels-and-strict)). The first run asks which
    mode new threads start in and pre-selects Auto, never Full access
    (maintainer decision, 2026-10-31). Full access means what it means in the
    providers' own apps: no sandbox and no prompts. Outside content is only
@@ -52,7 +52,7 @@ apps gives nobody a reason to use it.
    2026-11-14). Where Octant cannot yet carry a provider's workflow, that is a
    recorded gap to close, not a rule; a specification states it as "not built
    yet" with its reason, never as a refusal Octant chose
-   ([Key providers run as themselves](#providers)).
+   ([Key providers run as themselves](design/provider-registry.md#driver-policy-catalog-and-accounts)).
 5. **Honesty never softens.** Octant always says what a provider or tool can
    and cannot do, and records what happened.
 6. **Never stricter than the native app.** Anything a person can allow in a
@@ -180,7 +180,16 @@ The design rests on a small set of invariants that every package obeys:
 
 The desktop owns native windows and the local host lifecycle. The host journals events, checks authority, and dispatches work. The desktop, browser, and phone render host state under their own authenticated authority.
 
-[Process topology](design/host-lifecycle.md#process-topology), [Packaged desktop client and host roles](design/nightly-app.md#packaged-desktop-client-and-host-roles), [Renderer startup and read budgets](design/workspace.md#renderer-startup-and-read-budgets), [Native browser broker and favicons](design/browser-profiles.md#native-browser-broker-and-favicons), [Code language services](design/language-services.md#code-language-services), [Phone app and offline demo](design/mobile-maturity.md#phone-app-and-offline-demo), [Managed runtime tool transport](design/provider-runtimes.md#managed-runtime-tool-transport), [Browser and Computer tool admission](design/computer-use.md#browser-and-computer-tool-admission), [Canvas tool discovery](design/canvas.md#canvas-tool-discovery), [Device transport and evidence](design/device-workbench.md#device-transport-and-evidence).
+- [Process topology](design/host-lifecycle.md#process-topology)
+- [Packaged desktop client and host roles](design/nightly-app.md#packaged-desktop-client-and-host-roles)
+- [Renderer startup and read budgets](design/workspace.md#renderer-startup-and-read-budgets)
+- [Native browser broker and favicons](design/browser-profiles.md#native-browser-broker-and-favicons)
+- [Code language services](design/language-services.md#code-language-services)
+- [Phone app and offline demo](design/mobile-maturity.md#phone-app-and-offline-demo)
+- [Managed runtime tool transport](design/provider-runtimes.md#managed-runtime-tool-transport)
+- [Browser and Computer tool admission](design/computer-use.md#browser-and-computer-tool-admission)
+- [Canvas tool discovery](design/canvas.md#canvas-tool-discovery)
+- [Device transport and evidence](design/device-workbench.md#device-transport-and-evidence)
 
 ### Local work resource limits
 
@@ -228,7 +237,23 @@ The host admits device tools for the thread and binds returned evidence to the t
 
 The host enforces each thread's immutable kind. Chat has no folder or shell. Work and Code share one authority model. Work binds a Project root, and Code binds a checkout. A person controls Done, with objective delivery evidence also available in Code.
 
-[Modes: Chat, Work, and Code](design/thread-lifecycle.md#modes-chat-work-and-code), [Work driver posture](design/provider-runtimes.md#work-driver-posture), [Provider-owned memory](design/memory.md#provider-owned-memory), [Default Projects and folders](design/workspace.md#default-projects-and-folders), [Binding a Code Project to a server folder](design/server-projects.md#binding-a-code-project-to-a-server-folder), [Repository identity](design/code-worktrees.md#repository-identity), [Brand kits and design systems](design/design-systems.md#brand-kits-and-design-systems), [Project status files](design/octant-instructions.md#project-status-files), [Taint inheritance](design/thread-data.md#taint-inheritance), [Delegation and managed child runs](design/agent-runs.md#delegation-and-managed-child-runs), [Git and pull requests](design/pull-requests.md#git-and-pull-requests-1), [Coordinator and planner threads](design/coordinator-threads.md#coordinator-and-planner-threads), [Routines and the Automation Center](design/routines.md#routines-and-the-automation-center), [Thread mentions](design/thread-messaging.md#thread-mentions), [Interrupted and usage-limited turns](design/provider-sessions.md#interrupted-and-usage-limited-turns), [Agent task display](design/thread-view.md#agent-task-display), [Web search](design/web-search-backends.md#web-search).
+- [Modes: Chat, Work, and Code](design/thread-lifecycle.md#modes-chat-work-and-code)
+- [Work driver posture](design/provider-runtimes.md#work-driver-posture)
+- [Provider-owned memory](design/memory.md#provider-owned-memory)
+- [Default Projects and folders](design/workspace.md#default-projects-and-folders)
+- [Binding a Code Project to a server folder](design/server-projects.md#binding-a-code-project-to-a-server-folder)
+- [Repository identity](design/code-worktrees.md#repository-identity)
+- [Brand kits and design systems](design/design-systems.md#brand-kits-and-design-systems)
+- [Project status files](design/octant-instructions.md#project-status-files)
+- [Taint inheritance](design/thread-data.md#taint-inheritance)
+- [Delegation and managed child runs](design/agent-runs.md#delegation-and-managed-child-runs)
+- [Git and pull requests](design/pull-requests.md#git-and-pull-requests)
+- [Coordinator and planner threads](design/coordinator-threads.md#coordinator-and-planner-threads)
+- [Routines and the Automation Center](design/routines.md#routines-and-the-automation-center)
+- [Thread mentions](design/thread-messaging.md#thread-mentions)
+- [Interrupted and usage-limited turns](design/provider-sessions.md#interrupted-and-usage-limited-turns)
+- [Agent task display](design/thread-view.md#agent-task-display)
+- [Web search](design/web-search-backends.md#web-search)
 
 ### Project memory
 
@@ -242,7 +267,7 @@ Person memory uses typed-person provenance and applies the person's opt-outs and
 
 [Person memory](design/memory.md#person-memory).
 
-#### Repository lessons
+### Repository lessons
 
 The person previews and confirms a change to the bound repository's instruction file. The host checks its exact revision and authority before writing.
 
@@ -296,13 +321,29 @@ The Zen assistant acts on the space bound to that Chat thread and window.
 
 The host's versioned journal is authoritative. Projections are idempotent and rebuildable. Artifacts sync only to a store the person chooses.
 
-[Persistence](design/journal-and-replay.md#persistence), [Code line attribution](design/code-worktrees.md#code-line-attribution), [Untrusted-content taint](design/thread-data.md#untrusted-content-taint), [Browser captures](design/browser-captures.md#browser-captures-1), [Browser sessions](design/browser-profiles.md#browser-sessions), [Browser flows](design/browser-agent-tool.md#browser-flows), [Artifact mirror](design/canvas.md#artifact-mirror), [Artifact replicas](design/artifact-replica-sync.md#artifact-replicas), [Composer placeholder](design/thread-view.md#composer-placeholder).
+- [Persistence](design/journal-and-replay.md#persistence)
+- [Code line attribution](design/code-worktrees.md#code-line-attribution)
+- [Untrusted-content taint](design/thread-data.md#untrusted-content-taint)
+- [Browser captures](design/browser-captures.md#browser-captures-1)
+- [Browser sessions](design/browser-profiles.md#browser-sessions)
+- [Browser flows](design/browser-agent-tool.md#browser-flows)
+- [Artifact mirror](design/canvas.md#artifact-mirror)
+- [Artifact replicas](design/artifact-replica-sync.md#artifact-replicas)
+- [Composer placeholder](design/thread-view.md#composer-placeholder)
 
 ## Providers
 
 Providers reach the host through the Provider SDK. The host preserves native workflows, reports capabilities honestly, and refuses unsupported operations.
 
-[Providers](design/provider-registry.md#providers), [Provider cloud jobs](design/provider-runtimes.md#provider-cloud-jobs), [CLI turn results and model selection](design/native-harness.md#cli-turn-results-and-model-selection), [Context and usage accounting](design/provider-usage.md#context-and-usage-accounting), [Benchmarks and Code cases](design/model-benchmarks.md#benchmarks-and-code-cases), [Compacting a session on request](design/provider-sessions.md#compacting-a-session-on-request), [Compacting a session by a rule](design/automatic-compaction.md#compacting-a-session-by-a-rule), [Work fork](design/thread-lifecycle.md#work-fork), [Harness tool egress rules](design/network-egress.md#harness-tool-egress-rules).
+- [Providers](design/provider-registry.md#providers)
+- [Provider cloud jobs](design/provider-runtimes.md#provider-cloud-jobs)
+- [CLI turn results and model selection](design/native-harness.md#cli-turn-results-and-model-selection)
+- [Context and usage accounting](design/provider-usage.md#context-and-usage-accounting)
+- [Benchmarks and Code cases](design/model-benchmarks.md#benchmarks-and-code-cases)
+- [Compacting a session on request](design/provider-sessions.md#compacting-a-session-on-request)
+- [Compacting a session by a rule](design/automatic-compaction.md#compacting-a-session-by-a-rule)
+- [Work fork](design/thread-lifecycle.md#work-fork)
+- [Harness tool egress rules](design/network-egress.md#harness-tool-egress-rules)
 
 ### Provider cloud jobs
 
@@ -344,7 +385,7 @@ The host uses a runtime-reported session anchor for continuations that require o
 
 Octant owns the harness loop, tool admission, and journaled conversation. Endpoint capability evidence governs what it can offer.
 
-[Native harness](design/native-harness.md#native-harness).
+[Native harness](design/native-harness.md#native-harness) and its [parity checklist](design/native-harness.md#parity-checklist).
 
 ### Harness tool egress rules
 
@@ -362,7 +403,13 @@ Optional network limits govern sandboxed runtimes, with separate authority for i
 
 Install, trust, and enable grant separate permissions. Discovery itself grants no authority.
 
-[Extensions and skills](design/extensions.md#extensions-and-skills-1), [Marketplace and MCP session policy](design/connectors.md#marketplace-and-mcp-session-policy), [Canvas export destinations](design/canvas.md#canvas-export-destinations), [Computer use plugin](design/computer-use.md#computer-use-plugin), [Composer window capture](design/workspace.md#composer-window-capture), [Managed device tools](design/device-workbench.md#managed-device-tools-1), [Plugin boundaries and remaining extraction](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
+- [Extensions and skills](design/extensions.md#extensions-and-skills-1)
+- [Marketplace and MCP session policy](design/connectors.md#marketplace-and-mcp-session-policy)
+- [Canvas export destinations](design/canvas.md#canvas-export-destinations)
+- [Computer use plugin](design/computer-use.md#computer-use-plugin)
+- [Composer window capture](design/workspace.md#composer-window-capture)
+- [Managed device tools](design/device-workbench.md#managed-device-tools-1)
+- [Plugin boundaries and remaining extraction](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)
 
 ### Plugin boundaries and remaining extraction
 
@@ -374,7 +421,27 @@ Public plugin seams enforce trust and activation. The extraction table records w
 
 The host checks authority before effects. The guardrail level and Strict govern tools and runtimes, the authenticated principal sets the ceiling, and the credential broker handles secrets.
 
-[Security and authority](design/approvals.md#security-and-authority), [Sandbox and confinement matrix](design/provider-confinement.md#sandbox-and-confinement-matrix), [Provider capability matrix](design/provider-capabilities.md#provider-capability-matrix-1), [Host reads of a bound root](design/code-worktrees.md#host-reads-of-a-bound-root), [Project and provider terminals](design/workspace.md#project-and-provider-terminals), [Terminal Browser grant](design/terminal-browser-grant.md#terminal-browser-grant-1), [Project browsing contexts, pages, and profiles](design/browser-profiles.md#project-browsing-contexts-pages-and-profiles), [Side Chat reads](design/thread-messaging.md#side-chat-reads), [Child run authority](design/agent-runs.md#child-run-authority), [Canvas design image authority](design/canvas.md#canvas-design-image-authority), [Remote client authority and pairing](design/remote-client-authority.md#remote-client-authority-and-pairing), [Provider keys and the credential broker](design/credentials.md#provider-keys-and-the-credential-broker), [Organization sign-in and cloud request signing](design/enterprise-provider-identity.md#organization-sign-in-and-cloud-request-signing), [Replica membership and endpoints](design/artifact-replica-sync.md#replica-membership-and-endpoints), [Local servers, proxy sessions, and port forwards](design/remote-server-access.md#local-servers-proxy-sessions-and-port-forwards), [Provider sign-in and account usage](design/provider-registry.md#provider-sign-in-and-account-usage), [Feed signing, publication, and fleet updates](design/release-engineering.md#feed-signing-publication-and-fleet-updates), [Secret guard](design/secret-guard.md#secret-guard), [Octant Shield](design/shield.md#octant-shield-1).
+- [Security and authority](design/approvals.md#security-and-authority)
+- [Sandbox and confinement matrix](design/provider-confinement.md#sandbox-and-confinement-matrix)
+- [Provider capability matrix](design/provider-capabilities.md#provider-capability-matrix)
+- [Host reads of a bound root](design/code-worktrees.md#host-reads-of-a-bound-root)
+- [Project and provider terminals](design/workspace.md#project-and-provider-terminals)
+- [Terminal Browser grant](design/terminal-browser-grant.md#terminal-browser-grant-1)
+- [Project browsing contexts, pages, and profiles](design/browser-profiles.md#project-browsing-contexts-pages-and-profiles)
+- [Side Chat reads](design/thread-messaging.md#side-chat-reads)
+- [Child run authority](design/agent-runs.md#child-run-authority)
+- [Canvas design image authority](design/canvas.md#canvas-design-image-authority)
+- [Remote client authority and pairing](design/remote-client-authority.md#remote-client-authority-and-pairing)
+- [Provider keys and the credential broker](design/credentials.md#provider-keys-and-the-credential-broker)
+- [Organization sign-in and cloud request signing](design/enterprise-provider-identity.md#organization-sign-in-and-cloud-request-signing)
+- [Replica membership and endpoints](design/artifact-replica-sync.md#replica-membership-and-endpoints)
+- [Local servers, proxy sessions, and port forwards](design/remote-server-access.md#local-servers-proxy-sessions-and-port-forwards)
+- [Provider sign-in and account usage](design/provider-registry.md#provider-sign-in-and-account-usage)
+- [Feed signing, publication, and fleet updates](design/release-engineering.md#feed-signing-publication-and-fleet-updates)
+- [Secret guard](design/secret-guard.md#secret-guard)
+- [Octant Shield](design/shield.md#octant-shield-1)
+
+### Credential brokers and stores
 
 <a id="thread-secrets"></a>
 
@@ -425,9 +492,15 @@ nothing first-party.
 
 The first stable release is Apple Silicon macOS. The maintainer owns release, signing, and publication gates. The platform and scope rules below govern implementation.
 
-[Current Release Boundary](design/release-engineering.md#current-release-boundary), [Windows below Full access](design/windows-confinement.md#windows-below-full-access), [Desktop platform sequence and Windows QA](design/windows-platform.md#desktop-platform-sequence-and-windows-qa), [Development loop](design/host-lifecycle.md#development-loop).
+- [Stable artifacts and signed feeds](design/release-engineering.md#stable-artifacts-and-signed-feeds)
+- [Windows below Full access](design/windows-confinement.md#windows-below-full-access)
+- [Desktop platform sequence and Windows QA](design/windows-platform.md#desktop-platform-sequence-and-windows-qa)
+- [Development loop](design/host-lifecycle.md#development-loop)
 
 ### Release platforms and scope
+
+This section is the one statement of what the first release includes and
+defers, and it owns the architectural rules behind it.
 
 **Where the release stands (2026-11-05).** The first release is the Apple
 Silicon technical preview with the provider-neutral plugin/skill marketplace.
@@ -461,10 +534,10 @@ the Apple Silicon build, and Linux is not part of it.
 Cross-platform desktop (macOS, Linux, Windows) remains authorized: the Linux
 desktop shell, then the Linux AppImage with its signed feed, then Windows.
 Work and Code run on Windows at Full access with the sandbox off (step 3 of
-the [Windows sequence](#current-release-boundary) below; maintainer request,
+the [Windows sequence](design/windows-platform.md#windows-sequence) below; maintainer request,
 2026-11-15), and below Full access with the provider's own approvals and no
 Octant sandbox claimed, under
-[Windows below Full access](#current-release-boundary) below (partly built);
+[Windows below Full access](design/windows-confinement.md#windows-below-full-access) below (partly built);
 Strict at every level, and Full access with the sandbox kept, stay refused
 there until the Windows confinement launcher has run a real provider on a
 person's Windows machine. Finding and removing worktrees on this computer is
@@ -519,7 +592,7 @@ documents its authority, privacy, and release boundaries):
 - Connectors (MCP servers added by hand, imported from other tools on this Mac,
   signed in to, or chosen from the bundled catalog): user-added packages
   through the published seams and the credential broker, never a hosted
-  service ([connector rules](#extensions-and-skills)).
+  service ([connector rules](design/connectors.md#connectors-and-user-added-mcp-servers)).
 - A Code thread's own Git and pull-request work (push, draft, ready, stacked,
   and force-with-lease on its own branch, a plain force-push the person asks
   for, title, body, labels, comments and review replies, close or reopen
@@ -543,13 +616,13 @@ documents its authority, privacy, and release boundaries):
   approved 2026-11-22 with Gemini Omni Flash, Runway and fal as first-party
   drivers; being built).
 - Linked external secret stores, built for the 1Password CLI
-  ([linked secret stores](#linked-secret-stores)): a pointer in the credential
+  ([linked secret stores](design/credentials.md#linked-secret-stores)): a pointer in the credential
   broker, the value fetched at use and never kept.
-- The [guardrail levels](#security-and-authority) and the
+- The [guardrail levels](design/approvals.md#guardrail-levels-and-strict) and the
   [key providers' native features](#providers). Built in Code: Ask first,
   Accept edits, Auto (with the key CLI providers' own reviewers), Plan and Full
   access. Built in Work: Auto, Ask first, Accept edits, Plan and Full access.
-  [Octant Shield](#octant-shield) is in scope; its Judge is built for every
+  [Octant Shield](design/shield.md#octant-shield-1) is in scope; its Judge is built for every
   runtime that routes approvals through Octant, and its Watcher for the
   results Octant hands a model.
 - Recovering after a crash or reboot without the terminal (maintainer
@@ -563,7 +636,7 @@ documents its authority, privacy, and release boundaries):
   and the person's Browser page a restart ended are offered back: the first four
   through their ordinary start, the page through a **Reopen page** control that
   opens a blank page in the same profile
-  ([Browser sessions](#browser-sessions);
+  ([Browser sessions](design/browser-profiles.md#browser-sessions);
   [Decisions and requirements](design/decisions.md#recovering-after-a-crash-without-the-terminal)).
 - Public Canvas links, under
   [Canvas public links](design/canvas-public-links.md), served by the
@@ -585,7 +658,7 @@ architecture.
 
 **Scope hold** (maintainer request, 2026-11-12). Bots, the Nightly shared-host
 client, public Canvas links, and Browser upload and download manifests take no
-new scope until [the Full access rule](#security-and-authority) is built. What
+new scope until [the Full access rule](design/approvals.md#guardrail-levels-and-strict) is built. What
 is built or specified for them stays as it is. The hold on the Windows building
 blocks is lifted (maintainer decision, 2026-11-14): Windows work takes new
 scope again under the sequence and confinement gate below. Work and Code run
@@ -612,7 +685,7 @@ the service — its host, DNS, TLS, and operator contact — is the user's own
 deployment step, documented in the `apps/share` README.
 
 The connector / OAuth marketplace hold was lifted on 2026-10-20 under the
-[Connectors and user-added MCP servers](#extensions-and-skills) rules: a
+[Connectors and user-added MCP servers](design/connectors.md#connectors-and-user-added-mcp-servers) rules: a
 bundled first-party catalog, sign-in through the MCP authorization flow, and
 servers imported from other tools' configuration on this Mac, all as
 user-added packages through the published seams and the credential broker.

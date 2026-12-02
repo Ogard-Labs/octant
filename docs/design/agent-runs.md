@@ -323,7 +323,7 @@ A Chat delivery names the parent at its thread aggregate's head version, the
 version Chat admission checks, and a refusal that only says the parent is
 mid-turn or moved on is deferred and retried, never journaled as a failed
 delivery. Delivery runs as the host, under the same per-process host scope a
-[routine](../architecture.md#modes-chat-work-and-code) runs under, never through a window: a
+[routine](routines.md#routines-and-the-automation-center) runs under, never through a window: a
 child's result reaches its parent with no window open, and an open window lends
 it neither identity nor Project binding. Admission still rechecks the parent's
 Project access (an inactive Code Project refuses and the delivery fails), mode,
@@ -409,7 +409,7 @@ existing runs can be named, a cycle cannot be expressed.
 How many children run at once is the person's setting
 (`AgentRunPolicySettings.concurrency`: per thread and on the host, defaults 4
 and 8, each at most `MAX_AGENT_RUN_CONCURRENCY` = 16), further bounded by
-[local work resource limits](../architecture.md#local-work-resource-limits). Run slots enforce it at
+[local work resource limits](host-lifecycle.md#local-work-resource-limits). Run slots enforce it at
 start: `createInMemoryCapacityPort` counts reservations per thread and per
 host, reads the limits on every reservation, and reports which limit is full;
 the capacity queue skips a waiter whose own thread is full so another thread's
@@ -422,7 +422,7 @@ restarts none of them; only a run parked on dependencies is still held then,
 including one whose dependencies had finished but which found no free slot, since
 it stays parked on its dependencies until a slot frees. A run waiting on dependencies or a slot holds no
 slot, and neither does one waiting for the provider to take another request
-([Provider capacity](../architecture.md#context-and-usage-accounting)). Admission separately caps unfinished children (any active status,
+([Provider capacity](provider-usage.md#context-and-usage-accounting)). Admission separately caps unfinished children (any active status,
 waiting included) at 16 per parent and 32 per host as the runaway guard.
 
 ## Child run authority
@@ -449,7 +449,7 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   action) is stopped when its run ends or loses its grant; the tools that act
   for the thread itself are never inherited
   ([detail](agent-tools.md#child-runs)). For the key providers the rule is that their native
-  subagents are on ([Key providers run as themselves](../architecture.md#providers)): Octant
+  subagents are on ([Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts)): Octant
   journals and shows each native child run the provider reports, its tool
   calls reach the same approval path as the parent's at the parent's level,
   and a provider whose children would bypass that path gets them only at

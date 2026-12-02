@@ -5,8 +5,7 @@
 ; can sign it; the second (SIGNED_UNINSTALLER) carries that signed file and the
 ; app. Every name and path arrives as a define; the file lists are generated
 ; from the packaged directory, so the uninstaller removes exactly what this
-; version installed and nothing else (docs/architecture.md, "Current Release
-; Boundary").
+; version installed and nothing else (docs/design/windows-platform.md, "Windows installer and signing").
 
 Unicode true
 ManifestDPIAware true

@@ -40,7 +40,7 @@ that ([Plan launch writes](decisions.md#plan-launch-writes-and-sign-in)),
 so there a provider's memory loads only read-only: Claude Code's, which only
 its file tools write, loads with its writes refused, and Codex's, which Codex
 writes in the background, stays off at every setting
-([Plan and Chat tool parity](../architecture.md#security-and-authority); maintainer decision,
+([Plan and Chat tool parity](approvals.md#approval-policies); maintainer decision,
 2026-11-16).
 OpenCode and Mistral Vibe keep no memory of their own behind a switch Octant
 sets, so their accounts carry no setting. Chat keeps a provider's memory off
@@ -186,7 +186,7 @@ default and can be shared among the person's own computers.
   learned to the thread's end. A later pass replaces the thread's digest: each is an
   aggregate of its own and the newest by journal order wins, so a failed write
   leaves the earlier digest. The superseded digests stay in the journal until
-  the next start removes them ([Startup check](../architecture.md#persistence)). Its entries merge
+  the next start removes them ([Startup check](journal-and-replay.md#diagnostics-recovery-and-reads)). Its entries merge
   as before. Threads completed before memory existed are never
   back-filled, and nothing said before memory began (or before it was last let
   back in) is read from an open or a put-away thread, so turning it on never starts a burst of model calls. Forgetting
@@ -207,7 +207,7 @@ default and can be shared among the person's own computers.
   a local window or a paired device the host's own person approved started. It
   takes the text and a kind, and the host keeps the text only if it is a
   quotation from a message of the turn the tool was built for that the person
-  typed (see [What counts as the person's words](../architecture.md#what-counts-as-the-persons-words)),
+  typed (see [What counts as the person's words](#person-memory)),
   compared without regard to whitespace or letter case; the entry stores the
   person's stretch of that message, never the model's copy. The tool is pinned
   to its own turn when it is built, so a message that arrives later, or any
@@ -447,7 +447,7 @@ default and can be shared among the person's own computers.
   and its block cut. Each cut, digest and mark is an aggregate of its own, so
   while the host runs the superseded ones (older cuts and digests of a thread,
   marks beyond its newest 200) stay in the journal, and the next start removes
-  them as whole aggregates ([Startup check](../architecture.md#persistence)). Purging or deleting
+  them as whole aggregates ([Startup check](journal-and-replay.md#diagnostics-recovery-and-reads)). Purging or deleting
   a thread, Leave no trace and Forget everything erase every one of them at
   once. Export my data carries person
   memory: a `person-memory` page holding every entry with the threads it came

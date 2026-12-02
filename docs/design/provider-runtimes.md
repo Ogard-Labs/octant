@@ -47,18 +47,18 @@ Account/model/API-key permissions, actual provider sandbox enforcement, billing
 and a live remote turn require a separately authorized provider check. Synthetic
 HTTP, outside RPC, journal, route, client and rendered tests establish local
 behavior only. No hard per-job spend enforcement is claimed; the
-[cloud-job authority rule](../architecture.md#provider-cloud-jobs) refuses any
+[cloud-job authority rule](#provider-cloud-jobs) refuses any
 current thread or Project spend ceiling.
 
 ## Key providers
 
 Claude Code, Codex, Mistral Vibe, OpenCode, and every other ACP agent run as
-themselves inside Octant ([Architecture: key providers run as themselves](../architecture.md#providers);
+themselves inside Octant ([Architecture: key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts);
 the other ACP agents are in [ACP agents run as themselves](#acp-agents-run-as-themselves)).
 The person's own setup is on by default, so the switch-offs below apply only
 where the person turned the setup off for an account or a thread. Each key
 provider's wire behaviour, gated by the thread's
-[guardrail level](../architecture.md#security-and-authority) (on by default at
+[guardrail level](approvals.md#guardrail-levels-and-strict) (on by default at
 every level; the person turns it off per account or per thread):
 
 | Provider     | With the setup off                                                                                                                                  | With the setup on                                                                                                                                                                                        | Built                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -106,7 +106,7 @@ Plan" also starts with `strictMcpConfig: false` and `user`, under a flag
 `disableClaudeAiConnectors`, so only the marked servers start; Codex switches
 every unmarked server off by name in a Plan thread's config, and OpenCode's
 Plan launch carries only the marked servers
-([Plan and Chat tool parity](../architecture.md#security-and-authority)). A Project's `.mcp.json` stays held until
+([Plan and Chat tool parity](approvals.md#approval-policies)). A Project's `.mcp.json` stays held until
 the person trusts the Project: Claude Code 2.1.211 reads `.mcp.json` only
 while the `project` setting source is on, its home servers only while `user`
 is, and its per-folder servers only while `local` is (read from the bundled
@@ -285,7 +285,7 @@ unverified), as specified below. Remaining Vibe Code allowance is not in
 that ACP usage update: when the instance uses API-key authentication,
 Octant reads the monthly window from Mistral's billing endpoint with the
 key Settings already holds, under the
-[account usage endpoint](../architecture.md#security-and-authority) rule.
+[account usage endpoint](provider-registry.md#provider-sign-in-and-account-usage) rule.
 Pay-as-you-go on at a spent included window is extra usage, not an account
 stop.
 Native review remains unimplemented. Supplementary file-review
@@ -653,7 +653,7 @@ normalized JSON input, no other tool call in between; pure policy in
     an `Edit`, `Write`, or `NotebookEdit` start the checkout-relative path; a
     start streamed before its input names it instead on one `tool-progress`
     once the whole input arrives
-    ([Octant Shield](../architecture.md#octant-shield)). They are loop-checked except
+    ([Octant Shield](shield.md#octant-shield-1)). They are loop-checked except
     `Edit`, `Write`, and `NotebookEdit` (whose `tool-call-content` intentionally
     omits file contents and keeps only the path, marked `partial: true`, so
     each call resets the consecutive streak instead of falsely matching on path
@@ -741,7 +741,7 @@ switch of the runtime, not a documented interface: a runtime that ignores or
 renames it leaves the tool out, and Octant admits `Artifact` only in a session
 that offers it ([full built-in tool set](#full-built-in-tool-set)).
 
-Under [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority)
+Under [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)
 (maintainer decision, 2026-11-16; designed, not built), the account switch
 alone decides whether a Work or Code launch offers `Artifact`; the thread's
 Canvas or artifacts choice only points Octant's delivery instructions. The
@@ -869,7 +869,7 @@ allow), so a launch that lacks a requested tool still runs.
 
 ### Full built-in tool set
 
-Decided under [the provider's own permission system decides](../architecture.md#security-and-authority)
+Decided under [the provider's own permission system decides](approvals.md#approval-policies)
 (maintainer decision, 2026-11-15; built outside Strict): outside Plan and Chat
 Octant offers Claude Code's full built-in tool preset with no Octant deny
 list, and maps its levels onto Claude Code's own permission modes (Ask first
@@ -1145,7 +1145,7 @@ approval reads "Bash outside the sandbox". Full access with its sandbox keeps
 the retry off. Each sandboxed launch carries the `user.name` and
 `user.email` git resolves in the checkout (`git config --includes --get`, so
 every scope and any `include` or `includeIf` file counts) as `GIT_AUTHOR_*`
-and `GIT_COMMITTER_*`, since the sandbox cannot read `~/.gitconfig` ([Architecture: Git and pull requests](../architecture.md#modes-chat-work-and-code)).
+and `GIT_COMMITTER_*`, since the sandbox cannot read `~/.gitconfig` ([Architecture: Git and pull requests](pull-requests.md#git-and-pull-requests)).
 
 A call's working directory follows the session, as it does in Claude Code:
 after `cd apps/web` the hook names that folder, and the gate accepts any
@@ -1367,7 +1367,7 @@ as the `additionalContext` of that subagent's next `PreToolUse` hook, matched by
 the hook's `agent_id`; a subagent that makes no further tool call before it
 finishes never reads it, and the row says so when the message is sent. Both
 reach only the running turn's own session, under Stop's authority
-([Architecture: provider-started subagents](../architecture.md#person-memory)).
+([Architecture: provider-started subagents](agent-runs.md#delegation-and-managed-child-runs)).
 
 #### Workflows
 
@@ -1409,7 +1409,7 @@ its cursor; the turn then resumes it as any session. Claude keeps a session
 under its folder and resume looks there, so a copy is made only for the
 source's own folder, mode and sign-in: a fork onto its own worktree, a turn
 with no anchor, or a failed copy goes back with the text handoff
-([Architecture: native session anchors](../architecture.md#native-session-anchors)).
+([Architecture: native session anchors](provider-sessions.md#native-session-anchors)).
 `rewindFiles` is not used; files go back through Octant's checkpoints.
 
 #### Plan mode as level changes
@@ -1689,7 +1689,7 @@ wake-up would still sit in the runtime's scheduler of a held turn; answering
 the call leaves the runtime nothing to fire.
 
 The host's side, a `thread-wakeup` aggregate of its own, owns everything
-after that ([Architecture: wake-ups](../architecture.md#modes-chat-work-and-code)):
+after that ([Architecture: wake-ups](routines.md#wake-ups-a-threads-agent-schedules)):
 each wake-up is journaled, listed above the thread's composer with its next
 fire time and Cancel, and starts a turn in its thread at its time. Chat runs
 in Plan for Claude, so a Chat thread never holds these tools, and neither
@@ -1718,7 +1718,7 @@ rules (see [Native plan capture](#native-plan-capture)).
 ## Codex
 
 Under
-[Providers run in their own sandbox](../architecture.md#security-and-authority)
+[Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)
 (maintainer decision, 2026-11-15; built for Codex), a Work or Code thread at
 Guarded or Reviewed outside Strict runs Codex's native workspace-write sandbox
 and escalation in place of Octant's profile. The shared rule for every
@@ -1805,7 +1805,7 @@ run every command unasked (below).
 
 Under Strict, in Plan and in Chat, every Codex app-server below Full access
 runs under Octant's profile, and the
-[confinement matrix](../architecture.md#security-and-authority) owns what that
+[confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix) owns what that
 profile allows and why. The wire mapping that follows from that profile:
 
 Every turn restates its sandbox policy and writable roots after resume; the
@@ -1952,7 +1952,7 @@ Full access is the exception: there no Octant profile wraps the process, so
 the review thread starts under the session's own Codex permissions profile,
 the one admitted at session start with the protected files denied, and is
 refused when no such profile was admitted
-([Codex's own sandbox on Windows](../architecture.md#codexs-own-sandbox-on-windows)). Rationale for a
+([Codex's own sandbox on Windows](windows-confinement.md#codexs-own-sandbox-on-windows)). Rationale for a
 thread of its own over running inline on the session's thread, as Codex's
 terminal client does: `thread/start` takes the level at once, whereas the
 session's thread holds whatever its last turn stated; a Strict thread before
@@ -2185,7 +2185,7 @@ Full access list applies at every level, so OpenCode's own tools use the
 other protected files as on their own, and its wall drops the same files
 (`protectedFiles: "provider-sign-ins"`); Strict keeps the whole list below
 Full access ([Architecture: Octant adds no restrictions of its own unless
-Strict is on](../architecture.md#security-and-authority)). A Full access launch
+Strict is on](approvals.md#approval-policies)). A Full access launch
 runs outside Octant's sandbox, so no OS rule narrows with it; one that kept
 its sandbox keeps the Accept edits wall and its whole OS deny list. Plan also allows
 OpenCode's other read-only tools without asking: `todowrite`, `todoread`,
@@ -2211,7 +2211,7 @@ the releases the hostile-configuration check was repeated against (2.0.27
 passed the same check and the same app-tool round trip through a real launch
 as 2.0.22, with no change to routes or events), on macOS and Linux, where
 the probe registers an empty bridge and OpenCode lists its tools (Linux
-built under [Provider reach Octant no longer narrows](../architecture.md#security-and-authority),
+built under [Provider reach Octant no longer narrows](approvals.md#approval-policies),
 maintainer decision, 2026-11-16). A Linux launch reaches the bridge as Pi's
 does: on the shared host network a provider launch has by default, or, when
 Network limits proxy the launch, through the egress forwarder's loopback
@@ -2236,7 +2236,7 @@ every mode there. On Linux it runs turns in every mode too (maintainer
 decision, 2026-11-16, replacing the 2026-11-14 refusal of Chat and Plan): its
 Chat and Plan launches start processes inside a read-only capsule with the
 same stand-in first on `PATH`, and the probe attests that capsule
-([Plan and Chat tool parity](../architecture.md#security-and-authority)). On Windows
+([Plan and Chat tool parity](approvals.md#approval-policies)). On Windows
 it runs turns in every mode outside Strict without an Octant jail (below). A
 host that is neither macOS, Linux, nor Windows refuses a Chat or Plan launch before
 it starts with a sentence naming why and reports `turnModes` with Chat and
@@ -2334,7 +2334,7 @@ secret stays where the person keeps it. Plan keeps them off, and Chat's confinem
 what they run. Today `task` follows the level like any other call: it asks
 at Guarded, goes to the reviewer at Reviewed, runs at Full access and is
 denied in Plan. Decided (maintainer decision, 2026-11-15; designed, not built;
-[the provider's own permission system decides](../architecture.md#security-and-authority)):
+[the provider's own permission system decides](approvals.md#approval-policies)):
 `task` is always allowed outside Plan, and Plan still denies it. Sessions OpenCode's `task` tool delegates to are followed from
 their `session.created` event, which names the parent: each is shown as a
 child run (starting, running, completed or failed), its permission and
@@ -2423,7 +2423,7 @@ release whose server was read for them (read again at 2.2.0). `GET
 `server:prompt`. The probe lists them into the observation's `commands`, and a
 Work or Code session replaces that list when it starts or resumes, as Claude
 Code's and an ACP agent's are ([Architecture: the composer's `@` and
-`/`](../architecture.md#person-memory)). The answer is untrusted: a body over
+`/`](#managed-runtime-tool-transport)). The answer is untrusted: a body over
 256 KiB lists none, and an entry whose name Octant cannot send as `/name` is
 dropped. The observation is the instance's, so it holds the list of
 whichever Project's session started last; a turn whose prompt opens with
@@ -2903,7 +2903,7 @@ Strict on. Rationale: both providers already carry every side effect to
 Octant as an approval, the same rule that holds the level for them on
 Windows, so outside Strict the wall below Full access only added a limit of
 Octant's own ([Architecture: Octant adds no restrictions of its own unless
-Strict is on](../architecture.md#security-and-authority)).
+Strict is on](approvals.md#approval-policies)).
 
 ## ACP agents
 
@@ -3225,7 +3225,7 @@ that ignores them follows the host's default as before, and
 
 ### Own sandboxes checked and not switched
 
-Under [Providers run in their own sandbox](../architecture.md#security-and-authority)
+Under [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)
 an agent's own sandbox replaces Octant's profile only where it keeps other
 providers' sign-ins unreadable: one provider never reads another's
 credentials, Strict or not, as OpenCode's launch outside Strict keeps the
@@ -3376,7 +3376,7 @@ only when the agent's `initialize` result advertises `mcpCapabilities.http`
 (or the profile names a reviewed release that accepts it unadvertised, and
 the running release is that one or later) and the
 host is macOS, Linux or Windows (Linux built under
-[Provider reach Octant no longer narrows](../architecture.md#security-and-authority),
+[Provider reach Octant no longer narrows](approvals.md#approval-policies),
 maintainer decision, 2026-11-16; Windows under
 [Windows launches](#windows-launches)). A Linux launch reaches the bridge on the
 shared host network, or through the egress forwarder's loopback relay for
@@ -3405,7 +3405,7 @@ named by its path in the thread's attachments folder, which the agent's launch
 confinement reads and never writes, at every level; an ACP `resource_link`
 block is not sent, since the path in the message already reaches every agent.
 In Chat a file the agent does not take natively follows Chat's rule
-([Plan and Chat tool parity](../architecture.md#security-and-authority)). An
+([Plan and Chat tool parity](approvals.md#approval-policies)). An
 attachment of a kind the agent advertised no block for is refused rather than
 dropped; audio to an agent without the `audio` block goes as an embedded
 resource where it advertises embedded context.
@@ -4397,7 +4397,7 @@ On a Windows host every provider family launches with no Octant sandbox,
 decided per launch from that launch's own mode, level and Strict value
 (`windowsProviderLaunch` in the domain's `guardrailPolicy.ts`); the rule and
 its status are in
-[Architecture: Windows below Full access](../architecture.md#current-release-boundary).
+[Architecture: Windows below Full access](windows-confinement.md#windows-below-full-access).
 
 - **Full access** with the sandbox off starts unconfined and asks nothing, as
   on every platform.
@@ -4444,7 +4444,7 @@ its status are in
   switch to Full access (Work and Code only, since Chat turns run at Ask
   first), or use a Mac or Linux host (`acpWindowsLaunch` in
   `acpProcess.ts`). On macOS and Linux the sandbox's deny rules are that
-  hold-back ([ACP agents outside Strict](../architecture.md#security-and-authority));
+  hold-back ([ACP agents outside Strict](provider-confinement.md#sandbox-and-confinement-matrix));
   Windows has no sandbox to hold it, and unwrapped Kimi Code 0.38.0 started
   a trusted Project's `.mcp.json` server at `session/new` with no approval
   asked. Full access, a session with the person's own setup on, and a
@@ -4527,7 +4527,7 @@ A Private page needs no site approval at any level and may navigate across
 origins, this computer and its network included (maintainer decision,
 2026-11-17; before, only at Full access); a profile page keeps its site
 approval at every level, which the person can remember or widen to "Allow all
-sites in this profile" ([the Full access rule](../architecture.md#security-and-authority)). A
+sites in this profile" ([the Full access rule](approvals.md#guardrail-levels-and-strict)). A
 remembered origin therefore matters only on a profile page now. Built: the
 agent tool and the person's Browser open a Private page with the any-site
 entry in its allowlist, which the browser service admits alone and never
@@ -4718,7 +4718,7 @@ it). Octant Shield answers a Work thread's approvals at Auto on
 every runtime that routes them to Octant, as it answers a Code thread's:
 the Octant Harness, Claude Code, Codex, OpenCode, ACP agents, and Pi, judged
 against the Project folder and counted against the Work thread's spend; see
-[Octant Shield](../architecture.md#octant-shield).
+[Octant Shield](shield.md#octant-shield-1).
 
 A driver that cannot run a Work session at the level in force reports so and
 keeps the narrower behavior; it never runs commands under a weaker guard
@@ -4932,7 +4932,7 @@ under the turn's folder behind the host's secret guard, asks through the
 host's consent and offer service, and sends audio only to the Voice endpoint
 the host routes to; the public Code-tool port carries none of those. A public
 media-tool port is a seam extension of its own, deferred to a follow-up
-([Plugin boundaries](../architecture.md#plugin-boundaries-and-remaining-extraction)).
+([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 
 - **Spend.** Each describe is admitted under the thread's and its Project's
   spend ceilings before the image is sent (it is spend, not a turn of its

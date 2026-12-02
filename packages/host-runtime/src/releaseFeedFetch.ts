@@ -10,7 +10,7 @@ import { createPinnedUpdateFetch } from "./updateHttpsTransport";
  * Reading Octant's signed release feed and the artifacts it names, shared by
  * the desktop updater and a host downloading a headless build for a server
  * it installs over SSH, so the two cannot disagree on how the feed is reached.
- * Canonical: docs/architecture.md, "The feed is published to GitHub releases".
+ * Canonical: docs/design/release-engineering.md, "The feed is published to GitHub releases".
  *
  * Nothing here decides whether a release is trusted: the signature over the
  * feed and the digest it names do that, checked by the caller and by

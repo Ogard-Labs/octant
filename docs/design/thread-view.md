@@ -544,7 +544,7 @@ Message timestamps and direct Copy controls share one reserved row. They appear
 on message hover or keyboard focus and stay visible on touch and high-contrast
 interfaces. Revealing them must not move the transcript. In a local Work or
 Code thread, the assistant message menu also offers **Teach the repo** for a
-[reviewed repository lesson](../architecture.md#repository-lessons).
+[reviewed repository lesson](octant-instructions.md#repository-lessons).
 
 The phone shows the row under the thread's newest reply alone, and under
 another message once it is long-pressed where the system says its menu opened
@@ -1501,7 +1501,7 @@ pending wake-up is the only thing waiting. Every wake-up appears as its own
 item in **Details**, with its fire time, prompt, and **Cancel**. A wake-up
 that came due while Octant was not running runs once when the host is back,
 since **Run missed wake-ups on return** is on by default
-([Architecture](../architecture.md#person-memory)). With that switch off it
+([Architecture](memory.md#person-memory)). With that switch off it
 reads **Missed** with its time and "Octant was not running" in **Details**,
 with **Run now** beside **Cancel**; nothing runs it until the person chooses.
 With nothing waiting, the row takes no space. A refused change (the wake-up
@@ -1509,7 +1509,7 @@ already fired or was cancelled, or the thread is busy for Run now) shows the
 host's sentence under the row or inside **Details**. The turn a wake-up starts
 opens with the host heading `Wake-up you scheduled earlier in this thread:`
 above its prompt. The rules are in
-[Architecture: wake-ups](../architecture.md#modes-chat-work-and-code).
+[Architecture: wake-ups](routines.md#wake-ups-a-threads-agent-schedules).
 
 ## Usage-limit strip
 
@@ -1542,7 +1542,7 @@ stop in Chat and Work, the provider's sentence and its reset as a clock time,
 and no actions. Code keeps that line for its latest provider turn only, once,
 not again beside its waiting row: an earlier stop's line goes when a later
 turn starts. The rules are in
-[Architecture: usage limits](../architecture.md#modes-chat-work-and-code).
+[Architecture: usage limits](provider-sessions.md#interrupted-and-usage-limited-turns).
 
 ## Background work
 
@@ -1717,7 +1717,7 @@ The card is not an administrator-password dialog and is not a saved sign-in.
 
 ### Secret cards
 
-A request for a [thread secret](../architecture.md#thread-secrets) appears inline
+A request for a [thread secret](credentials.md#thread-secrets) appears inline
 at the end of a Code or Work conversation as a compact rounded card: its title and
 reason; where the agent named a setup page, a button named **Open** and the page's
 host, with its whole address under it in monospace; one row of the source picker,
@@ -1840,7 +1840,7 @@ agent is a key provider, so the card names Gemini CLI, Goose, Kimi Code, and the
 others for the Project files their launches hold until then, and Codex for
 `.codex/config.toml`, which refuses its Strict thread until allowed. The host's
 answer and the entries it reads are in
-[Architecture: Key providers run as themselves](../architecture.md#providers).
+[Architecture: Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts).
 
 ## Turn menu panels
 
@@ -1970,7 +1970,7 @@ a call put outside this host (its `https` address and title, and the host's
 own snapshot of the file it sent; today only a Claude artifact), which Code's
 `tool-activity` and its conversation steps carry too and the transcript shows
 as a link card beside the drawn snapshot. A call's input and output are kept
-apart from the step, as [Tool-call records](../architecture.md#tool-call-records) describes. A
+apart from the step, as [Tool-call records](thread-data.md#tool-call-records) describes. A
 turn keeps its steps in arrival order up to the tool-step limit and sets a
 truncated flag when it called more; the calls past the limit still run and
 have no row.

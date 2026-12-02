@@ -3,7 +3,7 @@
 This topic specification owns Code and Work Projects bound to a folder on one
 of the person's registered servers, reached over SSH. Architecture owns the boundary
 ([Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code),
-[Octant Shield: servers over SSH](../architecture.md#octant-shield), and the
+[Octant Shield: servers over SSH](shield.md#octant-shield-1), and the
 [Current Release Boundary](../architecture.md#current-release-boundary)).
 
 **Delivery state.** Built: the server Project catalog, its journal and replay,
@@ -109,7 +109,7 @@ checks never change registry/configuration or journal state.
 
 - **Registered server.** A server in the person's Octant Shield registry
   (Settings › Permissions › Servers): a host alias from their SSH config and a user
-  ([Octant Shield](../architecture.md#octant-shield)).
+  ([Octant Shield](shield.md#octant-shield-1)).
 - **Server Project.** A Code Project whose folder is an absolute path on one
   registered server. It has no folder on this host.
 - **Hands.** The file tools, shell, and terminals a thread acts through.
@@ -415,7 +415,7 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
   returns a notice naming the folder left on the server
   (`~/.octant/thread-attachments/` or the specific thread folder(s)) so the
   person knows what to clean up. The same holds for a Work thread there
-  ([Plan and Chat tool parity](../architecture.md#security-and-authority)).
+  ([Plan and Chat tool parity](approvals.md#approval-policies)).
 - **The same levels.** The thread's guardrail level is resolved as it is for
   any Code thread (thread, then the account default), and decides each call as
   it does locally for Octant's own tools: Plan is read-only, Guarded asks for
@@ -1003,7 +1003,7 @@ the person's cloud account.
 
 Partly built (maintainer decision, 2026-11-14). Octant may create a machine in
 the person's own cloud account and bind it as a server Project, as a
-[delivery target the person owns](../architecture.md#modes-chat-work-and-code).
+[delivery target the person owns](thread-lifecycle.md#delivery-and-cloud-account-scope).
 Octant operates no hosted machines of its own; an Octant-operated hosted
 service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).

@@ -335,7 +335,7 @@ export function launchDetachedInstaller(path: string, args: ReadonlyArray<string
  *
  * Not wired into the packaged app yet: the Windows signed feed stays off until
  * the Linux signed-feed path it builds on has been exercised on a real image
- * (`docs/architecture.md`, "Windows sequence").
+ * (`docs/design/windows-platform.md`, "Windows sequence").
  */
 export function createWindowsInstallerPort(options: {
   readonly quit: () => void;

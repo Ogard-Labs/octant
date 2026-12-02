@@ -20,7 +20,7 @@ cards; general Azure CLI credentials remain unavailable by design.
   protected file inside a granted root, such as a home folder opened as a
   Project, stays denied; the Bubblewrap capsule covers each protected file
   inside a bound root. At Full access no launch is wrapped (see
-  [Sandbox](../architecture.md#security-and-authority)), so the list is not an OS rule there.
+  [Sandbox](provider-confinement.md#sandbox-and-confinement-matrix)), so the list is not an OS rule there.
   The built-in groups, per platform:
   - **SSH private keys:** files in `~/.ssh` (two levels) named `id_*`,
     `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.ppk`, or `identity`, and any file
@@ -62,7 +62,7 @@ cards; general Azure CLI credentials remain unavailable by design.
     `remote` and `integrations` folders, the runtime directory's `*.secret`
     files, and the `thread-secrets` folder in either. Every confined launch
     denies that last folder, and Octant's own file tools refuse it at every
-    level, whatever this list keeps ([thread secrets](../architecture.md#thread-secrets)).
+    level, whatever this list keeps ([thread secrets](credentials.md#thread-secrets)).
   - **Provider sign-ins:** each provider's stored sign-in file in the home
     folder, and Octant's managed account homes (`providers/` in the data
     directory). A runtime may read its own sign-in and no other tool's: a
@@ -197,10 +197,10 @@ cards; general Azure CLI credentials remain unavailable by design.
   keys through the credential broker; cluster access through a `KUBECONFIG`
   the person keeps outside the list. The AWS command line in Octant's own
   shell gets a short-lived session from the broker once the person points its
-  key pair at a linked store ([AWS command line](../architecture.md#linked-secret-stores)).
+  key pair at a linked store ([AWS command line](credentials.md#linked-secret-stores)).
   The Google Cloud `gcloud` command line in Octant's own shell receives a
   command-owned access-token file and private configuration from the broker
-  after exact account/scopes consent ([linked secret stores](../architecture.md#linked-secret-stores)).
+  after exact account/scopes consent ([linked secret stores](credentials.md#linked-secret-stores)).
   Azure offers only the fixed broker-owned Resource Manager GET through a
   private one-use credential card; it exports no token to a CLI or file.
   General Azure CLI credentials remain unavailable. A confined command must not
@@ -261,7 +261,7 @@ cards; general Azure CLI credentials remain unavailable by design.
 - **Shield links in.** The Judge, built for every runtime that routes
   approvals through Octant, sends a command or call that reaches a secret file to the person (`secret-path`) and refuses a command that reads
   secrets and sends something off the computer (`reads-secrets-then-egress`);
-  see [Octant Shield](../architecture.md#octant-shield). It reads the list in force, the
+  see [Octant Shield](shield.md#octant-shield-1). It reads the list in force, the
   person's additions included (`isProtectedSecretPath`), beside its own
   secret-path patterns. The Watcher flags every call of Octant's own tools
   that names a protected path, in a path field or as a word of a shell

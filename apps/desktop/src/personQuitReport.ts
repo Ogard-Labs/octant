@@ -3,7 +3,7 @@ import type { LocalHostSnapshot } from "./hostLifecycle";
 /**
  * The host's loopback route that records a person's quit. The host holds the
  * turns this quit cuts off at its next start instead of continuing them
- * (docs/architecture.md, restart recovery); only this desktop's bridge secret
+ * (docs/design/journal-and-replay.md, restart recovery); only this desktop's bridge secret
  * reaches it.
  */
 export const PERSON_QUIT_ROUTE = "/api/desktop/person-quit";

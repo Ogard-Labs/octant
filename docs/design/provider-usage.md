@@ -145,7 +145,7 @@ send a turn's PNG, JPEG, GIF, or WebP attachments in its user message (an
 base64 `image` block on Messages); admission still checks the turn's own
 model, and refuses any other attachment type rather than drop it on the wire.
 Amazon Bedrock does not claim it. A Chat, Work, or Code turn whose model
-cannot take an attached image gets [Sees images](../architecture.md#sees-images)' description
+cannot take an attached image gets [Sees images](provider-runtimes.md#sees-images)' description
 of it instead. There is no
 per-model image-input override yet.
 Provider-managed Code turns also contribute their journaled token reports to the
@@ -314,10 +314,10 @@ instructions, the Browser guidance), skills (a profile's admitted skills and the
 skills selected for a turn) and attachments travel with the prompt: each context
 block is a tagged plain-text section, beside the request where the runtime has a
 channel for it and inside the prompt text ahead of the request otherwise (see
-[held standing context](../architecture.md#held-standing-context)), and attachments travel as the
+[held standing context](provider-sessions.md#held-standing-context)), and attachments travel as the
 prompt's images. A runtime that keeps its prompts holds every copy it was sent,
 so standing context it already holds is not sent again (see
-[held standing context](../architecture.md#held-standing-context)); this turn's copy is only what
+[held standing context](provider-sessions.md#held-standing-context)); this turn's copy is only what
 actually went out, and a running total is right only while every copy is
 accounted for. The adapter, which knows its runtime, says on
 each usage report what the runtime does with the prompt (`promptRetention`), and

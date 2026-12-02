@@ -9,8 +9,8 @@ import { canonicalToolEgressHost, canonicalToolEgressRuleHost } from "./toolEgre
 
 /**
  * Safe networks and the decision a provider runtime's egress proxy makes.
- * Canonical: docs/architecture.md § Octant Shield (safe networks) and
- * § Provider runtime network.
+ * Canonical: docs/design/shield.md (safe networks) and
+ * docs/design/network-egress.md (provider runtime network).
  *
  * A provider runtime below Full access reaches its provider's own endpoints,
  * the loopback ports its own launch serves Octant's tools on, the hosts its

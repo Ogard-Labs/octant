@@ -78,7 +78,7 @@ first as input that starts no run (detail in
 [Provider runtimes](provider-runtimes.md)). Every mode and level
 forwards them, Chat and Plan included, and every composer lists them, a Chat
 thread's too (maintainer decision, 2026-11-16, under
-[Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority);
+[Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies);
 built): the host refuses no turn for opening with `/name`, because the runtime
 was launched under the level's tool rules, which decide what the command may
 then do, so a command in Plan still cannot write and one in Chat still has no
@@ -225,7 +225,7 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
     are settings, per coordinator for a coordinator and its workers
     (maintainer request, 2026-11-12); any other thread takes the bounds in
     Settings › Limits, 30 and 10 unless the person changed them
-    ([Octant's own limits become settings](../architecture.md#security-and-authority); built).
+    ([Octant's own limits become settings](approvals.md#approval-policies); built).
     The host
     records wake turns and each thread's latest host turn with its hop in its
     own store, so a restart keeps the hourly count and the hop count

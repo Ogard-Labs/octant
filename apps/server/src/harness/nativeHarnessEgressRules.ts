@@ -77,7 +77,7 @@ import {
  * The host's record of harness tool egress for every thread: the rules a
  * person granted, the learn-mode proposals waiting for a person, each
  * thread's learn-mode setting, and every proxied launch's audit records.
- * Canonical: docs/architecture.md § Harness tool egress rules.
+ * Canonical: docs/design/network-egress.md § Harness tool egress rules.
  *
  * Everything here is rebuilt from the `thread-egress` and `project-egress`
  * aggregates, and nothing is in force before its event is appended: a grant

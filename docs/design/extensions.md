@@ -20,7 +20,7 @@ contribution points are rejected. The renderer contribution registry resolves
 first-party catalog; it never decides availability. Which first-party plugins
 are on comes from the host's extension snapshot, where each switchable bundled
 plugin has a host-written row
-([Plugin boundaries](../architecture.md#plugin-boundaries-and-remaining-extraction)).
+([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 `apps/server/src/extensions`
 owns the runtime: package store, inspector, marketplaces (skills.sh, npm,
 curated catalog, npm Agent Plugins), Agent Plugins ingestion, supervisor, MCP
@@ -368,7 +368,7 @@ that is not yet effective for the thread is refused and never reaches the model.
 
   The Claude, Codex, Mistral Vibe, and OpenCode rows describe a session with
   the person's own setup off.
-  Under [Key providers run as themselves](../architecture.md#providers) their own Project and
+  Under [Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts) their own Project and
   home skill loading is on by default at every level, and stays on at Full
   access or in a Project that lists the provider under Trusted providers when
   the person turned the account off. Built for
@@ -381,7 +381,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   `OPENCODE_DISABLE_CLAUDE_CODE` unset, and no launch sets the second) and
   asks for `skill` under the posture instead of denying it; project
   configuration loads only in a Project trusted for OpenCode, outside Plan
-  ([Key providers run as themselves](../architecture.md#providers)), and below Full access the
+  ([Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts)), and below Full access the
   confined launch reaches only the Project's skills. No launch sets
   `OPENCODE_DISABLE_CLAUDE_CODE` or `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT`, so
   OpenCode reads its instruction files as it does on its
@@ -413,7 +413,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   fx reads its root `AGENTS.md` whenever it runs as itself (the default) and
   not with the setup turned off, and Grok Build loads Project instructions
   only in a Project the person trusted for it, since its untrusted folder
-  loads none ([Key providers run as themselves](../architecture.md#providers)).
+  loads none ([Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts)).
 
   | Runtime            | Project code it loads by itself                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
   | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -435,7 +435,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   For a key provider, every ACP agent included, this denial holds only until
   trust: in a Project the person trusted for that provider, a key
   provider loads the Project's hooks, MCP servers, and plugins as it would
-  outside Octant, at every level but Plan ([Key providers run as themselves](../architecture.md#providers);
+  outside Octant, at every level but Plan ([Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts);
   built for Claude Code, which reads the Project's `project` and `local`
   settings and its `.mcp.json` in a trusted Project, and for Mistral Vibe,
   whose launch in a trusted Project unsets `VIBE_TOOL_PATHS` and no longer
@@ -475,7 +475,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   `mcp.json`, `skills`, `plugins`, and `hooks` are the denied exception.
   Closing either needs a per-runtime switch or a profile that holds only the
   sign-in. For Mistral Vibe and OpenCode the profile is not a gap: under
-  [Key providers run as themselves](../architecture.md#providers) the person's own setup in it
+  [Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts) the person's own setup in it
   is meant to load. On Linux a denied file appears as an empty file rather than a
   missing one, which a runtime may refuse to parse, and a deny path that does
   not exist is skipped. So when the person has no Grok `trusted_folders.toml`,

@@ -68,7 +68,7 @@ import { redactSecretShaped } from "@octant/domain/secret-shaped-text-policy";
  * The servers a person registered with Octant Shield, journaled and rebuilt
  * from the journal at startup, the record of every `ssh` command a thread
  * ran, the tags Shield puts on commands it does not judge, and the pushes and
- * pull-request changes a thread's shell commands made. Canonical: docs/architecture.md § Octant Shield (servers over
+ * pull-request changes a thread's shell commands made. Canonical: docs/design/shield.md § Octant Shield (servers over
  * SSH).
  *
  * Every change is one `shield-servers.server-set@1` (the whole record) or

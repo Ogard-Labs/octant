@@ -150,7 +150,7 @@ the confinement the host has now.
 - New providers are plugin-shaped: they reach the host through published seams
   and take no shortcut a third-party plugin could not. Lifecycle and security
   stay app-managed; only the provider adapter and the pane's presentation are
-  extraction candidates ([plugin boundaries](../architecture.md#plugin-boundaries-and-remaining-extraction)).
+  extraction candidates ([plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
 - Plan refuses computer-use control. Application content is untrusted, results
   taint the thread (`apps/server/src/providers/appManagedToolTaint.ts`), and a
   tainted thread gets no standing approvals.
@@ -252,7 +252,7 @@ lease anyway.
   inside
   the cap follows the thread's level as a host-local one does
   ([decision 2](#maintainer-decisions); exception 6 of
-  [the Full access rule](../architecture.md#security-and-authority);
+  [the Full access rule](approvals.md#guardrail-levels-and-strict);
   maintainer request, 2026-11-12). A lease whose desktop runs off this machine (a placement whose locality is
   not host-local) follows the same setting, their own Start included: it runs
   where they should know of before it starts, and it can outlive this host
@@ -337,7 +337,7 @@ lease anyway.
   machine to the person's provider and asks unless the person turned
   "Confirm each billed desktop" off, which covers off-machine leases and
   transfers alike (exception 6 of
-  [the Full access rule](../architecture.md#security-and-authority);
+  [the Full access rule](approvals.md#guardrail-levels-and-strict);
   maintainer request, 2026-11-12). With it off, the transfer follows the
   thread's level as one to a host-local desktop does.
 
@@ -577,7 +577,7 @@ alternatives considered and the reason for the choice follow it.
 2. **Who may acquire a billed lease.** The monthly cap is mandatory. Inside it
    a person confirms each billed lease in every posture while the setting
    "Confirm each billed desktop" is on, which is the default (exception 6 of
-   [the Full access rule](../architecture.md#security-and-authority);
+   [the Full access rule](approvals.md#guardrail-levels-and-strict);
    maintainer request, 2026-11-12). Rejected: ordinary posture rules with no
    cap and no setting, as for any effect. Spending
    the person's money is not a code effect Full access covers.
@@ -593,7 +593,7 @@ alternatives considered and the reason for the choice follow it.
    maximum, and idle release in the recipe, and the per-thread and per-host
    counts in Settings › Computer use, each from one to eight (Unattended
    work, beside
-   [the Full access rule](../architecture.md#security-and-authority);
+   [the Full access rule](approvals.md#guardrail-levels-and-strict);
    maintainer request, 2026-11-12). A billed lease always keeps a hard expiry.
 5. **Host-local network.** A desktop retains its isolated network namespace.
    A host-local desktop gets network through a filtered egress proxy that
@@ -2477,7 +2477,7 @@ Rules this delivery resolved:
   such a placement is chosen, never on opening.
 - **Names say "computer", never the host's platform.** The placement names
   and the pane's copy say "this computer", as copy the host writes does
-  ([Architecture: host platform in copy](../architecture.md#security-and-authority)),
+  ([Architecture: host platform in copy](remote-client-authority.md#host-trust-and-platform-identity)),
   because a paired device reads them. A machine's name is the person's own,
   as the provider lists it.
 - **One driver reason reaches the person.** A screen, frame, or input a
@@ -2560,7 +2560,7 @@ Rules this delivery resolved:
 - **Entered through the Project route.** The key travels with the recipe change,
   so it follows the recipe's rule: a local window or a paired device (maintainer
   decision, 2026-11-12; [Architecture: Remote
-  clients](../architecture.md#security-and-authority)). Not built yet: today the
+  clients](remote-client-authority.md#remote-client-authority-and-pairing)). Not built yet: today the
   route that refuses a paired device's recipe change refuses the key with it,
   before the service runs and anything is stored. An agent has no command that
   reaches it. Model endpoint keys are

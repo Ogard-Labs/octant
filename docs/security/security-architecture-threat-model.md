@@ -17,7 +17,7 @@ including subagents, and [modes](../architecture.md#modes-chat-work-and-code); a
 
 The Octant-managed endpoint agent loop, sustained Goal execution, editable egress rules, session
 fork/checkpoint/pause behavior, and CLI/GUI security ownership copy are further constrained by
-the [native harness](../architecture.md#native-harness) rules in the architecture. (Earlier
+the [native harness](../design/native-harness.md#native-harness) rules in the architecture. (Earlier
 revisions of this model cited design files under `docs/specs/` that no longer exist.)
 
 **Companion feature threat models:**
@@ -84,7 +84,7 @@ existing control.
 - **Remote client:** an authenticated paired browser or mobile device. A device
   the host's own person paired is the person and holds what a local window holds
   on every route the private listener forwards (maintainer decision, 2026-11-12;
-  [Architecture: Remote clients](../architecture.md#security-and-authority)); it
+  [Architecture: Remote clients](../design/remote-client-authority.md#remote-client-authority-and-pairing)); it
   cannot exceed host, mode, provider, Project, or thread authority and cannot
   mint local receipts or become a local window. The host reads who admitted a
   device from its own journaled approval record on each session: a device the
@@ -218,7 +218,7 @@ agent-grant principal passing as a person-paired device, a device laundering its
 principal into a local window, and identity supplied in a payload. For those
 sessions the closed action sets in the table below still hold. The journal
 names the device for its changes, adopting a session started outside Octant
-included ([Architecture: Remote clients](../architecture.md#security-and-authority)).
+included ([Architecture: Remote clients](../design/remote-client-authority.md#remote-client-authority-and-pairing)).
 What the private listener forwards to no device (the listener's own controls,
 the desktop bridge, secret stores, the whole host's export)
 stays out of a stolen device's reach.
@@ -604,7 +604,7 @@ under the pinned key.
   that always expire. Private and loopback destinations refuse under every rule, taint suspends
   standing rules, and learn mode only proposes. The design, its audit events, failure modes, and
   phased acceptance live in
-  [`docs/architecture.md`, Harness tool egress rules](../architecture.md#harness-tool-egress-rules);
+  [`docs/architecture.md`, Harness tool egress rules](../design/network-egress.md#harness-tool-egress-rules);
   its approval supersedes decision 4 below for those processes only. On a tainted thread a
   command's single-use confirmation lists the thread's and Project's hosts, and what the person
   ticks becomes `call` rules for that one launch; a child's command asks on its parent's thread

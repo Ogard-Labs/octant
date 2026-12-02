@@ -1,4 +1,4 @@
-# Provider capability matrix
+# Provider capabilities
 
 [Architecture](../architecture.md#providers) states the system boundary.
 
@@ -7,7 +7,7 @@
 - **Provider capability matrix ("degraded on").** Claude Code, Codex, Mistral
   Vibe, and OpenCode are the first-class providers, with the same promise:
   full native capability, documented
-  ([Key providers run as themselves](../architecture.md#providers)). A feature may be built in
+  ([Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts)). A feature may be built in
   full for Claude Code and Codex first; what Mistral Vibe (an ACP agent
   column below) and OpenCode lack is listed as not built yet. Every other
   provider is listed below with what is weaker, and reports the capability
@@ -134,7 +134,7 @@
     questions on Mistral Vibe and fx, resume only when the agent offers load or
     resume, and offer Octant's tools only on macOS and Linux when the agent
     serves HTTP MCP (Linux under
-    [Provider reach Octant no longer narrows](../architecture.md#security-and-authority);
+    [Provider reach Octant no longer narrows](approvals.md#approval-policies);
     built). fx is also refused in Chat and Plan.
   - **Ollama** carries the Octant Harness agent loop over the local service on
     literal loopback, like the harness endpoints: no provider approvals,
@@ -172,9 +172,9 @@
   - **OpenCode** stops denying `bash` and `task` in Work; the person's own
     OpenCode permission rules apply over the level. (`task` is to be allowed
     outside Plan at every level, per
-    [the provider's own permission system decides](../architecture.md#security-and-authority);
+    [the provider's own permission system decides](approvals.md#approval-policies);
     designed, not built.) It has no reviewer of
-    its own, so Reviewed uses [Octant Shield](../architecture.md#octant-shield).
+    its own, so Reviewed uses [Octant Shield](shield.md#octant-shield-1).
   - **Pi** starts with its shell tool; Reviewed uses Octant Shield there too.
   - **ACP agents**, Mistral Vibe included, get their `execute` requests sent
     to the person at Guarded instead of refused; Reviewed uses the
@@ -227,6 +227,6 @@
   documented. A capability may be built for Claude Code and Codex first; what
   Mistral Vibe and OpenCode still lack is listed as not built yet, not as a
   lower tier. Every other provider gets a documented degraded form, listed in
-  the [provider capability matrix](../architecture.md#security-and-authority) ("degraded on"),
+  the [provider capability matrix](#provider-capability-matrix) ("degraded on"),
   or reports the capability unsupported. The app-managed tools below stay provider-neutral, and a seam is
   never widened for one vendor.

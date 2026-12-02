@@ -70,7 +70,7 @@ this sense too.
   instruction lists every other design system by path. The Project's own file
   follows as keyed standing context (`project-design-system`), read from the
   folder on every turn, so a runtime that keeps its own conversation is sent it
-  again only when it changed ([Held standing context](../architecture.md#held-standing-context)).
+  again only when it changed ([Held standing context](provider-sessions.md#held-standing-context)).
   A file longer than 16,000 characters is cut there with a note to read the
   rest from the file. A Code turn reads from the folder its runtime works in,
   so a worktree's own `DESIGN.md` is the one it follows. A server Project's
@@ -221,4 +221,4 @@ Work and Code turn is told to follow it and carries the Project's own file as
 keyed standing context; Canvas designs draw with its tokens, which take the
 place of the brand kit when present, and a Canvas that follows it (Canvas
 schema version 28) draws its typed blocks' colours from it. A local window or a device the host's own person paired lists, reads, creates, or saves one (maintainer decision, 2026-11-12), a save replaces only the revision it was opened at, and no read or
-write follows a link. See [Project design systems]() for this product context and [Repository lessons](../architecture.md#repository-lessons) for reviewed edits to instruction files.
+write follows a link. See [Project design systems]() for this product context and [Repository lessons](octant-instructions.md#repository-lessons) for reviewed edits to instruction files.

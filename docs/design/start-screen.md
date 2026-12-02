@@ -84,7 +84,7 @@ onboarding was already completed or skipped, the local desktop opens Computer
 use Settings once on launch instead, preserving the onboarding outcome. Skip for
 now clears pending setup without disabling Computer use; it remains optional for
 starting a task. The state distinguishes enabled, permissions granted and verified
-working. See [Computer use](../architecture.md#extensions-and-skills) for the
+working. See [Computer use](computer-use.md#computer-use-plugin) for the
 diagnostic's exact-window scope and lifecycle. A read-only surface omits those
 links; paired clients have no first-run capability card, because those
 permissions are granted on the host computer, and (not built yet) today they
@@ -756,11 +756,11 @@ row limit, and the Inbox files them under their Project and counts them
 under All and Stuck, except a memory or routine proposal, which the person
 decides and Decide lists. Each ask's thread counts once toward the Inbox tile. The board, the command palette and the Review page list
 requests only. What the list includes and leaves out is in
-[Architecture: pending requests across modes](../architecture.md#security-and-authority).
+[Architecture: pending requests across modes](approvals.md#pending-requests-and-turn-decisions).
 With every window closed, the desktop menu bar carries the same waiting threads
 as its **Needs you** section, beside **Working** and **Done since you looked**;
 a row opens the thread. It is described in
-[Architecture: desktop menu bar](../architecture.md#desktop-menu-bar).
+[Architecture: desktop menu bar](workspace.md#desktop-menu-bar).
 
 The command palette opens on a **Needs you** group when this window can read
 that list. It has one row per waiting thread, titled with the thread and
@@ -940,7 +940,7 @@ Project folder, a model, and the
 (Auto pre-selected and marked Recommended, then Ask first, Accept edits, Plan,
 and Full access, in that order; Full access reads "No sandbox, no prompts"
 and is never pre-selected; Auto uses the provider's own reviewer or
-[Octant Shield](../architecture.md#octant-shield), so it is listed for every
+[Octant Shield](shield.md#octant-shield-1), so it is listed for every
 runtime, and where no reviewer can run the picker shows it unavailable with
 the reason; the pick becomes the default for every new Work and Code thread
 until changed in Settings › Chat & Work or Settings › Code, or for one Project) — and ends in one primary action, Start a task,

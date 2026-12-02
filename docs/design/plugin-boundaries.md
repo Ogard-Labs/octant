@@ -160,7 +160,7 @@ assume package files on disk:
 A direct-endpoint provider driver supplies a transport through the provider-sdk
 harness endpoint port; the harness loop, endpoint registry, lead fallback,
 retries, and context-window memory stay host-owned
-([Native harness](../architecture.md#native-harness)). Admitting outside (non-bundled) drivers in
+([Native harness](native-harness.md#native-harness)). Admitting outside (non-bundled) drivers in
 that harness-endpoint shape is a design accepted on 2026-10-26, in
 [Outside provider drivers](outside-provider-drivers.md). Their identity,
 their inspection and quarantined install from a local folder, and the host
@@ -263,4 +263,4 @@ credentials requires its own explicit confirmation.
 This section owns the current
 boundary and approved direction. The connector marketplace hold was lifted on 2026-10-20; connectors are
 built as user-added MCP server packages on these seams, as the
-[Connectors and user-added MCP servers](../architecture.md#extensions-and-skills) rules describe.
+[Connectors and user-added MCP servers](connectors.md#connectors-and-user-added-mcp-servers) rules describe.

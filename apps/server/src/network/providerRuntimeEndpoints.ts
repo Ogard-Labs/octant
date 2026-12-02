@@ -5,7 +5,7 @@ import type { AcpProviderKind } from "../providers/acpProfiles";
 /**
  * Each provider runtime's own endpoints: the domains its sign-in, model
  * catalog, and inference use, each covering its subdomains, at port 443.
- * Canonical: docs/architecture.md § Provider runtime network.
+ * Canonical: docs/design/network-egress.md § Provider runtime network.
  *
  * A runtime that serves several model providers lists the model providers it
  * offers out of the box. A base URL the launch's environment names (an

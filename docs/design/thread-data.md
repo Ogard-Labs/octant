@@ -12,7 +12,7 @@
   projection rebuilds from the journal; session, turn, and restart boundaries
   never clear it. Irreversible or authority-bearing actions on a tainted thread
   still require fresh confirmation after replay. That gate follows the
-  thread's [guardrail level](../architecture.md#security-and-authority): on at Guarded and
+  thread's [guardrail level](approvals.md#guardrail-levels-and-strict): on at Guarded and
   Reviewed, and off at Full access, where the mark is recorded and shown
   but never prompts or blocks;
   a person turns it down for one thread by setting its level, or for a
@@ -43,7 +43,7 @@
   web, phone, and terminal prompts say the thread took in outside content,
   so the call is approved once (the web prompt for an MCP network server says
   instead that approving covers that server for the rest of the thread, under
-  [Remembered MCP tool approvals](../architecture.md#extensions-and-skills)), and list them in
+  [Remembered MCP tool approvals](connectors.md#marketplace-and-mcp-session-policy)), and list them in
   the words the Clear review
   uses (one definition in `@octant/domain`), ahead of the answer controls.
   The full-screen terminal panel cannot scroll, so it runs the source names
@@ -102,7 +102,7 @@
     and the same two inside one of Claude's own subagents, read from the
     subagent's reply. The driver offers both only to a session that carries
     the person's own setup with web tools on
-    ([Key providers run as themselves](../architecture.md#providers)), asks before each below
+    ([Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts)), asks before each below
     Full access, and refuses a session that reports either otherwise.
   - Pi and the direct endpoints have no built-in web tool. Pi is launched with
     only its file and shell tools, and a direct endpoint fails a turn whose

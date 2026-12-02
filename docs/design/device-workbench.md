@@ -5,7 +5,7 @@ panes: pane states, discovery, screen capture, input delivery, keyboard layouts,
 the agent's screen and log inspection, and the managed streaming tools. Architecture owns the device authority rules,
 including how `octant_apple` and `octant_android` follow the thread's turn
 posture and what **Allow input** grants
-([Architecture: device transport and evidence](../architecture.md#device-transport-and-evidence)).
+([Architecture: device transport and evidence](#device-transport-and-evidence)).
 
 ## Device pane
 
@@ -48,13 +48,13 @@ Full-access thread or on a live input grant; an action the desktop would
 confirm natively, such as Allow input, the device confirms on its own
 screen (the page's dialog, the phone's system alert), and the host mints a
 one-use approval for that device and that action
-([Architecture: Remote clients](../architecture.md#security-and-authority)).
+([Architecture: Remote clients](remote-client-authority.md#remote-client-authority-and-pairing)).
 The fifteen-minute grant that Allow input opens is the person's: allowed from
 the desktop, a paired browser or the phone, it holds on their other windows
 and devices for that thread and destination, so they are not asked again when
 they pick up another device. A device at Approve and steer holds a grant of
 its own (maintainer decision, 2026-11-30;
-[Architecture: device transport and evidence](../architecture.md#device-transport-and-evidence)).
+[Architecture: device transport and evidence](#device-transport-and-evidence)).
 Apple artifact and restart-receipt reads validate regular-file identity and size
 on an open handle before allocation. Reads reject linked files and size changes,
 with a 16 MiB artifact limit and 1 MiB receipt limit; existing records are not

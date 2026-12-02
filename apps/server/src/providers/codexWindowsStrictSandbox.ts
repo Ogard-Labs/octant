@@ -2,7 +2,7 @@
  * Windows Strict for Codex: the commands Codex runs are confined by Codex's own
  * elevated Windows sandbox, not by an Octant wall around the whole Codex
  * process (maintainer decision, 2026-11-22; see "Windows Strict" in
- * `docs/architecture.md`). Octant hands that sandbox the thread's writable
+ * `docs/design/windows-confinement.md`). Octant hands that sandbox the thread's writable
  * folders and the secret guard's protected stores as a named permissions
  * profile, and refuses the thread when Codex's sandbox is not set up.
  *

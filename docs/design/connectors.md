@@ -28,7 +28,7 @@
   (maintainer decision, 2026-11-12; next item). At Full access a tool of a
   trusted and enabled server runs without asking, on a thread marked by
   outside content too
-  ([the Full access rule](../architecture.md#security-and-authority); maintainer request,
+  ([the Full access rule](approvals.md#guardrail-levels-and-strict); maintainer request,
   2026-11-12); a Plan turn on such a thread still asks. Built: the Full access
   rule, and below Full access a server asks once and that answer covers all
   of its tools (next item). The answer is bound to the server's signing key
@@ -518,7 +518,7 @@ the person (the program's `--yes` is never passed), and any command the
 installed version lacks (the section says so and offers nothing). A tool added
 this way lives in the provider's own folder, so it reaches an Octant thread only
 while that account runs as itself ([Key providers run as
-themselves](../architecture.md#providers)) or at Full access; the panel says so and links to
+themselves](provider-registry.md#driver-policy-catalog-and-accounts)) or at Full access; the panel says so and links to
 that switch. Rationale: the maintainer asked for a GUI to add tools to Claude
 Code and Codex per account; the provider's own commands are the supported way
 to change those files and keep them valid across versions, a shown command

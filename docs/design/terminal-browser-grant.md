@@ -3,7 +3,7 @@
 This topic specification owns how a provider CLI that a person types into a Code
 thread's terminal can drive that thread's Browser. Architecture owns the
 boundary: the grant is one more transport for the Browser family, with no new
-authority ([Architecture: app-managed tool transport](../architecture.md#providers)
+authority ([Architecture: app-managed tool transport](provider-runtimes.md#managed-runtime-tool-transport)
 and [Architecture: security and authority](../architecture.md#security-and-authority)).
 
 **Delivery state.** Built: the grant, its loopback endpoint, its lifecycle, and

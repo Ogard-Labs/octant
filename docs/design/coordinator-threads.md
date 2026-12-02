@@ -9,7 +9,7 @@ setting that restricts it, how a coordinator and its workers reach each other,
 and its bounds. Architecture owns the boundaries it extends:
 [modes and thread authority](../architecture.md#modes-chat-work-and-code)
 (the Project planner, `octant_threads`, agent-to-agent messaging and its wake),
-[outside-content marks](../architecture.md#persistence), and
+[outside-content marks](thread-data.md#untrusted-content-taint), and
 [security and authority](../architecture.md#security-and-authority). The
 sidebar and board presentation is in
 [Workspace: Coordinators](workspace.md#coordinators).
@@ -79,7 +79,7 @@ unanswered request until the person answers it.
   dependency audit). Each coordinator has its own workers. The host reads the
   setting when a person makes a coordinator or designates a planner; lowering
   it stops none that exist (maintainer decision, 2026-11-16; built, under
-  [Octant's own limits become settings](../architecture.md#security-and-authority)).
+  [Octant's own limits become settings](approvals.md#approval-policies)).
 - **It replaces the planner role.** The Project's designated planner reads as a
   coordinator whose starts always need approval, derived from the designation
   with no journal change: it takes the roster and, under Strict, the read-only
@@ -119,7 +119,7 @@ make changes itself.
   own turn runs at its thread's level, like any thread's (maintainer
   decision, 2026-11-25, replacing the 2026-11-16 rule that lifted the
   read-only gate only at Full access; built, under
-  [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority)).
+  [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)).
   Rationale: the gate was a limit Octant added, and a coordinator that could
   not write handed every small edit to a worker. Under the thread's Strict,
   read as each turn starts, it reads and its workers write: its own file,
@@ -202,7 +202,7 @@ A coordinator starts a worker with the `start` operation of `octant_threads`.
   Full access included; every
   worker then
   starts at that level, and a mark on the coordinator does not lower it
-  ([the Full access rule](../architecture.md#security-and-authority);
+  ([the Full access rule](approvals.md#guardrail-levels-and-strict);
   maintainer request, 2026-11-12). With no fixed level, the worker's guardrail
   level is the one named, or the coordinator's level when none is named, and
   never higher than the coordinator's. Under Strict a worker started by a
@@ -278,7 +278,7 @@ every `start`; the renderer and the agent decide nothing.
    the role the Project's rules allow, ready, and on a connection that takes
    images from Octant), image work may go to a builder that cannot read
    images: the builder is offered `look`, and an image attached to its turn
-   is described for it ([Architecture: Sees images](../architecture.md#sees-images)). A review passes over models on the reviewed worker's provider
+   is described for it ([Architecture: Sees images](provider-runtimes.md#sees-images)). A review passes over models on the reviewed worker's provider
    while one on another provider is left.
 4. **Answer.** The first model left starts. The host records whether it was
    the main model or the n-th fallback, and why ("main Opus 5.5 at usage limit
@@ -541,7 +541,7 @@ capped ([Starting workers](#starting-workers)).
   journaled when it is decided and when its turn starts or it is dropped, with
   only the worker change a notice wake was decided on, so a restart continues
   or holds a wake that never started its turn
-  ([Architecture: coordinator wake restart recovery](../architecture.md#persistence)).
+  ([Architecture: coordinator wake restart recovery](journal-and-replay.md#diagnostics-recovery-and-reads)).
 
 Rationale: without notices, a coordinator learns that a worker finished only by
 polling with `wait`, which spends its turn budget and its context. A closed set
@@ -683,7 +683,7 @@ tier, asking before a role, and continuing a running worker on the fallback
 are built ([Choosing the worker's model](#choosing-the-workers-model),
 [Running workers](#running-workers)), and Sees images describes an image for
 a worker whose model cannot read one
-([Architecture: Sees images](../architecture.md#sees-images)).
+([Architecture: Sees images](provider-runtimes.md#sees-images)).
 
 ## Not in this design
 

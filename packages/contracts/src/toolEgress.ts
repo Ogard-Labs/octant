@@ -1,7 +1,7 @@
 /**
  * Harness tool egress rules: what a command the harness runs for a thread may
  * reach through the host's forward proxy, and the journal records of every
- * grant, proposal, and launch. Canonical: docs/architecture.md § Harness tool
+ * grant, proposal, and launch. Canonical: docs/design/network-egress.md § Harness tool
  * egress rules.
  *
  * Payloads carry hosts, ports, scopes, expiry, rule and launch identity, the

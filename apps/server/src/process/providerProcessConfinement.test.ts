@@ -69,7 +69,10 @@ const UNWRAPPED: ReadonlyArray<{
 
 const here = dirname(fileURLToPath(import.meta.url));
 const providersDirectory = join(here, "..", "providers");
-const architecturePath = join(here, "..", "..", "..", "..", "docs", "architecture.md");
+const confinementSpec = readFileSync(
+  join(here, "..", "..", "..", "..", "docs", "design", "provider-confinement.md"),
+  "utf8",
+);
 
 function providerProcessModules(): ReadonlyArray<string> {
   return readdirSync(providersDirectory)
@@ -164,20 +167,16 @@ describe("provider runtime confinement", () => {
   });
 
   it("keeps the architecture's confinement matrix naming every runtime launched unwrapped", () => {
-    const architecture = readFileSync(architecturePath, "utf8");
-    const security = architecture.slice(architecture.indexOf("\n## Security and authority\n"));
     const unnamed = UNWRAPPED.map(({ file }) => file).filter(
-      (file) => !security.includes(`\`${file}\``),
+      (file) => !confinementSpec.includes(`\`${file}\``),
     );
     expect(unnamed).toEqual([]);
   });
 
   it("keeps the provider catalog's sandbox claim for each runtime to the confinement matrix", () => {
-    const architecture = readFileSync(architecturePath, "utf8");
-    const security = architecture.slice(architecture.indexOf("\n## Security and authority\n"));
     // A row is `| Runtime (`module`, ...) | Plan | Approval-gated, auto-accept-edits | ...`.
     const postures = (module: string) => {
-      const row = security
+      const row = confinementSpec
         .split("\n")
         .find((line) => line.trimStart().startsWith("|") && line.includes(`\`${module}\``));
       const cells = (row ?? "").split("|").map((cell) => cell.trim());

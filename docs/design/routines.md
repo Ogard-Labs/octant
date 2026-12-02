@@ -182,7 +182,7 @@ Chat still take no app-managed tools.
   outside writer. The activity check retains 64 owned runs by default,
   including cancelled runs whose ordinary turn or children remain active; the
   person may raise the window up to 1,024 runs or clear it on the routine's
-  detail ([Octant's own limits become settings](../architecture.md#security-and-authority);
+  detail ([Octant's own limits become settings](approvals.md#approval-policies);
   built). Each change is journaled on the routine
   (`automation-file-source-window-changed@1`) with the whole resulting
   checkpoint, so replay rebuilds the same window and the same overflow, and
@@ -280,7 +280,7 @@ Chat still take no app-managed tools.
   own person paired sets it, every other device session
   is refused at the route, and a routine an agent proposes never has it. It
   lets the run's agent merge the pull request its own thread opened under the
-  merge rules in [Git and pull requests](../architecture.md#modes-chat-work-and-code), with the
+  merge rules in [Git and pull requests](pull-requests.md#git-and-pull-requests), with the
   head and required checks enforced, while the live routine is enabled. Work runs bind the Project's confined root like an
   interactive Work thread. A Code first turn runs with
   the `agent` initiator, so approvals wait for a person.
@@ -349,7 +349,7 @@ Chat still take no app-managed tools.
   setting **Start agent-created routines active at Full access** is on by
   default (maintainer decision, 2026-11-25); off, the routine is created
   paused in its first journaled event and runs only after the person enables
-  it ([Octant's own limits become settings](../architecture.md#security-and-authority); built). Below Full
+  it ([Octant's own limits become settings](approvals.md#approval-policies); built). Below Full
   access the card's confirmation stays. The level read is the one the turn
   runs at when the call is made (`decideRoutineFromAgent` in
   `@octant/domain`): a Work turn's running access, and for a Code turn the
@@ -648,7 +648,7 @@ starts its turn.
 Bounds: at most 8 waiting wake-ups a thread, or the number in Settings ›
 Limits, a first fire at least a minute away (a delayed one held to one
 minute to one hour, the runtime's own range), a recurring one as often as
-every minute, as cron does ([Octant's own limits become settings](../architecture.md#security-and-authority); built), refused
+every minute, as cron does ([Octant's own limits become settings](approvals.md#approval-policies); built), refused
 when its first fire is past it, and ending on its own after 7 days, before
 any turn a busy thread held back past that time, and a thread archived or
 deleted ends every wake-up it had. A purge takes the thread's wake-ups with

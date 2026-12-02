@@ -18,11 +18,11 @@ reaches its own kind's commands, and nothing in the renderer can turn a Chat
 into Work or a Work thread into Chat. Settings' Chat and Work switches still
 gate their domains: with one off, the composer offers only the other kind.
 
-| Mode     | Binds to                                                                                                                                                                                                                                     | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                       | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| **Work** | One OS-confined main folder, plus any [extra folders](../architecture.md#projects-with-several-folders) the person adds                                                                                                                      | The shared capability set at the thread's [guardrail level](../architecture.md#security-and-authority): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with document adapters (docx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                                                                         |
-| **Code** | One main directory, ideally a repository root, plus any [extra folders](../architecture.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Code › Access; any thread switches mode from its composer. Plan mode is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts, managed worktrees, and the objective delivery target. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
+| Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                 | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **Work** | One OS-confined main folder, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                                                                                                      | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with document adapters (docx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                                                                          |
+| **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Code › Access; any thread switches mode from its composer. Plan mode is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts, managed worktrees, and the objective delivery target. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
 
 A No-project Chat thread can be filed into a Chat Project from its thread menu
 (**Move to Project…**), picking one or creating it there. The move is the
@@ -115,12 +115,12 @@ artifacts, local tasks etc. vs coding."). Work and Code differ in what they
 show and which tools a thread starts with, never in what a thread may do:
 
 - **Authority is the level, in both modes.** The
-  [guardrail level](../architecture.md#security-and-authority) in force (Guarded, Reviewed,
+  [guardrail level](approvals.md#guardrail-levels-and-strict) in force (Guarded, Reviewed,
   or Full access) decides who approves a shell command, a write, a
   Git operation, an SSH connection, a native tool, a subagent, or a routine,
   and what confines it, identically in Work and Code. Nothing about Work
   lowers a ceiling: Work threads reach Full access as Code threads do, their writes follow the level rather than always asking, and
-  the [Git and pull requests](../architecture.md#security-and-authority) column of the level
+  the [Git and pull requests](approvals.md#approval-policies) column of the level
   table applies to both. The OS confinement for a Work launch is the one a
   Code launch gets at the same level (the confinement matrix in
   [Security and authority](../architecture.md#security-and-authority)), and a Work turn records
@@ -154,11 +154,11 @@ keeps in the credential broker, and, at Full access, their own configuration. Be
 server through relays and an agent socket the host opens for that one command,
 and a provider runtime's own commands through a folder and an agent socket
 the host opens for its launch
-([Octant Shield](../architecture.md#octant-shield), servers as built). No mode bans them: in
+([Octant Shield](shield.md#octant-shield-1), servers as built). No mode bans them: in
 Work as in Code they are commands at the thread's level. At Guarded, the
 first connection to each host in a thread asks the person, naming the host,
 even where a remembered approval would cover the command otherwise. Network egress for shell commands follows
-[Network limits](../architecture.md#provider-runtime-network), which ship off: with them on,
+[Network limits](network-egress.md#provider-runtime-network), which ship off: with them on,
 Guarded and Reviewed follow the Project's egress rules, so a host those
 rules do not allow is refused; at Full access the network is open.
 
@@ -258,7 +258,7 @@ revision. Forgetting retires the marker and leaves it readable.
   differ from the checkpoint the files would come back from, and whether the
   provider continues a copy of its own session or a text handoff. A runtime
   that copies its session at an anchor is promised a copy only when the last
-  kept turn journaled one ([native session anchors](../architecture.md#native-session-anchors)).
+  kept turn journaled one ([native session anchors](provider-sessions.md#native-session-anchors)).
   Nothing changes until they answer.
 - **Files** come back from Octant's own checkpoints: the checkpoint the first
   removed turn captured before it ran, or, past Plan turns that wrote nothing,
@@ -299,7 +299,7 @@ revision. Forgetting retires the marker and leaves it readable.
   resumes the copy; OpenCode, through its own fork route; and Pi, whose
   session file is copied through the anchor entry as its own fork copies one.
   Each cuts at the anchor the kept turn's completion journaled (see
-  [native session anchors](../architecture.md#native-session-anchors)) and leaves the source
+  [native session anchors](provider-sessions.md#native-session-anchors)) and leaves the source
   session and the files alone. Every other provider
   reports it unsupported in its capability report, and the next turn starts a
   fresh session with a disclosed text handoff of the kept turns (`rewind`),
@@ -575,7 +575,7 @@ marked source starts marked (label `work-fork`).
   folder) or Work in a folder, and the server keeps both domains unchanged.
   The server enforces Work and Code as a focus: which surfaces and tool sets
   a thread starts with, under one shared
-  [guardrail level](../architecture.md#security-and-authority), not as different authority
+  [guardrail level](approvals.md#guardrail-levels-and-strict), not as different authority
   ceilings (maintainer decision, 2026-10-31). A thread keeps the kind it was
   created with; the choice never converts a thread, and moving work between
   Work and Code is a person's choice
@@ -587,7 +587,7 @@ marked source starts marked (label `work-fork`).
   commands run OS-confined to it by default, and reaching outside its folders
   asks below Full access, is allowed at Full access, and is refused in Plan
   (maintainer decision, 2026-11-14; see
-  [Approvals](../architecture.md#security-and-authority)). Both run under the same guardrail levels: shell, local
+  [Approvals](approvals.md#approval-policies)). Both run under the same guardrail levels: shell, local
   command-line tools, SSH to the person's own machines, file reads and
   writes, Git, provider-native tools, subagents, routines, and Full access
   are governed identically in both. Work is for documents,
@@ -606,7 +606,7 @@ marked source starts marked (label `work-fork`).
   sandbox of its own is to run in it below Full access, with Octant's sandbox
   as the opt-in Strict setting and the fallback (the Strict setting is
   built; the provider's own sandbox outside Strict is designed, not built;
-  [Providers run in their own sandbox](../architecture.md#security-and-authority)). Every driver starts a
+  [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)). Every driver starts a
   Work session with its shell and Git at the thread's level, as in Code, and
   Work threads reach Full access
   ([Modes](../architecture.md#modes-chat-work-and-code) lists what each driver does).

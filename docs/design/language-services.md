@@ -5,8 +5,8 @@ services (diagnostics, definitions, references and capability-aware editing inte
 in later slices, a debugger, from separately launched processes that run under
 Code Project and thread authority. Architecture owns the boundaries it builds
 on: [process topology](../architecture.md#process-topology), the
-[sandbox and approvals](../architecture.md#security-and-authority), and the
-[extension activation ladder](../architecture.md#extensions-and-skills). The
+[sandbox and approvals](approvals.md#approval-policies), and the
+[extension activation ladder](extensions.md#extensions-and-skills-1). The
 start gates this design answers are the companion process model (separately
 launched, not an in-process Monaco expansion), how language-server and debug
 children sit under Code Project and thread authority, whether language tooling
@@ -154,7 +154,7 @@ behind its own approval and confinement rules.
   as a start the person at the machine did not make.
 - **Network levels.** `apps/server/src/process/threadEgressPolicy.ts` resolves
   `none`, `provider-endpoints-only`, and `unrestricted`. The
-  [harness tool egress rules](../architecture.md#harness-tool-egress-rules)
+  [harness tool egress rules](network-egress.md#harness-tool-egress-rules)
   materialize `proxied` for commands.
 - **Packaging (slice 4).** `scripts/package-desktop.ts` stages the target's
   native package beside the server's runtime packages, `sign-desktop.ts`
@@ -264,7 +264,7 @@ restrictive one was taken.
   beyond that read. A device the host's own person paired starts and approves `repo-tooling` as a local window does (D4), and at Full access a `repo-tooling` start needs no
   approval, read from the level the turn runs at and never only the thread's
   stored level (maintainer decision, 2026-11-12; [the Full access
-  rule](../architecture.md#security-and-authority)). Built: a device the host's own person paired starts and approves one, and at Full access a start needs no approval (read from the window's session grant clamped to any active turn posture); there is no remote action for it, so every other device session is refused (`local-host-required`) even with an approval on record.
+  rule](approvals.md#guardrail-levels-and-strict)). Built: a device the host's own person paired starts and approves one, and at Full access a start needs no approval (read from the window's session grant clamped to any active turn posture); there is no remote action for it, so every other device session is refused (`local-host-required`) even with an approval on record.
 - **Read contracts** (`@octant/contracts/code-language`). A read names a thread,
   checkout, and file reference, never a path. Diagnostics and definitions use
   zero-based lines and UTF-16 character offsets. A result is diagnostics (at
@@ -669,7 +669,7 @@ classes.
 - **Who approves.** Only the person, at a local window or on a device the host's own person paired (maintainer decision, 2026-11-12; built); no agent does. At Full access nothing is
   asked: the server starts under the level the turn runs at, never only the
   thread's stored level, as a command there runs unasked ([the Full access
-  rule](../architecture.md#security-and-authority); built: an unapproved server stops on sweep once no active thread on its checkout still holds Full access). Any other device session is refused before anything is read (`local-host-required`); the route has no remote action, so
+  rule](approvals.md#guardrail-levels-and-strict); built: an unapproved server stops on sweep once no active thread on its checkout still holds Full access). Any other device session is refused before anything is read (`local-host-required`); the route has no remote action, so
   the remote gate denies it, and the route answers 403 to a device that reached
   it anyway. Every check a read makes runs next, then the
   launch decision with the approval granted, so Plan refuses
@@ -820,7 +820,7 @@ classes.
   person's start and the approval, and gets no egress proxy; every read is
   decided again with its thread's Strict value, and a crash restart with the
   watched thread's (maintainer request, 2026-11-18; [Windows below Full
-  access](../architecture.md#current-release-boundary)). Strict on Windows
+  access](windows-confinement.md#windows-below-full-access)). Strict on Windows
   and any other platform refuse with `unsupported-platform`. A missing
   Seatbelt or Bubblewrap backend fails closed and names the recovery, as
   confinement already does.
@@ -942,7 +942,7 @@ design left a choice open.
   read from the level the turn runs at and never only the thread's stored level,
   an agent's read starts a `repo-tooling` server with no approval, since its
   shell could run the same tooling unasked there ([the Full access
-  rule](../architecture.md#security-and-authority); maintainer decision,
+  rule](approvals.md#guardrail-levels-and-strict); maintainer decision,
   2026-11-12; built: offered when a `repo-tooling` server covers a file of the
   turn's folders, starts without approval, and marks the answer as outside
   content). Below Full access, its code
@@ -1203,7 +1203,7 @@ format nobody has).
   configuration, or any change to the package (update, switch, trust,
   uninstall), needs a new confirmation. At Full access a start needs no
   confirmation; Plan refuses it
-  ([the Full access rule](../architecture.md#security-and-authority);
+  ([the Full access rule](approvals.md#guardrail-levels-and-strict);
   maintainer request, 2026-11-12). Built on the host: the start decision
   launches an unconfirmed configuration at Full access, for a person at a
   local window and for an agent, and a session there keeps running with no
@@ -1387,7 +1387,7 @@ frame ends the session. Each request has a 10-second deadline and reports
 - **Agents.** An agent in the thread may start, control, and read that
   thread's session through one tool, `octant_debug`: unasked at Full access,
   approval-gated below it, and refused in Plan
-  ([the Full access rule](../architecture.md#security-and-authority);
+  ([the Full access rule](approvals.md#guardrail-levels-and-strict);
   maintainer decision, 2026-11-12). Below Full access the gate is one ask
   per session (maintainer decision, 2026-11-13). The person is asked in the
   thread before the session starts, on a card that shows the configuration:
@@ -2233,7 +2233,7 @@ Each sub-slice is its own pull request with this addendum updated in place.
   ([architecture](../architecture.md#current-release-boundary)).
 - Executable components are quarantined until reviewed, then supervised.
   Installing never implies trust or enablement, and disabled components
-  contribute nothing ([activation ladder](../architecture.md#extensions-and-skills)).
+  contribute nothing ([activation ladder](extensions.md#extensions-and-skills-1)).
 - New capabilities reach the host through published seams. A seam is widened
   in its own change ([architecture principles](../architecture.md#overview-and-principles)).
 - Plan is read-only, Code starts approval-gated, and approvals are categorized
@@ -2587,7 +2587,7 @@ local window approves it for a checkout or the Code Project (a journaled
 `POST /api/code/language/approvals`, which a device the host's own person
 paired also answers and is journaled for; maintainer decision, 2026-11-12),
 with no approval at Full access, read from the level the turn runs at
-([the Full access rule](../architecture.md#security-and-authority); built), never in Plan or for any other
+([the Full access rule](approvals.md#guardrail-levels-and-strict); built), never in Plan or for any other
 device session,
 may then write the checkout and run programs as a terminal does, and reaches
 the network through its own `proxied` egress proxy under the Project's rules,

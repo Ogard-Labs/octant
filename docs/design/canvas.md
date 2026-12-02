@@ -8,7 +8,7 @@ Architecture owns the
 Canvas boundary and authority rules
 ([Architecture: process topology](../architecture.md#process-topology)) and the
 approved direction for documents, designs, and prototypes
-([Canvas documents, designs, and prototypes](../architecture.md#canvas-documents-designs-and-prototypes)).
+([Canvas documents, designs, and prototypes](#canvas-documents-designs-and-prototypes)).
 Frames follow the
 [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md).
 
@@ -110,7 +110,7 @@ revises it with its own tools under the thread's existing authority.
 
 Every Chat thread is offered `octant_canvas`, as people expect of an
 assistant that makes documents. A Side Chat is not: it only reads (see
-[Architecture: Side Chat reads](../architecture.md#security-and-authority)). A Chat thread in a Chat Project writes into
+[Architecture: Side Chat reads](thread-messaging.md#side-chat-reads)). A Chat thread in a Chat Project writes into
 that Project, through the window's active Chat Project as before. A Chat
 thread in no Chat Project owns its Canvas itself: the Canvas's provenance
 names the thread and no Project (`projectId: null`, Canvas schema version 20,
@@ -367,7 +367,7 @@ which stays a row; a host that predates this recorded `sidebar`, so such a
 Canvas stays a row there. The refusal bounds only the author's unprompted request: a
 person may expand any Canvas in its thread, and that view preference never
 reaches the server
-(see [Canvas documents, designs, and prototypes](../architecture.md#canvas-documents-designs-and-prototypes)).
+(see [Canvas documents, designs, and prototypes](#canvas-documents-designs-and-prototypes)).
 A revise without a choice keeps the current presentation.
 
 **Why inline stays typed blocks and static designs.** An inline summary could
@@ -1056,7 +1056,7 @@ Code) sends it. Sending enqueues one message on the Canvas's owning thread
 the window the person is in, the same queue a composer send uses: an idle
 thread takes it as its next turn through the mode's ordinary turn admission,
 and a running turn keeps it queued behind with the queue's usual holds (see
-[Architecture: accepted message queue](../architecture.md#persistence)). It
+[Architecture: accepted message queue](thread-data.md#drafts-and-accepted-messages)). It
 is never a host-initiated turn and never an approval, and it runs under the
 thread's existing authority. The message is host-framed text naming the
 Canvas by title and id, the block by id and prompt, and each question with
@@ -2885,7 +2885,7 @@ third party and makes a core capability depend on one vendor.
   stored path, which a link could now lead elsewhere. Plan, an unbound or
   unavailable destination (including a folder that no longer resolves to the
   real path it was stored by; see
-  [host reads of a bound root](../architecture.md#security-and-authority)), and an unauthorized
+  [host reads of a bound root](code-worktrees.md#host-reads-of-a-bound-root)), and an unauthorized
   one are refused. A repository
   destination writes the working tree only; optional auto-commit (off by
   default, refused without a repository destination) commits only the files

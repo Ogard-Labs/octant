@@ -18,11 +18,11 @@ Windows gets the same provider behaviour the provider's own CLI gives there;
 claiming a sandbox Octant cannot enforce would be the dishonest part, so the
 picker names what is missing instead of refusing the level.
 
-Built (2026-11-16, updated 2026-11-21 for [Windows Strict, phase 1](../architecture.md#windows-strict-phase-1)):
+Built (2026-11-16, updated 2026-11-21 for [Windows Strict, phase 1](#windows-strict-phase-1)):
 a Work or Code provider turn on Windows below Full access starts outside Strict
 with the provider's own approvals, every ask still answered and journaled on the
 server (`hostProviderTurnRefusal` in the domain's `guardrailPolicy.ts`). Under
-[Windows Strict, phase 1](../architecture.md#windows-strict-phase-1) (**Partly built** —
+[Windows Strict, phase 1](#windows-strict-phase-1) (**Partly built** —
 implemented and verified in hosted Windows CI, pending Gate 5 real standard-user
 Windows 11 desktop smoke), the shared Strict control is accepted on Windows for
 Work and Code at Full access on a verified native Codex runtime through the
@@ -238,7 +238,7 @@ starts the command, and removes what it added when the command ends.
 Windows for Work and Code at Full access on a verified native Codex runtime.
 The commands Codex runs are confined by Codex's own elevated Windows sandbox,
 with the thread's folders as its writable roots and every protected store
-denied (see [Codex's own sandbox](../architecture.md#codexs-own-sandbox-on-windows) below). The
+denied (see [Codex's own sandbox](#codexs-own-sandbox-on-windows) below). The
 packaged AppContainer and kill-on-close Job Object launcher
 (`octant-windows-confine.exe`), with durable pre-ACL lease recovery, now
 confines only Codex catalog reads under Strict. Hosted Windows CI covers the
@@ -330,13 +330,13 @@ the Strict control show the server's answer: on a Windows Strict thread they
 offer Full access only for a verified Codex runtime and show every other level,
 and Strict on another provider, unavailable with the refusal.
 
-| Windows Strict case                                                                                     | Phase 1 result                                                                                                                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Work or Code at Full access on a verified native Codex app-server executable and version                | Accepted. Native shell commands and edits run inside Codex's own elevated sandbox ([rule](../architecture.md#codexs-own-sandbox-on-windows)). Missing sandbox setup, an incompatible build, account layout or policy refuses by name before a thread starts. |
-| Chat, Plan and every level below Full access, on any provider                                           | Keeps refusing by name ("Strict needs a sandbox Windows doesn't have yet").                                                                                                                                                                                  |
-| Claude Code, OpenCode, Pi, ACP agents, Octant Harness, other runtimes or provider shims, at every level | Keeps refusing by name before probe or spawn. Admission is per runtime and version, not per family of executable files.                                                                                                                                      |
-| Octant-operated file reads and writes, terminals, checks, Project actions, language and debug processes | Keep today's refusal under Strict, unadvertised and enforced on direct tool and command routes before host-side I/O or spawn: "This operation cannot run inside the Windows sandbox yet."                                                                    |
-| The legacy Full-access-only sandbox choice without Strict                                               | Keeps refusing by name. It never returns as a Windows control.                                                                                                                                                                                               |
+| Windows Strict case                                                                                     | Phase 1 result                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Work or Code at Full access on a verified native Codex app-server executable and version                | Accepted. Native shell commands and edits run inside Codex's own elevated sandbox ([rule](#codexs-own-sandbox-on-windows)). Missing sandbox setup, an incompatible build, account layout or policy refuses by name before a thread starts. |
+| Chat, Plan and every level below Full access, on any provider                                           | Keeps refusing by name ("Strict needs a sandbox Windows doesn't have yet").                                                                                                                                                                |
+| Claude Code, OpenCode, Pi, ACP agents, Octant Harness, other runtimes or provider shims, at every level | Keeps refusing by name before probe or spawn. Admission is per runtime and version, not per family of executable files.                                                                                                                    |
+| Octant-operated file reads and writes, terminals, checks, Project actions, language and debug processes | Keep today's refusal under Strict, unadvertised and enforced on direct tool and command routes before host-side I/O or spawn: "This operation cannot run inside the Windows sandbox yet."                                                  |
+| The legacy Full-access-only sandbox choice without Strict                                               | Keeps refusing by name. It never returns as a Windows control.                                                                                                                                                                             |
 
 Every other Windows Strict case is admitted one runtime at a time, each only
 after that runtime passes the same gates on Windows, and each admission updates
@@ -345,7 +345,7 @@ run the file or command effect under the same or narrower OS-enforced grants; a
 lexical check followed by host-authority I/O, a host tool bridge, or the
 person's separate terminal is not equivalent.
 
-**Boundary.** For a Codex thread, [Codex's own sandbox](../architecture.md#codexs-own-sandbox-on-windows)
+**Boundary.** For a Codex thread, [Codex's own sandbox](#codexs-own-sandbox-on-windows)
 replaces the launcher described in this paragraph and the next; the launcher
 rules still govern Strict catalog reads and any later runtime admitted through
 it. The server resolves the effective turn, bound checkout or Work
@@ -380,7 +380,7 @@ root or layout if inherited ACLs, aliases or concurrent changes cannot preserve
 it. Do not solve this by granting a broader parent directory.
 
 **Codex admission.** For a Codex thread this paragraph is superseded by
-[Codex's own sandbox](../architecture.md#codexs-own-sandbox-on-windows): the app-server starts
+[Codex's own sandbox](#codexs-own-sandbox-on-windows): the app-server starts
 directly, and its commands, not the process, are confined by Codex's sandbox.
 What follows still governs the confined catalog read and any later runtime
 admitted through the launcher. Admit only an explicitly verified native Codex app-server

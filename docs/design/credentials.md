@@ -162,7 +162,7 @@
 
 - **The credential tool.** An agent reaches the person-held credential paths
   below, one-use cards, named credential commands and
-  [thread secrets](../architecture.md#thread-secrets), through one app-managed tool,
+  [thread secrets](#thread-secrets), through one app-managed tool,
   `octant_credential`, in Code, and in Work for thread secrets alone. Its
   operations are `request-secret` and `run-with-secret`, which thread secrets
   describe; `help`; `list`, which
@@ -241,7 +241,7 @@
     tool. A future credential-bearing command needs a separate consumer and
     its ordinary execution approval; it cannot reuse this card's grant.
     This card takes no administrator password and delivers to no command or
-    file; [thread secrets](../architecture.md#thread-secrets) have their own rules for both. The
+    file; [thread secrets](#thread-secrets) have their own rules for both. The
     person may instead submit a field reference from an already
     linked 1Password store. The authenticated broker reads that exact reference
     once, checks its link revision before and after lookup, and returns transient
@@ -252,7 +252,7 @@
     automatic linking, unlocking, fallback or retry. Item references resolve at
     use, including rotated values, under the existing linked-store rules.
 
-## Thread secrets
+## Thread secret grants
 
 <a id="thread-secrets"></a>
 
@@ -260,7 +260,7 @@
   secret its work needs: an API key, a token, or an account password for `sudo`
   (maintainer decision, 2026-11-24). Built. On this Mac, Computer use registers
   as a handle consumer for `type-secret` into verified password fields
-  ([Computer use plugin](../architecture.md#extensions-and-skills); maintainer decisions,
+  ([Computer use plugin](computer-use.md#computer-use-plugin); maintainer decisions,
   2026-11-24 and 2026-11-28); disposable desktops are deferred.
   - **Request.** The agent names the secret, a label, a kind (`token` or
     `account-password`), a reason, an optional setup page, up to eight fields and
@@ -410,7 +410,7 @@
     not its secrets, and any local window may list and end a thread's secrets. A
     crash leaves files until the next start.
 
-## Linked secret stores
+## Access to linked secret stores
 
 <a id="linked-secret-stores"></a>
 

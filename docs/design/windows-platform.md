@@ -30,7 +30,7 @@ native host admission and credentials remain separate prerequisites. The
 release form is the signed per-user installer of step 5 below. Windows Work and
 Code provider turns below Full access run with the provider's own approvals and
 no Octant sandbox claimed
-([Windows below Full access](../architecture.md#current-release-boundary), partly built); the
+([Windows below Full access](windows-confinement.md#windows-below-full-access), partly built); the
 confinement port still refuses Windows unless its caller opts into the dormant
 launcher, which no production caller does, so every launch that would need
 Octant's sandbox (Strict at every level, including Octant's own terminals and
@@ -44,7 +44,7 @@ window ([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
 **Windows sequence** (maintainer decision, 2026-11-14). Each step is its own
 deliverable and keeps every gate above:
 
-1. Built: the [secret guard](../architecture.md#secret-guard) names the Windows locations and
+1. Built: the [secret guard](secret-guard.md#secret-guard) names the Windows locations and
    refuses a path it cannot judge, and the platform-independent domain and
    contract suites also run on a hosted Windows runner (not a required check
    until they have been seen green there).
@@ -57,7 +57,7 @@ deliverable and keeps every gate above:
    dormant (maintainer decision, 2026-11-15). It has run only on a hosted
    Windows runner, so every confined Windows launch stays refused; provider
    turns below Full access run unconfined with the provider's own approvals
-   instead, under [Windows below Full access](../architecture.md#current-release-boundary).
+   instead, under [Windows below Full access](windows-confinement.md#windows-below-full-access).
 3. Work and Code at Full access on Windows. Partly built (maintainer request,
    2026-11-15: build it now, without waiting for the launcher):
    - **The level gate.** A Work turn, a Code turn and every Code operation on
@@ -66,7 +66,7 @@ deliverable and keeps every gate above:
      every level below it. A provider turn below Full access runs
      outside Strict with the provider's own approvals
      (`hostProviderTurnRefusal`, under
-     [Windows below Full access](../architecture.md#current-release-boundary)); Octant's own
+     [Windows below Full access](windows-confinement.md#windows-below-full-access)); Octant's own
      operations under Strict or with the sandbox kept are refused on the
      server before they are journaled or start a process, with the reason
      that Windows has no Octant sandbox yet (`hostSandboxRefusal` in the

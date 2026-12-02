@@ -6,7 +6,7 @@ import type { ProviderExecutionPolicy } from "@octant/contracts";
  * Thread-level policies are three-valued. Harness tool commands materialize
  * `provider-endpoints-only` as `proxied`, where the OS opens only a per-launch
  * egress proxy that checks every connection against the thread's host rules
- * (docs/architecture.md § Harness tool egress rules). A wrapped provider
+ * (docs/design/network-egress.md § Harness tool egress rules). A wrapped provider
  * runtime gets `proxied` too where the host routes runtimes through their own
  * proxy (`network/providerRuntimeNetwork.ts`, which decides by the
  * provider's endpoints, the Project's rules, and the person's safe

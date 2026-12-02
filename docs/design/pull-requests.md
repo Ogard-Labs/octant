@@ -1,4 +1,4 @@
-# Git and pull requests
+# Pull requests and forge actions
 
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
@@ -66,7 +66,7 @@ hold for every action in it:
   outside content; a thread that has read outside content still asks before
   posting, switch on or off (maintainer decision, 2026-11-12; outside Strict
   the mark stops adding this ask under
-  [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority),
+  [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies),
   built); with the switch off the agent
   drafts the post by asking, and the approval shows the whole text
   (maintainer request, 2026-11-12). The level is the one the turn runs at, and
@@ -89,7 +89,7 @@ hold for every action in it:
   which only takes reach away), and so does a turn the host
   started on its own (`automation-recursion`), such as a wake:
   a wake must not renew its own watch. The rules are under
-  [Merge when ready and Auto-fix](../architecture.md#modes-chat-work-and-code) below.
+  [Merge when ready and Auto-fix](#git-and-pull-requests) below.
 - **Record.** Each action journals the actor, the repository, the number, and
   the head SHA, as Octant's own record beside the forge's history.
 - **Forge identity.** A linked `github.com` pull request's stable identity is
@@ -135,7 +135,7 @@ hold for every action in it:
   auto-merge, or merge a whole stack only when the person allowed it: in the
   request itself, through the Project's "agents may merge" setting, or
   through a routine the person created with merging allowed
-  ([Routines](../architecture.md#modes-chat-work-and-code)). The merge must match the reviewed
+  ([Routines](routines.md#routines-and-the-automation-center)). The merge must match the reviewed
   head SHA and the repository's required checks, and is journaled with who
   allowed it. Built: an agent merges on the request in the turn, and only
   after the person approves that one merge in the thread, at every guardrail
@@ -180,7 +180,7 @@ hold for every action in it:
 | Merge, auto-merge, or merge a stack        | Person on any of their windows, phone, or web client; Code thread when the person allowed it | The person's confirmation, request, Project setting, or routine; reviewed head SHA and required checks                                                   | An agent on its own initiative; hub or peer hosts           | Yes: a person merging one pull request or a stack from a window, phone, or web client; Merge when ready from a window, phone, or web client with the same confirmation; an agent's merge on request (`merge-pull-request`, asks each time), or without asking when a Project's Agents may merge switch or a routine's merge choice allows it |
 
 Which path reaches the forge depends on the thread's
-[guardrail level](../architecture.md#security-and-authority):
+[guardrail level](approvals.md#guardrail-levels-and-strict):
 
 - **Guarded and Reviewed.** A provider runtime's own `git push` and `gh`
   writes are an ordinary ask, as they are in the runtime on its own
@@ -196,7 +196,7 @@ Which path reaches the forge depends on the thread's
   runs it and sends the agent to those tools. Claude Code runs its commands
   in its own sandbox below Full access, which today cannot read `~/.ssh`,
   `~/.gitconfig` or `~/.config/gh` (once
-  [Providers run in their own sandbox](../architecture.md#security-and-authority) is built,
+  [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix) is built,
   that sandbox follows the person's own Claude Code settings instead); a push or `gh` call the sandbox stopped
   is retried outside it (`dangerouslyDisableSandbox`), and Octant always
   asks about that retry itself, whatever the person's own permission rules
@@ -514,7 +514,7 @@ CI or reviewers should be woken, not left polling; maintainer request,
 - **Auto-fix limits.** A failure is a check name, a review thread id, or the
   base conflict. Each started wake spends one attempt on every failure it
   carried; at most three attempts per failure, or the number in Settings ›
-  Limits ([Octant's own limits become settings](../architecture.md#security-and-authority); built), after which Auto-fix stops
+  Limits ([Octant's own limits become settings](approvals.md#approval-policies); built), after which Auto-fix stops
   (`attempt-limit`) and opens the thread's follow-up marker. The same failures
   on the same head never start a second turn; a wake that started none (the
   thread refused it, or the outside-content mark was refused) is tried again
@@ -572,7 +572,7 @@ CI or reviewers should be woken, not left polling; maintainer request,
   when the person stops it from the thread,
   after ten started wakes (`wake-limit`), or three days after it began
   (`expired`), both settings in Settings › Limits with those defaults
-  ([Octant's own limits become settings](../architecture.md#security-and-authority); built), checked even while nothing vouches for it; the last two open the
+  ([Octant's own limits become settings](approvals.md#approval-policies); built), checked even while nothing vouches for it; the last two open the
   thread's follow-up marker. Three days covers a review round across a weekend
   without leaving a forgotten watch running. Asking again turns nothing new
   on; after a stop it starts a fresh budget. Known gap: the vouching window is
@@ -616,7 +616,7 @@ CI or reviewers should be woken, not left polling; maintainer request,
   remain alongside the unified routes for older clients
   ([Thread view: Background work](thread-view.md#background-work)).
 - **Watch reach.** GitHub is a separable integration
-  ([Plugin boundaries](../architecture.md#plugin-boundaries-and-remaining-extraction)), so the
+  ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)), so the
   Code runtime and its pull-request tool hold only a watch port (`watch`,
   `unwatch`, and the outcomes above), never the switch service. The server's
   composition root binds that port to the switch service, which also wakes

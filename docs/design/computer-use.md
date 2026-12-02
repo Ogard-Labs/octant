@@ -15,7 +15,7 @@ ignored; the composers drop it from a restored draft with a note.
 - **Browser** is offered in Work and Code when the provider carries app-managed
   tools, never in Chat. The first effect on each origin asks inline; at Full
   access only a signed-in profile page asks
-  ([the Full access rule](../architecture.md#security-and-authority)). In Plan
+  ([the Full access rule](approvals.md#guardrail-levels-and-strict)). In Plan
   the definition is present, the reads of the page already open still run
   under every other gate, and every effect is refused.
 - **Computer** is offered in Chat, Work, and Code only when all of these hold:
@@ -79,7 +79,7 @@ intent at the moment of action instead:
 **Computer use plugin.** The bundled Computer component supplies
 `octant_computer` through the provider's existing app-managed tool transport on
 every eligible Chat, Work, and Code turn, under the offer and approval rules in
-[Browser and Computer are tools, not mentions](../architecture.md#process-topology); no composer
+[Browser and Computer are tools, not mentions](#browser-and-computer-tool-admission); no composer
 selection exists. The public plugin capability is bound to one task, window,
 provider, model, and access posture, and may pass the agent's one-line reason
 for an action to the host, which shows it on the approval and grants nothing
@@ -91,7 +91,7 @@ forgettable in Settings › Computer use; maintainer decisions, 2026-11-12 and
 2026-11-19; built). Outside Strict, and at Full access, outside content does
 not make later actions ask again; below Full access under Strict that one-time
 re-ask stays and withholds Project remembering. Computer use registers on this
-Mac as a [thread-secret](../architecture.md#thread-secrets) handle consumer and exposes
+Mac as a [thread-secret](credentials.md#thread-secrets) handle consumer and exposes
 `type-secret` (`{ handle, elementIndex, observationId }`) through
 `ComputerUseHostPort.typeSecret` (maintainer decisions, 2026-11-24 and
 2026-11-28). The plugin never sees the secret value: the host verifies in a

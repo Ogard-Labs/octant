@@ -62,7 +62,7 @@ device broker, behind which one native device helper per Simulator delivers
 workbench input.
 It starts the prototype host, a second process of its own executable with no
 network route and no resolver, where running Canvas prototypes are drawn
-(see [Canvas documents, designs, and prototypes](../architecture.md#canvas-documents-designs-and-prototypes)).
+(see [Canvas documents, designs, and prototypes](canvas.md#canvas-documents-designs-and-prototypes)).
 
 ## Desktop-owned process lifetime
 
@@ -286,7 +286,7 @@ nothing more is inferred. The per-user service restarts a crashed host: the
 launchd job keeps the host alive after any exit but a successful one (30
 seconds apart), and the systemd unit restarts it on failure, which includes a
 kill by signal. The Windows logon entry does not restart a crashed host
-([Windows CLI](../architecture.md#current-release-boundary)). A start that failed on configuration does not loop. No telemetry
+([Windows CLI](windows-platform.md#windows-cli)). A start that failed on configuration does not loop. No telemetry
 is involved at any step.
 
 **Background host and recovery screen.** In the installed Octant desktop app,
@@ -354,7 +354,7 @@ unwatched host's process error net already wrote for that exit is reused, not
 doubled. The next start's "Octant stopped unexpectedly" notice names the record
 kept for that exit (how it ended and when) and says Save diagnostics includes
 it; host-control status carries it as `memory.previousStop.crashRecord`, with no
-path or output line. See [Persistence: startup repair](../architecture.md#persistence).
+path or output line. See [Persistence: startup repair](journal-and-replay.md#diagnostics-recovery-and-reads).
 
 **Last-resort process error net.** Both the server (`host`) and the desktop main
 process (`desktop`) install one shared process error net at startup
@@ -450,7 +450,7 @@ Repository tests, local worktree preparation, scaffolds and the Octant Harness's
 shell ports share one host budget. They reserve worker slots atomically before
 launch, bound each wait by the operation deadline alone, retain cancellation
 (the queue's earlier 30-minute refusal went under
-[Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority); built),
+[Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies); built),
 and recheck ordinary authority after waiting. The queue has at most
 128 entries. Worker slots are divided across the allowed command concurrency,
 so separate Projects do not each get a full worker pool. A confirmed exit releases

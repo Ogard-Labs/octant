@@ -380,7 +380,7 @@ export const HOST_DRAIN_MAX_MINUTES = 60;
 /**
  * `octant server drain`. Draining refuses every new Chat, Work and Code turn
  * and routine run and lets running turns go on; reading changes nothing;
- * lifting admits new turns again. Canonical: docs/architecture.md
+ * lifting admits new turns again. Canonical: docs/design/host-lifecycle.md
  * § Draining before an update.
  */
 export const HostDrainRequest = Schema.Union([

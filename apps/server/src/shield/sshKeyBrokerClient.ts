@@ -2,7 +2,7 @@ import type { CredentialBrokerClientOptions } from "../providers/credentialBroke
 
 /**
  * The SSH keys Octant keeps for registered servers, through the credential
- * broker's own routes for them. Canonical: docs/architecture.md § Octant
+ * broker's own routes for them. Canonical: docs/design/shield.md § Octant
  * Shield (servers as built).
  *
  * The broker gives out only a key's public line and a signature over one

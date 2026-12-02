@@ -4,8 +4,8 @@ This topic specification owns the patterns that make the native harness refuse
 a `web-search` query on a tainted thread. Architecture owns the rule itself:
 under Strict, on a tainted thread the tool-call policy refuses a query that
 looks like it carries data, before any request leaves, with a named reason
-([Architecture: native harness](../architecture.md#native-harness)). The rule
-follows the [guardrail level](../architecture.md#security-and-authority): it
+([Architecture: native harness](native-harness.md#native-harness)). The rule
+follows the [guardrail level](approvals.md#guardrail-levels-and-strict): it
 refuses at Guarded and Reviewed, and at Full access only records the mark,
 never prompting or blocking. Outside Strict no query is refused for these
 patterns: it goes to the endpoint the person configured and the thread keeps
@@ -16,7 +16,7 @@ decides: a harness thread's in Work and Code, and a harness Chat thread's
 while its research is on, whose only search is the harness's own. A Chat
 thread on another provider is offered the same `web-search` definition, run
 through its research route rather than the harness, and this refusal does not
-apply there ([Architecture: Web search](../architecture.md#web-search)).
+apply there ([Architecture: Web search](web-search-backends.md#web-search)).
 
 ## Refused patterns
 

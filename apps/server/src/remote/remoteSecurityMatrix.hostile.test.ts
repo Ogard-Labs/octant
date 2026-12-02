@@ -1,7 +1,7 @@
 // Hostile remote-access security matrix and secret non-leakage.
 //
 // This suite is the Linux-runnable, deterministic hostile matrix for the
-// remote-access threat/failure table (docs/architecture.md, "Security and authority").
+// remote-access threat/failure table (docs/design/remote-client-authority.md).
 // It drives the *real* dual-listener gateway composition
 // (`createRemoteGateway`) entirely in-memory: a capturing `serve` records the
 // production boundary fetch (admission + route policy + auth + product

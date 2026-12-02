@@ -168,7 +168,7 @@ Missing or invalid native metadata refuses creation/use without removing stores.
 A restart or crash of the host ends every Browser page, and the person had one
 open in a thread's Browser pane. The pane offers it back (maintainer decision,
 2026-11-25); the rules for what is recorded and who may reopen are in
-[Architecture: Browser sessions](../architecture.md#browser-sessions).
+[Architecture: Browser sessions](#browser-sessions).
 
 - The thread's Browser pane shows, in place of a page, a line that Octant
   restarted and closed the page the person had open, with **Reopen page** and
@@ -250,7 +250,7 @@ permits the exact task/context. The snapshot expires on host restart or after
 eight hours. Cookies never renew it. Clearing a profile invalidates its pending
 reviews and saved permissions. Matching reads revalidate item/link facts and
 remove changed permission; no atomic/background invalidation or credential
-fill is implied. See [the credential boundary](../architecture.md#linked-secret-stores).
+fill is implied. See [the credential boundary](credentials.md#linked-secret-stores).
 
 ## Cookie import
 
@@ -337,7 +337,7 @@ thread made.
   The approval covers reading (snapshots, screenshots, text) as well as acting,
   because reading a signed-in page reads the person's account. It is asked at
   every level, Full access included: it is on the closed list of
-  [the Full access rule](../architecture.md#security-and-authority), where a
+  [the Full access rule](approvals.md#guardrail-levels-and-strict), where a
   Private page needs no site approval. An unanswered approval waits in Needs
   you instead of expiring (maintainer request, 2026-11-12): no Browser ask has
   an expiry, and each ends with an answer, its turn, its thread's archive, its
@@ -888,7 +888,7 @@ SSO outbound/return hops preserve the task/profile with a bounded temporary
 permission for that view's top frame. They grant no iframe, other-tab,
 agent-origin or credential use on the SSO site. Cookies do not renew the grant.
 MFA, CAPTCHA, passkeys and unsupported forms remain manual. See the
-[credential boundary](../architecture.md#linked-secret-stores) for custody,
+[credential boundary](credentials.md#linked-secret-stores) for custody,
 cancellation, observation exclusion and the site's ability to reflect inputs.
 
 ## Native browser broker and favicons

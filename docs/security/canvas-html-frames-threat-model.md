@@ -3,7 +3,7 @@
 - Date: 2026-10-13
 - Threat model id: `canvas-html-frames-v1`
 - Status: Accepted with
-  [Canvas documents, designs, and prototypes](../architecture.md#canvas-documents-designs-and-prototypes).
+  [Canvas documents, designs, and prototypes](../design/canvas.md#canvas-documents-designs-and-prototypes).
   Static frames that run nothing ship today,
   measured and themed static frames (F2) ship with Canvas schema version 16,
   asset-bearing static frames (F5) with version 17, and running frames with
@@ -247,6 +247,6 @@ which no network serves (F20).
 
 ## Related
 
-- [Canvas documents, designs, and prototypes](../architecture.md#canvas-documents-designs-and-prototypes)
+- [Canvas documents, designs, and prototypes](../design/canvas.md#canvas-documents-designs-and-prototypes)
 - [canvas-share-authenticated-snapshot-threat-model.md](canvas-share-authenticated-snapshot-threat-model.md)
 - [canvas-share-static-export-threat-model.md](canvas-share-static-export-threat-model.md)

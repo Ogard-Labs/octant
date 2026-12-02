@@ -126,7 +126,7 @@ flowchart LR
   start with `recovery-required`, leaving the journal unchanged. The refusal
   record names what the store needs (`store-damaged`, or `removal-unfinished`
   for a staged local data removal), and the desktop's
-  [recovery screen](../architecture.md#process-topology) offers only the matching actions.
+  [recovery screen](host-lifecycle.md#quit-and-host-startup) offers only the matching actions.
 - **Envelope.** Every event carries schema version, event id, aggregate id and
   version, global sequence, correlation and causation ids, actor, host id, and
   timestamp. Unknown or future events are quarantined rather than dropped.
@@ -278,7 +278,7 @@ or .zip>` write the same files, built by one host command
   process state, sign-in kind, detected version, and capability support, never
   its name, address, models, or message), host log (the newest 200 lines with
   time, level, event, and message cut to 240 characters, without details),
-  crash records (the newest 20 [local crash records](../architecture.md#process-topology): time,
+  crash records (the newest 20 [local crash records](host-lifecycle.md#quit-and-host-startup): time,
   process, how it ended, and the last output lines), recent activity (the newest 200 journal event names, sequences, and times
   from the journal, with the payload column never selected), confinement and
   guardrails (the default guardrail level and remembered-permission setting,

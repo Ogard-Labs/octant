@@ -9,7 +9,7 @@
 # between the two (`docs/design/nightly-app.md`, "Which build is which").
 #
 # An updater fed by unsigned builds is an unauthenticated code-delivery
-# channel (`docs/architecture.md`, "Current Release Boundary"), so a ring either
+# channel (`docs/design/release-engineering.md`), so a ring either
 # publishes a signed feed or refuses; never an unsigned document at the live
 # path.
 name: Release build (shared)

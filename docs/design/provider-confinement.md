@@ -138,7 +138,7 @@
   `execveat` after start, because Bubblewrap cannot block the first `execve`,
   except a launch whose Chat and Plan capsule admits processes, which keeps
   the read-only binds and leaves the filter off
-  ([Plan and Chat tool parity](../architecture.md#security-and-authority)).
+  ([Plan and Chat tool parity](approvals.md#approval-policies)).
   A launch that needs that filter fails closed as `incompatible` on a CPU
   other than x64 or arm64 or without an executable `/bin/sh`.
   Sensitive system roots remain denied even where runtime compatibility
@@ -158,13 +158,13 @@
   the process producing a plan still has to ask the model for it, while the
   tools that thread reaches keep `none`. Seatbelt and Bubblewrap cannot express
   a host allowlist, so on macOS the runtime runs on `proxied` under the
-  [provider runtime network](../architecture.md#provider-runtime-network): its OS rules reach
+  [provider runtime network](network-egress.md#provider-runtime-network): its OS rules reach
   only its own listener, which allows the provider's endpoints, the Project's
   rules, and the person's safe networks, while Network limits are on (they
   ship off). On Linux, while the limits are off, and wherever the host
   does not route runtimes, `provider-endpoints-only` still materializes as plain OS
   network `allow` (`materializeOsNetworkEgress`). Native-harness commands run
-  on `proxied` under the [harness tool egress rules](../architecture.md#harness-tool-egress-rules)
+  on `proxied` under the [harness tool egress rules](network-egress.md#harness-tool-egress-rules)
   (`materializeHarnessToolNetwork`). The persisted value keeps its name for
   journal compatibility.
   A provider runtime launch is wrapped when the process carries exactly one
@@ -200,8 +200,8 @@
     Octant configures that sandbox, Claude Code excepted (below), rather
     than wrapping it in Octant's Seatbelt or Bubblewrap profile: its writable roots are the Project's
     folders, its network follows Network limits
-    ([provider runtime network](../architecture.md#provider-runtime-network)), and Octant's
-    protected paths ([secret guard](../architecture.md#secret-guard)) become its deny rules
+    ([provider runtime network](network-egress.md#provider-runtime-network)), and Octant's
+    protected paths ([secret guard](secret-guard.md#secret-guard)) become its deny rules
     wherever the provider supports them.
   - **Native escalation is an Octant approval.** When the provider asks to
     run one command outside its sandbox, the ask reaches the person as an
@@ -209,7 +209,7 @@
     Reviewed. Approved runs that one command; denied or unanswered stays
     refused, and nothing is remembered for a later command.
   - **Strict: Octant's sandbox as an opt-in.** Strict is set in the same
-    places as the [opt-in sandbox at Full access](../architecture.md#security-and-authority):
+    places as the [opt-in sandbox at Full access](approvals.md#guardrail-levels-and-strict):
     per thread, as a Project's default, and as the default in Settings, a
     thread's request taking its Project's choice, else Settings', else off.
     It runs the provider inside Octant's profile instead of its own sandbox
@@ -283,7 +283,7 @@
     marking and showing outside content; and Full access, which keeps no
     sandbox unless the thread keeps one. The rest of what Octant adds
     moves into Strict under
-    [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority).
+    [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies).
   - **Not built, and not part of this rule:** a host-side command executor
     that runs a provider's commands for it, and restarting a session at wider
     authority.
@@ -312,16 +312,16 @@
   | Claude Code on a server Project's server (`claudeServerProcess.ts`)       | Claude Code's own plan mode on the server, with no shell; Strict refuses it | Claude Code's own permission modes and sandbox settings on the server; Strict refuses it                                           | The server's own network; nothing of this host's     | Spawns nothing on this host; Octant claims no sandbox on the server                                                                                                                                                                        |
 
   Wherever a row names the root or the checkout, a Project's extra folders
-  get the same rule ([Projects with several folders](../architecture.md#projects-with-several-folders)).
+  get the same rule ([Projects with several folders](workspace.md#projects-with-several-folders)).
 
   The columns are today's postures. On the
-  [guardrail levels](../architecture.md#security-and-authority): Guarded and Reviewed run
+  [guardrail levels](approvals.md#guardrail-levels-and-strict): Guarded and Reviewed run
   the Plan and approval-gated columns unchanged, because a reviewer
   changes who answers, not the sandbox. At Full access no runtime keeps its
   own sandbox: Claude Code runs `bypassPermissions` and Codex
   `danger-full-access` (built), and OpenCode, ACP agents, Pi, and the Octant
   Harness run without Octant's OS sandbox, unwrapped (built), unless the
-  thread keeps the sandbox ([Opt-in sandbox at Full access](../architecture.md#security-and-authority)). Nothing nests,
+  thread keeps the sandbox ([Opt-in sandbox at Full access](approvals.md#guardrail-levels-and-strict)). Nothing nests,
   so a program that applies a Seatbelt profile of its own works. Plan's read-only enforcement is the same at every level.
 
   A Work thread launches exactly as a Code thread at the same level would
@@ -336,7 +336,7 @@
     the provider's endpoints, the Project's egress rules, and the person's
     safe networks rather than a blanket `allow` (built on macOS, behind the
     Network limits switch, which ships off;
-    [provider runtime network](../architecture.md#provider-runtime-network)).
+    [provider runtime network](network-egress.md#provider-runtime-network)).
   - **ACP agents, OpenCode and Pi outside Strict** (maintainer decision, 2026-11-21;
     built): a Work or Code launch below Full access starts unwrapped, as on
     Windows, and the provider's own approvals hold the thread's level
@@ -395,7 +395,7 @@
   cannot ask to leave Octant's wall under an external sandbox, so a command
   that needs to fails there (not built yet: carrying that ask; see
   [Provider runtimes: Codex](provider-runtimes.md#codex)). Under
-  [Providers run in their own sandbox](../architecture.md#security-and-authority) (built for
+  [Providers run in their own sandbox](#sandbox-and-confinement-matrix) (built for
   Codex) a Work or Code thread outside Strict, with no chosen sandbox policy,
   leaves Octant's profile below Full access for Codex's native workspace-write
   sandbox (`codexRunsNativeSandbox`, on the shared
@@ -439,7 +439,7 @@
   Reviewed, and never in Plan (maintainer decision, 2026-11-14;
   [detail](provider-runtimes.md#full-built-in-tool-set)). Today Octant
   sets that sandbox's folders and network and keeps sandboxed commands
-  asking; under [Providers run in their own sandbox](../architecture.md#security-and-authority)
+  asking; under [Providers run in their own sandbox](#sandbox-and-confinement-matrix)
   (designed, not built) it passes Claude's sandbox no settings at all, and
   keeps today's configuration only under Strict.
   At Full access a Codex command reaches the whole disk,
@@ -475,7 +475,7 @@
   stand-in (described below). On Linux, where one exec cannot be granted
   alone, an OpenCode 2 Chat or Plan launch may start processes inside its
   read-only capsule, with the same stand-in first on its `PATH`
-  ([Plan and Chat tool parity](../architecture.md#security-and-authority)). Oh My Pi's probe is a held gap, not
+  ([Plan and Chat tool parity](approvals.md#approval-policies)). Oh My Pi's probe is a held gap, not
   an exception. Octant-owned tools those threads reach stay confined either
   way. A runtime's own built-in tools run under the sandbox its row names:
   Codex's shell under Octant's, Claude's Bash on the postures that write under
@@ -510,7 +510,7 @@
   account's configuration directory, in `projects/<session folder>/memory/`.
   The version read keeps the guard. A Plan or Chat launch goes without it on
   the same setting, its memory read-only
-  ([Plan and Chat tool parity](../architecture.md#security-and-authority)).
+  ([Plan and Chat tool parity](approvals.md#approval-policies)).
   Under Strict telemetry and self-update stay off; outside it they follow the
   person's provider switches (below). The runtime's release-note,
   PR-badge, and availability checks are therefore its own traffic to
@@ -527,7 +527,7 @@
   runs only where the person's own setup loads it: with that setup off the
   query is opened with no setting sources, plugins, skills, agents, or MCP
   servers, so no plugin is loaded (with it on, under
-  [Key providers run as themselves](../architecture.md#providers), the account's home settings
+  [Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts), the account's home settings
   load with the plugins the person installed and enabled, which run as they
   would outside Octant; Chat and Plan read them with every hook off, and the
   channel switches above stay set), and
@@ -549,7 +549,7 @@
   launch; only those disabling values cross (the runtime then withholds
   `Artifact` as well). Everything in this paragraph is the launch under
   Strict. Outside Strict (built, under
-  [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority))
+  [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies))
   a Claude launch gets the host's environment less Octant's own variables
   (`OCTANT_*`) and every other model provider's credential
   (`providerHostEnvironment`, under the Environment rule above), with the
@@ -638,7 +638,7 @@
   as it is then. Full access asks nobody: the person who picked it takes the
   provider's own no-prompt behavior, and the publish stays journaled and
   marks the thread with outside content, which at Full access is recorded and
-  never asks ([Guardrail levels](../architecture.md#security-and-authority)). The approval is
+  never asks ([Guardrail levels](approvals.md#guardrail-levels-and-strict)). The approval is
   answered like the thread's other provider approvals, a paired device
   included for the turns it may already answer. Plan, whose read-only rule
   refuses an outward side effect, never offers the tool (Chat runs in Plan,
@@ -794,7 +794,7 @@
   command runs in a Bubblewrap capsule nested inside the runtime's, which
   holds it from the runtime's network, account state and sign-in as the
   macOS rules do; a host that cannot nest a capsule offers Plan no Bash
-  tool ([Plan and Chat tool parity](../architecture.md#security-and-authority)). Before a confined launch starts, the
+  tool ([Plan and Chat tool parity](approvals.md#approval-policies)). Before a confined launch starts, the
   `claude auth status` check that readiness uses runs inside that launch's
   sandbox: a sign-in the sandbox cannot read refuses the turn with the step
   that fixes it, instead of failing after the turn has started. Octant
@@ -842,9 +842,9 @@
   runs in the read-only capsule that admits processes, with the same stand-in
   first on its `PATH`, and the Linux probe attests that capsule (maintainer
   decision, 2026-11-16, replacing the 2026-11-14 refusal;
-  [Plan and Chat tool parity](../architecture.md#security-and-authority)). On Windows it runs
+  [Plan and Chat tool parity](approvals.md#approval-policies)). On Windows it runs
   unconfined outside Strict in every mode, Chat and Plan included
-  ([Windows below Full access](../architecture.md#current-release-boundary)). On a host that is
+  ([Windows below Full access](windows-confinement.md#windows-below-full-access)). On a host that is
   neither macOS, Linux, nor Windows, a 2.x runtime runs turns only where a
   shell is already allowed, Work and Code outside Plan; a Chat or Plan launch
   is refused before it starts, naming that reason, and the capability report

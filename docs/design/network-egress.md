@@ -42,7 +42,7 @@ their own rules above; they neither use nor consult egress rules. Provider
 runtimes that run their own tools inside their own process (Claude Agent SDK,
 Codex, OpenCode, ACP, Pi) share one process between inference and tools, so
 thread rules and learn mode do not fit them; they run on a proxy of their own
-under the [provider runtime network](../architecture.md#provider-runtime-network), decided by
+under the [provider runtime network](#provider-runtime-network), decided by
 their provider's endpoints, their Project's rules, and the person's safe
 networks. An approved
 `repo-tooling` language server also runs on `proxied`, whatever the starting
@@ -198,7 +198,7 @@ listener per confined launch:
   at a local window whose workspace holds the Project, or on a device that
   person paired, which is journaled as the device that granted (maintainer
   decision, 2026-11-12).
-  [Octant Shield](../architecture.md#octant-shield) may answer a per-call `network-access` prompt on a
+  [Octant Shield](shield.md#octant-shield-1) may answer a per-call `network-access` prompt on a
   thread that is not tainted. Its answer produces `call` rules for that one
   launch and nothing wider, journaled as `thread.egress-rule-granted@1` with
   the reviewer as the granting principal; it cannot grant a thread or Project
@@ -470,7 +470,7 @@ where it was or narrows it:
   Each fails closed.
 - _The reviewer path._ With Network limits on, a command's `no-rule` or
   `expired` refusal on an untainted thread goes to
-  [Octant Shield](../architecture.md#octant-shield) while the command runs, before the
+  [Octant Shield](shield.md#octant-shield-1) while the command runs, before the
   refusal is answered (`ToolEgressRules` `reviewNetwork`), when Shield is the
   thread's reviewer at Auto. Shield judges a `network-access` call naming the
   host and port; an allow becomes one `call` rule for that launch, journaled
@@ -606,7 +606,7 @@ the switch off restores open network. The switch also governs what Octant
 Harness commands may add to their own rules, which they follow either way:
 with it on, a command on an untainted thread also reaches the person's safe
 places and, at Auto, Octant Shield may allow an unlisted host for one call
-([harness tool egress rules](../architecture.md#harness-tool-egress-rules)). For commands, on
+([harness tool egress rules](#harness-tool-egress-rules)). For commands, on
 is the wider setting. The switch is journaled whole as
 `safe-networks.limits-set@1` (on its own fixed aggregate id under
 `safe-networks`), changes from a local window or a device the host's own
@@ -702,7 +702,7 @@ addresses, where cloud metadata answers, never pass: no tag holds them and no
 range may cover them. A runtime's bytes taint no thread here: inference and
 tools share the process, and its tool results are marked where the runtime
 reports them, as before. A launch that names its thread loses the places
-while that thread is marked ([Octant Shield](../architecture.md#octant-shield), safe
+while that thread is marked ([Octant Shield](shield.md#octant-shield-1), safe
 networks). Thread rules and learn mode do not apply to a
 runtime, because a runtime serves a folder, not one thread; its Project comes
 from the folder (a managed worktree's own thread's Project, else the
@@ -713,7 +713,7 @@ folder no Project holds gets the account default and no Project rules.
 runs at Auto (Claude's own process and its sandbox today), an unlisted host
 goes to the reviewer hook (`RuntimeNetworkReviewer`) before its refusal is
 answered; the proxy decides again once the reviewer answers or 20 seconds
-pass. The reviewer composed there is [Octant Shield](../architecture.md#octant-shield)
+pass. The reviewer composed there is [Octant Shield](shield.md#octant-shield-1)
 (`shield/shieldNetworkReview.ts`): the launch names its thread directly (a
 Work request's session) or by its provider session, which a running Code
 turn holds, and Shield judges a `network-access` call naming only the host,

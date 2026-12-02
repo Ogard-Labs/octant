@@ -4,7 +4,7 @@ import type { ShieldReviewPort } from "./octantShield";
 /**
  * Octant Shield's answer to one unlisted host a proxied launch asked for:
  * a harness command's per-call `network-access` prompt, or a provider
- * runtime's request at Auto. Canonical: docs/architecture.md § Octant Shield.
+ * runtime's request at Auto. Canonical: docs/design/shield.md § Octant Shield.
  *
  * The call carries the host, the port, and what asked, nothing the launch
  * sent or received. It is a `network-access` call, so a tainted thread's

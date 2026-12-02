@@ -14,7 +14,7 @@ slice moves its rules into them and into
 [Decisions and requirements](decisions.md).
 
 Scope hold: bots take no new scope until
-[the Full access rule](../architecture.md#security-and-authority) is built
+[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
 (maintainer request, 2026-11-12). Navigator's own panel and its face on the
 rail, the first step below, are not held (maintainer request, 2026-12-01).
 
@@ -145,7 +145,7 @@ rail, the first step below, are not held (maintainer request, 2026-12-01).
 - **Settled: Full access never prompts.** Architecture says nothing prompts
   at Full access outside a closed list. FR-24 (S6) makes paying and sending
   ask at every level; that is exception 5 of
-  [the Full access rule](../architecture.md#security-and-authority), which
+  [the Full access rule](approvals.md#guardrail-levels-and-strict), which
   D-20 records, so the two agree (maintainer request, 2026-11-12).
 - **Conflict: Browser and Computer first asks.** Site approvals and the
   first-action ask per app apply at every level today. In a bot's own
@@ -667,7 +667,7 @@ level, Full access and routines included, when the Browser or Computer
 classifies the action as such. Other actions follow the access level. The
 card can be answered from the phone in one tap (D-13).
 Consequences: this is exception 5 of
-[the Full access rule](../architecture.md#security-and-authority), which
+[the Full access rule](approvals.md#guardrail-levels-and-strict), which
 Architecture already carries (maintainer request, 2026-11-12).
 
 ### D-21: A local bot desktop starts without a card (Accepted, 2026-11-08)

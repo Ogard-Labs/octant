@@ -7,7 +7,7 @@ them, and how a provider's own built-in search, both in the native harness and
 in a vendor runtime, sits beside them outside that policy. Architecture owns
 the tool itself, its
 one definition, and its result shape
-([Architecture: Web search](../architecture.md#web-search)); the patterns the
+([Architecture: Web search](#web-search)); the patterns the
 harness refuses on a tainted thread stay in
 [Search queries on a tainted thread](search-query-taint.md).
 
@@ -317,7 +317,7 @@ Rationale: each citation event is kept as a new citation, so one emitted at the
 first report could neither gain a page the reply cited later nor replace an
 address standing in for a missing title. Each search's count, and its price where the provider reports
 or publishes one, joins the turn's usage and cost
-([Architecture: context and usage accounting](../architecture.md#context-and-usage-accounting)).
+([Architecture: context and usage accounting](provider-usage.md#context-and-usage-accounting)).
 
 ### In a vendor runtime
 
@@ -469,7 +469,7 @@ unless the call asks for 1 to 10. It opens no page.
   provider has none, so a fresh install searches without an endpoint. The
   native harness offers the
   same definition as its own tool in Work and Code, and in Chat under the
-  same research grant ([Native harness](../architecture.md#native-harness)). A harness Chat
+  same research grant ([Native harness](native-harness.md#native-harness)). A harness Chat
   thread gets it once, from the harness's own tool set: the turn adds no second
   copy beside it.
 - **Invalid queries.** A call with a missing, empty, blank, or over-long query

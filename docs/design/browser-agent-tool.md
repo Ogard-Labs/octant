@@ -289,7 +289,7 @@ the page, the workspace, or the person is reached.
 - A Private page needs no site approval at any level and may navigate across
   origins (maintainer decision, 2026-11-17; before, only at Full access), so
   this refusal is left to profile pages, which keep their site approval at
-  every level ([the Full access rule](../architecture.md#security-and-authority)).
+  every level ([the Full access rule](approvals.md#guardrail-levels-and-strict)).
   Below Full access a Private page now asks nothing per origin either. Built,
   in Work and Code:
   - The agent tool, the desktop app's Browser pane and the Zen research dock
@@ -400,7 +400,7 @@ the page, the workspace, or the person is reached.
   Browser, a tab that followed a redirect off the allowed origins after its own
   action is sent to a blank page before it is listed.
 - A device the host's own person paired does all of this as a local window does: hover, list tabs, choose an option, drag, upload, save a download, open, switch, and close a tab, navigate and type (maintainer decision, 2026-11-12; built for every page action the route takes). A device the host knows only through the hub's roster may hover and list tabs only
-  ([Architecture: remote access](../architecture.md#security-and-authority)).
+  ([Architecture: remote access](remote-client-authority.md#remote-client-authority-and-pairing)).
 
 ### Upload
 
@@ -409,7 +409,7 @@ person approves its file authority. Ordinary uploads use the thread's workspace
 and an answer the person may remember for the site, folder and profile; a recurring routine may
 instead use the explicit manifest below. At Full access an upload does not ask
 and the path checks below still hold
-([the Full access rule](../architecture.md#security-and-authority); maintainer
+([the Full access rule](approvals.md#guardrail-levels-and-strict); maintainer
 request, 2026-11-12). An unanswered ask waits for its answer and never
 expires into a refusal (maintainer decision, 2026-11-13).
 
@@ -476,7 +476,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
 ### Recurring upload manifests
 
 Scope hold: upload manifests take no new scope until
-[the Full access rule](../architecture.md#security-and-authority) is built
+[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
 (maintainer request, 2026-11-12).
 
 Settings › Data & storage › Recurring uploads lets a local person review a
@@ -529,7 +529,7 @@ A file comes from a page into a thread's workspace only while a switch is on.
 At Full access the switch is on by default and a save does not ask; below Full
 access the person turns it on and answers for the file, an answer they may
 remember for the site, folder and profile, or separately reviews the bounded routine download manifest below
-([the Full access rule](../architecture.md#security-and-authority); maintainer
+([the Full access rule](approvals.md#guardrail-levels-and-strict); maintainer
 request, 2026-11-12). At Full access a download is not kept waiting for a
 second call either: it is saved as the action that started it answers
 (maintainer decision, 2026-11-13). An unanswered ask waits for its answer and
@@ -861,7 +861,7 @@ runs, not when it was recorded.
   `timeoutMs` is admitted (maintainer decision, 2026-11-19; built). Under
   Strict, a wait is capped by Settings › Limits › Longest Browser wait
   (10 minutes by default, 1 to 60; built under
-  [Octant's own limits become settings](../architecture.md#security-and-authority)),
+  [Octant's own limits become settings](approvals.md#approval-policies)),
   and the browser service refuses one past the person's ceiling as
   `policy-denied` before it reaches the page, naming the ceiling. The Strict
   default stays 10 minutes because one call has to answer inside the time a
@@ -1048,7 +1048,7 @@ needed.
   the thread's Browser approvals and Code with the Browser requests in its
   thread; both are the same host approval, never remembered, and it waits until
   the person answers it, as every ask does under
-  [Unattended work](../architecture.md#security-and-authority) (maintainer
+  [Unattended work](approvals.md#guardrail-levels-and-strict) (maintainer
   request, 2026-11-12; built). It is cancelled, never answered for the person,
   when the turn stops, the thread is archived, the window's authority is
   revoked, or the host stops. Not built yet: the pending-requests read (Needs
@@ -1104,7 +1104,7 @@ needed.
   effect, not undo. Exact approved SSO hops keep the same task/profile with a
   bounded top-frame/view-only admission, without widening agent origins. Its
   reference-only host-session/eight-hour lifecycle and per-use validation
-  follow [the credential boundary](../architecture.md#linked-secret-stores).
+  follow [the credential boundary](credentials.md#linked-secret-stores).
 
 - Rationale: the handoff keeps credential resolution outside the agent and
   holds its page access during use. The person checks what the site shows
@@ -1120,7 +1120,7 @@ other without saying so, and the server, not the pane, decides.
 ### Recurring download manifests
 
 Scope hold: download manifests take no new scope until
-[the Full access rule](../architecture.md#security-and-authority) is built
+[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
 (maintainer request, 2026-11-12).
 
 Settings › Data & storage › Recurring downloads lets a local person review a
@@ -1716,7 +1716,7 @@ profile and takes no additional script approval at Full access. Existing site,
 profile, model, window, Project and thread authority still apply. Headless,
 paired, routine, managed-subagent and terminal-grant callers are refused. Work
 below Full access asks Code's one-use script permission below (under
-[Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority);
+[Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies);
 built): both tools ask through one shared function, so the card, who may be
 asked and what invalidates the answer cannot differ, and under the thread's
 Strict, read at the call, Work below Full access is refused as before

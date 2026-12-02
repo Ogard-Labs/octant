@@ -151,11 +151,6 @@ bootstrap` on macOS) so stopping the service never kills the upgrader. A
     until work completes. If a post-update host's protocol range no longer
     covers the requesting app, the row reports the incompatibility clearly.
 
-## Current Release Boundary
-
-This section is the one statement of what the first release includes and
-defers, and it owns the architectural rules behind it.
-
 ## Stable artifacts and signed feeds
 
 The release is signed with a Developer ID, notarized, and updates itself.
@@ -231,7 +226,7 @@ works is verified only after a real release, not by the workflow's tests.
   still stopping; the old instance keeps its lock until it exits. A Windows
   copy updates only through the signed installer, after its Authenticode
   signature names Octant's publisher
-  ([Windows installer and signing](../architecture.md#current-release-boundary)); that hand-off
+  ([Windows installer and signing](windows-platform.md#windows-installer-and-signing)); that hand-off
   is not wired in yet. A platform with no signed channel
   (`supportsSignedDesktopUpdateChannel`: macOS and Linux today, Windows only
   once its installer hand-off is wired in) refuses with "untrusted-signature".

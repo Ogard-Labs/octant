@@ -1,8 +1,7 @@
 /**
  * The pushes and pull-request changes a shell command makes, read from the
  * command as written, and the hard lines Octant holds on them where nothing
- * else reviews the command. Canonical: docs/architecture.md § Modes (Git and
- * pull requests) and § Octant Shield.
+ * else reviews the command. Canonical: docs/design/pull-requests.md and § Octant Shield.
  *
  * At Full access the provider's own `git` and forge command-line tool are the
  * person's choice, so a push or a pull-request change through the shell is

@@ -75,7 +75,7 @@ These rules hold for every phase and are not reopened by any slice:
   local window may on every route the listener forwards, choosing Full
   access included, with no owner-device requirement and no extra unlock
   (maintainer decision, 2026-11-12;
-  [Architecture: Remote clients](../architecture.md#security-and-authority)).
+  [Architecture: Remote clients](remote-client-authority.md#remote-client-authority-and-pairing)).
   The phone asks each host what its session is (`actsAsHostPerson`) and reads
   anything but a plain yes as restricted. On a host that knows it only through
   the hub's roster, local-host-required actions stay unavailable, except what
@@ -134,7 +134,7 @@ These rules hold for every phase and are not reopened by any slice:
   `apps/mobile/src/security/`, and `apps/mobile/src/voice/` (the recorder) and
   the host through `PushDeliveryTransport`;
   vendor wire formats stop at those adapters. Per the
-  [plugin boundary table](../architecture.md#plugin-boundaries-and-remaining-extraction),
+  [plugin boundary table](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction),
   only presentation and optional adapters are extraction candidates; push
   policy, redaction, and device lifecycle stay host-owned.
 

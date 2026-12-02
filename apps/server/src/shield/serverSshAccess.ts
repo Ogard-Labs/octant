@@ -10,7 +10,7 @@ import type { ServerSshKeys } from "./sshKeyBrokerClient";
 
 /**
  * How a confined command reaches the person's registered servers without the
- * network or the key files being open to it. Canonical: docs/architecture.md
+ * network or the key files being open to it. Canonical: docs/design/shield.md
  * § Octant Shield (servers as built).
  *
  * For one command the host opens, and closes when the command ends:

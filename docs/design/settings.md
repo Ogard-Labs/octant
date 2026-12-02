@@ -169,7 +169,7 @@ host settings in five sections of number steppers (1 to the stated top) and
 switches, each stepper naming its default beside it once the value differs, and
 a Strict-only limit saying "Under Strict" in its sentence, with what holds
 outside Strict behind its More
-([Octant's own limits become settings](../architecture.md#security-and-authority)):
+([Octant's own limits become settings](approvals.md#approval-policies)):
 **Wake-ups and messages** (Wake-ups waiting per thread, 8, up to 64; Message
 wakes per hour, 30; Rounds of replies that wake, 10; Thread messages per turn,
 3, up to 20, under Strict only; Sibling thread reads per turn, 8, up to 64,
@@ -572,7 +572,7 @@ choices until the person chooses Strict or Off; no silent broadening is describe
 as migration. There is no second Keep the sandbox switch, on Windows either: the
 previous Full-access-only choice never returns as a Windows control, and Windows
 gets the same Strict control as it becomes accepted there
-([Windows Strict, phase 1](../architecture.md#windows-strict-phase-1)).
+([Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)).
 
 Its rows sit in the section's card (`.setgroup`), like every other Settings
 page: Applies to in one card, Effective protection through Personal files and
@@ -694,7 +694,7 @@ and **Servers** (registered SSH hosts, each with a Read-only, Operate, or Admin
 profile and an optional notes file), and, with the memory distiller's model, the account choices under **Automatic
 model calls** (each thread's provider with its smallest model, or one configured
 account and model). The rules behind them are in
-[Octant Shield](../architecture.md#octant-shield). Built for Code and Work: Auto
+[Octant Shield](shield.md#octant-shield-1). Built for Code and Work: Auto
 reviewer in Settings › Code › Access and Settings › Work › Access, **Automatic
 model calls** in Settings › Providers & Models (a section with one select per
 job, a plain note of where the work goes, and the account's problem when it has
@@ -721,7 +721,7 @@ beyond a port's range. Each refused host row shows `host:port`, the runtime,
 its count and age, and a quiet **Trust**, which adds that host and port to
 the list being edited. While limits are off, or when the host cannot route
 runtimes through these rules, a plain note says the lists are saved but not applied
-([Provider runtime network](../architecture.md#provider-runtime-network)).
+([Provider runtime network](network-egress.md#provider-runtime-network)).
 **Servers** opens with a sentence saying agents reach these servers with the
 person's SSH agent or a key Octant makes and keeps for one server, and Octant
 never reads key files, a quiet note when no SSH agent is running, one line per
@@ -800,7 +800,7 @@ unreachable; it never shows what an item holds. On a host with no credential
 broker the card says so and offers no button.
 
 **Active secrets** lists every thread's
-[active secrets](../architecture.md#thread-secrets), a row each: its title, then
+[active secrets](credentials.md#thread-secrets), a row each: its title, then
 its time left, its source, its thread and its name, and **Revoke**, which ends it
 at once. **Remembered secrets** lists what Octant remembers by name, with whether
 the value is in this computer's credential store or is a 1Password item's address,
@@ -920,7 +920,7 @@ incomplete, no source) and the count of unpriced requests stay on the page.
 
 Turn health is the third source in the same toggle group, offered when the host
 answers turn diagnostics. It reads how turns went across every provider and mode
-([architecture: reading how turns went](../architecture.md#context-and-usage-accounting))
+([architecture: reading how turns went](provider-usage.md#context-and-usage-accounting))
 and has its own Range (24 hours to all recorded turns), Mode, Provider, and
 Trend-by controls. It opens as a dashboard drawn with the Canvas visuals, so
 every chart has hover readings and a disclosed table: headline tiles (turns, finished share, failed and stopped turns, turns cut at

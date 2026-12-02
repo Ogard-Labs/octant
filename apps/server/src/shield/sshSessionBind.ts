@@ -6,7 +6,7 @@ type JsonWebKey = webcrypto.JsonWebKey;
  * Reading OpenSSH's `session-bind@openssh.com` agent extension, which `ssh`
  * sends before it asks for a login signature: the server's host key, the
  * session id, and the host key's signature over that id. Canonical:
- * docs/architecture.md § Octant Shield (provider runtimes' own commands).
+ * docs/design/shield.md § Octant Shield (provider runtimes' own commands).
  *
  * An agent that checks the signature knows which server the connection
  * really reached, because only that server holds the host key's private

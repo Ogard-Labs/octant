@@ -10,7 +10,7 @@ import {
 /**
  * The decision the host's forward proxy makes for every request a confined
  * harness command sends: may this launch reach this host and port now.
- * Canonical: docs/architecture.md § Harness tool egress rules.
+ * Canonical: docs/design/network-egress.md § Harness tool egress rules.
  *
  * The input holds the launch, the destination, the rules, and the time, and
  * nothing else. Learn-mode proposals are a separate record this decision never

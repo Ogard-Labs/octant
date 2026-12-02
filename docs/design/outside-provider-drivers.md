@@ -6,7 +6,7 @@ updated. Architecture owns the boundaries it builds on: the driver interface and
 honest capability ([Architecture: providers](../architecture.md#providers)), the
 activation ladder and plugin seams
 ([Architecture: extensions and skills](../architecture.md#extensions-and-skills)
-and [plugin boundaries](../architecture.md#plugin-boundaries-and-remaining-extraction)),
+and [plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)),
 and credentials and confinement
 ([Architecture: security and authority](../architecture.md#security-and-authority)).
 
@@ -874,7 +874,7 @@ implementation; each takes the fail-closed option.
   it needs no local window, and the manual button stays as it is (maintainer
   request, 2026-11-12). A first-use run that fails, or a model that does not
   call the echo tool, leaves the model without tools and never blocks the
-  turn; [Architecture: Native harness](../architecture.md#native-harness)
+  turn; [Architecture: Native harness](native-harness.md#native-harness)
   owns when it is tried again and where its reason is shown.
 - **Digest-bound records.** An instance's observation, Verify tools record,
   and conformance belong to the digest it binds. A package that selects
@@ -1396,7 +1396,7 @@ alternatives considered and the reason for the choice follow it.
 5. **Platforms.** macOS only. Linux follows a Linux extension-process
    confinement design; until then Linux reports `host-prohibited`.
    Revised (maintainer decision, 2026-11-16; built; see
-   [Provider reach Octant no longer narrows](../architecture.md#security-and-authority)):
+   [Provider reach Octant no longer narrows](approvals.md#approval-policies)):
    an outside driver is admitted on Linux under the same installation,
    trust and enablement steps as on macOS. Until a Linux extension-process
    confinement exists its process runs without one, and its Settings row says

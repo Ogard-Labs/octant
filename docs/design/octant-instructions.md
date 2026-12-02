@@ -5,8 +5,8 @@ itself: one text for the person, an optional one per Project, and an
 orchestration text for coordinator threads. It owns where they are kept, who
 may change them, how they reach a turn, and how they stand beside a provider's
 own instruction files. Architecture owns the context a turn is built from
-([Held standing context](../architecture.md#held-standing-context)) and person
-memory ([Person memory](../architecture.md#person-memory)); Coordinator threads
+([Held standing context](provider-sessions.md#held-standing-context)) and person
+memory ([Person memory](memory.md#person-memory)); Coordinator threads
 owns the coordinator role ([Coordinator threads](coordinator-threads.md)).
 
 Status: built. The contracts and journal events; your instructions as a
@@ -53,7 +53,7 @@ guides its choices and grants nothing.
 The texts are added to what a provider already reads, never put in its place:
 
 - **These settings travel as context.** To add a rule to the Project's
-  instruction file, review and apply a [repository lesson](../architecture.md#repository-lessons).
+  instruction file, review and apply a [repository lesson](#repository-lessons).
 - **No system prompt is replaced.** The texts travel as standing context beside
   the person's message (below), so a provider's own system prompt and its own
   instruction files reach the model exactly as they do outside Octant.
@@ -77,7 +77,7 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   instructions and before person memory, Project memory, and the conversation,
   in that order.
 - **Standing.** Each is a standing block under the rules of
-  [Held standing context](../architecture.md#held-standing-context): a
+  [Held standing context](provider-sessions.md#held-standing-context): a
   session that holds it is not sent it again, so a provider's prompt cache
   keeps its prefix. A thread takes the texts as they are when its session
   starts or resumes; a change the person makes reaches a running session once,
@@ -222,13 +222,13 @@ greeting. The file reaches the model as keyed standing context, so a runtime
 that keeps its own conversation receives it again only when it changed; the
 take-stock request is a one-turn instruction on the task's first turn, so the
 standing rule's text never changes (see
-[Held standing context](../architecture.md#held-standing-context)). The Work Project page, the
+[Held standing context](provider-sessions.md#held-standing-context)). The Work Project page, the
 Work board's follow-up mark, and the inbox's `follow-up-due` attention signal
 read the same file on demand; nothing about its content is journaled. While
 disabled, Octant reads nothing from the folder for this purpose, adds no
 instruction, and writes nothing there; turning the setting off leaves an
 existing file untouched. Octant writes an agent brief in a user folder only
-when the person asks for an agent edit or applies a [repository lesson](../architecture.md#repository-lessons). Claude Code reads the
+when the person asks for an agent edit or applies a [repository lesson](#repository-lessons). Claude Code reads the
 person's global and the Project's `CLAUDE.md` in Work and Code: it loads them
 itself where its `user` and `project` setting sources are on, and Octant reads
 them as text with no authority only where those sources are off, while the

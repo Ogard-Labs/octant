@@ -1,7 +1,7 @@
 /**
  * Safe networks and provider runtime network records. Canonical:
- * docs/architecture.md § Octant Shield (safe networks) and § Provider runtime
- * network.
+ * docs/design/shield.md (safe networks) and docs/design/network-egress.md
+ * (provider runtime network).
  *
  * A safe network is a place the person trusts: a host, a domain, an address
  * range, or a private-network tag. The account holds a default list and a

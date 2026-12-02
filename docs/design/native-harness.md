@@ -35,7 +35,7 @@ a hosted Ollama is reached, or plain HTTP on loopback or a private network
 `.local` name), which Add endpoint marks with a warning that prompts travel
 unencrypted; a public address over plain HTTP is refused, and nothing
 resolves DNS to decide
-([Provider reach Octant no longer narrows](../architecture.md#security-and-authority); built).
+([Provider reach Octant no longer narrows](approvals.md#approval-policies); built).
 Its transport speaks Ollama's native `/api/chat`. Ollama cuts a
 prompt longer than the window it loaded without an error, which can drop the
 harness's instructions and tool definitions, so every Ollama request names its
@@ -224,7 +224,7 @@ the model at another size.
   `admitTurn`, wires lead
   fallback and the shared transcript store, keeps the instance's session
   count, and keeps what each attempt teaches about the model's context window
-  ([Context and usage accounting](../architecture.md#context-and-usage-accounting)).
+  ([Context and usage accounting](provider-usage.md#context-and-usage-accounting)).
   `runHarnessEndpointConformance` proves
   an endpoint refuses unverified tools, rejects a cancel as `interrupted`, and
   stops sending after release. Every direct endpoint is on the port: Ollama,
@@ -297,7 +297,7 @@ the model at another size.
   the web card, the phone panel, and the terminal show each item as pending,
   in progress, or done in every mode. Each accepted list is also reported as
   task events, so the thread's Tasks panel shows it as it shows any runtime's
-  checklist ([Agent task display](../architecture.md#agent-task-display)). It never proposes, revises, or advances
+  checklist ([Agent task display](thread-view.md#agent-task-display)). It never proposes, revises, or advances
   a thread plan and raises no plan review, because the plan's approval policy
   guards what a person has agreed to run and a lead's working notes would
   otherwise be refused at their first step. The person-approved plan and its
@@ -310,7 +310,7 @@ the model at another size.
   research is on, because research is its grant to reach the web; Work and
   Code need no such grant, and a child gets them only with network authority.
   `web-search` is Octant's one search definition, the one a Chat thread on
-  any other provider is offered too ([Web search](../architecture.md#web-search)), so a harness
+  any other provider is offered too ([Web search](web-search-backends.md#web-search)), so a harness
   Chat thread carries it once.
   `context-remaining` and `second-opinion` are offered to the lead in every
   mode and reach no file, shell, or network of the thread: `context-remaining`
@@ -455,7 +455,7 @@ the model at another size.
   [threat model](../security/security-architecture-threat-model.md), and standing
   approvals stay active after it. Under the `proxied` level
   a launch taints when it received bytes from an outside host, as the
-  [egress rules](../architecture.md#harness-tool-egress-rules) describe. Once tainted, `bash`, `edit`,
+  [egress rules](network-egress.md#harness-tool-egress-rules) describe. Once tainted, `bash`, `edit`,
   `write`, `goal-check`, `diagnostics` (each command, as a `bash` call), and `web-fetch` need a person's confirmation for every
   call below Full access, and refuse when no approval surface exists;
   `web-fetch` is included because a GET can carry data out in its URL. That
@@ -494,7 +494,7 @@ the model at another size.
   per-host rules, with expiry and learn-mode proposals a person confirms. A
   launch whose proxy or start record is missing never runs its command. Full
   access keeps `allow`, and Plan, Work, Chat, and a child without network
-  authority keep `none`. [Harness tool egress rules](../architecture.md#harness-tool-egress-rules)
+  authority keep `none`. [Harness tool egress rules](network-egress.md#harness-tool-egress-rules)
   owns the design. `nativeHarnessEgress.hostile.test.ts` holds the
   adversarial proofs, including its `commands on proxied network` probes under
   real Seatbelt or `bwrap`; `nativeHarnessShell.test.ts` runs the `none` and
@@ -791,7 +791,7 @@ the model at another size.
   the pane header say the thread needs the person (**Needs you**, not
   **Running**) and the thread's attention signal reads "Waiting for your
   approval". The pending-requests read lists it as a `lead-approval` row (see
-  [pending requests across modes](../architecture.md#security-and-authority)), and the thread
+  [pending requests across modes](approvals.md#pending-requests-and-turn-decisions)), and the thread
   shows the approval as a card above its composer, with the same choices, host
   ticks, and outside-content note as the Agents tab. The card decides nothing:
   it posts to `POST /api/native-harness/sessions/:thread/approvals`, so the host
@@ -838,7 +838,7 @@ the model at another size.
   ones first, so a waiting ask is never pushed out of reach; while more than
   50 wait, the view shows the oldest 50 and the next appears as one settles. The cap
   protects no hard line, so it is one of Octant's own limits
-  ([Octant's own limits become settings](../architecture.md#security-and-authority);
+  ([Octant's own limits become settings](approvals.md#approval-policies);
   maintainer decision, 2026-11-26). `NativeHarnessTurnObserver` puts the stable
   instructions block in front of every harness turn, records the completed
   reply, and asks the `advisor` slot for a review. An advisor with no model of
@@ -985,7 +985,7 @@ the model at another size.
   on this host, so no agent grant, device or routine sets it, and the MCP
   server never sends it, and refuses it, naming Strict, where the thread
   would be Strict; under
-  [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority); built), so
+  [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies); built), so
   a thread starts at Full access only where the person already set it (the
   same tools served to an agent grant accept it when the person chose Full
   access for that grant, and give it to the thread alone, never the Project;
@@ -1010,6 +1010,8 @@ the model at another size.
   `WorkspaceView.test.tsx` pins the single read when a Work thread opens and
   `ThreadHarnessQuestion.test.tsx` the single timer while every card shows.
 
+### Parity checklist
+
 - **Parity checklist.** The 2026-10-16 parity run found Harness leads that
   could not record task progress, were offered `second-opinion` and
   `context-remaining` in only some modes, raised no attention for a pending
@@ -1026,7 +1028,7 @@ the model at another size.
      in Code, the turn's secret list). Offered
      when the host supplies the port: `ask-user` and `goal` (every mode),
      `skill` (every mode, Plan included, since it only reads; see
-     [on-demand skills](../architecture.md#extensions-and-skills)),
+     [on-demand skills](extensions.md#extensions-and-skills-1)),
      and `web-fetch` and `web-search` (Work and Code; Chat only while its
      research is on, and `web-search` only with a search endpoint). Its one
      child-run tool is `octant_agents`, added beside the harness set in

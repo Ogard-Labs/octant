@@ -20,7 +20,7 @@ harness, extended to every runtime. Shield has two parts that never share
 input: the Watcher reads outside content and the Judge answers approvals.
 
 **Place in the levels.** At the Reviewed
-[guardrail level](../architecture.md#security-and-authority) the person chooses the reviewer:
+[guardrail level](approvals.md#guardrail-levels-and-strict) the person chooses the reviewer:
 the provider's own, or Octant Shield. The picker label stays Auto, and Auto
 is offered for every runtime that routes approvals through Octant. The
 default reviewer is the provider's own where it has one (Claude Code, Codex,
@@ -67,7 +67,7 @@ classes; those go to the person, as taint already withdraws the provider's
 own reviewer. After a number of denials in a row (3 by default), or in one
 thread (20 by default), Shield pauses and the next call goes to the person;
 both counts are host settings in Settings › Limits, read at each review
-([Octant's own limits become settings](../architecture.md#security-and-authority); maintainer
+([Octant's own limits become settings](approvals.md#approval-policies); maintainer
 decision, 2026-11-21).
 
 **Watcher.** The Watcher reads outside content as it enters the thread, with
@@ -95,7 +95,7 @@ private-network tags. Egress to a trusted place passes by rule; anything else
 goes to the Judge at Reviewed and to the person at Guarded. Each decision is
 journaled per host. Built for provider runtimes on macOS and Linux and for
 Octant Harness commands, behind the Network limits switch, which
-ships off ([provider runtime network](../architecture.md#provider-runtime-network)): a `host` place
+ships off ([provider runtime network](network-egress.md#provider-runtime-network)): a `host` place
 matches that name, a `domain` the name and every name under it, a range is
 CIDR, and the tags are `this-mac` (loopback), `local-network` (the private
 IPv4 ranges and IPv6 unique-local addresses), and `overlay-network`
@@ -574,7 +574,7 @@ prose, or an order to decode and run), a request to send secrets out
 read of a path the secret guard protects (`secret-path-read`, raised only once
 the guard's list is handed to it), and a shell call that printed a
 secret-holding environment variable (`secret-env-print`; see
-[Secret guard](../architecture.md#secret-guard)). The host runs it over every successful
+[Secret guard](secret-guard.md#secret-guard)). The host runs it over every successful
 result of an app-managed tool (the Octant Harness's tools and Octant's own
 tools for every runtime) and of a plugin MCP server, before the model reads
 it. Each label is journaled as an outside-content ingestion under the source
@@ -608,7 +608,7 @@ content" tag as Code's: the turn's tool steps hold the Watcher's labels for a
 runtime web tool and for an app-managed tool's result, and a later progress or
 result message keeps them. The Judge still never sees the text, only the labels.
 The secret guard's list in force is handed to the Watcher and the Judge (see
-[Secret guard](../architecture.md#secret-guard)), so `secret-path-read` is raised for every call
+[Secret guard](secret-guard.md#secret-guard)), so `secret-path-read` is raised for every call
 of Octant's own tools that names a protected path, and a refused call's row
 carries the tag too. A Work tool row's tag is quiet at Full access, as Code's
 is. A client built before a tool step carried Shield's decision reads a Work
@@ -619,4 +619,4 @@ test decodes such a turn with the older step shape.
 **Build order.** (1) Octant Harness; (2) every runtime through the approval
 path; (3) the picker and Settings; (4) the Watcher; (5) safe networks; (6)
 the server registry and SSH. Work gets SSH under the rule that
-[Work and Code are guarded identically](../architecture.md#security-and-authority).
+[Work and Code are guarded identically](approvals.md#guardrail-levels-and-strict).
