@@ -3893,11 +3893,11 @@ html[data-octant-increased-contrast="true"]
    filled ring is ready, a ring in ink needs setup or a sign-in, and a muted
    ring is off or not checked. A failure keeps its own red role. The colour style colours
    the ready dot green and the setup ring orange. */
-.settings-view .prov-state {
+:is(.settings-view, .first-run) .prov-state {
   color: var(--octant-text-secondary);
 }
 
-.settings-view .prov-state::before {
+:is(.settings-view, .first-run) .prov-state::before {
   box-sizing: border-box;
   width: 8px;
   height: 8px;
@@ -3906,21 +3906,21 @@ html[data-octant-increased-contrast="true"]
   opacity: 1;
 }
 
-.settings-view .prov-state[data-tone="ok"]::before {
+:is(.settings-view, .first-run) .prov-state[data-tone="ok"]::before {
   background: var(--oct-provider-ready, var(--octant-text-primary));
   border-color: var(--oct-provider-ready, var(--octant-text-primary));
 }
 
-.settings-view .prov-state[data-tone="warn"]::before {
+:is(.settings-view, .first-run) .prov-state[data-tone="warn"]::before {
   background: transparent;
   border-color: var(--oct-provider-setup, var(--octant-text-primary));
 }
 
-.settings-view .prov-state[data-tone="danger"] {
+:is(.settings-view, .first-run) .prov-state[data-tone="danger"] {
   color: var(--oct-danger-fg);
 }
 
-.settings-view .prov-state[data-tone="danger"]::before {
+:is(.settings-view, .first-run) .prov-state[data-tone="danger"]::before {
   background: transparent;
   border-color: var(--oct-danger-fg);
 }

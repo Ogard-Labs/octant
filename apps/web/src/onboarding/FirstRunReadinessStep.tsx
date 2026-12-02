@@ -73,12 +73,17 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
             const Icon = fact.ready ? Check : CircleDashed;
             return (
               <li
-                className="setrow first-run__provider"
+                className="setrow first-run__provider first-run__provider--with-glyph"
                 data-state={fact.ready ? "ready" : "missing"}
                 key={fact.id}
               >
-                <span className="setrow-label">
+                <span
+                  aria-hidden="true"
+                  className="first-run__provider-glyph first-run__provider-glyph--status"
+                >
                   <Icon size={16} />
+                </span>
+                <span className="setrow-label">
                   {fact.ready ? (
                     fact.label
                   ) : (

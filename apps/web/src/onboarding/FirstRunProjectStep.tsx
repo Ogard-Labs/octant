@@ -592,8 +592,9 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
         <OctantButton
           disabled={importing}
           onClick={props.onChooseFolder}
+          size="sm"
           type="button"
-          variant={hasProjects ? "ghost" : "outline"}
+          variant={hasProjects ? "ghost" : "secondary"}
         >
           <FolderPlus aria-hidden="true" size={16} />
           {hasProjects ? "Add another folder" : "Choose a folder…"}

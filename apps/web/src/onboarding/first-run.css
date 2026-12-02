@@ -22,8 +22,8 @@
  * long before the viewport does.
  */
 .first-run {
-  --octant-dialog-width: 52rem;
-  --octant-dialog-height: min(92vh, 48rem);
+  --octant-dialog-width: 54rem;
+  --octant-dialog-height: min(90vh, 45rem);
 
   container-type: inline-size;
   container-name: first-run;
@@ -45,13 +45,14 @@
 }
 
 /*
- * Two columns: the step rail and the current step. The rail collapses above
- * the panel on a narrow dialog or at large text sizes, so it stays usable at
- * 200% zoom instead of squeezing both columns.
+ * Two columns: a subtly recessed step rail on the left and an airy content
+ * canvas on the right. The rail collapses above the panel on a narrow dialog
+ * or at large text sizes, so it stays usable at 200% zoom instead of squeezing
+ * both columns.
  */
 .first-run__body {
   display: grid;
-  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  grid-template-columns: minmax(13rem, 15.25rem) minmax(0, 1fr);
   grid-template-areas:
     "rail panel"
     "notice notice";
@@ -62,11 +63,11 @@
   grid-template-rows: minmax(max-content, 1fr) auto;
   overflow-y: auto;
   overscroll-behavior: contain;
-  gap: var(--oct-space-4) var(--oct-space-8);
+  gap: 0;
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
-  padding: var(--oct-space-5) var(--oct-space-6);
+  padding: 0;
 }
 
 @container first-run (max-width: 40rem) {
@@ -76,8 +77,6 @@
 
     /* Stacked, every row takes its own height. */
     grid-template-rows: auto auto auto;
-    gap: var(--oct-space-4);
-    padding: var(--oct-space-5);
   }
 }
 
@@ -85,16 +84,17 @@
   grid-area: rail;
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-4);
   min-width: 0;
-  padding-inline-end: var(--oct-space-4);
-  border-inline-end: 1px solid var(--oct-border-soft);
+  padding: var(--oct-space-6) var(--oct-space-4);
+  background: var(--oct-settings-card-fill);
+  border-inline-end: 1px solid var(--oct-hairline);
 }
 
 .first-run__rail-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -106,13 +106,13 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
-  column-gap: var(--oct-space-2);
+  column-gap: var(--oct-space-3);
   row-gap: 2px;
   inline-size: 100%;
   min-block-size: 3.25rem;
   block-size: auto;
   height: auto;
-  padding: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3);
   white-space: normal;
   text-align: start;
 }
@@ -126,6 +126,7 @@
   justify-content: center;
   inline-size: 1.25rem;
   block-size: 1.25rem;
+  margin-block-start: 1px;
   border: 1px solid var(--oct-hairline-strong);
   border-radius: var(--oct-radius-pill);
   color: var(--oct-fg-2);
@@ -137,6 +138,11 @@
   border-color: var(--oct-fg);
   background: var(--oct-fg);
   color: var(--oct-bg);
+}
+
+.first-run__rail-step[data-progress="completed"] .first-run__rail-marker {
+  border-color: var(--oct-hairline-strong);
+  color: var(--oct-fg);
 }
 
 .first-run__rail-title {
@@ -155,6 +161,7 @@
 .first-run__panel {
   grid-area: panel;
   min-width: 0;
+  padding: var(--oct-space-6) var(--oct-space-8);
 }
 
 .first-run__step-header {
@@ -162,9 +169,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--oct-space-3);
-  margin-block-end: var(--oct-space-3);
-  padding-block-end: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border-soft);
+  margin-block-end: var(--oct-space-2);
 }
 
 .first-run__step-title {
@@ -172,7 +177,8 @@
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-snug);
 }
 
 .first-run__step-count {
@@ -196,14 +202,22 @@
 
 @container first-run (max-width: 40rem) {
   .first-run__rail {
-    padding-inline-end: 0;
+    padding: var(--oct-space-4) var(--oct-space-5);
     border-inline-end: 0;
+    border-block-end: 1px solid var(--oct-hairline);
+  }
+
+  .first-run__panel {
+    padding: var(--oct-space-5);
   }
 }
 
 .first-run__title {
   margin: 0;
-  font-size: var(--oct-text-lg);
+  padding-inline: var(--oct-space-2);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-snug);
 }
 
 .first-run__intro {
@@ -240,6 +254,22 @@
   row-gap: 2px;
 }
 
+.first-run__summary-icon {
+  color: var(--oct-muted);
+}
+
+.first-run__summary[data-overall="ready"] .first-run__summary-icon {
+  color: var(--oct-provider-ready, var(--octant-success-text));
+}
+
+.first-run__summary[data-overall="action-required"] .first-run__summary-icon {
+  color: var(--oct-warn-fg);
+}
+
+.first-run__summary[data-overall="authority-unavailable"] .first-run__summary-icon {
+  color: var(--oct-danger-fg);
+}
+
 .first-run__summary-headline {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
@@ -248,12 +278,14 @@
 
 .first-run__summary-detail {
   grid-column: 2;
+  font-size: var(--oct-text-xs);
 }
 
-/* A provider, and a handoff fact, are `.setrow`s in a `.setgroup`: the shared
-   row owns the inset, the hairline, and the two-line grid. What is left is a
-   list that draws no bullets, a glyph before a provider's name, and a handoff
-   fact's state word before its control. */
+/* A provider, and a handoff fact, are `.setrow`s inside a framed
+   `.settings-card-section--open > .setgroup` card: Settings owns the card
+   fill, rounded corners, and inset row hairlines. This sheet aligns the
+   dedicated 20px icon column so every name and state line share one vertical
+   edge, matching Settings › Providers & Models. */
 .first-run__providers {
   margin: 0;
   padding: 0;
@@ -264,22 +296,54 @@
   justify-self: start;
 }
 
-/* The compact Settings row: a name and one state line in at least 52px. */
-.first-run__readiness .first-run__provider {
-  grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 52px;
-  padding: var(--oct-space-2) var(--oct-space-4);
+.first-run .settings-card-section--open > .setgroup > .first-run__provider {
+  align-items: center;
+  row-gap: 2px;
 }
 
-.first-run__provider > .setrow-label {
-  display: flex;
+.first-run .settings-card-section--open > .setgroup > .first-run__provider--with-glyph {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  column-gap: var(--oct-space-3);
+}
+
+.first-run .settings-card-section--open > .setgroup > .first-run__provider:hover {
+  background-color: var(--oct-elev-subtle);
+}
+
+.first-run__provider-glyph {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  display: inline-flex;
   align-items: center;
-  gap: var(--oct-space-2);
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--oct-fg-2);
+}
+
+.first-run__provider[data-state="ready"] > .first-run__provider-glyph--status {
+  color: var(--oct-provider-ready, var(--octant-success-text));
+}
+
+.first-run__provider[data-state="disabled"] > .first-run__provider-glyph,
+.first-run__provider[data-state="missing"] > .first-run__provider-glyph {
+  opacity: 0.55;
+}
+
+.first-run__provider--with-glyph > .setrow-label {
+  grid-column: 2;
+  grid-row: 1;
   overflow-wrap: anywhere;
 }
 
-.first-run__readiness .first-run__provider > .setrow-control {
+.first-run__provider--with-glyph > .setrow-hint {
   grid-column: 2;
+  grid-row: 2;
+  margin: 0;
+}
+
+.first-run__provider--with-glyph > .setrow-control {
+  grid-column: 3;
   grid-row: 1 / -1;
   margin: 0;
 }
@@ -317,6 +381,10 @@ button.first-run__fact-action {
   margin: 0;
 }
 
+.octant-dialog__popup.first-run > .first-run__notice {
+  margin: 0 var(--oct-space-6) var(--oct-space-3);
+}
+
 .first-run__empty {
   align-items: flex-start;
 }
@@ -326,14 +394,18 @@ button.first-run__fact-action {
   flex: none;
   flex-direction: column;
   gap: var(--oct-space-2);
-  margin-inline: var(--oct-space-6);
-  padding-block: var(--oct-space-3) var(--oct-space-5);
-  border-top: 1px solid var(--oct-border-soft);
+  margin-inline: 0;
+  padding: var(--oct-space-4) var(--oct-space-6);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 @container first-run (max-width: 40rem) {
   .first-run__actions {
-    margin-inline: var(--oct-space-5);
+    padding: var(--oct-space-3) var(--oct-space-5);
+  }
+
+  .octant-dialog__popup.first-run > .first-run__notice {
+    margin: 0 var(--oct-space-5) var(--oct-space-3);
   }
 }
 
@@ -341,41 +413,47 @@ button.first-run__fact-action {
 .first-run__buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--oct-space-3);
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 .first-run__buttons {
   justify-content: flex-end;
 }
 
-/* The mode question is one radio list; each row carries its own plain-words
-   line so the choice reads without opening anything. */
+.first-run__back {
+  margin-inline-end: auto;
+}
+
+/* The mode question is one Settings-framed radio card; each row carries its
+   own plain-words line so the choice reads without opening anything. */
 .first-run__modes {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-2);
+  gap: 0;
   min-width: 0;
 }
 
-/* A row reads from its leading edge, with the radio's own mark before it: as
-   a button the row centred its text, and the chosen row showed only a darker
-   edge. */
+/* A row reads from its leading edge, with the radio's own mark before it,
+   separated by the card's inset hairlines rather than harsh per-row boxes. */
 .first-run__mode {
   display: flex;
   align-items: flex-start;
   justify-content: flex-start;
   gap: var(--oct-space-3);
+  inline-size: 100%;
   height: auto;
-  min-height: 0;
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
+  min-height: 52px;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border: 0;
+  border-radius: 0;
   text-align: start;
   white-space: normal;
 }
 
+.first-run__mode:hover:not(:disabled),
 .first-run__mode[aria-checked="true"] {
-  border-color: var(--oct-fg);
+  background-color: var(--oct-elev-subtle);
 }
 
 .first-run__mode-mark {
@@ -383,7 +461,7 @@ button.first-run__fact-action {
   inline-size: 14px;
   block-size: 14px;
   margin-block-start: 2px;
-  border: 1px solid var(--octant-border-strong);
+  border: 1.5px solid var(--octant-border-strong);
   border-radius: var(--oct-radius-pill);
 }
 
@@ -407,19 +485,13 @@ button.first-run__fact-action {
   align-items: center;
   gap: var(--oct-space-2);
   font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
   color: var(--oct-fg);
 }
 
-.first-run__mode-badge {
-  padding: 0 var(--oct-space-2);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-fg-2);
-}
-
 .first-run__mode-detail {
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-detail);
   color: var(--oct-muted);
 }
 
