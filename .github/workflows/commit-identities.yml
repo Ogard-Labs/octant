@@ -1,0 +1,49 @@
+name: Commit identities
+
+# GitHub credits a commit to whichever account holds its author's address, and
+# a squash merge copies every author on a pull request onto `main` as a
+# co-author, where the Contributors list keeps them. This check refuses a
+# pull request whose commits name a placeholder address (`x@x`, `*.invalid`,
+# `example.com`) as author, committer, or co-author, before a merge credits a
+# stranger. scripts/check-commit-identities.ts holds the rule and the incident
+# behind it.
+#
+# Not a required check yet. A required check also needs a `merge_group`
+# trigger, or the merge queue waits on a result that never arrives.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: commit-identities-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Commit identities
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      # The script imports nothing, so the one file is all the job needs.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/check-commit-identities.ts
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Refuse placeholder author, committer, and co-author addresses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$REPO/pulls/$NUMBER/commits" \
+            --jq '.[] | {sha, author: .commit.author, committer: .commit.committer, message: .commit.message}' \
+            | bun scripts/check-commit-identities.ts
