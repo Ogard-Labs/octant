@@ -553,3 +553,154 @@ private listener does not forward the route, so in practice the member's own
 CLI is the caller. A Chat Retry or resumed attempt, a context compaction, and
 helper-agent starts, follow-ups, retries, and resumes are also refused while
 draining, and queued helpers wait until the drain lifts.
+
+## Development loop
+
+Use Node 24 or later with the Bun version pinned in `package.json`. The
+`.node-version` selects Node 24 for local development and CI test jobs. A
+separate CI job runs the web and server unit suites on a pinned Node 26 release
+to catch runtime changes before updating the default.
+
+```sh
+bun install --frozen-lockfile
+bun run dev        # Vite renderer + Electron with hot reload; server spawned from source
+bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions:check, fmt:check, lint, typecheck, test, build
+```
+
+- Native CI checks first use Electron's unchanged installer. If its upstream
+  release download fails, the CI-only recovery fetches the same installed
+  version, platform and architecture through the official GitHub release API,
+  verifies its archive against the installed package's checksums, and populates
+  the ordinary public Electron download cache, including the checksum manifest.
+  The normal installer then verifies and installs it. Its bounded installer
+  process control uses an owned process group on macOS and Linux, and the held
+  Node child process on Windows. The pinned Windows installer and native
+  extractor do not spawn helper processes; cancellation joins that process
+  after bounded termination, without selecting a numeric PID or process group.
+  Unsupported hosts refuse before spawning. Windows CI checks real cancellation,
+  the shared recovery boundaries and the installed pinned Electron runtime in
+  an isolated runner dependency folder. Recovery refuses custom
+  targets or mirrors, forwards API authorization to GitHub's API only, and
+  changes no runtime trust, packaging or release behavior.
+- Two stalls are logged once per occurrence so the next one is visible: a
+  SQLite statement slower than `OCTANT_SLOW_STATEMENT_MS` (default 20) logs
+  its SQL shape and duration, never bound values, and an event-loop lag over
+  `OCTANT_EVENT_LOOP_LAG_MS` (default 100) logs the lag. Both log lines are off
+  under tests unless the variable is set. The diagnostics export carries
+  `hostHealth` counters (a version 2 or 3 packet) since process start: slow statement count and worst
+  duration, lag event count and worst lag, in milliseconds, with no SQL text or
+  route names.
+- `bun run dev` starts Vite for `apps/web` and launches Electron against it.
+  Renderer edits hot-reload; server edits apply on the next relaunch. On
+  startup the dev script rebuilds `apps/desktop/dist/entry.mjs` whenever
+  `apps/desktop/src` is newer, so `apps/desktop/src` edits need only a
+  restart of `bun run dev` rather than a manual
+  `bun run --cwd apps/desktop build`. It rebuilds the Canvas preview page
+  (`apps/web/dist/canvas-preview/`) the same way whenever `apps/web` or the contracts, domain or theme packages
+  are newer,
+  and hands the host it starts `OCTANT_WEB_DIST_PATH=apps/web/dist`, so an
+  agent's Canvas preview returns a picture on a development host; `octant web
+--dev` does both as well.
+- The server is composed by a root in `apps/server/src/server.ts` that calls
+  the per-area wiring modules under `apps/server/src/wiring/` in a fixed
+  order, and every module declares the reach it has as a `Pick` of the
+  upstream modules' wiring types. The order is the dependency order: a value
+  that depends on persistence and options alone is built first
+  (`foundations`, `harnessState`, `workRequestState`), an area that holds
+  per-window state registers its revocation with the authority, and an area
+  that reacts to another's change subscribes to it (GitHub sign-in, pull
+  request refreshes, harness questions, a person's harness pause stopping a
+  Work goal loop, Chat's attachment purge and tools) instead of holding it.
+  A value written at runtime has one owned holder with a read-only accessor:
+  the access each running Work turn holds is recorded in `workRequestState`,
+  written by the Work turn service and read by the native harness, and the
+  Code runtime's running turns are kept in a registry the authority area
+  builds and reads a running turn's posture from. The gateway and listener
+  the remote area rebuilds at runtime live in that area behind `remoteHost`.
+  The Code runtime is built from the Code and device areas, which also need
+  it: the Code area hands over a builder for the Code service, which asks the
+  runtime for fork points and merge-backs, and the device area hands over a
+  binder for its context resolvers and routes, which ask the runtime to check
+  a device action's approval. The runtime's area calls both once the runtime
+  exists, so every approval and fork answer still comes from the runtime. Canvas is built right after
+  the Code area, from the Work artifact projection (a foundation) and the
+  image jobs the providers area owns, so Chat, Work, and the Code runtime
+  take its agent tool port as a value. Agent runs come before it: Canvas adds
+  a managed child's Canvas tools through the agent-run area's tool
+  contributions, and the agent-run routes are built where they are
+  dispatched, with the Canvas snapshot. Thread hand-off, which writes a
+  Canvas from a thread export, is built with thread export in Work. The
+  native harness is built right after the providers area and before Code:
+  its lead fallback lives in the providers area, beside the driver options it
+  builds drivers from and whose lead hook asks it; the harness owns the
+  per-turn hooks every mode's turns pass through; it adds a managed child's
+  harness tools through the agent-run tool contributions, ahead of Canvas;
+  it reads a running Code turn's posture the way the authority does; and the
+  Code runtime subscribes to a session leaving recovery. An agent run reads
+  its Chat parent through the same persistence-only read `ChatService.read`
+  uses.
+- No module assigns a value after another has captured it (the composition
+  root has no late cells). One forward reference remains, and
+  `bun run wiring:check` pins its number so one can be removed but not added:
+  dependency getters marked "Wired by wireX; read only after startup", which
+  read a value a later module creates per use. Each marks a cycle between
+  areas that needs a seam of its own to remove (Chat and the Code runtime
+  against Work and Chat's thread-mention and Side Chat reads, and agent runs
+  against the provider driver options); lower the ceiling in
+  `scripts/check-module-wiring.ts` in the change that removes one.
+- A headless Linux station: `octant server run`, then `octant web` (or
+  `octant web --dev` for Vite), run as the OS user that started the host so
+  it can read the bridge secret and mint the browser's launch link. Linux requires `bubblewrap` and Git 2.36 or
+  newer; without `bubblewrap`, Work and Code fail closed. Stored provider
+  credentials also need an unlocked freedesktop Secret Service session and
+  the `secret-tool` client; without them the host still runs Chat, Work, and
+  Code but reports its secret store unavailable. ADE and other boot-managed hosts should run
+  `scripts/ade/start-secret-service-session.sh` on each start so the session
+  bus and keyring are live (never a snapshotted socket path alone). The start
+  script writes `~/.config/octant-host/session.env`; when `start` and
+  `server run` are separate processes, source that file in the server-launch
+  shell before the host — start-script exports do not cross the subprocess
+  boundary. Until a Cloud Agent Saved environment executes the `start` hook,
+  run the script manually and source `session.env` the same way. Provider
+  CLIs are ordinary host binaries: install one to a user-writable path such
+  as `~/.local/bin` and point the provider instance at that absolute path.
+- `octant web --dev` changes only the renderer: it starts Vite and attaches it
+  to the canonical Machine host. Browser QA and Electron share the same store,
+  Projects, threads, and live journal. Destructive tests use an explicit
+  `OCTANT_DATA_DIR`; development mode never creates an implicit profile. The
+  Vite page is not the host, so the tab remembers the `serverUrl` it was
+  launched with (per renderer origin, in tab session storage, judged again like
+  a typed address); a reload or in-tab navigation that loses the query keeps
+  its Machine instead of reading the Vite origin as one.
+- `bun run package:desktop` packages the peer Machine for the build host:
+  `out/Octant.app` on Apple Silicon macOS, or an unsigned
+  `out/Octant-<version>-linux-x64.AppImage` on x64 Linux (with
+  `out/Octant-linux-x64/` kept for inspection). Linux packages skip Darwin
+  helpers. The macOS Keychain, Code-file, and device Swift helpers explicitly
+  target `arm64-apple-macos14.0`, so a newer compiler host cannot raise their
+  deployment target. A dogfood AppImage is not code-signed. Its launcher preserves
+  Chromium's sandbox and lets Chromium refuse when the host cannot establish
+  it; it never adds `--no-sandbox`. A separate `unshare` executable has a
+  different AppArmor identity and is not a prerequisite probe for Octant.
+  On restricted Ubuntu hosts, direct packaged acceptance requires an
+  administrator-reviewed profile for the installed executable and a real
+  sandboxed launch. An existing isolated environment that already supports
+  Chromium's sandbox may be used without relaxing host policy; the
+  [Linux host guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/guide/linux-host.md#isolated-desktop-installation)
+  records the tested rootless Space installation and its evidence boundary.
+  The Linux ADE remains available while desktop prerequisites are unmet.
+  An AppImage launch checks
+  the signed `<base>/<ring>/linux-x64.json` feed, verifies the signature and
+  hash before use, replaces the image atomically (write beside, fsync,
+  rename), and relaunches; the new build starts after the old one has stopped.
+  A bad signature, a non-writable location, or a
+  launch that is not that image fails closed, and the reason is shown in
+  Settings. Windows stays out. Override with
+  `OCTANT_PACKAGE_TARGET=darwin-arm64|linux-x64|win32-x64` on a matching host only;
+  Windows emits only the QA archive described above. Windows PE resource versions
+  use the numeric core; the staged application manifest and archive retain
+  the full preview/candidate version and flavor.
+- Focused checks: `bun run --filter <package> test|typecheck`; the store can be
+  inspected with `bun run --cwd apps/server db:verify`.
+- Formatting is `oxfmt`, linting is `oxlint`; Turbo runs the per-package
+  scripts. Always run `git diff --check` before opening a PR.

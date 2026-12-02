@@ -150,3 +150,186 @@ bootstrap` on macOS) so stopping the service never kills the upgrader. A
     `resolveUpdateInstallReadiness` so running turns or agents hold relaunch
     until work completes. If a post-update host's protocol range no longer
     covers the requesting app, the row reports the incompatibility clearly.
+
+## Current Release Boundary
+
+This section is the one statement of what the first release includes and
+defers, and it owns the architectural rules behind it.
+
+## Stable artifacts and signed feeds
+
+The release is signed with a Developer ID, notarized, and updates itself.
+Those three are one deliverable: an updater on an unsigned app is an
+unauthenticated code-delivery channel, and on macOS Squirrel.Mac refuses a
+replacement that does not satisfy the running app's designated requirement. A
+ring publishes a signed feed or publishes none. A local package built without
+signing credentials a maintainer holds is unsigned. The headless build is
+attached to Octant's candidate and stable releases only when signed with that
+ring's key, and no feed lists it ([Process topology](../architecture.md#process-topology)).
+
+The Octant app also ships as a disk image for first install,
+`Octant-<version>-darwin-arm64.dmg`: the app, an Applications link, and a
+prebuilt Finder layout (picture background, fixed icon positions, volume
+`Octant`), made with `hdiutil` and files in `scripts/dmg/`, with no Finder
+automation at build time. The disk image is signed, notarized and stapled on
+the same condition as the app, and unsigned when the app is. The zip stays the
+only artifact the update feed lists; the disk image is a download, never an
+update source. Octant Nightly builds no disk image.
+
+GitHub's latest release carries the public download link,
+`https://github.com/Ogard-Labs/octant/releases/latest/download/Octant-darwin-arm64.dmg`.
+Only stable may hold it once the first stable release exists; until then the
+newest Preview holds it (maintainer decision, 2026-11-22). Only a last release
+job, `scripts/publish-latest-download.sh`, moves the link: release creation
+stays off latest. It runs only after every build row has published, refuses
+a disk image that is empty or not fully uploaded, attaches that image a second
+time under the fixed name `Octant-darwin-arm64.dmg`, checks the copy, and then
+marks the release latest. A new copy is uploaded under a temporary name and
+checked before it replaces an earlier one, so a failed replacement leaves the
+old copy serving. A Preview builds as a GitHub prerelease and stops
+being one only when this job promotes it, because `releases/latest` skips
+prereleases. A promoted Preview stays a non-prerelease after stable takes the
+link, so the job orders releases by tag, never by the prerelease flag. The
+Preview and stable promotion jobs share one concurrency group; when three
+overlap, GitHub cancels the one still waiting, and rerunning that job is
+safe. A candidate
+after the first stable release, or a release older than the one holding the
+link, is left as it is, so rerunning an old run's job cannot move the link
+backward. Re-promoting the release that holds the link changes nothing.
+Nightly builds and the `feed-*` mailbox releases stay prereleases, so the
+link never resolves to them. Whether an unauthenticated download of that URL
+works is verified only after a real release, not by the workflow's tests.
+
+## Updates
+
+**Updates** (`apps/desktop/src/appUpdateService.ts`, `appUpdateFeed.ts`,
+`packages/domain` `appUpdatePolicy`):
+
+- Trust comes from the feed signature, never the host. Octant verifies an
+  Ed25519 signature over the canonical encoding of the feed's `release`
+  object (the wrapper's `schemaVersion` is validated, not signed) against a
+  public key compiled into the app, then requires the offered release to be strictly newer and to name
+  this app (`product`: `octant` or `octant-nightly`), platform, architecture,
+  and the ring the app asked for. A release for the other app is refused as
+  `wrong-app` ("This update is for Octant Nightly, not Octant."), on Linux
+  too, where nothing after the feed checks which app an image is. Every
+  signer emits `product` and every reader requires it; a feed without it is
+  malformed. The artifact's
+  SHA-256 is inside the signature and the downloaded bytes are hashed before
+  anything installs.
+- On macOS the platform updater is then handed the verified bytes through a
+  loopback feed Octant serves for the install, never the public feed, and
+  checks the code signature as an independent second gate. A Linux AppImage
+  is not code-signed, so the feed signature and artifact hash are its whole
+  trust root: Octant replaces only the image it was launched from (`APPIMAGE`)
+  atomically, and refuses a package or archive launch before any request. The
+  relaunched image is told which process it replaces
+  (`OCTANT_REPLACED_PROCESS_ID`, removed from its environment as it starts) and
+  waits, for at most a minute, until that process has exited (on Linux, exited but
+  not yet reaped counts) before it asks for
+  the single-instance lock, so it never starts a host while the old one is
+  still stopping; the old instance keeps its lock until it exits. A Windows
+  copy updates only through the signed installer, after its Authenticode
+  signature names Octant's publisher
+  ([Windows installer and signing](../architecture.md#current-release-boundary)); that hand-off
+  is not wired in yet. A platform with no signed channel
+  (`supportsSignedDesktopUpdateChannel`: macOS and Linux today, Windows only
+  once its installer hand-off is wired in) refuses with "untrusted-signature".
+- Unverifiable is refused, never downgraded: an unparseable feed, unknown key,
+  version that is not strictly newer, wrong app, platform or ring, unreachable
+  service, or mismatched artifact yields no install, no override, and a
+  refusal naming the check. The exact two-field empty document
+  (`"status": "empty"`, schema version 1) means no release in this channel,
+  not that the build is current.
+- Rings are `stable` (tags), `preview` (scheduled `main` builds), and
+  `candidate` (on-demand builds of a chosen ref, so a test install exercises
+  the real update path) at `<base>/stable/<platform>-<arch>.json`,
+  `<base>/candidate/<platform>-<arch>.octant.json` and
+  `<base>/preview/<platform>-<arch>.octant-nightly.json`. Settings labels
+  the rings Stable, Preview (`candidate`), and Nightly (`preview`); the ids
+  stay, since feed paths and version tags that installed builds follow carry
+  them. A build's default ring is read from
+  its version; the signed ring field is what separates the streams. The base
+  is overridable but must be HTTPS. Stable and candidate ship as Octant, one
+  binary whose ring is the person's in-app channel choice (Stable or Preview);
+  preview ships as a second app, Octant Nightly, with its own bundle id, link
+  scheme, command-line name, and icon (maintainer decision, 2026-11-05). Nightly
+  never runs a host on Octant's folder, so that journal keeps one writer and no
+  nightly migrates data Octant must still open. On macOS and Linux it runs its
+  own host on its own data by default, so it needs no Octant installed; set to
+  Octant's data, it shares that data through Octant's running host
+  (maintainer decision, 2026-11-27). Its command-line tool, `octant-nightly`,
+  follows the same rule: it attaches to Nightly's own host or Octant's, and
+  never starts or migrates one
+  ([the `octant-nightly` command](nightly-app.md#the-octant-nightly-command);
+  [Octant Nightly](nightly-app.md)). The channel split and the
+  Nightly-channel install row (packaged macOS Octant, person-started,
+  feed signature, artifact hash and a Nightly-specific code requirement) are
+  built; a signed install from a published Nightly build has not been
+  exercised. Nightly's own host on its own data (macOS and Linux: its own
+  folder, port, logs and Keychain service names or Secret Service `service`
+  values, the default with Octant's data the Settings opt-in, decided once at
+  launch) is built; a signed Nightly running it has not been
+  exercised. Identity and packaging foundations
+  now stamp separate app flavors and restrict each packaged updater to its
+  identity's rings. A separate authenticated native window bootstrap can load
+  Nightly's own renderer with a short server-enforced lease. It never loads
+  the host-owning module, owns a host or migrates shared data; it can ask a
+  validated installed Stable to start without a window. Incompatible
+  builds refuse; macOS additionally requires the signed application identity.
+  Linux and Windows use the explicitly stated local-user kernel trust floor
+  ([Linux](nightly-app.md#linux-client-trust),
+  [Windows](nightly-app.md#windows-client-trust)), which does not attest
+  application code. Bounded embedded frames and human input use the
+  existing native Browser owner; complete Browser parity, other native brokers
+  remain unfinished. Current-client retention precedes the existing terminal
+  shutdown path; full signed lifecycle acceptance remains separate.
+  Packaged macOS Nightly additionally seals its JavaScript entry in ASAR and
+  disables alternate Node/loader entry paths. Its existing scoped terminal MCP
+  command runs through a fixed bundled role. Stable uses a separately identified
+  Node worker for host/tool execution and its fixed physical scoped terminal CLI;
+  Code confinement does not acquire GUI-service permissions. This is a prerequisite for peer admission, not
+  evidence that a signed Nightly peer or embedded Browser bridge is usable;
+  the owning [fixed-entry rules](nightly-app.md#fixed-packaged-entry)
+  preserve authenticated registration and the functional publication gate.
+- Rollback is a roll-forward. The updater accepts only a strictly newer
+  version, so a bad Nightly is replaced by dispatching `Release (nightly)`
+  from `main` with `rollback_ref`: it rebuilds a published `v*-preview.*` tag
+  whose commit is on `main` as Nightly under a new version from the workflow's
+  own date and run number. Any other ref is refused before checkout, because
+  the build runs the source's own code beside the Apple credentials. The feed
+  key lives only in a separate `feed` job that runs the workflow's own commit
+  against the uploaded archive. Each published Octant release
+  (stable and candidate) also carries `octant-host-features.json`: the native
+  client protocol and the brokered features its host offers a Nightly window
+  (`NIGHTLY_HOST_FEATURES`), for the Nightly preflight's compatibility check
+  ([Octant Nightly](nightly-app.md#nightlys-own-updates)). It is
+  unsigned and advisory; it must be signed or hash-pinned before it gates a
+  release outside CI.
+- Release notes for an offered update ride inside the signed release (at
+  most 4,096 characters) and fail with it; notes for the running build are a
+  bundled file read from disk (with optional bundled announcements, one to five, and their pictures read the same way), so What's New never adds a request.
+- The person controls application: an update is staged and applied on a
+  relaunch they start, and install waits while agents are active (a thread
+  parked on an approval or question is still an active agent) or while the
+  desktop cannot confirm what the host is running. A provider that is not
+  signed in, not installed, or disabled never holds an install back: quitting
+  asks on the same terms, because both read the one `workInFlight` reading of
+  the host rather than its `attentionRequired` flag, which also marks the menu
+  bar for provider readiness. This conservative reading currently counts open
+  provider sessions, including idle sessions kept for another turn, so the quit
+  warning describes sessions rather than claiming that each is running work.
+  Automatic checks are a setting that defaults to off — a store
+  that never recorded the choice decodes to off, and the host starts with
+  them off until the persisted choice arrives — then checks daily once the
+  person turns the switch on. First run asks once whether to check for
+  updates (maintainer request, 2026-11-12): the readiness view of setup in
+  the desktop app carries the question, off until answered, and writes the
+  same setting. A check is a
+  plain GET carrying only version, platform, and architecture (the ring is in
+  the path); it is not a telemetry channel.
+
+An older ban on any updater for an unsigned build
+predates the Linux AppImage feed; the rule above, where
+the signed feed is the trust root for an image that has no platform signing,
+is current.
