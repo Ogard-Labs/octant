@@ -6289,6 +6289,15 @@ describe("CodeOperationRuntime", () => {
       createdAt: now,
       updatedAt: now,
       binding: { canonicalRoot: "/repo" },
+      bindingHistory: [
+        {
+          revisionId: thread().bindingRevisionId,
+          revision: 1,
+          currentBinding: { canonicalRoot: "/repo" },
+          actor: { kind: "local-user", actorId: windowId },
+          changedAt: now,
+        },
+      ],
       codeAccessPersistence: "current-session",
       hooks: [
         {
