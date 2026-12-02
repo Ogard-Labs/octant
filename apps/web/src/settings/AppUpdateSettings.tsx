@@ -289,9 +289,15 @@ export function AppUpdateSettings(props: AppUpdateSettingsProps) {
           ) : null}
         </div>
       </SettingRow>
-      {notice === undefined ? null : <OctantAlert tone="neutral">{notice}</OctantAlert>}
+      {notice === undefined ? null : (
+        <OctantAlert layout="row" tone="neutral">
+          {notice}
+        </OctantAlert>
+      )}
       {alert === undefined ? null : (
-        <OctantAlert tone={waiting === undefined ? "danger" : "warning"}>{alert}</OctantAlert>
+        <OctantAlert layout="row" tone={waiting === undefined ? "danger" : "warning"}>
+          {alert}
+        </OctantAlert>
       )}
 
       {offeredNotes === undefined ? null : (
@@ -573,7 +579,11 @@ function NightlyInstallRow(props: {
           )}
         </div>
       </SettingRow>
-      {alert === undefined ? null : <OctantAlert tone="danger">{alert}</OctantAlert>}
+      {alert === undefined ? null : (
+        <OctantAlert layout="row" tone="danger">
+          {alert}
+        </OctantAlert>
+      )}
     </>
   );
 }
@@ -670,29 +680,34 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
         </OctantToggleGroup>
       </SettingRow>
       {pending ? (
-        <OctantAlert tone="neutral">
-          <span>Octant Nightly uses {NIGHTLY_DATA_LABELS[data.chosen]} after it relaunches.</span>{" "}
-          <OctantButton
-            disabled={busy || relaunch === undefined}
-            onClick={() => {
-              if (relaunch === undefined) return;
-              setBusy(true);
-              void relaunch().then(
-                () => setBusy(false),
-                (error: unknown) => {
-                  setBusy(false);
-                  setFailure(
-                    error instanceof Error ? error.message : "Octant Nightly could not relaunch.",
-                  );
-                },
-              );
-            }}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Relaunch Octant Nightly
-          </OctantButton>
+        <OctantAlert
+          action={
+            <OctantButton
+              disabled={busy || relaunch === undefined}
+              onClick={() => {
+                if (relaunch === undefined) return;
+                setBusy(true);
+                void relaunch().then(
+                  () => setBusy(false),
+                  (error: unknown) => {
+                    setBusy(false);
+                    setFailure(
+                      error instanceof Error ? error.message : "Octant Nightly could not relaunch.",
+                    );
+                  },
+                );
+              }}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Relaunch Octant Nightly
+            </OctantButton>
+          }
+          layout="row"
+          tone="neutral"
+        >
+          Octant Nightly uses {NIGHTLY_DATA_LABELS[data.chosen]} after it relaunches.
         </OctantAlert>
       ) : null}
       {data.testDataPresent ? (
@@ -718,7 +733,9 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
         </SettingRow>
       ) : null}
       {failure === undefined && removalMessage === undefined ? null : (
-        <OctantAlert tone="danger">{failure ?? removalMessage}</OctantAlert>
+        <OctantAlert layout="row" tone="danger">
+          {failure ?? removalMessage}
+        </OctantAlert>
       )}
     </>
   );

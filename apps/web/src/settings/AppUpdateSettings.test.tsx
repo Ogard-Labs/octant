@@ -684,4 +684,20 @@ describe("AppUpdateSettings", () => {
     expect(await screen.findByRole("heading", { name: "Update all computers" })).toBeTruthy();
     expect(await screen.findByText("This app, restarts last")).toBeTruthy();
   });
+
+  it("renders inline update notices as quiet rows inside the Settings group instead of floating cards", () => {
+    const downloading: AppUpdateState = {
+      ...ready,
+      status: "downloading",
+    };
+    view({
+      subscribeAppUpdateState: (listener) => {
+        listener(downloading);
+        return () => {};
+      },
+    });
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(/Downloading\./);
+    expect(status.classList.contains("callout--row")).toBe(true);
+  });
 });

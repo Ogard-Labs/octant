@@ -199,23 +199,32 @@ export function NightlyOctantImportRow(props: { readonly bridge: OctantHostBridg
           keeps what you changed here. Work still running in Octant arrives paused.
         </OctantConfirmDialog>
       ) : null}
-      {failure === undefined ? null : <OctantAlert tone="danger">{failure}</OctantAlert>}
+      {failure === undefined ? null : (
+        <OctantAlert layout="row" tone="danger">
+          {failure}
+        </OctantAlert>
+      )}
       {outcome === undefined ? null : outcome.kind === "imported" ? (
-        <OctantAlert tone="neutral">
+        <OctantAlert
+          action={
+            <OctantButton
+              onClick={() => window.location.reload()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Reload to apply
+            </OctantButton>
+          }
+          layout="row"
+          tone="neutral"
+        >
           {importSummaryLines(outcome).map((line) => (
             <p key={line}>{line}</p>
           ))}
-          <OctantButton
-            onClick={() => window.location.reload()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Reload to apply
-          </OctantButton>
         </OctantAlert>
       ) : (
-        <OctantAlert tone="danger">
+        <OctantAlert layout="row" tone="danger">
           {outcome.kind === "refused"
             ? REFUSAL_MESSAGES[outcome.reason]
             : FAILURE_MESSAGES[outcome.stage]}
