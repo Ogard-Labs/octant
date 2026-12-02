@@ -1107,8 +1107,11 @@ not come within two minutes (the health check), is not signed by the member's
 key, names another version, or has a protocol range that does not cover this
 computer, the **Roll back** step points `current` at the previous version
 again, lifts the drain with `octant server drain --lift` when the member was
-asked to wait and nothing was swapped, starts it, and deletes the refused
-version so the update can be tried again; the sheet says why. A
+asked to wait and nothing was swapped, starts it, deletes the refused
+version so the update can be tried again, and reads the member's signed hello
+again over the hub's pinned connection — succeeding only once the restored
+version answers, signs its hello with the member's own key, names the previous
+version, and covers this computer's protocol; the sheet says why. A
 swap that `octant server upgrade` left stopped for a store restore
 (`recovery-required`) is not rolled back, and neither is a confirmed swap
 whose store was migrated: Octant never starts the previous build against a
@@ -1181,8 +1184,6 @@ the new login may hold another install, until it is made one again.
   the Drain step and is rolled back.
 - Rolling back after a confirmed swap that migrated the store, which needs a
   store restore on the member; the sheet names the backup instead.
-- Reading the hello again after a roll-back: the roll-back step succeeds when
-  the previous version is current and its start command succeeded.
 - Updating or removing a member from a computer that did not install it, or
   whose install record is gone.
 

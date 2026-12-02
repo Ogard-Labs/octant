@@ -96,6 +96,8 @@ export interface AgentRunRouteDependencies {
 
   readonly listTargets: (parent: AgentRunControlParentFacts) => ReadonlyArray<AgentsToolTarget>;
   readonly onExecutionAccepted?: AgentRunControlAdmissionDependencies["onExecutionAccepted"];
+  /** Returns the update-drain refusal while this host is draining; absent admits. */
+  readonly drainRefusal?: () => string | undefined;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly persistence: AgentRunPersistenceService;
   readonly liveConversations: AgentRunLiveConversationStore;
@@ -1155,8 +1157,20 @@ async function mutateLiveRun(
     });
     return json(result, result.kind === "run-command-failed" ? 409 : 200, origin);
   }
-  // A retry or resume runs the helper again, which this parent's provider
-  // does not allow, whoever asks.
+  // A retry or resume runs the helper again, which this host refuses while
+  // draining before an update or when this parent's provider disallows helpers.
+  const drainRefusal = dependencies.drainRefusal?.();
+  if (drainRefusal !== undefined) {
+    return json(
+      {
+        kind: "run-command-failed",
+        reason: "unsupported-transition",
+        message: drainRefusal,
+      },
+      409,
+      origin,
+    );
+  }
   if (parent.helperRunRefusal !== undefined) {
     return json(
       {

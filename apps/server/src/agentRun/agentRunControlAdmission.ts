@@ -57,6 +57,8 @@ export interface AgentRunControlAdmissionDependencies {
     readonly request: AgentRunCreationRequest;
   }) => AgentRunPoolRoutingContext | undefined | Promise<AgentRunPoolRoutingContext | undefined>;
   readonly parentContext?: AgentRunParentContextPort;
+  /** Returns the update-drain refusal while this host is draining; absent admits. */
+  readonly drainRefusal?: () => string | undefined;
 }
 
 export type AgentRunControlAdmission =
@@ -68,6 +70,7 @@ export type AgentRunControlAdmission =
   | {
       readonly kind: "refused";
       readonly reason: AgentRunWorkspaceRefusalReason;
+      readonly message?: string;
       readonly status: number;
     }
   | { readonly kind: "invalid"; readonly message: string; readonly status: number };
@@ -132,6 +135,10 @@ export async function admitAgentRunControlRequest(
       };
     }
     return { kind: "admitted", result: existing, liveAuthority: creationAuthority.liveAuthority };
+  }
+  const drainRefusal = dependencies.drainRefusal?.();
+  if (drainRefusal !== undefined) {
+    return { kind: "refused", reason: "unavailable", message: drainRefusal, status: 503 };
   }
   // The parent's conversation is read before any child workspace exists, so a
   // refusal never leaves an allocated worktree behind. The selection is read
@@ -201,12 +208,18 @@ export async function admitAgentRunControlRequest(
       uuid: dependencies.uuid,
       ...(poolRoutingContext === undefined ? {} : { poolRouting: poolRoutingContext }),
       ...(parentContext === undefined ? {} : { parentContext }),
+      ...(dependencies.drainRefusal === undefined
+        ? {}
+        : { drainRefusal: dependencies.drainRefusal }),
     });
   } catch (error) {
     if (error instanceof AgentRunControlRefused) {
       return { kind: "refused", reason: error.reason, status: 400 };
     }
     if (error instanceof AgentRunCreationRejected) {
+      if (error.reason === "host-draining") {
+        return { kind: "refused", reason: "unavailable", message: error.message, status: 503 };
+      }
       if (isWorkspaceRefusal(error.reason)) {
         return { kind: "refused", reason: error.reason, status: 400 };
       }

@@ -27,6 +27,7 @@ import {
   changeCodeProjectActions,
   changeCodeProjectPermissionMode,
   changeCodeProjectAutoReviewer,
+  changeWorkProjectAutoReviewer,
   changeCodeProjectDesktopRecipe,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectAgentMerge,
@@ -208,6 +209,29 @@ describe("Project creation and lifecycle", () => {
     const back = changeCodeProjectAutoReviewer(shield, undefined, updatedAt);
     expect(back).not.toHaveProperty("autoReviewer");
     expect(() => changeCodeProjectAutoReviewer(back, undefined, updatedAt)).toThrow();
+  });
+
+  it("sets a Work Project's Auto reviewer and returns it to Settings, refusing archived or non-Work Projects", () => {
+    const project = makeProject(ids.work, "0/1", { type: "work" });
+    const shield = changeWorkProjectAutoReviewer(project, "octant-shield", updatedAt);
+    expect(shield).toMatchObject({ autoReviewer: "octant-shield", version: project.version + 1 });
+    const back = changeWorkProjectAutoReviewer(shield, undefined, updatedAt);
+    expect(back).not.toHaveProperty("autoReviewer");
+    expect(() => changeWorkProjectAutoReviewer(back, undefined, updatedAt)).toThrow();
+    expect(() =>
+      changeWorkProjectAutoReviewer(
+        { ...project, lifecycle: "archived" },
+        "octant-shield",
+        updatedAt,
+      ),
+    ).toThrow(ProjectPolicyRejected);
+    expect(() =>
+      changeWorkProjectAutoReviewer(
+        makeProject(ids.code, "0/1", { type: "code" }),
+        "octant-shield",
+        updatedAt,
+      ),
+    ).toThrow(ProjectPolicyRejected);
   });
 
   it("sets a Project's sandbox at Full access beside its mode, and returns it to Settings when not named", () => {

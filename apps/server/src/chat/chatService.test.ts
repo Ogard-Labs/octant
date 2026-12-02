@@ -1,4 +1,5 @@
 import { PersonSentTurns, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
 import { decodeChatThreadId, decodeEventActor, decodeSideTaskReportOwed } from "@octant/contracts";
@@ -15913,4 +15914,111 @@ describe("continuing a Chat answer a restart cut off", () => {
     expect(recovery.held).toMatchObject([{ threadId: String(thread.id), reason: "cannot-resume" }]);
     expect(continuationTurns(fixture)).toHaveLength(0);
   });
+});
+
+it("refuses Chat retry and resume while the host is draining before an update, including when drain starts during preparation", async () => {
+  const drain = new HostDrain({ now: Date.now });
+  let enterDrainDuringPrep = false;
+  const fixture = openFixture({
+    turnOutcome: (index) => (index === 0 ? "interrupted" : "completed"),
+    probeFor: () => {
+      if (enterDrainDuringPrep) {
+        enterDrainDuringPrep = false;
+        expect(drain.enter(10)).toEqual({ state: "drained" });
+      }
+      return probeFixture();
+    },
+    nativeHarness: {
+      contextFor: () => [],
+      admitTurn: () => {
+        const refusal = drain.refusal();
+        return refusal === undefined ? { kind: "admitted" } : { kind: "draining", detail: refusal };
+      },
+      acceptTurn: (scope) => drain.accept(scope),
+      turnStarted: (scope) => drain.turnStarted(scope),
+      turnCompleted: async () => undefined,
+      turnEnded: (scope) => drain.turnEnded(scope),
+    },
+  });
+  const created = await fixture.service.execute({
+    kind: "create-chat-thread",
+    hostId: "local",
+    title: "Drain test",
+  });
+  if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+  const sent = await fixture.service.execute({
+    kind: "send-chat-turn",
+    threadId: created.thread.id,
+    expectedVersion: created.thread.version,
+    prompt: "First attempt",
+  });
+  if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
+  const view = fixture.service.read(created.thread.id);
+  const interruptedAttempt = view.turns[0]?.attempts.at(-1);
+  if (interruptedAttempt === undefined) throw new Error("Expected an attempt.");
+  expect(interruptedAttempt.outcome).toBe("interrupted");
+  const sendsBefore = fixture.fakeDriver.sentTurns.length;
+
+  // Upfront drain refuses both retry and resume before preparing anything.
+  expect(drain.enter(10)).toEqual({ state: "drained" });
+  await expect(
+    fixture.service.execute({
+      kind: "retry-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: view.thread.version,
+      turnId: sent.turn.id,
+      attemptId: interruptedAttempt.id,
+    }),
+  ).rejects.toMatchObject({
+    failure: { category: "unavailable", message: HOST_DRAINING_REFUSAL },
+  });
+  await expect(
+    fixture.service.execute({
+      kind: "resume-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: view.thread.version,
+      turnId: sent.turn.id,
+      attemptId: interruptedAttempt.id,
+    }),
+  ).rejects.toMatchObject({
+    failure: { category: "unavailable", message: HOST_DRAINING_REFUSAL },
+  });
+  expect(fixture.fakeDriver.sentTurns).toHaveLength(sendsBefore);
+  expect(drain.status()).toEqual({ state: "drained" });
+
+  // A drain starting during retry preparation refuses at acceptTurn before journaling.
+  drain.lift();
+  enterDrainDuringPrep = true;
+  await expect(
+    fixture.service.execute({
+      kind: "retry-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: view.thread.version,
+      turnId: sent.turn.id,
+      attemptId: interruptedAttempt.id,
+    }),
+  ).rejects.toMatchObject({
+    failure: { category: "unavailable", message: HOST_DRAINING_REFUSAL },
+  });
+  expect(enterDrainDuringPrep).toBe(false);
+  expect(fixture.fakeDriver.sentTurns).toHaveLength(sendsBefore);
+  expect(drain.status()).toEqual({ state: "drained" });
+
+  // A drain starting during resume preparation also refuses at acceptTurn before journaling.
+  drain.lift();
+  enterDrainDuringPrep = true;
+  await expect(
+    fixture.service.execute({
+      kind: "resume-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: view.thread.version,
+      turnId: sent.turn.id,
+      attemptId: interruptedAttempt.id,
+    }),
+  ).rejects.toMatchObject({
+    failure: { category: "unavailable", message: HOST_DRAINING_REFUSAL },
+  });
+  expect(enterDrainDuringPrep).toBe(false);
+  expect(fixture.fakeDriver.sentTurns).toHaveLength(sendsBefore);
+  expect(drain.status()).toEqual({ state: "drained" });
 });

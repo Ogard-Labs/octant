@@ -250,6 +250,31 @@ describe("ProjectProjection", () => {
         settings: { autoReviewer: "provider" },
       }),
     ).toBe("octant-shield");
+
+    const workReviewed = decodeProject({
+      ...work,
+      id: "60000000-0000-4000-8000-000000000099",
+      autoReviewer: "octant-shield",
+      version: 2,
+    });
+    projection.apply(
+      connection,
+      envelope({
+        eventName: "project.work-auto-reviewer-changed@1",
+        aggregateType: "project",
+        aggregateId: workReviewed.id,
+        aggregateVersion: workReviewed.version,
+        payload: { project: workReviewed },
+      }),
+    );
+    const replayedWork = readProject(connection, workReviewed.id);
+    expect(replayedWork).toEqual(workReviewed);
+    expect(
+      chosenAutoReviewer({
+        project: replayedWork?.type === "work" ? replayedWork : undefined,
+        settings: { autoReviewer: "provider" },
+      }),
+    ).toBe("octant-shield");
     connection.close();
   });
 

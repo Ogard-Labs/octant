@@ -528,16 +528,17 @@ export function wireContext(deps: ContextDependencies) {
     },
     modeEnabled,
     // The admission every Chat, Work and Code turn asks of the harness.
-    harnessAdmission: (scope) =>
-      nativeHarnessHooks.admitTurn({
+    harnessAdmission: (scope) => {
+      const admitted = nativeHarnessHooks.admitTurn({
         threadId: scope.threadId,
         mode: scope.mode,
         providerInstanceId: scope.providerInstanceId,
         modelId: scope.modelId,
         ...(scope.projectId === undefined ? {} : { projectId: decodeProjectId(scope.projectId) }),
-      }).kind === "paused"
-        ? "paused"
-        : "admitted",
+      });
+      if (admitted.kind === "draining") return "draining";
+      return admitted.kind === "paused" ? "paused" : "admitted";
+    },
     windowOpen: (windowId) =>
       windowAuthorityStore.listWindowIds().some((open) => String(open) === String(windowId)),
     conversationOwner: (providerInstanceId) => {

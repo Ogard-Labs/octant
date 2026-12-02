@@ -954,7 +954,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 />
               </ProjectOverviewInspector>
             ) : null}
-            {props.project.type === "code" && props.onAutoReviewerChange !== undefined ? (
+            {props.project.type !== "chat" && props.onAutoReviewerChange !== undefined ? (
               <ProjectOverviewInspector
                 key={`${String(props.project.id)}-auto-reviewer`}
                 label="Auto reviewer"

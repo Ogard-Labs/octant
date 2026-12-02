@@ -35,7 +35,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | Area                                                                                  | Decisions | Built   | Partly built | Designed, not built |
 | ------------------------------------------------------------------------------------- | --------- | ------- | ------------ | ------------------- |
 | [Principles and hard lines](#principles-and-hard-lines)                               | 7         | 5       | 2            | 0                   |
-| [Guardrails and review](#guardrails-and-review)                                       | 9         | 4       | 5            | 0                   |
+| [Guardrails and review](#guardrails-and-review)                                       | 9         | 5       | 4            | 0                   |
 | [Key providers](#key-providers)                                                       | 21        | 11      | 10           | 0                   |
 | [Release scope](#release-scope)                                                       | 8         | 4       | 3            | 1                   |
 | [Process topology and local trust](#process-topology-and-local-trust)                 | 8         | 7       | 1            | 0                   |
@@ -73,7 +73,7 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
 | [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **329**   | **229** | **97**       | **3**               |
+| **All areas**                                                                         | **329**   | **230** | **96**       | **3**               |
 
 ## Principles and hard lines
 
@@ -250,11 +250,7 @@ At Auto a reviewer stands in for the person's click: the provider's own reviewer
 - A verdict the provider reports is journaled with the provider as approver; the host never infers a verdict from a call that ran.
 - Under Strict, outside content withdraws the provider's own reviewer for irreversible, publish and new-egress classes. Outside Strict the reviewer stays and the thread is only marked ([Octant adds no restrictions of its own unless Strict is on](#octant-adds-no-restrictions-of-its-own-unless-strict-is-on)).
 
-Not built yet:
-
-- A reviewer choice and the outside-content withdrawal in Work: only Code's Settings and Code Projects carry `autoReviewer`, read by the Code service alone.
-
-Status: Partly built. Since: 2026-10-31. Detail: [Architecture: Security and authority, Reviewed](../architecture.md#security-and-authority).
+Status: Built. Since: 2026-10-31. Detail: [Architecture: Security and authority, Reviewed](../architecture.md#security-and-authority).
 
 ### Octant Shield
 
@@ -4043,9 +4039,7 @@ Not built yet:
 
 - A join from a member's window, pairing with no hub, and starting a Mac at boot without a login: not designed yet.
 - Offering Wait only where the installed CLI can drain: an older one fails the Drain step and is rolled back.
-- Refusing a Chat Retry, a compaction or a helper agent while draining: not wired to the drain.
 - Rolling back a confirmed swap that migrated the store: the person restores the backup.
-- Reading the hello again after a roll-back: not built.
 
 Status: Partly built. Since: 2026-11-19. Detail: [Hub and spokes: adding a computer over SSH](hub-and-spokes.md#adding-a-computer-over-ssh).
 

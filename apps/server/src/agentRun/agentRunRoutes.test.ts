@@ -195,6 +195,7 @@ function createHandler(
     readonly coordinatorWorkers?: AgentRunRouteDependencies["coordinatorWorkers"];
     readonly readObservations?: AgentRunRouteDependencies["readObservations"];
     readonly liveTurnConnection?: AgentRunRouteDependencies["liveTurnConnection"];
+    readonly drainRefusal?: () => string | undefined;
   } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-agentrun-routes-"));
@@ -375,6 +376,7 @@ function createHandler(
     ...(options.onExecutionAccepted === undefined
       ? {}
       : { onExecutionAccepted: options.onExecutionAccepted }),
+    ...(options.drainRefusal === undefined ? {} : { drainRefusal: options.drainRefusal }),
     authorizeCancellation: ({ run }) => options.authorizeCancellation?.({ run }) ?? true,
     authorizeParentThread: (input) => options.authorizeParentThread?.(input) ?? true,
     resolveCenterContext:
@@ -2765,5 +2767,84 @@ describe("agentRunRoutes", () => {
     );
     expect(response?.status).toBe(409);
     expect(await response!.json()).toMatchObject({ kind: "run-command-failed" });
+  });
+
+  it("refuses helper retry and resume while the host is draining before an update", async () => {
+    let draining = false;
+    const resume = vi.fn();
+    const { handler, token, persistence, orchestration, create } = createHandler({
+      drainRefusal: () =>
+        draining ? "This computer is about to update. Try again in a few minutes." : undefined,
+      processes: {
+        start: vi.fn(),
+        resume,
+        checkResume: () => ({ status: "ready" }),
+        stop: async () => undefined,
+      },
+    });
+    const run = await startedRun(create);
+    persistence.applyCommand({
+      kind: "fail-agent-run",
+      runId: run.id,
+      expectedVersion: run.version,
+      recoveryReason: "provider-unavailable",
+    });
+    const failed = persistence.getById(run.id);
+    if (failed === undefined) throw new Error("missing failed run");
+
+    draining = true;
+    const retried = await handler(
+      new Request("http://127.0.0.1/api/agent-runs/retry", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": token },
+        body: JSON.stringify({ runId: run.id, expectedVersion: failed.version }),
+      }),
+    );
+    expect(retried?.status).toBe(409);
+    expect(await retried?.json()).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+      message: "This computer is about to update. Try again in a few minutes.",
+    });
+
+    draining = false;
+    const run2 = await startedRun(create, {
+      ...creationBody(),
+      requestId: "22222222-2222-4222-8222-222222222222",
+    });
+    orchestration.onSessionSettled({
+      runId: run2.id,
+      outcome: { kind: "completed", responseText: "Done" },
+    });
+    const finished = persistence.getById(run2.id);
+    if (finished === undefined) throw new Error("missing completed run");
+    const delivered = persistence.applyCommand({
+      kind: "settle-agent-run-result-delivery",
+      runId: finished.id,
+      expectedVersion: finished.version,
+      generation: finished.generation ?? 1,
+      outcome: "delivered",
+    });
+    if (delivered.kind !== "run-updated") throw new Error("delivery failed");
+
+    draining = true;
+    const resumed = await handler(
+      new Request("http://127.0.0.1/api/agent-runs/resume", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": token },
+        body: JSON.stringify({
+          runId: run2.id,
+          expectedVersion: delivered.run.version,
+          message: "Keep going",
+        }),
+      }),
+    );
+    expect(resumed?.status).toBe(409);
+    expect(await resumed?.json()).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+      message: "This computer is about to update. Try again in a few minutes.",
+    });
+    expect(resume).not.toHaveBeenCalled();
   });
 });

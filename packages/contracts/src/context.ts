@@ -695,6 +695,7 @@ export const ContextCompactionRefusalReason = Schema.Literals([
   "project-unavailable",
   "model-options-unsupported",
   "thread-paused",
+  "host-draining",
 ]);
 export type ContextCompactionRefusalReason = typeof ContextCompactionRefusalReason.Type;
 

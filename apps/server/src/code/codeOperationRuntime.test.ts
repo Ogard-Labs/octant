@@ -1,4 +1,5 @@
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
+import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import {
   ContentIngestedPayload,
@@ -21721,6 +21722,106 @@ describe("pull request line notes runtime admission", () => {
       ]);
     } finally {
       credential.resolve("credential-value");
+      host.close();
+    }
+  });
+
+  it("refuses a Code turn when a host drain begins during preparation and counts accepted turns until they finish", async () => {
+    const drain = new HostDrain({ now: Date.now });
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const preparing = Promise.withResolvers<void>();
+    const releasePrep = Promise.withResolvers<string>();
+    const turnEnded = Promise.withResolvers<void>();
+    let pausePrep = true;
+    const host = runtimeFixture({
+      provider: providerDriver(connection),
+      credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+      credentialResolver: {
+        resolve: () => {
+          if (pausePrep) {
+            preparing.resolve();
+            return releasePrep.promise;
+          }
+          return Promise.resolve("credential-value");
+        },
+      },
+      nativeHarness: {
+        contextFor: () => [],
+        admitTurn: () => {
+          const refusal = drain.refusal();
+          return refusal === undefined
+            ? { kind: "admitted" }
+            : { kind: "draining", detail: refusal };
+        },
+        acceptTurn: (scope) => drain.accept(scope),
+        turnStarted: (scope) => drain.turnStarted(scope),
+        turnCompleted: async () => undefined,
+        turnEnded: (scope) => {
+          drain.turnEnded(scope);
+          turnEnded.resolve();
+        },
+      },
+    });
+    try {
+      // Drain starts after admitTurn passed while preparation is awaiting credentials.
+      const refusedTurn = host.runtime.execute(
+        windowId,
+        {
+          kind: "start-provider-turn",
+          operationId: operationId(79),
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: evidence(40),
+        },
+        { initiator: "user" },
+      );
+      await preparing.promise;
+      expect(drain.enter(10)).toEqual({ state: "drained" });
+      releasePrep.resolve("credential-value");
+
+      await expect(refusedTurn).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "failed",
+        admission: "refused",
+        failure: { category: "unavailable", message: HOST_DRAINING_REFUSAL },
+      });
+      expect(connection.send).not.toHaveBeenCalled();
+      expect(drain.status()).toEqual({ state: "drained" });
+
+      // Lifting the drain admits a new turn, which counts from acceptance until turnEnded.
+      drain.lift();
+      pausePrep = false;
+      const accepted = await host.runtime.execute(
+        windowId,
+        {
+          kind: "start-provider-turn",
+          operationId: operationId(80),
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: evidence(40),
+        },
+        { initiator: "user" },
+      );
+      expect(accepted).toMatchObject({ kind: "provider-turn-state", state: "running" });
+      expect(drain.enter(10)).toEqual({ state: "draining", running: 1 });
+
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce(), { timeout: 5000 });
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "text-delta", sequence: 1, text: "Done." })),
+      );
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "completed", sequence: 2 })),
+      );
+      await vi.waitFor(() => expect(drain.status()).toEqual({ state: "drained" }), {
+        timeout: 5000,
+      });
+      await turnEnded.promise;
+    } finally {
+      releasePrep.resolve("credential-value");
+      await host.runtime.close();
       host.close();
     }
   });

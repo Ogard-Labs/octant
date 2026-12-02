@@ -573,7 +573,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation["chat-work"],
       keywords:
-        "chat defaults provider model fallback backup web research backend routing octant searxng base url personality instructions new threads work defaults provider model access ask first auto-accept edits approvals files project folder new threads",
+        "chat defaults provider model fallback backup web research backend routing octant searxng base url personality instructions new threads work defaults provider model access auto reviewer octant shield ask first auto-accept edits approvals files project folder new threads",
       settings: [
         {
           id: settingId("stream-replies"),
@@ -629,6 +629,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Work access",
           scope: "host",
           keywords: "work access ask first auto-accept accept edits approvals files permissions",
+        },
+        {
+          id: settingId("work-auto-reviewer"),
+          label: "Work Auto reviewer",
+          scope: "mode",
+          keywords:
+            "work auto reviewer octant shield provider review approvals approve automatic judge",
         },
         {
           id: settingId("work-strict"),

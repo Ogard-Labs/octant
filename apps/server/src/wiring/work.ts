@@ -146,6 +146,7 @@ import { createRoutineTools } from "../automation/routineTools";
 import { isRoutineHostScope } from "../routineHostScope";
 import {
   browserTransferLimits,
+  chosenAutoReviewer,
   defaultShellSettings,
   enabledModes,
   isAgentRunActiveStatus,
@@ -826,6 +827,17 @@ export function wireWork(deps: WorkDependencies) {
       runningAccess: runningWorkTurns,
       outsideContentMarks: runtimeOutsideContentMarks,
       resolveStrict: resolveThreadStrict,
+      chosenAutoReviewer: (thread) => {
+        const project = persistence.readProject(thread.projectId);
+        return chosenAutoReviewer({
+          project: project?.type === "work" ? project : undefined,
+          settings: workThreadProjection.settings(),
+        });
+      },
+      resolveProviderCapabilities: (thread) =>
+        providerRuntimeRegistry.observedState(thread.providerInstanceId)?.capabilities,
+      readThreadExternalContentTaint: (threadId) =>
+        readThreadExternalContentTaint(persistence.connection, String(threadId)),
       forgeChanges: runtimeForgeChanges,
       usageStore: workTurnUsageStore,
       agentRuns: agentRunPersistence,

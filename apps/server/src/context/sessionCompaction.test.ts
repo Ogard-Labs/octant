@@ -735,6 +735,14 @@ describe("compacting a session on request", () => {
       },
     },
     {
+      name: "a host draining before an update",
+      reason: "host-draining",
+      arrange: (world) => {
+        planSession(world);
+        world.state.harnessDraining = true;
+      },
+    },
+    {
       name: "a thread with a turn running",
       reason: "turn-running",
       arrange: (world) => {
@@ -1896,6 +1904,7 @@ interface WorldState {
   /** What the thread kind's own turn decision says of the thread. */
   standing: SessionCompactionTurnRefusal | undefined;
   harnessPaused: boolean;
+  harnessDraining: boolean;
   turnRunning: boolean;
   modeEnabled: boolean;
   providerAvailable: boolean;
@@ -1941,6 +1950,7 @@ function createWorld(providerOptions: FakeProviderOptions = {}) {
     thread: { mode: "chat", providerInstanceId, modelId },
     standing: undefined,
     harnessPaused: false,
+    harnessDraining: false,
     turnRunning: false,
     modeEnabled: true,
     providerAvailable: true,
@@ -1993,7 +2003,8 @@ function createWorld(providerOptions: FakeProviderOptions = {}) {
     windowOpen: (windowId) => String(windowId) !== CLOSED_WINDOW,
     conversationOwner: () => (state.ownership === "provider" ? "runtime" : "host"),
     providerFacts: () => ({ provider: state.provider }),
-    harnessAdmission: () => (state.harnessPaused ? "paused" : "admitted"),
+    harnessAdmission: () =>
+      state.harnessDraining ? "draining" : state.harnessPaused ? "paused" : "admitted",
     availableDriver: () => {
       reads.drivers += 1;
       if (state.driverThrows) throw new Error("Provider driver is not effective.");

@@ -801,6 +801,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<
     FoundationsWiring,
+    | "hostDrain"
     | "readResourceMemory"
     | "codeBoardEventStore"
     | "isProjectPolicyTargetAllowed"
@@ -823,6 +824,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
 export function wireAgentRuns(deps: AgentRunsDependencies) {
   const inputSource = conversationInputSource(deps.persistence, deps.workThreadProjection);
   const {
+    hostDrain,
     resolveThreadStrict,
     agentRunInteractions,
     agentRunPersistence,
@@ -1503,9 +1505,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         }),
     },
     parentSessions: {
-      // The same rule `octant_agents` refuses by: a paused session, or one a
-      // restart left needing a check, starts no child until it is resumed.
+      // The same rule `octant_agents` refuses by: a draining host, a paused
+      // session, or one a restart left needing a check starts no queued child.
       isHeld: (parentThreadId) => {
+        if (hostDrain.refusal() !== undefined) return true;
         const status = nativeHarnessSessions.read(String(parentThreadId))?.session.status;
         return (
           status === "paused-by-user" ||
@@ -1519,6 +1522,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // `octant_agents`. No HTTP route starts a subagent: a child a
   // person started by hand had no agent to hand its result back to.
   const agentRunAdmission: AgentRunControlAdmissionDependencies = {
+    drainRefusal: () => hostDrain.refusal(),
     onExecutionAccepted: onAgentRunExecutionAccepted,
     persistence: agentRunPersistence,
     orchestration: agentRunOrchestration,
@@ -1975,6 +1979,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         parent.liveAuthority.executionPolicy,
       ).targets,
     onExecutionAccepted: onAgentRunExecutionAccepted,
+    drainRefusal: () => hostDrain.refusal(),
     windowAuthorityStore,
     persistence: agentRunPersistence,
     liveConversations: agentRunLiveConversations,

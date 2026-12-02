@@ -1548,9 +1548,9 @@ turns again, and restart continuation resumes the turns a stop cut off. Only
 the host's own person drains (`host.service.drain`, beside
 `host.service.stop`: a local window, or a device that person paired), and the
 private listener does not forward the route, so in practice the member's own
-CLI is the caller. Not refused while draining: a Chat Retry or resumed attempt,
-a context compaction, and a helper agent a running turn starts, which do not
-pass the turn admission.
+CLI is the caller. A Chat Retry or resumed attempt, a context compaction, and
+helper-agent starts, follow-ups, retries, and resumes are also refused while
+draining, and queued helpers wait until the drain lifts.
 
 ### Desktop menu bar
 
@@ -12653,9 +12653,11 @@ the model at another size.
   mode and reach no file, shell, or network of the thread: `context-remaining`
   reads the thread's own capacity snapshot, and `second-opinion` sends only
   the lead's written question to the `advisor` slot's model as a one-shot,
-  tool-less request, so it answers nothing while that slot is empty. A thread
-  that has taken in outside content cannot send it (`second-opinion-tainted`),
-  the rule `octant_agents` delegation follows. A child is offered neither.
+  tool-less request, so it answers nothing while that slot is empty. Under
+  Strict below Full access, a thread that has taken in outside content cannot
+  send it (`second-opinion-tainted`), the rule `octant_agents` delegation
+  follows; at Full access and outside Strict, outside content does not refuse
+  it. A child is offered neither.
   The harness has no child-run tool of its own: a lead delegates through
   `octant_agents`, which each mode adds beside the harness set as it does for
   every runtime (see the AgentRun rules above).
@@ -17558,14 +17560,15 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
 - **Reviewed.** A reviewer answers the prompts that would otherwise go to
   the person: the provider's own, where it has one, or
   [Octant Shield](#octant-shield) for any runtime that routes approvals
-  through Octant. The person chooses in Settings › Code › Access; the provider's own
-  is the default where it exists, Shield everywhere else. Claude Code's automatic
-  mode (`permissionMode: "auto"`, its model reviewing each call) and Codex's
-  own approval review (`approvalsReviewer: "auto_review"`) are built for Code
-  through `autoApprove`, and so is Mistral Vibe's auto-approve mode: a Code
-  thread at Reviewed opens its Vibe session in the `auto-approve` mode,
-  inside the same confined launch as Guarded, and under Strict the host withdraws it on a
-  thread marked by outside content as it does the others'.
+  through Octant. The person chooses in Settings › Code › Access or Settings ›
+  Work › Access (with per-Project overrides); the provider's own is the default
+  where it exists, Shield everywhere else. Claude Code's automatic mode
+  (`permissionMode: "auto"`, its model reviewing each call) and Codex's own
+  approval review (`approvalsReviewer: "auto_review"`) are built for Work and
+  Code through `autoApprove`, and so is Mistral Vibe's auto-approve mode: a
+  Work or Code thread at Reviewed opens its Vibe session in the `auto-approve`
+  mode, inside the same confined launch as Guarded, and under Strict the host
+  withdraws it on a thread marked by outside content as it does the others'.
   - **The provider is the recorded approver.** A verdict the provider reports
     is journaled with the provider as approver ("Approved by the provider's
     review") and shown in the transcript like a person's approval, with the
@@ -23944,12 +23947,14 @@ Octant and Shield answers them. Mistral Vibe's own auto-approve mode is
 built, so Shield is its alternative reviewer; Shield is the only reviewer for
 OpenCode, every other ACP agent, and Pi.
 
-The choices are built for Code: Settings › Code › Access has **Auto
-reviewer** (Provider's own / Octant Shield, stored as `CodeSettings.autoReviewer`);
-the Judge's model is chosen under Automatic model calls (stored as
-`CodeSettings.shieldModel`), and a Code Project's overview overrides the
-reviewer (`change-code-project-auto-reviewer`, journaled
-`project.code-auto-reviewer-changed@1`). The picker offers Auto, marked
+The choices are built for Code and Work: Settings › Code › Access and Settings ›
+Work › Access have **Auto reviewer** (Provider's own / Octant Shield, stored as
+`CodeSettings.autoReviewer` and `WorkSettings.autoReviewer`); the Judge's model
+is chosen under Automatic model calls (stored as `CodeSettings.shieldModel`),
+and a Code or Work Project's overview overrides the reviewer
+(`change-code-project-auto-reviewer` / `change-work-project-auto-reviewer`,
+journaled `project.code-auto-reviewer-changed@1` /
+`project.work-auto-reviewer-changed@1`). The picker offers Auto, marked
 Recommended, wherever a reviewer can run: the provider's own, or Shield on a
 runtime that routes its approvals through Octant and is enabled; its
 description names which reviewer answers. Where none can run (a disabled

@@ -105,7 +105,6 @@ import {
   NativeHarnessTurnObserver,
   type NativeHarnessTurnAdmission,
 } from "../harness/nativeHarnessTurnObserver";
-import { HostDrain } from "../hostDrain";
 import { openPromptDigester } from "../metrics/promptDigest";
 import { toTurnMetricsRecord, type TurnEndSummary } from "../metrics/turnEnd";
 import { followUpSuggestionInstructionsFor } from "../followUps/followUpSuggestionInstructions";
@@ -212,6 +211,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<WorkRequestStateWiring, "runningWorkTurnAccess" | "runningWorkTurnSandbox"> &
   Pick<
     FoundationsWiring,
+    | "hostDrain"
     | "resolveThreadStrict"
     | "codeBoardEventStore"
     | "codeEvidence"
@@ -229,6 +229,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
 
 export function wireHarness(deps: HarnessDependencies) {
   const {
+    hostDrain,
     threadSecrets,
     hubActScopeSlot,
     resolveThreadStrict,
@@ -951,11 +952,6 @@ export function wireHarness(deps: HarnessDependencies) {
     join(providerDataDirectory, "metrics", "prompt-digest.key"),
   );
   const { toolEffectLedger } = deps;
-  // Draining before an update is decided here, where a Chat send, a Work turn
-  // and a Code turn each ask to start and every mode reports a turn starting
-  // and ending, so the refusal and the count of running turns sit at the one
-  // admission all three modes share.
-  const hostDrain = new HostDrain({ now: Date.now });
   const resolveConfiguredDriver = (
     providerInstanceId: ProviderInstanceId,
     driverOptions = configuredDriverOptions,
@@ -1140,7 +1136,12 @@ export function wireHarness(deps: HarnessDependencies) {
     readCodeThread: (threadId) => persistence.readCodeThread(threadId),
     chosenReviewer: (thread) => {
       const project = persistence.readProject(thread.projectId);
-      // A Work Project has no reviewer of its own; Settings' choice applies.
+      if (project?.type === "work") {
+        return chosenAutoReviewer({
+          project,
+          settings: workThreadProjection.settings(),
+        });
+      }
       return chosenAutoReviewer({
         project: project?.type === "code" ? project : undefined,
         settings: persistence.readCodeSettings()?.settings,

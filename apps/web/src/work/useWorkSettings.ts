@@ -1,4 +1,5 @@
 import type {
+  AutoReviewer,
   ProviderInstanceId,
   ProviderModelId,
   WorkDefaultAccess,
@@ -16,6 +17,8 @@ export interface WorkSettingsChange {
   readonly defaultFullAccessSandbox?: boolean;
   /** Absent keeps the stored choice. */
   readonly defaultStrict?: boolean;
+  /** Absent keeps the stored choice. */
+  readonly autoReviewer?: AutoReviewer;
   /** Absent keeps the stored choice. */
   readonly restartContinuation?: boolean;
 }
@@ -125,7 +128,7 @@ export function useWorkSettings(
           ...(change.defaultFullAccessSandbox === undefined
             ? {}
             : { defaultFullAccessSandbox: change.defaultFullAccessSandbox }),
-          ...(change.defaultStrict === undefined ? {} : { defaultStrict: change.defaultStrict }),
+          ...(change.autoReviewer === undefined ? {} : { autoReviewer: change.autoReviewer }),
           ...(change.restartContinuation === undefined
             ? {}
             : { restartContinuation: change.restartContinuation }),

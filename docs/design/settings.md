@@ -694,12 +694,13 @@ and **Servers** (registered SSH hosts, each with a Read-only, Operate, or Admin
 profile and an optional notes file), and, with the memory distiller's model, the account choices under **Automatic
 model calls** (each thread's provider with its smallest model, or one configured
 account and model). The rules behind them are in
-[Octant Shield](../architecture.md#octant-shield). Built for Code: Auto
-reviewer in Settings › Code › Access, **Automatic model calls** in Settings ›
-Providers & Models (a section with one select per job, a plain note of where the
-work goes, and the account's problem when it has one; second opinions start
-at **Off**, and thread titles start at **Use first message**), and the reviewer
-override as a select on a Code Project's overview; **Servers** is built below
+[Octant Shield](../architecture.md#octant-shield). Built for Code and Work: Auto
+reviewer in Settings › Code › Access and Settings › Work › Access, **Automatic
+model calls** in Settings › Providers & Models (a section with one select per
+job, a plain note of where the work goes, and the account's problem when it has
+one; second opinions start at **Off**, and thread titles start at **Use first
+message**), and the reviewer override as a select on a Code or Work Project's
+overview; **Servers** is built below
 Safe networks in Settings › Permissions as an account list and a **Project**
 picker that says whether the chosen Project uses the account's servers or
 its own list, which starts as a copy of the account list and is edited with

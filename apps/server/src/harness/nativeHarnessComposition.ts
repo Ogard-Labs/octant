@@ -28,7 +28,10 @@ import { admitNativeHarnessForgeCommand } from "./nativeHarnessForgeCommand";
 import { admitNativeHarnessTool } from "./nativeHarnessToolAdmission";
 import { shieldCallFromHarness } from "@octant/domain/shield-judge-policy";
 import { remoteHostsNamedBy, type ShieldServerRule } from "@octant/domain/shield-server-policy";
-import { nativeHarnessResultTaintsThread } from "@octant/domain/untrusted-content-policy";
+import {
+  nativeHarnessResultTaintsThread,
+  outsideContentRefusesDelegation,
+} from "@octant/domain/untrusted-content-policy";
 import type { ShieldReviewPort } from "../shield/octantShield";
 import {
   clampChildThreadEgressPolicy,
@@ -514,22 +517,34 @@ export function createNativeHarnessComposition(
           }
         };
   /**
-   * The advisor sees only the question the lead writes, so a thread that has
-   * taken in outside content cannot send it: the page's own words would reach
-   * another model with nothing to mark them, the rule delegation follows.
+   * The advisor sees only the question the lead writes, so under Strict below
+   * Full access a thread that has taken in outside content cannot send it: the
+   * page's own words would reach another model with nothing to mark them, the
+   * rule delegation follows. At Full access and outside Strict, outside
+   * content never refuses it.
    */
   const secondOpinion = (scope: {
     readonly threadId: string;
     readonly mode: OctantMode;
     readonly projectId?: ProjectId | undefined;
     readonly lead: NativeHarnessSlotCandidate;
+    readonly fullAccess: () => boolean;
   }): Pick<NativeHarnessToolPorts, "secondOpinion"> => {
-    const advisor = options.secondOpinion?.(scope);
+    const advisor = options.secondOpinion?.({
+      threadId: scope.threadId,
+      mode: scope.mode,
+      projectId: scope.projectId,
+      lead: scope.lead,
+    });
     return advisor === undefined
       ? {}
       : {
           secondOpinion: async (input) =>
-            options.readThreadTaint(scope.threadId)
+            outsideContentRefusesDelegation({
+              externalContentIngested: options.readThreadTaint(scope.threadId),
+              fullAccessThread: scope.fullAccess(),
+              strict: options.readStrict?.(scope.threadId) ?? true,
+            })
               ? {
                   refused: "second-opinion-tainted",
                   message:
@@ -1291,6 +1306,7 @@ export function createNativeHarnessComposition(
             mode: "chat",
             projectId: thread.projectId,
             lead: leadOf(thread),
+            fullAccess: () => false,
           }),
           ...(sideChat ? {} : skillsFor("chat", thread)),
         },
@@ -1344,6 +1360,7 @@ export function createNativeHarnessComposition(
             mode: "work",
             projectId: thread.projectId,
             lead: leadOf(thread),
+            fullAccess: () => options.readWorkExecutionPolicy?.(threadId) === "full-access",
           }),
           ...skillsFor("work", thread),
         },
@@ -1410,6 +1427,8 @@ export function createNativeHarnessComposition(
             mode: "code",
             projectId: thread.projectId,
             lead: leadOf(thread),
+            fullAccess: () =>
+              options.readCodeExecutionPolicy?.(threadId, windowId) === "full-access",
           }),
           ...skillsFor("code", thread),
         },
@@ -1467,6 +1486,8 @@ export function createNativeHarnessComposition(
             mode: "code",
             projectId: thread.projectId,
             lead: leadOf(thread),
+            fullAccess: () =>
+              options.readCodeExecutionPolicy?.(threadId, windowId) === "full-access",
           }),
           ...skillsFor("code", thread),
         },
@@ -1518,6 +1539,7 @@ export function createNativeHarnessComposition(
             mode: "work",
             projectId: thread.projectId,
             lead: leadOf(thread),
+            fullAccess: () => options.readWorkExecutionPolicy?.(threadId) === "full-access",
           }),
           ...skillsFor("work", thread),
         },

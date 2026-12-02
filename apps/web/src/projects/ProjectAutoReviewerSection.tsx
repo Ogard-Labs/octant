@@ -3,7 +3,7 @@ import type { AutoReviewer } from "@octant/contracts/shield";
 import { useState } from "react";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
 
 const FOLLOW_SETTINGS = "settings";
 
@@ -17,7 +17,7 @@ const OPTIONS: ReadonlyArray<{
 ];
 
 export interface ProjectAutoReviewerSectionProps {
-  readonly project: CodeProjectSummary;
+  readonly project: BoundProjectSummary;
   readonly onChange: (reviewer: AutoReviewer | undefined) => Promise<boolean>;
   readonly disabled?: boolean;
 }

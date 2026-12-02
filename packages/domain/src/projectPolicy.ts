@@ -297,6 +297,30 @@ export function changeWorkProjectPermissionMode(
   };
 }
 
+/** Set who answers a Work Project's prompts at Auto, or return it to Settings. */
+export function changeWorkProjectAutoReviewer(
+  project: Project,
+  autoReviewer: AutoReviewer | undefined,
+  updatedAt: UtcTimestamp,
+): WorkProject {
+  if (project.type !== "work") {
+    reject("binding-not-allowed", "Only Work Projects take a Work Auto reviewer");
+  }
+  if (project.lifecycle === "archived") {
+    reject("invalid-lifecycle", "Archived Projects are read-only");
+  }
+  if (project.autoReviewer === autoReviewer) {
+    reject("invalid-lifecycle", "This Project already uses that Auto reviewer");
+  }
+  const { autoReviewer: _previous, ...rest } = project;
+  return {
+    ...rest,
+    ...(autoReviewer === undefined ? {} : { autoReviewer }),
+    version: nextVersion(project),
+    updatedAt,
+  };
+}
+
 /** Set who answers a Code Project's prompts at Auto, or return it to Settings. */
 export function changeCodeProjectAutoReviewer(
   project: Project,

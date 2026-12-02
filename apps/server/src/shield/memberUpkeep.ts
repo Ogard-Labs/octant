@@ -729,7 +729,7 @@ export class MemberUpkeepService {
           rollBack: true,
         };
       },
-      confirm: () => this.#confirmHello(prepared),
+      confirm: () => this.#confirmHello(prepared, plan.toVersion, "update"),
     };
     const mark = (step: MemberUpdateStep, change: Omit<MemberUpdateStepState, "step">) => {
       update.steps = update.steps.map((entry) =>
@@ -818,44 +818,50 @@ export class MemberUpkeepService {
   }
 
   /**
-   * Reads the updated member's signed hello over the hub's pinned connection
-   * until it answers or the wait runs out. Only a hello signed by the
-   * member's own key, naming the installed build and a protocol range that
-   * covers this computer, confirms the update.
+   * Reads the member's signed hello over the hub's pinned connection until it
+   * answers or the wait runs out. Only a hello signed by the member's own key,
+   * naming `expectedVersion` and a protocol range that covers this computer,
+   * confirms the update or roll-back.
    */
-  async #confirmHello(prepared: PreparedUpdate): Promise<UpdateOutcome> {
+  async #confirmHello(
+    prepared: PreparedUpdate,
+    expectedVersion: string,
+    phase: "update" | "roll-back",
+  ): Promise<UpdateOutcome> {
     const { plan, listener } = prepared;
+    const fail = phase === "update" ? rollBackFor : updateFailed;
+    const action = phase === "update" ? "update" : "roll-back";
     const deadline = this.#options.now() + (this.#options.helloWaitMs ?? HELLO_WAIT_MS);
     for (;;) {
       const hello = await this.#options.hub
         .readHello(listener)
         .catch((): MemberHelloReading => ({ status: "unreachable" }));
       if (hello.status === "unproven") {
-        return rollBackFor(
+        return fail(
           "hello-unproven",
-          `${plan.alias} answered with a hello its own key did not sign, so the update was not confirmed.`,
+          `${plan.alias} answered with a hello its own key did not sign, so the ${action} was not confirmed.`,
         );
       }
       if (hello.status === "read") {
-        if (hello.buildVersion !== plan.toVersion) {
-          return rollBackFor(
+        if (hello.buildVersion !== expectedVersion) {
+          return fail(
             "version-mismatch",
-            `${plan.alias} reports Octant ${hello.buildVersion.slice(0, 64)}, not ${plan.toVersion}, which was installed.`,
+            `${plan.alias} reports Octant ${hello.buildVersion.slice(0, 64)}, not ${expectedVersion}, which was ${phase === "update" ? "installed" : "restored"}.`,
           );
         }
         const version = this.#options.protocolVersion;
         if (hello.protocolRange.min > version || hello.protocolRange.max < version) {
-          return rollBackFor(
+          return fail(
             "protocol-not-covered",
-            `Octant ${plan.toVersion} on ${plan.alias} speaks protocol ${hello.protocolRange.min} to ${hello.protocolRange.max}, which does not cover this computer's ${version}.`,
+            `Octant ${expectedVersion} on ${plan.alias} speaks protocol ${hello.protocolRange.min} to ${hello.protocolRange.max}, which does not cover this computer's ${version}.`,
           );
         }
         return { ok: true };
       }
       if (this.#options.now() >= deadline) {
-        return rollBackFor(
+        return fail(
           "health-check-failed",
-          `${plan.alias} did not answer this hub after the update.`,
+          `${plan.alias} did not answer this hub after the ${action}.`,
         );
       }
       await this.#sleep(POLL_MS);
@@ -890,12 +896,15 @@ export class MemberUpkeepService {
       timeoutMs: STEP_TIMEOUT_MS,
     });
     if (!call.ok) return kept(call);
-    return call.output.split("\n").at(-1) === facts.currentRoot
-      ? { ok: true }
-      : updateFailed(
-          "command-failed",
-          `${plan.alias}'s install does not name ${plan.fromVersion} after the roll-back.`,
-        );
+    if (call.output.split("\n").at(-1) !== facts.currentRoot) {
+      return updateFailed(
+        "command-failed",
+        `${plan.alias}'s install does not name ${plan.fromVersion} after the roll-back.`,
+      );
+    }
+    // Verify the rolled-back build actually answers this hub with a signed
+    // hello naming the restored version and covering this hub's protocol.
+    return this.#confirmHello(prepared, plan.fromVersion, "roll-back");
   }
 
   async #runRemoval(

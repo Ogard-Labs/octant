@@ -19,6 +19,7 @@ import {
 import { resolveLocalWindowPrincipal } from "./clientPrincipal";
 import { ContextHarnessError } from "./context/contextHarnessService";
 import type { ContextCompactionRefusal } from "./context/sessionCompaction";
+import { HOST_DRAINING_REFUSAL } from "./hostDrain";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { readPrincipalRouteContext } from "./principalRouteContext";
 import { authenticateProjectRequest } from "./projectBindingRoutes";
@@ -310,7 +311,10 @@ export function createContextRouteHandler(dependencies: ContextRouteDependencies
         return response(
           {
             category: "compaction-refused",
-            message: "Octant cannot compact this session now.",
+            message:
+              result.reason === "host-draining"
+                ? HOST_DRAINING_REFUSAL
+                : "Octant cannot compact this session now.",
             reason: result.reason,
           } satisfies ContextFailure,
           409,

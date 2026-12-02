@@ -53,6 +53,7 @@ import {
   changeWorkProjectDeveloperTools,
   changeCodeProjectPermissionMode,
   changeWorkProjectPermissionMode,
+  changeWorkProjectAutoReviewer,
   changeCodeProjectAutoReviewer,
   changeCodeProjectDesktopRecipe,
   changeCodeProjectNewThreadWorkspace,
@@ -1060,6 +1061,10 @@ export class ProjectService implements ProjectServiceApi {
           );
           kind = "work-project-permission-mode-changed";
           eventName = "project.work-permission-mode-changed@1";
+        } else if (command.kind === "change-work-project-auto-reviewer") {
+          project = changeWorkProjectAutoReviewer(current, command.autoReviewer, timestamp);
+          kind = "work-project-auto-reviewer-changed";
+          eventName = "project.work-auto-reviewer-changed@1";
         } else if (command.kind === "change-work-project-actions") {
           project = changeWorkProjectActions(current, command.actions, timestamp);
           kind = "work-project-actions-changed";

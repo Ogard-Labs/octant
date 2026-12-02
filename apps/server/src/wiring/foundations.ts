@@ -29,6 +29,7 @@ import {
 } from "../persistence/remoteAccessProjection";
 import { createPersonDevices } from "../remote/personDevices";
 import { HostMemoryGuard } from "../hostMemoryGuard";
+import { HostDrain } from "../hostDrain";
 import { readSystemMemory, type SystemMemorySample } from "../hostMemorySignal";
 import { readHostMemoryLimits } from "../persistence/hostMemoryLimitsProjection";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
@@ -290,8 +291,12 @@ export function wireFoundations(deps: FoundationsDependencies) {
   const resolveThreadStrict = createStrictResolver(strictReads);
   const resolveProjectStrict = createProjectStrictResolver(strictReads);
   const resolveHostStrict = createHostStrictResolver(strictReads);
+  // Draining before an update lives here so every turn admission (Chat, Work,
+  // Code, compaction, routines and helper agents) shares one in-process gate.
+  const hostDrain = new HostDrain({ now: Date.now });
 
   return {
+    hostDrain,
     resolveThreadStrict,
     resolveProjectStrict,
     resolveHostStrict,

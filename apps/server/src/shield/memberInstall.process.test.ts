@@ -344,7 +344,15 @@ function standInUpkeepHub(state: string, home: string) {
   const hello: {
     answer: "signed" | "unreachable" | "unproven";
     protocolRange: { readonly min: number; readonly max: number };
-  } = { answer: "signed", protocolRange: { min: 1, max: 1 } };
+    byVersion: Record<
+      string,
+      {
+        readonly answer?: "signed" | "unreachable" | "unproven";
+        readonly buildVersion?: string;
+        readonly protocolRange?: { readonly min: number; readonly max: number };
+      }
+    >;
+  } = { answer: "signed", protocolRange: { min: 1, max: 1 }, byVersion: {} };
   const removed: HubMemberId[] = [];
   // Another member the hub admitted later may listen at the departing
   // member's old address; the roster still lists that one.
@@ -356,11 +364,14 @@ function standInUpkeepHub(state: string, home: string) {
     listsMember: (memberId) =>
       String(memberId) === String(MEMBER_ID) ? !existsSync(join(home, "left-hub")) : true,
     readHello: async (): Promise<MemberHelloReading> => {
-      if (hello.answer !== "signed") return { status: hello.answer };
+      const current = basename(readlinkSync(join(state, "install", "current")));
+      const override = hello.byVersion[current];
+      const answer = override?.answer ?? hello.answer;
+      if (answer !== "signed") return { status: answer };
       return {
         status: "read",
-        buildVersion: basename(readlinkSync(join(state, "install", "current"))),
-        protocolRange: hello.protocolRange,
+        buildVersion: override?.buildVersion ?? current,
+        protocolRange: override?.protocolRange ?? hello.protocolRange,
       };
     },
     removeMember: async (memberId) => {
@@ -1047,7 +1058,7 @@ describe("updating a member and removing Octant from it over SSH", () => {
     const setup = setUp();
     const before = await memberAt123(setup);
     signedBuild(setup.builds, setup.releaseKey.privateKeyBase64, "1.2.4");
-    setup.upkeepHub.hello.protocolRange = { min: 2, max: 3 };
+    setup.upkeepHub.hello.byVersion["1.2.4"] = { protocolRange: { min: 2, max: 3 } };
     const { progress } = await updateOver(setup);
     expect(progress.state).toBe("rolled-back");
     expect(progress.rollbackReason).toBe("protocol-not-covered");
@@ -1104,11 +1115,11 @@ describe("updating a member and removing Octant from it over SSH", () => {
     expect(existsSync(join(unhealthy.server.state, "install", "versions", "1.2.4"))).toBe(false);
     expect(callsSince(unhealthy, before).at(-1)).toBe("server start");
 
-    // The swap succeeded but the member never answers its hello.
+    // The swap succeeded but the updated member never answers its hello; the restored version does.
     const silent = setUp();
     await memberAt123(silent);
     signedBuild(silent.builds, silent.releaseKey.privateKeyBase64, "1.2.4");
-    silent.upkeepHub.hello.answer = "unreachable";
+    silent.upkeepHub.hello.byVersion["1.2.4"] = { answer: "unreachable" };
     const unanswered = await updateOver(silent);
     expect(unanswered.progress.state).toBe("rolled-back");
     expect(unanswered.progress.rollbackReason).toBe("health-check-failed");
@@ -1118,6 +1129,49 @@ describe("updating a member and removing Octant from it over SSH", () => {
     });
     expect(currentVersion(silent)).toBe("1.2.3");
     expect(silent.store.memberComputer(silent.serverId)?.artifactVersion).toBe("1.2.3");
+  });
+
+  it("fails the roll-back when the restored version does not confirm its signed hello", async () => {
+    // Neither the updated build nor the restored build answers the hub.
+    const silent = setUp();
+    await memberAt123(silent);
+    signedBuild(silent.builds, silent.releaseKey.privateKeyBase64, "1.2.4");
+    silent.upkeepHub.hello.answer = "unreachable";
+    const unanswered = await updateOver(silent);
+    expect(unanswered.progress.state).toBe("failed");
+    expect(unanswered.progress.steps.at(-1)).toMatchObject({
+      step: "roll-back",
+      state: "failed",
+      message: expect.stringContaining("did not answer this hub after the roll-back"),
+    });
+
+    // The restored build answers with an unsigned/unproven hello.
+    const unproven = setUp();
+    await memberAt123(unproven);
+    signedBuild(unproven.builds, unproven.releaseKey.privateKeyBase64, "1.2.4");
+    unproven.upkeepHub.hello.byVersion["1.2.4"] = { answer: "unreachable" };
+    unproven.upkeepHub.hello.byVersion["1.2.3"] = { answer: "unproven" };
+    const badSignature = await updateOver(unproven);
+    expect(badSignature.progress.state).toBe("failed");
+    expect(badSignature.progress.steps.at(-1)).toMatchObject({
+      step: "roll-back",
+      state: "failed",
+      message: expect.stringContaining("roll-back was not confirmed"),
+    });
+
+    // The restored build reports the wrong version in its signed hello.
+    const wrongVersion = setUp();
+    await memberAt123(wrongVersion);
+    signedBuild(wrongVersion.builds, wrongVersion.releaseKey.privateKeyBase64, "1.2.4");
+    wrongVersion.upkeepHub.hello.byVersion["1.2.4"] = { answer: "unreachable" };
+    wrongVersion.upkeepHub.hello.byVersion["1.2.3"] = { buildVersion: "1.2.4" };
+    const mismatch = await updateOver(wrongVersion);
+    expect(mismatch.progress.state).toBe("failed");
+    expect(mismatch.progress.steps.at(-1)).toMatchObject({
+      step: "roll-back",
+      state: "failed",
+      message: expect.stringContaining("reports Octant 1.2.4, not 1.2.3, which was restored"),
+    });
   });
 
   it("an update that waits drains the member before swapping", async () => {
