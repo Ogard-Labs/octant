@@ -182,9 +182,15 @@ export function mergeMemoryContributions(input: {
               source.source === candidateSource.source,
           ),
       );
-      if (added.length === 0 || current.sources.length >= PERSON_MEMORY_MAX_SOURCES) continue;
+      const edited = current.edited || candidate.edited;
+      if (
+        edited === current.edited &&
+        (added.length === 0 || current.sources.length >= PERSON_MEMORY_MAX_SOURCES)
+      )
+        continue;
       entries[match] = {
         ...current,
+        edited,
         updatedAt: now,
         revision,
         sources: [...current.sources, ...added].slice(0, PERSON_MEMORY_MAX_SOURCES),
