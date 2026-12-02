@@ -642,9 +642,15 @@ describe("octantSettingsRegistry", () => {
       "subagent-no-limit-full-access",
       "subagent-provider-wait-minutes",
       "default-model",
-      "vision-reviewer",
     ]);
     expect(harness?.keywords).toMatch(/posture/);
+    expect(
+      searchSettings(
+        listAvailableSections(octantSettingsRegistry, capabilities),
+        capabilities,
+        "vision reviewer",
+      ),
+    ).not.toContainEqual(expect.objectContaining({ settingId: "vision-reviewer" }));
   });
 
   it("finds the helper working-time budget at its rendered Settings row", () => {

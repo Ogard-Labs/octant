@@ -21,6 +21,7 @@ export interface McpServerSignInControlProps {
   readonly registration?: {
     readonly guideUrl: string;
     readonly requestedScopes: readonly string[];
+    readonly writeRequestedScopes?: readonly string[];
     readonly setupSteps?: readonly string[];
     readonly permissionNotice?: string;
   };
@@ -243,7 +244,17 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
             ))}
           </ol>
         )}
-        <span>Requested permission: {props.registration.requestedScopes.join(", ")}</span>
+        {props.registration.writeRequestedScopes !== undefined &&
+        props.registration.writeRequestedScopes.length > 0 ? (
+          <>
+            <span>Read-write permission: {props.registration.writeRequestedScopes.join(", ")}</span>
+            {props.registration.requestedScopes.length === 0 ? null : (
+              <span>Read-only permission: {props.registration.requestedScopes.join(", ")}</span>
+            )}
+          </>
+        ) : props.registration.requestedScopes.length === 0 ? null : (
+          <span>Requested permission: {props.registration.requestedScopes.join(", ")}</span>
+        )}
         {props.registration.permissionNotice === undefined ? null : (
           <span>{props.registration.permissionNotice}</span>
         )}

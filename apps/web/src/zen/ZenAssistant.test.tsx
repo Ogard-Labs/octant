@@ -115,8 +115,50 @@ describe("ZenAssistant", () => {
 
     // A turn sent before the binding would be answered without Zen's actions.
     expect(await screen.findByText("Opening Navigator…")).toBeVisible();
+    // While loading/binding, Zen must not flash the tool-capability unavailable warning.
+    expect(screen.queryByText(/Assistant actions unavailable/i)).not.toBeInTheDocument();
     await waitFor(() => expect(commands).toEqual(["open-conversation"]));
     expect(requested).toEqual([]);
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  });
+
+  it("hides the tool-capability unavailable warning and offers inline model selection when Navigator is unconfigured", async () => {
+    const onChooseModel = vi.fn();
+    const unconfiguredClient: NavigatorAssistantClient = {
+      ...noNavigatorProposals,
+      snapshot: async () =>
+        navigatorSnapshot({
+          status: "unconfigured",
+          defaultProvider: null,
+          threadId: null,
+        }),
+      execute: vi.fn() as never,
+    };
+    const conversation = navigatorConversation();
+    function Harness() {
+      const controller = useNavigatorAssistant(useState(() => unconfiguredClient)[0]);
+      return (
+        <ZenAssistant
+          controller={controller}
+          conversation={conversation}
+          onChooseModel={onChooseModel}
+          onClose={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onOpenThreads={vi.fn()}
+          snapshot={null}
+        />
+      );
+    }
+    render(<Harness />);
+
+    expect(await screen.findByText("Choose a model for Navigator")).toBeVisible();
+    expect(screen.queryByText(/Assistant actions unavailable/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Navigator default model" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Model A" }));
+    expect(onChooseModel).toHaveBeenCalledWith({
+      providerInstanceId: "10000000-0000-4000-8000-000000000001",
+      modelId: "model-a",
+    });
   });
 });

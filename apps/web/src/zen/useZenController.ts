@@ -25,6 +25,7 @@ import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contr
 import type { ProjectId } from "@octant/contracts/projects";
 import type { WorkThreadId } from "@octant/contracts/work-threads";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { NavigatorAssistantState } from "../navigator/useNavigatorAssistant";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 
 export const ZEN_PRESENTATION_STORAGE_PREFIX = "octant:zen-presentation:";
@@ -47,6 +48,13 @@ export interface UseZenControllerOptions {
    * that was open closes. Layouts and backgrounds stay with the host.
    */
   readonly enabled?: boolean;
+  /**
+   * The host's current Navigator state. When provided, Zen waits until
+   * Navigator is ready before asking the host to bind the conversation and
+   * automatically re-ensures when Navigator becomes ready or changes its
+   * configured model while the Zen Navigator panel is open.
+   */
+  readonly navigatorAssistantState?: NavigatorAssistantState;
 }
 
 function defaultStorage(): ZenPresentationStorage | undefined {
@@ -134,6 +142,15 @@ export function useZenController(options: UseZenControllerOptions) {
   const [panelBusy, setPanelBusy] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistant, setAssistant] = useState<ZenAssistantSnapshot | null>(null);
+  const ensuredNavigatorKey = useRef<string | undefined>(undefined);
+  const assistantEnsureGeneration = useRef(0);
+  const navigatorState = options.navigatorAssistantState;
+  const navigatorReadyKey =
+    navigatorState?.kind === "ready"
+      ? navigatorState.snapshot.defaultProvider === null
+        ? "ready"
+        : `${String(navigatorState.snapshot.defaultProvider.providerInstanceId)}/${String(navigatorState.snapshot.defaultProvider.modelId)}`
+      : undefined;
   const [backgroundObjectUrl, setBackgroundObjectUrl] = useState<string | undefined>(undefined);
   const [backgroundStatus, setBackgroundStatus] = useState<"ready" | "loading" | "unavailable">(
     "ready",
@@ -765,6 +782,36 @@ export function useZenController(options: UseZenControllerOptions) {
     [client],
   );
 
+  const runEnsureAssistant = useCallback(
+    async (readyKey: string | undefined) => {
+      if (client === undefined) return;
+      const generation = ++assistantEnsureGeneration.current;
+      if (readyKey !== undefined) ensuredNavigatorKey.current = readyKey;
+      setPanelBusy(true);
+      try {
+        const snapshot = await client.ensureAssistant();
+        if (!mounted.current || assistantEnsureGeneration.current !== generation) return;
+        setAssistant(snapshot);
+        setMessage(undefined);
+        const refreshed = await client.bootstrap().catch(() => null);
+        if (!mounted.current || assistantEnsureGeneration.current !== generation) return;
+        if (refreshed !== null) setFocusZone(refreshed.focusZone);
+        if (refreshed?.space !== null && refreshed?.space !== undefined) {
+          setSpace(refreshed.space);
+        }
+      } catch (error) {
+        if (!mounted.current || assistantEnsureGeneration.current !== generation) return;
+        if (ensuredNavigatorKey.current === readyKey) ensuredNavigatorKey.current = undefined;
+        setMessage(error instanceof Error ? error.message : "Navigator is unavailable.");
+      } finally {
+        if (mounted.current && assistantEnsureGeneration.current === generation) {
+          setPanelBusy(false);
+        }
+      }
+    },
+    [client],
+  );
+
   const openAssistant = useCallback(async () => {
     if (client === undefined) {
       setMessage("Navigator is unavailable.");
@@ -772,23 +819,37 @@ export function useZenController(options: UseZenControllerOptions) {
     }
     setThreadPickerOpen(false);
     setAssistantOpen(true);
-    setPanelBusy(true);
-    try {
-      const snapshot = await client.ensureAssistant();
-      if (mounted.current) setAssistant(snapshot);
-      const refreshed = await client.bootstrap().catch(() => null);
-      if (refreshed !== null && mounted.current) setFocusZone(refreshed.focusZone);
-      if (mounted.current && refreshed?.space !== null && refreshed?.space !== undefined) {
-        setSpace(refreshed.space);
-      }
-    } catch (error) {
-      if (mounted.current) {
-        setMessage(error instanceof Error ? error.message : "Navigator is unavailable.");
-      }
-    } finally {
-      if (mounted.current) setPanelBusy(false);
+    // When Navigator state is tracked and not ready yet (loading/unconfigured),
+    // open the panel without asking the host to bind an unconfigured thread;
+    // the effect below binds as soon as Navigator becomes ready.
+    if (navigatorState !== undefined && navigatorReadyKey === undefined) {
+      ensuredNavigatorKey.current = undefined;
+      ++assistantEnsureGeneration.current;
+      setAssistant(null);
+      return;
     }
-  }, [client]);
+    await runEnsureAssistant(navigatorReadyKey);
+  }, [client, navigatorReadyKey, navigatorState, runEnsureAssistant]);
+
+  // Retry ensureAssistant automatically whenever Zen's Navigator panel is open
+  // and Navigator transitions to ready or switches to a different model.
+  useEffect(() => {
+    if (!assistantOpen) {
+      ensuredNavigatorKey.current = undefined;
+      ++assistantEnsureGeneration.current;
+      return;
+    }
+    if (client === undefined || navigatorState === undefined) return;
+    if (navigatorReadyKey === undefined) {
+      ensuredNavigatorKey.current = undefined;
+      ++assistantEnsureGeneration.current;
+      setAssistant(null);
+      return;
+    }
+    if (ensuredNavigatorKey.current === navigatorReadyKey) return;
+    setAssistant(null);
+    void runEnsureAssistant(navigatorReadyKey);
+  }, [assistantOpen, client, navigatorReadyKey, navigatorState, runEnsureAssistant]);
 
   /**
    * Re-read what is Zen's about the assistant surface.

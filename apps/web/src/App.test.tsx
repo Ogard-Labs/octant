@@ -43,6 +43,8 @@ import {
   type ChatThread,
 } from "@octant/contracts/chat";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import type { ZenClient } from "@octant/client-runtime/zen-client";
+import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/zen";
 import type { OctantHostBridge } from "./shell/hostBridge";
 import { App } from "./App";
 import { RENDERER_OVERLAY_SELECTOR } from "./browser/rendererOverlaySelector";
@@ -9300,5 +9302,78 @@ describe("App", () => {
     await waitFor(() => expect(screen.queryByText("Quit Octant?")).toBeNull());
     expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).toBeNull();
     await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(false));
+  });
+
+  it("toggles Zen Navigator open and closed with Mod+Shift+A while Zen is active", async () => {
+    const spaceId = "00000000-0000-4000-8000-000000000991" as never;
+    const space = {
+      spaceId,
+      windowId,
+      version: 1 as never,
+      elements: [],
+      viewport: DEFAULT_ZEN_VIEWPORT,
+      appearance: DEFAULT_ZEN_APPEARANCE,
+      active: true,
+      barCollapsed: false,
+      layout: "arrange" as const,
+      assistant: null,
+      research: null,
+      createdAt: "2026-07-26T12:00:00.000Z" as never,
+      updatedAt: "2026-07-26T12:00:00.000Z" as never,
+    };
+    const zenClient: ZenClient = {
+      bootstrap: vi.fn(async () => ({ space, focusZone: null, windowId })),
+      command: vi.fn(async () => ({ result: "mutation" as const, space })),
+      space: vi.fn() as never,
+      pinTerminal: vi.fn() as never,
+      pinProjectTerminal: vi.fn() as never,
+      pinCanvas: vi.fn() as never,
+      dockResearch: vi.fn() as never,
+      searchThreads: vi.fn(async () => ({ query: "", entries: [] })),
+      pinThread: vi.fn() as never,
+      continueThread: vi.fn() as never,
+      assistant: vi.fn() as never,
+      ensureAssistant: vi.fn() as never,
+      uploadBackground: vi.fn() as never,
+      readBackground: vi.fn() as never,
+    };
+    const navigatorAssistantClient: NavigatorAssistantClient = {
+      ...noNavigatorProposals,
+      snapshot: vi.fn(async () => ({
+        status: "unconfigured" as const,
+        settingsTarget: { section: "harness" as const, setting: "default-model" as const },
+        threadId: null,
+        transcript: [],
+        defaultProvider: null,
+        imageInput: "unknown" as const,
+        visionReviewer: null,
+      })),
+      execute: vi.fn() as never,
+    };
+
+    render(
+      <App
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        navigatorAssistantClient={navigatorAssistantClient}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(bootstrap())}
+        zenClient={zenClient}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" });
+    // Enter Zen via the keyboard chord (Mod+Shift+E).
+    fireEvent.keyDown(window, { key: "E", ctrlKey: true, shiftKey: true });
+    expect(await screen.findByRole("region", { name: "Zen workspace" })).toBeVisible();
+
+    // First Mod+Shift+A opens Zen Navigator.
+    fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+    expect(await screen.findByRole("heading", { name: "Navigator" })).toBeVisible();
+
+    // Second Mod+Shift+A closes Zen Navigator instead of leaving it stuck open.
+    fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Navigator" })).not.toBeInTheDocument(),
+    );
   });
 });

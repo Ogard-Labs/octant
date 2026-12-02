@@ -5,7 +5,10 @@ import { assistantTranscript } from "../chat/assistantTranscript";
 import { createWorkTurnRouteHandler } from "../workTurnRoutes";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { createNavigatorAssistantRouteHandler } from "../navigatorAssistant/navigatorAssistantRoutes";
-import { NavigatorAssistantService } from "../navigatorAssistant/navigatorAssistantService";
+import {
+  NavigatorAssistantService,
+  NavigatorAssistantServiceError,
+} from "../navigatorAssistant/navigatorAssistantService";
 import { readCanvasForWindow, resolveCanvasActiveContext } from "../canvasRoutes";
 import { createZenRouteHandler } from "../zenRoutes";
 import { createZenBackgroundRouteHandler } from "../zenBackgroundRoutes";
@@ -14,6 +17,7 @@ import { ZenService } from "../zen/zenService";
 import { ZenBackgroundStore } from "../zen/zenBackgroundStore";
 import {
   LOCAL_HOST_ID,
+  ZenError,
   type ChatThread,
   type ChatThreadId,
   type WindowId,
@@ -216,15 +220,30 @@ export function wireZen(deps: ZenDependencies) {
     uuid: randomUUID,
     assistantChat: {
       // Zen's assistant is a front on the host's one Navigator conversation,
-      // not a conversation of its own. Binding the id the host already owns
-      // is what keeps the thread the user converses with and the thread Zen's
-      // tools are authorized against the same thread. Resolved lazily because
-      // Navigator is composed below.
-      create: async () => {
-        const threadId = await navigatorAssistantService.ensureConversation();
+      // not a conversation of its own. Opening runs through Navigator's own
+      // `open-conversation` command so an unconfigured Navigator refuses
+      // instead of minting a thread on Chat's default model, and a model
+      // change re-pins the thread before Zen binds and inspects it.
+      create: async (windowId) => {
         try {
-          return chatService.read(threadId).thread;
-        } catch {
+          const opened = await navigatorAssistantService.execute(windowId, {
+            kind: "open-conversation",
+          });
+          if (opened.snapshot.threadId === null) {
+            throw new ZenError({
+              reason: "unavailable-source",
+              message: "Navigator conversation is unavailable.",
+            });
+          }
+          return chatService.read(opened.snapshot.threadId).thread;
+        } catch (error) {
+          if (error instanceof ZenError) throw error;
+          if (error instanceof NavigatorAssistantServiceError) {
+            throw new ZenError({
+              reason: "unavailable-source",
+              message: error.message,
+            });
+          }
           throw new Error("Navigator conversation is unavailable.");
         }
       },

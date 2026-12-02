@@ -355,20 +355,31 @@ describe("agent grants", () => {
     expect(wrongMode).toMatchObject({ kind: "refused", reason: "invalid" });
   });
 
-  it("cannot issue a connection code while remote access is off", () => {
+  it("cannot issue a connection code or direct key while remote access is off, and guides both GUI and CLI users", () => {
     const { service } = harness({ listenerOn: false });
     const grantId = created(
       service.execute(
-        { kind: "create", draft: { name: "Bot", scope: scope(), days: 30 } },
+        { kind: "create", draft: { name: "Bot", scope: scope({ direct: true }), days: 30 } },
         AGENT_ACCESS_LOCAL_ACTOR,
       ),
     );
-    expect(
-      service.execute(
-        { kind: "issue-ticket", grantId: grantId as never },
-        AGENT_ACCESS_LOCAL_ACTOR,
-      ),
-    ).toMatchObject({ kind: "refused", reason: "listener-off" });
+    const ticket = service.execute(
+      { kind: "issue-ticket", grantId: grantId as never },
+      AGENT_ACCESS_LOCAL_ACTOR,
+    );
+    expect(ticket).toMatchObject({ kind: "refused", reason: "listener-off" });
+    if (ticket.kind !== "refused") throw new Error(ticket.kind);
+    expect(ticket.message).toContain("Settings › Remote access");
+    expect(ticket.message).toContain("octant listener enable");
+
+    const direct = service.execute(
+      { kind: "rotate-direct-key", grantId: grantId as never },
+      AGENT_ACCESS_LOCAL_ACTOR,
+    );
+    expect(direct).toMatchObject({ kind: "refused", reason: "listener-off" });
+    if (direct.kind !== "refused") throw new Error(direct.kind);
+    expect(direct.message).toContain("Settings › Remote access");
+    expect(direct.message).toContain("octant listener enable");
   });
 
   it("revokes a grant past its end date instead of accepting it", () => {

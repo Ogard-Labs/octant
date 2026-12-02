@@ -1244,6 +1244,9 @@ function LibraryDetail(props: LibraryDetailProps) {
                   registration: {
                     guideUrl: item.connectorAuth.setupGuide,
                     requestedScopes: item.connectorAuth.requestedScopes ?? [],
+                    ...(item.connectorAuth.writeRequestedScopes === undefined
+                      ? {}
+                      : { writeRequestedScopes: item.connectorAuth.writeRequestedScopes }),
                     ...(item.connectorAuth.setupSteps === undefined
                       ? {}
                       : { setupSteps: item.connectorAuth.setupSteps }),

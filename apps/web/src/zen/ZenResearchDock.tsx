@@ -25,9 +25,13 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { makeBrowserToolAction, normalizeBrowserUrl } from "../browser/browserNavigation";
 import { RENDERER_OVERLAY_SELECTOR } from "../browser/rendererOverlaySelector";
-import { useNativeBrowserSurface } from "../browser/useNativeBrowserSurface";
+import {
+  setNativeSurfaceResizeGuard,
+  useNativeBrowserSurface,
+} from "../browser/useNativeBrowserSurface";
 import { useBrowserSurfaceTabIcons } from "../browser/tabIcons";
 import { PageFavicon } from "../shell/PageFavicon";
+import { ResizeDragShield } from "../shell/ShellResizeHandle";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -57,6 +61,9 @@ type ResearchDrag = {
   readonly edge?: "w" | "s" | "sw";
   readonly width: number;
   readonly height: number;
+  readonly baseLeft: number;
+  readonly baseTop: number;
+  readonly hasLayout: boolean;
 };
 
 /* The browser is a window like the cards: it moves by its bar and sizes from
@@ -65,6 +72,43 @@ type ResearchDrag = {
 const RESEARCH_MIN_WIDTH = 320;
 const RESEARCH_MAX_WIDTH = 1600;
 const RESEARCH_MIN_HEIGHT = 240;
+/** Matches `boundsInsideViewport` in `useNativeBrowserSurface`: stays clear of the window traffic-light strip. */
+const RESEARCH_MIN_TOP = 36;
+
+function clampDragOffset(
+  rawX: number,
+  rawY: number,
+  drag: ResearchDrag,
+): { readonly x: number; readonly y: number } {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  if (drag.hasLayout) {
+    const minX = -drag.baseLeft;
+    const maxX = Math.max(minX, viewportWidth - drag.width - drag.baseLeft);
+    const minY = RESEARCH_MIN_TOP - drag.baseTop;
+    const maxY = Math.max(minY, viewportHeight - drag.height - drag.baseTop);
+    return {
+      x: Math.min(maxX, Math.max(minX, rawX)),
+      y: Math.min(maxY, Math.max(minY, rawY)),
+    };
+  }
+  const maxSpanX = Math.max(0, viewportWidth - drag.width);
+  const maxSpanY = Math.max(0, viewportHeight - drag.height);
+  return {
+    x: Math.min(maxSpanX, Math.max(-maxSpanX, rawX)),
+    y: Math.min(maxSpanY, Math.max(-maxSpanY, rawY)),
+  };
+}
+
+function guardForDrag(
+  edge: ResearchDrag["edge"],
+  clientX: number,
+  clientY: number,
+): { readonly axis: "x" | "y"; readonly at: number } {
+  if (edge === "s") return { axis: "y", at: clientY };
+  if (edge === "w" || edge === "sw") return { axis: "x", at: clientX };
+  return { axis: "y", at: clientY };
+}
 
 /**
  * A research browser docked to the edge of a focus zone space.
@@ -142,6 +186,49 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
   const canOpenTab =
     props.hostBridge?.tabBrowserSurface !== undefined && tabs.length < MAX_BROWSER_TABS_PER_CONTEXT;
 
+  const draggingRef = useRef(false);
+  draggingRef.current = drag !== undefined;
+
+  useEffect(() => {
+    if (props.dock.collapsed && draggingRef.current) {
+      setDrag(undefined);
+      setNativeSurfaceResizeGuard(undefined);
+    }
+  }, [props.dock.collapsed]);
+
+  useEffect(() => {
+    function handleWindowBlur(): void {
+      if (!draggingRef.current) return;
+      setDrag(undefined);
+      setNativeSurfaceResizeGuard(undefined);
+    }
+    window.addEventListener("blur", handleWindowBlur);
+    return () => {
+      window.removeEventListener("blur", handleWindowBlur);
+      if (draggingRef.current) setNativeSurfaceResizeGuard(undefined);
+    };
+  }, []);
+
+  function readDragMetrics(): {
+    readonly width: number;
+    readonly height: number;
+    readonly baseLeft: number;
+    readonly baseTop: number;
+    readonly hasLayout: boolean;
+  } {
+    const rect = rootRef.current?.getBoundingClientRect();
+    const hasLayout = rect !== undefined && rect.width > 0 && rect.height > 0;
+    return {
+      width: hasLayout ? rect.width : size.width,
+      height: hasLayout
+        ? rect.height
+        : rootRef.current?.offsetHeight || size.height || RESEARCH_MIN_HEIGHT,
+      baseLeft: hasLayout ? rect.left - dragOffset.x : 0,
+      baseTop: hasLayout ? rect.top - dragOffset.y : 0,
+      hasLayout,
+    };
+  }
+
   function beginMove(event: PointerEvent<HTMLElement>): void {
     if (event.button !== 0) return;
     const target = event.target;
@@ -154,13 +241,14 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
       // Pointer capture is unavailable in the DOM test environment; bubbling
       // pointer events still keep the drag deterministic there.
     }
+    const metrics = readDragMetrics();
+    setNativeSurfaceResizeGuard(guardForDrag(undefined, event.clientX, event.clientY));
     setDrag({
       startX: event.clientX,
       startY: event.clientY,
       offsetX: dragOffset.x,
       offsetY: dragOffset.y,
-      width: size.width,
-      height: rootRef.current?.offsetHeight ?? size.height ?? 0,
+      ...metrics,
     });
   }
 
@@ -173,33 +261,49 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
     } catch {
       // See beginMove.
     }
+    const metrics = readDragMetrics();
+    setNativeSurfaceResizeGuard(guardForDrag(edge, event.clientX, event.clientY));
     setDrag({
       startX: event.clientX,
       startY: event.clientY,
       offsetX: dragOffset.x,
       offsetY: dragOffset.y,
       edge,
-      width: size.width,
-      height: rootRef.current?.offsetHeight ?? size.height ?? RESEARCH_MIN_HEIGHT,
+      ...metrics,
     });
   }
 
   function move(event: PointerEvent<HTMLElement>): void {
     if (drag === undefined) return;
+    setNativeSurfaceResizeGuard(guardForDrag(drag.edge, event.clientX, event.clientY));
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
     if (drag.edge === undefined) {
-      setDragOffset({ x: drag.offsetX + dx, y: drag.offsetY + dy });
+      setDragOffset(clampDragOffset(drag.offsetX + dx, drag.offsetY + dy, drag));
       return;
     }
     // Anchored at its right edge, the window grows leftward as its left edge
-    // is pulled, so only the width changes.
+    // is pulled, so only the width changes; cap growth so it never leaves the viewport.
+    const maxWidth = drag.hasLayout
+      ? Math.min(
+          RESEARCH_MAX_WIDTH,
+          Math.max(RESEARCH_MIN_WIDTH, drag.baseLeft + drag.offsetX + drag.width),
+        )
+      : RESEARCH_MAX_WIDTH;
+    const maxHeight = drag.hasLayout
+      ? Math.max(RESEARCH_MIN_HEIGHT, window.innerHeight - (drag.baseTop + drag.offsetY))
+      : undefined;
     setSize({
       width: drag.edge.includes("w")
-        ? Math.min(RESEARCH_MAX_WIDTH, Math.max(RESEARCH_MIN_WIDTH, drag.width - dx))
+        ? Math.min(maxWidth, Math.max(RESEARCH_MIN_WIDTH, drag.width - dx))
         : drag.width,
       ...(drag.edge.includes("s")
-        ? { height: Math.max(RESEARCH_MIN_HEIGHT, drag.height + dy) }
+        ? {
+            height:
+              maxHeight === undefined
+                ? Math.max(RESEARCH_MIN_HEIGHT, drag.height + dy)
+                : Math.min(maxHeight, Math.max(RESEARCH_MIN_HEIGHT, drag.height + dy)),
+          }
         : size.height === undefined
           ? {}
           : { height: size.height }),
@@ -215,12 +319,20 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
       // See beginMove: release is best effort when pointer capture is absent.
     }
     setDrag(undefined);
+    setNativeSurfaceResizeGuard(undefined);
+  }
+
+  function cancelMove(): void {
+    if (drag === undefined) return;
+    setDrag(undefined);
+    setNativeSurfaceResizeGuard(undefined);
   }
 
   const movementHandlers = {
     onPointerMove: move,
     onPointerUp: finishMove,
     onPointerCancel: finishMove,
+    onLostPointerCapture: cancelMove,
   };
 
   async function open(): Promise<void> {
@@ -556,6 +668,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
           {message}
         </OctantAlert>
       )}
+      {drag === undefined ? null : <ResizeDragShield axis={drag.edge === "s" ? "row" : "column"} />}
     </aside>
   );
 }

@@ -357,7 +357,7 @@ function RemoteAgentRevoke(props: {
   );
 }
 
-/** The host's Project names by id, which a grant's scope names. */
+/** The host's Code and Work Project names by id, which a grant's scope names. */
 function useProjectNames(
   projectClient: Pick<ProjectClient, "bootstrap">,
 ): ReadonlyMap<string, string> {
@@ -369,7 +369,11 @@ function useProjectNames(
       .then((bootstrap) => {
         if (current)
           setProjectNames(
-            new Map(bootstrap.active.map((project) => [String(project.id), project.name])),
+            new Map(
+              bootstrap.active
+                .filter((project) => project.type !== "chat")
+                .map((project) => [String(project.id), project.name]),
+            ),
           );
       })
       .catch(() => undefined);

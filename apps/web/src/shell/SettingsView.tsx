@@ -432,7 +432,6 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   general: "Your profile, defaults, updates, and alerts.",
   "chat-work": "What new Chat and Work threads start with.",
   voice: "Speech, text-to-speech, and image providers.",
-  "computer-use": "Let agents use apps on this Mac, and keep the simulator tools current.",
   providers: "Connect providers, sign in, and pick default models.",
   harness: "Models you add by key or run locally.",
   skills: "Review skills, then trust and enable only what you want.",
@@ -625,7 +624,11 @@ export function SettingsView(props: SettingsViewProps) {
   const activeSectionScope = availableSections.find(
     (section) => section.id === route.activeSection,
   )?.scope;
-  const activeSectionDescription = SECTION_DESCRIPTIONS[route.activeSection];
+  const hostComputer = thisComputerName(useHostPlatform());
+  const activeSectionDescription =
+    route.activeSection === "computer-use"
+      ? `Let agents use apps on ${hostComputer}, and keep the simulator tools current.`
+      : SECTION_DESCRIPTIONS[route.activeSection];
   const subPage = hasQuery
     ? undefined
     : route.activeSection === "harness"

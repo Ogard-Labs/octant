@@ -443,6 +443,33 @@ describe("SettingsView", () => {
     expect(screen.getByText("Everything is optional and kept on this Mac.")).toBeVisible();
   });
 
+  it("uses the host computer name in the Computer use page description instead of hardcoding Mac", () => {
+    const props = {
+      ...defaultProps(),
+      initialDeepLink: { section: "computer-use" as const },
+    };
+    const { unmount } = render(
+      <HostPlatformContext.Provider value="linux">
+        <SettingsView {...props} />
+      </HostPlatformContext.Provider>,
+    );
+    expect(
+      screen.getByText(
+        "Let agents use apps on this computer, and keep the simulator tools current.",
+      ),
+    ).toBeVisible();
+    unmount();
+
+    render(
+      <HostPlatformContext.Provider value="darwin">
+        <SettingsView {...props} />
+      </HostPlatformContext.Provider>,
+    );
+    expect(
+      screen.getByText("Let agents use apps on this Mac, and keep the simulator tools current."),
+    ).toBeVisible();
+  });
+
   it("keeps links to the pages folded into General and Permissions on the page that holds them now", () => {
     for (const section of ["profile", "notifications"] as const) {
       const { unmount } = renderSettings({ initialDeepLink: { section } });

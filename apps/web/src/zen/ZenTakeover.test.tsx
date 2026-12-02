@@ -11,6 +11,7 @@ import { decodeWindowId } from "@octant/contracts/shell";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ZenContainer } from "../app/ZenContainer";
 import { ZenRoot } from "./ZenRoot";
 import { ZenSurface } from "./ZenSurface";
 import { useZenController } from "./useZenController";
@@ -139,5 +140,95 @@ describe("Zen takeover shell restore", () => {
     expect(screen.getByTestId("shell-mode")).toHaveTextContent("code");
     expect(screen.getByTestId("shell-project")).toHaveTextContent("Octant");
     expect(screen.getByTestId("shell-tab")).toHaveTextContent("Controller foundation");
+  });
+
+  it("exits Zen when opening Settings on a narrow viewport so Settings is never hidden behind Zen", async () => {
+    const exitZen = vi.fn();
+    const openSettings = vi.fn(async () => undefined);
+    const makeZenStub = () =>
+      ({
+        active: true,
+        assistant: null,
+        assistantOpen: true,
+        backgroundObjectUrl: undefined,
+        backgroundStatus: "ready",
+        barCollapsed: false,
+        cycleSpace: vi.fn(),
+        enabled: true,
+        exitZen,
+        focusZone: null,
+        message: undefined,
+        openAssistant: vi.fn(),
+        openThreads: vi.fn(),
+        panelBusy: false,
+        setAssistantOpen: vi.fn(),
+        setBarCollapsed: vi.fn(),
+        setLayout: vi.fn(),
+        setThreadPickerOpen: vi.fn(),
+        space: makeSpace({ active: true }),
+        threadEntries: [],
+        threadPickerOpen: false,
+        threadQuery: "",
+        updateAppearance: vi.fn(),
+        updateElement: vi.fn(),
+        updateViewport: vi.fn(),
+      }) as never;
+
+    const baseProps = {
+      actions: {
+        addZenBrowser: vi.fn(),
+        addZenProjectTerminal: vi.fn(),
+        addZenTerminal: vi.fn(),
+        openSettings,
+      },
+      allProjects: [],
+      appBackground: undefined,
+      appBackgroundFetcher: vi.fn() as never,
+      clients: {} as never,
+      codeThreads: [],
+      createCodeOperationId: vi.fn() as never,
+      navigatorAssistant: {
+        state: {
+          kind: "unconfigured" as const,
+          settingsTarget: { section: "harness" as const, setting: "default-model" as const },
+        },
+        busy: false,
+        open: async () => {},
+        refresh: async () => {},
+      },
+      serverUrl: "http://127.0.0.1:13773",
+      windowCapability: "cap",
+      workspace: {
+        activeMode: "chat" as const,
+        contextByMode: {
+          chat: { projectId: null },
+          work: { projectId: null },
+          code: { projectId: null },
+        },
+      } as never,
+      zen: makeZenStub(),
+      zenLiveThreadClients: {} as never,
+    };
+
+    const { rerender } = render(
+      <ZenContainer {...baseProps} isNarrow={false}>
+        <div data-testid="shell-settings">Settings shell</div>
+      </ZenContainer>,
+    );
+
+    const wideButton = await screen.findByRole("button", { name: "Open Navigator settings" });
+    fireEvent.click(wideButton);
+    expect(openSettings).toHaveBeenCalledWith({ section: "harness", setting: "default-model" });
+    expect(exitZen).not.toHaveBeenCalled();
+
+    rerender(
+      <ZenContainer {...baseProps} isNarrow>
+        <div data-testid="shell-settings">Settings shell</div>
+      </ZenContainer>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Navigator settings" }));
+    expect(openSettings).toHaveBeenCalledTimes(2);
+    expect(exitZen).toHaveBeenCalledOnce();
   });
 });

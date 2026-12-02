@@ -210,7 +210,8 @@ export function createAgentAccessListenerRouteHandler(
     // A grant revoked while the body uploaded, or since it was read, aborts
     // the signal the tool run binds to; refuse before the tool runs.
     if (authenticated.signal.aborted) return unauthorized();
-    const signal = AbortSignal.any([authenticated.signal, requestSignal]);
+    const streamAbort = new AbortController();
+    const signal = AbortSignal.any([authenticated.signal, requestSignal, streamAbort.signal]);
     const call = callAgentTool(name, asObject(params?.["arguments"]) ?? {}, {
       openSession: async () => createAgentSession({ grant, signal, deps: options.session }),
       signal,
@@ -239,19 +240,47 @@ export function createAgentAccessListenerRouteHandler(
     // A waiting call can outlast the server's idle limit, so the answer comes
     // as one server-sent event after comment frames that keep the line open.
     const encoder = new TextEncoder();
+    let closed = false;
+    let keepalive: ReturnType<typeof setInterval> | undefined;
+    const stopKeepalive = () => {
+      if (keepalive !== undefined) {
+        clearInterval(keepalive);
+        keepalive = undefined;
+      }
+    };
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        const keepalive = setInterval(
-          () => controller.enqueue(encoder.encode(": keepalive\n\n")),
-          KEEPALIVE_MS,
-        );
+        keepalive = setInterval(() => {
+          if (closed) {
+            stopKeepalive();
+            return;
+          }
+          try {
+            controller.enqueue(encoder.encode(": keepalive\n\n"));
+          } catch {
+            closed = true;
+            stopKeepalive();
+            streamAbort.abort();
+          }
+        }, KEEPALIVE_MS);
         void call.then((value) => {
-          clearInterval(keepalive);
-          controller.enqueue(
-            encoder.encode(`event: message\ndata: ${JSON.stringify(answer(value))}\n\n`),
-          );
-          controller.close();
+          stopKeepalive();
+          if (closed) return;
+          closed = true;
+          try {
+            controller.enqueue(
+              encoder.encode(`event: message\ndata: ${JSON.stringify(answer(value))}\n\n`),
+            );
+            controller.close();
+          } catch {
+            // The client disconnected before the final frame was written.
+          }
         });
+      },
+      cancel() {
+        closed = true;
+        stopKeepalive();
+        streamAbort.abort();
       },
     });
     return new Response(stream, {

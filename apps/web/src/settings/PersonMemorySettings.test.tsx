@@ -203,4 +203,32 @@ describe("PersonMemorySettings", () => {
     render(<PersonMemorySettings client={undefined} projectNames={projectNames} />);
     expect(screen.getByText("Memory is shown on the computer running Octant only.")).toBeVisible();
   });
+
+  it("directs enrollment to Settings › Remote access and Hub when no other Hub computers are available", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeClient(
+      view({
+        sync: {
+          role: "off",
+          availableComputers: [],
+          enrolledComputers: [],
+          entries: [],
+          revision: 0,
+          pending: false,
+          pendingErasure: false,
+          lastErasureRevision: 0,
+          atCapacity: false,
+          pendingComputers: [],
+          unconfirmedComputers: [],
+        },
+      }),
+    );
+    render(<PersonMemorySettings client={client} projectNames={projectNames} />);
+
+    await user.click(await screen.findByLabelText("More about Choose where shared memory is kept"));
+    expect(
+      await screen.findByText(/Join another computer to your Hub in Settings › Remote access/),
+    ).toBeVisible();
+    expect(screen.queryByText(/Pair another computer through Computers/)).not.toBeInTheDocument();
+  });
 });

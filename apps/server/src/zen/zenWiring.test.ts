@@ -1,0 +1,258 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  LOCAL_HOST_ID,
+  decodeChatThreadId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
+  decodeWindowId,
+  type ChatThread,
+  type ChatThreadId,
+  type ChatThreadView,
+  type NavigatorAssistantSettings,
+  type ZenSpace,
+} from "@octant/contracts";
+import { createZenSpace, defaultShellSettings } from "@octant/domain";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { wireZen } from "../wiring/zen";
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function createHarness(initialNavigatorSettings: NavigatorAssistantSettings) {
+  const dir = mkdtempSync(join(tmpdir(), "octant-zen-wiring-"));
+  tempDirs.push(dir);
+  const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
+  const providerA = decodeProviderInstanceId("00000000-0000-4000-8000-000000000902");
+  const providerB = decodeProviderInstanceId("00000000-0000-4000-8000-000000000903");
+  const chatDefaultProvider = decodeProviderInstanceId("00000000-0000-4000-8000-000000000999");
+
+  let navigatorSettings: NavigatorAssistantSettings = initialNavigatorSettings;
+  let boundThreadId: ChatThreadId | undefined;
+  let currentSpace: ZenSpace = createZenSpace(windowId, LOCAL_HOST_ID);
+  const threads = new Map<string, ChatThread>();
+  const chatCommands: Array<Record<string, unknown>> = [];
+
+  const chatService = {
+    execute: vi.fn(async (command: Record<string, unknown>) => {
+      chatCommands.push(command);
+      if (command["kind"] === "create-chat-thread") {
+        const id = decodeChatThreadId(String(command["threadId"]));
+        const now = "2026-12-01T10:00:00.000Z" as ChatThread["createdAt"];
+        const created: ChatThread = {
+          id,
+          title: String(command["title"]),
+          lifecycle: "active",
+          providerInstanceId: chatDefaultProvider,
+          modelId: decodeProviderModelId("chat-default-model"),
+          researchEnabled: false,
+          researchRouting: "automatic",
+          personalityInstructions: "",
+          version: 1 as ChatThread["version"],
+          createdAt: now,
+          updatedAt: now,
+        };
+        threads.set(String(id), created);
+        return { kind: "thread-created", thread: created };
+      }
+      if (command["kind"] === "change-chat-provider") {
+        const id = String(command["threadId"]);
+        const existing = threads.get(id);
+        if (existing === undefined) throw new Error("Missing chat thread");
+        const updated: ChatThread = {
+          ...existing,
+          providerInstanceId: command["providerInstanceId"] as ChatThread["providerInstanceId"],
+          modelId: command["modelId"] as ChatThread["modelId"],
+          version: (existing.version + 1) as ChatThread["version"],
+        };
+        threads.set(id, updated);
+        return { kind: "provider-changed", thread: updated };
+      }
+      throw new Error(`Unexpected chat command: ${String(command["kind"])}`);
+    }),
+    read: vi.fn((threadId: ChatThreadId): ChatThreadView => {
+      const thread = threads.get(String(threadId));
+      if (thread === undefined) throw new Error("Thread not found");
+      return {
+        thread,
+        turns: [],
+        lastSequence: 1,
+        contents: [],
+        attachments: [],
+        citations: [],
+        workItems: [],
+        workListVersion: 0,
+        followUpVersion: 0,
+      } as unknown as ChatThreadView;
+    }),
+  };
+
+  const persistence = {
+    dataDirectory: dir,
+    connection: {},
+    journal: {
+      readStream: () => [],
+      replayAggregateType: () => [],
+      append: (request: {
+        readonly events: ReadonlyArray<{
+          readonly payload: { readonly zone: { readonly version: number } };
+        }>;
+      }) => ({
+        events: request.events.map((event) => ({
+          ...event,
+          aggregateVersion: event.payload.zone.version,
+        })),
+      }),
+    },
+    readShellSettings: () => ({
+      settings: {
+        ...defaultShellSettings(),
+        navigatorAssistant: navigatorSettings,
+      },
+      version: 1,
+    }),
+    readZenSpace: (spaceId: ZenSpace["spaceId"]) =>
+      String(spaceId) === String(currentSpace.spaceId) ? currentSpace : null,
+    readZenSpaceByWindowId: (candidate: typeof windowId) =>
+      String(candidate) === String(windowId) ? currentSpace : null,
+    readZenSpaces: () => [currentSpace],
+    readProviderInstance: (id: ChatThread["providerInstanceId"]) => ({
+      id,
+      displayName: String(id) === String(providerA) ? "Provider A" : "Provider B",
+    }),
+    readChatThreads: () => [...threads.values()],
+    readCodeThreads: () => [],
+    readCodeCheckout: () => undefined,
+    readProject: () => undefined,
+    readProjects: () => [],
+    canvasProjection: {},
+  };
+
+  const zenEventStore = {
+    append: vi.fn((next: ZenSpace, expectedVersion: number) => {
+      currentSpace = { ...next, version: (expectedVersion + 1) as ZenSpace["version"] };
+      return currentSpace;
+    }),
+    isConcurrencyConflict: () => false,
+  };
+
+  const providerRuntimeRegistry = {
+    observedState: (id: ChatThread["providerInstanceId"]) => ({
+      instanceId: id,
+      readiness: "ready" as const,
+      capabilities: {
+        appManagedTools:
+          String(id) === String(providerA) ? ("supported" as const) : ("unsupported" as const),
+      },
+      models: [
+        {
+          id: decodeProviderModelId(String(id) === String(providerA) ? "model-a" : "model-b"),
+          displayName: String(id) === String(providerA) ? "Model A" : "Model B",
+          inputModalities: ["text"] as const,
+        },
+      ],
+    }),
+  };
+
+  const wiring = wireZen({
+    persistence,
+    githubExtensionSnapshot: { read: () => undefined },
+    siblingThreadsService: {},
+    windowAuthorityStore: { listWindowIds: () => [windowId] },
+    isPairedDeviceScope: () => false,
+    isRestrictedDeviceScope: () => false,
+    machineChangeFeed: { publish: () => {} },
+    onWindowRevoked: () => {},
+    zenEventStore,
+    projectService: { bootstrap: () => ({ active: [], archived: [] }) },
+    shellService: { hasLiveWindow: () => true, bootstrap: () => ({}), readSettings: () => ({}) },
+    providerDataDirectory: dir,
+    connectorHistory: {},
+    windowHoldsProject: () => false,
+    codeOperationRuntime: undefined,
+    projectTerminals: undefined,
+    chatService,
+    contributeChatTools: () => {},
+    navigatorAssistantBindings: {
+      read: () => boundThreadId,
+      bind: ({ threadId }: { readonly threadId: ChatThreadId }) => {
+        boundThreadId = threadId;
+        return threadId;
+      },
+    },
+    workTurnService: {},
+    sendThreadTurn: async () => ({}),
+    startProjectThread: async () => ({}),
+    providerRuntimeRegistry,
+    workThreadProjection: { list: () => [], read: () => undefined },
+    resolveThreadStrict: () => false,
+    hostSiblingThreadsSlot: { currentHost: () => undefined },
+    navigatorStopSlot: { current: undefined },
+    hubActScopeSlot: { current: undefined },
+    personSentTurns: { note: () => {} },
+  } as never);
+
+  return {
+    wiring,
+    windowId,
+    providerA,
+    providerB,
+    chatCommands,
+    zenEventStore,
+    getBoundThreadId: () => boundThreadId,
+    setNavigatorSettings: (next: NavigatorAssistantSettings) => {
+      navigatorSettings = next;
+    },
+  };
+}
+
+describe("Zen Navigator wiring", () => {
+  it("refuses to mint or bind a Chat thread when Navigator has no default model configured", async () => {
+    const harness = createHarness({});
+
+    await expect(harness.wiring.zenService.ensureAssistant(harness.windowId)).rejects.toThrow(
+      /Navigator has no default model/i,
+    );
+    expect(harness.chatCommands).toEqual([]);
+    expect(harness.getBoundThreadId()).toBeUndefined();
+    expect(harness.zenEventStore.append).not.toHaveBeenCalled();
+  });
+
+  it("pins the Navigator conversation to its configured model and updates provider metadata when the model changes", async () => {
+    const harness = createHarness({
+      defaultProvider: {
+        providerInstanceId: decodeProviderInstanceId("00000000-0000-4000-8000-000000000902"),
+        modelId: decodeProviderModelId("model-a"),
+      },
+    });
+
+    const first = await harness.wiring.zenService.ensureAssistant(harness.windowId);
+    expect(first.provider).toMatchObject({
+      providerInstanceId: harness.providerA,
+      modelId: "model-a",
+      toolCapability: "supported",
+    });
+
+    // Switching Navigator's default model re-pins the thread and refreshes Zen's snapshot.
+    harness.setNavigatorSettings({
+      defaultProvider: {
+        providerInstanceId: harness.providerB,
+        modelId: decodeProviderModelId("model-b"),
+      },
+    });
+    const second = await harness.wiring.zenService.ensureAssistant(harness.windowId);
+    expect(second.provider).toMatchObject({
+      providerInstanceId: harness.providerB,
+      modelId: "model-b",
+      toolCapability: "unsupported",
+    });
+    expect(second.binding).toMatchObject({
+      providerId: String(harness.providerB),
+      modelId: "model-b",
+    });
+  });
+});

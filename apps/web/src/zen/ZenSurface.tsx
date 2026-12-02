@@ -57,7 +57,7 @@ import {
   LEGACY_DEFAULT_ZEN_GROUND_COLOR,
   getZenBuiltinBackground,
 } from "@octant/contracts/zen";
-import type { SettingsDeepLink } from "@octant/contracts";
+import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
 import type { CodeTerminalId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
@@ -267,6 +267,8 @@ export interface ZenSurfaceProps {
   readonly navigatorConversation?: NavigatorConversationClients;
   /** What the window shows above Navigator's conversation. */
   readonly navigatorLead?: ReactNode;
+  /** Saves the model Navigator runs on inline, matching the other Navigator fronts. */
+  readonly onChooseNavigatorModel?: (model: NavigatorAssistantModelRef) => void;
   /**
    * Re-reads what is Zen's about the assistant surface once a turn has stopped
    * running. The conversation is the host's, but what the turn's tool calls
@@ -333,6 +335,20 @@ export function ZenSurface(props: ZenSurfaceProps) {
   // wall.
   const [manualPanel, setManualPanel] = useState<"add" | "appearance" | null>(null);
   const [toolTarget, setToolTarget] = useState<"terminal" | "browser" | null>(null);
+  // Opening Threads or Navigator must dismiss Add/Appearance so neither center
+  // card covers ZenThreadPicker at the same anchor coordinates.
+  useEffect(() => {
+    if (props.threadPickerOpen) {
+      setManualPanel(null);
+      setToolTarget(null);
+    }
+  }, [props.threadPickerOpen]);
+  useEffect(() => {
+    if (props.assistantOpen) {
+      setManualPanel(null);
+      setToolTarget(null);
+    }
+  }, [props.assistantOpen]);
   const [timerMinutes, setTimerMinutes] = useState(DEFAULT_ZEN_TIMER_DURATION_MS / 60_000);
   const [referenceUrl, setReferenceUrl] = useState("");
   const [referenceLabel, setReferenceLabel] = useState("");
@@ -1160,10 +1176,17 @@ export function ZenSurface(props: ZenSurfaceProps) {
             {...(props.navigatorConversation === undefined
               ? {}
               : { conversation: props.navigatorConversation })}
+            {...(props.onChooseNavigatorModel === undefined
+              ? {}
+              : { onChooseModel: props.onChooseNavigatorModel })}
             onTurnSettled={onAssistantTurnSettled}
             onClose={() => props.onCloseAssistant?.()}
             onOpenSettings={(target) => props.onOpenSettings?.(target)}
-            onOpenThreads={() => props.onOpenThreads?.()}
+            onOpenThreads={() => {
+              setToolTarget(null);
+              setManualPanel(null);
+              props.onOpenThreads?.();
+            }}
             snapshot={props.assistant ?? null}
           />
         </div>
@@ -1208,7 +1231,11 @@ export function ZenSurface(props: ZenSurfaceProps) {
                   <AddTile
                     icon={MessageCircle}
                     label="Pin a thread"
-                    onClick={() => props.onOpenThreads?.()}
+                    onClick={() => {
+                      setToolTarget(null);
+                      setManualPanel(null);
+                      props.onOpenThreads?.();
+                    }}
                     text="Thread"
                   />
                   <AddTile
@@ -1452,16 +1479,31 @@ export function ZenSurface(props: ZenSurfaceProps) {
           onHide={props.onHideBar}
           {...(props.onOpenAssistant === undefined
             ? {}
-            : { onOpenNavigator: props.onOpenAssistant })}
+            : {
+                onOpenNavigator: () => {
+                  setToolTarget(null);
+                  setManualPanel(null);
+                  void props.onOpenAssistant?.();
+                },
+              })}
           onOpenAdd={() => {
+            if (props.threadPickerOpen) props.onCloseThreadPicker?.();
             setManualPanel("add");
             setToolTarget(null);
             // The catalog is read when the panel opens, so the terminal and
             // browser choices list today's threads without opening Threads.
             props.onLoadThreads?.();
           }}
-          onOpenAppearance={() => setManualPanel("appearance")}
-          onOpenThreads={() => props.onOpenThreads?.()}
+          onOpenAppearance={() => {
+            if (props.threadPickerOpen) props.onCloseThreadPicker?.();
+            setToolTarget(null);
+            setManualPanel("appearance");
+          }}
+          onOpenThreads={() => {
+            setToolTarget(null);
+            setManualPanel(null);
+            props.onOpenThreads?.();
+          }}
         />
       </div>
       <OctantDialogPresence>
@@ -1844,22 +1886,26 @@ function AddTile(props: {
 }
 
 /** The kind of window, as the small mark before its title. */
-function ZenElementIcon(props: { readonly kind: ZenElementPayload["kind"] }) {
+export function ZenElementIcon(props: {
+  readonly kind: ZenElementPayload["kind"] | "browser" | "project-browser";
+}) {
   const Icon =
     props.kind === "thread"
       ? MessageCircle
-      : props.kind === "terminal"
+      : props.kind === "terminal" || props.kind === "project-terminal"
         ? SquareTerminal
-        : props.kind === "notes"
-          ? NotebookPen
-          : props.kind === "checklist"
-            ? ListChecks
-            : props.kind === "timer"
-              ? Timer
-              : props.kind === "reference"
-                ? Link2
-                : props.kind === "canvas"
-                  ? FileText
-                  : Sparkles;
+        : props.kind === "browser" || props.kind === "project-browser"
+          ? Globe
+          : props.kind === "notes"
+            ? NotebookPen
+            : props.kind === "checklist"
+              ? ListChecks
+              : props.kind === "timer"
+                ? Timer
+                : props.kind === "reference"
+                  ? Link2
+                  : props.kind === "canvas"
+                    ? FileText
+                    : Sparkles;
   return <Icon aria-hidden="true" className="zen-el-icon" size={14} />;
 }

@@ -78,7 +78,7 @@ export function ComputerUseSettingsView(props: {
     <section aria-label="Computer use" id="settings-computer-use">
       <SettingsSection
         title="Plugin"
-        description="While on, agents on a supported provider can use apps on this Mac. Below Full access, each app asks you first."
+        description={`While on, agents on a supported provider can use apps on ${computer}. Below Full access, each app asks you first.`}
       >
         <div className="setgroup">
           <SettingRow

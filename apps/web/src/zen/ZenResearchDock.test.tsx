@@ -203,4 +203,65 @@ describe("ZenResearchDock", () => {
     unmount();
     await waitFor(() => expect(browser.stop).toHaveBeenCalledOnce());
   });
+
+  it("mounts the resize shield during move and resize drags and clamps movement inside the viewport", () => {
+    const innerWidth = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const innerHeight = Object.getOwnPropertyDescriptor(window, "innerHeight");
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
+    try {
+      const { container } = render(
+        <ZenResearchDock
+          client={client()}
+          dock={dock}
+          hostBridge={hostBridge()}
+          onCollapse={vi.fn()}
+          onUndock={vi.fn()}
+        />,
+      );
+
+      const browser = screen.getByRole("complementary", { name: "Research browser" });
+      vi.spyOn(browser, "getBoundingClientRect").mockReturnValue({
+        x: 528,
+        y: 56,
+        left: 528,
+        top: 56,
+        right: 1008,
+        bottom: 664,
+        width: 480,
+        height: 608,
+        toJSON: () => ({}),
+      } as DOMRect);
+      const header = screen.getByText("Research").closest("header");
+      const westResize = container.querySelector<HTMLElement>(".zen-research__resize--w");
+      if (header === null || westResize === null) {
+        throw new Error("Expected research browser header and west resize edge.");
+      }
+
+      // Moving mounts the resize shield so a native WebContentsView cannot swallow the drag.
+      expect(document.querySelector(".shell-resize-shield")).toBeNull();
+      fireEvent.pointerDown(header, { clientX: 600, clientY: 70, pointerId: 1 });
+      expect(document.querySelector(".shell-resize-shield")).not.toBeNull();
+
+      // Extreme drags clamp inside [0, innerWidth] horizontally and [36, innerHeight] vertically.
+      fireEvent.pointerMove(header, { clientX: -400, clientY: -200, pointerId: 1 });
+      expect(browser).toHaveStyle({ transform: "translate(-528px, -20px)" });
+
+      fireEvent.pointerMove(header, { clientX: 1600, clientY: 1200, pointerId: 1 });
+      expect(browser).toHaveStyle({ transform: "translate(16px, 104px)" });
+
+      fireEvent.pointerUp(header, { clientX: 1600, clientY: 1200, pointerId: 1 });
+      expect(document.querySelector(".shell-resize-shield")).toBeNull();
+
+      // Resizing also mounts the resize shield and removes it on pointer up.
+      fireEvent.pointerDown(westResize, { clientX: 528, clientY: 200, pointerId: 2 });
+      expect(document.querySelector(".shell-resize-shield")).not.toBeNull();
+      fireEvent.pointerMove(westResize, { clientX: 468, clientY: 200, pointerId: 2 });
+      fireEvent.pointerUp(westResize, { clientX: 468, clientY: 200, pointerId: 2 });
+      expect(document.querySelector(".shell-resize-shield")).toBeNull();
+    } finally {
+      if (innerWidth !== undefined) Object.defineProperty(window, "innerWidth", innerWidth);
+      if (innerHeight !== undefined) Object.defineProperty(window, "innerHeight", innerHeight);
+    }
+  });
 });

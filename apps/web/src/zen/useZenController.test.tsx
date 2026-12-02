@@ -1518,4 +1518,107 @@ describe("useZenController focus zone", () => {
     expect(result.current.space?.spaceId).toBe(spaceId);
     expect(result.current.message).toMatch(/stale-version/);
   });
+
+  it("retries ensureAssistant automatically when Navigator becomes ready or switches models while open", async () => {
+    const providerA = "00000000-0000-4000-8000-000000000901";
+    const providerB = "00000000-0000-4000-8000-000000000902";
+    const makeAssistantSnapshot = (providerInstanceId: string, modelId: string) => ({
+      status: "ready" as const,
+      binding: {
+        threadId: "00000000-0000-4000-8000-000000000950" as never,
+        providerId: providerInstanceId,
+        modelId,
+      },
+      provider: {
+        providerInstanceId: providerInstanceId as never,
+        providerLabel: providerInstanceId === providerA ? "Provider A" : "Provider B",
+        modelId: modelId as never,
+        modelLabel: modelId,
+        readiness: "ready" as const,
+        toolCapability: "supported" as const,
+      },
+      transcript: [],
+      manualControls: ["threads", "widgets", "add", "placement", "appearance"] as const,
+    });
+    const ensureAssistant = vi
+      .fn()
+      .mockResolvedValueOnce(makeAssistantSnapshot(providerA, "model-a"))
+      .mockResolvedValueOnce(makeAssistantSnapshot(providerB, "model-b"));
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({
+        space: makeSpace({ active: true }),
+        focusZone: twoSpaceZone(spaceId),
+        windowId,
+      })),
+      ensureAssistant,
+    });
+
+    type NavState = NonNullable<Parameters<typeof useZenController>[0]["navigatorAssistantState"]>;
+    const { result, rerender } = renderHook<
+      ReturnType<typeof useZenController>,
+      { readonly navigatorAssistantState: NavState }
+    >(
+      (props) =>
+        useZenController({
+          client,
+          windowId,
+          navigatorAssistantState: props.navigatorAssistantState,
+        }),
+      {
+        initialProps: {
+          navigatorAssistantState: {
+            kind: "unconfigured",
+            settingsTarget: { section: "harness", setting: "default-model" },
+          },
+        },
+      },
+    );
+
+    await act(async () => {
+      await result.current.openAssistant();
+    });
+    expect(result.current.assistantOpen).toBe(true);
+    expect(result.current.assistant).toBeNull();
+    expect(ensureAssistant).not.toHaveBeenCalled();
+
+    // Completing first-time model setup turns Navigator ready and binds Zen automatically.
+    rerender({
+      navigatorAssistantState: {
+        kind: "ready",
+        snapshot: {
+          status: "ready",
+          settingsTarget: { section: "harness", setting: "default-model" },
+          threadId: null,
+          transcript: [],
+          defaultProvider: { providerInstanceId: providerA as never, modelId: "model-a" as never },
+          imageInput: "supported",
+          visionReviewer: null,
+        },
+      },
+    });
+    await waitFor(() => {
+      expect(ensureAssistant).toHaveBeenCalledTimes(1);
+      expect(result.current.assistant?.provider?.modelId).toBe("model-a");
+    });
+
+    // Changing the configured model re-ensures Zen so provider metadata stays fresh.
+    rerender({
+      navigatorAssistantState: {
+        kind: "ready",
+        snapshot: {
+          status: "ready",
+          settingsTarget: { section: "harness", setting: "default-model" },
+          threadId: "00000000-0000-4000-8000-000000000950" as never,
+          transcript: [],
+          defaultProvider: { providerInstanceId: providerB as never, modelId: "model-b" as never },
+          imageInput: "supported",
+          visionReviewer: null,
+        },
+      },
+    });
+    await waitFor(() => {
+      expect(ensureAssistant).toHaveBeenCalledTimes(2);
+      expect(result.current.assistant?.provider?.modelId).toBe("model-b");
+    });
+  });
 });

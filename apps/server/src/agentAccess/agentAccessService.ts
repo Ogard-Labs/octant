@@ -61,6 +61,8 @@ const NONCE_TTL_MS = 60_000;
 const MAX_TICKET_FAILURES = 5;
 const LAST_USE_WRITE_INTERVAL_MS = 60_000;
 const BEARER_PATTERN = /^oak_([0-9a-f]{32})_([A-Za-z0-9_-]{43})$/;
+const LISTENER_OFF_MESSAGE =
+  "Remote access is off. Turn it on in Settings › Remote access (or run octant listener enable on a headless host) first.";
 const PROOF_PATTERN =
   /^v1\.([0-9a-f-]{36})\.([0-9a-f]{64})\.(\d{10,16})\.([A-Za-z0-9_-]{16,64})\.([A-Za-z0-9_-]{40,200})$/;
 
@@ -532,10 +534,7 @@ export class AgentAccessService {
     if (!isActive(grant)) return refused("revoked", "That agent grant is revoked.");
     const listener = this.#options.listener();
     if (listener === undefined) {
-      return refused(
-        "listener-off",
-        "Remote access is off. Turn the private listener on (octant listener enable) first.",
-      );
+      return refused("listener-off", LISTENER_OFF_MESSAGE);
     }
     const now = this.#now();
     for (const [id, ticket] of this.#tickets) if (ticket.expiresAt <= now) this.#tickets.delete(id);
@@ -619,7 +618,7 @@ export class AgentAccessService {
     }
     const listener = this.#options.listener();
     if (listener === undefined) {
-      return refused("listener-off", "Remote access is off. Turn the private listener on first.");
+      return refused("listener-off", LISTENER_OFF_MESSAGE);
     }
     const secret = Buffer.from(this.#randomBytes(32)).toString("base64url");
     const salt = Buffer.from(this.#randomBytes(16)).toString("hex");
