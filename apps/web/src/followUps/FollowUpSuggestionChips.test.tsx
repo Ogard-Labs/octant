@@ -623,4 +623,85 @@ describe("FollowUpSuggestionChips", () => {
       }),
     );
   });
+
+  it("restores a skipped card when the host reports an in-flight activation blocked dismissal", async () => {
+    const otherThread = "00000000-0000-4000-8000-00000000002a";
+    const client = {
+      suggestions: vi.fn(async () => ({ ...suggestions(), threadId: otherThread })),
+      preview: vi.fn(),
+      activate: vi.fn(),
+      dismiss: vi.fn(async () => "already-activated" as const),
+    };
+    render(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="code"
+        onCreated={vi.fn()}
+        threadId={otherThread}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(client.dismiss).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("article", { name: "Add tests" })).toBeVisible();
+  });
+
+  it("warns on an unconfirmed new-thread delivery and lets the person recover the prompt into the composer", async () => {
+    const parentThread = "00000000-0000-4000-8000-00000000002b";
+    const childThread = "00000000-0000-4000-8000-00000000009b";
+    let activated: ReadonlyArray<string> = [];
+    const onCreated = vi.fn();
+    const client = {
+      suggestions: vi.fn(async (id: string) =>
+        id === parentThread ? { ...suggestions(activated), threadId: parentThread } : null,
+      ),
+      preview: vi.fn(),
+      activate: vi.fn(async () => {
+        activated = [suggestionId];
+        return {
+          kind: "follow-up-activated" as const,
+          suggestionId,
+          created: { ...created, threadId: childThread },
+          sent: true,
+          delivery: "unconfirmed" as const,
+        };
+      }),
+      dismiss: vi.fn(),
+    };
+    const view = render(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="code"
+        onCreated={onCreated}
+        threadId={parentThread}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
+    await waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith({
+        mode: "code",
+        created: { ...created, threadId: childThread },
+        prompt: "",
+      }),
+    );
+
+    // Navigating into the new thread surfaces the warning and lets the person recover the prompt.
+    view.rerender(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="code"
+        onCreated={onCreated}
+        threadId={childThread}
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Not sure this task's prompt was sent/,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Put prompt in composer" }));
+    expect(onCreated).toHaveBeenLastCalledWith({
+      mode: "code",
+      created: { kind: "same-thread", threadId: childThread },
+      prompt: "Write tests for nested lists in the parser.",
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

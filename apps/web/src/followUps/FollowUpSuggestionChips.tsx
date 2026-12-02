@@ -395,6 +395,76 @@ function useLocalDismissal(threadId: string): LocalDismissal | undefined {
 
 type FollowUpBusyAction = "new" | "here";
 
+interface FollowUpBusyState {
+  readonly id: string;
+  readonly action: FollowUpBusyAction;
+}
+
+/**
+ * Shared per-thread in-flight activation state across the thread footer and
+ * Environment panel so clicking an action in one surface immediately blocks
+ * competing Skip/Start clicks in the other.
+ */
+const busyByThread = new Map<string, FollowUpBusyState>();
+const busyListeners = new Set<() => void>();
+
+function notifyBusy(): void {
+  for (const listener of busyListeners) listener();
+}
+
+function setThreadBusy(threadId: string, state: FollowUpBusyState | undefined): void {
+  if (state === undefined) busyByThread.delete(threadId);
+  else busyByThread.set(threadId, state);
+  notifyBusy();
+}
+
+function useThreadBusy(threadId: string): FollowUpBusyState | undefined {
+  return useSyncExternalStore(
+    (listener) => {
+      busyListeners.add(listener);
+      return () => busyListeners.delete(listener);
+    },
+    () => busyByThread.get(threadId),
+  );
+}
+
+interface UnconfirmedNewThreadDelivery {
+  readonly prompt: string;
+}
+
+/**
+ * Remembered on a newly created child thread when the host could not confirm
+ * whether its first turn went out: the person lands in the thread with a
+ * warning and a one-click way to put the prompt in the composer without
+ * automatically resending it.
+ */
+const unconfirmedNewThreadByThread = new Map<string, UnconfirmedNewThreadDelivery>();
+const unconfirmedNewThreadListeners = new Set<() => void>();
+
+function notifyUnconfirmedNewThread(): void {
+  for (const listener of unconfirmedNewThreadListeners) listener();
+}
+
+function noteUnconfirmedNewThread(threadId: string, prompt: string): void {
+  unconfirmedNewThreadByThread.set(threadId, { prompt });
+  notifyUnconfirmedNewThread();
+}
+
+function clearUnconfirmedNewThread(threadId: string): void {
+  if (!unconfirmedNewThreadByThread.delete(threadId)) return;
+  notifyUnconfirmedNewThread();
+}
+
+function useUnconfirmedNewThread(threadId: string): UnconfirmedNewThreadDelivery | undefined {
+  return useSyncExternalStore(
+    (listener) => {
+      unconfirmedNewThreadListeners.add(listener);
+      return () => unconfirmedNewThreadListeners.delete(listener);
+    },
+    () => unconfirmedNewThreadByThread.get(threadId),
+  );
+}
+
 function newThreadTargetFor(
   mode: OctantMode,
   projectId: ThreadFollowUpSuggestions["projectId"],
@@ -436,12 +506,8 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
     readonly tone: "neutral" | "warning";
     readonly message: string;
   }>();
-  const [busyFor, setBusyFor] = useState<{
-    readonly threadId: string;
-    readonly id: string;
-    readonly action: FollowUpBusyAction;
-  }>();
-  const busyRef = useRef<string | undefined>(undefined);
+  const busy = useThreadBusy(threadId);
+  const unconfirmedNewThread = useUnconfirmedNewThread(threadId);
   const suggestions = useThreadFollowUps(client, threadId, props.refreshIntervalMs ?? 4_000);
   const currentTurnId = suggestions === null ? undefined : String(suggestions.followUps.turnId);
   const error = errorFor?.threadId === threadId ? errorFor.message : undefined;
@@ -450,7 +516,6 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
     (currentTurnId === undefined || noticeFor.turnId === currentTurnId)
       ? noticeFor
       : undefined;
-  const busy = busyFor?.threadId === threadId ? busyFor : undefined;
   const setError = (message: string | undefined) =>
     setErrorFor(message === undefined ? undefined : { threadId, message });
   const setNotice = (
@@ -463,6 +528,43 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
   const currentThread = useRef(threadId);
   currentThread.current = threadId;
   const load = useCallback(() => refreshThreadFollowUps(threadId), [threadId]);
+
+  const unconfirmedDeliveryAlert =
+    props.frame === undefined && unconfirmedNewThread !== undefined ? (
+      <OctantAlert
+        action={
+          <>
+            <OctantButton
+              onClick={() => {
+                clearUnconfirmedNewThread(threadId);
+                props.onCreated({
+                  mode: props.mode,
+                  created: { kind: "same-thread", threadId },
+                  prompt: unconfirmedNewThread.prompt,
+                });
+              }}
+              size="xs"
+              type="button"
+              variant="secondary"
+            >
+              Put prompt in composer
+            </OctantButton>
+            <OctantButton
+              onClick={() => clearUnconfirmedNewThread(threadId)}
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
+              Dismiss
+            </OctantButton>
+          </>
+        }
+        className="follow-up-cards__error"
+        tone="warning"
+      >
+        Not sure this task&apos;s prompt was sent. Check this thread before sending it yourself.
+      </OctantAlert>
+    ) : null;
 
   const skippedLocally =
     suggestions !== null && localDismissal?.turnId === String(suggestions.followUps.turnId)
@@ -481,9 +583,12 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
         );
 
   if (open.length === 0) {
-    if (notice === undefined && error === undefined) return null;
+    if (unconfirmedDeliveryAlert === null && notice === undefined && error === undefined) {
+      return null;
+    }
     const standalone = (
       <section aria-label="Suggested follow-ups" className="follow-up-cards">
+        {unconfirmedDeliveryAlert}
         {notice === undefined ? null : (
           <OctantAlert className="follow-up-cards__error" tone={notice.tone}>
             {notice.message}
@@ -506,13 +611,12 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
     target: NativeHarnessFollowUpTarget,
     action: "new" | "here",
   ) => {
-    if (busyRef.current === threadId) return;
+    if (busyByThread.has(threadId)) return;
     const actedFor = threadId;
     const actedMode = props.mode;
     const actedTurnId = String(turnId);
     const id = String(suggestion.id);
-    busyRef.current = actedFor;
-    setBusyFor({ threadId: actedFor, id, action });
+    setThreadBusy(actedFor, { id, action });
     setError(undefined);
     setNotice(undefined);
     try {
@@ -549,9 +653,24 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
             });
           }
         } else {
-          // Open the created thread; pass the prompt only when the host did not
-          // already send it (for example when the suggesting model could not
-          // carry over).
+          // Open the created thread; pass the prompt only when the host
+          // definitely did not send it (for example when the suggesting model
+          // could not carry over). When dispatch ended unconfirmed, leave the
+          // composer empty so nothing resends by accident, and show a recovery
+          // warning on the new thread (and here if the pane stayed put).
+          if (result.sent === true && result.delivery === "unconfirmed") {
+            if (result.created.threadId !== undefined) {
+              noteUnconfirmedNewThread(result.created.threadId, suggestion.prompt);
+            }
+            if (currentThread.current === actedFor) {
+              setNotice({
+                turnId: actedTurnId,
+                tone: "warning",
+                message:
+                  "Opened the new thread, but could not confirm whether its prompt was sent. Check it before sending again.",
+              });
+            }
+          }
           props.onCreated({
             mode: result.created.mode,
             created: result.created,
@@ -573,23 +692,25 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
         );
       }
     } finally {
-      if (busyRef.current === actedFor) busyRef.current = undefined;
-      setBusyFor((current) => (current?.threadId === actedFor ? undefined : current));
+      setThreadBusy(actedFor, undefined);
     }
   };
 
   const skip = async (suggestion: NativeHarnessFollowUpSuggestion) => {
-    if (busyRef.current === threadId) return;
+    if (busyByThread.has(threadId)) return;
     const actedFor = threadId;
     const id = String(suggestion.id);
     setError(undefined);
     setNotice(undefined);
     skipSuggestionLocally(actedFor, String(turnId), id);
     try {
-      // Either answer keeps this window's hide of the card: `not-offered` means
-      // a newer reply replaced it, which the reload shows, or the host
-      // predates skipping, where the window's own hide is all there is.
-      await client.dismiss(actedFor, { turnId, suggestionId: suggestion.id });
+      const outcome = await client.dismiss(actedFor, { turnId, suggestionId: suggestion.id });
+      if (outcome === "already-activated") {
+        // An activation was already in flight (for example from another
+        // window); drop the optimistic hide and read host state so a
+        // subsequent activation refusal never leaves an open card hidden.
+        restoreSuggestionLocally(actedFor, String(turnId), id);
+      }
       await load();
     } catch (failure) {
       // The host still offers it, and still holds the thread's settle.
@@ -669,6 +790,7 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
           </article>
         );
       })}
+      {unconfirmedDeliveryAlert}
       {notice === undefined ? null : (
         <OctantAlert className="follow-up-cards__error" tone={notice.tone}>
           {notice.message}
