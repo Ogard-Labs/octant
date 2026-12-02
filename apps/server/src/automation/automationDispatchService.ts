@@ -337,18 +337,12 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       return;
     }
 
-    const claim = this.#acquireLaunchClaim(run);
-    if (claim === undefined) {
-      capacity.release();
-      return;
-    }
-    run = this.#projection.getRun(runId);
-    if (run === undefined || run.runtimeLaunchClaim === undefined) {
-      capacity.release();
-      return;
-    }
-
     try {
+      const claim = this.#acquireLaunchClaim(run);
+      if (claim === undefined) return;
+      run = this.#projection.getRun(runId);
+      if (run === undefined || run.runtimeLaunchClaim === undefined) return;
+
       const launch = await this.#launchFirstTurn(run, turnScopeId);
       if (launch.kind === "waiting-capacity") return;
       if (launch.kind === "failed") {

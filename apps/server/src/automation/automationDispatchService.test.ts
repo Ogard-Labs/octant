@@ -1643,6 +1643,39 @@ describe("AutomationDispatchService", () => {
     session.connection.close();
   });
 
+  it("releases admitted capacity when persisting the launch claim throws", async () => {
+    const session = openSession();
+    try {
+      const definition = codeDefinition();
+      const run = claimQueuedRun(session, definition);
+      const code = createCodePort();
+      const release = vi.fn();
+      vi.spyOn(session.store, "appendFirstTurnRuntimeClaimed").mockImplementationOnce(() => {
+        throw new Error("Synthetic journal persistence error");
+      });
+      const dispatcher = new AutomationDispatchService({
+        store: session.store,
+        projection: session.projection,
+        code: code.port,
+        work: unavailableAutomationWorkDispatchPort(),
+        capacity: {
+          admit: () => ({ kind: "admitted", release }),
+        },
+        resolveFacts: () => matchingFacts(definition),
+        now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+      });
+
+      await expect(dispatcher.dispatchNow(definition.id, run.id)).rejects.toThrow(
+        "Synthetic journal persistence error",
+      );
+
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(code.launch).not.toHaveBeenCalled();
+    } finally {
+      session.connection.close();
+    }
+  });
+
   it("is idempotent across restart for the same occurrence thread receipt", async () => {
     const session = openSession();
     const definition = codeDefinition();
