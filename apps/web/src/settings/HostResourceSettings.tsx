@@ -163,7 +163,16 @@ export function HostResourceSettings({
   // a value. As one "Loading…" line it grew by about 930px a quarter of a
   // second after Settings opened and pushed the page's first section, and
   // every section under it, down the page.
-  const paused = (settings?.resourcePolicy ?? DEFAULT_HOST_RESOURCE_POLICY).mode === "paused";
+  const savedPolicy = settings?.resourcePolicy ?? DEFAULT_HOST_RESOURCE_POLICY;
+  const paused = savedPolicy.mode === "paused";
+  const draftDirty =
+    settings !== undefined &&
+    (draft.mode !== savedPolicy.mode ||
+      draft.maxCommands !== savedPolicy.maxCommands ||
+      draft.maxWorkers !== savedPolicy.maxWorkers ||
+      draft.maxAgents !== savedPolicy.maxAgents ||
+      draft.cpuTargetPercent !== savedPolicy.cpuTargetPercent ||
+      draft.memoryReservePercent !== savedPolicy.memoryReservePercent);
   const limits: ReadonlyArray<{
     readonly key:
       | "maxCommands"
@@ -272,7 +281,11 @@ export function HostResourceSettings({
         ))}
         <SettingRow
           label="Apply limits"
-          description="Saved on this computer; applies to the next launch."
+          description={
+            draftDirty
+              ? "Unsaved changes. Saved on this computer; applies to the next launch."
+              : "Saved on this computer; applies to the next launch."
+          }
           scope="host"
           settingId="resource-save"
           focused={focusedSetting === "resource-save"}
@@ -302,10 +315,13 @@ export function HostResourceSettings({
             variant="secondary"
             disabled={saving}
             onClick={() =>
-              void save({
-                ...(settings?.resourcePolicy ?? DEFAULT_HOST_RESOURCE_POLICY),
-                mode: paused ? "automatic" : "paused",
-              })
+              void save(
+                {
+                  ...(settings?.resourcePolicy ?? DEFAULT_HOST_RESOURCE_POLICY),
+                  mode: paused ? "automatic" : "paused",
+                },
+                { preserveDraft: true },
+              )
             }
           >
             {paused ? "Resume automatic limits" : "Pause new work"}

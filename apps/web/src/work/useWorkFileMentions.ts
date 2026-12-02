@@ -119,6 +119,7 @@ export function useWorkFileMentions(options: WorkFileMentionsOptions): WorkFileM
 
   function sync(draft: string, caretIndex: number | null) {
     const next = caretIndex === null ? undefined : readPathMentionQuery(draft, caretIndex);
+    if (next?.start === mention?.start && next?.query === mention?.query) return;
     setMention(next);
     setActiveIndex(0);
   }

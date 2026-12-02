@@ -1502,7 +1502,7 @@ function saveFailureMessage(error: unknown): string {
     return "Octant is disconnected. Your draft remains in this editor; reconnect and retry save.";
   }
   if (category === "unavailable") {
-    return "Code save is unavailable. Your draft remains in this editor; restore Code authority and retry save.";
+    return "Code save is unavailable. Your draft remains in this editor; confirm editing is enabled for this thread and retry save.";
   }
   return safeMessage(error, "Code file save failed.");
 }

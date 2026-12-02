@@ -270,7 +270,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
       {props.busy === true && !queues ? null : props.voice !== undefined ? (
         <ComposerVoiceButton size={34} voice={props.voice} />
       ) : null}
-      {props.busy === true && props.onStop !== undefined && !(queues && canSend) ? (
+      {props.busy === true && props.onStop !== undefined ? (
         <IconButton
           accessibilityLabel="Stop"
           name="stop"
@@ -279,7 +279,9 @@ export function FloatingComposer(props: FloatingComposerProps) {
           testID="mobile-composer-stop"
           variant="stop"
         />
-      ) : props.onSubmit !== undefined ? (
+      ) : null}
+      {props.onSubmit !== undefined &&
+      (props.busy !== true || props.onStop === undefined || (queues && canSend)) ? (
         <IconButton
           accessibilityLabel={queues ? MOBILE_COPY.queueSend : "Send"}
           disabled={!canSend}
@@ -343,6 +345,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
               style={{ flex: 1 }}
             >
               <TextInput
+                accessibilityLabel={props.placeholder}
                 autoFocus={props.autoFocus === true}
                 editable={editable}
                 multiline

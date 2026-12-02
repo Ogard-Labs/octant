@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FocusEvent } from "react";
-import { CircleCheck, Info, TriangleAlert, X } from "../icons";
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "../icons";
 import { OctantButton, OctantIconButton } from "./OctantButton";
 
 export interface OctantToastProps {
@@ -57,9 +57,11 @@ export function OctantToast({
   const Icon =
     tone === "success"
       ? CircleCheck
-      : tone === "warning" || tone === "danger"
-        ? TriangleAlert
-        : Info;
+      : tone === "warning"
+        ? CircleAlert
+        : tone === "danger"
+          ? TriangleAlert
+          : Info;
   return (
     <div className="toast" data-tone={tone} role={tone === "danger" ? "alert" : "status"} {...hold}>
       <Icon aria-hidden="true" className="toast__icon" size={16} />

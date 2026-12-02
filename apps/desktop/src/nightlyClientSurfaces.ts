@@ -194,6 +194,7 @@ export function installNightlyClientSurfaces(options: {
     await shell.openExternal(validateExternalBrowserUrl(value));
   });
 
+  const activeNotifications = new Set<Notification>();
   register(DESKTOP_IPC_CHANNELS.attentionNotify, (event, request) => {
     const window = owns(event);
     // A focused window already shows the thread; a banner would repeat it.
@@ -206,20 +207,28 @@ export function installNightlyClientSurfaces(options: {
       body: presentation.body,
       silent: presentation.silent,
     });
+    activeNotifications.add(notification);
+    const release = () => activeNotifications.delete(notification);
+    notification.once("close", release);
     notification.on("click", () => {
+      release();
       if (window.isDestroyed()) return;
+      if (platform === "darwin") app.focus({ steal: true });
       if (window.isMinimized()) window.restore();
       window.show();
       window.focus();
     });
     notification.show();
   });
-  // The Dock badge belongs to the app, so each window's count is summed.
+  // Multiple Nightly windows share the same host state, so take the maximum
+  // reported count rather than double-counting across windows.
   const badgeCounts = new Map<number, number>();
   const applyBadge = () => {
-    let total = 0;
-    for (const count of badgeCounts.values()) total += count;
-    app.dock?.setBadge(attentionBadgeLabel(total));
+    let maxCount = 0;
+    for (const count of badgeCounts.values()) {
+      if (count > maxCount) maxCount = count;
+    }
+    app.dock?.setBadge(attentionBadgeLabel(maxCount));
   };
   register(DESKTOP_IPC_CHANNELS.attentionBadge, (event, value) => {
     owns(event);

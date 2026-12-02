@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
+import type { OctantCommand } from "../palette/commandModel";
 import { ShellDialogHost, type ShellDialogHostProps } from "./ShellDialogHost";
 
 // The wizard is fetched on demand, and importing its module is the launch cost
@@ -25,15 +27,25 @@ vi.mock("../onboarding/FirstRunOnboarding", async () => {
   };
 });
 
+const ZEN_TOGGLE: OctantCommand = {
+  id: "workspace:zen-mode",
+  title: "Toggle Zen desk",
+  group: "Workspace",
+  action: { kind: "run", run: () => undefined },
+};
+
 describe("ShellDialogHost", () => {
-  it("keeps the command palette inert while Zen is active", () => {
+  it("opens the command palette from its chord while Zen is active", async () => {
+    const user = userEvent.setup();
     render(
-      <OctantCommandProvider commands={[]}>
+      <OctantCommandProvider commands={[ZEN_TOGGLE]}>
         <ShellDialogHost {...hostProps()} zenActive />
       </OctantCommandProvider>,
     );
 
-    expect(screen.queryByRole("combobox", { name: "Search commands" })).not.toBeInTheDocument();
+    // Off a Mac, the palette's Mod is Control.
+    await user.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByRole("combobox", { name: "Search commands" })).toBeInTheDocument();
   });
 
   it("leaves the first-run wizard unfetched once first run has been answered", async () => {

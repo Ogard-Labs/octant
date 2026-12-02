@@ -9,6 +9,7 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 
 import type { TerminalColorProjection } from "@octant/theme/terminal-colors";
 import type { TerminalTypographyProjection } from "@octant/theme/typography";
 import { useKeybindings } from "../keybindings/useKeybindings";
+import { moveFocusOut } from "../lib/moveFocusOut";
 import { isApplePlatform } from "../platform";
 import { terminalCycleFor, type TerminalCycle } from "../shell/terminalCycle";
 import {
@@ -19,16 +20,23 @@ import {
 import { useTerminalColorProjection } from "../theme/ThemeSettingsProvider";
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
 
 export interface TerminalOutputSink {
   readonly append: (chunk: string) => void;
+  /** Clears visible scrollback/output while keeping active terminal modes intact. */
+  readonly clear: () => void;
+  /** Pastes clipboard text through the terminal engine so bracketed-paste modes apply. */
+  readonly paste: (text: string) => void;
   readonly replace: (output: string) => void;
 }
 
 export interface XtermAdapterSession {
   readonly appendOutput?: (chunk: string) => void;
+  readonly clear?: () => void;
   readonly dispose: () => void;
   readonly focus: () => void;
+  readonly paste?: (text: string) => void;
   /** The text the user has selected in the terminal, empty when none is. */
   readonly readSelection?: () => string;
   readonly replaceOutput?: (output: string) => void;
@@ -83,6 +91,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   const typography = props.typography ?? contextualTypography;
   const colors = useTerminalColorProjection();
   const [runtimeUnavailable, setRuntimeUnavailable] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const element = useRef<HTMLDivElement>(null);
   const hintId = useId();
   const [focused, setFocused] = useState(false);
@@ -137,6 +146,28 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
           return;
         }
         deliverToSession(mounted, { replace: false, text: chunk });
+      },
+      clear: () => {
+        const mounted = session.current;
+        if (mounted === undefined) {
+          pendingWrites.current = [];
+          return;
+        }
+        if (mounted.clear !== undefined) {
+          mounted.clear();
+          return;
+        }
+        deliverToSession(mounted, { replace: true, text: "" });
+      },
+      paste: (text) => {
+        if (text === "" || !latestProps.current.interactive) return;
+        const mounted = session.current;
+        if (mounted === undefined) return;
+        if (mounted.paste !== undefined) {
+          mounted.paste(text);
+          return;
+        }
+        latestProps.current.onData(text);
       },
       replace: (output) => {
         const mounted = session.current;
@@ -236,7 +267,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
     };
     // Callers passing a custom loadRuntime must keep its identity stable:
     // swapping loader disposes the xterm session and restarts from props.output.
-  }, [loader, hintId]);
+  }, [loader, hintId, retryCount]);
 
   useEffect(() => {
     if (session.current === undefined) return;
@@ -254,10 +285,29 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
         aria-label={props.ariaLabel}
         data-read-only={!props.interactive}
         {...{ [TERMINAL_SURFACE_ATTRIBUTE]: "" }}
-        onBlur={() => setFocused(false)}
-        onFocus={() => {
+        onBlur={(event) => {
+          if (
+            event.relatedTarget instanceof Node &&
+            element.current?.contains(event.relatedTarget)
+          ) {
+            return;
+          }
+          setFocused(false);
+        }}
+        onFocus={(event) => {
+          // Shift+Tab from xterm's inner helper textarea lands on this outer
+          // section; rebounding back into session.focus() creates a trap.
+          if (
+            event.target === event.currentTarget &&
+            event.relatedTarget instanceof Node &&
+            element.current?.contains(event.relatedTarget)
+          ) {
+            setFocused(false);
+            moveFocusOut(event.currentTarget, "previous");
+            return;
+          }
           setFocused(true);
-          session.current?.focus();
+          if (event.target === event.currentTarget) session.current?.focus();
         }}
         ref={element}
         tabIndex={0}
@@ -266,7 +316,20 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
         {leaveHint(keybindings)}
       </p>
       {runtimeUnavailable ? (
-        <OctantAlert tone="warning">
+        <OctantAlert
+          action={
+            <OctantButton
+              onClick={() => setRetryCount((count) => count + 1)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Retry
+            </OctantButton>
+          }
+          layout="row"
+          tone="warning"
+        >
           The Code terminal engine is unavailable. Retry this tab.
         </OctantAlert>
       ) : null}
@@ -326,46 +389,6 @@ function runTerminalAction(
     default:
       action satisfies never;
   }
-}
-
-const TABBABLE =
-  'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable=""], [contenteditable="true"], [tabindex]';
-
-function tabbable(candidate: HTMLElement): boolean {
-  if (candidate.tabIndex < 0) return false;
-  if (candidate.matches(":disabled")) return false;
-  if (candidate.closest("[inert], [hidden]") !== null) return false;
-  return typeof candidate.checkVisibility === "function" ? candidate.checkVisibility() : true;
-}
-
-/**
- * Moves keyboard focus to the control after (or before) the terminal in
- * document order, wrapping at the ends.
- *
- * The terminal's own helper textarea and section are skipped, or "next" would
- * land back inside the terminal that was just left. With no other control on
- * the page, focus is released rather than kept: leaving was the request.
- */
-function moveFocusOut(terminal: HTMLElement, direction: "next" | "previous"): void {
-  const others = [...terminal.ownerDocument.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (candidate) => !terminal.contains(candidate) && tabbable(candidate),
-  );
-  const following = others.filter(
-    (candidate) => terminal.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING,
-  );
-  const preceding = others.filter(
-    (candidate) => terminal.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_PRECEDING,
-  );
-  const target =
-    direction === "next"
-      ? (following[0] ?? preceding[0])
-      : (preceding[preceding.length - 1] ?? following[following.length - 1]);
-  if (target === undefined) {
-    const active = terminal.ownerDocument.activeElement;
-    if (active instanceof HTMLElement) active.blur();
-    return;
-  }
-  target.focus();
 }
 
 async function loadXtermRuntime(): Promise<XtermAdapterRuntime> {

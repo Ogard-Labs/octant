@@ -336,7 +336,15 @@ export function PairingPanel(props: PairingPanelProps) {
           hostKeyFingerprint: current.claim.hostKeyFingerprint,
         },
       });
-      if (!connected || signal.aborted) return;
+      if (signal.aborted) return;
+      if (!connected) {
+        setPhase({
+          kind: "failed",
+          message:
+            "Pairing was approved on the computer, but connecting failed. Start pairing again.",
+        });
+        return;
+      }
       setPhase({
         kind: "approved",
         message: `Paired with ${current.claim.hostDisplayName}.`,
@@ -509,6 +517,19 @@ export function PairingPanel(props: PairingPanelProps) {
             testID="mobile-pairing-poll"
           >
             <Text style={styles.buttonSecondaryLabel}>{MOBILE_COPY.pairCheckNow}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              lifetime.current.abort();
+              lifetime.current = new AbortController();
+              checking.current = false;
+              setPhase({ kind: "idle" });
+            }}
+            style={styles.link}
+            testID="mobile-pairing-cancel"
+          >
+            <Text style={styles.linkLabel}>Cancel and start over</Text>
           </Pressable>
         </View>
       ) : null}

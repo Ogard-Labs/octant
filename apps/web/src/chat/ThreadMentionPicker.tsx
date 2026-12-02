@@ -275,6 +275,14 @@ export function ThreadMentionTypeahead(props: {
   readonly onChooseTracker?: (candidate: TrackerMentionCandidate) => void;
 }) {
   const trackers = props.trackers ?? [];
+  const activeCandidate = props.candidates[props.activeIndex];
+  const activeTracker = trackers[props.activeIndex - props.candidates.length];
+  const activeDescendantId =
+    activeCandidate !== undefined
+      ? `${props.listId}-${String(activeCandidate.threadId)}`
+      : activeTracker === undefined
+        ? undefined
+        : `${props.listId}-${activeTracker.source}-${activeTracker.id}`;
   return (
     <div className="thread-mention__typeahead">
       {props.candidates.length === 0 && trackers.length === 0 ? (
@@ -285,6 +293,7 @@ export function ThreadMentionTypeahead(props: {
         </p>
       ) : (
         <OctantListbox
+          activeDescendantId={activeDescendantId}
           aria-label={
             trackers.length === 0
               ? "Threads you can mention"
@@ -303,6 +312,7 @@ export function ThreadMentionTypeahead(props: {
               <OctantListboxOption
                 id={`${props.listId}-${String(candidate.threadId)}`}
                 onClick={() => props.onChoose(candidate)}
+                onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => props.onHover(index)}
                 selected={index === props.activeIndex}
                 size="sm"

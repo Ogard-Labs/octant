@@ -218,7 +218,7 @@ describe("ZenSurface", () => {
         space={space}
       />,
     );
-    expect(screen.getByRole("application", { name: "Zen workspace" })).toHaveStyle({
+    expect(screen.getByRole("region", { name: "Zen workspace" })).toHaveStyle({
       backgroundImage: 'url("blob:octant-safe-background")',
     });
 
@@ -235,7 +235,7 @@ describe("ZenSurface", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(/safe default/i);
-    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    const surface = screen.getByRole("region", { name: "Zen workspace" });
     // The safe default is the theme's own workspace ground with the system
     // dot grid, not a colour of Zen's own — and never the unreadable image.
     expect(surface).toHaveStyle({ backgroundColor: "var(--oct-bg)" });
@@ -266,7 +266,7 @@ describe("ZenSurface", () => {
         space={space}
       />,
     );
-    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    const surface = screen.getByRole("region", { name: "Zen workspace" });
     expect(surface).toHaveStyle({
       backgroundImage: 'url("zen-backgrounds/nordic-fjord-aurora.jpg")',
       backgroundSize: "contain",
@@ -334,7 +334,7 @@ describe("ZenSurface", () => {
       />,
     );
     expect(container.querySelector("[data-octant-app-backdrop]")).toBeNull();
-    expect(screen.getByRole("application", { name: "Zen workspace" })).toHaveStyle({
+    expect(screen.getByRole("region", { name: "Zen workspace" })).toHaveStyle({
       backgroundColor: "var(--oct-bg)",
     });
     vi.restoreAllMocks();
@@ -533,14 +533,15 @@ describe("ZenSurface", () => {
 
     // A gradient is already smooth: the pane draws it behind itself, offset
     // by where the window stands so it lines up with the ground around it.
-    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    const surface = screen.getByRole("region", { name: "Zen workspace" });
     expect(surface).toHaveAttribute("data-glass-ground", "smooth");
     expect(surface.style.getPropertyValue("--zen-frost-image")).toContain("linear-gradient");
     const pane = screen.getByRole("group", { name: "Notes" });
     expect(pane.style.getPropertyValue("--zen-pane-x")).toBe("40px");
     expect(pane.style.getPropertyValue("--zen-pane-y")).toBe("64px");
 
-    // The application's ground is not Zen's to blur.
+    // A space on the application's ground with no ground to show stands on
+    // the plain page, which has nothing to blur.
     rerender(
       <ZenSurface
         {...surfaceProps}
@@ -560,6 +561,160 @@ describe("ZenSurface", () => {
       />,
     );
     expect(surface).toHaveAttribute("data-glass-ground", "plain");
+  });
+
+  it("frosts the application's ground where it is a picture, and keeps the dense fill where it is printed in characters or drawn", async () => {
+    // jsdom loads no picture and has no canvas: here a picture loads as soon
+    // as it is asked for, the canvas draws nothing, and every frost is one blob.
+    const read: string[] = [];
+    class LoadedPicture {
+      decoding = "auto";
+      naturalWidth = 1600;
+      naturalHeight = 900;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      #src = "";
+      get src(): string {
+        return this.#src;
+      }
+      set src(value: string) {
+        this.#src = value;
+        read.push(value);
+        queueMicrotask(() => this.onload?.());
+      }
+      decode(): Promise<void> {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal("Image", LoadedPicture);
+    const context: Partial<CanvasRenderingContext2D> = {
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      fillRect: vi.fn(),
+      filter: "none",
+      globalAlpha: 1,
+      globalCompositeOperation: "source-over",
+      imageSmoothingEnabled: true,
+      imageSmoothingQuality: "low",
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      context as CanvasRenderingContext2D,
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
+      callback(new Blob([], { type: "image/png" })),
+    );
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) =>
+      blob instanceof Blob && blob.type === "image/png" ? "blob:frost" : "blob:photo",
+    );
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const restoreSize = withSurfaceSize(1200, 800);
+    const note: ZenElementPayload = {
+      elementId,
+      kind: "notes",
+      widgetVersion: 0 as AggregateVersion,
+      content: "On glass",
+      geometry: { x: 40, y: 64, width: 360, height: 220 },
+      zIndex: 1,
+      minimized: false,
+      locked: false,
+    };
+    const base = makeSpace([note]);
+    const fetcher = vi.fn(async () => new Blob([], { type: "image/jpeg" }));
+    const surfaceProps = {
+      appBackgroundFetcher: fetcher,
+      barCollapsed: false,
+      onExit: () => undefined,
+      onExpandBar: () => undefined,
+      onHideBar: () => undefined,
+      onUpdateElement: () => undefined,
+      onUpdateViewport: () => undefined,
+      space: {
+        ...base,
+        appearance: { ...base.appearance, background: { kind: "theme" as const } },
+      },
+    };
+    const root = document.documentElement;
+    try {
+      const { rerender } = render(<ZenSurface {...surfaceProps} appBackground={APP_GROUND} />);
+
+      // A moving first-party picture is frosted from its still frame, laid
+      // out like the ground and offset by where the window stands.
+      const surface = screen.getByRole("region", { name: "Zen workspace" });
+      await waitFor(() => expect(surface).toHaveAttribute("data-glass-ground", "picture"));
+      expect(read).toContain("zen-backgrounds/perspective-dot-plane.jpg");
+      expect(surface.style.getPropertyValue("--zen-frost-image")).toBe('url("blob:frost")');
+      const pane = screen.getByRole("group", { name: "Notes" });
+      expect(pane.style.getPropertyValue("--zen-pane-x")).toBe("40px");
+
+      // An ASCII print is darker and flatter than its picture once blurred,
+      // so a frost of the picture would not match the ground around a pane.
+      rerender(
+        <ZenSurface
+          {...surfaceProps}
+          appBackground={{ ...APP_GROUND, effect: { kind: "ascii", cell: 14, levels: 8 } }}
+        />,
+      );
+      expect(surface).toHaveAttribute("data-glass-ground", "plain");
+
+      // A picture with a light print is frosted from the print the window's
+      // scheme shows.
+      root.dataset.octantThemeMode = "light";
+      rerender(
+        <ZenSurface
+          {...surfaceProps}
+          appBackground={{
+            ...APP_GROUND,
+            backgroundId: "soft-glow",
+            backgroundUrl: "zen-backgrounds/soft-glow.jpg",
+            backgroundStillUrl: "zen-backgrounds/soft-glow.jpg",
+            backgroundLightUrl: "zen-backgrounds/soft-glow-light.jpg",
+            backgroundAnimated: false,
+          }}
+        />,
+      );
+      await waitFor(() => expect(surface).toHaveAttribute("data-glass-ground", "picture"));
+      expect(read).toContain("zen-backgrounds/soft-glow-light.jpg");
+      expect(read).not.toContain("zen-backgrounds/soft-glow.jpg");
+
+      // A person's photo is read through the window's own authority, and the
+      // pane keeps the dense fill until it has been.
+      rerender(
+        <ZenSurface
+          {...surfaceProps}
+          appBackground={{
+            ...APP_GROUND,
+            kind: "photo",
+            backgroundId: "photo-of-the-sea",
+            backgroundUrl: null,
+            backgroundStillUrl: null,
+            backgroundAnimated: false,
+          }}
+        />,
+      );
+      expect(surface).toHaveAttribute("data-glass-ground", "plain");
+      await waitFor(() => expect(surface).toHaveAttribute("data-glass-ground", "picture"));
+      expect(fetcher).toHaveBeenCalledWith("photo-of-the-sea");
+
+      // A drawn ground is drawn live from the theme's ink and accent: there
+      // is no picture to blur.
+      rerender(
+        <ZenSurface
+          {...surfaceProps}
+          appBackground={{
+            ...APP_GROUND,
+            kind: "characters",
+            backgroundId: null,
+            backgroundUrl: null,
+            backgroundStillUrl: null,
+          }}
+        />,
+      );
+      expect(surface).toHaveAttribute("data-glass-ground", "plain");
+    } finally {
+      delete root.dataset.octantThemeMode;
+      restoreSize();
+      vi.restoreAllMocks();
+    }
   });
 
   it("forces readable opaque elements when transparency is reduced", () => {
@@ -1636,6 +1791,14 @@ describe("ZenSurface", () => {
     );
 
     onUpdateElement.mockClear();
+    fireEvent.keyDown(card, { key: "ArrowLeft", altKey: true });
+    expect(onUpdateElement).toHaveBeenCalledWith(
+      expect.objectContaining({
+        geometry: expect.objectContaining({ width: 224 }),
+      }),
+    );
+
+    onUpdateElement.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Minimize Resize me" }));
     expect(onUpdateElement).toHaveBeenLastCalledWith(
       expect.objectContaining({ elementId, minimized: true }),
@@ -1877,7 +2040,7 @@ describe("ZenSurface", () => {
       />,
     );
 
-    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    const surface = screen.getByRole("region", { name: "Zen workspace" });
     surface.focus();
     fireEvent.keyDown(surface, { key: "Escape" });
     expect(onExit).toHaveBeenCalledOnce();

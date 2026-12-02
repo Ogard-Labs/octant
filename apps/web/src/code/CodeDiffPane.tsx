@@ -46,6 +46,7 @@ import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { MonacoDiffAdapter } from "./MonacoDiffAdapter";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
 import { parseUnifiedDiff, diffModelRowSources, type ParsedDiffFile } from "./unifiedDiff";
+import { inferDiffLanguage } from "./inferDiffLanguage";
 import { UnifiedDiffList } from "./UnifiedDiffList";
 import { CodeSelectedHunks } from "./CodeSelectedHunks";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -454,17 +455,26 @@ function AvailableDiff(
     !files.some((file) => file.path === selectedPath);
   const selected =
     files.find((file) => file.path === selectedPath) ?? (selectionMissing ? undefined : files[0]);
-  const trackedEntry =
-    selected === undefined ||
-    selected.nonUtf8Path === true ||
-    (selected.nonUtf8PreviousPath === true && selected.copied !== true)
+  const discardPathFor = (file: ParsedDiffFile | undefined): CodeRelativePath | undefined => {
+    if (
+      file === undefined ||
+      file.nonUtf8Path === true ||
+      (file.nonUtf8PreviousPath === true && file.copied !== true)
+    ) {
+      return undefined;
+    }
+    const entry = tracked.get(file.path);
+    if (entry === undefined || (file.nonUtf8PreviousPath === true && entry.index === "R")) {
+      return undefined;
+    }
+    return entry.path;
+  };
+  const trackedPath = discardPathFor(selected);
+  const confirmingFile =
+    confirmingDiscard === undefined
       ? undefined
-      : tracked.get(selected.path);
-  const trackedPath =
-    trackedEntry === undefined ||
-    (selected?.nonUtf8PreviousPath === true && trackedEntry.index === "R")
-      ? undefined
-      : trackedEntry.path;
+      : files.find((file) => file.path === confirmingDiscard);
+  const confirmingTrackedPath = discardPathFor(confirmingFile);
   const changedCount = files.length > 0 ? files.length : props.snapshot.changedPaths.length;
   const totals =
     content.kind === "ready"
@@ -736,6 +746,26 @@ function AvailableDiff(
           {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
         />
       ) : null}
+      <OctantDialogPresence>
+        {confirmingFile !== undefined && confirmingTrackedPath !== undefined ? (
+          <OctantConfirmDialog
+            title="Discard changes?"
+            confirmLabel="Discard changes"
+            cancelLabel="Keep changes"
+            destructive
+            pending={discarding}
+            onCancel={() => setConfirmingDiscard(undefined)}
+            onConfirm={() => void discard(confirmingTrackedPath)}
+          >
+            Discard uncommitted changes to {confirmingFile.path}? This cannot be undone.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+      {discardMessage === undefined ? null : (
+        <p className="code-diff-pane__discard-message" role="status">
+          {discardMessage}
+        </p>
+      )}
       {selected === undefined ? (
         files.length === 0 ? null : (
           <nav aria-label="Choose a captured file">
@@ -767,6 +797,13 @@ function AvailableDiff(
             <UnifiedDiffList
               files={displayFiles}
               getScrollElement={() => reviewStack.current}
+              {...(mayDiscard
+                ? {
+                    canDiscardFile: (file: ParsedDiffFile) => discardPathFor(file) !== undefined,
+                    discarding,
+                    onDiscardFile: (path: string) => setConfirmingDiscard(path),
+                  }
+                : {})}
               {...(props.diff.state === "available" && providerReadsAvailable
                 ? { onReadProviderFile: readProviderFile }
                 : {})}
@@ -852,26 +889,6 @@ function AvailableDiff(
                 </OctantButton>
               ) : null}
             </div>
-            <OctantDialogPresence>
-              {confirmingDiscard === selected.path && trackedPath !== undefined ? (
-                <OctantConfirmDialog
-                  title="Discard changes?"
-                  confirmLabel="Discard changes"
-                  cancelLabel="Keep changes"
-                  destructive
-                  pending={discarding}
-                  onCancel={() => setConfirmingDiscard(undefined)}
-                  onConfirm={() => void discard(trackedPath)}
-                >
-                  Discard uncommitted changes to {selected.path}? This cannot be undone.
-                </OctantConfirmDialog>
-              ) : null}
-            </OctantDialogPresence>
-            {discardMessage === undefined ? null : (
-              <p className="code-diff-pane__discard-message" role="status">
-                {discardMessage}
-              </p>
-            )}
             {selected.binary ? (
               <p role="status">
                 This file changed without a textual diff, so there is nothing to compare.
@@ -879,7 +896,7 @@ function AvailableDiff(
             ) : (
               <MonacoDiffAdapter
                 ariaLabel={`Diff for ${selected.path}`}
-                language="plaintext"
+                language={inferDiffLanguage(selected.path)}
                 {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
                 modelUriBase={modelUriBase(
                   props.diff.checkoutId,

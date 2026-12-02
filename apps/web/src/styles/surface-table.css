@@ -45,6 +45,10 @@
   background: var(--oct-wash-hover);
 }
 
+.surface-table__row[data-selected="true"] {
+  background: var(--oct-fg-soft);
+}
+
 /* The button that opens a row. The shared button recipe gives a button one
    line's height, inline padding and a border; a row of two lines needs its
    own height, and the padding and border would push its words off the column

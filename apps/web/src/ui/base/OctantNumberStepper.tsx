@@ -39,6 +39,19 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
     setDraft(String(normalized));
     props.onChange(normalized);
   };
+  const commitDraft = () => {
+    const trimmed = draft.trim();
+    if (trimmed === "") {
+      setDraft(String(props.value));
+      return;
+    }
+    const next = Number(trimmed);
+    if (!Number.isFinite(next)) {
+      setDraft(String(props.value));
+      return;
+    }
+    commit(next);
+  };
 
   if (props.field === true) {
     return (
@@ -62,9 +75,9 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
               props.onChange(Number(next.toFixed(decimals)));
             }
           }}
-          onBlur={() => {
-            const next = Number(draft);
-            commit(Number.isFinite(next) ? next : props.value);
+          onBlur={commitDraft}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commitDraft();
           }}
           step={step}
           type="number"
@@ -104,9 +117,9 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
             props.onChange(Number(next.toFixed(decimals)));
           }
         }}
-        onBlur={() => {
-          const next = Number(draft);
-          commit(Number.isFinite(next) ? next : props.value);
+        onBlur={commitDraft}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commitDraft();
         }}
         step={step}
         type="number"

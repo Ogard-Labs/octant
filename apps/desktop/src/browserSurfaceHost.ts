@@ -1985,30 +1985,25 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     // stored profile share a session across contexts. The listener each new tab
     // installs therefore routes by the page that failed, not by the context that
     // installed it last.
-    const webContentsId = view.webContents.id;
+    const webContentsId = tab.contentsId;
     if (webContentsId !== undefined) surfaceByWebContents.set(webContentsId, owned);
-    // The page a request belongs to: the tab it came from, else this one.
-    const requestPage = (surface: OwnedSurface, id: number | undefined): string =>
-      (
-        surface.tabs.find((entry) => entry.view.webContents.id === id)?.view ?? view
-      ).webContents.getURL();
-    view.webContents.session.webRequest?.onErrorOccurred((details) => {
-      const target =
-        details.webContentsId === undefined
-          ? owned
-          : surfaceByWebContents.get(details.webContentsId);
-      if (target === undefined || !diagnosable(target, requestPage(target, details.webContentsId)))
-        return;
-      recordFailedRequest(target, details);
+    const diagnosticRequestContext = (id: number | undefined): OwnedSurface | undefined => {
+      const surface = id === undefined ? owned : surfaceByWebContents.get(id);
+      const page = surface?.tabs.find((entry) =>
+        id === undefined ? entry === tab : entry.contentsId === id,
+      );
+      // Closing a page can deliver a final request callback after Electron has
+      // torn down its WebContents, including when a Nightly lease is revoked.
+      if (surface === undefined || page === undefined || page.contents.isDestroyed()) return;
+      if (diagnosable(surface, page.contents.getURL())) return surface;
+    };
+    tab.contents.session.webRequest?.onErrorOccurred((details) => {
+      const target = diagnosticRequestContext(details.webContentsId);
+      if (target !== undefined) recordFailedRequest(target, details);
     });
-    view.webContents.session.webRequest?.onCompleted?.((details) => {
-      const target =
-        details.webContentsId === undefined
-          ? owned
-          : surfaceByWebContents.get(details.webContentsId);
-      if (target === undefined || !diagnosable(target, requestPage(target, details.webContentsId)))
-        return;
-      recordHttpError(target, details);
+    tab.contents.session.webRequest?.onCompleted?.((details) => {
+      const target = diagnosticRequestContext(details.webContentsId);
+      if (target !== undefined) recordHttpError(target, details);
     });
     view.webContents.on("context-menu", (_event: unknown, raw?: unknown) => {
       if (

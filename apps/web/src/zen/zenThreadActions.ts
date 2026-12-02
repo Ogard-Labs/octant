@@ -66,3 +66,21 @@ export function resolveZenProjectTerminalTarget(
   }
   return undefined;
 }
+
+/** The threads a desk already holds as thread cards, by thread id. */
+export function zenPinnedThreadIds(
+  space: {
+    readonly elements: ReadonlyArray<{
+      readonly kind: string;
+      readonly sourceContext?: { readonly threadId: string } | null;
+    }>;
+  } | null,
+): ReadonlySet<string> {
+  return new Set(
+    (space?.elements ?? []).flatMap((element) =>
+      element.kind === "thread" && element.sourceContext != null
+        ? [String(element.sourceContext.threadId)]
+        : [],
+    ),
+  );
+}

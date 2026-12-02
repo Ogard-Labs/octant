@@ -1162,15 +1162,23 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   }
 }
 
+html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="true"] {
+  animation: none;
+}
+
 /* Syntax the one renderer added that the two hand-written parsers it replaced
    could not produce: a table, a nested list, and struck text. Without these a
    table arrived with browser default borders, which read as a foreign object
    on a dark ground. */
-.chat-rich-text table {
-  display: block;
-  width: fit-content;
+/* Keep semantic table display intact on <table> while allowing wide tables to
+   scroll horizontally inside a keyboard-focusable wrapper. */
+.chat-rich-text .markdown-table-wrap {
   max-width: 100%;
   overflow-x: auto;
+}
+.chat-rich-text table {
+  display: table;
+  width: 100%;
   border-collapse: collapse;
   font-size: var(--oct-text-sm);
 }
@@ -1275,4 +1283,21 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 
 ::highlight(transcript-find-current) {
   background-color: color-mix(in srgb, var(--oct-accent) 60%, transparent);
+}
+
+/* The to-do a new-thread draft was started from, beside Create from. */
+/* Inset to the composer card's own edge, which sits one step in. */
+.draft-todo-source {
+  display: inline-flex;
+  padding-inline: var(--oct-space-2);
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.draft-todo-source__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

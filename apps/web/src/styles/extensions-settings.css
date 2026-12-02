@@ -238,6 +238,10 @@
   gap: var(--oct-space-2);
 }
 
+.mcp-server-values__row:has(> :nth-child(5)) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto auto;
+}
+
 .mcp-server-values__secret {
   display: inline-flex;
   align-items: center;

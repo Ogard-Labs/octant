@@ -59,10 +59,12 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
           accept={props.accept}
           disabled={props.busy === true}
           id={inputId}
+          multiple
           onChange={(event) => {
-            const file = event.currentTarget.files?.item(0);
+            const files = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = "";
-            if (file !== null && file !== undefined && canChoose()) props.onFileSelected(file);
+            if (files.length === 0 || !canChoose()) return;
+            for (const file of files) props.onFileSelected(file);
           }}
           ref={input}
           tabIndex={-1}

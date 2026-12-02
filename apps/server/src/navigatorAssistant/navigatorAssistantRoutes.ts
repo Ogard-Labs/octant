@@ -1,4 +1,5 @@
 import { decodeNavigatorProposalDecision, type WindowId } from "@octant/contracts";
+import type { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import type { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import type { NavigatorProposalService } from "./navigatorProposalService";
 import { authenticateRouteWindowId } from "../principalRouteContext";
@@ -18,6 +19,8 @@ const COMMANDS_PATH = "/api/navigator-assistant/commands";
 const PROPOSALS_PATH = "/api/navigator-assistant/proposals";
 const DECIDE_PROPOSAL_PATH = "/api/navigator-assistant/proposals/decide";
 const TAKE_OPENS_PATH = "/api/navigator-assistant/opens/take";
+const FOLLOWED_PATH = "/api/navigator-assistant/followed";
+const CLEAR_FOLLOWED_PATH = "/api/navigator-assistant/followed/clear";
 
 function corsHeaders(origin: string | null): Record<string, string> {
   return {
@@ -40,6 +43,8 @@ export interface NavigatorAssistantRouteDependencies {
   readonly proposals: Pick<NavigatorProposalService, "list" | "decide">;
   /** What Navigator asked this window to show and it has not shown yet. */
   readonly opens: Pick<NavigatorOpenRequests, "take">;
+  /** The threads this window's confirmed cards started or messaged. */
+  readonly followed: Pick<NavigatorFollowedThreads, "list" | "clear">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
    * Authorize the authenticated window for the host-owned Navigator surface.
@@ -61,7 +66,8 @@ export interface NavigatorAssistantRouteDependencies {
  *
  * Every endpoint is window-capability authenticated and then authorized
  * before a service is touched: reading the snapshot, posting the one command,
- * and listing and answering what Navigator asked to do. Navigator itself
+ * listing and answering what Navigator asked to do, and listing or clearing
+ * the threads this window's confirmed cards started or messaged. Navigator itself
  * changes nothing here. An answer is the person's: only a confirm from the
  * window whose turn raised the ask acts, through the command path that
  * person's own click takes, and only a local window reaches this surface.
@@ -100,7 +106,9 @@ export function createNavigatorAssistantRouteHandler(
       (request.method === "POST" && url.pathname === COMMANDS_PATH) ||
       (request.method === "GET" && url.pathname === PROPOSALS_PATH) ||
       (request.method === "POST" && url.pathname === DECIDE_PROPOSAL_PATH) ||
-      (request.method === "POST" && url.pathname === TAKE_OPENS_PATH)
+      (request.method === "POST" && url.pathname === TAKE_OPENS_PATH) ||
+      (request.method === "GET" && url.pathname === FOLLOWED_PATH) ||
+      (request.method === "POST" && url.pathname === CLEAR_FOLLOWED_PATH)
     ) {
       // Authorize before the service is reached, so an unauthorized caller
       // cannot create the Navigator conversation or spend a provider turn.
@@ -120,6 +128,18 @@ export function createNavigatorAssistantRouteHandler(
     if (request.method === "POST" && url.pathname === TAKE_OPENS_PATH) {
       return json(
         { kind: "navigator-open-list", opens: dependencies.opens.take(windowId) },
+        200,
+        origin,
+      );
+    }
+
+    if (
+      (request.method === "GET" && url.pathname === FOLLOWED_PATH) ||
+      (request.method === "POST" && url.pathname === CLEAR_FOLLOWED_PATH)
+    ) {
+      if (request.method === "POST") dependencies.followed.clear(windowId);
+      return json(
+        { kind: "navigator-followed-list", threads: dependencies.followed.list(windowId) },
         200,
         origin,
       );

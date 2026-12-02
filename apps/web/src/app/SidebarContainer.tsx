@@ -190,7 +190,7 @@ export interface SidebarContainerProps {
   readonly linearIssuesRead: boolean;
   readonly navigation: ShellNavigationModel;
   readonly navigatorAvailable: boolean;
-  readonly navigatorRail: { readonly open: boolean; readonly asks: number };
+  readonly navigatorRail: NonNullable<ShellSidebarProps["navigatorRail"]>;
   readonly openSidebarThreadIds?: ReadonlyArray<string>;
   readonly projectErrorMessage?: string;
   readonly projectStatus: ProjectController["status"];

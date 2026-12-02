@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 import { space } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
 import type { MoreMenuSection } from "./MoreMenu";
@@ -25,32 +25,36 @@ export function MoreMenuSheet(props: {
       title={props.label}
       visible={props.open}
     >
-      {sections.map((section) => (
-        <ListSection key={section.id} title={section.title}>
-          {section.items.map((item, index) => (
-            <ListRow
-              accessory={item.checked === true ? "check" : "none"}
-              {...(item.icon === undefined ? {} : { icon: item.icon })}
-              key={item.id}
-              label={item.label}
-              last={index === section.items.length - 1}
-              onPress={
-                item.disabled === true
-                  ? undefined
-                  : () => {
-                      props.onClose();
-                      item.onPress();
-                    }
-              }
-              testID={`${props.testID}-${section.id}-${item.id}`}
-            />
-          ))}
-        </ListSection>
-      ))}
+      <ScrollView bounces={false} contentContainerStyle={styles.scrollContent}>
+        {sections.map((section) => (
+          <ListSection key={section.id} title={section.title}>
+            {section.items.map((item, index) => (
+              <ListRow
+                accessory={item.checked === true ? "check" : "none"}
+                disabled={item.disabled === true}
+                {...(item.icon === undefined ? {} : { icon: item.icon })}
+                key={item.id}
+                label={item.label}
+                last={index === section.items.length - 1}
+                onPress={
+                  item.disabled === true
+                    ? undefined
+                    : () => {
+                        props.onClose();
+                        item.onPress();
+                      }
+                }
+                testID={`${props.testID}-${section.id}-${item.id}`}
+              />
+            ))}
+          </ListSection>
+        ))}
+      </ScrollView>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
   sheet: { paddingBottom: space.lg },
+  scrollContent: { paddingBottom: space.sm },
 });

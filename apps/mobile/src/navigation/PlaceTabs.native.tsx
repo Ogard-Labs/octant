@@ -138,7 +138,10 @@ export function PlaceTabs(props: PlaceTabsProps) {
           props.onSelect(place);
         }}
         onTabSelectionPrevented={(event) => {
-          if (event.nativeEvent.preventedScreenKey === NEW_KEY) props.onNew();
+          if (event.nativeEvent.preventedScreenKey === NEW_KEY) {
+            hapticSelect();
+            props.onNew();
+          }
         }}
       >
         {shippedMobilePlaces().map((place) => {
@@ -185,7 +188,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
             </Tabs.Screen>
           );
         })}
-        {NEW_IS_A_TAB && !props.newDisabled ? (
+        {NEW_IS_A_TAB && !props.newHidden && !props.newDisabled ? (
           <Tabs.Screen
             ios={{
               icon: { type: "sfSymbol", name: "square.and.pencil" },

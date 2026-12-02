@@ -23,6 +23,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField, type OctantSelectOption } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { designFrameDimensions, type DesignFontRuntime } from "../blocks/designDocument";
 import { STUDIO_FRAME_PRESETS, type StudioFramePreset } from "./studioTypes";
 
@@ -379,40 +380,46 @@ export function DesignInspectorPanel({
               </span>
               <span className="design-studio__row-actions">
                 {onAttachLayer === undefined ? null : (
+                  <OctantTooltip label="Attach layer to thread">
+                    <OctantButton
+                      aria-label="Attach layer to thread"
+                      onClick={() =>
+                        onAttachLayer(
+                          String(activeFrame.frameId),
+                          selectedLayer.id,
+                          `${activeFrame.title} #${selectedLayer.id}`,
+                        )
+                      }
+                      size="icon-sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Paperclip aria-hidden="true" size={12} />
+                    </OctantButton>
+                  </OctantTooltip>
+                )}
+                <OctantTooltip label="Duplicate layer">
                   <OctantButton
-                    aria-label="Attach layer to thread"
-                    onClick={() =>
-                      onAttachLayer(
-                        String(activeFrame.frameId),
-                        selectedLayer.id,
-                        `${activeFrame.title} #${selectedLayer.id}`,
-                      )
-                    }
+                    aria-label="Duplicate selected layer"
+                    onClick={() => onDuplicateLayer(selectedLayer.id)}
                     size="icon-sm"
                     type="button"
                     variant="ghost"
                   >
-                    <Paperclip aria-hidden="true" size={12} />
+                    <Copy aria-hidden="true" size={12} />
                   </OctantButton>
-                )}
-                <OctantButton
-                  aria-label="Duplicate selected layer"
-                  onClick={() => onDuplicateLayer(selectedLayer.id)}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <Copy aria-hidden="true" size={12} />
-                </OctantButton>
-                <OctantButton
-                  aria-label="Delete selected layer"
-                  onClick={() => onDeleteLayer(selectedLayer.id)}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <Trash2 aria-hidden="true" size={12} />
-                </OctantButton>
+                </OctantTooltip>
+                <OctantTooltip label="Delete layer">
+                  <OctantButton
+                    aria-label="Delete selected layer"
+                    onClick={() => onDeleteLayer(selectedLayer.id)}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Trash2 aria-hidden="true" size={12} />
+                  </OctantButton>
+                </OctantTooltip>
               </span>
             </header>
 

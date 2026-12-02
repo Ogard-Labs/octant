@@ -1,9 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, RefreshCw } from "../ui/icons";
 import type {
   ProviderLimitsCaptureStatus,
   ProviderUsageLimitsClient,
 } from "@octant/client-runtime/provider-usage-limits-client";
+import {
+  ALL_ENVIRONMENTS,
+  type EnvironmentSelection,
+} from "@octant/client-runtime/environment-selection";
+import {
+  mergeProviderLimitAccounts,
+  providerLimitAccounts,
+  type ProviderLimitAccount,
+} from "@octant/client-runtime/paired-provider-usage-limits";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type {
   ProviderInstance,
   ProviderServiceLimits,
@@ -15,6 +25,8 @@ import { SurfaceSection } from "../surface/SurfaceHeader";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { EnvironmentFilter } from "../shell/EnvironmentFilter";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { driverLabel } from "../providers/providerSettingsPresentation";
 import {
@@ -33,6 +45,7 @@ import {
   type LimitWindowReading,
 } from "./limitPace";
 import { UsageInfoMark } from "./UsageInfoMark";
+import { usePairedProviderLimits } from "./usePairedProviderLimits";
 import "../styles/usage.css";
 
 const CAPTURE_POLL_INTERVAL_MS = 2_000;
@@ -77,10 +90,8 @@ export function ProviderUsageLimitsPanel(props: {
   );
   const [captureBusyId, setCaptureBusyId] = useState<string>();
   const [captureNotices, setCaptureNotices] = useState<Readonly<Record<string, string>>>({});
-  const names = useMemo(
-    () => new Map(props.instances.map((instance) => [String(instance.id), instance])),
-    [props.instances],
-  );
+  const paired = usePairedProviderLimits(props.compact !== true);
+  const [selection, setSelection] = useState<EnvironmentSelection>(ALL_ENVIRONMENTS);
   const stopCapturePoll = useCallback(() => {
     if (pollTimer.current !== undefined) {
       clearInterval(pollTimer.current);
@@ -275,117 +286,154 @@ export function ProviderUsageLimitsPanel(props: {
     };
   }, [load, stopCapturePoll]);
   useEffect(() => {
-    const resets =
-      snapshot?.entries
-        .flatMap((entry) => {
-          const limits =
-            entry.status === "available"
-              ? entry.limits
-              : entry.status === "failed"
-                ? entry.staleLimits
-                : undefined;
-          if (limits === undefined) return [];
-          return [
-            limits.requests,
-            limits.tokens,
-            limits.concurrency,
-            ...(limits.rateLimitWindows ?? []),
-          ].flatMap((bucket) =>
-            "resetsAt" in bucket && bucket.resetsAt !== undefined
-              ? [Date.parse(bucket.resetsAt)]
-              : [],
-          );
-        })
-        .filter((reset) => reset > now) ?? [];
+    const entries = [
+      ...(snapshot?.entries ?? []),
+      ...paired.hosts.flatMap((host) => host.accounts.map((account) => account.entry)),
+    ];
+    const resets = entries
+      .flatMap((entry) => {
+        const limits =
+          entry.status === "available"
+            ? entry.limits
+            : entry.status === "failed"
+              ? entry.staleLimits
+              : undefined;
+        if (limits === undefined) return [];
+        return [
+          limits.requests,
+          limits.tokens,
+          limits.concurrency,
+          ...(limits.rateLimitWindows ?? []),
+        ].flatMap((bucket) =>
+          "resetsAt" in bucket && bucket.resetsAt !== undefined
+            ? [Date.parse(bucket.resetsAt)]
+            : [],
+        );
+      })
+      .filter((reset) => reset > now);
     const delay = Math.max(1, Math.min(60_000, ...resets.map((reset) => reset - Date.now())));
     const timer = setTimeout(() => setNow(Date.now()), delay);
     return () => clearTimeout(timer);
-  }, [snapshot, now]);
+  }, [snapshot, paired.hosts, now]);
 
-  const visible = snapshot?.entries.filter((entry) => names.has(String(entry.providerInstanceId)));
-  const captureFor = (entry: ProviderUsageLimitsEntry): ProviderLimitsCaptureStatus | undefined =>
-    captures[String(entry.providerInstanceId)];
+  const local = providerLimitAccounts(
+    LOCAL_HOST_ID,
+    snapshot,
+    props.instances,
+    paired.hosts.length === 0 ? undefined : "This computer",
+  );
+  const {
+    localSelected,
+    shownHosts,
+    accounts: visible,
+  } = mergeProviderLimitAccounts(local, paired.hosts, selection);
+  const captureFor = (account: ProviderLimitAccount): ProviderLimitsCaptureStatus | undefined =>
+    String(account.hostId) === String(LOCAL_HOST_ID)
+      ? captures[String(account.entry.providerInstanceId)]
+      : undefined;
   // A provider with more than one account reads as one row: a bar per limit
   // window with a segment per account. Its accounts' own rows fold into it.
-  const pooled = useMemo(
-    () =>
-      // A provider with no window to draw keeps its accounts on their own
-      // rows, where a quota warning is not hidden behind Each account.
-      poolProviderLimits({
-        entries: visible ?? [],
-        instances: props.instances,
-        now,
-        refreshFailed,
-      }).filter((provider) => provider.accounts.length > 1 && provider.windows.length > 0),
-    [visible, props.instances, now, refreshFailed],
+  // A provider with no window to draw keeps its accounts on their own rows.
+  const pooled = poolProviderLimits({ accounts: visible, now, refreshFailed }).filter(
+    (provider) => provider.accounts.length > 1 && provider.windows.length > 0,
   );
   const pooledIds = new Set(
-    pooled.flatMap((provider) => provider.accounts.map((account) => String(account.id))),
+    pooled.flatMap((provider) => provider.accounts.map((account) => account.key)),
   );
   // Providers that cannot report limits collapse into one closing row instead
   // of a wall of identical cards; the runtime's reason still names each.
   // An account that has not reported yet sits in its provider's pool as No
   // reading, so it is not listed again here; one with a capture keeps its row.
-  const unavailable =
-    visible?.filter(
-      (entry): entry is Extract<ProviderUsageLimitsEntry, { status: "unavailable" }> =>
-        entry.status === "unavailable" &&
-        captureFor(entry) === undefined &&
-        !pooledIds.has(String(entry.providerInstanceId)),
-    ) ?? [];
+  const unavailable = visible.flatMap((account) =>
+    account.entry.status === "unavailable" &&
+    captureFor(account) === undefined &&
+    !pooledIds.has(account.key)
+      ? [{ account, reason: account.entry.reason }]
+      : [],
+  );
+  const staleOf = (account: ProviderLimitAccount) =>
+    account.stale || (String(account.hostId) === String(LOCAL_HOST_ID) && refreshFailed);
   const body = (
     <>
-      {message === undefined ? null : (
+      {paired.hosts.length === 0 ? null : (
+        <>
+          <p className="surface-section__note">
+            An account signed in on two computers is counted twice.
+          </p>
+          {shownHosts.map((host) =>
+            host.freshness === "ready" ? null : (
+              <p className="surface-section__note" role="status" key={host.hostId}>
+                {host.hostDisplayName} ·{" "}
+                {host.freshness === "stale"
+                  ? "Stale"
+                  : host.freshness === "connecting"
+                    ? "Connecting"
+                    : host.freshness === "unauthorized"
+                      ? "Access refused"
+                      : "Unavailable"}
+              </p>
+            ),
+          )}
+          {!localSelected && shownHosts.length === 0 ? (
+            <p className="surface-section__note" role="status">
+              Select an environment to see its limits.
+            </p>
+          ) : null}
+        </>
+      )}
+      {message === undefined || !localSelected ? null : (
         <p className="surface-section__note" role="status">
           {message}
         </p>
       )}
-      {snapshot === undefined && message === undefined ? (
+      {snapshot === undefined && message === undefined && localSelected ? (
         <p className="surface-section__note" role="status">
           Loading provider limits…
         </p>
       ) : null}
-      {visible?.length === 0 ? (
+      {visible.length === 0 &&
+      ((localSelected && snapshot !== undefined) ||
+        shownHosts.some((host) => host.freshness === "ready")) ? (
         <p className="surface-section__note" role="status">
           No configured providers have reported limits.
         </p>
       ) : null}
-      {visible === undefined || visible.length === 0 ? null : (
+      {visible.length === 0 ? null : (
         <ul className="surface-list provider-limits__list">
           {pooled.map((provider) => (
             <PooledProviderRow
               refreshFailed={refreshFailed}
               compact={props.compact === true}
-              entries={visible}
               key={provider.driverKind}
               now={now}
               provider={provider}
             />
           ))}
-          {visible.map((entry) => {
+          {visible.map((account) => {
+            const { entry } = account;
             const instanceId = String(entry.providerInstanceId);
-            const capture = captureFor(entry);
+            const capture = captureFor(account);
             if (entry.status === "unavailable" && capture === undefined) return null;
-            if (pooledIds.has(instanceId)) return null;
-            const instance = names.get(instanceId);
+            if (pooledIds.has(account.key)) return null;
             const scopeDetail =
               capture?.planTier !== undefined
                 ? `${capture.planTier} · ${limitScope(entry)}`
                 : limitScope(entry);
             const captureBusy = captureBusyId === instanceId;
-            const captureNotice = captureNotices[instanceId];
+            const captureNotice =
+              String(account.hostId) === String(LOCAL_HOST_ID)
+                ? captureNotices[instanceId]
+                : undefined;
             return (
-              <li className="surface-row provider-limits__row" key={instanceId}>
+              <li className="surface-row provider-limits__row" key={account.key}>
                 <div className="surface-row__copy">
                   <span className="provider-limits__identity">
-                    {instance === undefined ? null : (
-                      <ProviderGlyph
-                        displayName={instance.displayName}
-                        driverKind={instance.driverKind}
-                        size={16}
-                      />
-                    )}
-                    <span className="oct-row-label">{instance?.displayName ?? "Provider"}</span>
+                    <ProviderGlyph
+                      displayName={account.displayName}
+                      driverKind={account.driverKind}
+                      size={16}
+                    />
+                    <span className="oct-row-label">{account.displayName}</span>
                   </span>
                   <span className="oct-row-detail">
                     {entry.status === "unavailable" && capture !== undefined
@@ -393,7 +441,10 @@ export function ProviderUsageLimitsPanel(props: {
                       : scopeDetail}
                   </span>
                   {props.compact === true ? null : (
-                    <LimitHeadline now={now} readings={entryReadings(entry, now, refreshFailed)} />
+                    <LimitHeadline
+                      now={now}
+                      readings={entryReadings(entry, now, staleOf(account), account.stale)}
+                    />
                   )}
                 </div>
                 <div className="surface-row__control">
@@ -406,10 +457,8 @@ export function ProviderUsageLimitsPanel(props: {
                       <EntryDetails
                         entry={entry}
                         now={now}
-                        refreshFailed={refreshFailed}
-                        runtime={
-                          instance === undefined ? "This runtime" : driverLabel(instance.driverKind)
-                        }
+                        refreshFailed={staleOf(account)}
+                        runtime={driverLabel(account.driverKind)}
                       />
                     )}
                     {capture === undefined ? null : (
@@ -470,27 +519,17 @@ export function ProviderUsageLimitsPanel(props: {
               </div>
               <div className="surface-row__control">
                 <ul className="provider-limits__quiet-list">
-                  {unavailable.map((entry) => {
-                    const instance = names.get(String(entry.providerInstanceId));
-                    return (
-                      <li key={String(entry.providerInstanceId)}>
-                        {instance === undefined ? null : (
-                          <ProviderGlyph
-                            displayName={instance.displayName}
-                            driverKind={instance.driverKind}
-                            size={16}
-                          />
-                        )}
-                        {instance?.displayName ?? "Provider"} ·{" "}
-                        {unavailableCopy(
-                          entry.reason,
-                          instance === undefined
-                            ? "This runtime"
-                            : driverLabel(instance.driverKind),
-                        )}
-                      </li>
-                    );
-                  })}
+                  {unavailable.map(({ account, reason }) => (
+                    <li key={account.key}>
+                      <ProviderGlyph
+                        displayName={account.displayName}
+                        driverKind={account.driverKind}
+                        size={16}
+                      />
+                      {account.displayName} ·{" "}
+                      {unavailableCopy(reason, driverLabel(account.driverKind))}
+                    </li>
+                  ))}
                 </ul>
               </div>
             </li>
@@ -510,6 +549,22 @@ export function ProviderUsageLimitsPanel(props: {
     <SurfaceSection
       actions={
         <>
+          {paired.hosts.length === 0 ? null : (
+            <EnvironmentFilter
+              hostStates={[
+                {
+                  hostId: LOCAL_HOST_ID,
+                  hostDisplayName: "This computer",
+                  freshness: "ready",
+                  itemCount: local.length,
+                },
+                ...paired.hosts.map((host) => ({ ...host, itemCount: host.accounts.length })),
+              ]}
+              selection={selection}
+              localHostId={String(LOCAL_HOST_ID)}
+              onSelectionChange={setSelection}
+            />
+          )}
           <UsageInfoMark label="About provider limits">
             Provider-reported limits can include usage from other apps. An unreported window stays
             unknown; a reset requires a fresh reading. The marker on a bar is where spending evenly
@@ -517,8 +572,11 @@ export function ProviderUsageLimitsPanel(props: {
           </UsageInfoMark>
           <OctantButton
             aria-label="Refresh provider limits"
-            disabled={busy}
-            onClick={() => void load(true)}
+            disabled={(localSelected && busy) || (!localSelected && shownHosts.length === 0)}
+            onClick={() => {
+              if (localSelected) void load(true);
+              void paired.refresh();
+            }}
             size="sm"
             type="button"
             variant="ghost"
@@ -545,12 +603,11 @@ export function ProviderUsageLimitsPanel(props: {
 function PooledProviderRow(props: {
   readonly compact: boolean;
   readonly provider: PooledProvider;
-  readonly entries: ReadonlyArray<ProviderUsageLimitsEntry>;
   readonly now: number;
   readonly refreshFailed: boolean;
 }) {
   const first = props.provider.accounts[0];
-  const runtime = driverLabel(props.provider.driverKind as ProviderInstance["driverKind"]);
+  const runtime = driverLabel(props.provider.driverKind);
   return (
     <li className="surface-row provider-limits__row provider-limits__row--pooled">
       <div className="surface-row__copy">
@@ -572,25 +629,22 @@ function PooledProviderRow(props: {
           {props.provider.windows.map((window) => (
             <PooledWindowBar key={window.window} now={props.now} window={window} />
           ))}
-          <details className="provider-limits__accounts">
-            <summary>Each account</summary>
-            {props.provider.accounts.map((account) => {
-              const entry = props.entries.find(
-                (candidate) => String(candidate.providerInstanceId) === String(account.id),
-              );
-              return entry === undefined ? null : (
-                <div className="provider-limits__account" key={String(account.id)}>
-                  <p className="oct-row-label">{account.displayName}</p>
-                  <EntryDetails
-                    entry={entry}
-                    now={props.now}
-                    refreshFailed={props.refreshFailed}
-                    runtime={runtime}
-                  />
-                </div>
-              );
-            })}
-          </details>
+          <OctantCollapsible className="provider-limits__accounts" summary="Each account">
+            {props.provider.accounts.map((account) => (
+              <div className="provider-limits__account" key={account.key}>
+                <p className="oct-row-label">{account.displayName}</p>
+                <EntryDetails
+                  entry={account.entry}
+                  now={props.now}
+                  refreshFailed={
+                    account.stale ||
+                    (String(account.hostId) === String(LOCAL_HOST_ID) && props.refreshFailed)
+                  }
+                  runtime={runtime}
+                />
+              </div>
+            ))}
+          </OctantCollapsible>
         </div>
       </div>
     </li>
@@ -623,9 +677,9 @@ function PooledWindowBar(props: { readonly window: PooledWindow; readonly now: n
           // screen reader can reach the meter on its own.
           segment.kind === "reading" &&
           (segment.remainingPercent !== undefined || segment.exhausted) ? (
-            <span className="provider-limits__track" key={segment.providerInstanceId}>
+            <span className="provider-limits__track" key={segment.accountKey}>
               <meter
-                aria-label={`${segment.account}, ${label} remaining${segment.exhausted ? ", limit reached" : ""}`}
+                aria-label={`${segment.account}, ${label} remaining${segment.exhausted ? ", limit reached" : ""}${segment.disconnected ? ", stale" : ""}`}
                 data-state={segment.exhausted ? "exhausted" : "reading"}
                 max={100}
                 min={0}
@@ -647,14 +701,14 @@ function PooledWindowBar(props: { readonly window: PooledWindow; readonly now: n
                     ? "awaiting"
                     : "unreported"
               }
-              key={segment.providerInstanceId}
+              key={segment.accountKey}
             />
           ),
         )}
       </div>
       <ul className="provider-limits__segment-legend">
         {props.window.segments.map((segment) => (
-          <li data-segment={segment.kind} key={segment.providerInstanceId}>
+          <li data-segment={segment.kind} key={segment.accountKey}>
             <span>{segment.account}</span>
             <span>{segmentReading(segment, timestampFormat)}</span>
             {segment.kind === "missing" ? null : (
@@ -1013,12 +1067,14 @@ function ForecastLine(props: { readonly forecast: LimitForecast }) {
 /** A reading a provider's headline can lead with. */
 interface HeadlineReading extends LimitWindowReading {
   readonly account?: string;
+  readonly disconnected?: boolean;
 }
 
 function entryReadings(
   entry: ProviderUsageLimitsEntry,
   now: number,
   refreshFailed: boolean,
+  disconnected = false,
 ): ReadonlyArray<HeadlineReading> {
   const limits =
     entry.status === "available"
@@ -1030,7 +1086,7 @@ function entryReadings(
   const stale = entry.status === "failed" || refreshFailed;
   return windowReadings(limits)
     .filter((reading) => reading.resetsAt === undefined || Date.parse(reading.resetsAt) > now)
-    .map((reading) => ({ ...reading, stale }));
+    .map((reading) => ({ ...reading, stale, disconnected }));
 }
 
 function pooledReadings(provider: PooledProvider): ReadonlyArray<HeadlineReading> {
@@ -1058,6 +1114,7 @@ function LimitHeadline(props: {
     .filter((reading) => reading.exhausted || reading.remainingPercent !== undefined)
     .sort(
       (a, b) =>
+        Number(a.disconnected === true) - Number(b.disconnected === true) ||
         Number(b.exhausted) - Number(a.exhausted) ||
         (a.remainingPercent ?? 0) - (b.remainingPercent ?? 0),
     )[0];
@@ -1068,7 +1125,9 @@ function LimitHeadline(props: {
   const detail = [
     ...(lead.account === undefined ? [] : [lead.account]),
     noneFull ? "No window reported full" : windowLabel(lead.window),
-    ...(lead.stale ? ["last reading, refresh failed"] : []),
+    ...(lead.stale
+      ? [lead.disconnected ? "last reading, stale" : "last reading, refresh failed"]
+      : []),
   ].join(" · ");
   return (
     <div className="provider-limits__headline">

@@ -71,9 +71,9 @@ The former decision archive is history in `docs/legacy/` and has no authority.
 | [Hubs and Nightly](#hubs-and-nightly)                                                 | 9         | 2       | 7            | 0                   |
 | [Code tooling](#code-tooling)                                                         | 2         | 1       | 1            | 0                   |
 | [Disposable desktops](#disposable-desktops)                                           | 4         | 1       | 3            | 0                   |
-| [Bots](#bots)                                                                         | 1         | 0       | 0            | 1                   |
+| [Bots](#bots)                                                                         | 1         | 0       | 1            | 0                   |
 | [To-dos](#to-dos)                                                                     | 1         | 1       | 0            | 0                   |
-| **All areas**                                                                         | **329**   | **229** | **96**       | **4**               |
+| **All areas**                                                                         | **329**   | **229** | **97**       | **3**               |
 
 ## Principles and hard lines
 
@@ -672,6 +672,7 @@ Status: Partly built. Detail: [Architecture: Current Release Boundary](../archit
 Bots, the Nightly shared-host client, public Canvas links, and Browser upload and download manifests take no new scope until [The Full access rule](#the-full-access-rule) is built (maintainer request, 2026-11-12).
 
 - The hold adds no rule to those features and removes none.
+- Navigator's own panel and its face on the rail, the first step of Bots, are not held (maintainer request, 2026-12-01).
 - Windows work is not held (maintainer decision, 2026-11-14).
 
 Status: Designed, not built. Since: 2026-11-12. Detail: [Architecture: Current Release Boundary](../architecture.md#current-release-boundary).
@@ -931,6 +932,7 @@ Input rides the workbench control channel with actor attribution. Agent device t
 - An input of unknown delivery is reported interrupted, and an off-screen point is refused, never clamped.
 - Only an explicit screenshot sends a screen image to the model.
 - `octant_terminal` follows the level: Plan refuses it, Full access runs it, below that each command asks, showing the whole command; one too long to show whole is refused. Work gets it too, as one shell per thread in its folder at the thread's level, never offered to a routine's run; on macOS and Linux it is confined at that level below Full access even outside Strict, and on Windows, which has no Octant sandbox, it runs unconfined outside Strict with every command and input asking below Full access and no answer remembered (maintainer decision, 2026-11-26). The shell outlives the turn that started it, under Strict too, and ends when the agent stops it, or as soon as the thread is archived, its folder changes or its ceiling narrows (Plan, a narrower level, Strict, or a scope or policy no longer current). `run` waits up to 30 seconds; a command still running then is left running and `run` returns its output so far with `commandCompleted: false`, in every terminal the tool drives; while it runs a new `run` is refused as busy, until it ends, is stopped, or, after the agent sent it Ctrl-C through `write`, its shell is back in the foreground with no completion; the next `read` after it ends reports its exit code, and after such an interrupt says it ended with the code unknown (maintainer decisions, 2026-11-17 and 2026-11-26). Code intelligence and GitHub reads stay Code-only, because both are bound to a Code checkout and its delivery repository, and no Work Project repository link will be built (maintainer decision, 2026-11-26).
+- PowerShell reports a clean return as success and preserves the final native exit code when an earlier cmdlet wrote an error. The shell keeps `$LASTEXITCODE` for later input.
 - Checks on a real emulator and a real Mac are maintainer checks still owed.
 
 Not built yet:
@@ -2746,12 +2748,11 @@ Plan limits that a provider reports only from an account endpoint are read with 
 - The host reads the credential only for an enabled instance, sends it nowhere else, and never writes, copies or stores it.
 - A missing allowance reads as unavailable, never 0% used.
 - A hub reads a spoke's plan-limit readings only under the spoke's Usage hub grant item, off by default and checked on every read; a standby standing in may not read them (maintainer decision, 2026-11-26).
-- Limits pools a provider's accounts on this computer as one bar per window with a segment per account, never an averaged share, pooling only accounts of one service (maintainer decision, 2026-11-26).
+- Limits pools one service's accounts by window across this computer and directly paired computers, with a segment per account (maintainer decisions, 2026-11-26 and 2026-12-01). See [Settings: Usage](settings.md#usage) for filtering and stale readings.
 
 Not built yet:
 
 - The hub's merged view of its spokes' readings, and the history totals the Usage item covers: the spoke's read is built, the hub side is not.
-- Pooling accounts across paired computers: it waits on the cross-host read.
 
 Status: Partly built. Detail: [Architecture: Security and authority](../architecture.md#security-and-authority) and [Settings: Models, providers, and skills](settings.md#models-providers-and-skills).
 
@@ -3255,25 +3256,29 @@ A remapped shortcut never runs alongside, or instead of, undo, redo, the clipboa
 
 Status: Built. Since: 2026-11-24. Detail: [Workspace: Reserved keybindings](workspace.md#reserved-keybindings).
 
-### Navigator popover
+### Navigator panel
 
-Navigator is one host-owned conversation, opened as an app-wide popover that shows it with the Chat thread workspace (maintainer decision, 2026-11-30).
+Navigator is one host-owned conversation, shown with the Chat thread workspace in its own panel at the window's right edge, or as an app-wide popover in a window narrower than 1280px (maintainer decisions, 2026-11-30 and 2026-12-01).
 
-- The account menu offers Navigator in every window that has one, before a model is chosen too; the popover then offers the model chooser in place, and Navigator never picks a model itself.
+- The panel is a column of its own beside the workspace, which gives it the room; the sidebar and the icon rail keep their places, and the window stays in use while it is open (maintainer request, 2026-12-01: open as a popup, or to the right in its own panel, and leave the sidebar and rail alone). Closed, it only hides, so its conversation keeps following a reply and opens again where it was. The panel is Navigator's alone: other bots keep the conversation tab of [Bots](#bots) (maintainer decision, 2026-12-01).
+- The account menu offers Navigator in every window that has one, before a model is chosen too; Navigator then offers the model chooser in place, and never picks a model itself.
 - Opening Navigator creates the conversation if the host has none and puts it on the configured model; the composer offers no other model.
 - A turn is an ordinary Chat turn on that thread. Navigator has no command that changes app state.
 - Navigator's model sees the person's open Work and Code threads through the read operations of `octant_threads`, as [Messaging and sibling threads](#messaging-and-sibling-threads) says.
 - Navigator steers and changes settings only by asking: `octant_navigator` raises a card for a message into a thread, a stop, or a change to an app setting, and only the person's confirm acts, as their window, through the thread's own send or Stop or the shell's settings command (maintainer decision, 2026-12-01).
 - The settings Navigator may read and ask to change are a closed list for appearance and thread behaviour; access levels, limits on agents, grants, provider launch settings, updates, modes, the profile and its own model stay with the person in Settings.
-- Navigator shows a thread or a Settings page in the window that sent its turn, with no card, because showing changes nothing (maintainer request, 2026-12-01).
-- Navigator starts a thread only by asking: the card names the Project, the title and the first message, and a confirm starts one thread on the mode's default model at the level a new thread in that Project gets; Navigator names no model and no level (maintainer request, 2026-12-01).
-- Starting several threads from one ask, following up after a turn ends, and acting without a card under an access level are the [Bots](#bots) decision and are not built.
-- The popover is one surface with the caret in its composer; its head holds read replies aloud, Change model and Close, and the thread menu is not offered.
+- Navigator shows a thread or a Settings page in the window that sent its turn, with no card, because showing changes nothing (maintainer request, 2026-12-01). The panel stays open beside what it showed; the popover steps aside.
+- Navigator starts threads only by asking: the card names each thread's Project, title and first message, up to four, and a confirm starts them in order on the mode's default model at the level a new thread in that Project gets; one that cannot start is reported while the rest start, and nothing is retried. Navigator names no model and no level (maintainer request, 2026-12-01).
+- The window that confirmed a start or a message follows those threads in a Following list, the newest eight, held in memory; **Report back** sends a request for a report as the person's own turn. Navigator takes no turn of its own (maintainer decision, 2026-12-01).
+- Navigator's composer offers the thread the window shows as a chip, sent as a `#thread` mention unless removed, within the per-turn mention limit; a Settings page or a Project is not offered (maintainer decision, 2026-12-01).
+- On Zen's desk a waiting thread on this computer in Navigator's list can be pinned to the desk through the desk's own pin.
+- Following up with a turn of Navigator's own and acting without a card under an access level are the [Bots](#bots) decision and are not built.
+- Navigator is one surface with the caret in its composer; its head holds its round face, its name, read replies aloud, Change model and Close, and the thread menu is not offered.
 - The head names the model and says when a reply is on its way. Above the conversation Navigator shows what is waiting and in progress on every computer the window reaches, from the facts the Agents page reads, drawn by the window.
 - Navigator's composer takes `#thread` mentions under the composer's ordinary reach.
-- Navigator, the first bot, leads the icon rail; its icon opens it and carries the count of asks waiting on the person (maintainer request, 2026-12-01).
+- Navigator, the first bot, leads the icon rail; its icon opens and closes it, and its round face says, in the [Bots](#bots) status words and in its accessible name, the count of asks waiting on the person, a reply on its way, a reply that failed, or a reply that ended while it was closed (maintainer request, 2026-12-01). It shows only what this window saw.
 - In Zen the Navigator panel docks at the desk's left edge and a wall stands beside it.
-- The command palette's Open Navigator and the Navigator chord open it; inside Zen they open Zen's Navigator panel on the same conversation.
+- The command palette's Open Navigator opens it and the Navigator chord opens and closes it; inside Zen both open Zen's Navigator panel on the same conversation. The palette opens on Zen's desk too, and a command that acts on the workspace leaves Zen first (maintainer request, 2026-12-01).
 - Navigator's move to a Work conversation as the lead bot is the [Bots](#bots) decision and is not built.
 
 Status: Built. Since: 2026-11-30. Detail: [Workspace: Context and usage](workspace.md#context-and-usage).
@@ -3284,7 +3289,7 @@ Zen is the desk for following several threads at once, from any mode, beside the
 
 - The account menu, the command palette and Settings › Keybindings name it the Zen desk.
 - Its ground, pictures and timer are how the desk looks, not what it is for.
-- Every pane on the desk is clear glass: the ground reads through it blurred and brightened, with a lit rim, a sheen and the desk's largest corner radius. The desktop app's window draws no backdrop filter, so there a pane paints the ground behind itself, and it keeps the dense fill over a ground it cannot draw ([Design system: Translucency](../../DESIGN.md#translucency)).
+- Every pane on the desk is clear glass: the ground reads through it blurred and brightened, with a lit rim, a sheen and the desk's largest corner radius. The desktop app's window draws no backdrop filter, so there a pane paints the ground behind itself, the application's picture or photo included, and keeps the dense fill over a drawn ground, an ASCII print or a picture it cannot read ([Design system: Translucency](../../DESIGN.md#translucency)).
 - What the assistant may do to a space is the [Zen assistant tool](#zen-assistant-tool) decision.
 
 Status: Built. Since: 2026-11-30. Detail: [Workspace: Zen](workspace.md#zen).
@@ -4258,8 +4263,13 @@ A bot is a lasting, app-wide assistant on one host with its own name, role, inst
 - A bot desktop reaches the web only through a host proxy that refuses private and host addresses, and holds no host credential or checkout.
 - A bot signs in only with logins the person gave it, on those logins' sites; the model never reads them.
 - Paired browsers and phones may create bots and answer their cards, except billed desktop starts and login grants.
+- The first step is built on Navigator: its own panel at the window's right edge ([Navigator panel](#navigator-panel)) and its round face on the rail with the status words a bot's face uses: the count of what it waits on the person for, replying, reply failed and new reply (maintainer request, 2026-12-01).
 
-Status: Designed, not built. Since: 2026-11-08. Detail: [Bots](bots.md).
+Not built yet:
+
+- The bot registry, home Projects, Navigator's Work conversation, every bot other than Navigator, and everything after them in the build plan of [Bots](bots.md).
+
+Status: Partly built. Since: 2026-11-08. Detail: [Bots](bots.md).
 
 ## To-dos
 

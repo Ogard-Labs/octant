@@ -22,6 +22,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
@@ -69,6 +70,8 @@ import {
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { AppBackdrop, type BackgroundImageFetcher } from "../theme/AppBackdrop";
 import { useIncreasedContrast } from "../theme/ThemeSettingsProvider";
@@ -333,6 +336,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const [timerMinutes, setTimerMinutes] = useState(DEFAULT_ZEN_TIMER_DURATION_MS / 60_000);
   const [referenceUrl, setReferenceUrl] = useState("");
   const [referenceLabel, setReferenceLabel] = useState("");
+  const [removingElement, setRemovingElement] = useState<ZenElementPayload>();
   const surfaceRef = useRef<HTMLDivElement>(null);
   // Which cards may stream depends on how much of the space is on screen, and
   // the surface fills the window, so the only thing that changes that size is a
@@ -595,16 +599,31 @@ export function ZenSurface(props: ZenSurfaceProps) {
             }
           : props.appBackground;
   const groundEffectLayer = resolveGroundEffect(appearance, props.backgroundImageUrl);
-  // Glass shows the ground through itself. Over a picture that takes the
-  // picture blurred; a colour or a gradient is already smooth and is shown
-  // as it is; and the application's own ground, or no readable picture,
-  // keeps the dense fill.
+  // Glass shows the ground through itself. Over a picture, Zen's or the one
+  // the application's ground shows, that takes the picture blurred; a colour
+  // or a gradient is already smooth and is shown as it is; and a drawn
+  // ground, or no readable picture, keeps the dense fill.
+  const lightScheme = useLightScheme();
+  const appGroundPicture =
+    forceOpaque || appGround === undefined || props.appBackgroundFetcher === undefined
+      ? undefined
+      : resolveAppGroundPicture(appGround, lightScheme);
+  const appGroundPhotoUrl = useAppGroundPhotoUrl(
+    props.appBackgroundFetcher,
+    appGroundPicture?.kind === "photo" ? appGroundPicture.backgroundId : undefined,
+  );
   const frostPicture = forceOpaque
     ? undefined
-    : resolveGroundPicture(background, props.backgroundImageUrl);
+    : appGroundPicture === undefined
+      ? resolveGroundPicture(background, props.backgroundImageUrl)
+      : {
+          src: appGroundPicture.kind === "photo" ? appGroundPhotoUrl : appGroundPicture.src,
+          fill: "cover" as const,
+        };
   const frostUrl = useZenFrost({
     src: frostPicture?.src,
     fill: frostPicture?.fill ?? "cover",
+    opacity: appGroundPicture?.kind === "photo" ? appGroundPicture.opacity : 1,
     viewport: surfaceSize,
   });
   const glassGround = forceOpaque
@@ -711,7 +730,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
     if (element.locked) return;
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      props.onRemoveElement?.(element.elementId);
+      if (props.onRemoveElement !== undefined) {
+        setRemovingElement(element);
+      }
       return;
     }
     if (
@@ -731,13 +752,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
       event.altKey
         ? resizeGeometry(
             element.geometry,
-            event.key === "ArrowRight"
-              ? "e"
-              : event.key === "ArrowLeft"
-                ? "w"
-                : event.key === "ArrowDown"
-                  ? "s"
-                  : "n",
+            event.key === "ArrowLeft" || event.key === "ArrowRight" ? "e" : "s",
             event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0,
             event.key === "ArrowUp" ? -16 : event.key === "ArrowDown" ? 16 : 0,
           )
@@ -758,6 +773,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
   // surface, and a person pressing Escape in the thread picker expects the
   // picker to close, not the whole focus zone.
   const closeTopPanel = useCallback((): boolean => {
+    if (removingElement !== undefined) {
+      return false;
+    }
     if (manualPanel !== null) {
       setManualPanel(null);
       return true;
@@ -771,11 +789,19 @@ export function ZenSurface(props: ZenSurfaceProps) {
       return true;
     }
     return false;
-  }, [manualPanel, props]);
+  }, [manualPanel, props, removingElement]);
 
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Let modal dialogs, menus, selects, and popovers nested inside a Zen
+      // panel handle Escape first instead of dismissing the whole panel underneath them.
+      if (event.target instanceof Element) {
+        const nestedOverlay = event.target.closest(
+          '[role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="dialog-popup"], [data-slot="popover-popup"], [data-slot="select-popup"]',
+        );
+        if (nestedOverlay !== null) return;
+      }
       if (!closeTopPanel()) return;
       event.preventDefault();
       event.stopPropagation();
@@ -786,8 +812,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
 
   // A pane draws the frost offset by where it stands, so each one is told. A
   // window's place is its stored geometry; the bars and sheets are placed by
-  // the stylesheet, so theirs is measured, after every render that could have
-  // moved one and whenever one changes size.
+  // the stylesheet, so theirs is measured whenever layout-affecting state
+  // changes or a pane changes size.
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
     if (surface === null || glassGround === "plain") return;
@@ -809,7 +835,18 @@ export function ZenSurface(props: ZenSurfaceProps) {
     observer.observe(surface);
     for (const pane of panes) observer.observe(pane);
     return () => observer.disconnect();
-  });
+  }, [
+    glassGround,
+    manualPanel,
+    props.assistantOpen,
+    props.barCollapsed,
+    props.space.elements.length,
+    props.space.layout,
+    props.space.spaceId,
+    props.threadPickerOpen,
+    surfaceSize.height,
+    surfaceSize.width,
+  ]);
 
   return (
     <div
@@ -822,7 +859,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
       onPointerUp={finishPointerInteraction}
       onPointerCancel={finishPointerInteraction}
       ref={surfaceRef}
-      role="application"
+      role="region"
       style={
         {
           ...resolvedBackground.style,
@@ -1427,6 +1464,30 @@ export function ZenSurface(props: ZenSurfaceProps) {
           onOpenThreads={() => props.onOpenThreads?.()}
         />
       </div>
+      <OctantDialogPresence>
+        {removingElement !== undefined ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep"
+            confirmLabel="Remove"
+            destructive
+            onCancel={() => setRemovingElement(undefined)}
+            onConfirm={() => {
+              const target = removingElement;
+              setRemovingElement(undefined);
+              props.onRemoveElement?.(target.elementId);
+            }}
+            title={`Remove ${
+              "title" in removingElement &&
+              typeof removingElement.title === "string" &&
+              removingElement.title.trim().length > 0
+                ? removingElement.title
+                : removingElement.kind
+            } from this space?`}
+          >
+            This removes the card from this Zen space.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
     </div>
   );
 }
@@ -1601,6 +1662,96 @@ function resolveGroundPicture(
     return { src: uploadedImageUrl, fill: background.fill ?? "cover" };
   }
   return undefined;
+}
+
+/**
+ * The picture the application's ground shows in a space, for the frost, or
+ * undefined where a frost of a picture would not match what is on screen.
+ * That ground always covers the window, centred, so its frost does too.
+ *
+ * A pixelated print keeps each cell's average colour, and a dithered one is
+ * built to average back to it, so with cells of at most 16px either one
+ * blurred 48px is its picture blurred, and a frost of the picture lines up
+ * with the ground around the pane. An ASCII print sets a glyph in each cell
+ * over the cell's colour at half strength: blurred, it is darker and flatter
+ * than its picture, so a frost of the picture would be a brighter patch than
+ * the ground, and the pane keeps the dense fill. The drawn grounds (the ASCII
+ * field, the pixel ground, Flowing) are drawn live from the theme's ink and
+ * accent and hold no picture to blur.
+ */
+function resolveAppGroundPicture(
+  ground: ResolvedAppBackground,
+  lightScheme: boolean,
+):
+  | { readonly kind: "asset"; readonly src: string }
+  | { readonly kind: "photo"; readonly backgroundId: string; readonly opacity: number }
+  | undefined {
+  if (ground.effect.kind === "ascii") return undefined;
+  if (ground.kind === "builtin") {
+    // Shown plain, a built-in with a light print follows the window's scheme
+    // (surface.css); printed, it is printed from its still frame alone.
+    const src =
+      ground.effect.kind === "none" && lightScheme && ground.backgroundLightUrl !== null
+        ? ground.backgroundLightUrl
+        : ground.backgroundStillUrl;
+    return src === null ? undefined : { kind: "asset", src };
+  }
+  if (ground.kind === "photo" && ground.backgroundId !== null) {
+    return { kind: "photo", backgroundId: ground.backgroundId, opacity: ground.photoOpacity };
+  }
+  return undefined;
+}
+
+/**
+ * The application ground's photo as a URL the frost may draw. It is read
+ * through the window's own authority, as the ground reads it, and handed
+ * over as an object URL: same-origin, so drawing it never taints the frost's
+ * canvas. Undefined while it is being read, and when it cannot be.
+ */
+function useAppGroundPhotoUrl(
+  fetcher: BackgroundImageFetcher | undefined,
+  backgroundId: string | undefined,
+): string | undefined {
+  const [photo, setPhoto] = useState<{
+    readonly backgroundId: string;
+    readonly url: string;
+  } | null>(null);
+  useEffect(() => {
+    if (fetcher === undefined || backgroundId === undefined) return;
+    let cancelled = false;
+    let url: string | undefined;
+    fetcher(backgroundId)
+      .then((blob) => {
+        if (cancelled) return;
+        url = URL.createObjectURL(blob);
+        setPhoto({ backgroundId, url });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      if (url !== undefined) URL.revokeObjectURL(url);
+    };
+  }, [fetcher, backgroundId]);
+  return photo !== null && photo.backgroundId === backgroundId ? photo.url : undefined;
+}
+
+/** Whether the window shows its light scheme, which picks a built-in's light print. */
+function useLightScheme(): boolean {
+  return useSyncExternalStore(watchThemeMode, readLightScheme, () => false);
+}
+
+function watchThemeMode(onChange: () => void): () => void {
+  if (typeof MutationObserver === "undefined") return () => undefined;
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-octant-theme-mode"],
+  });
+  return () => observer.disconnect();
+}
+
+function readLightScheme(): boolean {
+  return document.documentElement.dataset.octantThemeMode === "light";
 }
 
 /**

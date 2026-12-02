@@ -890,6 +890,15 @@ export function DesignStudio({
         else onUndo?.();
         return;
       }
+      if (!readOnly && event.ctrlKey && !event.metaKey && key === "y") {
+        event.preventDefault();
+        onRedo?.();
+        return;
+      }
+      if (!readOnly && (event.metaKey || event.ctrlKey) && key === "s") {
+        event.preventDefault();
+        return;
+      }
       if (
         !readOnly &&
         (event.metaKey || event.ctrlKey) &&
@@ -903,6 +912,8 @@ export function DesignStudio({
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === "Escape" && selection.layerId !== undefined) {
         event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
         setSelection({ frameId: activeFrameId });
         return;
       }
@@ -949,8 +960,8 @@ export function DesignStudio({
         }
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
     activeFrameId,
     handleAddFrame,
@@ -1065,15 +1076,17 @@ export function DesignStudio({
           ) : null}
         </div>
         <div className="design-studio__topbar-right">
-          <OctantButton
-            aria-label="Zoom out"
-            onClick={() => setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100))}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <Minus aria-hidden="true" size={14} />
-          </OctantButton>
+          <OctantTooltip label="Zoom out (-)" side="bottom">
+            <OctantButton
+              aria-label="Zoom out"
+              onClick={() => setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100))}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <Minus aria-hidden="true" size={14} />
+            </OctantButton>
+          </OctantTooltip>
           <OctantTooltip label="Fit frame to view (0)" side="bottom">
             <OctantButton
               aria-label="Reset zoom"
@@ -1085,15 +1098,17 @@ export function DesignStudio({
               {`${String(Math.round(zoom * 100))}%`}
             </OctantButton>
           </OctantTooltip>
-          <OctantButton
-            aria-label="Zoom in"
-            onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100))}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <Plus aria-hidden="true" size={14} />
-          </OctantButton>
+          <OctantTooltip label="Zoom in (+)" side="bottom">
+            <OctantButton
+              aria-label="Zoom in"
+              onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100))}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <Plus aria-hidden="true" size={14} />
+            </OctantButton>
+          </OctantTooltip>
           {onPlay === undefined ? null : (
             <OctantTooltip
               label={block.size === "slide" ? "Present slides" : "Play design"}

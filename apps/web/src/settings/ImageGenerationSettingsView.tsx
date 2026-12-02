@@ -365,6 +365,12 @@ function CustomImageSourceForm(props: {
     label: instance.displayName,
   }));
   const canAdd = options.length > 0;
+  const [label, setLabel] = useState("");
+  const [providerInstanceId, setProviderInstanceId] = useState(options[0]?.id ?? "");
+  const [modelId, setModelId] = useState("");
+  const resolvedProviderId = options.some((option) => option.id === providerInstanceId)
+    ? providerInstanceId
+    : (options[0]?.id ?? "");
 
   return (
     <form
@@ -373,30 +379,29 @@ function CustomImageSourceForm(props: {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        const label = String(data.get("label") ?? "").trim();
-        const providerInstanceId = String(data.get("providerInstanceId") ?? "").trim();
-        const modelId = String(data.get("modelId") ?? "").trim();
-        if (label.length === 0) {
+        const trimmedLabel = label.trim();
+        const trimmedProviderId = resolvedProviderId.trim();
+        const trimmedModelId = modelId.trim();
+        if (trimmedLabel.length === 0) {
           setProblem("Enter a label.");
           return;
         }
-        if (label.length > MAX_LABEL_LENGTH) {
+        if (trimmedLabel.length > MAX_LABEL_LENGTH) {
           setProblem(`The label must be ${MAX_LABEL_LENGTH} characters or fewer.`);
           return;
         }
-        if (providerInstanceId.length === 0) {
+        if (trimmedProviderId.length === 0) {
           setProblem("Choose a provider.");
           return;
         }
-        if (modelId.length === 0) {
+        if (trimmedModelId.length === 0) {
           setProblem("Enter a model ID.");
           return;
         }
         const isDuplicate = props.existing.some(
           (source) =>
-            String(source.providerInstanceId) === providerInstanceId &&
-            String(source.modelId) === modelId,
+            String(source.providerInstanceId) === trimmedProviderId &&
+            String(source.modelId) === trimmedModelId,
         );
         if (isDuplicate) {
           setProblem("This provider and model is already a custom image source.");
@@ -404,11 +409,12 @@ function CustomImageSourceForm(props: {
         }
         setProblem(undefined);
         props.onAdd({
-          providerInstanceId: providerInstanceId as ProviderInstanceId,
-          modelId: modelId as ProviderModelId,
-          label,
+          providerInstanceId: trimmedProviderId as ProviderInstanceId,
+          modelId: trimmedModelId as ProviderModelId,
+          label: trimmedLabel,
         });
-        event.currentTarget.reset();
+        setLabel("");
+        setModelId("");
       }}
     >
       <label>
@@ -418,8 +424,10 @@ function CustomImageSourceForm(props: {
           className="settings-view__text-input window-no-drag"
           maxLength={MAX_LABEL_LENGTH}
           name="label"
+          onChange={(event) => setLabel(event.currentTarget.value)}
           placeholder="Recraft"
           spellCheck={false}
+          value={label}
         />
       </label>
       <label>
@@ -427,10 +435,11 @@ function CustomImageSourceForm(props: {
         <OctantSelectField
           aria-label="Image source provider"
           className="settings-view__select window-no-drag"
-          defaultValue={options[0]?.id ?? ""}
           disabled={!canAdd}
           name="providerInstanceId"
+          onValueChange={setProviderInstanceId}
           options={canAdd ? options : [{ id: "", label: "No eligible provider" }]}
+          value={resolvedProviderId}
         />
       </label>
       <label>
@@ -439,8 +448,10 @@ function CustomImageSourceForm(props: {
           aria-label="Image source model"
           className="settings-view__text-input window-no-drag"
           name="modelId"
+          onChange={(event) => setModelId(event.currentTarget.value)}
           placeholder="any model id the endpoint accepts"
           spellCheck={false}
+          value={modelId}
         />
       </label>
       {problem === undefined ? null : (

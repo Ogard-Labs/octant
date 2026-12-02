@@ -11,7 +11,9 @@ import {
   type PairedBrowserTarget,
   type PairedBrowserWithheldReason,
 } from "@octant/contracts/paired-browser-control";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { moveFocusOut } from "../lib/moveFocusOut";
+import { isApplePlatform } from "../platform";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -176,113 +178,12 @@ export function PairedBrowserHoldStage(props: PairedBrowserHoldStageProps) {
     };
   };
 
+  const [stageFocused, setStageFocused] = useState(false);
+  const hintId = useId();
+
   return (
     <div
-      aria-label="Paired remote Browser control"
-      className="browser-workspace__remote browser-workspace__remote--focused"
-      onCompositionEnd={(event) => {
-        composing.current = false;
-        const text = event.data.slice(0, MAX_PAIRED_BROWSER_TEXT_LENGTH);
-        sendEvents([{ kind: "composition", phase: "commit", text }]);
-      }}
-      onCompositionStart={(event) => {
-        composing.current = true;
-        sendEvents([
-          {
-            kind: "composition",
-            phase: "start",
-            text: event.data.slice(0, MAX_PAIRED_BROWSER_TEXT_LENGTH),
-          },
-        ]);
-      }}
-      onCompositionUpdate={(event) => {
-        sendEvents([
-          {
-            kind: "composition",
-            phase: "update",
-            text: event.data.slice(0, MAX_PAIRED_BROWSER_TEXT_LENGTH),
-          },
-        ]);
-      }}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        setNotice("Right-click and hover are not offered remotely. Finish this on the computer.");
-      }}
-      onKeyDown={(event) => {
-        if (composing.current) return;
-        // Let Ctrl+V / Cmd+V reach the browser's native paste event so onPaste
-        // sends the device's clipboard as text instead of forwarding a host paste key.
-        if (isLocalPasteShortcut(event)) return;
-        if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-          event.preventDefault();
-          sendEvents([{ kind: "text", text: event.key }]);
-          return;
-        }
-        event.preventDefault();
-        sendEvents([
-          {
-            kind: "key",
-            phase: "down",
-            key: event.key,
-            code: event.code || event.key,
-            modifiers: {
-              alt: event.altKey,
-              control: event.ctrlKey,
-              meta: event.metaKey,
-              shift: event.shiftKey,
-            },
-          },
-        ]);
-      }}
-      onKeyUp={(event) => {
-        if (composing.current) return;
-        if (isLocalPasteShortcut(event)) return;
-        if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) return;
-        event.preventDefault();
-        sendEvents([
-          {
-            kind: "key",
-            phase: "up",
-            key: event.key,
-            code: event.code || event.key,
-            modifiers: {
-              alt: event.altKey,
-              control: event.ctrlKey,
-              meta: event.metaKey,
-              shift: event.shiftKey,
-            },
-          },
-        ]);
-      }}
-      onPaste={(event) => {
-        event.preventDefault();
-        const pasted = event.clipboardData.getData("text/plain");
-        if (pasted.length === 0) return;
-        const chunks: Array<PairedBrowserInput> = [];
-        for (let offset = 0; offset < pasted.length; offset += MAX_PAIRED_BROWSER_TEXT_LENGTH) {
-          chunks.push({
-            kind: "text",
-            text: pasted.slice(offset, offset + MAX_PAIRED_BROWSER_TEXT_LENGTH),
-          });
-          if (chunks.length >= 16) break;
-        }
-        sendEvents(chunks);
-      }}
-      onWheel={(event) => {
-        if (frame === undefined) return;
-        const pt = pointFromEvent(event.clientX, event.clientY) ?? { x: 0.5, y: 0.5 };
-        sendEvents([
-          {
-            kind: "scroll",
-            frameId: frame.frameId,
-            x: pt.x,
-            y: pt.y,
-            deltaX: Math.max(-2000, Math.min(2000, event.deltaX)),
-            deltaY: Math.max(-2000, Math.min(2000, event.deltaY)),
-          },
-        ]);
-      }}
-      tabIndex={0}
+      className={`browser-workspace__remote${stageFocused ? " browser-workspace__remote--focused" : ""}`}
     >
       <div className="row" style={{ gap: 8, padding: "6px 10px", alignItems: "center" }}>
         <span>Holding page remotely</span>
@@ -304,98 +205,225 @@ export function PairedBrowserHoldStage(props: PairedBrowserHoldStageProps) {
       </div>
       {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
       {chooser === undefined ? null : (
-        <OctantAlert tone="neutral">
-          <div className="row" style={{ gap: 8, alignItems: "center" }}>
-            <span>The page asked for a file from this device.</span>
-            <input
-              accept={chooser.accept.join(",")}
-              hidden
-              multiple={chooser.multiple}
-              onChange={(event) => {
-                const picked = event.currentTarget.files?.[0];
-                if (picked === undefined) return;
-                void picked.arrayBuffer().then((buf) =>
-                  control
-                    .uploadFile({
-                      leaseId: props.lease.leaseId,
-                      chooserId: chooser.chooserId,
-                      fileName: picked.name,
-                      bytes: new Uint8Array(buf),
-                      ...(picked.type.length > 0 ? { mediaType: picked.type } : {}),
-                    })
-                    .then((res) => {
-                      setChooser(undefined);
-                      if (res.status === "refused") {
-                        setNotice("That file could not be uploaded to the page.");
-                      }
-                    }),
-                );
-              }}
-              ref={fileInputRef}
-              type="file"
-            />
-            <OctantButton
-              onClick={() => fileInputRef.current?.click()}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Choose file
-            </OctantButton>
-          </div>
+        <OctantAlert
+          action={
+            <>
+              <input
+                accept={chooser.accept.join(",")}
+                hidden
+                multiple={chooser.multiple}
+                onChange={(event) => {
+                  const picked = event.currentTarget.files?.[0];
+                  if (picked === undefined) return;
+                  void picked.arrayBuffer().then((buf) =>
+                    control
+                      .uploadFile({
+                        leaseId: props.lease.leaseId,
+                        chooserId: chooser.chooserId,
+                        fileName: picked.name,
+                        bytes: new Uint8Array(buf),
+                        ...(picked.type.length > 0 ? { mediaType: picked.type } : {}),
+                      })
+                      .then((res) => {
+                        setChooser(undefined);
+                        if (res.status === "refused") {
+                          setNotice("That file could not be uploaded to the page.");
+                        }
+                      }),
+                  );
+                }}
+                ref={fileInputRef}
+                type="file"
+              />
+              <OctantButton
+                onClick={() => fileInputRef.current?.click()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Choose file
+              </OctantButton>
+            </>
+          }
+          layout="row"
+          tone="neutral"
+        >
+          The page asked for a file from this device.
         </OctantAlert>
       )}
-      {hidden ? (
-        <p className="browser-workspace__local-note">
-          Frame hidden while tab is in the background.
-        </p>
-      ) : withheld !== undefined ? (
-        <p className="browser-workspace__local-note">{WITHHELD_COPY[withheld]}</p>
-      ) : frame === undefined ? (
-        <p className="browser-workspace__local-note">Waiting for live frame…</p>
-      ) : (
-        <img
-          alt="Live person-only Browser frame"
-          draggable={false}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            const pt = pointFromEvent(event.clientX, event.clientY);
-            if (pt !== undefined) dragging.current = [pt];
-          }}
-          onPointerMove={(event) => {
-            if (dragging.current.length === 0 || dragging.current.length >= 64) return;
-            const pt = pointFromEvent(event.clientX, event.clientY);
-            if (pt !== undefined) dragging.current.push(pt);
-          }}
-          onPointerUp={(event) => {
-            if (event.button !== 0) return;
-            const points = dragging.current;
-            dragging.current = [];
-            const end = pointFromEvent(event.clientX, event.clientY);
-            if (points.length === 0 && end === undefined) return;
-            const start = points[0] ?? end;
-            if (start === undefined) return;
-            const moved =
-              end !== undefined &&
-              Math.hypot(end.x - start.x, end.y - start.y) > 0.015 &&
-              points.length >= 2;
-            if (moved) {
-              sendEvents([
-                {
-                  kind: "drag",
-                  frameId: frame.frameId,
-                  points: end === undefined ? points : [...points.slice(0, 63), end],
-                },
-              ]);
-            } else {
-              sendEvents([{ kind: "tap", frameId: frame.frameId, x: start.x, y: start.y }]);
-            }
-          }}
-          ref={imgRef}
-          src={frame.src}
-          style={{ display: "block", width: "100%", height: "auto", touchAction: "none" }}
-        />
-      )}
+      <div
+        aria-describedby={hintId}
+        aria-label="Paired remote Browser control"
+        className="browser-workspace__remote-stage"
+        onBlur={() => setStageFocused(false)}
+        onCompositionEnd={(event) => {
+          composing.current = false;
+          const text = event.data.slice(0, MAX_PAIRED_BROWSER_TEXT_LENGTH);
+          sendEvents([{ kind: "composition", phase: "commit", text }]);
+        }}
+        onCompositionStart={(event) => {
+          composing.current = true;
+          sendEvents([
+            {
+              kind: "composition",
+              phase: "start",
+              text: event.data.slice(0, MAX_PAIRED_BROWSER_TEXT_LENGTH),
+            },
+          ]);
+        }}
+        onCompositionUpdate={(event) => {
+          sendEvents([
+            {
+              kind: "composition",
+              phase: "update",
+              text: event.data.slice(0, MAX_PAIRED_BROWSER_TEXT_LENGTH),
+            },
+          ]);
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setNotice("Right-click and hover are not offered remotely. Finish this on the computer.");
+        }}
+        onFocus={() => setStageFocused(true)}
+        onKeyDown={(event) => {
+          if (composing.current) return;
+          if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            setStageFocused(false);
+            moveFocusOut(event.currentTarget, event.shiftKey ? "previous" : "next");
+            return;
+          }
+          // Let Ctrl+V / Cmd+V reach the browser's native paste event so onPaste
+          // sends the device's clipboard as text instead of forwarding a host paste key.
+          if (isLocalPasteShortcut(event)) return;
+          if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            event.preventDefault();
+            sendEvents([{ kind: "text", text: event.key }]);
+            return;
+          }
+          event.preventDefault();
+          sendEvents([
+            {
+              kind: "key",
+              phase: "down",
+              key: event.key,
+              code: event.code || event.key,
+              modifiers: {
+                alt: event.altKey,
+                control: event.ctrlKey,
+                meta: event.metaKey,
+                shift: event.shiftKey,
+              },
+            },
+          ]);
+        }}
+        onKeyUp={(event) => {
+          if (composing.current) return;
+          if (isLocalPasteShortcut(event)) return;
+          if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) return;
+          event.preventDefault();
+          sendEvents([
+            {
+              kind: "key",
+              phase: "up",
+              key: event.key,
+              code: event.code || event.key,
+              modifiers: {
+                alt: event.altKey,
+                control: event.ctrlKey,
+                meta: event.metaKey,
+                shift: event.shiftKey,
+              },
+            },
+          ]);
+        }}
+        onPaste={(event) => {
+          event.preventDefault();
+          const pasted = event.clipboardData.getData("text/plain");
+          if (pasted.length === 0) return;
+          const chunks: Array<PairedBrowserInput> = [];
+          for (let offset = 0; offset < pasted.length; offset += MAX_PAIRED_BROWSER_TEXT_LENGTH) {
+            chunks.push({
+              kind: "text",
+              text: pasted.slice(offset, offset + MAX_PAIRED_BROWSER_TEXT_LENGTH),
+            });
+            if (chunks.length >= 16) break;
+          }
+          sendEvents(chunks);
+        }}
+        onWheel={(event) => {
+          if (frame === undefined) return;
+          const pt = pointFromEvent(event.clientX, event.clientY) ?? { x: 0.5, y: 0.5 };
+          sendEvents([
+            {
+              kind: "scroll",
+              frameId: frame.frameId,
+              x: pt.x,
+              y: pt.y,
+              deltaX: Math.max(-2000, Math.min(2000, event.deltaX)),
+              deltaY: Math.max(-2000, Math.min(2000, event.deltaY)),
+            },
+          ]);
+        }}
+        tabIndex={0}
+      >
+        {hidden ? (
+          <p className="browser-workspace__local-note">
+            Frame hidden while tab is in the background.
+          </p>
+        ) : withheld !== undefined ? (
+          <p className="browser-workspace__local-note">{WITHHELD_COPY[withheld]}</p>
+        ) : frame === undefined ? (
+          <p className="browser-workspace__local-note">Waiting for live frame…</p>
+        ) : (
+          <img
+            alt="Live person-only Browser frame"
+            draggable={false}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              event.currentTarget.parentElement?.focus();
+              const pt = pointFromEvent(event.clientX, event.clientY);
+              if (pt !== undefined) dragging.current = [pt];
+            }}
+            onPointerMove={(event) => {
+              if (dragging.current.length === 0 || dragging.current.length >= 64) return;
+              const pt = pointFromEvent(event.clientX, event.clientY);
+              if (pt !== undefined) dragging.current.push(pt);
+            }}
+            onPointerUp={(event) => {
+              if (event.button !== 0) return;
+              const points = dragging.current;
+              dragging.current = [];
+              const end = pointFromEvent(event.clientX, event.clientY);
+              if (points.length === 0 && end === undefined) return;
+              const start = points[0] ?? end;
+              if (start === undefined) return;
+              const moved =
+                end !== undefined &&
+                Math.hypot(end.x - start.x, end.y - start.y) > 0.015 &&
+                points.length >= 2;
+              if (moved) {
+                sendEvents([
+                  {
+                    kind: "drag",
+                    frameId: frame.frameId,
+                    points: end === undefined ? points : [...points.slice(0, 63), end],
+                  },
+                ]);
+              } else {
+                sendEvents([{ kind: "tap", frameId: frame.frameId, x: start.x, y: start.y }]);
+              }
+            }}
+            ref={imgRef}
+            src={frame.src}
+            style={{ display: "block", width: "100%", height: "auto", touchAction: "none" }}
+          />
+        )}
+      </div>
+      <p className="terminal-leave-hint" data-visible={stageFocused} id={hintId}>
+        {isApplePlatform() ? "Cmd+Esc" : "Ctrl+Esc"} leaves the remote browser
+      </p>
     </div>
   );
 }

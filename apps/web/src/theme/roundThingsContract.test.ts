@@ -43,6 +43,10 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".user-avatar",
   // The rail's account face is the avatar's hover and focus ring.
   ".rail-account, .rail-account__face",
+  // Navigator, the first bot, wears a face as the person does: round on the
+  // rail and at the head of its panel.
+  '.sidebar-rail__button[data-rail-item="navigator"] .sidebar-rail__face',
+  ".navigator-panel__face",
   ".skeleton-circle",
   ".canvas-mockup__avatar",
   ".provider-glyph--monogram",
@@ -158,7 +162,9 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".provider-history__token-bar",
   ".provider-history__share",
   ".provider-limits__pace",
-  // A slider's thumb, a scrollbar's thumb, and a sheet's grabber.
+  // A slider's track and thumb, a scrollbar's thumb, and a sheet's grabber.
+  ".octant-slider::-webkit-slider-runnable-track",
+  ".octant-slider::-moz-range-track",
   ".octant-slider::-webkit-slider-thumb",
   ".octant-slider::-moz-range-thumb",
   ".canvas-mockup__slider-knob",

@@ -365,8 +365,15 @@ describe("the library view", () => {
     await user.click(screen.getByRole("button", { name: "Add key… Keyed" }));
     expect(addUserMcpServer).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Key"), "k-123");
-    await user.click(within(dialog).getByRole("button", { name: "Connect" }));
+    const input = within(dialog).getByLabelText("Key");
+    const submit = within(dialog).getByRole("button", { name: "Connect" });
+    await user.click(submit);
+    expect(within(dialog).getByRole("alert").textContent).toContain("Enter a key to connect.");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(addUserMcpServer).not.toHaveBeenCalled();
+    await user.type(input, "k-123");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    await user.click(submit);
     expect(addUserMcpServer).toHaveBeenCalledWith(
       expect.objectContaining({
         server: expect.objectContaining({

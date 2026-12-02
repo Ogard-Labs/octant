@@ -20,7 +20,7 @@ import type { ProviderSettingsViewProps } from "../providers/ProviderSettingsVie
 import type { ProviderProbeFailure } from "../providers/useProviderController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingsSection } from "./primitives";
+import { SettingsSection, SettingsSkeletonRows } from "./primitives";
 import type { AddEndpointFlowProps, AddedEndpoint } from "./harness/AddEndpointFlow";
 import type { EndpointPreset } from "./harness/addEndpointSteps";
 import type { VoiceLinks } from "./harness/VoiceTip";
@@ -407,7 +407,28 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
   );
 
   if (empty) {
-    return props.status !== "ready" ? null : (
+    if (props.status === "loading") {
+      return (
+        <div className="provider-settings" id="settings-model-endpoints" ref={section}>
+          <SettingsSection title="Model endpoints">
+            <SettingsSkeletonRows label="Loading model endpoints" />
+          </SettingsSection>
+        </div>
+      );
+    }
+    if (props.status !== "ready") {
+      return (
+        <div className="provider-settings" id="settings-model-endpoints" ref={section}>
+          <SettingsSection title="Model endpoints">
+            <OctantAlert tone="warning">
+              {props.message ??
+                "Model endpoints are unavailable while disconnected from this computer."}
+            </OctantAlert>
+          </SettingsSection>
+        </div>
+      );
+    }
+    return (
       <div className="provider-settings" id="settings-model-endpoints" ref={section}>
         <div aria-live="polite" className="provider-settings__message-slot">
           {message}

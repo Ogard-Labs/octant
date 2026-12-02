@@ -579,3 +579,33 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
   }
   return commands;
 }
+
+/** The commands that act on Zen itself, which keep it open when run from its desk. */
+const ZEN_COMMAND_IDS: ReadonlySet<string> = new Set(["workspace:navigator", "workspace:zen-mode"]);
+
+/**
+ * The window's commands as Zen's desk offers them. Zen covers the workspace,
+ * so a command that opens a thread, a page or a tool there leaves Zen first,
+ * as Navigator showing a thread does; otherwise it would act behind the desk
+ * where the person cannot see it. Opening Navigator (Zen's own panel) and
+ * Zen's toggle act on Zen, and an address only fills the composer in focus.
+ */
+export function commandsInZen(
+  commands: ReadonlyArray<OctantCommand>,
+  exitZen: () => void,
+): ReadonlyArray<OctantCommand> {
+  return commands.map((command) => {
+    const action = command.action;
+    if (action.kind !== "run" || ZEN_COMMAND_IDS.has(command.id)) return command;
+    return {
+      ...command,
+      action: {
+        kind: "run",
+        run: () => {
+          exitZen();
+          action.run();
+        },
+      },
+    };
+  });
+}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -87,25 +87,42 @@ export function CodeLineNotes(props: {
 }) {
   const [notes, setNotes] = useState<ReadonlyArray<CodeLineNote>>([]);
   const [draft, setDraft] = useState<Draft>();
+  const [pendingAnchor, setPendingAnchor] = useState<CodeLineNoteAnchor>();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string>();
   const noteFieldId = useId();
   const throughFieldId = useId();
+  const noteFieldRef = useRef<HTMLTextAreaElement>(null);
+  const draftTextRef = useRef("");
+  draftTextRef.current = draft?.text ?? "";
 
-  const anchor = props.anchor;
-  useEffect(() => {
-    if (anchor === undefined) return;
+  const openDraftForAnchor = (nextAnchor: CodeLineNoteAnchor) => {
     setNotice(undefined);
+    setPendingAnchor(undefined);
     setDraft({
       anchor: {
-        path: anchor.path,
-        side: anchor.side,
-        startLine: anchor.line,
-        excerpt: lineNoteExcerpt(anchor.text),
+        path: nextAnchor.path,
+        side: nextAnchor.side,
+        startLine: nextAnchor.line,
+        excerpt: lineNoteExcerpt(nextAnchor.text),
       },
       text: "",
       through: "",
     });
+    queueMicrotask(() => {
+      noteFieldRef.current?.scrollIntoView?.({ block: "nearest" });
+      noteFieldRef.current?.focus();
+    });
+  };
+
+  const anchor = props.anchor;
+  useEffect(() => {
+    if (anchor === undefined) return;
+    if (draftTextRef.current.trim().length > 0) {
+      setPendingAnchor(anchor);
+      return;
+    }
+    openDraftForAnchor(anchor);
   }, [anchor]);
 
   const through = draft === undefined ? undefined : Number(draft.through);
@@ -199,16 +216,52 @@ export function CodeLineNotes(props: {
           </label>
           <OctantTextarea
             id={noteFieldId}
+            ref={noteFieldRef}
             value={draft.text}
             onChange={(event) => setDraft({ ...draft, text: event.target.value })}
           />
+          {pendingAnchor === undefined ? null : (
+            <OctantAlert layout="row" tone="warning">
+              <span>
+                You have an unsaved note. Switch to{" "}
+                {lineNoteAnchorLabel({
+                  path: pendingAnchor.path,
+                  side: pendingAnchor.side,
+                  startLine: pendingAnchor.line,
+                  endLine: pendingAnchor.line,
+                })}
+                ?
+              </span>
+              <div className="code-line-notes__actions">
+                <OctantButton
+                  onClick={() => openDraftForAnchor(pendingAnchor)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Discard draft and switch
+                </OctantButton>
+                <OctantButton
+                  onClick={() => setPendingAnchor(undefined)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Keep editing
+                </OctantButton>
+              </div>
+            </OctantAlert>
+          )}
           <div className="code-line-notes__actions">
             <OctantButton
               type="button"
               size="sm"
               variant="secondary"
               disabled={draft.text.trim().length === 0 || !throughValid}
-              onClick={saveDraft}
+              onClick={() => {
+                saveDraft();
+                setPendingAnchor(undefined);
+              }}
             >
               {draft.editingId === undefined ? "Add note" : "Save note"}
             </OctantButton>
@@ -216,7 +269,10 @@ export function CodeLineNotes(props: {
               type="button"
               size="sm"
               variant="ghost"
-              onClick={() => setDraft(undefined)}
+              onClick={() => {
+                setDraft(undefined);
+                setPendingAnchor(undefined);
+              }}
             >
               Cancel
             </OctantButton>

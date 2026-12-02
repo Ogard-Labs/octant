@@ -4,6 +4,7 @@ import type { GitHistoryClient } from "@octant/client-runtime/git-history-client
 import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
 import type { GitHistoryDetail } from "@octant/contracts/git-history";
 import { parseUnifiedDiff, type ParsedDiffFile } from "../code/unifiedDiff";
+import { inferDiffLanguage } from "../code/inferDiffLanguage";
 import { UnifiedDiffList } from "../code/UnifiedDiffList";
 import { useCodeDiffIgnoreWhitespace } from "../code/codeDiffWhitespacePreference";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -180,7 +181,7 @@ export function CommitDetail(props: {
                     <Suspense fallback={<OctantEmpty state="loading" title="Loading comparison" />}>
                       <MonacoDiffAdapter
                         ariaLabel={`Diff for ${selected.path}`}
-                        language="plaintext"
+                        language={inferDiffLanguage(selected.path)}
                         modelUriBase={`octant-code://history/${props.threadId}/${props.checkoutId}/${props.oid}/${parent}/${encodeURIComponent(selected.path)}`}
                         original={selected.original}
                         modified={selected.modified}

@@ -1,5 +1,5 @@
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { MessageSquare } from "../../ui/icons";
 import {
   Bell,
@@ -235,6 +235,10 @@ export function MockupBlock({
     primaryId === undefined
       ? undefined
       : block.nodes.find((node) => String(node.nodeId) === primaryId);
+  const [labelDraft, setLabelDraft] = useState<string>();
+  useEffect(() => {
+    setLabelDraft(undefined);
+  }, [primaryNode?.nodeId, primaryNode?.label]);
   const gapMeasurement =
     selectedIds.length > 0 ? measureMockupSelectionGaps(block, selectedIds) : undefined;
 
@@ -378,15 +382,17 @@ export function MockupBlock({
                 <OctantInput
                   aria-label="Mockup node label"
                   autoFocus={inlineEditId === String(primaryNode.nodeId)}
+                  onBlur={() => setLabelDraft(undefined)}
                   onChange={(event) => {
                     const next = event.target.value;
+                    setLabelDraft(next);
                     if (next.trim().length === 0) return;
                     updatePrimaryNode(
                       (node) => ({ ...node, label: next }),
                       `mockup-label:${String(block.blockId)}:${String(primaryNode.nodeId)}`,
                     );
                   }}
-                  value={primaryNode.label}
+                  value={labelDraft ?? primaryNode.label}
                 />
               </label>
               <label>

@@ -205,6 +205,16 @@ export interface ChatComposerProps {
   readonly pendingExtensionSelections?: ReadonlyArray<ChatComposerExtensionSelection>;
   readonly onRemoveExtensionSelection?: (reference: string) => void;
   readonly threadMentions?: ChatComposerThreadMentions;
+  /**
+   * The thread the window is showing, which Navigator's next message carries
+   * unless the person removes it. Only Navigator's composer is given one.
+   * `leftOut` names why the next message will not carry it after all.
+   */
+  readonly pageThread?: {
+    readonly title: string;
+    readonly leftOut?: string;
+    readonly onRemove: () => void;
+  };
   /** Registered composer drop zone. Absent when mentions are unreachable. */
   readonly threadDropKey?: string;
   /** Compact opt-in multi-model pool control, rendered by the caller. */
@@ -423,7 +433,15 @@ export function ChatComposer(props: ChatComposerProps) {
    */
   function syncCommandToken(draft: string, caretIndex: number | null) {
     if (offeredCommands.length === 0) return;
-    setCommandToken(parseSlashCommandToken(draft, caretIndex));
+    const next = parseSlashCommandToken(draft, caretIndex);
+    if (
+      next?.start === commandToken?.start &&
+      next?.end === commandToken?.end &&
+      next?.query === commandToken?.query
+    ) {
+      return;
+    }
+    setCommandToken(next);
     setActiveCommandIndex(0);
   }
 
@@ -531,9 +549,34 @@ export function ChatComposer(props: ChatComposerProps) {
     for (const file of selection.files) props.onFileSelected(file);
   }
 
+  const pageThread = props.pageThread;
   const chips = (
     <>
       <TrackerReferenceComposerHints draft={props.draft} />
+      {pageThread === undefined ? null : (
+        <ul aria-label="What Navigator sees" className="composer-chips chat-composer__selections">
+          <li
+            aria-label={`Navigator sees ${pageThread.title}${
+              pageThread.leftOut === undefined ? "" : `. ${pageThread.leftOut}`
+            }`}
+            className="chip chat-composer__selection min-w-0"
+          >
+            <span className="truncate">Sees: {pageThread.title}</span>
+            {pageThread.leftOut === undefined ? null : (
+              <span className="chat-composer__selection-receipt">{pageThread.leftOut}</span>
+            )}
+            <OctantButton
+              aria-label={`Stop showing ${pageThread.title} to Navigator`}
+              className="chip-x shrink-0 window-no-drag"
+              onClick={pageThread.onRemove}
+              type="button"
+              variant="bare"
+            >
+              <X aria-hidden="true" size={12} />
+            </OctantButton>
+          </li>
+        </ul>
+      )}
       {(props.pendingAttachments ?? []).length > 0 ? (
         <ul aria-label="Attached files" className="composer-chips chat-composer__selections">
           {(props.pendingAttachments ?? []).map((attachmentSelection) => (

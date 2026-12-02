@@ -10,6 +10,14 @@ import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 const IDLE_ASKS_POLL_MS = 5_000;
 
 /**
+ * What the window shows for Navigator, without the host's number for the
+ * request, so a thread chosen in Navigator's panel opens the same way.
+ */
+export type NavigatorShown =
+  | Omit<Extract<NavigatorOpenRequest, { kind: "open-thread" }>, "requestId">
+  | Omit<Extract<NavigatorOpenRequest, { kind: "open-settings" }>, "requestId">;
+
+/**
  * What Navigator wants of this window: how many asks it is waiting on the
  * person to answer, and the threads and Settings pages it asked to be shown.
  *
@@ -20,7 +28,7 @@ const IDLE_ASKS_POLL_MS = 5_000;
  */
 export function useNavigatorAsks(
   client: Pick<NavigatorAssistantClient, "listProposals" | "takeOpens"> | undefined,
-  show: (open: NavigatorOpenRequest) => void,
+  show: (open: NavigatorShown) => void,
 ): number {
   const [asks, setAsks] = useState(0);
   const showNow = useRef(show);

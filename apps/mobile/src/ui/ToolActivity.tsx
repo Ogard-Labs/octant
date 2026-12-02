@@ -163,6 +163,7 @@ function CallRow(props: {
         accessibilityRole={collapsible ? "button" : "text"}
         accessibilityState={collapsible ? { expanded: open } : {}}
         disabled={!collapsible}
+        hitSlop={8}
         onPress={() => setOpen((value) => !value)}
         style={styles.top}
         testID="mobile-tool-part-toggle"
@@ -219,6 +220,7 @@ export function ToolActivity(props: ToolActivityProps) {
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: false }}
+            hitSlop={8}
             onPress={() => setOpen(true)}
             style={styles.top}
             testID="mobile-tool-activity-toggle"
@@ -256,6 +258,7 @@ export function ToolActivity(props: ToolActivityProps) {
         >
           <Pressable
             accessibilityRole="button"
+            hitSlop={8}
             onPress={() => setShowEarlier(true)}
             style={styles.top}
             testID="mobile-tool-activity-earlier"

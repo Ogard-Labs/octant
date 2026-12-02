@@ -2188,6 +2188,19 @@ function CodeProjectViewSwitcher(props: {
                   label: "New view",
                   onSelect: props.onCreate,
                 },
+                ...(active.id === ALL_CODE_PROJECTS_VIEW_ID
+                  ? []
+                  : [
+                      {
+                        label: "Edit view",
+                        onSelect: () => props.onEdit(active.id),
+                      },
+                      {
+                        destructive: true,
+                        label: "Delete view",
+                        onSelect: () => props.onDelete(active.id),
+                      },
+                    ]),
               ]}
               items={options.map((option) => ({
                 icon: <CodeProjectViewGlyph color={option.color} icon={option.icon} />,

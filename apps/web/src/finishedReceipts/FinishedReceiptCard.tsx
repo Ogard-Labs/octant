@@ -121,19 +121,28 @@ export function FinishedReceiptCard(props: { readonly receipt: ThreadFinishedRec
   const { receipt } = props;
   const { summary, items, diff } = receipt.receipt;
 
+  const failedCount = items.filter((item) => item.status === "failed").length;
   const badge = receipt.stale
     ? { tone: "stale", text: "Stale" }
-    : receipt.provenCount > 0
+    : failedCount > 0
       ? {
-          tone: "proven",
+          tone: "failed",
           text:
-            receipt.claimedCount > 0
-              ? `${String(receipt.provenCount)} proven · ${String(receipt.claimedCount)} claimed`
-              : `${String(receipt.provenCount)} proven`,
+            receipt.provenCount > 0
+              ? `${String(receipt.provenCount)} proven · ${String(failedCount)} failed`
+              : `${String(failedCount)} failed`,
         }
-      : receipt.status === "unavailable"
-        ? { tone: "neutral", text: "Unavailable" }
-        : { tone: "neutral", text: "Claimed" };
+      : receipt.provenCount > 0
+        ? {
+            tone: "proven",
+            text:
+              receipt.claimedCount > 0
+                ? `${String(receipt.provenCount)} proven · ${String(receipt.claimedCount)} claimed`
+                : `${String(receipt.provenCount)} proven`,
+          }
+        : receipt.status === "unavailable"
+          ? { tone: "neutral", text: "Unavailable" }
+          : { tone: "neutral", text: "Claimed" };
 
   return (
     <section
@@ -144,7 +153,7 @@ export function FinishedReceiptCard(props: { readonly receipt: ThreadFinishedRec
     >
       <header className="finished-receipt__head">
         <div className="finished-receipt__title-group">
-          {receipt.stale ? (
+          {receipt.stale || failedCount > 0 ? (
             <CircleAlert aria-hidden="true" size={14} />
           ) : (
             <CheckCircle2 aria-hidden="true" size={14} />

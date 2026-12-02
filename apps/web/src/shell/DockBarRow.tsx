@@ -145,12 +145,25 @@ export function useFoldedControls(
       const padded = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
       const insets = Number.isFinite(padded) && padded > 0 ? padded : INSETS;
       const name = node.querySelector<HTMLElement>(".dock-tile__name");
-      // The name's 16px icon and the 8px between them.
-      const lead = name === null ? 0 : 16 + 2 * GAP + name.scrollWidth;
+      const leadBox = node.querySelector<HTMLElement>(".dock-tile__lead");
+      // The name's 16px icon and the 8px between them; for tab-led tools
+      // (Browser, Terminal, Files) measure the leading tab strip so trailing
+      // controls fold before crushing the tabs.
+      const lead =
+        name !== null
+          ? 16 + 2 * GAP + name.scrollWidth
+          : leadBox !== null && leadBox.scrollWidth > 0
+            ? Math.min(leadBox.scrollWidth, 160)
+            : 0;
       // The name gives way before a control may take the second row: at the
       // last step it counts only its floor — icon, gaps and a truncated
       // remnant — so the row is the very last resort, not an earlier folding.
-      const leadFloor = name === null ? 0 : 16 + 2 * GAP + 32;
+      const leadFloor =
+        name !== null
+          ? 16 + 2 * GAP + 32
+          : leadBox !== null && leadBox.scrollWidth > 0
+            ? Math.min(leadBox.scrollWidth, 96)
+            : 0;
       // The row exists only for a control the tool draws itself, the cue step
       // only for state that could fold into the menu.
       const steps = FOLDS.filter(
@@ -168,6 +181,8 @@ export function useFoldedControls(
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(node);
+    const leadNode = node.querySelector(".dock-tile__lead");
+    if (leadNode !== null) observer.observe(leadNode);
     for (const ruler of node.querySelectorAll("[data-ruler], [data-node-ruler]")) {
       observer.observe(ruler);
     }

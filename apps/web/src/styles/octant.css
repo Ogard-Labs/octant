@@ -592,19 +592,23 @@ p {
   outline: 2px solid var(--oct-focus-edge);
   outline-offset: -2px;
 }
+.code-board__status-option:has(:focus-visible) > span {
+  outline: 2px solid var(--oct-focus-edge);
+  outline-offset: -2px;
+}
 
 /* A filled accent control inverts the edge so it stays visible on its own
    fill: the primary button, a checked switch, a checked checkbox. Declared
    here rather than in the recipes because the global rule above is unlayered
    and would otherwise win over a Tailwind focus utility. */
 [data-slot="button"][data-variant="default"]:focus-visible,
-[data-slot="switch"][data-checked]:focus-visible,
 .octant-checkbox:checked:focus-visible {
   outline-color: var(--oct-focus-edge-on-accent);
 }
-/* A control filled with the primary text colour is the other place the edge
-   lands on its own ink (a composer's send). There it is drawn in the page
-   colour the control's glyph already uses. */
+/* A control filled with the primary text colour or primary track is the other
+   place the edge lands on its own ink (a composer's send, a checked switch).
+   There it is drawn in the page colour the control's glyph already uses. */
+[data-slot="switch"][data-checked]:focus-visible,
 [data-slot="button"][data-variant="solid"]:focus-visible {
   outline-color: color-mix(in srgb, var(--octant-workspace) 62%, transparent);
 }
@@ -619,6 +623,12 @@ svg :focus-visible {
    own; the item inside it that the user is on shows one. */
 .octant-menu__positioner:focus-visible,
 .octant-dialog__popup:focus-visible,
+.octant-sheet__popup:focus-visible,
+[data-slot="dropdown-menu-content"]:focus-visible,
+[data-slot="context-menu-content"]:focus-visible,
+[data-slot="popover-content"]:focus-visible,
+[data-slot="select-content"]:focus-visible,
+[data-slot="combobox-content"]:focus-visible,
 .octant-preview-card:focus-visible,
 .model-picker__listbox:focus-visible,
 .settings-search-results:focus-visible,
@@ -7383,8 +7393,8 @@ html[data-octant-desktop-window="true"]
 
 /* Zen's panes and a glass card take the same dense fill, except on a Zen
    ground the pane can show through itself without a backdrop filter: a
-   picture it draws its own blurred copy of, or a colour that is already
-   smooth (zen-surface.css). */
+   picture it draws its own blurred copy of (the application's picture or
+   photo included), or a colour that is already smooth (zen-surface.css). */
 html[data-octant-desktop-window="true"]
   :is(.zen-el, .zen-bar, .zen-pill, [data-slot="card"][data-variant="glass"]):not(
     .zen-surface:is([data-glass-ground="picture"], [data-glass-ground="smooth"]) *
@@ -10325,8 +10335,31 @@ html[data-octant-desktop-window="true"]
   }
 }
 
-/* Octant's own Reduce motion setting stills the sheen as the system's does:
-   the shape stays, and nothing travels across it. */
+/* Octant's own Reduce motion setting mirrors the system media query so
+   toggling Reduce motion inside Settings stills every transition and pulse. */
+html[data-octant-reduced-motion="true"] {
+  scroll-behavior: auto;
+  --oct-motion-fast: 0.01ms;
+  --oct-motion-base: 0.01ms;
+  --oct-motion-panel: 0.01ms;
+  --oct-motion-spring-surface: 0.01ms;
+  --oct-motion-ground-in: 0.01ms;
+  --oct-motion-spin: var(--oct-motion-crawl);
+}
+html[data-octant-reduced-motion="true"] *,
+html[data-octant-reduced-motion="true"] *::before,
+html[data-octant-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms;
+  animation-iteration-count: 1;
+  transition-duration: 0.01ms;
+}
+html[data-octant-reduced-motion="true"] .octant-spinner {
+  animation-duration: var(--oct-motion-crawl);
+  animation-iteration-count: infinite;
+}
+html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
+  animation: none;
+}
 html[data-octant-reduced-motion="true"] .skeleton::after {
   display: none;
 }

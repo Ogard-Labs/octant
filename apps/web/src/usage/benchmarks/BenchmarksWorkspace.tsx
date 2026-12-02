@@ -27,6 +27,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import { Surface, SurfaceHeader, SurfaceSection } from "../../surface/SurfaceHeader";
 import { BenchmarkCaseCompare } from "./BenchmarkCaseCompare";
 import { BenchmarkHistory } from "./BenchmarkHistory";
@@ -330,34 +331,40 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                 {run.settledCount} of {run.cellCount}
               </td>
               <td className="benchmark-actions">
-                <OctantButton
-                  aria-label={`Export the run from ${formatWhen(run.startedAt)} as JSON`}
-                  onClick={() => void exportRun(run.runId, "json")}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <Download aria-hidden="true" size={14} />
-                </OctantButton>
-                <OctantButton
-                  aria-label={`Export the run from ${formatWhen(run.startedAt)} as CSV`}
-                  onClick={() => void exportRun(run.runId, "csv")}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <FileSpreadsheet aria-hidden="true" size={14} />
-                </OctantButton>
-                <OctantButton
-                  aria-label={`Purge the run from ${formatWhen(run.startedAt)}`}
-                  disabled={run.status === "running"}
-                  onClick={() => setPending({ kind: "purge-run", run })}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <Trash2 aria-hidden="true" size={14} />
-                </OctantButton>
+                <OctantTooltip label="Export as JSON">
+                  <OctantButton
+                    aria-label={`Export the run from ${formatWhen(run.startedAt)} as JSON`}
+                    onClick={() => void exportRun(run.runId, "json")}
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Download aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+                <OctantTooltip label="Export as CSV">
+                  <OctantButton
+                    aria-label={`Export the run from ${formatWhen(run.startedAt)} as CSV`}
+                    onClick={() => void exportRun(run.runId, "csv")}
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <FileSpreadsheet aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
+                <OctantTooltip label="Purge run">
+                  <OctantButton
+                    aria-label={`Purge the run from ${formatWhen(run.startedAt)}`}
+                    disabled={run.status === "running"}
+                    onClick={() => setPending({ kind: "purge-run", run })}
+                    size="icon"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Trash2 aria-hidden="true" size={14} />
+                  </OctantButton>
+                </OctantTooltip>
               </td>
             </tr>
           ))}

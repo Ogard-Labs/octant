@@ -166,6 +166,7 @@ export function useCodePathMentions(options: CodePathMentionsOptions): CodePathM
   function sync(draft: string, caretIndex: number | null) {
     const next = caretIndex === null ? undefined : readPathMentionQuery(draft, caretIndex);
     if (next !== undefined) setRequested(true);
+    if (next?.start === mention?.start && next?.query === mention?.query) return;
     setMention(next);
     setActiveIndex(0);
   }

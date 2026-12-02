@@ -122,6 +122,7 @@ import {
   decodeBrowserThreadId,
   decodeImageGenerationScopeId,
   decodeMentionableThreadId,
+  MAX_THREAD_MENTIONS_PER_TURN,
 } from "@octant/contracts";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
@@ -225,6 +226,12 @@ export interface ChatWorkspaceProps {
   ) => void;
   /** Injected thread-mention client; otherwise built from serverUrl. */
   readonly threadMentionClient?: ThreadMentionClient;
+  /**
+   * The thread the window is showing, for Navigator alone: shown as a chip,
+   * and carried with the next message as a `#thread` mention unless the
+   * person removes it. No other Chat surface passes one.
+   */
+  readonly pageThread?: ChatWorkspacePageThread;
   /** Called with the host's sidecar linkage so the shell can open its tab. */
   readonly onOpenSideChat?: (sidecar: SideChatSidecar) => void;
   /** Called with the thread a branch command created, so the shell can open it. */
@@ -233,6 +240,11 @@ export interface ChatWorkspaceProps {
   readonly revealTurnId?: ChatTurnId;
   /** Called once `revealTurnId` is on screen, so the shell can spend the jump. */
   readonly onTurnRevealed?: () => void;
+}
+
+export interface ChatWorkspacePageThread {
+  readonly threadId: MentionableThreadId;
+  readonly title: string;
 }
 
 /**
@@ -541,6 +553,43 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     ...(activeThreadId === undefined ? {} : { trackerThreadId: String(activeThreadId) }),
   });
   threadMentionChipsRef.current = threadMentions.chips;
+  // The thread the window shows goes with each message as a `#thread` mention,
+  // the path a typed one takes, until the person removes its chip. The chip
+  // describes the page, not the draft, so a send leaves it in place. Removing
+  // it holds until the window shows a different thread; a page with no thread
+  // in between (Settings, the start screen) is not a different one. A
+  // conversation is never offered itself.
+  const shownPageThread =
+    props.pageThread === undefined ||
+    String(props.pageThread.threadId) === String(activeThreadId ?? "")
+      ? undefined
+      : props.pageThread;
+  const [removedPageThreadId, setRemovedPageThreadId] = useState<string>();
+  if (
+    shownPageThread !== undefined &&
+    removedPageThreadId !== undefined &&
+    String(shownPageThread.threadId) !== removedPageThreadId
+  ) {
+    setRemovedPageThreadId(undefined);
+  }
+  const pageThread =
+    shownPageThread === undefined || String(shownPageThread.threadId) === removedPageThreadId
+      ? undefined
+      : shownPageThread;
+  // The threads the person typed come first: when they already fill a turn's
+  // mentions, the page's thread is left out, and its chip says so.
+  const pageThreadLeftOut =
+    pageThread !== undefined &&
+    threadMentions.chips.length >= MAX_THREAD_MENTIONS_PER_TURN &&
+    !threadMentions.chips.some((chip) => String(chip.threadId) === String(pageThread.threadId));
+  const withPageThread = (
+    threadIds: ReadonlyArray<MentionableThreadId>,
+  ): ReadonlyArray<MentionableThreadId> =>
+    pageThread === undefined ||
+    threadIds.length >= MAX_THREAD_MENTIONS_PER_TURN ||
+    threadIds.some((threadId) => String(threadId) === String(pageThread.threadId))
+      ? threadIds
+      : [...threadIds, pageThread.threadId];
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     ...(activeThreadId === undefined ? {} : { currentThreadId: String(activeThreadId) }),
@@ -1405,7 +1454,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     // report: a chip the host refuses is shown as unavailable rather
     // than silently dropped.
     const sendingThreadId = String(view.thread.id);
-    const threadMentionIds = await threadMentions.resolveForSend();
+    const threadMentionIds = withPageThread(await threadMentions.resolveForSend());
     if (activeThreadIdRef.current !== sendingThreadId) return false;
     const outgoing = (
       draft.includes(LEGACY_RESULT_REFERENCE_MARK)
@@ -2273,6 +2322,21 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             {...(threadMentions.composer === undefined
               ? {}
               : { threadMentions: threadMentions.composer })}
+            {...(pageThread === undefined
+              ? {}
+              : {
+                  pageThread: {
+                    title: pageThread.title,
+                    ...(pageThreadLeftOut
+                      ? {
+                          leftOut: `Left out: this message already mentions ${String(
+                            MAX_THREAD_MENTIONS_PER_TURN,
+                          )} threads`,
+                        }
+                      : {}),
+                    onRemove: () => setRemovedPageThreadId(String(pageThread.threadId)),
+                  },
+                })}
             {...(threadDropKey === undefined ? {} : { threadDropKey })}
             onFileSelected={attachChatFile}
             onModelChange={(modelId) => {
@@ -2360,7 +2424,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 if (props.controller.draftSideChatReturnsInvalid)
                   throw new Error("The saved Side Chat reference is unreadable.");
                 const sideChatReturns = props.controller.draftSideChatReturns ?? [];
-                const threadMentionIds = await threadMentions.resolveForSend();
+                const threadMentionIds = withPageThread(await threadMentions.resolveForSend());
                 if (!mountedRef.current || activeThreadIdRef.current !== origin) {
                   restoreClaim();
                   return false;

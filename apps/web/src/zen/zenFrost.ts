@@ -14,13 +14,16 @@ const FROST_BLUR = 6;
  *
  * A pane draws this as its own backdrop, offset by where the pane stands, so
  * the ground reads through it blurred in a window that draws no backdrop
- * filter (the desktop app's). Returns null when the canvas has no 2D context.
+ * filter (the desktop app's). `opacity` is how strongly the ground shows the
+ * picture over the page colour, which the pane lays under its frost. Returns
+ * null when the canvas has no 2D context.
  */
 export function drawZenFrost(
   image: CanvasImageSource,
   imageSize: PhotoSize,
   viewport: PhotoSize,
   fill: ZenBackgroundFill,
+  opacity: number,
 ): HTMLCanvasElement | null {
   const ground = document.createElement("canvas");
   const drawn = drawZenGround(ground, image, imageSize, viewport, fill, {
@@ -41,6 +44,15 @@ export function drawZenFrost(
   const reach = FROST_BLUR * 3;
   context.drawImage(ground, -reach, -reach, ground.width + reach * 2, ground.height + reach * 2);
   context.drawImage(ground, 0, 0);
+  if (opacity < 1) {
+    // Faded after both layers are down: each drawn at the ground's strength
+    // would overlap to a stronger picture than the ground shows. Only the
+    // fill's alpha counts under destination-in, so its colour does not matter.
+    context.filter = "none";
+    context.globalCompositeOperation = "destination-in";
+    context.globalAlpha = opacity;
+    context.fillRect(0, 0, frost.width, frost.height);
+  }
   return frost;
 }
 
@@ -53,9 +65,11 @@ export function useZenFrost(input: {
   /** The picture the ground shows; an animated one passes its still frame. */
   readonly src: string | undefined;
   readonly fill: ZenBackgroundFill;
+  /** 0..1, how strongly the ground shows the picture over the page colour. */
+  readonly opacity: number;
   readonly viewport: PhotoSize;
 }): string | undefined {
-  const { src, fill } = input;
+  const { src, fill, opacity } = input;
   const width = input.viewport.width;
   const height = input.viewport.height;
   const [picture, setPicture] = useState<{
@@ -90,7 +104,7 @@ export function useZenFrost(input: {
     // A window being resized reports a size per frame; one frost per frame is
     // all a person can see.
     const frame = requestAnimationFrame(() => {
-      const canvas = drawZenFrost(picture.source, picture.size, { width, height }, fill);
+      const canvas = drawZenFrost(picture.source, picture.size, { width, height }, fill, opacity);
       if (canvas === null) return;
       try {
         canvas.toBlob((blob) => {
@@ -117,7 +131,7 @@ export function useZenFrost(input: {
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [picture, src, fill, width, height]);
+  }, [picture, src, fill, opacity, width, height]);
 
   const url = frost?.url;
   useEffect(() => {

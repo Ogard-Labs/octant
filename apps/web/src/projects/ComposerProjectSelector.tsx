@@ -286,6 +286,21 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
     (searchRef.current ?? listboxRef.current)?.focus();
   }, [view]);
 
+  const prevQueryRef = useRef(query);
+  // Highlight the first matching Project while filtering so pressing Enter
+  // selects the top search result without an extra ArrowDown.
+  useEffect(() => {
+    if (prevQueryRef.current === query) return;
+    prevQueryRef.current = query;
+    if (query.trim() !== "" && savedEntries.length + serverEntries.length > 0) {
+      setActiveIndex(0);
+      setKeyboardMoved(true);
+    } else {
+      setActiveIndex(-1);
+      setKeyboardMoved(false);
+    }
+  }, [query, savedEntries.length, serverEntries.length]);
+
   // The list can shrink while the popup is open (a Project removed elsewhere,
   // a narrower search): the highlight then moves to the last row instead of
   // pointing at a row that is gone.
@@ -371,7 +386,6 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                 expanded
                 onChange={(e) => {
                   setQuery(e.target.value);
-                  setActiveIndex(-1);
                 }}
                 placeholder="Search Projects…"
                 ref={searchRef}

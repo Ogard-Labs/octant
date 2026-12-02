@@ -79,7 +79,13 @@ export function GuidedTourSurface() {
   const activeElement = active?.element;
 
   const back = () => {
-    if (previous !== undefined) setFrom(previous.order);
+    if (previous === undefined) return;
+    // Stepping back onto Step 1 unmounts the Back button; move focus onto Next
+    // so keyboard focus never drops out to document.body.
+    if (position === 1) {
+      next.current?.focus({ preventScroll: true });
+    }
+    setFrom(previous.order);
   };
   const forward = () => {
     if (following === undefined) closeGuidedTour();
@@ -259,6 +265,9 @@ export function GuidedTourSurface() {
           label="Close tour"
           onClick={closeGuidedTour}
         />
+        <p aria-live="polite" className="sr-only" role="status">
+          Step {position + 1} of {steps.length}: {step.title}
+        </p>
         <div className="guided-tour__copy" key={`${step.id}-copy`}>
           <p className="guided-tour__label">
             {position + 1} of {steps.length} · {step.topic}

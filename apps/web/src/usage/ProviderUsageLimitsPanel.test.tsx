@@ -8,6 +8,9 @@ import {
   type ProviderUsageLimitsSnapshot,
 } from "@octant/contracts";
 import { ProviderUsageLimitsPanel } from "./ProviderUsageLimitsPanel";
+import { decodeHostId } from "@octant/contracts/host";
+import { providerLimitAccounts } from "@octant/client-runtime/paired-provider-usage-limits";
+import * as pairedLimits from "./usePairedProviderLimits";
 
 const providerInstanceId = "11111111-1111-4111-8111-111111111111" as ProviderInstanceId;
 const provider = {
@@ -99,6 +102,59 @@ function snapshot(
 }
 
 describe("ProviderUsageLimitsPanel", () => {
+  it("pools accounts from chosen computers and keeps the last reading when one disconnects", async () => {
+    vi.useFakeTimers({ now: new Date("2026-08-23T12:00:00.000Z"), toFake: ["Date"] });
+    const hostId = decodeHostId("mini");
+    const data = snapshot();
+    const remote = providerLimitAccounts(hostId, data, [provider], "Mini");
+    const refresh = vi.fn(async () => {});
+    const paired = vi.spyOn(pairedLimits, "usePairedProviderLimits");
+    paired.mockReturnValue({
+      hosts: [{ hostId, hostDisplayName: "Mini", freshness: "ready", accounts: remote }],
+      refresh,
+    });
+    try {
+      const user = userEvent.setup();
+      const client = { list: vi.fn(async () => data), refresh: vi.fn(async () => data) };
+      const panel = <ProviderUsageLimitsPanel client={client} instances={[provider]} />;
+      const { rerender } = render(panel);
+      expect(
+        await screen.findByRole("meter", {
+          name: "Primary provider · This computer, 5-hour window remaining",
+        }),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("meter", { name: "Primary provider · Mini, 5-hour window remaining" }),
+      ).toHaveValue(25);
+
+      paired.mockReturnValue({
+        hosts: [
+          {
+            hostId,
+            hostDisplayName: "Mini",
+            freshness: "stale",
+            accounts: remote.map((account) => ({ ...account, stale: true })),
+          },
+        ],
+        refresh,
+      });
+      rerender(<ProviderUsageLimitsPanel client={client} instances={[provider]} />);
+      expect(screen.getByText("Mini · Stale")).toBeVisible();
+      expect(
+        screen.getByRole("meter", {
+          name: "Primary provider · Mini, 5-hour window remaining, stale",
+        }),
+      ).toHaveValue(25);
+      await user.click(screen.getByRole("button", { name: "All environments" }));
+      await user.click(await screen.findByRole("menuitemcheckbox", { name: /Mini/ }));
+      expect(screen.queryByText("Mini · Stale")).toBeNull();
+      expect(screen.queryByRole("meter", { name: /Primary provider · Mini/ })).toBeNull();
+    } finally {
+      paired.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("expires a quota at its reset boundary instead of waiting another minute", async () => {
     vi.useFakeTimers({ now: new Date("2026-08-23T12:00:00.000Z") });
     try {

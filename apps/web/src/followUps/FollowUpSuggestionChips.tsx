@@ -506,7 +506,9 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
             <div className="follow-up-card__head">
               <span className="follow-up-card__kind">{targetLabel(suggestion)}</span>
               <OctantIconButton
-                label={`Dismiss ${suggestion.title}`}
+                label={
+                  open.length === 1 ? `Dismiss ${suggestion.title}` : "Dismiss all suggestions"
+                }
                 onClick={() => void dismiss()}
                 size="icon-xs"
                 type="button"

@@ -381,8 +381,24 @@ export function ProjectOverview(props: ProjectOverviewProps) {
 
   async function commitName() {
     const normalized = nameInput.current?.value.trim() ?? "";
-    if (!archived && normalized !== "" && normalized !== props.project.name) {
-      await props.onRename(props.project.id, normalized);
+    if (archived || normalized === props.project.name) return;
+    if (normalized === "") {
+      if (nameInput.current !== null) nameInput.current.value = props.project.name;
+      return;
+    }
+    try {
+      const renamed = await props.onRename(props.project.id, normalized);
+      if (!alive.current) return;
+      if (!renamed) {
+        if (nameInput.current !== null) nameInput.current.value = props.project.name;
+        setRelinkFailed(true);
+        setRelinkStatus("Could not rename this Project.");
+      }
+    } catch {
+      if (!alive.current) return;
+      if (nameInput.current !== null) nameInput.current.value = props.project.name;
+      setRelinkFailed(true);
+      setRelinkStatus("Could not rename this Project.");
     }
   }
 
@@ -489,6 +505,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                     defaultValue={props.project.name}
                     id={`project-name-${props.project.id}`}
                     onBlur={() => void commitName()}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Escape") return;
+                      event.currentTarget.value = props.project.name;
+                      event.currentTarget.blur();
+                    }}
                     readOnly={archived || connectionStale}
                     ref={nameInput}
                     unstyled
@@ -1058,6 +1079,27 @@ const DEVELOPER_TOOLS_RULE =
  * the default folder, which the host refuses: it holds what nobody gave a
  * Project, so there is no single piece of work for a status to describe.
  */
+function useSettingToggleFeedback() {
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const run = (action: () => Promise<boolean> | undefined) => {
+    setPending(true);
+    setFailed(false);
+    void Promise.resolve()
+      .then(action)
+      .then(
+        (ok) => {
+          if (ok === false) setFailed(true);
+        },
+        () => {
+          setFailed(true);
+        },
+      )
+      .finally(() => setPending(false));
+  };
+  return { pending, failed, run };
+}
+
 function WorkStatusFileSetting(props: {
   readonly disabled: boolean;
   readonly enabled: boolean;
@@ -1065,7 +1107,7 @@ function WorkStatusFileSetting(props: {
 }) {
   // Each command asserts the Project version it read; a second flip before
   // the first returns would be refused as a conflict, so the switch waits.
-  const [pending, setPending] = useState(false);
+  const { pending, failed, run } = useSettingToggleFeedback();
   const descriptionId = useId();
   return (
     <section className="project-overview-inspector">
@@ -1082,12 +1124,10 @@ function WorkStatusFileSetting(props: {
           describedBy={descriptionId}
           disabled={props.disabled || pending}
           label="Keep a status file"
-          onCheckedChange={(enabled) => {
-            setPending(true);
-            void Promise.resolve(props.onChange(enabled)).finally(() => setPending(false));
-          }}
+          onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
+      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
     </section>
   );
 }
@@ -1102,7 +1142,7 @@ function CrossProjectThreadReadsSetting(props: {
   readonly enabled: boolean;
   readonly onChange: (enabled: boolean) => Promise<boolean> | undefined;
 }) {
-  const [pending, setPending] = useState(false);
+  const { pending, failed, run } = useSettingToggleFeedback();
   const descriptionId = useId();
   return (
     <section className="project-overview-inspector">
@@ -1119,12 +1159,10 @@ function CrossProjectThreadReadsSetting(props: {
           describedBy={descriptionId}
           disabled={props.disabled || pending}
           label="Agents in other Projects may read threads here"
-          onCheckedChange={(enabled) => {
-            setPending(true);
-            void Promise.resolve(props.onChange(enabled)).finally(() => setPending(false));
-          }}
+          onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
+      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
     </section>
   );
 }
@@ -1136,7 +1174,7 @@ function AgentMemoryWritesSetting(props: {
 }) {
   // As for the other switches: a second flip before the first returns would
   // be refused as a version conflict, so the switch waits.
-  const [pending, setPending] = useState(false);
+  const { pending, failed, run } = useSettingToggleFeedback();
   const descriptionId = useId();
   return (
     <section className="project-overview-inspector">
@@ -1151,12 +1189,10 @@ function AgentMemoryWritesSetting(props: {
           describedBy={descriptionId}
           disabled={props.disabled || pending}
           label="Agents may write Project memory without asking"
-          onCheckedChange={(enabled) => {
-            setPending(true);
-            void Promise.resolve(props.onChange(enabled)).finally(() => setPending(false));
-          }}
+          onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
+      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
     </section>
   );
 }
@@ -1173,7 +1209,7 @@ function KeptGenerationChoice(props: {
   readonly modelId: string;
   readonly onAskAgain: () => Promise<boolean> | undefined;
 }) {
-  const [pending, setPending] = useState(false);
+  const { pending, failed, run } = useSettingToggleFeedback();
   const label = props.media === "image" ? "Image generation" : "Video generation";
   const output = props.media === "image" ? "images" : "video clips";
   const unit = props.media === "image" ? "image" : "clip";
@@ -1190,10 +1226,7 @@ function KeptGenerationChoice(props: {
         </div>
         <OctantButton
           disabled={props.disabled || pending}
-          onClick={() => {
-            setPending(true);
-            void Promise.resolve(props.onAskAgain()).finally(() => setPending(false));
-          }}
+          onClick={() => run(() => props.onAskAgain())}
           size="sm"
           type="button"
           variant="secondary"
@@ -1201,6 +1234,7 @@ function KeptGenerationChoice(props: {
           Ask again
         </OctantButton>
       </div>
+      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
     </section>
   );
 }
@@ -1218,7 +1252,7 @@ function OwnToolchainSetting(props: {
 }) {
   // Each command asserts the Project version it read, so the switch waits
   // for one change before it takes the next.
-  const [pending, setPending] = useState(false);
+  const { pending, failed, run } = useSettingToggleFeedback();
   const descriptionId = useId();
   return (
     <section className="project-overview-inspector">
@@ -1232,12 +1266,10 @@ function OwnToolchainSetting(props: {
           describedBy={descriptionId}
           disabled={props.disabled || pending}
           label="Use the Project's own toolchain"
-          onCheckedChange={(enabled) => {
-            setPending(true);
-            void Promise.resolve(props.onChange(enabled)).finally(() => setPending(false));
-          }}
+          onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
+      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
     </section>
   );
 }
@@ -1254,13 +1286,10 @@ function LinkedIssueSettings(props: {
   ) => Promise<boolean> | undefined;
 }) {
   // Each command asserts the Project version it read, so one change at a time.
-  const [pending, setPending] = useState(false);
+  const { pending, failed, run } = useSettingToggleFeedback();
   const keepId = useId();
   const agentsId = useId();
-  const change = (next: Parameters<typeof props.onChange>[0]) => {
-    setPending(true);
-    void Promise.resolve(props.onChange(next)).finally(() => setPending(false));
-  };
+  const change = (next: Parameters<typeof props.onChange>[0]) => run(() => props.onChange(next));
   return (
     <section className="project-overview-inspector">
       <div className="project-overview-inspector__row">
@@ -1295,6 +1324,7 @@ function LinkedIssueSettings(props: {
           onCheckedChange={(enabled) => change({ agentsMayUpdateIssues: enabled })}
         />
       </div>
+      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
     </section>
   );
 }
@@ -1309,7 +1339,7 @@ function WorkDeveloperToolsSetting(props: {
   readonly enabled: boolean;
   readonly onChange: (enabled: boolean) => Promise<boolean> | undefined;
 }) {
-  const [pending, setPending] = useState(false);
+  const { pending, failed, run } = useSettingToggleFeedback();
   const descriptionId = useId();
   return (
     <section className="project-overview-inspector">
@@ -1326,12 +1356,10 @@ function WorkDeveloperToolsSetting(props: {
           describedBy={descriptionId}
           disabled={props.disabled || pending}
           label="Show developer tools"
-          onCheckedChange={(enabled) => {
-            setPending(true);
-            void Promise.resolve(props.onChange(enabled)).finally(() => setPending(false));
-          }}
+          onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
+      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
     </section>
   );
 }

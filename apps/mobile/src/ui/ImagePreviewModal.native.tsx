@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   Image,
   Modal,
@@ -16,36 +16,105 @@ import { space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { IconButton } from "./IconButton";
 import type { ImagePreviewModalProps } from "./ImagePreviewModal";
+import { useReduceMotion } from "./useReduceMotion";
 
 /**
- * Full-screen native image preview with pinch-to-zoom and double-tap zoom,
- * plus an optional Quick Look / Open with… action.
+ * Full-screen native image preview with pinch-to-zoom, pan while zoomed, and
+ * double-tap zoom, plus an optional Quick Look / Open with… action.
  */
 export function ImagePreviewModal(props: ImagePreviewModalProps) {
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
+  const reduceMotion = useReduceMotion();
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedTranslateX = useSharedValue(0);
+  const savedTranslateY = useSharedValue(0);
+
+  const imageWidth = Math.max(200, width - space.lg);
+  const imageHeight = Math.max(200, height - 140);
+
+  useEffect(() => {
+    if (!props.visible) {
+      scale.value = 1;
+      savedScale.value = 1;
+      translateX.value = 0;
+      translateY.value = 0;
+      savedTranslateX.value = 0;
+      savedTranslateY.value = 0;
+    }
+  }, [
+    props.visible,
+    props.uri,
+    savedScale,
+    savedTranslateX,
+    savedTranslateY,
+    scale,
+    translateX,
+    translateY,
+  ]);
 
   const pinch = Gesture.Pinch()
     .onUpdate((event) => {
-      scale.value = Math.max(1, Math.min(4, savedScale.value * event.scale));
+      const nextScale = Math.max(1, Math.min(4, savedScale.value * event.scale));
+      scale.value = nextScale;
+      if (nextScale <= 1.01) {
+        translateX.value = 0;
+        translateY.value = 0;
+      }
     })
     .onEnd(() => {
       savedScale.value = scale.value;
+      if (scale.value <= 1.01) {
+        savedTranslateX.value = 0;
+        savedTranslateY.value = 0;
+        translateX.value = 0;
+        translateY.value = 0;
+      }
+    });
+
+  const pan = Gesture.Pan()
+    .onUpdate((event) => {
+      if (scale.value <= 1.01) return;
+      const maxX = ((scale.value - 1) * imageWidth) / 2;
+      const maxY = ((scale.value - 1) * imageHeight) / 2;
+      translateX.value = Math.max(
+        -maxX,
+        Math.min(maxX, savedTranslateX.value + event.translationX),
+      );
+      translateY.value = Math.max(
+        -maxY,
+        Math.min(maxY, savedTranslateY.value + event.translationY),
+      );
+    })
+    .onEnd(() => {
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
     });
 
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
     .onEnd(() => {
       const next = scale.value > 1.2 ? 1 : 2.5;
-      scale.value = withSpring(next);
+      scale.value = reduceMotion ? next : withSpring(next);
       savedScale.value = next;
+      if (next === 1) {
+        translateX.value = reduceMotion ? 0 : withSpring(0);
+        translateY.value = reduceMotion ? 0 : withSpring(0);
+        savedTranslateX.value = 0;
+        savedTranslateY.value = 0;
+      }
     });
 
-  const gesture = Gesture.Simultaneous(pinch, doubleTap);
+  const gesture = Gesture.Simultaneous(pinch, pan, doubleTap);
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
   }));
 
   const styles = useMemo(
@@ -93,7 +162,7 @@ export function ImagePreviewModal(props: ImagePreviewModalProps) {
 
   return (
     <Modal
-      animationType="fade"
+      animationType={reduceMotion ? "none" : "fade"}
       onRequestClose={props.onClose}
       presentationStyle="fullScreen"
       visible={props.visible}

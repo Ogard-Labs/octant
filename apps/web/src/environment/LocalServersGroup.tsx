@@ -20,6 +20,7 @@ import { useEffect, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantPopover } from "../ui/base/OctantPopover";
 import {
   OctantMenuRoot,
   OctantMenuTrigger,
@@ -215,6 +216,7 @@ function LocalServerRow(props: {
   const HealthIcon = health.icon;
   const stoppable = listener.stop.status === "available";
   const needsConfirmation = stoppable && listener.stop.confirmationRequired;
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [feedback, setFeedback] = useState<{
     readonly kind: "confirmation" | "failure";
     readonly text: string;
@@ -274,63 +276,91 @@ function LocalServerRow(props: {
           </OctantButton>
         ) : null}
 
-        <OctantMenuRoot>
-          <OctantMenuTrigger
-            className="local-servers__more"
-            aria-label={`More actions for ${name} on port ${String(listener.port)}`}
+        {onCopyUrl === undefined || urls.length === 0 ? (
+          <OctantPopover
+            align="end"
+            onOpenChange={setDetailsOpen}
+            open={detailsOpen}
+            side="bottom"
+            title="Server details"
+            trigger={
+              <>
+                <Ellipsis aria-hidden="true" size={14} />
+                <span>More</span>
+              </>
+            }
+            triggerClassName="local-servers__more"
+            triggerLabel={`More actions for ${name} on port ${String(listener.port)}`}
+            triggerVariant="ghost"
           >
-            <Ellipsis aria-hidden="true" size={14} />
-            <span>More</span>
-          </OctantMenuTrigger>
-          <OctantMenuPortal>
-            <OctantMenuPositioner>
-              <OctantMenuPopup aria-label="More actions">
-                {onCopyUrl === undefined
-                  ? null
-                  : urls.map((url) => (
-                      <OctantMenuItem
-                        aria-label={`Copy ${url}`}
-                        key={url}
-                        onClick={() =>
-                          void (async () => {
-                            setFeedback(undefined);
-                            try {
-                              await onCopyUrl(url);
-                              setFeedback({ kind: "confirmation", text: "Copied" });
-                            } catch {
-                              setFeedback({
-                                kind: "failure",
-                                text: "Octant could not copy the URL.",
-                              });
-                            }
-                          })()
-                        }
-                      >
-                        <Copy aria-hidden="true" size={14} />
-                        <span>{urls.length === 1 ? "Copy URL" : `Copy ${url}`}</span>
-                      </OctantMenuItem>
-                    ))}
-                <OctantMenuGroup>
-                  <OctantMenuGroupLabel className="local-servers__details">
-                    <Radio aria-hidden="true" size={14} />
-                    {bindScopeLabel(props.group.listeners)}
-                  </OctantMenuGroupLabel>
-                  <OctantMenuGroupLabel className="local-servers__details">
-                    {startSourceLabel(listener)}
-                  </OctantMenuGroupLabel>
-                  {listener.workingDirectory === undefined ? null : (
-                    <OctantMenuGroupLabel
-                      className="local-servers__details"
-                      title={listener.workingDirectory}
+            <div className="local-servers__details">
+              <Radio aria-hidden="true" size={14} />
+              {bindScopeLabel(props.group.listeners)}
+            </div>
+            <div className="local-servers__details">{startSourceLabel(listener)}</div>
+            {listener.workingDirectory === undefined ? null : (
+              <div className="local-servers__details" title={listener.workingDirectory}>
+                {listener.workspaceLabel ?? listener.workingDirectory}
+              </div>
+            )}
+          </OctantPopover>
+        ) : (
+          <OctantMenuRoot>
+            <OctantMenuTrigger
+              className="local-servers__more"
+              aria-label={`More actions for ${name} on port ${String(listener.port)}`}
+            >
+              <Ellipsis aria-hidden="true" size={14} />
+              <span>More</span>
+            </OctantMenuTrigger>
+            <OctantMenuPortal>
+              <OctantMenuPositioner>
+                <OctantMenuPopup aria-label="More actions">
+                  {urls.map((url) => (
+                    <OctantMenuItem
+                      aria-label={`Copy ${url}`}
+                      key={url}
+                      onClick={() =>
+                        void (async () => {
+                          setFeedback(undefined);
+                          try {
+                            await onCopyUrl(url);
+                            setFeedback({ kind: "confirmation", text: "Copied" });
+                          } catch {
+                            setFeedback({
+                              kind: "failure",
+                              text: "Octant could not copy the URL.",
+                            });
+                          }
+                        })()
+                      }
                     >
-                      {listener.workspaceLabel ?? listener.workingDirectory}
+                      <Copy aria-hidden="true" size={14} />
+                      <span>{urls.length === 1 ? "Copy URL" : `Copy ${url}`}</span>
+                    </OctantMenuItem>
+                  ))}
+                  <OctantMenuGroup>
+                    <OctantMenuGroupLabel className="local-servers__details">
+                      <Radio aria-hidden="true" size={14} />
+                      {bindScopeLabel(props.group.listeners)}
                     </OctantMenuGroupLabel>
-                  )}
-                </OctantMenuGroup>
-              </OctantMenuPopup>
-            </OctantMenuPositioner>
-          </OctantMenuPortal>
-        </OctantMenuRoot>
+                    <OctantMenuGroupLabel className="local-servers__details">
+                      {startSourceLabel(listener)}
+                    </OctantMenuGroupLabel>
+                    {listener.workingDirectory === undefined ? null : (
+                      <OctantMenuGroupLabel
+                        className="local-servers__details"
+                        title={listener.workingDirectory}
+                      >
+                        {listener.workspaceLabel ?? listener.workingDirectory}
+                      </OctantMenuGroupLabel>
+                    )}
+                  </OctantMenuGroup>
+                </OctantMenuPopup>
+              </OctantMenuPositioner>
+            </OctantMenuPortal>
+          </OctantMenuRoot>
+        )}
 
         {feedback === undefined ? null : (
           /* ui-boundary-exception: compact-status */

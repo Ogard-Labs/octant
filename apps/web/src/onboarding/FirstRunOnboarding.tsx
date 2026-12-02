@@ -540,25 +540,26 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             />
           )}
         </div>
-
-        {controller.blockedMessage === undefined ? null : (
-          <OctantAlert className="first-run__notice" tone="warning">
-            {controller.blockedMessage}
-          </OctantAlert>
-        )}
-        {controller.blockedMessage !== undefined || !answerRefused ? null : (
-          <OctantAlert className="first-run__notice" tone="warning">
-            This computer did not keep one of your answers, so setup shows what it holds. Answer
-            again, or press the button again to continue without it.
-          </OctantAlert>
-        )}
-        {controller.blockedMessage !== undefined || !controller.refused ? null : (
-          <OctantAlert className="first-run__notice" tone="warning">
-            This computer did not record that. Press the button again; setup is still open until it
-            does.
-          </OctantAlert>
-        )}
       </div>
+      {/* Kept outside the scroller alongside the footer so setup errors stay visible
+          even when a long step is scrolled. */}
+      {controller.blockedMessage === undefined ? null : (
+        <OctantAlert className="first-run__notice" tone="warning">
+          {controller.blockedMessage}
+        </OctantAlert>
+      )}
+      {controller.blockedMessage !== undefined || !answerRefused ? null : (
+        <OctantAlert className="first-run__notice" tone="warning">
+          This computer did not keep one of your answers, so setup shows what it holds. Answer
+          again, or press the button again to continue without it.
+        </OctantAlert>
+      )}
+      {controller.blockedMessage !== undefined || !controller.refused ? null : (
+        <OctantAlert className="first-run__notice" tone="warning">
+          This computer did not record that. Press the button again; setup is still open until it
+          does.
+        </OctantAlert>
+      )}
       {/* Outside the scroller, so Back, Skip setup and Continue stay in view
           on a step taller than the dialog. */}
       <footer className="first-run__actions">

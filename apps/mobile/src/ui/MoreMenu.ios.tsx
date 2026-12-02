@@ -1,5 +1,6 @@
 import { Button, Host, Menu, RNHostView, Section, Toggle } from "@expo/ui/swift-ui";
 import { accessibilityIdentifier, accessibilityLabel, disabled } from "@expo/ui/swift-ui/modifiers";
+import { useTheme } from "../../design-system";
 import type { MoreMenuItem, MoreMenuProps } from "./MoreMenu";
 import { systemSymbol } from "./symbols";
 
@@ -31,9 +32,10 @@ function menuItem(item: MoreMenuItem) {
 
 /** More as the system's pull-down menu: one tap opens it from the trigger. */
 export function MoreMenu(props: MoreMenuProps) {
+  const { scheme } = useTheme();
   const sections = props.sections.filter((section) => section.items.length > 0);
   return (
-    <Host ignoreSafeArea="all" matchContents testID={props.testID}>
+    <Host colorScheme={scheme} ignoreSafeArea="all" matchContents testID={props.testID}>
       <Menu
         label={
           <RNHostView boundedByHost matchContents>

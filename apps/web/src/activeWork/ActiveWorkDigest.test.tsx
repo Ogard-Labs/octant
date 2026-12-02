@@ -70,6 +70,37 @@ describe("the active-work digest", () => {
     expect(onShowAll).toHaveBeenCalledOnce();
   });
 
+  it("offers to pin a waiting row only where the surface says the desk can hold it", async () => {
+    const user = userEvent.setup();
+    const onPin = vi.fn();
+    const pinnable = row({
+      threadId: id("41"),
+      title: "Release notes",
+      board: { status: "waiting", reason: "decision-pending" },
+    });
+    const elsewhere = row({
+      threadId: id("42"),
+      title: "Docs review",
+      board: { status: "waiting", reason: "decision-pending" },
+    });
+    render(
+      <ActiveWorkDigest
+        canOpen={() => true}
+        canPin={(_host, candidate) => candidate.threadId === pinnable.threadId}
+        hosts={[host([pinnable, elsewhere])]}
+        onOpen={() => undefined}
+        onPin={onPin}
+      />,
+    );
+
+    const digest = await screen.findByRole("region", { name: "Active work" });
+    expect(
+      within(digest).queryByRole("button", { name: "Pin Docs review to the desk" }),
+    ).not.toBeInTheDocument();
+    await user.click(within(digest).getByRole("button", { name: "Pin Release notes to the desk" }));
+    expect(onPin).toHaveBeenCalledWith(expect.objectContaining({ hostId: "studio" }), pinnable);
+  });
+
   it("says nothing when nothing is waiting or running", async () => {
     const quiet = host([row({ title: "Idle draft" })]);
     render(<ActiveWorkDigest canOpen={() => true} hosts={[quiet]} onOpen={() => undefined} />);

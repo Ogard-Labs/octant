@@ -392,7 +392,12 @@ describe("the shell's edges and gaps", () => {
   it("paints a slider's track in the strong divider role, which holds 3:1 on a card in dark and light", () => {
     // The control fill is the card's own colour in dark, the soft ink was
     // 1.2:1 against it and the stronger hairline 1.5:1.
-    expect(slider).toContain("bg-(--octant-divider-strong)");
+    expect(rule(components, ".octant-slider::-webkit-slider-runnable-track")).toMatch(
+      /background:\s*var\(--octant-divider-strong\)/,
+    );
+    expect(rule(components, ".octant-slider::-moz-range-track")).toMatch(
+      /background:\s*var\(--octant-divider-strong\)/,
+    );
     expect(slider).not.toContain("bg-(--oct-hairline-strong)");
     expect(slider).not.toContain("bg-(--oct-fg-soft)");
     expect(slider).not.toContain("bg-secondary");

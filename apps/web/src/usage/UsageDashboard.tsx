@@ -690,7 +690,6 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
             }
             onChange({
               ...filter,
-              subjectAggregateType: "chat-thread",
               subjectAggregateId: value,
             });
           }}
@@ -816,7 +815,7 @@ function ActivitySection({ view, onViewChange, series, isNarrow }: ActivitySecti
       >
         <thead>
           <tr>
-            <th scope="col">{view === "cumulative" ? "Date" : "Bucket start"}</th>
+            <th scope="col">{view === "weekly" ? "Week of" : "Date"}</th>
             <th scope="col">Input tokens</th>
             <th scope="col">Output tokens</th>
             <th scope="col">Requests</th>

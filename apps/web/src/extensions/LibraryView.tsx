@@ -28,6 +28,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -178,6 +179,9 @@ export function LibraryView(props: LibraryViewProps) {
   const [failure, setFailure] = useState<ExtensionCommandFailure>();
   /** Lists the person opened to every item; the rest show their first few. */
   const [everyItem, setEveryItem] = useState<ReadonlySet<string>>(new Set());
+  const [groupOpenOverrides, setGroupOpenOverrides] = useState<Readonly<Record<string, boolean>>>(
+    {},
+  );
   const [fresh, setFresh] = useState<Readonly<Record<string, FreshConnection>>>({});
   const opener = useRef<HTMLElement | null>(null);
   const counts = useMemo(() => libraryCounts(props.items), [props.items]);
@@ -192,6 +196,15 @@ export function LibraryView(props: LibraryViewProps) {
     filter.kind !== "all" ||
     filter.state !== "all" ||
     filter.provider !== ALL_PROVIDERS;
+  const [lastFiltering, setLastFiltering] = useState(filtering);
+  if (lastFiltering !== filtering) {
+    setLastFiltering(filtering);
+    setGroupOpenOverrides({});
+  }
+  const setGroupOpen = (key: string, nextOpen: boolean) =>
+    setGroupOpenOverrides((current) =>
+      current[key] === nextOpen ? current : { ...current, [key]: nextOpen },
+    );
   const canConnect =
     props.connectClient !== undefined && props.localHost === true && !props.disabled;
 
@@ -430,7 +443,8 @@ export function LibraryView(props: LibraryViewProps) {
                 <OctantCollapsible
                   chevronSize={12}
                   className="library__fold"
-                  open={filtering}
+                  onToggle={(event) => setGroupOpen("featured", event.currentTarget.open)}
+                  open={groupOpenOverrides["featured"] ?? filtering}
                   summary={
                     <h3 className="library__group-title">
                       Featured <span className="library__count">{lead.length}</span>{" "}
@@ -454,7 +468,8 @@ export function LibraryView(props: LibraryViewProps) {
                 <OctantCollapsible
                   chevronSize={12}
                   className="library__fold"
-                  open={libraryGroupOpen(group.key, filtering)}
+                  onToggle={(event) => setGroupOpen(group.key, event.currentTarget.open)}
+                  open={groupOpenOverrides[group.key] ?? libraryGroupOpen(group.key, filtering)}
                   summary={
                     <h3 className="library__group-title">
                       {group.title} <span className="library__count">{group.items.length}</span>
@@ -983,6 +998,7 @@ function LibraryDetail(props: LibraryDetailProps) {
   const titleId = useId();
   const hostPlatform = useHostPlatform();
   const [key, setKey] = useState("");
+  const [keyMissing, setKeyMissing] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [reconnectProblem, setReconnectProblem] = useState<string>();
   const [accessReload, setAccessReload] = useState(0);
@@ -992,6 +1008,8 @@ function LibraryDetail(props: LibraryDetailProps) {
   const available = ref === undefined;
   const connector = available && item.kind === "connector" && item.connectorId !== undefined;
   const localSetup = item.localSetupId === "paper";
+  const keyLabel = item.connectorAuth?.kind === "command" ? item.connectorAuth.secret.label : "Key";
+  const keyErrorId = `${titleId}-key-error`;
   const reviewable = available && item.marketplaceExtensionId !== undefined;
   const preview = props.inspection?.status === "ready" ? props.inspection.preview : undefined;
   const capabilities = preview?.review.declaredCapabilities;
@@ -1029,7 +1047,13 @@ function LibraryDetail(props: LibraryDetailProps) {
   };
   const submitKey = (event: FormEvent) => {
     event.preventDefault();
-    if (key.trim().length > 0) void props.onConnect(key.trim()).then((ok) => ok && setKey(""));
+    const secret = key.trim();
+    if (secret.length === 0) {
+      setKeyMissing(true);
+      return;
+    }
+    setKeyMissing(false);
+    void props.onConnect(secret).then((ok) => ok && setKey(""));
   };
   return (
     <OctantDialog
@@ -1261,17 +1285,30 @@ function LibraryDetail(props: LibraryDetailProps) {
           onSubmit={submitKey}
         >
           <OctantInput
-            aria-label="Key"
+            aria-describedby={keyMissing ? keyErrorId : undefined}
+            aria-invalid={keyMissing || undefined}
+            aria-label={keyLabel}
             autoComplete="off"
-            onChange={(event) => setKey(event.currentTarget.value)}
+            onChange={(event) => {
+              setKey(event.currentTarget.value);
+              setKeyMissing(false);
+            }}
             placeholder="Paste the key"
+            required
             spellCheck={false}
             type="password"
             value={key}
           />
-          <OctantButton disabled={props.connecting || key.trim() === ""} type="submit">
+          <OctantButton disabled={props.connecting} type="submit">
             {props.connecting ? "Connecting…" : "Connect"}
           </OctantButton>
+          {keyMissing ? (
+            <OctantFieldError id={keyErrorId}>
+              {item.connectorAuth.kind === "command"
+                ? `Enter ${keyLabel} to connect.`
+                : "Enter a key to connect."}
+            </OctantFieldError>
+          ) : null}
           <span className="oct-meta">
             {item.connectorAuth.kind === "command"
               ? `Runs ${item.connectorAuth.package.name}@${item.connectorAuth.package.version} (checked against ${item.connectorAuth.package.integrity.slice(0, 19)}…) on this computer. Create the token at `

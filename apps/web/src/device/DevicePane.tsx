@@ -411,7 +411,11 @@ function DeviceDiagnosticsCard(props: {
   readonly onClose: () => void;
 }) {
   const headingId = useId();
+  const cardRef = useRef<HTMLElement>(null);
   const { diagnostics } = props;
+  useEffect(() => {
+    cardRef.current?.focus();
+  }, []);
   return (
     <section
       aria-labelledby={headingId}
@@ -419,8 +423,11 @@ function DeviceDiagnosticsCard(props: {
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
+        event.stopPropagation();
         props.onClose();
       }}
+      ref={cardRef}
+      tabIndex={-1}
     >
       <div className="device-card__head">
         <h2 className="device-card__title" id={headingId}>

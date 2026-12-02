@@ -165,9 +165,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-1);
+  min-height: 180px;
   max-height: min(54vh, 480px);
   padding: 8px 12px 12px;
   overflow-y: auto;
+}
+
+.command-palette__empty {
+  margin: auto 0;
+  padding: var(--oct-space-4);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  text-align: center;
 }
 
 /* Rows are the shared menu row. */
@@ -208,6 +217,11 @@
   color: var(--oct-meta);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
+  visibility: hidden;
+}
+
+.command-palette__result-hint[data-visible="true"] {
+  visibility: visible;
 }
 
 .command-palette .command-palette__field > input:focus-visible,

@@ -239,6 +239,10 @@
   }
 }
 
+html[data-octant-reduced-motion="true"] .library__row--skeleton {
+  animation: none;
+}
+
 .library__mark {
   display: inline-flex;
   align-items: center;
@@ -531,7 +535,8 @@
   gap: var(--oct-space-2);
 }
 
-.library-detail__key > .oct-meta {
+.library-detail__key > .oct-meta,
+.library-detail__key > [data-slot="field-error"] {
   grid-column: 1 / -1;
 }
 

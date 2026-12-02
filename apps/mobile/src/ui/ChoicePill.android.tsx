@@ -17,7 +17,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
     () =>
       StyleSheet.create({
         pill: {
-          minHeight: 36,
+          minHeight: 44,
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
@@ -33,7 +33,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         bare: {
           backgroundColor: "transparent",
           borderWidth: 0,
-          minHeight: 32,
+          minHeight: 44,
           paddingHorizontal: 2,
           paddingVertical: 2,
         },

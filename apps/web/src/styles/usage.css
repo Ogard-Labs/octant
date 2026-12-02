@@ -125,8 +125,7 @@
   gap: var(--oct-space-4);
 }
 
-.usage-dashboard__unavailable-note,
-.usage-dashboard__error {
+.usage-dashboard__unavailable-note {
   padding: var(--oct-space-3) 12px;
   background: var(--oct-warn-soft);
   border: 1px solid color-mix(in oklab, var(--oct-warn) 45%, transparent);
@@ -134,10 +133,13 @@
 }
 
 .usage-dashboard__unavailable-note,
-.usage-dashboard__error,
-.usage-dashboard__action-message,
 .usage-dashboard__filter-error {
   color: var(--oct-warn-fg);
+  font-size: var(--oct-text-detail);
+}
+
+.usage-dashboard__action-message {
+  color: var(--oct-muted);
   font-size: var(--oct-text-detail);
 }
 

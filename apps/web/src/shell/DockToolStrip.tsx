@@ -180,106 +180,109 @@ export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripPro
   }
 
   return (
-    <div
-      aria-label="Open tools"
-      className="dock-tool-strip"
-      onKeyDown={onStripKeyDown}
-      ref={strip}
-      role="tablist"
-    >
-      {visible.map((tool) => {
-        const items = props.menuFor?.(tool.id) ?? [];
-        const tab = (
-          <>
-            <OctantButton
-              aria-description={
-                props.shown?.has(tool.id) === true && tool.id !== props.active ? "Shown" : undefined
-              }
-              aria-selected={tool.id === props.active}
-              className="dock-tool-strip__select content-tab__select border-0 bg-transparent text-inherit hover:bg-transparent active:bg-transparent focus-visible:bg-transparent aria-expanded:bg-transparent window-no-drag"
-              data-dock-tab={tool.id}
-              data-shown={props.shown?.has(tool.id) === true ? "true" : undefined}
-              draggable={props.onTabDragStart === undefined ? undefined : true}
-              onClick={() => props.onSelect(tool.id)}
-              onDragEnd={() => props.onTabDragEnd?.()}
-              onAuxClick={(event) => {
-                if (event.button !== 1) return;
-                event.preventDefault();
-                props.onClose(tool.id);
-              }}
-              onMouseDown={(event) => {
-                // A middle press would otherwise start the platform's autoscroll.
-                if (event.button === 1) event.preventDefault();
-              }}
-              onKeyDown={(event) => {
-                const closeKey =
-                  event.key === "Delete" ||
-                  event.key === "Backspace" ||
-                  (event.key.toLowerCase() === "w" && event.metaKey && !event.shiftKey);
-                if (closeKey) {
+    <div className="dock-tool-strip" ref={strip}>
+      <div
+        aria-label="Open tools"
+        className="dock-tool-strip__tabs"
+        onKeyDown={onStripKeyDown}
+        role="tablist"
+      >
+        {visible.map((tool) => {
+          const items = props.menuFor?.(tool.id) ?? [];
+          const tab = (
+            <>
+              <OctantButton
+                aria-description={
+                  props.shown?.has(tool.id) === true && tool.id !== props.active
+                    ? "Shown"
+                    : undefined
+                }
+                aria-selected={tool.id === props.active}
+                className="dock-tool-strip__select content-tab__select border-0 bg-transparent text-inherit hover:bg-transparent active:bg-transparent focus-visible:bg-transparent aria-expanded:bg-transparent window-no-drag"
+                data-dock-tab={tool.id}
+                data-shown={props.shown?.has(tool.id) === true ? "true" : undefined}
+                draggable={props.onTabDragStart === undefined ? undefined : true}
+                onClick={() => props.onSelect(tool.id)}
+                onDragEnd={() => props.onTabDragEnd?.()}
+                onAuxClick={(event) => {
+                  if (event.button !== 1) return;
                   event.preventDefault();
                   props.onClose(tool.id);
-                  return;
+                }}
+                onMouseDown={(event) => {
+                  // A middle press would otherwise start the platform's autoscroll.
+                  if (event.button === 1) event.preventDefault();
+                }}
+                onKeyDown={(event) => {
+                  const closeKey =
+                    event.key === "Delete" ||
+                    event.key === "Backspace" ||
+                    (event.key.toLowerCase() === "w" && event.metaKey && !event.shiftKey);
+                  if (closeKey) {
+                    event.preventDefault();
+                    props.onClose(tool.id);
+                    return;
+                  }
+                  // The menu key is the only keyboard route the browser turns into
+                  // a context menu, and a Mac has none: Shift+F10 asks for it too.
+                  if (event.key !== "F10" || !event.shiftKey) return;
+                  event.preventDefault();
+                  const bounds = event.currentTarget.getBoundingClientRect();
+                  event.currentTarget.dispatchEvent(
+                    new MouseEvent("contextmenu", {
+                      bubbles: true,
+                      cancelable: true,
+                      clientX: bounds.left,
+                      clientY: bounds.bottom,
+                    }),
+                  );
+                }}
+                onDragStart={(event) => {
+                  // Some engines refuse to start a drag that carries no data.
+                  event.dataTransfer.setData("text/plain", tool.label);
+                  event.dataTransfer.effectAllowed = "move";
+                  props.onTabDragStart?.(tool.id);
+                }}
+                role="tab"
+                title={tool.label}
+                size="sm"
+                tabIndex={
+                  tool.id ===
+                  (props.tabs.some((tab) => tab.id === props.active)
+                    ? props.active
+                    : props.tabs[0]?.id)
+                    ? 0
+                    : -1
                 }
-                // The menu key is the only keyboard route the browser turns into
-                // a context menu, and a Mac has none: Shift+F10 asks for it too.
-                if (event.key !== "F10" || !event.shiftKey) return;
-                event.preventDefault();
-                const bounds = event.currentTarget.getBoundingClientRect();
-                event.currentTarget.dispatchEvent(
-                  new MouseEvent("contextmenu", {
-                    bubbles: true,
-                    cancelable: true,
-                    clientX: bounds.left,
-                    clientY: bounds.bottom,
-                  }),
-                );
-              }}
-              onDragStart={(event) => {
-                // Some engines refuse to start a drag that carries no data.
-                event.dataTransfer.setData("text/plain", tool.label);
-                event.dataTransfer.effectAllowed = "move";
-                props.onTabDragStart?.(tool.id);
-              }}
-              role="tab"
-              title={tool.label}
-              size="sm"
-              tabIndex={
-                tool.id ===
-                (props.tabs.some((tab) => tab.id === props.active)
-                  ? props.active
-                  : props.tabs[0]?.id)
-                  ? 0
-                  : -1
-              }
-              type="button"
-              variant="ghost"
+                type="button"
+                variant="ghost"
+              >
+                <DockToolIcon surface={dockToolSurface(tool)} />
+                <span>{tool.label}</span>
+              </OctantButton>
+              <IconButton
+                className="dock-tool-strip__close content-tab__close text-muted-foreground"
+                icon={X}
+                label={`Hide ${tool.label}`}
+                onClick={() => props.onClose(tool.id)}
+              />
+            </>
+          );
+          // One wrapper whatever the menu holds: swapping it when a tab gained
+          // or lost its items remounted the button, which dropped keyboard focus
+          // and the source of a drag in flight.
+          return (
+            <OctantContextMenu
+              items={items}
+              key={tool.id}
+              onValueChange={(value) => props.onMenuAction?.(tool.id, value)}
+              triggerClassName="dock-tool-strip__tab content-tab"
             >
-              <DockToolIcon surface={dockToolSurface(tool)} />
-              <span>{tool.label}</span>
-            </OctantButton>
-            <IconButton
-              className="dock-tool-strip__close content-tab__close text-muted-foreground"
-              icon={X}
-              label={`Hide ${tool.label}`}
-              onClick={() => props.onClose(tool.id)}
-            />
-          </>
-        );
-        // One wrapper whatever the menu holds: swapping it when a tab gained
-        // or lost its items remounted the button, which dropped keyboard focus
-        // and the source of a drag in flight.
-        return (
-          <OctantContextMenu
-            items={items}
-            key={tool.id}
-            onValueChange={(value) => props.onMenuAction?.(tool.id, value)}
-            triggerClassName="dock-tool-strip__tab content-tab"
-          >
-            {tab}
-          </OctantContextMenu>
-        );
-      })}
+              {tab}
+            </OctantContextMenu>
+          );
+        })}
+      </div>
       {overflow.length === 0 ? null : (
         <span
           className="dock-tool-strip__overflow"

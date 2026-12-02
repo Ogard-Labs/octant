@@ -93,6 +93,7 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { HostClient } from "@octant/client-runtime/host-client";
 import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-assistant-client";
+import { createActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import {
   createLocalServerClient,
   createPairingDeviceKeyAdapter,
@@ -157,6 +158,7 @@ import { decodeContextSubjectRef, type ContextHealth } from "@octant/contracts/c
 import {
   decodeBrowserContextId,
   decodeBrowserThreadId,
+  decodeMentionableThreadId,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
   decodeWorkThreadId,
@@ -180,6 +182,7 @@ import { ThreadActivityRevisionsContext } from "./polling/ThreadActivityRevision
 import type {
   CodeOperationId,
   NativeHarnessFollowUpCreation,
+  NavigatorAssistantModelRef,
   ProviderInstance,
   VoiceSettings,
 } from "@octant/contracts";
@@ -372,6 +375,7 @@ import {
   useHostWindowActive,
   useHostReportedSidebarVibrancy,
   useNarrowViewport,
+  useNavigatorPanelViewport,
   useSidebarDrawerViewport,
   useBackgroundImageLibrary,
   usePrefersReducedMotion,
@@ -453,7 +457,13 @@ import { OctantDialog } from "./ui/base/OctantDialog";
 import { useTodoListHost } from "./todos/useTodoListHost";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { TodoListHostSettingsContext } from "./todos/todoListHostSettingsContext";
-import { TodoQuickAddDialog, useNewTodoShortcut } from "./todos/TodoQuickAddDialog";
+import { useNewTodoShortcut } from "./todos/useNewTodoShortcut";
+
+const TodoQuickAddDialog = lazy(() =>
+  import("./todos/TodoQuickAddDialog").then((module) => ({
+    default: module.TodoQuickAddDialog,
+  })),
+);
 import type { ProjectActionButtonsProps } from "./projects/ProjectActionButtons";
 import { coordinatorDoneWhenEqual } from "@octant/domain";
 import type { ProjectActionTarget } from "./projects/ProjectActionRunDialog";
@@ -590,8 +600,11 @@ import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
-import { useNavigatorAsks } from "./navigator/useNavigatorAsks";
+import { useNavigatorAsks, type NavigatorShown } from "./navigator/useNavigatorAsks";
+import type { NavigatorActiveWorkProps } from "./navigator/NavigatorActiveWork";
 import { NavigatorPopover } from "./navigator/NavigatorPopover";
+import { NavigatorSidePanel } from "./navigator/NavigatorSidePanel";
+import { useNavigatorActivity } from "./navigator/useNavigatorActivity";
 import {
   navigatorConfigurationKey,
   useNavigatorAssistant,
@@ -631,7 +644,7 @@ import {
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { useZenController } from "./zen/useZenController";
 import type { ZenLiveThreadClients } from "./zen/ZenLiveThreadCards";
-import { resolveZenTerminalPinTarget } from "./zen/zenThreadActions";
+import { resolveZenTerminalPinTarget, zenPinnedThreadIds } from "./zen/zenThreadActions";
 import { useAppleProjects } from "./apple/useAppleProjects";
 import { useThemeController } from "./theme/useThemeController";
 import { useAgentProfiles } from "./agentProfile/useAgentProfiles";
@@ -683,6 +696,7 @@ import {
 import { NeedsYouProvider, OctantCommandProvider } from "./palette/CommandRegistry";
 import {
   buildOctantCommands,
+  commandsInZen,
   type CommandProject,
   type CommandThread,
 } from "./palette/buildOctantCommands";
@@ -1536,6 +1550,11 @@ function LaunchedShell(
   const [previewBottomPanelHeight, setPreviewBottomPanelHeight] = useState<number>();
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const navigatorOpener = useRef<HTMLElement | null>(null);
+  // Navigator opens in its own panel at the window's right edge where the
+  // window holds it beside a thread, and as the popover where it does not.
+  const navigatorPanelFits = useNavigatorPanelViewport();
+  const navigatorInPanel = navigatorPanelFits && !isNarrow;
+  const navigatorActivity = useNavigatorActivity(navigatorOpen);
   const [addAgentInvokedByThread, setAddAgentInvokedByThread] = useState(() => new Set<string>());
   // Retain the destination across dock remounts until Back or another request.
   const [requestedAgentView, setRequestedAgentView] = useState<{
@@ -1651,15 +1670,21 @@ function LaunchedShell(
     if (!sidebarIsDrawer || !sidebarDrawerOpen) return;
     const close = () => setSidebarCollapsedPersistent(true);
     const onKeyDown = (event: KeyboardEvent) => {
-      // A menu or dialog opened from the drawer takes Escape first.
+      // A menu, listbox, or dialog opened from the drawer takes Escape first.
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector("[role='dialog'], [role='menu']") !== null) return;
+      if (document.querySelector("[role='dialog'], [role='menu'], [role='listbox']") !== null) {
+        return;
+      }
       close();
     };
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest(".shell-frame > .sidebar, [role='menu'], [role='dialog']") !== null) {
+      if (
+        target.closest(
+          ".shell-frame > .sidebar, [role='menu'], [role='dialog'], [role='listbox'], [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
+        ) !== null
+      ) {
         return;
       }
       close();
@@ -2255,6 +2280,9 @@ function LaunchedShell(
   // list each time it opens, and only where the host lists it at all.
   const pendingRequests = usePendingRequests(pendingRequestClient);
   const openCommandThread = (thread: CommandThread): void => {
+    // Zen covers the workspace, so showing a thread from its desk leaves it,
+    // as Navigator showing one does.
+    if (zen.active) zen.exitZen();
     // Picking a waiting thread means "show me this thread", the same as a
     // sidebar row: a Board or Inbox that was open would otherwise keep the
     // pane and hide the thread the person just chose.
@@ -4755,6 +4783,15 @@ function LaunchedShell(
       return undefined;
     }
   }, [props.launch.serverUrl, props.projectWindowCapability]);
+  // Navigator's Following list reads this computer's active work, as the
+  // Agents page does, and opens a thread the way Navigator's own asks do
+  // (below); that is read at the click so the clients keep their identity.
+  const accessActivityPort = launchedClients.accessActivityPort;
+  const navigatorActiveWorkClient = useMemo(
+    () => createActiveWorkClient(accessActivityPort),
+    [accessActivityPort],
+  );
+  const showForNavigator = useRef<(open: NavigatorShown) => void>(() => {});
   const navigatorConversation = useMemo<NavigatorConversationClients | undefined>(
     () =>
       chatClient === undefined
@@ -4768,7 +4805,15 @@ function LaunchedShell(
               : { providerSnapshot: providerController.snapshot }),
             ...(navigatorAssistantClient === undefined
               ? {}
-              : { proposalClient: navigatorAssistantClient }),
+              : {
+                  proposalClient: navigatorAssistantClient,
+                  following: {
+                    client: navigatorAssistantClient,
+                    activeWork: navigatorActiveWorkClient,
+                    openThread: (thread) =>
+                      showForNavigator.current({ kind: "open-thread", ...thread }),
+                  },
+                }),
             ...(navigatorMentionClient === undefined
               ? {}
               : { threadMentionClient: navigatorMentionClient }),
@@ -4777,6 +4822,7 @@ function LaunchedShell(
       chatClient,
       chatProviderGroups,
       chatReadCursorStore,
+      navigatorActiveWorkClient,
       navigatorAssistantClient,
       navigatorMentionClient,
       providerController.snapshot,
@@ -4787,12 +4833,18 @@ function LaunchedShell(
   const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
   // Navigator shows a thread or a Settings page by asking this window to; the
   // window leaves Navigator and opens it the way a click would.
-  const navigatorAsks = useNavigatorAsks(navigatorAssistantClient, (open) => {
+  showForNavigator.current = (open) => {
+    // Beside the thread Navigator's panel stays open: what it shows opens next
+    // to it, the way Navigator is meant to be used. The popover covers the
+    // window, so it steps aside.
     if (zen.active) zen.exitZen();
-    else setNavigatorOpen(false);
+    else if (!navigatorInPanel) setNavigatorOpen(false);
     if (open.kind === "open-settings") void controller.openSettings(open.target);
     else showNavigatorThread(open.mode, open.threadId);
-  });
+  };
+  const navigatorAsks = useNavigatorAsks(navigatorAssistantClient, (open) =>
+    showForNavigator.current(open),
+  );
   // A thread Navigator asked to show that this window's list does not hold
   // yet, such as one it has just started: the request is already taken, so it
   // waits here for one re-read of the list and opens once the thread is
@@ -4832,19 +4884,45 @@ function LaunchedShell(
     }
     // The helpers read the lists named here; nothing else decides when to look again.
   }, [awaitedNavigatorOpen, workNavigation.navigation, codeController.navigation]);
-  // One object per change, so the memoised sidebar does not commit on every
-  // streamed event the window renders for.
-  const navigatorRail = useMemo(
-    () => ({ open: navigatorOpen, asks: navigatorAsks }),
-    [navigatorAsks, navigatorOpen],
-  );
   // Inside Zen the shell is covered, and Zen's own Navigator panel is the
   // front on the same conversation.
   const openNavigatorHere = () => {
     if (zen.active) void zen.openAssistant();
     else openNavigator();
   };
-  useNavigatorShortcut(openNavigatorHere, navigatorAvailable);
+  // The rail icon and the Navigator chord open and close it, the way one key
+  // shows and hides a panel; a menu row or the command palette only opens it.
+  const toggleNavigatorHere = () => {
+    if (zen.active) void zen.openAssistant();
+    else if (navigatorOpen) closeNavigator();
+    else openNavigator();
+  };
+  useNavigatorShortcut(toggleNavigatorHere, navigatorAvailable);
+  // The sidebar is memoised and a streamed reply re-renders this window, so
+  // the rail's Navigator props keep their identity until what they say changes.
+  const toggleNavigatorNow = useRef(toggleNavigatorHere);
+  toggleNavigatorNow.current = toggleNavigatorHere;
+  const toggleNavigator = useCallback(() => toggleNavigatorNow.current(), []);
+  const navigatorRail = useMemo(
+    () => ({
+      open: navigatorOpen,
+      activity: {
+        asks: navigatorAsks,
+        replying: navigatorActivity.replying,
+        failed: navigatorActivity.failed,
+        unread: navigatorActivity.unread,
+      },
+      onToggle: toggleNavigator,
+    }),
+    [
+      navigatorAsks,
+      navigatorActivity.failed,
+      navigatorActivity.replying,
+      navigatorActivity.unread,
+      navigatorOpen,
+      toggleNavigator,
+    ],
+  );
   useEffect(() => {
     const settings = chatController.bootstrap?.settings;
     if (settings === undefined) return;
@@ -6339,6 +6417,34 @@ function LaunchedShell(
     providerController.instances,
     workNavigation.navigation,
   ]);
+  // Navigator's composer offers the thread in front as what the person is
+  // looking at: the same thread reply detail acts on, so Settings, Usage, Zen
+  // and a page over the workspace offer none. Kept to the id and the title so
+  // a streamed event that leaves both alone does not re-render Navigator.
+  const navigatorPageThreadId = replyDetailThread?.threadId;
+  const navigatorPageSurface =
+    controller.workspace === undefined || activePaneId === undefined
+      ? undefined
+      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface;
+  const navigatorPageThreadTitle =
+    navigatorPageThreadId === undefined
+      ? undefined
+      : (navigationModel.liveThreadTitles.get(navigatorPageThreadId) ??
+        (navigatorPageSurface !== undefined &&
+        "threadId" in navigatorPageSurface &&
+        String(navigatorPageSurface.threadId) === navigatorPageThreadId
+          ? navigatorPageSurface.title
+          : undefined));
+  const navigatorPageThread = useMemo(
+    () =>
+      navigatorPageThreadId === undefined || navigatorPageThreadTitle === undefined
+        ? undefined
+        : {
+            threadId: decodeMentionableThreadId(navigatorPageThreadId),
+            title: navigatorPageThreadTitle,
+          },
+    [navigatorPageThreadId, navigatorPageThreadTitle],
+  );
 
   const threadReferences = useThreadReferenceLists({
     chat: navigationModel.markedChatNavigation,
@@ -8073,12 +8179,14 @@ function LaunchedShell(
 
   // What Navigator shows before it is asked, in the popover and in Zen: the
   // work waiting and running on every computer the window reaches. Opening a
-  // row or the whole overview leaves the surface that showed it.
-  function navigatorActiveWork(leave: () => void) {
+  // row or the whole overview leaves the surface that showed it; on Zen's desk
+  // a row can also be pinned there.
+  function navigatorActiveWork(leave: () => void, desk?: NavigatorActiveWorkProps["desk"]) {
     if (launchedClients === undefined) return null;
     return (
       <Suspense fallback={null}>
         <NavigatorActiveWork
+          {...(desk === undefined ? {} : { desk })}
           hosts={{
             localName: environmentNames.get(String(LOCAL_HOST_ID)) ?? "This computer",
             local: launchedClients.accessActivityPort,
@@ -8305,12 +8413,39 @@ function LaunchedShell(
     setLinearIssuesOpen(true);
   }
   function openNavigator() {
-    // Focus returns to Navigator's own icon where the rail shows one; the
-    // account menu's row is gone by the time the popover closes.
+    // Focus goes back to where the person was: the rail icon they pressed, or
+    // the composer they used the chord in. A menu row is gone by the time
+    // Navigator closes, so then it is Navigator's own icon where the rail
+    // shows one.
+    const active = document.activeElement;
     navigatorOpener.current =
-      document.querySelector<HTMLElement>('[data-rail-item="navigator"]') ??
-      document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item");
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest('[role="menu"]') === null
+        ? active
+        : (document.querySelector<HTMLElement>('[data-rail-item="navigator"]') ??
+          document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item"));
     setNavigatorOpen(true);
+  }
+  function chooseNavigatorModel(defaultProvider: NavigatorAssistantModelRef) {
+    void controller.updateSettings({
+      navigatorAssistant: {
+        ...controller.settings?.navigatorAssistant,
+        defaultProvider,
+      },
+    });
+  }
+  function closeNavigator() {
+    // The popover hands focus back itself. The panel only hides, and focus in
+    // a hidden panel would fall to the page, so it is handed back first.
+    if (navigatorInPanel && document.activeElement?.closest(".navigator-side-panel") != null) {
+      const opener = navigatorOpener.current;
+      (opener?.isConnected === true
+        ? opener
+        : document.querySelector<HTMLElement>('[data-rail-item="navigator"]')
+      )?.focus();
+    }
+    setNavigatorOpen(false);
   }
   function renameCodeThread(threadId: string, title: string): void {
     void codeController.renameThread(decodeCodeThreadId(threadId), title);
@@ -9990,7 +10125,10 @@ function LaunchedShell(
       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
       navigatorAssistant={navigatorAssistant}
       {...(navigatorConversation === undefined ? {} : { navigatorConversation })}
-      navigatorLead={navigatorActiveWork(() => zen.exitZen())}
+      navigatorLead={navigatorActiveWork(() => zen.exitZen(), {
+        onPin: (catalogRef) => void zen.pinThread(catalogRef),
+        pinnedThreadIds: zenPinnedThreadIds(zen.space),
+      })}
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
       windowCapability={props.projectWindowCapability}
@@ -10061,6 +10199,7 @@ function LaunchedShell(
           contextSidebarWidth={dockPresentationWidth}
           bottomPanelHeight={bottomPanelHeight}
           bottomPanelOpen={bottomPanelPresentedOpen}
+          sidebarDrawerOpen={sidebarIsDrawer && sidebarDrawerOpen}
           material={material}
           onCommitSidebarWidth={(width) => {
             setPreviewSidebarWidth(width);
@@ -10075,6 +10214,30 @@ function LaunchedShell(
                 onSidebarCollapsedChange: (collapsed: boolean) =>
                   setSidebarCollapsedPersistent(collapsed, { keepFocus: true }),
               })}
+          {...(navigatorInPanel && navigatorAvailable
+            ? {
+                navigatorPanelOpen: navigatorOpen,
+                navigatorPanel: (
+                  <NavigatorSidePanel
+                    controller={navigatorAssistant}
+                    {...(navigatorConversation === undefined
+                      ? {}
+                      : { conversation: navigatorConversation })}
+                    onActivity={navigatorActivity.note}
+                    onChooseModel={chooseNavigatorModel}
+                    onClose={closeNavigator}
+                    onOpenSettings={(target) => void controller.openSettings(target)}
+                    open={navigatorOpen}
+                    {...(navigatorPageThread === undefined
+                      ? {}
+                      : { pageThread: navigatorPageThread })}
+                  >
+                    {/* Beside the thread a row opens next to Navigator, which stays. */}
+                    {navigatorActiveWork(() => {})}
+                  </NavigatorSidePanel>
+                ),
+              }
+            : {})}
           sidebarCollapsed={presentedSidebarCollapsed}
           sidebarRail={sidebarRail}
           sidebarRailBeside={sidebarRailBeside}
@@ -10412,20 +10575,16 @@ function LaunchedShell(
                   {...(navigatorConversation === undefined
                     ? {}
                     : { conversation: navigatorConversation })}
-                  onChooseModel={(defaultProvider) =>
-                    void controller.updateSettings({
-                      navigatorAssistant: {
-                        ...controller.settings?.navigatorAssistant,
-                        defaultProvider,
-                      },
-                    })
-                  }
+                  onChooseModel={chooseNavigatorModel}
                   onClose={() => setNavigatorOpen(false)}
                   onOpenSettings={(target) => {
                     setNavigatorOpen(false);
                     void controller.openSettings(target);
                   }}
-                  open={navigatorOpen}
+                  open={navigatorOpen && !navigatorInPanel}
+                  {...(navigatorPageThread === undefined
+                    ? {}
+                    : { pageThread: navigatorPageThread })}
                   restoreFocus={navigatorOpener}
                 >
                   {navigatorActiveWork(() => setNavigatorOpen(false))}
@@ -10521,7 +10680,8 @@ function LaunchedShell(
             {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
             whatsNew={whatsNew}
             firstRunStatus={controller.settings?.firstRunOnboarding}
-            tourBlocked={controller.settingsOpen || threadsNeedingYouCount > 0}
+            tourBlocked={controller.settingsOpen}
+            tourOfferBlocked={threadsNeedingYouCount > 0}
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);
@@ -10979,7 +11139,13 @@ function LaunchedShell(
                         settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
                       >
                         <TodoListHostSettingsContext.Provider value={todoListHostSettings}>
-                          <OctantCommandProvider commands={octantCommands}>
+                          <OctantCommandProvider
+                            commands={
+                              zen.active
+                                ? commandsInZen(octantCommands, zen.exitZen)
+                                : octantCommands
+                            }
+                          >
                             <OctantDialogPresence>
                               {remoteTodo === undefined ? null : (
                                 <OctantDialog
@@ -11030,15 +11196,19 @@ function LaunchedShell(
                                 </OctantDialog>
                               )}
                               {todoQuickAddOpen ? (
-                                <TodoQuickAddDialog
-                                  list={todoList}
-                                  {...(todoThisHostId === undefined
-                                    ? {}
-                                    : { thisHostId: todoThisHostId })}
-                                  onClose={() => setTodoQuickAddOpen(false)}
-                                  open
-                                  projects={todoProjects}
-                                />
+                                <Suspense fallback={null}>
+                                  <TodoQuickAddDialog
+                                    list={todoList}
+                                    listKey={todoListChoiceKey}
+                                    {...(todoThisHostId === undefined
+                                      ? {}
+                                      : { thisHostId: todoThisHostId })}
+                                    onClose={() => setTodoQuickAddOpen(false)}
+                                    open
+                                    projects={todoProjects}
+                                    readOnly={todoListReadOnly}
+                                  />
+                                </Suspense>
                               ) : null}
                               {projectActionRun === undefined ? null : (
                                 <Suspense

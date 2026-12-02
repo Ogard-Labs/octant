@@ -2,7 +2,7 @@ import type { HomeCardCustomization } from "@octant/contracts/shell";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { HomeCard } from "./HomeCard";
 import { HomeCustomize } from "./HomeCustomize";
-import { HomeList } from "./HomeList";
+import { HomeList, homeListSectionOrder } from "./HomeList";
 import {
   arrangeHomeCards,
   isGridCard,
@@ -77,6 +77,13 @@ export function HomeDashboard(props: HomeDashboardProps) {
     ],
     [placements, extraRows],
   );
+  const sectionOrder = useMemo(
+    () =>
+      props.customization.order.length === 0
+        ? undefined
+        : homeListSectionOrder(placements.map((placement) => placement.definition.id)),
+    [placements, props.customization.order.length],
+  );
   if (
     !painted ||
     (placements.length === 0 && contributors.length === 0 && props.activity === undefined)
@@ -102,7 +109,9 @@ export function HomeDashboard(props: HomeDashboardProps) {
         <HomeList
           cacheScope={props.cacheScope}
           contributors={contributors}
+          key={props.cacheScope ?? "default"}
           menu={customize}
+          sectionOrder={sectionOrder}
           storage={props.cacheStorage}
         />
       ) : (
