@@ -12,10 +12,12 @@ import {
   PERSON_INSTRUCTIONS_MAX_CHARACTERS,
   PROJECT_INSTRUCTIONS_MAX_CHARACTERS,
 } from "@octant/contracts/octant-instructions";
-import type {
-  PersonMemoryEntry,
-  PersonMemorySharedEntry,
-  PersonMemorySyncView,
+import {
+  PERSON_MEMORY_ENTRY_MAX_CHARACTERS,
+  PERSON_MEMORY_TITLE_MAX_CHARACTERS,
+  type PersonMemoryEntry,
+  type PersonMemorySharedEntry,
+  type PersonMemorySyncView,
 } from "@octant/contracts/person-memory";
 import type {
   HostExportInstructions,
@@ -289,7 +291,7 @@ export class HostExportService {
       const projects = sources.map((source) =>
         projectHostExportProject({
           ...source,
-          name: redactHostSecrets(source.name).slice(0, 256),
+          name: redactBoundedTrimmed(source.name, 256),
         }),
       );
       if (!(yield* this.#emit({ kind: "projects", projects }))) return undefined;
@@ -665,17 +667,25 @@ function redactProjectMemory(view: ProjectMemoryView): ProjectMemoryView {
   };
 }
 
+function redactBoundedTrimmed(text: string, maxCharacters: number): string {
+  const redacted = redactHostSecrets(text);
+  const bounded = (
+    redacted.length <= maxCharacters ? redacted : redacted.slice(0, maxCharacters)
+  ).trim();
+  return bounded.length > 0 ? bounded : "[redacted secret]".slice(0, maxCharacters);
+}
+
 function redactPersonMemoryEntry(
   entry: PersonMemoryEntry | PersonMemorySharedEntry,
 ): PersonMemoryEntry | PersonMemorySharedEntry {
-  const content = redactHostSecrets(entry.content);
+  const content = redactBoundedTrimmed(entry.content, PERSON_MEMORY_ENTRY_MAX_CHARACTERS);
   if ("sources" in entry) {
     return {
       ...entry,
       content,
       sources: entry.sources.map((source) => ({
         ...source,
-        title: redactHostSecrets(source.title),
+        title: redactBoundedTrimmed(source.title, PERSON_MEMORY_TITLE_MAX_CHARACTERS),
       })),
     };
   }
@@ -688,7 +698,7 @@ function redactPersonMemoryEntry(
 
 function redactExportCanvas(canvas: HostExportCanvas): HostExportCanvas | undefined {
   const redactedDefinition = redactHostSecretsInValue(canvas.definition);
-  const redactedTitle = redactHostSecrets(canvas.title).slice(0, 256);
+  const redactedTitle = redactBoundedTrimmed(canvas.title, 256);
   if (redactedDefinition === canvas.definition && redactedTitle === canvas.title) {
     return canvas;
   }
@@ -701,7 +711,7 @@ function redactExportCanvas(canvas: HostExportCanvas): HostExportCanvas | undefi
     definition: {
       ...redactedDefinition,
       schemaVersion: canvas.definition.schemaVersion,
-      title: redactHostSecrets(canvas.definition.title).slice(0, 256),
+      title: redactBoundedTrimmed(canvas.definition.title, 256),
       provenance: canvas.definition.provenance,
       blocks: redactedDefinition.blocks.map((block, index) => {
         const original = canvas.definition.blocks[index];

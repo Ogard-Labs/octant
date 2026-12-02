@@ -1,8 +1,15 @@
-import { mkdtemp, mkdir, realpath, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
+import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
+import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
+import {
+  applyProtectedFilesChoice,
+  configureSecretGuardLocations,
+  currentProtectedFilesChoice,
+  secretGuardConfiguration,
+} from "../process/secretGuard";
 import { createLookTool, LOOK_TOOL_NAME, lookToolForThread } from "./lookTool";
 
 const described = {
@@ -119,6 +126,112 @@ describe("look", () => {
       expect(describe).not.toHaveBeenCalled();
     } finally {
       applyProtectedFilesChoice(previous);
+    }
+  });
+
+  it("allows a Full-access thread to describe an image added to Protected files while still refusing provider sign-ins and thread secrets", async () => {
+    const folder = await folderWithImage();
+    const canonicalFolder = await realpath(folder);
+    const dataDirectory = join(canonicalFolder, "data");
+    const runtimeDirectory = join(canonicalFolder, "runtime");
+    const protectedImage = join(canonicalFolder, "shots", "login.png");
+    const providerSignIn = join(dataDirectory, "providers", "codex", "acct", "sign-in.png");
+    const threadSecret = join(runtimeDirectory, "thread-secrets", "host", "thread", "secret.png");
+    await mkdir(join(dataDirectory, "providers", "codex", "acct"), { recursive: true });
+    await mkdir(join(runtimeDirectory, "thread-secrets", "host", "thread"), { recursive: true });
+    await writeFile(providerSignIn, new Uint8Array([137, 80, 78, 71]));
+    await writeFile(threadSecret, new Uint8Array([137, 80, 78, 71]));
+
+    const previous = secretGuardConfiguration();
+    configureSecretGuardLocations({ dataDirectory, runtimeDirectory });
+    applyProtectedFilesChoice({
+      ...previous.choice,
+      added: [...previous.choice.added, protectedImage],
+    });
+    try {
+      const fullAccessThreadId = "10000000-0000-4000-8000-000000000001";
+      const describe = vi.fn(async () => described);
+      let fullAccess = true;
+      const tools = lookToolForThread({
+        describer: {
+          available: () => ({ kind: "available", describedBy: described.describedBy }),
+          describe,
+        },
+        threadId: fullAccessThreadId,
+        threadType: "code-thread",
+        threadModel: "Luna",
+        readsImages: false,
+        folder,
+        fullAccess: () => fullAccess,
+        uuid: () => "id",
+      });
+      expect(tools).toBeDefined();
+      if (tools === undefined) return;
+
+      // Full access without Strict allows a user-added Protected-files image inside the folder.
+      const allowed = await call(tools, { image: "shots/login.png", question: "Any errors?" });
+      expect(allowed.isError).toBeUndefined();
+      expect(describe).toHaveBeenCalledOnce();
+
+      // Provider sign-ins and thread secrets stay refused even at Full access.
+      const signInOutcome = await call(tools, {
+        image: "data/providers/codex/acct/sign-in.png",
+      });
+      expect(signInOutcome.isError).toBe(true);
+      const threadSecretOutcome = await call(tools, {
+        image: "runtime/thread-secrets/host/thread/secret.png",
+      });
+      expect(threadSecretOutcome.isError).toBe(true);
+      expect(describe).toHaveBeenCalledOnce();
+
+      // An active sandbox/Strict policy keeps refusing user-added protected files even at Full access.
+      const selection = decodeSandboxPolicySelection({
+        policy: {
+          schemaVersion: 1,
+          revision: 1,
+          filesystem: { readOnlyRoots: [], readWriteRoots: [canonicalFolder], protectedPaths: [] },
+          network: "existing-policy",
+          credentials: "isolated",
+          hostServices: "blocked",
+        },
+        context: {
+          root: canonicalFolder,
+          hostId: "local",
+          projectId: "20000000-0000-4000-8000-000000000001",
+          threadId: fullAccessThreadId,
+          checkoutId: "30000000-0000-4000-8000-000000000001",
+          sessionId: "sandbox-session",
+          provider: "harness",
+        },
+      });
+      configureSandboxRestrictionsAuthority({
+        validateSelection: () => true,
+        active: (id) => (id === fullAccessThreadId ? selection : undefined),
+        beginTurn: () => ({ status: "refused", message: "unused" }),
+        storageDirectory: () => undefined,
+        deny: () => undefined,
+        registerCleanup: () => () => undefined,
+      });
+      const strictOutcome = await call(tools, { image: "shots/login.png" });
+      expect(strictOutcome.isError).toBe(true);
+      expect(describe).toHaveBeenCalledOnce();
+
+      // Below Full access (with no sandbox authority), user-added protected files are refused.
+      configureSandboxRestrictionsAuthority(undefined);
+      fullAccess = false;
+      const guardedOutcome = await call(tools, { image: "shots/login.png" });
+      expect(guardedOutcome.isError).toBe(true);
+      expect(describe).toHaveBeenCalledOnce();
+    } finally {
+      configureSandboxRestrictionsAuthority(undefined);
+      applyProtectedFilesChoice(previous.choice);
+      if (previous.dataDirectory !== undefined) {
+        configureSecretGuardLocations({
+          dataDirectory: previous.dataDirectory,
+          runtimeDirectory: previous.runtimeDirectory,
+        });
+      }
+      await rm(folder, { recursive: true, force: true });
     }
   });
 });

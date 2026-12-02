@@ -16,7 +16,8 @@ import {
 } from "@octant/plugin-host/media-tools";
 import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
 import { liveCodeTestSourcePort } from "../code/codeDirectoryPort";
-import { isProtectedSecretPath } from "../process/secretGuard";
+import { sandboxToolPolicy, turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
+import { secretGuardRefusal } from "../process/secretGuard";
 import {
   isDescribableImageMediaType,
   type ImageDescriber,
@@ -43,6 +44,13 @@ export interface LookToolOptions {
    * folder. Absent (a Chat thread) means only attachments can be looked at.
    */
   readonly folder?: string | undefined;
+  /**
+   * Whether the caller has effective Full access right now. Below Full access
+   * (or under an active Strict/sandbox policy), every protected file is
+   * refused; at Full access, only provider sign-ins and thread secrets stay
+   * refused, matching Octant's other host file tools.
+   */
+  readonly fullAccess?: boolean | (() => boolean) | undefined;
   /** Reads a confined file; replaced in tests. */
   readonly readFile?: typeof readImageInsideFolder;
 }
@@ -83,9 +91,22 @@ function buildLookHostPort(
             reason: "No attachment of this thread has that id, and this thread has no folder.",
           };
         }
+        const hasEffectiveFullAccess = (): boolean => {
+          const requested =
+            typeof options.fullAccess === "function"
+              ? options.fullAccess()
+              : options.fullAccess === true;
+          if (!requested) return false;
+          try {
+            return sandboxToolPolicy() === undefined;
+          } catch {
+            return false;
+          }
+        };
         const read = await (options.readFile ?? readImageInsideFolder)(
           options.folder,
           relativePath,
+          { fullAccess: hasEffectiveFullAccess() },
         );
         if (read.status === "refused") {
           return {
@@ -149,6 +170,7 @@ export function createLookTool(options: LookToolOptions): AppManagedToolSet {
 export async function readImageInsideFolder(
   folder: string,
   relativePath: CodeRelativePath,
+  options: { readonly fullAccess?: boolean } = {},
 ): Promise<
   | { readonly status: "read"; readonly bytes: Uint8Array }
   | {
@@ -162,12 +184,13 @@ export async function readImageInsideFolder(
   } catch {
     return { status: "refused", reason: "unreadable" };
   }
+  const fullAccess = options.fullAccess === true;
   return readConfinedCodeFile({
     port: liveCodeTestSourcePort,
     canonicalRoot,
     relativePath,
     maximumBytes: MAX_CODE_ATTACHMENT_BYTES,
-    allowResolved: (path) => !isProtectedSecretPath(path),
+    allowResolved: (path) => secretGuardRefusal(path, { fullAccess }) === undefined,
   });
 }
 
@@ -190,6 +213,7 @@ export function lookToolForThread(input: {
   readonly readsImages: boolean;
   readonly attachment?: LookToolOptions["attachment"];
   readonly folder?: string | undefined;
+  readonly fullAccess?: LookToolOptions["fullAccess"];
   readonly recordExternalContentIngestion?: TaintAppManagedToolResultsInput["recordExternalContentIngestion"];
   readonly uuid: () => string;
 }): AppManagedToolSet | undefined {
@@ -199,6 +223,15 @@ export function lookToolForThread(input: {
       : input.threadType === "work-thread"
         ? "work"
         : "code";
+  const subjectId = input.readerId ?? input.threadId;
+  const fullAccess =
+    input.fullAccess === undefined
+      ? undefined
+      : () => {
+          const requested =
+            typeof input.fullAccess === "function" ? input.fullAccess() : input.fullAccess === true;
+          return requested && !turnHoldsSandboxPolicy(subjectId);
+        };
   const tools = LOOK_MEDIA_TOOL_PLUGIN.createTools(
     buildLookHostPort({
       mode,
@@ -219,6 +252,7 @@ export function lookToolForThread(input: {
         }),
       ...(input.attachment === undefined ? {} : { attachment: input.attachment }),
       ...(input.folder === undefined ? {} : { folder: input.folder }),
+      ...(fullAccess === undefined ? {} : { fullAccess }),
     }),
   );
   if (tools === undefined) return undefined;

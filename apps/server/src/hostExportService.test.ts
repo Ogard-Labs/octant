@@ -2,7 +2,11 @@ import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import { decodeHostId } from "@octant/contracts/host";
 import { HOST_EXPORT_MAX_PAGE_ITEMS } from "@octant/contracts/host-export";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
-import { decodePersonMemoryEntry } from "@octant/contracts/person-memory";
+import {
+  decodePersonMemoryEntry,
+  PERSON_MEMORY_ENTRY_MAX_CHARACTERS,
+  PERSON_MEMORY_TITLE_MAX_CHARACTERS,
+} from "@octant/contracts/person-memory";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { ThreadPurgeTombstone } from "@octant/contracts/thread-retention";
 import { decodeWindowId } from "@octant/contracts";
@@ -10,6 +14,7 @@ import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contrac
 import {
   assembleHostExportBundle,
   buildThreadExportBundle,
+  encodeHostExportPage,
   pageHostExportSlice,
   transcriptWithCounts,
   type ThreadExportSource,
@@ -138,6 +143,7 @@ function service(
     readonly exportThread?: HostExportServiceOptions["threads"]["exportThread"];
     readonly listIds?: HostExportServiceOptions["threads"]["listIds"];
     readonly projectInstructions?: HostExportServiceOptions["projectInstructions"];
+    readonly personMemoryEntries?: HostExportServiceOptions["personMemory"]["entries"];
     readonly memorySync?: HostExportServiceOptions["personMemory"]["sync"];
   } = {},
 ) {
@@ -190,7 +196,7 @@ function service(
       }),
     },
     personMemory: {
-      entries: () => [MEMORY_ENTRY],
+      entries: overrides.personMemoryEntries ?? (() => [MEMORY_ENTRY]),
       ...(overrides.memorySync === undefined ? {} : { sync: overrides.memorySync }),
     },
     ...(overrides.projectInstructions === undefined
@@ -530,6 +536,102 @@ describe("host export", () => {
         connection.close();
         rmSync(directory, { recursive: true, force: true });
       }
+    } finally {
+      release();
+    }
+  });
+
+  it("bounds redacted person-memory content and source titles to contract limits for both local and synced entries", async () => {
+    const shortIssued = "tok9x7q2";
+    const shortHeld = "k9#mP2";
+    noteIssuedSecret(shortIssued);
+    const release = holdSecretValue(shortHeld);
+    try {
+      // Near-limit local entry: expanding the short secrets to `[redacted secret]`
+      // overflows the 400-char content and 200-char title caps, and slicing at 400
+      // lands on the space inside `[redacted secret]`.
+      const localEntry = decodePersonMemoryEntry({
+        ...MEMORY_ENTRY,
+        content: `${"a".repeat(389)} ${shortIssued}`,
+        sources: [
+          {
+            ...MEMORY_ENTRY.sources[0],
+            title: `${"t".repeat(190)} ${shortHeld}`,
+          },
+        ],
+      });
+      const localFixture = service({ personMemoryEntries: () => [localEntry] });
+      const localPages = [];
+      for await (const page of localFixture.service.exportPages({
+        principal: "local-window",
+        windowId,
+      })) {
+        expect(encodeHostExportPage(page).kind).toBe("ok");
+        localPages.push(page);
+      }
+      const localAssembled = assembleHostExportBundle(localPages);
+      expect(localAssembled.kind).toBe("exported");
+      if (localAssembled.kind !== "exported") return;
+      const localSerialized = JSON.stringify(localAssembled.bundle);
+      expect(localSerialized).not.toContain(shortIssued);
+      expect(localSerialized).not.toContain(shortHeld);
+      const exportedLocal = localAssembled.bundle.personMemory?.[0];
+      expect(exportedLocal).toBeDefined();
+      expect(exportedLocal?.content.length).toBeLessThanOrEqual(PERSON_MEMORY_ENTRY_MAX_CHARACTERS);
+      expect(exportedLocal?.content).toBe(exportedLocal?.content.trim());
+      if (exportedLocal !== undefined && "sources" in exportedLocal) {
+        expect(exportedLocal.sources[0]?.title.length).toBeLessThanOrEqual(
+          PERSON_MEMORY_TITLE_MAX_CHARACTERS,
+        );
+        expect(exportedLocal.sources[0]?.title).toBe(exportedLocal.sources[0]?.title.trim());
+      } else {
+        expect.unreachable("expected local person-memory entry with sources");
+      }
+
+      // Near-limit synced entry: passes through the exact same redaction and bounding.
+      const syncedEntry = {
+        id: MEMORY_ENTRY.id,
+        kind: MEMORY_ENTRY.kind,
+        content: `${"s".repeat(389)} ${shortHeld}`,
+        updatedAt: MEMORY_ENTRY.updatedAt,
+        revision: 4,
+        computers: ["Desktop", `Host ${shortIssued}`],
+      };
+      const syncedFixture = service({
+        memorySync: () => ({
+          role: "primary",
+          availableComputers: [],
+          enrolledComputers: [],
+          entries: [syncedEntry],
+          revision: 6,
+          pending: false,
+          pendingErasure: false,
+          lastErasureRevision: 4,
+          pendingComputers: [`Laptop ${shortHeld}`],
+          atCapacity: false,
+          unconfirmedComputers: [`Laptop ${shortHeld}`],
+        }),
+      });
+      const syncedPages = [];
+      for await (const page of syncedFixture.service.exportPages({
+        principal: "local-window",
+        windowId,
+      })) {
+        expect(encodeHostExportPage(page).kind).toBe("ok");
+        syncedPages.push(page);
+      }
+      const syncedAssembled = assembleHostExportBundle(syncedPages);
+      expect(syncedAssembled.kind).toBe("exported");
+      if (syncedAssembled.kind !== "exported") return;
+      const syncedSerialized = JSON.stringify(syncedAssembled.bundle);
+      expect(syncedSerialized).not.toContain(shortIssued);
+      expect(syncedSerialized).not.toContain(shortHeld);
+      const exportedSynced = syncedAssembled.bundle.personMemory?.[0];
+      expect(exportedSynced).toBeDefined();
+      expect(exportedSynced?.content.length).toBeLessThanOrEqual(
+        PERSON_MEMORY_ENTRY_MAX_CHARACTERS,
+      );
+      expect(exportedSynced?.content).toBe(exportedSynced?.content.trim());
     } finally {
       release();
     }
