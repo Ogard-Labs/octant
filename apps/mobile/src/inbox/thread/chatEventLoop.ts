@@ -73,12 +73,40 @@ export async function runChatEventLoop(input: {
   readonly onReconnecting: (reconnecting: boolean) => void;
 }): Promise<void> {
   const { transport, threadId, signal } = input;
+  let appliedCursor = input.startSequence;
   let cursor = input.startSequence;
+  let needsReload = false;
   let idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
   let consecutiveFailures = 0;
 
   while (!signal.aborted) {
     if (!(await waitForForeground(signal))) return;
+    if (needsReload) {
+      try {
+        const next = await loadMobileChatThread(transport, threadId);
+        if (signal.aborted) return;
+        input.onView(next);
+        appliedCursor = next.lastSequence;
+        cursor = next.lastSequence;
+        needsReload = false;
+        consecutiveFailures = 0;
+        input.onReconnecting(false);
+      } catch {
+        if (signal.aborted) return;
+        if (AppState.currentState !== "active") {
+          idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
+          continue;
+        }
+        consecutiveFailures += 1;
+        if (consecutiveFailures >= RECONNECTING_AFTER_FAILURES) input.onReconnecting(true);
+        if (!(await waitForDelayOrWake(signal, idleDelayMs))) return;
+        idleDelayMs = nextMobileChatIdleRefreshDelay({
+          currentDelayMs: idleDelayMs,
+          receivedFrame: false,
+        });
+        continue;
+      }
+    }
     let receivedFrame = false;
     let backgrounded = false;
     const attemptAbort = new AbortController();
@@ -94,6 +122,10 @@ export async function runChatEventLoop(input: {
           })
         : undefined;
     try {
+      if (backgrounded || AppState.currentState !== "active") {
+        idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
+        continue;
+      }
       for await (const frame of subscribeMobileChatEvents({
         transport,
         threadId,
@@ -106,7 +138,10 @@ export async function runChatEventLoop(input: {
       }
       if (signal.aborted) return;
       if (backgrounded || AppState.currentState !== "active") {
-        // Paused by backgrounding: wait for foreground without marking a failure.
+        // Paused by backgrounding: preserve any unapplied frame for foreground reload
+        // without marking a failure or advancing past an unloaded view.
+        if (receivedFrame) needsReload = true;
+        cursor = appliedCursor;
         idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
         continue;
       }
@@ -114,6 +149,7 @@ export async function runChatEventLoop(input: {
         const next = await loadMobileChatThread(transport, threadId);
         if (signal.aborted) return;
         input.onView(next);
+        appliedCursor = next.lastSequence;
         cursor = next.lastSequence;
       }
       consecutiveFailures = 0;
@@ -123,10 +159,15 @@ export async function runChatEventLoop(input: {
     } catch {
       if (signal.aborted) return;
       if (backgrounded || AppState.currentState !== "active") {
-        // OS suspended the stream in background: reset backoff and resume cleanly on foreground.
+        // OS suspended the stream in background: keep the last applied cursor so
+        // foregrounding reloads any unapplied events and resumes cleanly.
+        if (receivedFrame) needsReload = true;
+        cursor = appliedCursor;
         idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
         continue;
       }
+      if (receivedFrame) needsReload = true;
+      cursor = appliedCursor;
       receivedFrame = false;
       consecutiveFailures += 1;
       if (consecutiveFailures >= RECONNECTING_AFTER_FAILURES) input.onReconnecting(true);
@@ -134,7 +175,9 @@ export async function runChatEventLoop(input: {
         const next = await loadMobileChatThread(transport, threadId);
         if (!signal.aborted) {
           input.onView(next);
+          appliedCursor = next.lastSequence;
           cursor = next.lastSequence;
+          needsReload = false;
         }
       } catch {
         // Keep reconnecting while the thread is open.
