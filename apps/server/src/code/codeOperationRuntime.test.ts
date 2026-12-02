@@ -6336,7 +6336,9 @@ describe("CodeOperationRuntime", () => {
       });
       await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
       expect(observe).toHaveBeenCalledOnce();
-      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "waiting" })));
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "waiting", message: "Provider is waiting." })),
+      );
       await vi.waitFor(async () =>
         expect(await lastOperationEvent(fixture.runtime, startOperation)).toMatchObject({
           kind: "operation-state",
