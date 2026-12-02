@@ -22,6 +22,7 @@ import type { AgentAccessAdministrationBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -88,8 +89,14 @@ export function AgentAccessSettingsSection(props: {
   const [oneTime, setOneTime] = useState<OneTime>();
   const [editing, setEditing] = useState<AgentGrantView | "new">();
   const [revoking, setRevoking] = useState<AgentGrantView>();
+  const [removingKey, setRemovingKey] = useState<{
+    readonly view: AgentGrantView;
+    readonly keyLabel: string;
+    readonly fingerprint: string;
+  }>();
   const [stopTurns, setStopTurns] = useState(false);
   const revokeOpener = useRef<HTMLElement | null>(null);
+  const removeKeyOpener = useRef<HTMLElement | null>(null);
 
   const send = useCallback(
     async (command: AgentAccessCommand): Promise<Answer> => {
@@ -301,19 +308,17 @@ export function AgentAccessSettingsSection(props: {
                       <div className="host-settings__controls" key={key.fingerprint}>
                         <span className="oct-meta">{`${key.label} · key ${shortFingerprint(key.fingerprint)}`}</span>
                         <OctantButton
+                          aria-haspopup="dialog"
                           aria-label={`Remove ${key.label}'s key`}
                           disabled={busy}
-                          onClick={() =>
-                            void act(async () =>
-                              refusal(
-                                await send({
-                                  kind: "remove-key",
-                                  grantId: view.grant.grantId,
-                                  fingerprint: key.fingerprint,
-                                }),
-                              ),
-                            )
-                          }
+                          onClick={(event) => {
+                            removeKeyOpener.current = event.currentTarget;
+                            setRemovingKey({
+                              view,
+                              keyLabel: key.label,
+                              fingerprint: key.fingerprint,
+                            });
+                          }}
                           size="sm"
                           type="button"
                           variant="secondary"
@@ -403,32 +408,64 @@ export function AgentAccessSettingsSection(props: {
           </SettingRow>
         ))}
       </div>
-      {revoking === undefined ? null : (
-        <OctantConfirmDialog
-          cancelLabel="Keep it"
-          confirmLabel="Revoke grant"
-          destructive
-          onCancel={() => setRevoking(undefined)}
-          onConfirm={() => void revoke(revoking)}
-          restoreFocus={revokeOpener}
-          title={`Revoke ${revoking.grant.name}?`}
-        >
-          <p>
-            {canStopTurns
-              ? "Its keys stop working at once and its open connections end. The threads it started stay yours, and turns already running keep running unless you stop them."
-              : "Its keys stop working at once and its open connections end. The threads it started stay yours, and turns already running keep running: this device is Read only, so stop them from a device that can."}
-          </p>
-          {canStopTurns ? (
-            <label className="host-settings__controls">
-              <OctantCheckbox
-                checked={stopTurns}
-                onChange={(event) => setStopTurns(event.currentTarget.checked)}
-              />
-              Also stop its running turns
-            </label>
-          ) : null}
-        </OctantConfirmDialog>
-      )}
+      <OctantDialogPresence>
+        {revoking === undefined ? null : (
+          <OctantConfirmDialog
+            cancelLabel="Keep it"
+            confirmLabel="Revoke grant"
+            destructive
+            onCancel={() => setRevoking(undefined)}
+            onConfirm={() => void revoke(revoking)}
+            restoreFocus={revokeOpener}
+            title={`Revoke ${revoking.grant.name}?`}
+          >
+            <p>
+              {canStopTurns
+                ? "Its keys stop working at once and its open connections end. The threads it started stay yours, and turns already running keep running unless you stop them."
+                : "Its keys stop working at once and its open connections end. The threads it started stay yours, and turns already running keep running: this device is Read only, so stop them from a device that can."}
+            </p>
+            {canStopTurns ? (
+              <label className="host-settings__controls">
+                <OctantCheckbox
+                  checked={stopTurns}
+                  onChange={(event) => setStopTurns(event.currentTarget.checked)}
+                />
+                Also stop its running turns
+              </label>
+            ) : null}
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {removingKey === undefined ? null : (
+          <OctantConfirmDialog
+            cancelLabel="Keep key"
+            confirmLabel="Remove key"
+            destructive
+            onCancel={() => setRemovingKey(undefined)}
+            onConfirm={() => {
+              const target = removingKey;
+              setRemovingKey(undefined);
+              void act(async () =>
+                refusal(
+                  await send({
+                    kind: "remove-key",
+                    grantId: target.view.grant.grantId,
+                    fingerprint: target.fingerprint,
+                  }),
+                ),
+              );
+            }}
+            restoreFocus={removeKeyOpener}
+            title={`Remove ${removingKey.keyLabel}'s key?`}
+          >
+            <p>
+              This key ({shortFingerprint(removingKey.fingerprint)}) stops working immediately and
+              its agent will need a new connection code to reconnect.
+            </p>
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
       {message === undefined ? null : (
         <SettingsState kind={message.kind}>{message.text}</SettingsState>
       )}
@@ -472,12 +509,18 @@ function GrantForm(props: {
       : values.filter((entry) => entry !== value);
   const needsProject = modes.some((mode) => mode !== "chat");
   const dayCount = Number(days);
-  const valid =
-    name.trim().length > 0 &&
-    modes.length > 0 &&
-    (!needsProject || projects.length > 0) &&
-    (props.initial !== undefined ||
-      (Number.isInteger(dayCount) && dayCount >= 1 && dayCount <= 90));
+  const validationHint =
+    name.trim().length === 0
+      ? "Enter a name for this grant."
+      : modes.length === 0
+        ? "Choose at least one mode."
+        : needsProject && projects.length === 0
+          ? "Choose at least one Project for Code or Work mode."
+          : props.initial === undefined &&
+              (!Number.isInteger(dayCount) || dayCount < 1 || dayCount > 90)
+            ? "Enter a whole number of days from 1 to 90."
+            : undefined;
+  const valid = validationHint === undefined;
 
   return (
     <form
@@ -591,6 +634,11 @@ function GrantForm(props: {
           />
         </OctantField>
       ) : null}
+      {validationHint === undefined ? null : (
+        <p className="oct-meta" role="status">
+          {validationHint}
+        </p>
+      )}
       <div className="host-settings__controls">
         <OctantButton disabled={props.busy || !valid} size="sm" type="submit" variant="secondary">
           {props.initial === undefined ? "Make grant" : "Save"}
@@ -605,10 +653,23 @@ function GrantForm(props: {
 
 function OneTimeCredentials(props: { readonly oneTime: OneTime; readonly onDone: () => void }) {
   const id = useId();
+  const [copiedField, setCopiedField] = useState<"code" | "direct">();
   const { connectionCode, directKey } = props.oneTime;
+  const codeCommand =
+    connectionCode === undefined ? undefined : `octant agent-access join ${connectionCode}`;
+  const directText =
+    directKey === undefined
+      ? undefined
+      : `${directKey.endpoint}\nAuthorization: Bearer ${directKey.key}`;
+  const copyText = (field: "code" | "direct", value: string) => {
+    void navigator.clipboard
+      ?.writeText(value)
+      .then(() => setCopiedField(field))
+      .catch(() => undefined);
+  };
   return (
     <div className="settings-panel__stack">
-      {connectionCode === undefined ? null : (
+      {codeCommand === undefined ? null : (
         <OctantField>
           <OctantFieldLabel htmlFor={`${id}-code`}>
             On the agent's computer, run this within five minutes
@@ -618,11 +679,21 @@ function OneTimeCredentials(props: { readonly oneTime: OneTime; readonly onDone:
             readOnly
             rows={3}
             spellCheck={false}
-            value={`octant agent-access join ${connectionCode}`}
+            value={codeCommand}
           />
+          <div className="host-settings__controls">
+            <OctantButton
+              onClick={() => copyText("code", codeCommand)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {copiedField === "code" ? "Copied command" : "Copy command"}
+            </OctantButton>
+          </div>
         </OctantField>
       )}
-      {directKey === undefined ? null : (
+      {directText === undefined ? null : (
         <OctantField>
           <OctantFieldLabel htmlFor={`${id}-direct`}>
             Direct key and address. Copy it now; Octant keeps only a fingerprint of it.
@@ -632,8 +703,18 @@ function OneTimeCredentials(props: { readonly oneTime: OneTime; readonly onDone:
             readOnly
             rows={3}
             spellCheck={false}
-            value={`${directKey.endpoint}\nAuthorization: Bearer ${directKey.key}`}
+            value={directText}
           />
+          <div className="host-settings__controls">
+            <OctantButton
+              onClick={() => copyText("direct", directText)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {copiedField === "direct" ? "Copied direct key" : "Copy direct key"}
+            </OctantButton>
+          </div>
         </OctantField>
       )}
       <div className="host-settings__controls">

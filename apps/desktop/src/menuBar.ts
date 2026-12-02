@@ -317,7 +317,7 @@ export function buildMenuBarItems(
   }
   return [
     { id: "open-app", label: "Open Octant", enabled: true },
-    { id: "start-new-agent", label: "New task…", enabled: snapshot.state !== "stopped" },
+    { id: "start-new-agent", label: "New thread…", enabled: snapshot.state !== "stopped" },
     ...taskItems,
     ...shutdownItems,
     separator,

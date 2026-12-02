@@ -433,7 +433,15 @@ export function ChatComposer(props: ChatComposerProps) {
    */
   function syncCommandToken(draft: string, caretIndex: number | null) {
     if (offeredCommands.length === 0) return;
-    setCommandToken(parseSlashCommandToken(draft, caretIndex));
+    const next = parseSlashCommandToken(draft, caretIndex);
+    if (
+      next?.start === commandToken?.start &&
+      next?.end === commandToken?.end &&
+      next?.query === commandToken?.query
+    ) {
+      return;
+    }
+    setCommandToken(next);
     setActiveCommandIndex(0);
   }
 

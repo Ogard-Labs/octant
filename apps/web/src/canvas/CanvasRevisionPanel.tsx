@@ -146,6 +146,15 @@ export function CanvasVersionHistoryPanel(props: CanvasVersionHistoryPanelProps)
           <div className="canvas-version-history__conflict-actions">
             <OctantButton
               disabled={props.restoreBusy === true}
+              onClick={() => props.onCancelRestore?.()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Cancel
+            </OctantButton>
+            <OctantButton
+              disabled={props.restoreBusy === true}
               onClick={() =>
                 props.onRestore?.({
                   targetVersionId: props.pendingRestore?.targetVersionId ?? "",
@@ -155,18 +164,9 @@ export function CanvasVersionHistoryPanel(props: CanvasVersionHistoryPanelProps)
               }
               size="sm"
               type="button"
-              variant="secondary"
+              variant="destructive"
             >
               Restore anyway
-            </OctantButton>
-            <OctantButton
-              disabled={props.restoreBusy === true}
-              onClick={() => props.onCancelRestore?.()}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Cancel
             </OctantButton>
           </div>
         </OctantAlert>

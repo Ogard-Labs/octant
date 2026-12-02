@@ -24,7 +24,6 @@ import type { BenchmarksClient, ChatClient } from "@octant/client-runtime";
 import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import { settleSettingsRail } from "./settingsRailScroll";
 import type { SkillRootStatus } from "@octant/contracts/extension-rpc";
-import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { ArrowLeft, Check, Menu, Search, X } from "../ui/icons";
 import type { ShellSettings } from "@octant/contracts/shell";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
@@ -599,13 +598,11 @@ export function SettingsView(props: SettingsViewProps) {
     onDeepLinkApplied?.();
   }, [pendingDeepLink, route, onDeepLinkApplied]);
 
-  const debouncedSearch = useDebouncedValue(props.search, 120);
-  // Leave search mode as soon as the input clears. Debounce only the
-  // expensive filter; otherwise selecting a result keeps the results panel
-  // mounted for 120ms and the destination setting never appears.
+  // Filter synchronously against the live query so search results, section nav,
+  // and match highlights stay in lockstep without flashing "No settings match".
   const hasQuery = props.search.trim() !== "";
-  const navSections = filterSectionsForNavigator(availableSections, capabilities, debouncedSearch);
-  const searchResults = searchSettings(availableSections, capabilities, debouncedSearch);
+  const navSections = filterSectionsForNavigator(availableSections, capabilities, props.search);
+  const searchResults = searchSettings(availableSections, capabilities, props.search);
   const navItems: SettingsNavigationItem[] = navSections.map((section) => ({
     id: section.id,
     label: section.label,
@@ -742,6 +739,14 @@ export function SettingsView(props: SettingsViewProps) {
                   (subPage ?? currentSectionLabel)
                 )}
               </span>
+              <span className="settings-view__saved window-no-drag">
+                {saved ? (
+                  <span role="status">
+                    <Check aria-hidden="true" size={14} />
+                    Saved
+                  </span>
+                ) : null}
+              </span>
               <OctantButton
                 aria-expanded={navigationOpen}
                 aria-haspopup="dialog"
@@ -758,6 +763,7 @@ export function SettingsView(props: SettingsViewProps) {
             </div>
             <SettingsSearchField
               className="settings-view__mobile-search"
+              inputRef={searchInput}
               onChange={props.onSearchChange}
               onOpenFirst={openFirstResult}
               value={props.search}
@@ -1215,6 +1221,7 @@ function ActiveSectionContent({
       return (
         <>
           <ComputerUseSettingsView
+            focusedSetting={focusedSetting}
             settings={props.settings.computerUse}
             rememberedApps={props.settings.rememberedComputerUseApps}
             rememberedDesktopFiles={props.settings.rememberedDesktopFileTransfers}
@@ -1839,7 +1846,7 @@ function ActiveSectionContent({
                   value={props.settings.browserUploadFileCountLimit}
                 />
               </SettingRow>
-              {props.settings.rememberedBrowserTransfers.map((transfer) => (
+              {props.settings.rememberedBrowserTransfers.map((transfer, index) => (
                 <SettingRow
                   description={
                     transfer.direction === "upload"
@@ -1849,7 +1856,7 @@ function ActiveSectionContent({
                   key={`${transfer.direction}\0${transfer.origin}\0${transfer.workspaceRoot}\0${transfer.profile === undefined && transfer.privatePage !== true ? "any" : browserProfileKey(transfer.profile)}`}
                   label={`${transfer.direction === "upload" ? "Uploads to" : "Downloads from"} ${transfer.origin}`}
                   scope="host"
-                  settingId="browser-agent-downloads"
+                  settingId={`browser-agent-downloads-${index}`}
                 >
                   <OctantButton
                     onClick={() =>

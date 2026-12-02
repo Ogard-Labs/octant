@@ -100,6 +100,8 @@ export interface DockTilesProps {
   readonly layout: DockTileLayout;
   /** The focused tile's tab. */
   readonly focusedTabId: string | undefined;
+  /** When the enclosing narrow modal already renders a Close control, omit the duplicate tile close. */
+  readonly hideClose?: boolean;
   /** Receives focus when a tool opens in place of a tile's. */
   readonly panelRef?: Ref<HTMLElement>;
   readonly renderTile: (tabId: string) => DockTileContent | undefined;
@@ -498,10 +500,14 @@ export function DockTiles(props: DockTilesProps) {
                 if (tabId !== props.focusedTabId) props.onFocusTile(tabId);
               }}
               onClose={() => props.onCloseTile(tabId)}
+              {...(props.hideClose === true ? { hideClose: true } : {})}
               onHide={() => props.onHideTile(tabId)}
               {...(props.onMinimiseTile === undefined || content.minimisable !== true
                 ? {}
                 : { onMinimise: () => props.onMinimiseTile?.(tabId) })}
+              {...(props.bottomPanel?.accepts(tabId) === true
+                ? { onMoveToBottom: () => props.bottomPanel?.onMove(tabId) }
+                : {})}
               moving={tabId === moving}
               onMove={(direction) => props.onMoveTile(tabId, direction)}
               sideways={sideways}
@@ -657,10 +663,12 @@ function Tile(props: {
   readonly box: Box;
   readonly content: DockTileContent;
   readonly focused: boolean;
+  readonly hideClose?: boolean;
   readonly onClose: () => void;
   readonly onFocusTile: () => void;
   readonly onHide: () => void;
   readonly onMinimise?: () => void;
+  readonly onMoveToBottom?: () => void;
   /** This pane is the one being dragged: it reads lifted until the drop. */
   readonly moving: boolean;
   /** Places left and right of another pane exist in this window. */
@@ -737,11 +745,13 @@ function Tile(props: {
   const folded = useFoldedControls(
     bar,
     barItems ?? [],
-    TILE_CONTROLS + (props.onMinimise === undefined ? 0 : TILE_MINIMISE_CONTROL),
+    (props.hideClose === true ? 0 : TILE_CONTROLS) +
+      (props.onMinimise === undefined ? 0 : TILE_MINIMISE_CONTROL),
   );
-  // Alone there is nothing to arrange, and only the Browser and Terminal can
-  // become a card; the control keeps its slot either way.
-  const arrangeable = !props.single || props.onMinimise !== undefined;
+  // Alone there is nothing to arrange unless the tool can become a card or move
+  // to the bottom panel; the control keeps its slot either way.
+  const arrangeable =
+    !props.single || props.onMinimise !== undefined || props.onMoveToBottom !== undefined;
   const { content, box } = props;
   const across = along(box.left, box.width);
   const down = along(box.top, box.height);
@@ -854,12 +864,14 @@ function Tile(props: {
               onClick={props.onMinimise}
             />
           )}
-          <IconButton
-            className="dock-tile__control text-muted-foreground"
-            icon={X}
-            label={`Close ${content.label}`}
-            onClick={props.onClose}
-          />
+          {props.hideClose === true ? null : (
+            <IconButton
+              className="dock-tile__control text-muted-foreground"
+              icon={X}
+              label={`Close ${content.label}`}
+              onClick={props.onClose}
+            />
+          )}
         </OctantContextMenuTrigger>
         {arrangeable ? (
           <OctantContextMenuContent aria-label={`Arrange ${content.label}`}>
@@ -913,6 +925,11 @@ function Tile(props: {
             {props.onMinimise === undefined ? null : (
               <OctantContextMenuItem label="Minimise to card" onClick={props.onMinimise}>
                 Minimise to card
+              </OctantContextMenuItem>
+            )}
+            {props.onMoveToBottom === undefined ? null : (
+              <OctantContextMenuItem label="Move to bottom panel" onClick={props.onMoveToBottom}>
+                Move to bottom panel
               </OctantContextMenuItem>
             )}
           </OctantContextMenuContent>

@@ -1,5 +1,5 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { useColorScheme } from "react-native";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AccessibilityInfo, useColorScheme } from "react-native";
 import { materialsForScheme, type GlassMaterialRecipe } from "./materials";
 import { resolveThemeScheme, type ColorSchemePreference } from "./resolveThemeScheme";
 import type { SurfaceStylePreference } from "./themeTypes";
@@ -26,7 +26,25 @@ export function ThemeProvider(props: {
   readonly surfaceStyle?: SurfaceStylePreference;
 }) {
   const systemScheme = useColorScheme();
-  const surfaceStyle = props.surfaceStyle ?? "glass";
+  const [reduceTransparency, setReduceTransparency] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void AccessibilityInfo.isReduceTransparencyEnabled?.()
+      .then((enabled) => {
+        if (alive) setReduceTransparency(enabled);
+      })
+      .catch(() => undefined);
+    const subscription = AccessibilityInfo.addEventListener?.(
+      "reduceTransparencyChanged",
+      setReduceTransparency,
+    );
+    return () => {
+      alive = false;
+      subscription?.remove();
+    };
+  }, []);
+  const requestedSurfaceStyle = props.surfaceStyle ?? "glass";
+  const surfaceStyle: SurfaceStylePreference = reduceTransparency ? "flat" : requestedSurfaceStyle;
   const value = useMemo(() => {
     const scheme = resolveThemeScheme(props.preference, systemScheme);
     return {

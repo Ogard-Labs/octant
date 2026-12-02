@@ -397,8 +397,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   object-fit: contain;
   object-position: top center;
   background: var(--octant-surface-canvas);
-  cursor: crosshair;
+  cursor: default;
   user-select: none;
+}
+
+.browser-workspace__remote-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* ─── the Browser's empty and error states are left-aligned lines ─────── */

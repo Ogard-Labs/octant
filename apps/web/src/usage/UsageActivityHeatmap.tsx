@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import type { UsageActivityCell, UsageActivityState } from "@octant/contracts";
 import "./usageWorkspace.css";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -35,6 +36,8 @@ const STATE_WORDS: Readonly<Record<UsageActivityState, string>> = {
  * the same.
  */
 export function UsageActivityHeatmap(props: UsageActivityHeatmapProps) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const cellRefs = useRef<Array<HTMLSpanElement | null>>([]);
   if (props.cells.length === 0) {
     return (
       <section aria-label="Activity" className="usage-heatmap">
@@ -51,6 +54,13 @@ export function UsageActivityHeatmap(props: UsageActivityHeatmapProps) {
   );
   const [firstCell] = props.cells;
   const leadingBlanks = firstCell === undefined ? 0 : weekdayIndex(firstCell.date);
+  const clampedActiveIndex = Math.min(activeIndex, props.cells.length - 1);
+
+  const focusCell = (nextIndex: number) => {
+    const bounded = Math.max(0, Math.min(props.cells.length - 1, nextIndex));
+    setActiveIndex(bounded);
+    cellRefs.current[bounded]?.focus();
+  };
 
   return (
     <section aria-label="Activity" className="usage-heatmap">
@@ -76,15 +86,40 @@ export function UsageActivityHeatmap(props: UsageActivityHeatmapProps) {
         {Array.from({ length: leadingBlanks }, (_unused, index) => (
           <span aria-hidden="true" className="usage-heatmap__blank" key={`blank-${index}`} />
         ))}
-        {props.cells.map((cell) => (
+        {props.cells.map((cell, index) => (
           <span
             className="usage-heatmap__cell"
             data-level={intensityLevel(cell, peak)}
             data-state={cell.state}
             key={cell.date}
+            onFocus={() => setActiveIndex(index)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                focusCell(index + 7);
+              } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                focusCell(index - 7);
+              } else if (event.key === "ArrowDown") {
+                event.preventDefault();
+                focusCell(index + 1);
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                focusCell(index - 1);
+              } else if (event.key === "Home") {
+                event.preventDefault();
+                focusCell(0);
+              } else if (event.key === "End") {
+                event.preventDefault();
+                focusCell(props.cells.length - 1);
+              }
+            }}
+            ref={(node) => {
+              cellRefs.current[index] = node;
+            }}
             role="img"
             aria-label={cellLabel(cell)}
-            tabIndex={0}
+            tabIndex={index === clampedActiveIndex ? 0 : -1}
             title={cellLabel(cell)}
           >
             <span aria-hidden="true">{STATE_GLYPH[cell.state]}</span>

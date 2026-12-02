@@ -35,6 +35,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import { SettingsSection } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OpenCodeManagedUpdate } from "./OpenCodeManagedUpdate";
 import type { ProviderKeyHost } from "./providerKeyHost";
@@ -578,25 +579,27 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         {...(props.hostBridge === undefined ? {} : { bridge: props.hostBridge })}
         onChangeBinary={props.onChangeBinary}
       />
-      {wizard === undefined ? null : (
-        <AddProviderWizard
-          key={wizard.sequence}
-          busy={props.busy}
-          credentialManagementAvailable={props.credentialManagementAvailable}
-          discoverySnapshot={props.discoverySnapshot}
-          instances={props.instances}
-          {...(props.message === undefined ? {} : { message: props.message })}
-          observedByInstance={props.observedByInstance}
-          onClose={() => setWizard(undefined)}
-          onCreate={props.onCreate}
-          onCreateAcpAgent={props.onCreateAcpAgent}
-          onCreateClaude={props.onCreateClaude}
-          onProbe={props.onProbe}
-          {...(wizard.preset === undefined ? {} : { preset: wizard.preset })}
-          probingIds={props.probingIds}
-          providerTypes={GENERAL_PROVIDER_TYPES}
-        />
-      )}
+      <OctantDialogPresence>
+        {wizard === undefined ? null : (
+          <AddProviderWizard
+            key={wizard.sequence}
+            busy={props.busy}
+            credentialManagementAvailable={props.credentialManagementAvailable}
+            discoverySnapshot={props.discoverySnapshot}
+            instances={props.instances}
+            {...(props.message === undefined ? {} : { message: props.message })}
+            observedByInstance={props.observedByInstance}
+            onClose={() => setWizard(undefined)}
+            onCreate={props.onCreate}
+            onCreateAcpAgent={props.onCreateAcpAgent}
+            onCreateClaude={props.onCreateClaude}
+            onProbe={props.onProbe}
+            {...(wizard.preset === undefined ? {} : { preset: wizard.preset })}
+            probingIds={props.probingIds}
+            providerTypes={GENERAL_PROVIDER_TYPES}
+          />
+        )}
+      </OctantDialogPresence>
     </div>
   );
 }

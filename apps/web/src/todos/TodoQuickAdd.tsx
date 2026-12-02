@@ -1,3 +1,4 @@
+import "../styles/todos.css";
 import {
   TODO_TITLE_MAX_CHARACTERS,
   decodeTodoCommand,
@@ -77,27 +78,39 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
   const chips = draft.tags.length + draft.projects.length;
   return (
     <div className="todo-quick-add">
-      <OctantInput
-        aria-describedby={problem === undefined ? undefined : problemId}
-        aria-label="New to-do"
-        autoFocus={props.autoFocus === true}
-        className="todo-quick-add__input"
-        // Read-only, not disabled, while saving: disabling the field blurred it,
-        // and the next to-do needed a click before it could be typed.
-        readOnly={busy}
-        onChange={(event) => {
-          setText(event.target.value);
-          setProblem(undefined);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          void add();
-        }}
-        placeholder="Add a to-do — #tag, @Project"
-        {...(props.inputRef === undefined ? {} : { ref: props.inputRef })}
-        value={text}
-      />
+      <div className="todo-quick-add__row">
+        <OctantInput
+          aria-describedby={problem === undefined ? undefined : problemId}
+          aria-label="New to-do"
+          autoFocus={props.autoFocus === true}
+          className="todo-quick-add__input"
+          // Read-only, not disabled, while saving: disabling the field blurred it,
+          // and the next to-do needed a click before it could be typed.
+          readOnly={busy}
+          onChange={(event) => {
+            setText(event.target.value);
+            setProblem(undefined);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            void add();
+          }}
+          placeholder="Add a to-do — #tag, @Project"
+          {...(props.inputRef === undefined ? {} : { ref: props.inputRef })}
+          value={text}
+        />
+        <OctantButton
+          className="todo-quick-add__submit"
+          disabled={busy || draft.title === ""}
+          onClick={() => void add()}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Add
+        </OctantButton>
+      </div>
       {chips === 0 ? null : (
         <ul aria-label="Added with this to-do" className="todo-chips">
           {draft.projects.map((link) => (

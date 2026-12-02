@@ -297,9 +297,6 @@ export function DesktopPane(props: {
 
   return (
     <section aria-label="Desktop" className="device-pane desktop-pane">
-      {overview?.hostDisplay && (
-        <HostDisplayPane key={threadId} client={client} threadId={threadId} />
-      )}
       <DesktopToolbar
         describe={(lease) => {
           const place = desktopWhere(providers, lease);
@@ -328,6 +325,9 @@ export function DesktopPane(props: {
         title={title}
       />
       <div className="desktop-pane__notices">
+        {overview?.hostDisplay && (
+          <HostDisplayPane key={threadId} client={client} threadId={threadId} />
+        )}
         {notice === undefined ? null : (
           <DeviceLine
             content={{

@@ -1,5 +1,5 @@
 import { SpeechClientFailure } from "@octant/client-runtime/speech-client";
-import { Mic, Square } from "../ui/icons";
+import { Mic, Square, X } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { useComposerNoticeSink } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -32,6 +32,7 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
   const speech = useSpeechCapability();
   const recorder = useVoiceRecorder();
   const [phase, setPhase] = useState<Phase>({ kind: "ready" });
+  const [dismissedFailure, setDismissedFailure] = useState<string | undefined>(undefined);
   const requestId = useRef(0);
   const anchor = useRef<HTMLSpanElement>(null);
   const onTranscript = useRef(props.onTranscript);
@@ -91,24 +92,46 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
 
   // Inside a thread composer the failure is said in its notice card, where it
   // wraps; standing alone the control says it beside itself.
-  const failure =
+  const rawFailure =
     phase.kind === "failed"
       ? phase.message
       : recorder.state.kind === "unavailable"
         ? recorder.state.reason
         : undefined;
+  const failure =
+    rawFailure !== undefined && rawFailure !== dismissedFailure ? rawFailure : undefined;
+  const dismissFailure = () => {
+    setPhase((current) => (current.kind === "failed" ? { kind: "ready" } : current));
+    if (rawFailure !== undefined) setDismissedFailure(rawFailure);
+  };
   const said = useComposerNoticeSink(
     "dictation",
     failure === undefined || !ready || !recorder.supported
       ? undefined
-      : { key: "dictation", tone: "warning", role: "alert", text: failure },
+      : {
+          key: "dictation",
+          tone: "warning",
+          role: "alert",
+          text: failure,
+          action: (
+            <OctantButton onClick={dismissFailure} size="sm" type="button" variant="secondary">
+              Dismiss
+            </OctantButton>
+          ),
+        },
   );
 
   const recording = recorder.state.kind === "recording";
   const busy = recorder.state.kind === "requesting" || phase.kind === "transcribing";
   const begin = () => {
+    setDismissedFailure(undefined);
     setPhase({ kind: "ready" });
     void recorder.start();
+  };
+  const cancel = () => {
+    requestId.current += 1;
+    recorder.cancel();
+    setPhase({ kind: "ready" });
   };
   useDictationShortcut({
     enabled: ready && recorder.supported && props.disabled !== true && !busy,
@@ -117,6 +140,7 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
     anchor,
     start: begin,
     stop: () => void finish(),
+    cancel,
   });
 
   if (!ready || !recorder.supported) return null;
@@ -130,12 +154,30 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
 
   return (
     <span className="composer-voice" ref={anchor}>
+      {recording ? (
+        <>
+          <OctantButton
+            aria-label="Cancel dictating"
+            className="composer-voice__cancel"
+            onClick={cancel}
+            size="icon-sm"
+            title="Cancel dictating (Esc)"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" size={14} />
+          </OctantButton>
+          <span aria-live="off" className="composer-voice__timer">
+            {formatRecordingDuration(recorder.elapsedMs)}
+          </span>
+        </>
+      ) : null}
       <OctantButton
         aria-label={label}
         aria-pressed={recording}
         className="composer-voice__button"
         data-recording={recording ? "true" : undefined}
-        disabled={props.disabled === true || busy}
+        disabled={!recording && (props.disabled === true || busy)}
         onClick={() => {
           if (recording) {
             void finish();
@@ -156,11 +198,6 @@ export function ComposerVoiceButton(props: ComposerVoiceButtonProps) {
           <Mic aria-hidden="true" size={16} />
         )}
       </OctantButton>
-      {recording ? (
-        <span aria-live="off" className="composer-voice__timer">
-          {formatRecordingDuration(recorder.elapsedMs)}
-        </span>
-      ) : null}
       {failure === undefined || said ? null : (
         /* ui-boundary-exception: compact-status */
         <span className="composer-voice__error" role="alert">

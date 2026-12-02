@@ -108,7 +108,12 @@ export function ListSection(props: ListSectionProps) {
     <View style={styles.section} testID={props.testID}>
       {props.title === undefined && props.action === undefined ? null : (
         <View style={styles.header}>
-          <Text style={styles.title}>{props.title ?? ""}</Text>
+          <Text
+            {...(props.title === undefined ? {} : { accessibilityRole: "header" as const })}
+            style={styles.title}
+          >
+            {props.title ?? ""}
+          </Text>
           {props.action === undefined ? null : (
             <Pressable
               accessibilityRole="button"
@@ -140,6 +145,7 @@ export interface ListRowProps {
   readonly accessory?: "chevron" | "check" | "none";
   readonly labelTone?: string | undefined;
   readonly last?: boolean;
+  readonly disabled?: boolean;
   readonly onPress?: (() => void) | undefined;
   /** A long press opens the row's actions, as a desktop row's context menu does. */
   readonly onLongPress?: (() => void) | undefined;
@@ -160,15 +166,18 @@ export function ListRow(props: ListRowProps) {
   const { colors } = useTheme();
   const lines = useWindowDimensions().fontScale >= LIST_ROW_WRAPS ? 3 : 1;
   const hasBadge = props.icon !== undefined && props.iconTone !== undefined;
+  const android = Platform.OS === "android";
+  const rowMinHeight = props.detail === undefined ? (android ? 48 : 44) : android ? 56 : 52;
   const styles = useMemo(
     () =>
       StyleSheet.create({
         row: {
-          minHeight: props.detail === undefined ? 44 : 52,
+          minHeight: rowMinHeight,
           flexDirection: "row",
           alignItems: "center",
           paddingLeft: space.md,
         },
+        disabled: { opacity: 0.45 },
         pressed: { backgroundColor: colors.controlHover },
         badge: {
           width: 30,
@@ -181,7 +190,7 @@ export function ListRow(props: ListRowProps) {
         bareIcon: { width: 26, marginRight: 12, alignItems: "center" },
         main: {
           flex: 1,
-          minHeight: props.detail === undefined ? 44 : 52,
+          minHeight: rowMinHeight,
           flexDirection: "row",
           alignItems: "center",
           paddingRight: space.md,
@@ -204,7 +213,7 @@ export function ListRow(props: ListRowProps) {
           fontVariant: ["tabular-nums"],
         },
       }),
-    [colors, props.detail],
+    [colors, rowMinHeight],
   );
 
   const body = (
@@ -260,9 +269,19 @@ export function ListRow(props: ListRowProps) {
     </>
   );
 
-  if (props.onPress === undefined) {
+  const accessibilityState = {
+    ...(props.disabled === true ? { disabled: true } : {}),
+    ...(props.accessory === "check" ? { checked: true } : {}),
+  };
+
+  if (props.onPress === undefined || props.disabled === true) {
     return (
-      <View accessibilityLabel={props.accessibilityLabel} style={styles.row} testID={props.testID}>
+      <View
+        accessibilityLabel={props.accessibilityLabel}
+        accessibilityState={accessibilityState}
+        style={[styles.row, props.disabled === true ? styles.disabled : null]}
+        testID={props.testID}
+      >
         {body}
       </View>
     );
@@ -271,6 +290,8 @@ export function ListRow(props: ListRowProps) {
     <Pressable
       accessibilityLabel={props.accessibilityLabel}
       accessibilityRole="button"
+      accessibilityState={accessibilityState}
+      {...(android ? { android_ripple: { color: colors.controlPressed } } : {})}
       {...(props.onLongPress === undefined
         ? {}
         : {

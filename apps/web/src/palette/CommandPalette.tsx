@@ -221,9 +221,7 @@ export function CommandPalette() {
                 setQuery(event.target.value);
                 listbox.setActiveIndex(0);
               }}
-              onKeyDown={(event) => {
-                listbox.handleKeyDown(event);
-              }}
+              onKeyDown={(event) => listbox.handleKeyDown(event)}
               placeholder="Search commands"
               ref={inputRef}
               value={query}
@@ -243,6 +241,9 @@ export function CommandPalette() {
             className="command-palette__results"
             id={RESULTS_ID}
           >
+            {results.length === 0 ? (
+              <p className="command-palette__empty">No matching command.</p>
+            ) : null}
             {groups.map((group) => (
               <div
                 aria-label={group.group}
@@ -295,12 +296,14 @@ export function CommandPalette() {
                       {shortcut === undefined ? null : (
                         <OctantKbd className="command-palette__shortcut">{shortcut}</OctantKbd>
                       )}
-                      {index === active ? (
-                        <span className="command-palette__result-hint">
-                          <CornerDownLeft aria-hidden="true" size={12} />
-                          <span>Enter</span>
-                        </span>
-                      ) : null}
+                      <span
+                        aria-hidden={index !== active}
+                        className="command-palette__result-hint"
+                        data-visible={index === active}
+                      >
+                        <CornerDownLeft aria-hidden="true" size={12} />
+                        <span>Enter</span>
+                      </span>
                     </OctantListboxOption>
                   );
                 })}

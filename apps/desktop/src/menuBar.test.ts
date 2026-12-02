@@ -77,7 +77,7 @@ describe("macOS menu-bar host controls", () => {
     });
     expect(items.map((item) => item.label).filter(Boolean)).toEqual([
       "Open Octant",
-      "New task…",
+      "New thread…",
       "Local host",
       "Quit Octant",
     ]);
@@ -123,7 +123,7 @@ describe("macOS menu-bar host controls", () => {
     const items = buildMenuBarItems(snapshot, fleet.threads());
     expect(items.map((item) => item.label).filter(Boolean)).toEqual([
       "Open Octant",
-      "New task…",
+      "New thread…",
       "Needs you · 1",
       "Review plan — Work · Reports",
       "Working · 1",
@@ -236,14 +236,14 @@ describe("macOS menu-bar host controls", () => {
     expect(labels({ offered: false })).not.toContain("Prepare to shut down…");
     expect(labels({ offered: true })).toEqual([
       "Open Octant",
-      "New task…",
+      "New thread…",
       "Prepare to shut down…",
       "Local host",
       "Quit Octant",
     ]);
     expect(labels({ offered: true, progress: { ended: 3, total: 9 } })).toEqual([
       "Open Octant",
-      "New task…",
+      "New thread…",
       "Moving threads · 3 of 9",
       "Prepare to shut down…",
       "Local host",

@@ -169,6 +169,10 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   // index would name a different row once older history is prepended above it.
   const [stickyKeys, setStickyKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [liveMessage, setLiveMessage] = useState("");
+  const liveCountRef = useRef(0);
+  const lastScrollTopRef = useRef(0);
+  const userDetachedRef = useRef(false);
+  const programmaticScrollRef = useRef(false);
   // True while a following list has been scrolled away from its end; the
   // floating Jump to latest control shows only then.
   const [awayFromEnd, setAwayFromEnd] = useState(false);
@@ -295,7 +299,6 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
 
   const hasLead = props.lead !== undefined && props.lead !== null && props.lead !== false;
   const hasTrail = props.trail !== undefined && props.trail !== null && props.trail !== false;
-  const lastScrollTopRef = useRef<number | undefined>(undefined);
   const virtualizerRef = useRef(virtualizer);
   virtualizerRef.current = virtualizer;
   const measureRow = useCallback((node: HTMLElement | null) => {
@@ -307,6 +310,13 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     virtualizerRef.current.measureElement(node);
   }, []);
 
+  const scrollEnd = (scroll: HTMLElement): void => {
+    programmaticScrollRef.current = true;
+    scrollToContentEnd(scroll);
+    lastScrollTopRef.current = scroll.scrollTop;
+    programmaticScrollRef.current = false;
+  };
+
   useLayoutEffect(() => {
     const list = listRef.current;
     const scroll = scrollElementRef.current;
@@ -317,7 +327,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       setTrailSize(trail === null ? 0 : trail.offsetHeight);
       // The frame itself can shrink under a following list, as when the
       // composer below it grows; the list stays at its end.
-      if (followingRef.current && align === "end") scrollToContentEnd(scroll);
+      if (followingRef.current && align === "end") scrollEnd(scroll);
     };
     update();
     if (typeof ResizeObserver === "undefined") return;
@@ -411,6 +421,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
         restored === undefined ||
         (savedView?.kind === "transcript" &&
           Math.abs(savedView.width - (scrollElementRef.current?.clientWidth ?? 0)) > 1));
+    userDetachedRef.current = false;
     appliedRevealKeyRef.current = undefined;
     setStickyKeys(new Set());
     setAwayFromEnd(false);
@@ -429,7 +440,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   useLayoutEffect(() => {
     const scroll = scrollElementRef.current;
     if (scroll === null || align !== "end" || !followingRef.current) return;
-    scrollToContentEnd(scroll);
+    scrollEnd(scroll);
   }, [align, items.length, restoreKey, trailSize, scrollMargin, totalSize, virtualizer]);
 
   // The key-to-index map of the latest render, for the reveal settling below,
@@ -515,11 +526,14 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     if (items.length <= previousCount) return;
     const appended = items[items.length - 1];
     if (appended === undefined) return;
-    setLiveMessage(
+    const baseText =
       props.announceItem === undefined
         ? "New message"
-        : props.announceItem(appended, items.length - 1),
-    );
+        : props.announceItem(appended, items.length - 1);
+    // Alternate a zero-width space on repeated identical strings so polite live
+    // regions announce consecutive messages instead of silently dropping updates.
+    liveCountRef.current += 1;
+    setLiveMessage(liveCountRef.current % 2 === 0 ? `${baseText}\u200B` : baseText);
   }, [itemKey, items, props.announceItem]);
 
   useLayoutEffect(() => {
@@ -561,6 +575,11 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     return () => window.removeEventListener("keydown", onFindShortcut, true);
   }, []);
 
+  const virtualItems = virtualizer.getVirtualItems();
+  const virtualItemsKey = virtualItems
+    .map((entry) => `${String(entry.index)}:${String(entry.start)}:${String(entry.size)}`)
+    .join(",");
+
   useLayoutEffect(() => {
     clearTranscriptMatches();
     if (!findActive || find.pending) return;
@@ -594,7 +613,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     findRevealRequest,
     findRow,
     items,
-    virtualizer.getVirtualItems(),
+    virtualItemsKey,
   ]);
 
   function closeFind(): void {
@@ -612,10 +631,11 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   function jumpToLatest(): void {
     const scroll = scrollElementRef.current;
     if (scroll === null) return;
+    userDetachedRef.current = false;
     followingRef.current = follows;
     setAwayFromEnd(false);
     if (items.length > 0) virtualizer.scrollToIndex(items.length - 1, { align: "end" });
-    scrollToContentEnd(scroll);
+    scrollEnd(scroll);
   }
 
   function stepFind(direction: 1 | -1): void {
@@ -670,7 +690,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     const target = pending.edge === "start" ? focusable[0] : focusable[focusable.length - 1];
     pendingFocusRef.current = undefined;
     target?.focus();
-  }, [virtualizer.getVirtualItems()]);
+  }, [virtualItemsKey]);
 
   function hasManuallyOpenDisclosure(row: HTMLElement): boolean {
     return [...row.querySelectorAll<HTMLDetailsElement>("details[open]")].some((details) =>
@@ -776,15 +796,30 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     virtualizer.scrollToIndex(index - 1);
   }
 
+  function onWheel(event: { readonly deltaY: number }): void {
+    if (!follows) return;
+    if (event.deltaY < 0) {
+      userDetachedRef.current = true;
+      if (followingRef.current) {
+        followingRef.current = false;
+        setAwayFromEnd(true);
+      }
+    } else if (event.deltaY > 0) {
+      userDetachedRef.current = false;
+    }
+  }
+
   function onScroll(): void {
     const scroll = scrollElementRef.current;
     if (scroll === null) return;
-    const previousTop = lastScrollTopRef.current;
-    lastScrollTopRef.current = scroll.scrollTop;
     const distanceFromEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight;
-    const scrolledUpward =
-      previousTop !== undefined && scroll.scrollTop < previousTop - 2 && distanceFromEnd > 4;
-    followingRef.current = follows && !scrolledUpward && distanceFromEnd <= FOLLOW_THRESHOLD_PX;
+    if (distanceFromEnd <= 4) {
+      userDetachedRef.current = false;
+    } else if (!programmaticScrollRef.current && scroll.scrollTop < lastScrollTopRef.current - 1) {
+      userDetachedRef.current = true;
+    }
+    lastScrollTopRef.current = scroll.scrollTop;
+    followingRef.current = follows && !userDetachedRef.current && isAtContentEnd(scroll);
     setAwayFromEnd(follows && !followingRef.current);
     if (firstKeyRef.current !== undefined)
       viewStore?.write(`transcript:${restoreKey}`, {
@@ -848,7 +883,9 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
         onFocus={onFocusIn}
         onKeyDown={onKeyDown}
         onScroll={onScroll}
+        onWheel={onWheel}
         ref={scrollElementRef}
+        tabIndex={-1}
         {...(props.ariaLabel === undefined ? {} : { "aria-label": props.ariaLabel })}
         {...(props.role === undefined ? {} : { role: props.role })}
         style={props.style}

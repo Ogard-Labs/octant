@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -65,6 +65,10 @@ export function RewindDialog(props: RewindDialogProps) {
   useEffect(() => {
     if (props.open) setScope("both");
   }, [props.open]);
+  const idPrefix = useId();
+  const titleId = `${idPrefix}-title`;
+  const detailId = `${idPrefix}-detail`;
+  const filesId = `${idPrefix}-files`;
   const ready = props.removedTurns !== undefined && props.files.kind !== "loading";
   const takesConversation = chosen !== "files";
   const takesFiles = chosen !== "conversation";
@@ -72,20 +76,22 @@ export function RewindDialog(props: RewindDialogProps) {
   return (
     <OctantDialog
       className="rewind-dialog"
-      describedBy="rewind-dialog-detail"
+      describedBy={detailId}
       initialFocus={cancel}
       label="Rewind to here"
-      labelledBy="rewind-dialog-title"
+      labelledBy={titleId}
       onClose={props.onClose}
       open={props.open}
     >
-      <h2 className="rewind-dialog__title" id="rewind-dialog-title">
-        Rewind to here
+      <h2 className="rewind-dialog__title" id={titleId}>
+        {takesConversation ? "Rewind to here" : "Restore files to here"}
       </h2>
-      <p className="oct-row-detail rewind-dialog__detail" id="rewind-dialog-detail">
+      <p className="oct-row-detail rewind-dialog__detail" id={detailId}>
         {props.removedTurns === undefined
           ? "Reading what this would change…"
-          : `This removes ${props.removedTurns === 1 ? "this message and its reply" : `this message and the ${props.removedTurns - 1} after it`} from the conversation. They stop reaching the model, and your message comes back to the composer to edit.`}
+          : takesConversation
+            ? `This removes ${props.removedTurns === 1 ? "this message and its reply" : `this message and the ${props.removedTurns - 1} after it`} from the conversation. They stop reaching the model, and your message comes back to the composer to edit.`
+            : "Your conversation stays as it is. Only the files listed below are restored to how they were before this message."}
       </p>
       {scopes.length > 1 ? (
         <OctantToggleGroup<RewindScope>
@@ -104,8 +110,8 @@ export function RewindDialog(props: RewindDialogProps) {
           ))}
         </OctantToggleGroup>
       ) : null}
-      <section aria-labelledby="rewind-dialog-files" className="rewind-dialog__section">
-        <h3 className="oct-section-label" id="rewind-dialog-files">
+      <section aria-labelledby={filesId} className="rewind-dialog__section">
+        <h3 className="oct-section-label" id={filesId}>
           Files
         </h3>
         {props.files.kind === "loading" ? (
@@ -167,7 +173,15 @@ export function RewindDialog(props: RewindDialogProps) {
           type="button"
           variant="destructive"
         >
-          {props.busy ? "Rewinding…" : takesFiles ? "Rewind and restore files" : "Rewind"}
+          {props.busy
+            ? takesConversation
+              ? "Rewinding…"
+              : "Restoring…"
+            : takesConversation
+              ? takesFiles
+                ? "Rewind and restore files"
+                : "Rewind"
+              : "Restore files"}
         </OctantButton>
       </footer>
     </OctantDialog>

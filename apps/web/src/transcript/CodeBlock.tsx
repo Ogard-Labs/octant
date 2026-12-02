@@ -39,7 +39,9 @@ export function CodeBlock(props: CodeBlockProps) {
           <span className="code-block__language">{props.language}</span>
         )}
         <OctantButton
-          aria-label="Copy code"
+          aria-label={
+            state === "copied" ? "Copied" : state === "refused" ? "Not copied" : "Copy code"
+          }
           className="code-block__copy"
           onClick={() => {
             void copyToClipboard(props.code).then((copied) =>
@@ -57,6 +59,9 @@ export function CodeBlock(props: CodeBlockProps) {
           )}
           <span>{copyLabel(state)}</span>
         </OctantButton>
+        <span className="sr-only" role="status">
+          {state === "copied" ? "Code copied" : state === "refused" ? "Could not copy code" : ""}
+        </span>
       </div>
       <pre className="code-block__pre">
         <code>
@@ -140,6 +145,10 @@ function writeColorizedCache(
  * fence with no language, one the editor does not know, or an engine that
  * fails to load stays plain. Monaco's HTML is read back as text and its colour
  * classes alone, so nothing a reply wrote is ever parsed as markup.
+ *
+ * While a code block is actively streaming, the last colored prefix stays
+ * painted with the uncolored trailing delta appended after it and re-colorizes
+ * on a brief debounce so each streaming tick never flashes plain text.
  */
 function useColorizedLines(
   code: string,
@@ -154,13 +163,17 @@ function useColorizedLines(
     readonly language: string;
     readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>;
   }>();
-  const hasRequestedRef = useRef(false);
+  const hasPrefixRef = useRef(false);
+  hasPrefixRef.current =
+    colored !== undefined &&
+    colored.language === language &&
+    colored.colors === colors &&
+    code.startsWith(colored.code);
 
   useEffect(() => {
     if (language === undefined || code.length === 0 || cacheKey === undefined) return undefined;
     const hit = readColorizedCache(colors, cacheKey);
     if (hit !== undefined) {
-      hasRequestedRef.current = true;
       setColored((current) =>
         current?.code === code && current.language === language && current.colors === colors
           ? current
@@ -169,12 +182,7 @@ function useColorizedLines(
       return undefined;
     }
     let current = true;
-    // Run the first highlight immediately for settled blocks; throttle subsequent
-    // updates on the same mounted block so streaming tokens do not call Monaco
-    // and DOMParser on every single delta.
-    const delayMs = hasRequestedRef.current ? STREAM_COLORIZE_DELAY_MS : 0;
     const run = () => {
-      hasRequestedRef.current = true;
       void import("../code/monacoRuntime")
         .then((runtime) => runtime.colorizeCode(code, language, colors))
         .then((html) => {
@@ -185,13 +193,13 @@ function useColorizedLines(
         })
         .catch(() => undefined);
     };
-    if (delayMs === 0) {
+    if (!hasPrefixRef.current) {
       run();
       return () => {
         current = false;
       };
     }
-    const timer = setTimeout(run, delayMs);
+    const timer = setTimeout(run, STREAM_COLORIZE_DELAY_MS);
     return () => {
       current = false;
       clearTimeout(timer);

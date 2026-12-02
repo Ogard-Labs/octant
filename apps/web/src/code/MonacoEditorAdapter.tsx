@@ -12,9 +12,11 @@ import {
   writeEditorPreferences,
   type EditorPreferences,
 } from "../editor/editorPreferences";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { EditorColorProjection } from "@octant/theme/editor-colors";
 import type { EditorTypographyProjection } from "@octant/theme/typography";
+import { moveFocusOut } from "../lib/moveFocusOut";
+import { isApplePlatform } from "../platform";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -209,6 +211,9 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
   const typography = props.typography ?? contextualTypography;
   const colors = useEditorColorProjection();
   const [runtimeUnavailable, setRuntimeUnavailable] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const hintId = useId();
   const element = useRef<HTMLDivElement>(null);
   const latestProps = useRef(props);
   const latestTypography = useRef(typography);
@@ -398,7 +403,7 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
       session.current?.dispose();
       session.current = undefined;
     };
-  }, [loader, props.language, props.modelUri]);
+  }, [loader, props.language, props.modelUri, retryCount]);
 
   useEffect(
     () =>
@@ -593,10 +598,41 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
       )}
 
       <section
+        aria-describedby={hintId}
         aria-label={props.ariaLabel}
         data-read-only={props.readOnly}
-        onFocus={() => session.current?.focus()}
+        onBlur={(event) => {
+          if (
+            event.relatedTarget instanceof Node &&
+            element.current?.contains(event.relatedTarget)
+          ) {
+            return;
+          }
+          setFocused(false);
+        }}
+        onFocus={(event) => {
+          if (
+            event.target === event.currentTarget &&
+            event.relatedTarget instanceof Node &&
+            element.current?.contains(event.relatedTarget)
+          ) {
+            setFocused(false);
+            moveFocusOut(event.currentTarget, "previous");
+            return;
+          }
+          setFocused(true);
+          if (event.target === event.currentTarget) session.current?.focus();
+        }}
         onKeyDownCapture={(event) => {
+          if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            if (element.current !== null) {
+              setFocused(false);
+              moveFocusOut(element.current, event.shiftKey ? "previous" : "next");
+            }
+            return;
+          }
           if (
             props.onSave !== undefined &&
             (event.metaKey || event.ctrlKey) &&
@@ -609,8 +645,24 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
         ref={element}
         tabIndex={0}
       />
+      <p className="terminal-leave-hint" data-visible={focused} id={hintId}>
+        {isApplePlatform() ? "Cmd+Esc" : "Ctrl+Esc"} leaves the editor
+      </p>
       {runtimeUnavailable ? (
-        <OctantAlert tone="warning">
+        <OctantAlert
+          action={
+            <OctantButton
+              onClick={() => setRetryCount((count) => count + 1)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Retry
+            </OctantButton>
+          }
+          layout="row"
+          tone="warning"
+        >
           The Code editor engine is unavailable. Retry this tab.
         </OctantAlert>
       ) : null}

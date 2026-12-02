@@ -20,6 +20,8 @@ import { useCallback, useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { relativeTimeLabel } from "../lib/relativeTime";
@@ -70,9 +72,11 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState<{ readonly deviceId: string; readonly label: string }>();
+  const [revokingDevice, setRevokingDevice] = useState<RemoteDeviceInventoryEntry>();
   const [confirmingRevokeAll, setConfirmingRevokeAll] = useState(false);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [confirmingPause, setConfirmingPause] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [approvalLevels, setApprovalLevels] = useState<ReadonlyMap<string, DeviceAccessLevel>>(
     new Map(),
   );
@@ -142,6 +146,16 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                 value={approvalLevels.get(request.ticketId) ?? DEFAULT_DEVICE_ACCESS_LEVEL}
               />
               <OctantButton
+                aria-label={`Deny ${request.deviceLabel}`}
+                disabled={busy}
+                onClick={() => void change(() => client.denyPairingRequest(request.ticketId))}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Deny
+              </OctantButton>
+              <OctantButton
                 aria-label={`Approve ${request.deviceLabel}`}
                 disabled={busy}
                 onClick={() =>
@@ -157,16 +171,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
               >
                 Approve
               </OctantButton>
-              <OctantButton
-                aria-label={`Deny ${request.deviceLabel}`}
-                disabled={busy}
-                onClick={() => void change(() => client.denyPairingRequest(request.ticketId))}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Deny
-              </OctantButton>
             </DeviceRow>
           ))}
         </DeviceRows>
@@ -178,11 +182,31 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
               <DeviceRow key={device.deviceId} name={device.deviceLabel}>
                 <OctantInput
                   aria-label={`Name for ${device.deviceLabel}`}
+                  autoFocus
                   onChange={(event) =>
                     setRenaming({ deviceId: device.deviceId, label: event.target.value })
                   }
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      setRenaming(undefined);
+                    } else if (event.key === "Enter" && !busy && renaming.label.trim() !== "") {
+                      event.preventDefault();
+                      const label = renaming.label.trim();
+                      setRenaming(undefined);
+                      void change(() => client.renameDevice(device.deviceId, label));
+                    }
+                  }}
                   value={renaming.label}
                 />
+                <OctantButton
+                  onClick={() => setRenaming(undefined)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Cancel
+                </OctantButton>
                 <OctantButton
                   disabled={busy || renaming.label.trim() === ""}
                   onClick={() => {
@@ -232,7 +256,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                   <OctantButton
                     aria-label={`Revoke ${device.deviceLabel}`}
                     disabled={busy}
-                    onClick={() => void change(() => client.revokeDevice(device.deviceId))}
+                    onClick={() => setRevokingDevice(device)}
                     size="sm"
                     type="button"
                     variant="ghost"
@@ -284,70 +308,132 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
       {/* What acts on every device at once is the last group. */}
       <DeviceRows label="Every device">
         <DeviceRow
-          detail="Each asks you to press again. Pausing includes this browser, and only the computer itself resumes."
+          detail="Each asks you to confirm before taking effect. Pausing includes this browser, and only the computer itself resumes."
           name="Every device"
         >
           <OctantButton
             disabled={busy || devices.length === 0}
-            onClick={() => {
-              if (!confirmingRevokeAll) {
-                setConfirmingRevokeAll(true);
-                return;
-              }
-              setConfirmingRevokeAll(false);
-              void change(() => client.revokeAllDevices());
-            }}
+            onClick={() => setConfirmingRevokeAll(true)}
             size="sm"
             type="button"
             variant="ghost"
           >
-            {confirmingRevokeAll ? "Revoke all, this browser included" : "Revoke all devices"}
+            Revoke all devices
           </OctantButton>
           <OctantButton
             disabled={busy || devices.length === 0}
-            onClick={() => {
-              if (!confirmingSignOut) {
-                setConfirmingSignOut(true);
-                return;
-              }
-              setConfirmingSignOut(false);
-              void change(() => client.signOutOtherDevices());
-            }}
+            onClick={() => setConfirmingSignOut(true)}
             size="sm"
             type="button"
             variant="ghost"
           >
-            {confirmingSignOut
-              ? "Sign out every device but this browser"
-              : "Sign out all other devices"}
+            Sign out all other devices
           </OctantButton>
           {/* Pausing refuses this browser too, and only the computer itself resumes it. */}
           <OctantButton
             disabled={busy}
-            onClick={() => {
-              if (!confirmingPause) {
-                setConfirmingPause(true);
-                return;
-              }
-              setConfirmingPause(false);
-              void change(() => client.pauseRemoteAccess());
-            }}
+            onClick={() => setConfirmingPause(true)}
             size="sm"
             type="button"
             variant="ghost"
           >
-            {confirmingPause
-              ? "Pause, this browser included; resume on the computer"
-              : "Pause remote access"}
+            Pause remote access
           </OctantButton>
         </DeviceRow>
       </DeviceRows>
+      <OctantDialogPresence>
+        {revokingDevice !== undefined ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep device"
+            confirmLabel="Revoke device"
+            destructive
+            onCancel={() => setRevokingDevice(undefined)}
+            onConfirm={() => {
+              const target = revokingDevice;
+              setRevokingDevice(undefined);
+              void change(() => client.revokeDevice(target.deviceId));
+            }}
+            title={`Revoke ${revokingDevice.deviceLabel}?`}
+          >
+            {revokingDevice.deviceLabel} will lose access to this computer immediately and will need
+            to pair again to reconnect.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {confirmingRevokeAll ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep devices"
+            confirmLabel="Revoke all, this browser included"
+            destructive
+            onCancel={() => setConfirmingRevokeAll(false)}
+            onConfirm={() => {
+              setConfirmingRevokeAll(false);
+              void change(() => client.revokeAllDevices());
+            }}
+            title="Revoke every paired device?"
+          >
+            Every paired device, including this browser, will lose access and must pair again.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {confirmingSignOut ? (
+          <OctantConfirmDialog
+            cancelLabel="Cancel"
+            confirmLabel="Sign out every device but this browser"
+            destructive
+            onCancel={() => setConfirmingSignOut(false)}
+            onConfirm={() => {
+              setConfirmingSignOut(false);
+              void change(() => client.signOutOtherDevices());
+            }}
+            title="Sign out all other devices?"
+          >
+            Every paired device except this browser will be signed out immediately.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {confirmingPause ? (
+          <OctantConfirmDialog
+            cancelLabel="Cancel"
+            confirmLabel="Pause, this browser included; resume on the computer"
+            destructive
+            onCancel={() => setConfirmingPause(false)}
+            onConfirm={() => {
+              setConfirmingPause(false);
+              void change(() => client.pauseRemoteAccess());
+            }}
+            title="Pause remote access?"
+          >
+            Every paired device, including this browser, will be refused until you resume remote
+            access directly on the computer.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
       {ticket === undefined ? null : (
-        <OctantInput
-          aria-label="Pairing link"
-          readOnly
-          value={`${props.origin}/#ticketId=${encodeURIComponent(ticket.ticketId)}&ticketProof=${encodeURIComponent(ticket.ticketProof)}`}
-        />
+        <div className="remote-paired-devices__ticket">
+          <OctantInput
+            aria-label="Pairing link"
+            readOnly
+            value={`${props.origin}/#ticketId=${encodeURIComponent(ticket.ticketId)}&ticketProof=${encodeURIComponent(ticket.ticketProof)}`}
+          />
+          <OctantButton
+            onClick={() => {
+              const link = `${props.origin}/#ticketId=${encodeURIComponent(ticket.ticketId)}&ticketProof=${encodeURIComponent(ticket.ticketProof)}`;
+              void navigator.clipboard?.writeText(link).then(() => {
+                setCopiedLink(true);
+                window.setTimeout(() => setCopiedLink(false), 2000);
+              });
+            }}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {copiedLink ? "Copied" : "Copy link"}
+          </OctantButton>
+        </div>
       )}
     </div>
   );

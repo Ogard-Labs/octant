@@ -151,7 +151,9 @@ export function OctantPopover(props: OctantPopoverProps) {
       {props.triggerTooltip === undefined ? (
         triggerButton
       ) : (
-        <OctantTooltip label={props.triggerTooltip}>{triggerButton}</OctantTooltip>
+        <OctantTooltip disabled={props.open} label={props.triggerTooltip}>
+          {triggerButton}
+        </OctantTooltip>
       )}
       <PopoverPortal {...(props.keepMounted === true ? { keepMounted: true } : {})}>
         <PopoverPositioner

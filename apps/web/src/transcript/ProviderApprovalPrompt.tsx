@@ -1,5 +1,5 @@
 import type { ProviderExecutionPolicy } from "@octant/contracts";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EXECUTION_POLICY_LABEL } from "../shell/shellCommandWiring";
 import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -17,12 +17,12 @@ export interface ProviderApprovalPromptProps {
   readonly command?: string;
   /** What kind of call the ask gates, when the runtime named its tool; sets the card's glyph. */
   readonly kind?: ToolKind;
-  readonly onAnswer: (decision: "approved" | "denied") => void;
+  readonly onAnswer: (decision: "approved" | "denied") => void | boolean | Promise<void | boolean>;
   /**
    * Present when the ask may be answered for the whole Project as well as for
    * this once: the card offers "Allow once" and "Remember for this Project".
    */
-  readonly onRememberForProject?: () => void;
+  readonly onRememberForProject?: () => void | boolean | Promise<void | boolean>;
   /**
    * The agent asks to change the thread's level instead of to run a tool:
    * the level it would move to from the next turn, and the plan it asks the
@@ -38,7 +38,41 @@ interface LevelChange {
   readonly toLabel?: string;
 }
 
+function useApprovalAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const run = async (action: () => void | boolean | Promise<void | boolean>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await action();
+      if (!mounted.current) return;
+      if (result === false) {
+        setError("Could not record that answer. Try again.");
+      }
+    } catch {
+      if (!mounted.current) return;
+      setError("Could not record that answer. Try again.");
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  return { busy, error, run };
+}
+
 export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
+  const { busy, error, run } = useApprovalAction();
   if (props.levelChange !== undefined) {
     return (
       <LevelChangePrompt
@@ -48,6 +82,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       />
     );
   }
+  const remember = props.onRememberForProject;
   return (
     <OctantApprovalCard
       actions={
@@ -55,16 +90,18 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         // the trailing edge, so the eye and the Tab key meet it in that order.
         <>
           <OctantButton
-            onClick={() => props.onAnswer("denied")}
+            disabled={busy}
+            onClick={() => void run(() => props.onAnswer("denied"))}
             size="sm"
             type="button"
             variant="secondary"
           >
             Deny
           </OctantButton>
-          {props.onRememberForProject === undefined ? null : (
+          {remember === undefined ? null : (
             <OctantButton
-              onClick={props.onRememberForProject}
+              disabled={busy}
+              onClick={() => void run(remember)}
               size="sm"
               type="button"
               variant="secondary"
@@ -72,13 +109,19 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
               Remember for this Project
             </OctantButton>
           )}
-          <OctantButton onClick={() => props.onAnswer("approved")} size="sm" type="button">
-            {props.onRememberForProject === undefined ? "Approve" : "Allow once"}
+          <OctantButton
+            disabled={busy}
+            onClick={() => void run(() => props.onAnswer("approved"))}
+            size="sm"
+            type="button"
+          >
+            {remember === undefined ? "Approve" : "Allow once"}
           </OctantButton>
         </>
       }
       context={props.command === undefined ? undefined : <CallWell command={props.command} />}
       {...(props.reason === undefined ? {} : { detail: props.reason })}
+      {...(error === undefined ? {} : { error })}
       {...(props.kind === undefined ? {} : { icon: TOOL_KIND_ICONS[props.kind] })}
       label="Provider approval"
       summary={props.summary}
@@ -137,9 +180,10 @@ function CallWell(props: { readonly command: string }) {
  */
 function LevelChangePrompt(props: {
   readonly summary: string;
-  readonly onAnswer: (decision: "approved" | "denied") => void;
+  readonly onAnswer: (decision: "approved" | "denied") => void | boolean | Promise<void | boolean>;
   readonly levelChange: LevelChange;
 }) {
+  const { busy, error, run } = useApprovalAction();
   const entering = props.levelChange.to === "plan";
   const level = props.levelChange.toLabel ?? EXECUTION_POLICY_LABEL[props.levelChange.to];
   return (
@@ -147,14 +191,20 @@ function LevelChangePrompt(props: {
       actions={
         <>
           <OctantButton
-            onClick={() => props.onAnswer("denied")}
+            disabled={busy}
+            onClick={() => void run(() => props.onAnswer("denied"))}
             size="sm"
             type="button"
             variant="secondary"
           >
             {entering ? "Keep working" : "Keep planning"}
           </OctantButton>
-          <OctantButton onClick={() => props.onAnswer("approved")} size="sm" type="button">
+          <OctantButton
+            disabled={busy}
+            onClick={() => void run(() => props.onAnswer("approved"))}
+            size="sm"
+            type="button"
+          >
             {entering ? "Switch to Plan" : `Approve plan · ${level}`}
           </OctantButton>
         </>
@@ -172,6 +222,7 @@ function LevelChangePrompt(props: {
           ? "This turn ends; the next one runs in Plan, read-only."
           : `This turn ends; the next one runs at ${level}.`
       }
+      {...(error === undefined ? {} : { error })}
       icon={ListChecks}
       label={entering ? "Plan first" : "Approve the plan"}
       summary={props.summary}

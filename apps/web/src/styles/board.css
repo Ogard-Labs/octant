@@ -427,7 +427,7 @@ ul.board-col-body {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
-  width: 440px;
+  width: min(440px, calc(100vw - 2rem));
   max-height: calc(100vh - 220px);
   padding: var(--oct-space-3);
   overflow-y: auto;

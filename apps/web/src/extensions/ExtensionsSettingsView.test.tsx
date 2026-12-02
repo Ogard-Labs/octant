@@ -974,6 +974,8 @@ describe("ExtensionsSettingsView", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /uninstall/i }));
+    const uninstallDialog = await screen.findByRole("dialog", { name: /uninstall/i });
+    fireEvent.click(within(uninstallDialog).getByRole("button", { name: /^uninstall$/i }));
     await waitFor(() =>
       expect(c.calls.some((command) => command.kind === "uninstall-package")).toBe(true),
     );
@@ -1640,6 +1642,8 @@ describe("ExtensionsSettingsView", () => {
     render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /uninstall/i }));
+    const uninstallFailureDialog = await screen.findByRole("dialog", { name: /uninstall/i });
+    fireEvent.click(within(uninstallFailureDialog).getByRole("button", { name: /^uninstall$/i }));
     await waitFor(() => expect(screen.getByText(/^waiting$/i)).toBeInTheDocument());
     expect(screen.getByText(/cleanup is waiting/i)).toBeInTheDocument();
   });

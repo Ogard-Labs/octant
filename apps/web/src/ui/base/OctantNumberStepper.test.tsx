@@ -67,4 +67,29 @@ describe("OctantNumberStepper as a field", () => {
     await user.tab();
     expect(onChange).toHaveBeenLastCalledWith(20);
   });
+
+  it("restores the current value when blurred empty and commits clamped input on Enter", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <OctantNumberStepper
+        field
+        label="CPU target"
+        max={90}
+        min={20}
+        onChange={onChange}
+        suffix="%"
+        value={60}
+      />,
+    );
+    const input = screen.getByRole("spinbutton", { name: "CPU target" });
+    await user.clear(input);
+    await user.tab();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveValue(60);
+
+    await user.clear(input);
+    await user.type(input, "120{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith(90);
+  });
 });

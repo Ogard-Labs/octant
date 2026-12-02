@@ -1126,6 +1126,17 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   pointer-events: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .app-backdrop__flowing .app-backdrop__flowing-fallback {
+    animation: none;
+  }
+}
+
+html[data-octant-reduced-motion="true"]
+  .app-backdrop__flowing[data-engine="css"][data-animated="true"]
+  .app-backdrop__flowing-fallback {
+  animation: none;
+}
 @keyframes octant-flowing-drift {
   from {
     transform: translate3d(-4%, -3%, 0) scale(1.22);

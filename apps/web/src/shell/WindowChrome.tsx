@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useDismissOnOutsidePointer } from "../lib/useDismissOnOutsidePointer";
 import { MoreHorizontal, PanelLeftOpen, SquarePen } from "../ui/icons";
 import type { OctantHostBridge, ResolvedSidebarMaterial } from "./hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -181,15 +182,8 @@ function NarrowOverflow(props: {
     if (open) disclosure.current?.querySelector("button")?.focus();
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && container.current?.contains(event.target)) return;
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
+  const dismiss = useCallback(() => setOpen(false), []);
+  useDismissOnOutsidePointer(open && hasActions, dismiss, container);
 
   if (!hasActions) return null;
 

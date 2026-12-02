@@ -106,8 +106,30 @@ export interface HomeListProps {
    * nothing is stored.
    */
   readonly cacheScope?: string | undefined;
+  /** Optional customized section order derived from Customize card ordering. */
+  readonly sectionOrder?: ReadonlyArray<HomeListSectionId> | undefined;
   /** Injectable for tests; defaults to the browser's local storage. */
   readonly storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
+}
+
+/**
+ * Maps a user's customized Home card order onto the list's sections, placing
+ * reordered cards' primary sections first and preserving the default order for
+ * any remaining sections.
+ */
+export function homeListSectionOrder(
+  cardOrder: ReadonlyArray<string>,
+): ReadonlyArray<HomeListSectionId> {
+  const ordered: HomeListSectionId[] = [];
+  const push = (id: HomeListSectionId) => {
+    if (!ordered.includes(id)) ordered.push(id);
+  };
+  for (const cardId of cardOrder) {
+    const primary = PRIMARY_SECTION_OF_CARD[cardId];
+    if (primary !== undefined) push(primary);
+  }
+  for (const section of HOME_LIST_SECTIONS) push(section.id);
+  return ordered;
 }
 
 /**
@@ -129,6 +151,7 @@ export function HomeList(props: HomeListProps) {
           key={props.cacheScope ?? "__none__"}
           menu={props.menu}
           reads={reads}
+          sectionOrder={props.sectionOrder}
           storage={props.storage}
         />
       )}
@@ -142,6 +165,15 @@ const COLD_SECTIONS: ReadonlySet<HomeListSectionId> = new Set([
   "your-pull-requests",
   "continue",
 ]);
+const PRIMARY_SECTION_OF_CARD: Readonly<Record<string, HomeListSectionId>> = {
+  "needs-you": "needs-you",
+  "working-now": "in-progress",
+  "running-services": "in-progress",
+  "pull-requests": "your-pull-requests",
+  "assigned-work": "your-pull-requests",
+  "open-issues": "open-issues",
+  continue: "continue",
+};
 const SECTIONS_OF_CONTRIBUTOR: Readonly<Record<string, ReadonlyArray<HomeListSectionId>>> = {
   "needs-you": ["needs-you"],
   "pull-requests": ["needs-you", "your-pull-requests"],
@@ -187,6 +219,7 @@ function HomeListBody(props: {
   readonly contributors: ReadonlyArray<HomeListContributor>;
   readonly menu: ReactNode;
   readonly cacheScope: string | undefined;
+  readonly sectionOrder: ReadonlyArray<HomeListSectionId> | undefined;
   readonly storage: Pick<Storage, "getItem" | "setItem"> | undefined;
 }) {
   const { cacheScope } = props;
@@ -265,7 +298,14 @@ function HomeListBody(props: {
     });
   }
   const { sections, caveat } = model;
-  const shown = HOME_LIST_SECTIONS.map((definition, order) => {
+  const orderedDefinitions =
+    props.sectionOrder === undefined
+      ? HOME_LIST_SECTIONS
+      : props.sectionOrder.flatMap((id) => {
+          const definition = HOME_LIST_SECTIONS.find((section) => section.id === id);
+          return definition === undefined ? [] : [definition];
+        });
+  const shown = orderedDefinitions.map((definition, order) => {
     const live = sections.find((section) => section.id === definition.id);
     const storedSection = stored?.find((section) => section.id === definition.id);
     const isPlaced = placed.includes(definition.id);
