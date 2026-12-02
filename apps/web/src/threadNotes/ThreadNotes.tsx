@@ -318,18 +318,18 @@ function NotesRow(props: {
       <OctantDialogPresence>
         {confirmRemove === undefined ? null : (
           <OctantConfirmDialog
-            busy={busy}
             confirmLabel="Delete note"
-            confirmTone="destructive"
-            message="This note will be permanently removed from the thread."
+            destructive
             onCancel={() => setConfirmRemove(undefined)}
             onConfirm={() => {
               const target = confirmRemove;
               run(services.remove(threadId, String(target.id)), () => setConfirmRemove(undefined));
             }}
-            open
+            pending={busy}
             title="Delete this note?"
-          />
+          >
+            This note will be permanently removed from the thread.
+          </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
       <OctantTextarea
