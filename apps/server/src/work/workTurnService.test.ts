@@ -78,7 +78,7 @@ import {
   decodeProviderModelId,
 } from "@octant/contracts";
 import { unavailableProviderServiceLimits } from "@octant/provider-sdk/context-facts";
-import { mkdtemp, rm, mkdir, rename } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, realpath, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -892,7 +892,7 @@ describe("WorkTurnService", () => {
   it.each(["unchanged", "input directory", "Project root"] as const)(
     "keeps the exact physical source admission through actual SDK startup (%s)",
     async (replaced) => {
-      const root = await mkdtemp(join(tmpdir(), "octant-routine-sdk-fence-"));
+      const root = await realpath(await mkdtemp(join(tmpdir(), "octant-routine-sdk-fence-")));
       attachmentRoots.push(root, `${root}-old`);
       await mkdir(join(root, "Inbox"));
       const definition = automationDefinitionDraftFixture({

@@ -25446,6 +25446,11 @@ Do not proceed from proposal to build without explicit approval.
 
 ## Development loop
 
+Use Node 24 or later with the Bun version pinned in `package.json`. The
+`.node-version` selects Node 24 for local development and CI test jobs. A
+separate CI job runs the web and server unit suites on a pinned Node 26 release
+to catch runtime changes before updating the default.
+
 ```sh
 bun install --frozen-lockfile
 bun run dev        # Vite renderer + Electron with hot reload; server spawned from source

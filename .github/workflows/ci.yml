@@ -93,6 +93,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -228,6 +231,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -250,6 +256,9 @@ jobs:
       # Keep fixtures byte-identical to the Linux checkout.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -275,6 +284,9 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -358,6 +370,9 @@ jobs:
         shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -376,6 +391,9 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -387,6 +405,29 @@ jobs:
           # image without them fails the shard instead of skipping it.
           OCTANT_REQUIRE_KOTLINC: "1"
         run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts --shard=${{ matrix.shard }}/4
+
+  node-compatibility:
+    name: Web and server unit tests (Node 26)
+    needs: scope
+    if: github.event.pull_request.draft != true && needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Web tests
+        run: bun run --cwd apps/web test
+      - name: Server unit tests
+        env:
+          OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
+          OCTANT_REQUIRE_KOTLINC: "1"
+        run: bun run --cwd apps/server test:unit -- --exclude=src/bunServe.test.ts
 
   # Process and smoke suites run serially (`maxWorkers: 1`), so keeping them on
   # dedicated shards prevents a slow serial smoke from skewing parallel unit shards.
@@ -402,6 +443,9 @@ jobs:
         shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -480,6 +524,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -588,11 +635,13 @@ jobs:
         timeout-minutes: 12
         run: >-
           bun run --cwd apps/server test --
+          src/automation/automationFileSources.test.ts
           src/canvas/artifactMirrorFilePort.test.ts
           src/persistence/threadArtifactPurge.test.ts
           src/code/codeDirectoryPort.test.ts
           src/work/workFilesystemPort.test.ts
           src/work/workConfinedWrite.test.ts
+          src/work/workTurnService.test.ts
           src/code/codeLanguageServiceProcess.test.ts
           src/code/installedLanguageServersProcess.test.ts
           src/code/codeDebugServiceProcess.test.ts
@@ -613,6 +662,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4

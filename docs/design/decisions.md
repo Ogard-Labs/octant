@@ -2835,6 +2835,7 @@ Status: Built. Detail: [Architecture: Package map](../architecture.md#package-ma
 Development and QA run against the canonical host and never create an implicit profile.
 
 - Destructive tests use an explicit `OCTANT_DATA_DIR`.
+- Development and CI test jobs default to Node 24. A separate CI job runs the web and server unit suites on pinned Node 26.
 - A Linux host needs the namespace sandbox tool and Git 2.36 or newer, or Work and Code fail closed. The AppImage never adds `--no-sandbox`.
 
 Status: Built. Detail: [Architecture: Development loop](../architecture.md#development-loop).
