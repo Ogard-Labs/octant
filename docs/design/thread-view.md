@@ -912,16 +912,17 @@ A reply's suggested follow-ups sit as cards at the foot of the thread, just
 above the composer, so the next task reads as the last thing the agent offered.
 Each card is the radius-md bordered card on the surface fill: a small meta line
 naming where it would run ("New thread", "New thread · own worktree", "Next step
-here"), a dismiss control, the title at medium weight, two clamped lines of the
-prompt in secondary ink, and one outline **Start…** (or **Use here…**) button.
-Start… expands that card into a preview sentence of exactly what it would
-create, with Cancel and **Start** (or **Use prompt**); nothing is created
-before that. A card's dismiss control dismisses the reply's whole set; the host
-journals it, so it stays dismissed in every window and after a restart. A
-dismissal that fails (offline, or the window may not act on the thread) brings
-the cards back and says so; a set a newer reply already replaced, or a host from
-before dismissing, leaves the cards hidden in that window without an error. The same open
-suggestions also stand in a "Suggested threads" card
+here"), the title at medium weight, two clamped lines of the prompt in secondary
+ink, and direct one-click actions: **New thread** / **New worktree** / **New
+chat** (starting the thread and sending the prompt as its first turn on the
+suggesting model without asking the person to send it again; if the suggesting
+model could not carry over or sending did not succeed, the thread still opens
+with the prompt waiting in its composer), **Do it here** (sending or queueing
+the prompt directly in the current thread), and **Skip** (skipping that
+suggestion in the journal so it leaves every window and survives restart; an
+action that fails offline or without permission restores the card and says so,
+while a set a newer reply already replaced stays hidden without an error). The
+same open suggestions also stand in a "Suggested threads" card
 at the top of the thread's Environment panel, without a second border, so an
 offer the conversation has scrolled past stays in reach; it shows only while a
 suggestion is open. A thread started from a suggested task nests one step in

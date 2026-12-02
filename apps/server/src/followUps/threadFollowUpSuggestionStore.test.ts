@@ -535,4 +535,412 @@ describe("thread follow-up suggestions", () => {
     });
     expect(store.holdsSettle(threadId)).toBe(false);
   });
+
+  it("sends the prompt automatically when starting a new follow-up thread on the suggesting model, and withholds sending when the model did not carry over", async () => {
+    const store = storeOn(openConnection());
+    const secondId = "00000000-0000-4000-8000-000000000042";
+    store.recordReply({
+      threadId,
+      mode: "code",
+      projectId: projectId as never,
+      suggestedBy: claude,
+      followUps: {
+        turnId: "00000000-0000-4000-8000-000000000031",
+        suggestions: [
+          {
+            id: suggestionId,
+            title: "Add tests",
+            prompt: "Write parser tests.",
+            target: "new-worktree",
+          },
+          {
+            id: secondId,
+            title: "Update docs",
+            prompt: "Document the parser.",
+            target: "new-thread",
+          },
+        ],
+      } as never,
+    });
+    const sendTurn = vi.fn(async () => true);
+    const createdFirst = {
+      kind: "new-worktree",
+      mode: "code",
+      projectId,
+      title: "Add tests",
+      threadId: "00000000-0000-4000-8000-000000000091",
+    } as never;
+    const first = await settleFollowUpSuggestion(
+      {
+        store,
+        createFollowUp: async () => ({
+          kind: "created",
+          created: createdFirst,
+          onSuggestingModel: true,
+        }),
+        sendTurn,
+      },
+      {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "activate",
+        body: {
+          turnId: "00000000-0000-4000-8000-000000000031",
+          suggestionId,
+          confirmed: true,
+          target: "new-worktree",
+        },
+      },
+    );
+    expect(first).toEqual({
+      status: 200,
+      body: {
+        kind: "follow-up-activated",
+        suggestionId,
+        created: createdFirst,
+        sent: true,
+      },
+    });
+    expect(sendTurn).toHaveBeenCalledExactlyOnceWith({
+      windowId: "00000000-0000-4000-8000-0000000000f0",
+      mode: "code",
+      threadId: "00000000-0000-4000-8000-000000000091",
+      prompt: "Write parser tests.",
+    });
+
+    // A retried confirmation gets the same sent result without sending a second turn.
+    const retried = await settleFollowUpSuggestion(
+      {
+        store,
+        createFollowUp: vi.fn(),
+        sendTurn,
+      },
+      {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "activate",
+        body: {
+          turnId: "00000000-0000-4000-8000-000000000031",
+          suggestionId,
+          confirmed: true,
+          target: "new-worktree",
+        },
+      },
+    );
+    expect(retried).toEqual(first);
+    expect(sendTurn).toHaveBeenCalledTimes(1);
+
+    // When the suggesting model could not carry over, nothing is sent for the person.
+    const createdSecond = {
+      kind: "new-thread",
+      mode: "code",
+      projectId,
+      title: "Update docs",
+      threadId: "00000000-0000-4000-8000-000000000092",
+    } as never;
+    const second = await settleFollowUpSuggestion(
+      {
+        store,
+        createFollowUp: async () => ({
+          kind: "created",
+          created: createdSecond,
+          onSuggestingModel: false,
+        }),
+        sendTurn,
+      },
+      {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "activate",
+        body: {
+          turnId: "00000000-0000-4000-8000-000000000031",
+          suggestionId: secondId,
+          confirmed: true,
+          target: "new-thread",
+        },
+      },
+    );
+    expect(second).toEqual({
+      status: 200,
+      body: {
+        kind: "follow-up-activated",
+        suggestionId: secondId,
+        created: createdSecond,
+        sent: false,
+      },
+    });
+    expect(sendTurn).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs a suggested task in the current thread on Do it here, keeps it open on refusal, and never sends on composer Tab fill", async () => {
+    const store = storeOn(openConnection());
+    const tabId = "00000000-0000-4000-8000-000000000043";
+    store.recordReply({
+      threadId,
+      mode: "code",
+      projectId: projectId as never,
+      suggestedBy: claude,
+      followUps: {
+        turnId: "00000000-0000-4000-8000-000000000031",
+        suggestions: [
+          {
+            id: suggestionId,
+            title: "Add tests",
+            prompt: "Write parser tests.",
+            target: "new-worktree",
+          },
+          {
+            id: tabId,
+            title: "Shorter",
+            prompt: "Keep it brief.",
+            target: "same-thread",
+          },
+        ],
+      } as never,
+    });
+    const refused = await settleFollowUpSuggestion(
+      {
+        store,
+        continueHere: async () => ({ kind: "refused", message: "The thread is archived." }),
+      },
+      {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "activate",
+        body: {
+          turnId: "00000000-0000-4000-8000-000000000031",
+          suggestionId,
+          confirmed: true,
+          target: "same-thread",
+        },
+      },
+    );
+    expect(refused).toMatchObject({
+      status: 409,
+      body: {
+        kind: "follow-up-refused",
+        reason: "target-unavailable",
+        message: "The thread is archived.",
+      },
+    });
+    expect(store.read(threadId)?.activatedFollowUpIds).toEqual([]);
+
+    const continueHere = vi.fn(async () => ({ kind: "queued" as const }));
+    const sentHere = await settleFollowUpSuggestion(
+      { store, continueHere },
+      {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "activate",
+        body: {
+          turnId: "00000000-0000-4000-8000-000000000031",
+          suggestionId,
+          confirmed: true,
+          target: "same-thread",
+        },
+      },
+    );
+    expect(sentHere).toEqual({
+      status: 200,
+      body: {
+        kind: "follow-up-activated",
+        suggestionId,
+        created: { kind: "same-thread", threadId },
+        sent: true,
+        delivery: "queued",
+      },
+    });
+    expect(continueHere).toHaveBeenCalledExactlyOnceWith({
+      windowId: "00000000-0000-4000-8000-0000000000f0",
+      mode: "code",
+      threadId,
+      prompt: "Write parser tests.",
+    });
+
+    // Tab fill marks the suggestion used without sending it.
+    const tabFilled = await settleFollowUpSuggestion(
+      { store, continueHere },
+      {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "activate",
+        body: {
+          turnId: "00000000-0000-4000-8000-000000000031",
+          suggestionId: tabId,
+          confirmed: true,
+          target: "same-thread",
+          send: false,
+        },
+      },
+    );
+    expect(tabFilled).toEqual({
+      status: 200,
+      body: {
+        kind: "follow-up-activated",
+        suggestionId: tabId,
+        created: { kind: "same-thread", threadId },
+        sent: false,
+      },
+    });
+    expect(continueHere).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a single suggestion across restart and closes the hold once the last open one is skipped", async () => {
+    const connection = openConnection();
+    const uuid = uuidFactory();
+    const store = storeOn(connection, uuid);
+    const closed: string[] = [];
+    store.subscribeClosed((id) => closed.push(id));
+    const secondId = "00000000-0000-4000-8000-000000000042";
+    const turnId = "00000000-0000-4000-8000-000000000031";
+    store.recordReply({
+      threadId,
+      mode: "code",
+      projectId: projectId as never,
+      suggestedBy: claude,
+      followUps: {
+        turnId,
+        suggestions: [
+          { id: suggestionId, title: "Add tests", prompt: "Write tests.", target: "new-thread" },
+          { id: secondId, title: "Add docs", prompt: "Write docs.", target: "new-thread" },
+        ],
+      } as never,
+    });
+
+    await expect(
+      settleFollowUpSuggestion(
+        { store },
+        { threadId, windowId: "window", action: "dismiss", body: { turnId, suggestionId } },
+      ),
+    ).resolves.toEqual({ status: 200, body: { dismissed: true } });
+    expect(store.holdsSettle(threadId)).toBe(true);
+    expect(closed).toEqual([]);
+
+    const restarted = storeOn(connection, uuid);
+    expect(restarted.read(threadId)?.dismissedFollowUpIds).toEqual([suggestionId]);
+    expect(restarted.read(threadId)?.dismissed).toBeUndefined();
+    expect(restarted.holdsSettle(threadId)).toBe(true);
+
+    restarted.subscribeClosed((id) => closed.push(id));
+    await expect(
+      settleFollowUpSuggestion(
+        { store: restarted },
+        {
+          threadId,
+          windowId: "window",
+          action: "dismiss",
+          body: { turnId, suggestionId: secondId },
+        },
+      ),
+    ).resolves.toEqual({ status: 200, body: { dismissed: true } });
+    expect(restarted.holdsSettle(threadId)).toBe(false);
+    expect(closed).toEqual([threadId]);
+  });
+
+  it("refuses concurrent retries and skips while activation is still sending, and refuses activating a skipped suggestion", async () => {
+    const store = storeOn(openConnection(), uuidFactory());
+    const turnId = "00000000-0000-4000-8000-000000000031";
+    const skippedId = "00000000-0000-4000-8000-000000000043";
+    const childThreadId = "00000000-0000-4000-8000-0000000000cc";
+    store.recordReply({
+      threadId,
+      mode: "code",
+      projectId: projectId as never,
+      suggestedBy: claude,
+      followUps: {
+        turnId,
+        suggestions: [
+          {
+            id: suggestionId,
+            title: "Add tests",
+            prompt: "Write tests.",
+            target: "new-worktree",
+          },
+          {
+            id: skippedId,
+            title: "Skip me",
+            prompt: "Do nothing.",
+            target: "new-thread",
+          },
+        ],
+      } as never,
+    });
+
+    let finishSend!: (sent: boolean) => void;
+    const sendBlocked = new Promise<boolean>((resolve) => {
+      finishSend = resolve;
+    });
+    const deps = {
+      store,
+      createFollowUp: async ({
+        creation,
+      }: {
+        readonly creation: { readonly kind: string; readonly [key: string]: unknown };
+      }) => ({
+        kind: "created" as const,
+        created: { ...creation, threadId: childThreadId } as never,
+        onSuggestingModel: true,
+      }),
+      sendTurn: () => sendBlocked,
+    };
+
+    const first = settleFollowUpSuggestion(deps, {
+      threadId,
+      windowId: "00000000-0000-4000-8000-0000000000f0",
+      action: "activate",
+      body: { turnId, suggestionId, confirmed: true },
+    });
+    // Let createFollowUp and store.activate finish so sendTurn is in flight.
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const concurrentRetry = await settleFollowUpSuggestion(deps, {
+      threadId,
+      windowId: "00000000-0000-4000-8000-0000000000f0",
+      action: "activate",
+      body: { turnId, suggestionId, confirmed: true },
+    });
+    expect(concurrentRetry).toMatchObject({
+      status: 409,
+      body: { kind: "follow-up-refused", reason: "already-activated" },
+    });
+
+    const concurrentSkip = await settleFollowUpSuggestion(deps, {
+      threadId,
+      windowId: "00000000-0000-4000-8000-0000000000f0",
+      action: "dismiss",
+      body: { turnId, suggestionId },
+    });
+    expect(concurrentSkip).toMatchObject({
+      status: 409,
+      body: { kind: "follow-up-refused", reason: "already-activated" },
+    });
+
+    finishSend(true);
+    await expect(first).resolves.toMatchObject({
+      status: 200,
+      body: { kind: "follow-up-activated", suggestionId, sent: true },
+    });
+
+    // Once skipped, a stale window cannot activate that suggestion.
+    await expect(
+      settleFollowUpSuggestion(deps, {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "dismiss",
+        body: { turnId, suggestionId: skippedId },
+      }),
+    ).resolves.toEqual({ status: 200, body: { dismissed: true } });
+    await expect(
+      settleFollowUpSuggestion(deps, {
+        threadId,
+        windowId: "00000000-0000-4000-8000-0000000000f0",
+        action: "activate",
+        body: { turnId, suggestionId: skippedId, confirmed: true },
+      }),
+    ).resolves.toMatchObject({
+      status: 404,
+      body: { kind: "follow-up-refused", reason: "suggestion-not-found" },
+    });
+  });
 });

@@ -1087,11 +1087,23 @@ export const NativeHarnessFollowUpPreview = Schema.Struct({
   );
 export type NativeHarnessFollowUpPreview = typeof NativeHarnessFollowUpPreview.Type;
 
+/** How a "same-thread" follow-up activation reached its thread when sent by the host. */
+export const NativeHarnessFollowUpDelivery = Schema.Literals(["sent", "queued", "unconfirmed"]);
+export type NativeHarnessFollowUpDelivery = typeof NativeHarnessFollowUpDelivery.Type;
+
 /** A person confirms; there is no shape in which this command is implicit. */
 export const ActivateNativeHarnessFollowUp = Schema.Struct({
   turnId: NativeHarnessTurnId,
   suggestionId: NativeHarnessFollowUpId,
   confirmed: Schema.Literal(true),
+  /** Where the person chose to run the suggestion; absent uses the suggestion's own target. */
+  target: Schema.optional(NativeHarnessFollowUpTarget),
+  /**
+   * False when the composer itself puts a same-thread suggestion in its draft
+   * (Tab) and only marks it used; absent or true sends the prompt on the
+   * person's click.
+   */
+  send: Schema.optional(Schema.Boolean),
 });
 export type ActivateNativeHarnessFollowUp = typeof ActivateNativeHarnessFollowUp.Type;
 
@@ -1100,6 +1112,13 @@ export const NativeHarnessFollowUpActivationResult = Schema.Union([
     kind: Schema.Literal("follow-up-activated"),
     suggestionId: NativeHarnessFollowUpId,
     created: NativeHarnessFollowUpCreation,
+    /**
+     * True when the host sent or queued the prompt on the thread; false or
+     * absent when the prompt was not sent and should wait in the composer.
+     */
+    sent: Schema.optional(Schema.Boolean),
+    /** How a same-thread activation reached the current thread, when sent. */
+    delivery: Schema.optional(NativeHarnessFollowUpDelivery),
   }),
   Schema.Struct({
     kind: Schema.Literal("follow-up-refused"),

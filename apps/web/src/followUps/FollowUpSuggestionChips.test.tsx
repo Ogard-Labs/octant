@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ThreadFollowUpSuggestions } from "@octant/contracts";
@@ -40,6 +40,7 @@ function suggestions(activated: ReadonlyArray<string> = []): ThreadFollowUpSugge
   return {
     threadId,
     mode: "code",
+    projectId: created.projectId,
     suggestedBy: {
       providerInstanceId: "00000000-0000-4000-8000-000000000001",
       modelId: "claude-sonnet",
@@ -68,23 +69,16 @@ const created = {
 } as const;
 
 describe("FollowUpSuggestionChips", () => {
-  it("previews a suggestion and creates nothing until the person starts it", async () => {
+  it("starts a suggested task in a new worktree without requiring the person to send the prompt again", async () => {
     let activated: ReadonlyArray<string> = [];
     const client = {
       suggestions: vi.fn(async () => suggestions(activated)),
-      preview: vi.fn(async () => ({
-        suggestion: suggestions().followUps.suggestions[0]!,
-        wouldCreate: {
-          kind: "new-worktree",
-          mode: "code",
-          projectId: created.projectId,
-          title: "Add tests",
-        },
-      })),
+      preview: vi.fn(),
       activate: vi.fn(async () => {
         activated = [suggestionId];
-        return { kind: "follow-up-activated", suggestionId, created };
+        return { kind: "follow-up-activated", suggestionId, created, sent: true };
       }),
+      dismiss: vi.fn(),
     };
     const onCreated = vi.fn();
     render(
@@ -96,48 +90,153 @@ describe("FollowUpSuggestionChips", () => {
       />,
     );
 
-    await userEvent.click(await screen.findByRole("button", { name: "Start Add tests" }));
-    expect(await screen.findByText(/starts a new Code thread on its own worktree/)).toBeVisible();
-    expect(client.activate).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    const card = await screen.findByRole("article", { name: "Add tests" });
+    expect(within(card).getByRole("button", { name: "Do it here" })).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Skip" })).toBeVisible();
+    await userEvent.click(within(card).getByRole("button", { name: "New worktree" }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(client.preview).not.toHaveBeenCalled();
     expect(client.activate.mock.calls[0]).toEqual([
       threadId,
-      { turnId, suggestionId, confirmed: true },
+      { turnId, suggestionId, confirmed: true, target: "new-worktree" },
     ]);
+    // The host already sent the prompt on the child thread, so the composer stays empty.
     expect(onCreated).toHaveBeenCalledWith({
       mode: "code",
       created,
-      prompt: "Write tests for nested lists in the parser.",
+      prompt: "",
     });
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Suggested follow-ups" })).toBeNull(),
     );
   });
 
-  it("says why the host refused a suggestion and keeps its card", async () => {
+  it("seeds the new thread composer only as a fallback when the host did not send the prompt", async () => {
+    const otherThread = "00000000-0000-4000-8000-000000000025";
+    let activated: ReadonlyArray<string> = [];
     const client = {
-      suggestions: vi.fn(async () => suggestions()),
-      preview: vi.fn(async () => ({
+      suggestions: vi.fn(async () => ({ ...suggestions(activated), threadId: otherThread })),
+      preview: vi.fn(),
+      activate: vi.fn(async () => {
+        activated = [suggestionId];
+        return { kind: "follow-up-activated", suggestionId, created, sent: false };
+      }),
+      dismiss: vi.fn(),
+    };
+    const onCreated = vi.fn();
+    render(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="code"
+        onCreated={onCreated}
+        threadId={otherThread}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(onCreated).toHaveBeenCalledWith({
+      mode: "code",
+      created,
+      prompt: "Write tests for nested lists in the parser.",
+    });
+  });
+
+  it("runs a suggested task directly in the current thread on Do it here", async () => {
+    const otherThread = "00000000-0000-4000-8000-000000000026";
+    let activated: ReadonlyArray<string> = [];
+    const client = {
+      suggestions: vi.fn(async () => ({ ...suggestions(activated), threadId: otherThread })),
+      preview: vi.fn(),
+      activate: vi.fn(async () => {
+        activated = [suggestionId];
+        return {
+          kind: "follow-up-activated",
+          suggestionId,
+          created: { kind: "same-thread", threadId: otherThread },
+          sent: true,
+          delivery: "sent",
+        };
+      }),
+      dismiss: vi.fn(),
+    };
+    const onCreated = vi.fn();
+    render(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="code"
+        onCreated={onCreated}
+        threadId={otherThread}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Do it here" }));
+    await waitFor(() => expect(client.activate).toHaveBeenCalledTimes(1));
+    expect(client.activate).toHaveBeenCalledWith(otherThread, {
+      turnId,
+      suggestionId,
+      confirmed: true,
+      target: "same-thread",
+    });
+    expect(onCreated).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Add tests" })).toBeNull());
+  });
+
+  it("surfaces an unconfirmed Do it here warning even after the card leaves the open list", async () => {
+    const otherThread = "00000000-0000-4000-8000-000000000027";
+    let activated: ReadonlyArray<string> = [];
+    const client = {
+      suggestions: vi.fn(async () => ({ ...suggestions(activated), threadId: otherThread })),
+      preview: vi.fn(),
+      activate: vi.fn(async () => {
+        activated = [suggestionId];
+        return {
+          kind: "follow-up-activated",
+          suggestionId,
+          created: { kind: "same-thread", threadId: otherThread },
+          sent: true,
+          delivery: "unconfirmed",
+        };
+      }),
+      dismiss: vi.fn(),
+    };
+    render(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="code"
+        onCreated={vi.fn()}
+        threadId={otherThread}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Do it here" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Not sure it was delivered/);
+  });
+
+  it("says why the host refused a suggestion and keeps its card", async () => {
+    const otherThread = "00000000-0000-4000-8000-000000000028";
+    const client = {
+      suggestions: vi.fn(async () => ({ ...suggestions(), threadId: otherThread })),
+      preview: vi.fn(),
+      activate: vi.fn(async () => ({
         kind: "follow-up-refused",
         suggestionId,
         reason: "target-unavailable",
         message: "The follow-up was refused: target-unavailable.",
       })),
-      activate: vi.fn(),
+      dismiss: vi.fn(),
     };
     render(
       <FollowUpSuggestionChips
         client={client as never}
-        mode="work"
+        mode="code"
         onCreated={vi.fn()}
-        threadId={threadId}
+        threadId={otherThread}
       />,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Start Add tests" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("target-unavailable");
-    expect(screen.getByRole("button", { name: "Start Add tests" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New worktree" })).toBeVisible();
   });
 
   it("keeps open suggestions in Environment's Suggested tasks card, and shows no card without them", async () => {
@@ -145,6 +244,7 @@ describe("FollowUpSuggestionChips", () => {
       suggestions: vi.fn(async () => suggestions()),
       preview: vi.fn(),
       activate: vi.fn(),
+      dismiss: vi.fn(),
     };
     const { unmount } = render(
       <FollowUpSuggestionContext
@@ -157,7 +257,12 @@ describe("FollowUpSuggestionChips", () => {
     expect(card).toHaveTextContent("Add tests");
     unmount();
 
-    const none = { suggestions: vi.fn(async () => null), preview: vi.fn(), activate: vi.fn() };
+    const none = {
+      suggestions: vi.fn(async () => null),
+      preview: vi.fn(),
+      activate: vi.fn(),
+      dismiss: vi.fn(),
+    };
     render(
       <FollowUpSuggestionContext
         value={{ client: none as never, mode: "code", onCreated: vi.fn(), threadId }}
@@ -169,13 +274,34 @@ describe("FollowUpSuggestionChips", () => {
     expect(screen.queryByRole("group", { name: "Suggested threads" })).toBeNull();
   });
 
-  it("hides the Environment copy too when the person dismisses the cards in the thread", async () => {
+  it("hides only the skipped suggestion in both the thread and Environment when multiple are offered", async () => {
     const otherThread = "00000000-0000-4000-8000-000000000021";
+    const secondId = "00000000-0000-4000-8000-000000000042";
+    const skipped: string[] = [];
     const client = {
-      suggestions: vi.fn(async () => ({ ...suggestions(), threadId: otherThread })),
+      suggestions: vi.fn(async () => ({
+        ...suggestions(),
+        threadId: otherThread,
+        followUps: {
+          turnId,
+          suggestions: [
+            suggestions().followUps.suggestions[0]!,
+            {
+              id: secondId,
+              title: "Update docs",
+              prompt: "Document nested lists.",
+              target: "new-thread",
+            },
+          ],
+        },
+        dismissedFollowUpIds: [...skipped],
+      })),
       preview: vi.fn(),
       activate: vi.fn(),
-      dismiss: vi.fn(async () => undefined),
+      dismiss: vi.fn(async (_id, body: { readonly suggestionId?: string }) => {
+        if (body.suggestionId !== undefined) skipped.push(body.suggestionId);
+        return "dismissed" as const;
+      }),
     };
     const value = {
       client: client as never,
@@ -190,15 +316,15 @@ describe("FollowUpSuggestionChips", () => {
       </FollowUpSuggestionContext>,
     );
     expect(await screen.findByRole("group", { name: "Suggested threads" })).toBeVisible();
-    const [dismiss] = await screen.findAllByRole("button", { name: "Dismiss Add tests" });
-    await userEvent.click(dismiss!);
-    expect(screen.queryByRole("group", { name: "Suggested threads" })).toBeNull();
-    expect(screen.queryAllByRole("region", { name: "Suggested follow-ups" })).toHaveLength(0);
-    // The host is told, so the dismissal outlives the window.
-    expect(client.dismiss).toHaveBeenCalledExactlyOnceWith(otherThread, { turnId });
+    const firstCard = (await screen.findAllByRole("article", { name: "Add tests" }))[0]!;
+    await userEvent.click(within(firstCard).getByRole("button", { name: "Skip" }));
+
+    expect(screen.queryByRole("article", { name: "Add tests" })).toBeNull();
+    expect(screen.getAllByRole("article", { name: "Update docs" })).toHaveLength(2);
+    expect(client.dismiss).toHaveBeenCalledExactlyOnceWith(otherThread, { turnId, suggestionId });
   });
 
-  it("brings the cards back, saying why, when the host does not take the dismissal", async () => {
+  it("brings the card back, saying why, when the host does not take the skip", async () => {
     const otherThread = "00000000-0000-4000-8000-000000000022";
     const client = {
       suggestions: vi.fn(async () => ({ ...suggestions(), threadId: otherThread })),
@@ -216,8 +342,8 @@ describe("FollowUpSuggestionChips", () => {
         threadId={otherThread}
       />,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Dismiss Add tests" }));
-    expect(await screen.findByText("These suggestions could not be dismissed.")).toBeVisible();
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(await screen.findByText("This suggestion could not be skipped.")).toBeVisible();
     expect(screen.getByRole("article", { name: "Add tests" })).toBeVisible();
   });
 
@@ -257,9 +383,7 @@ describe("FollowUpSuggestionChips", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("keeps the set hidden here, without an error, when the host no longer offers it", async () => {
-    // An older host answers dismiss as it would an unknown suggestion and
-    // goes on offering the same set: the window's own hide stands.
+  it("keeps the card hidden here, without an error, when the host no longer offers it", async () => {
     const otherThread = "00000000-0000-4000-8000-000000000024";
     const client = {
       suggestions: vi.fn(async () => ({ ...suggestions(), threadId: otherThread })),
@@ -275,10 +399,10 @@ describe("FollowUpSuggestionChips", () => {
         threadId={otherThread}
       />,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Dismiss Add tests" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
     await waitFor(() => expect(client.suggestions.mock.calls.length).toBeGreaterThan(1));
     expect(screen.queryByRole("article", { name: "Add tests" })).not.toBeInTheDocument();
-    expect(screen.queryByText("These suggestions could not be dismissed.")).not.toBeInTheDocument();
+    expect(screen.queryByText("This suggestion could not be skipped.")).not.toBeInTheDocument();
   });
 
   it("stays out of the composer when the latest reply suggested nothing", async () => {
@@ -448,5 +572,55 @@ describe("FollowUpSuggestionChips", () => {
     release(null);
     await new Promise((settle) => setTimeout(settle, 50));
     expect(client.suggestions).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to New chat when a Chat reply suggests a worktree target", async () => {
+    const chatThread = "00000000-0000-4000-8000-000000000029";
+    const onCreated = vi.fn();
+    const client = {
+      suggestions: vi.fn(async () => ({
+        ...suggestions(),
+        threadId: chatThread,
+        mode: "chat" as const,
+        projectId: undefined,
+      })),
+      preview: vi.fn(),
+      activate: vi.fn(async () => ({
+        kind: "follow-up-activated" as const,
+        suggestionId,
+        created: {
+          kind: "new-thread" as const,
+          mode: "chat" as const,
+          title: "Add tests",
+          threadId: "00000000-0000-4000-8000-000000000099",
+        },
+        sent: true,
+      })),
+      dismiss: vi.fn(),
+    };
+    render(
+      <FollowUpSuggestionChips
+        client={client as never}
+        mode="chat"
+        onCreated={onCreated}
+        threadId={chatThread}
+      />,
+    );
+    const button = await screen.findByRole("button", { name: "New chat" });
+    expect(screen.queryByRole("button", { name: "New worktree" })).not.toBeInTheDocument();
+    await userEvent.click(button);
+    expect(client.activate).toHaveBeenCalledWith(chatThread, {
+      turnId,
+      suggestionId,
+      confirmed: true,
+      target: "new-thread",
+    });
+    await waitFor(() =>
+      expect(onCreated).toHaveBeenCalledWith({
+        mode: "chat",
+        created: expect.objectContaining({ threadId: "00000000-0000-4000-8000-000000000099" }),
+        prompt: "",
+      }),
+    );
   });
 });

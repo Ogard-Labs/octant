@@ -1943,7 +1943,7 @@ Status: Built. Detail: [Architecture: Native harness](../architecture.md#native-
 
 Follow-up suggestions and side tasks are journaled offers that grant nothing, from every provider.
 
-- A confirmed follow-up goes through the mode's ordinary creation command; the prompt is never sent for the person.
+- Starting a suggested follow-up in a new thread or worktree creates it through the mode's ordinary creation command and sends its prompt on the suggesting model on the person's click (falling back to the composer only when sending fails or the model could not carry over); every card also offers **Do it here** (sending or queueing in the current thread) and **Skip** (persisted per suggestion).
 - A side task starts only on the person's click; a Code thread still starts approval-gated. A planner's board offer is a proposal only a person confirms.
 - An uncertain "Do it here" delivery stays visibly unconfirmed across restart, never retried.
 - A side-task child's reports reach the parent only as queued turns recorded as outside content, never duplicated or dropped.

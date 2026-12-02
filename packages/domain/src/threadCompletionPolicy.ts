@@ -173,6 +173,8 @@ export interface ThreadFollowUpOffer {
   readonly followUps: { readonly suggestions: ReadonlyArray<{ readonly id: string }> };
   /** Suggestions started as a thread of their own; one used in this thread is still open. */
   readonly activatedFollowUpIds: ReadonlyArray<string>;
+  /** Individual suggestions the person skipped in this set. */
+  readonly dismissedFollowUpIds?: ReadonlyArray<string> | undefined;
   /** The person dismissed the whole set. */
   readonly dismissed?: boolean | undefined;
 }
@@ -186,7 +188,10 @@ export interface ThreadFollowUpOffer {
  */
 export function holdsHostSettle(offer: ThreadFollowUpOffer | undefined): boolean {
   if (offer === undefined || offer.dismissed === true) return false;
-  const taken = new Set(offer.activatedFollowUpIds.map(String));
+  const taken = new Set([
+    ...offer.activatedFollowUpIds.map(String),
+    ...(offer.dismissedFollowUpIds ?? []).map(String),
+  ]);
   return offer.followUps.suggestions.some((suggestion) => !taken.has(String(suggestion.id)));
 }
 

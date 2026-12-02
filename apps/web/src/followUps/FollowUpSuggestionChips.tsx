@@ -8,11 +8,10 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { X } from "../ui/icons";
 import type {
   NativeHarnessFollowUpCreation,
-  NativeHarnessFollowUpPreview,
   NativeHarnessFollowUpSuggestion,
+  NativeHarnessFollowUpTarget,
   NextMessageSuggestionsSetting,
   OctantMode,
   ThreadFollowUpSuggestions,
@@ -24,7 +23,7 @@ import {
 } from "@octant/client-runtime/follow-up-suggestion-client";
 import type { SideTaskClient } from "@octant/client-runtime/side-task-client";
 import type { FinishedReceiptClient } from "@octant/client-runtime/finished-receipt-client";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantButton } from "../ui/base/OctantButton";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
@@ -173,7 +172,7 @@ export function useComposerSuggestion(): ComposerSuggestion | undefined {
     threadId === undefined ? null : (followUpFeeds.get(threadId)?.value ?? null),
   );
   useFollowUpRevision(client, threadId, revision);
-  const dismissedTurnId = useDismissedTurn(threadId ?? "");
+  const localDismissal = useLocalDismissal(threadId ?? "");
   if (
     context === undefined ||
     client === undefined ||
@@ -187,21 +186,33 @@ export function useComposerSuggestion(): ComposerSuggestion | undefined {
   if (!nextMessageSuggestionsOn({ nextMessageSuggestions: setting }, context.mode))
     return undefined;
   const turnId = suggestions.followUps.turnId;
-  if (suggestions.dismissed === true || String(turnId) === dismissedTurnId) return undefined;
+  const skippedLocally =
+    localDismissal?.turnId === String(turnId) ? localDismissal.suggestionIds : undefined;
+  if (suggestions.dismissed === true) return undefined;
   if (suggestions.nextMessage !== undefined) {
     return { prompt: suggestions.nextMessage, markUsed: () => undefined };
   }
   const next = suggestions.followUps.suggestions.find(
     (suggestion) =>
       suggestion.target === "same-thread" &&
-      !suggestions.activatedFollowUpIds.some((id) => String(id) === String(suggestion.id)),
+      !suggestions.activatedFollowUpIds.some((id) => String(id) === String(suggestion.id)) &&
+      !(suggestions.dismissedFollowUpIds ?? []).some(
+        (id) => String(id) === String(suggestion.id),
+      ) &&
+      !skippedLocally?.has(String(suggestion.id)),
   );
   if (next === undefined) return undefined;
   return {
     prompt: next.prompt,
     markUsed: () => {
       void client
-        .activate(threadId, { turnId, suggestionId: next.id, confirmed: true })
+        .activate(threadId, {
+          turnId,
+          suggestionId: next.id,
+          confirmed: true,
+          target: "same-thread",
+          send: false,
+        })
         .then(() => refreshThreadFollowUps(threadId))
         .catch(() => undefined);
     },
@@ -336,228 +347,333 @@ function refreshThreadFollowUps(threadId: string): Promise<void> {
   return followUpFeeds.get(threadId)?.load() ?? Promise.resolve();
 }
 
+interface LocalDismissal {
+  readonly turnId: string;
+  readonly suggestionIds: ReadonlySet<string>;
+}
+
 /**
- * Which suggestion set the person dismissed on each thread, shared by every
- * surface that shows it, so the cards go at once while the host journals the
- * dismissal; the host's answer is what other windows and a restart read. A
- * later reply's new set shows again.
+ * Which suggestions the person skipped on each thread, shared by every surface
+ * that shows them, so a skipped card leaves both the thread foot and
+ * Environment at once while the host journals the skip; the host's answer is
+ * what other windows and a restart read. A later reply's new set shows again.
  */
-const dismissedTurnByThread = new Map<string, string>();
+const localDismissalsByThread = new Map<string, LocalDismissal>();
 const dismissalListeners = new Set<() => void>();
 
-function hideFollowUps(threadId: string, turnId: string | undefined): void {
-  if (turnId === undefined) dismissedTurnByThread.delete(threadId);
-  else dismissedTurnByThread.set(threadId, turnId);
+function notifyDismissals(): void {
   for (const listener of dismissalListeners) listener();
 }
 
-function useDismissedTurn(threadId: string): string | undefined {
+function skipSuggestionLocally(threadId: string, turnId: string, suggestionId: string): void {
+  const existing = localDismissalsByThread.get(threadId);
+  const nextIds = new Set(existing?.turnId === turnId ? existing.suggestionIds : []);
+  nextIds.add(suggestionId);
+  localDismissalsByThread.set(threadId, { turnId, suggestionIds: nextIds });
+  notifyDismissals();
+}
+
+function restoreSuggestionLocally(threadId: string, turnId: string, suggestionId: string): void {
+  const existing = localDismissalsByThread.get(threadId);
+  if (existing === undefined || existing.turnId !== turnId) return;
+  const nextIds = new Set(existing.suggestionIds);
+  nextIds.delete(suggestionId);
+  if (nextIds.size === 0) localDismissalsByThread.delete(threadId);
+  else localDismissalsByThread.set(threadId, { turnId, suggestionIds: nextIds });
+  notifyDismissals();
+}
+
+function useLocalDismissal(threadId: string): LocalDismissal | undefined {
   return useSyncExternalStore(
     (listener) => {
       dismissalListeners.add(listener);
       return () => dismissalListeners.delete(listener);
     },
-    () => dismissedTurnByThread.get(threadId),
+    () => localDismissalsByThread.get(threadId),
   );
 }
 
-function describeCreation(creation: NativeHarnessFollowUpCreation): string {
-  if (creation.kind === "same-thread") return "goes in this composer for you to send";
-  if (creation.kind === "new-worktree") return "starts a new Code thread on its own worktree";
-  const mode = creation.mode === "chat" ? "Chat" : creation.mode === "work" ? "Work" : "Code";
-  return `starts a new ${mode} thread${creation.projectId === undefined ? "" : " in this Project"}`;
+type FollowUpBusyAction = "new" | "here";
+
+function newThreadTargetFor(
+  mode: OctantMode,
+  projectId: ThreadFollowUpSuggestions["projectId"],
+  suggestion: NativeHarnessFollowUpSuggestion,
+): Exclude<NativeHarnessFollowUpTarget, "same-thread"> | undefined {
+  if (suggestion.target === "new-worktree" && mode === "code" && projectId !== undefined) {
+    return "new-worktree";
+  }
+  if (mode === "work" && projectId === undefined) return undefined;
+  return "new-thread";
+}
+
+function newThreadLabel(
+  mode: OctantMode,
+  target: Exclude<NativeHarnessFollowUpTarget, "same-thread">,
+): string {
+  if (target === "new-worktree") return "New worktree";
+  return mode === "chat" ? "New chat" : "New thread";
 }
 
 /**
  * The next tasks the latest reply suggested, as cards at the foot of the
- * thread, just above the composer. Start… only shows what a card would
- * create; nothing is created until the person confirms, and the prompt then
- * waits in the new thread's composer.
+ * thread, just above the composer. Clicking a destination starts it directly
+ * without making the person hit Send again in a new thread: New thread / New
+ * worktree creates the thread and sends the prompt on the suggesting model,
+ * Do it here sends or queues it in this thread, and Skip hides that card.
  */
 export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
   const { client, threadId } = props;
-  // A preview and an error belong to the thread they were made for, so moving
-  // the pane to another thread shows neither, without a reset on mount: a
-  // mount-time reset cost a render each time the Environment copy re-attached.
-  const [previewFor, setPreviewFor] = useState<{
-    readonly threadId: string;
-    readonly preview: NativeHarnessFollowUpPreview;
-  }>();
+  // Errors and notices belong to the thread they were made for, so moving the
+  // pane to another thread clears them without a mount-time reset.
   const [errorFor, setErrorFor] = useState<{
     readonly threadId: string;
     readonly message: string;
   }>();
-  const [busy, setBusy] = useState(false);
-  const preview = previewFor?.threadId === threadId ? previewFor.preview : undefined;
+  const [noticeFor, setNoticeFor] = useState<{
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly tone: "neutral" | "warning";
+    readonly message: string;
+  }>();
+  const [busyFor, setBusyFor] = useState<{
+    readonly threadId: string;
+    readonly id: string;
+    readonly action: FollowUpBusyAction;
+  }>();
+  const busyRef = useRef<string | undefined>(undefined);
+  const suggestions = useThreadFollowUps(client, threadId, props.refreshIntervalMs ?? 4_000);
+  const currentTurnId = suggestions === null ? undefined : String(suggestions.followUps.turnId);
   const error = errorFor?.threadId === threadId ? errorFor.message : undefined;
-  const setPreview = (next: NativeHarnessFollowUpPreview | undefined) =>
-    setPreviewFor(next === undefined ? undefined : { threadId, preview: next });
+  const notice =
+    noticeFor?.threadId === threadId &&
+    (currentTurnId === undefined || noticeFor.turnId === currentTurnId)
+      ? noticeFor
+      : undefined;
+  const busy = busyFor?.threadId === threadId ? busyFor : undefined;
   const setError = (message: string | undefined) =>
     setErrorFor(message === undefined ? undefined : { threadId, message });
-  const suggestions = useThreadFollowUps(client, threadId, props.refreshIntervalMs ?? 4_000);
-  const dismissedTurnId = useDismissedTurn(threadId);
-  // The pane can move to another thread while a preview is on its way.
+  const setNotice = (
+    next:
+      | { readonly turnId: string; readonly tone: "neutral" | "warning"; readonly message: string }
+      | undefined,
+  ) => setNoticeFor(next === undefined ? undefined : { threadId, ...next });
+  const localDismissal = useLocalDismissal(threadId);
+  // The pane can move to another thread while an action is on its way.
   const currentThread = useRef(threadId);
   currentThread.current = threadId;
   const load = useCallback(() => refreshThreadFollowUps(threadId), [threadId]);
 
+  const skippedLocally =
+    suggestions !== null && localDismissal?.turnId === String(suggestions.followUps.turnId)
+      ? localDismissal.suggestionIds
+      : undefined;
   const open =
-    suggestions?.followUps.suggestions.filter(
-      (suggestion) =>
-        !suggestions.activatedFollowUpIds.some((id) => String(id) === String(suggestion.id)),
-    ) ?? [];
-  if (
-    suggestions === null ||
-    open.length === 0 ||
-    suggestions.dismissed === true ||
-    String(suggestions.followUps.turnId) === dismissedTurnId
-  ) {
-    return null;
+    suggestions === null || suggestions.dismissed === true
+      ? []
+      : suggestions.followUps.suggestions.filter(
+          (suggestion) =>
+            !suggestions.activatedFollowUpIds.some((id) => String(id) === String(suggestion.id)) &&
+            !(suggestions.dismissedFollowUpIds ?? []).some(
+              (id) => String(id) === String(suggestion.id),
+            ) &&
+            !skippedLocally?.has(String(suggestion.id)),
+        );
+
+  if (open.length === 0) {
+    if (notice === undefined && error === undefined) return null;
+    const standalone = (
+      <section aria-label="Suggested follow-ups" className="follow-up-cards">
+        {notice === undefined ? null : (
+          <OctantAlert className="follow-up-cards__error" tone={notice.tone}>
+            {notice.message}
+          </OctantAlert>
+        )}
+        {error === undefined ? null : (
+          <OctantAlert className="follow-up-cards__error" tone="danger">
+            {error}
+          </OctantAlert>
+        )}
+      </section>
+    );
+    return props.frame === undefined ? standalone : props.frame(standalone);
   }
+  if (suggestions === null) return null;
   const turnId = suggestions.followUps.turnId;
 
-  const dismiss = async () => {
+  const activate = async (
+    suggestion: NativeHarnessFollowUpSuggestion,
+    target: NativeHarnessFollowUpTarget,
+    action: "new" | "here",
+  ) => {
+    if (busyRef.current === threadId) return;
+    const actedFor = threadId;
+    const actedMode = props.mode;
+    const actedTurnId = String(turnId);
+    const id = String(suggestion.id);
+    busyRef.current = actedFor;
+    setBusyFor({ threadId: actedFor, id, action });
     setError(undefined);
-    hideFollowUps(threadId, String(turnId));
+    setNotice(undefined);
     try {
-      // Either answer keeps this window's hide of the set: `not-offered` means
-      // a newer reply replaced it, which the reload shows, or the host
-      // predates dismissing, where the window's own hide is all there is.
-      await client.dismiss(threadId, { turnId });
-      await load();
-    } catch (failure) {
-      // The host still offers them, and still holds the thread's settle.
-      hideFollowUps(threadId, undefined);
-      setError(
-        failure instanceof FollowUpSuggestionClientFailure
-          ? failure.message
-          : "These suggestions could not be dismissed.",
-      );
-    }
-  };
-
-  const choose = async (suggestion: NativeHarnessFollowUpSuggestion) => {
-    setError(undefined);
-    const requestedFor = threadId;
-    try {
-      const result = await client.preview(requestedFor, String(suggestion.id));
-      if (currentThread.current !== requestedFor) return;
-      if ("wouldCreate" in result) setPreview(result);
-      else
-        setError(
-          result.kind === "follow-up-refused"
-            ? result.message
-            : "This follow-up could not be previewed.",
-        );
-    } catch (failure) {
-      if (currentThread.current !== requestedFor) return;
-      setError(
-        failure instanceof FollowUpSuggestionClientFailure
-          ? failure.message
-          : "This follow-up could not be previewed.",
-      );
-    }
-  };
-
-  const confirm = async () => {
-    if (preview === undefined || busy) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      const result = await client.activate(threadId, {
+      const result = await client.activate(actedFor, {
         turnId,
-        suggestionId: preview.suggestion.id,
+        suggestionId: suggestion.id,
         confirmed: true,
+        target,
       });
       if (result.kind === "follow-up-activated") {
-        props.onCreated({
-          mode: props.mode,
-          created: result.created,
-          prompt: preview.suggestion.prompt,
-        });
-        setPreview(undefined);
+        if (result.created.kind === "same-thread") {
+          if (result.sent === true) {
+            if (currentThread.current === actedFor) {
+              if (result.delivery === "unconfirmed") {
+                setNotice({
+                  turnId: actedTurnId,
+                  tone: "warning",
+                  message:
+                    "Not sure it was delivered. Check this thread and its queue before sending it yourself.",
+                });
+              } else if (result.delivery === "queued") {
+                setNotice({
+                  turnId: actedTurnId,
+                  tone: "neutral",
+                  message: "Queued here, runs after the current reply.",
+                });
+              }
+            }
+          } else {
+            props.onCreated({
+              mode: actedMode,
+              created: result.created,
+              prompt: suggestion.prompt,
+            });
+          }
+        } else {
+          // Open the created thread; pass the prompt only when the host did not
+          // already send it (for example when the suggesting model could not
+          // carry over).
+          props.onCreated({
+            mode: result.created.mode,
+            created: result.created,
+            prompt: result.sent === true ? "" : suggestion.prompt,
+          });
+        }
         await load();
-      } else {
+      } else if (currentThread.current === actedFor) {
         setError(result.message);
       }
     } catch (failure) {
-      setError(
-        failure instanceof FollowUpSuggestionClientFailure
-          ? failure.message
-          : "This follow-up could not be started.",
-      );
+      if (currentThread.current === actedFor) {
+        setError(
+          failure instanceof FollowUpSuggestionClientFailure
+            ? failure.message
+            : action === "here"
+              ? "This follow-up could not be sent here."
+              : "This follow-up could not be started.",
+        );
+      }
     } finally {
-      setBusy(false);
+      if (busyRef.current === actedFor) busyRef.current = undefined;
+      setBusyFor((current) => (current?.threadId === actedFor ? undefined : current));
+    }
+  };
+
+  const skip = async (suggestion: NativeHarnessFollowUpSuggestion) => {
+    if (busyRef.current === threadId) return;
+    const actedFor = threadId;
+    const id = String(suggestion.id);
+    setError(undefined);
+    setNotice(undefined);
+    skipSuggestionLocally(actedFor, String(turnId), id);
+    try {
+      // Either answer keeps this window's hide of the card: `not-offered` means
+      // a newer reply replaced it, which the reload shows, or the host
+      // predates skipping, where the window's own hide is all there is.
+      await client.dismiss(actedFor, { turnId, suggestionId: suggestion.id });
+      await load();
+    } catch (failure) {
+      // The host still offers it, and still holds the thread's settle.
+      restoreSuggestionLocally(actedFor, String(turnId), id);
+      if (currentThread.current === actedFor) {
+        setError(
+          failure instanceof FollowUpSuggestionClientFailure
+            ? failure.message
+            : "This suggestion could not be skipped.",
+        );
+      }
     }
   };
 
   const cards = (
     <section aria-label="Suggested follow-ups" className="follow-up-cards">
       {open.map((suggestion) => {
-        const previewing =
-          preview !== undefined && String(preview.suggestion.id) === String(suggestion.id);
-        return (
-          <article
-            aria-label={suggestion.title}
-            className="follow-up-card"
-            data-previewing={previewing ? "true" : undefined}
-            key={String(suggestion.id)}
+        const id = String(suggestion.id);
+        const busyHere = busy?.id === id ? busy.action : undefined;
+        const disabled = busy !== undefined;
+        const newTarget = newThreadTargetFor(props.mode, suggestions.projectId, suggestion);
+        const prefersHere = suggestion.target === "same-thread";
+        const newButton =
+          newTarget === undefined ? null : (
+            <OctantButton
+              disabled={disabled}
+              onClick={() => void activate(suggestion, newTarget, "new")}
+              size="xs"
+              type="button"
+              variant={prefersHere ? "secondary" : "default"}
+            >
+              {busyHere === "new" ? "Starting…" : newThreadLabel(props.mode, newTarget)}
+            </OctantButton>
+          );
+        const hereButton = (
+          <OctantButton
+            disabled={disabled}
+            onClick={() => void activate(suggestion, "same-thread", "here")}
+            size="xs"
+            type="button"
+            variant={prefersHere ? "default" : "secondary"}
           >
+            {busyHere === "here" ? "Sending…" : "Do it here"}
+          </OctantButton>
+        );
+        return (
+          <article aria-label={suggestion.title} className="follow-up-card" key={id}>
             <div className="follow-up-card__head">
-              <span className="follow-up-card__kind">{targetLabel(suggestion)}</span>
-              <OctantIconButton
-                label={
-                  open.length === 1 ? `Dismiss ${suggestion.title}` : "Dismiss all suggestions"
-                }
-                onClick={() => void dismiss()}
-                size="icon-xs"
-                type="button"
-              >
-                <X aria-hidden="true" size={12} />
-              </OctantIconButton>
+              <span className="follow-up-card__kind">
+                {targetLabel(suggestion, props.mode, suggestions.projectId)}
+              </span>
             </div>
             <p className="follow-up-card__title">{suggestion.title}</p>
             <p className="follow-up-card__prompt">{suggestion.prompt}</p>
-            {previewing && preview !== undefined ? (
-              <div aria-label="Follow-up preview" className="follow-up-card__confirm" role="group">
-                <p className="follow-up-card__summary">
-                  This {describeCreation(preview.wouldCreate)}.
-                </p>
-                <div className="follow-up-card__actions">
-                  <OctantButton
-                    onClick={() => setPreview(undefined)}
-                    size="xs"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Cancel
-                  </OctantButton>
-                  <OctantButton
-                    disabled={busy}
-                    onClick={() => void confirm()}
-                    size="xs"
-                    type="button"
-                  >
-                    {preview.wouldCreate.kind === "same-thread" ? "Use prompt" : "Start"}
-                  </OctantButton>
-                </div>
-              </div>
-            ) : (
-              <div className="follow-up-card__actions">
-                <OctantButton
-                  aria-label={`Start ${suggestion.title}`}
-                  onClick={() => void choose(suggestion)}
-                  size="xs"
-                  type="button"
-                  variant="outline"
-                >
-                  {suggestion.target === "same-thread" ? "Use here…" : "Start…"}
-                </OctantButton>
-              </div>
-            )}
+            <div className="follow-up-card__actions">
+              {prefersHere ? (
+                <>
+                  {hereButton}
+                  {newButton}
+                </>
+              ) : (
+                <>
+                  {newButton}
+                  {hereButton}
+                </>
+              )}
+              <OctantButton
+                disabled={disabled}
+                onClick={() => void skip(suggestion)}
+                size="xs"
+                type="button"
+                variant="ghost"
+              >
+                Skip
+              </OctantButton>
+            </div>
           </article>
         );
       })}
+      {notice === undefined ? null : (
+        <OctantAlert className="follow-up-cards__error" tone={notice.tone}>
+          {notice.message}
+        </OctantAlert>
+      )}
       {error === undefined ? null : (
         <OctantAlert className="follow-up-cards__error" tone="danger">
           {error}
@@ -590,8 +706,14 @@ export function EnvironmentSuggestedTasks() {
 }
 
 /** Where a suggestion would run, as the card's small heading. */
-function targetLabel(suggestion: NativeHarnessFollowUpSuggestion): string {
+function targetLabel(
+  suggestion: NativeHarnessFollowUpSuggestion,
+  mode: OctantMode,
+  projectId: ThreadFollowUpSuggestions["projectId"],
+): string {
   if (suggestion.target === "same-thread") return "Next step here";
-  if (suggestion.target === "new-worktree") return "New thread · own worktree";
+  if (suggestion.target === "new-worktree" && mode === "code" && projectId !== undefined) {
+    return "New thread · own worktree";
+  }
   return "New thread";
 }

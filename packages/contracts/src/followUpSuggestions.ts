@@ -17,6 +17,7 @@ import { OctantMode } from "./modes";
 import {
   MAX_NATIVE_HARNESS_FOLLOW_UPS,
   NativeHarnessFollowUpCreation,
+  NativeHarnessFollowUpDelivery,
   NativeHarnessFollowUpId,
   NativeHarnessFollowUpSet,
   NativeHarnessTurnId,
@@ -64,7 +65,11 @@ export const ThreadFollowUpSuggestions = Schema.Struct({
   activatedFollowUpIds: Schema.Array(NativeHarnessFollowUpId).check(
     Schema.isMaxLength(MAX_NATIVE_HARNESS_FOLLOW_UPS),
   ),
-  /** The person dismissed this set; a later reply's set shows again. */
+  /** Individual suggestions the person skipped in this set. */
+  dismissedFollowUpIds: Schema.optional(
+    Schema.Array(NativeHarnessFollowUpId).check(Schema.isMaxLength(MAX_NATIVE_HARNESS_FOLLOW_UPS)),
+  ),
+  /** The person dismissed this whole set; a later reply's set shows again. */
   dismissed: Schema.optional(Schema.Boolean),
 });
 export type ThreadFollowUpSuggestions = typeof ThreadFollowUpSuggestions.Type;
@@ -88,15 +93,19 @@ export type ThreadFollowUpNextMessageSpent = typeof ThreadFollowUpNextMessageSpe
 export const ThreadFollowUpActivated = Schema.Struct({
   suggestionId: NativeHarnessFollowUpId,
   created: NativeHarnessFollowUpCreation,
+  sent: Schema.optional(Schema.Boolean),
+  delivery: Schema.optional(NativeHarnessFollowUpDelivery),
 });
 export type ThreadFollowUpActivated = typeof ThreadFollowUpActivated.Type;
 
 /**
- * The person dismissed the set a reply offered, named by its turn so a late
- * click never dismisses a newer reply's set.
+ * The person dismissed the set a reply offered — or skipped one suggestion in
+ * it when `suggestionId` is named — anchored by its turn so a late click never
+ * dismisses a newer reply's set.
  */
 export const DismissThreadFollowUps = Schema.Struct({
   turnId: NativeHarnessTurnId,
+  suggestionId: Schema.optional(NativeHarnessFollowUpId),
 });
 export type DismissThreadFollowUps = typeof DismissThreadFollowUps.Type;
 

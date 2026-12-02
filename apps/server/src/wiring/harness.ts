@@ -690,10 +690,6 @@ export function wireHarness(deps: HarnessDependencies) {
           message: "Follow-up creation is unavailable on this host.",
         })
       : createFollowUp(followUpCreation.current, input);
-  const followUpActions: FollowUpSuggestionActionDependencies = {
-    store: threadFollowUpSuggestions,
-    createFollowUp: createFollowUpOnHost,
-  };
   // Bound once the Chat, Work, and Code turn services and the message queue
   // exist, like the creator.
   const sideTaskHost: {
@@ -702,6 +698,14 @@ export function wireHarness(deps: HarnessDependencies) {
           Pick<SideTaskRouteDependencies, "childStates">)
       | undefined;
   } = { current: undefined };
+  const followUpActions: FollowUpSuggestionActionDependencies = {
+    store: threadFollowUpSuggestions,
+    createFollowUp: createFollowUpOnHost,
+    sendTurn: (input) => sideTaskHost.current?.sendTurn(input) ?? Promise.resolve(false),
+    continueHere: (input) =>
+      sideTaskHost.current?.continueHere(input) ??
+      Promise.resolve({ kind: "refused", message: "This thread cannot take a message now." }),
+  };
   const authorizeFollowUpThread = ({
     threadId,
     windowId,

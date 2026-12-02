@@ -102,6 +102,8 @@ describe("useComposerSuggestionInput", () => {
         turnId,
         suggestionId,
         confirmed: true,
+        target: "same-thread",
+        send: false,
       }),
     );
   });

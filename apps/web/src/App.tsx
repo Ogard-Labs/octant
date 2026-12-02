@@ -5371,9 +5371,9 @@ function LaunchedShell(
   const enabledProjectTypes = new Set(
     enabledModes(controller.settings ?? { chatEnabled: true, workEnabled: true }),
   );
-  // The prompt of a confirmed follow-up waits in the composer of the thread
-  // it belongs to; sending it is the person's move. A started side task has
-  // already sent its prompt and passes none.
+  // A started follow-up or side task normally sends its first prompt on the
+  // host and passes none here; a fallback (for example when the suggesting
+  // model could not carry over) passes the prompt so it waits in the composer.
   function seedOpenedComposerDraft(
     mode: "chat" | "work" | "code",
     threadId: string,
