@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { LanguageServerProcessPort } from "../code/languageServerProcess";
 import { TerminalProcessPort } from "../code/terminalProcessPort";
@@ -136,7 +137,11 @@ async function launchToolingServer(root: string, checkout: string, receiptDirect
   return outcome.process;
 }
 
-function startTerminal(root: string, checkout: string) {
+function startTerminal(
+  root: string,
+  checkout: string,
+  readTerminalProcessTable?: (args: ReadonlyArray<string>) => Promise<string>,
+) {
   const temporaryDirectory = join(root, "tmp");
   mkdirSync(temporaryDirectory);
   return new TerminalProcessPort({
@@ -146,6 +151,7 @@ function startTerminal(root: string, checkout: string) {
     receiptDirectory: join(root, "receipts"),
     networkEgress: "none",
     platform: "darwin",
+    ...(readTerminalProcessTable === undefined ? {} : { readTerminalProcessTable }),
   }).start({
     shell: "/bin/zsh",
     cwd: checkout,
@@ -181,11 +187,24 @@ describe.runIf(process.platform === "darwin" && existsSync("/usr/bin/sandbox-exe
 
     it("ends a background job in its own process group when the terminal closes", async () => {
       const { root, checkout } = makeRoot();
-      const handle = startTerminal(root, checkout);
-      await handle.receiptReady;
-      handle.write("set -m; ./beat.sh &\r");
-      await waitForHeartbeat(checkout);
-      await handle.close();
+      const read = promisify(execFile);
+      let firstRead = true;
+      const handle = startTerminal(root, checkout, async (args) => {
+        if (firstRead) {
+          firstRead = false;
+          throw Object.assign(new Error("The process table read timed out."), { killed: true });
+        }
+        const { stdout } = await read("/bin/ps", [...args], { timeout: 5_000 });
+        return stdout;
+      });
+      try {
+        await handle.receiptReady;
+        handle.write("set -m; ./beat.sh &!\r");
+        await waitForHeartbeat(checkout);
+      } finally {
+        await handle.close();
+      }
+      expect(firstRead).toBe(false);
       expect(await heartbeatContinues(checkout)).toBe(false);
     });
 

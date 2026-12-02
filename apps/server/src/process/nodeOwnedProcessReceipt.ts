@@ -325,7 +325,7 @@ export async function readProcessGroupWitnesses(
         throw new Error("Process group membership could not be observed.");
       return {
         pid: Number(match[1]),
-        processIdentity: hashIdentity(["darwin", match[1], match[2], match[3]]),
+        processIdentity: darwinProcessIdentity(match[1], match[2], match[3]),
       };
     });
   }
@@ -480,7 +480,7 @@ export async function readProcessIdentity(pid: number): Promise<string | undefin
       if (!processLeaderExists(pid)) return undefined;
       throw new Error("Owned process identity could not be observed.");
     }
-    return hashIdentity(["darwin", match[1], match[2], match[3]]);
+    return darwinProcessIdentity(match[1], match[2], match[3]);
   }
   if (process.platform === "win32") return await readWindowsProcessIdentity(pid);
   if (!processLeaderExists(pid)) return undefined;
@@ -588,6 +588,10 @@ function processLeaderExists(pid: number): boolean {
     if (code === "EPERM") return true;
     throw error;
   }
+}
+
+export function darwinProcessIdentity(pid: string, group: string, startedAt: string): string {
+  return hashIdentity(["darwin", pid, group, startedAt]);
 }
 
 function hashIdentity(parts: ReadonlyArray<string>): string {

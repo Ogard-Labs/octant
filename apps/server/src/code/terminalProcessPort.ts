@@ -17,6 +17,7 @@ import { promisify } from "node:util";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import * as nodePty from "node-pty";
 import {
+  darwinProcessIdentity,
   persistProcessReceipt,
   readProcessIdentity,
   reconcileProcessReceipts,
@@ -136,6 +137,8 @@ export interface TerminalLaunchInput {
   readonly extraFolders?: ReadonlyArray<string>;
 }
 
+type TerminalProcessTable = (args: ReadonlyArray<string>) => Promise<string>;
+
 interface TerminalProcessDependencies {
   readonly spawn?: (shell: string, args: readonly string[], options: PtyForkOptions) => PtyProcess;
   readonly killProcessGroup?: (pid: number, signal: NodeJS.Signals) => void;
@@ -146,6 +149,7 @@ interface TerminalProcessDependencies {
   readonly gracefulTimeoutMs?: number;
   readonly receiptDirectory?: string;
   readonly processIdentity?: (pid: number) => Promise<string | undefined>;
+  readonly readTerminalProcessTable?: TerminalProcessTable;
   readonly ensurePtyHelperExecutable?: () => void;
   readonly confinement?: ProcessConfinementPort;
   readonly platform?: NodeJS.Platform;
@@ -308,6 +312,7 @@ export class TerminalProcessPort {
     readonly confinement: ProcessConfinementPort;
     readonly platform: NodeJS.Platform;
     readonly endsSessionMembers: boolean;
+    readonly readTerminalProcessTable: TerminalProcessTable;
     readonly temporaryDirectory: string;
     readonly shellStateDirectory: string;
     readonly networkEgress: OsNetworkEgress;
@@ -323,6 +328,7 @@ export class TerminalProcessPort {
       platform !== "win32" &&
       typeof globalThis.Bun !== "undefined" &&
       typeof globalThis.Bun.Terminal === "function";
+    const readTerminalProcessTable = dependencies.readTerminalProcessTable ?? readProcessTable;
     this.#dependencies = {
       spawn:
         dependencies.spawn ??
@@ -341,6 +347,15 @@ export class TerminalProcessPort {
       // Only a shell this port spawned has a real terminal whose members are
       // provably its own; a supplied spawn's pid may name any process.
       endsSessionMembers: dependencies.spawn === undefined && platform === "darwin",
+      readTerminalProcessTable: async (args) => {
+        try {
+          return await readTerminalProcessTable(args);
+        } catch (error) {
+          // A busy host can time out a snapshot while the terminal is still live.
+          if (!(error instanceof Error && "killed" in error && error.killed === true)) throw error;
+          return await readTerminalProcessTable(args);
+        }
+      },
       ensurePtyHelperExecutable:
         dependencies.ensurePtyHelperExecutable ??
         (dependencies.spawn !== undefined || nativeBunPtyAvailable
@@ -466,10 +481,9 @@ export class TerminalProcessPort {
       void this.#removeReceiptWhenReleased(pty, receiptReady, () => receipt);
     });
     let closeOperation: Promise<void> | undefined;
-    const removeSandboxOwner = registerSandboxCleanup(
-      selection,
-      () => (closeOperation ??= this.#close(pty, () => shellExited)),
-    );
+    const closeOwnedProcess = () =>
+      (closeOperation ??= this.#close(pty, () => shellExited, rootIdentity));
+    const removeSandboxOwner = registerSandboxCleanup(selection, closeOwnedProcess);
     pty.onExit(removeSandboxOwner);
     return {
       write: (data) => {
@@ -495,8 +509,7 @@ export class TerminalProcessPort {
       foreground: () => (this.#dependencies.platform === "win32" ? undefined : pty.process),
       close: () => {
         releaseOwnership();
-        closeOperation ??= this.#close(pty, () => shellExited);
-        return closeOperation.then(async () => {
+        return closeOwnedProcess().then(async () => {
           await receiptReady.catch(() => undefined);
           await receipt.remove();
         });
@@ -654,7 +667,11 @@ export class TerminalProcessPort {
     });
   }
 
-  async #close(pty: PtyProcess, shellExited: () => boolean): Promise<void> {
+  async #close(
+    pty: PtyProcess,
+    shellExited: () => boolean,
+    rootIdentity: Promise<string | undefined>,
+  ): Promise<void> {
     if (this.#dependencies.platform === "win32")
       return await this.#closeWindowsTree(pty, shellExited);
     // The shell gives every job a process group of its own, so ending the
@@ -664,13 +681,29 @@ export class TerminalProcessPort {
     // session, and nothing else can hold that terminal, so they are read
     // while the shell still runs and ended once its group is gone. Linux needs
     // none of this: the capsule's PID namespace ends with the shell.
-    const members = this.#dependencies.endsSessionMembers
-      ? await readTerminalSessionMembers(pty.pid)
-      : [];
+    const read = this.#dependencies.readTerminalProcessTable;
+    let members: ReadonlyArray<TerminalSessionMember> | undefined = [];
+    try {
+      if (this.#dependencies.endsSessionMembers && !shellExited())
+        members = await readTerminalSessionMembers(pty.pid, await rootIdentity, read);
+    } catch (error) {
+      await this.#closeProcessGroup(pty, shellExited);
+      throw error;
+    }
+    if (members === undefined)
+      throw new Error("Terminal ownership could not be verified before ending its jobs.");
     try {
       await this.#closeProcessGroup(pty, shellExited);
     } finally {
-      for (const member of members) await endTerminalSessionMember(member);
+      const failures: unknown[] = [];
+      for (const member of members) {
+        try {
+          await endTerminalSessionMember(member, read);
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+      if (failures.length > 0) throw new AggregateError(failures, "Terminal session did not stop.");
     }
   }
 
@@ -1026,43 +1059,60 @@ async function waitForPtyExit(pty: PtyProcess, timeoutMs: number): Promise<boole
 
 interface TerminalSessionMember {
   readonly pid: number;
-  readonly startedAt: string;
+  readonly processIdentity: string;
 }
 
 async function readTerminalSessionMembers(
   shellPid: number,
-): Promise<ReadonlyArray<TerminalSessionMember>> {
-  try {
-    const terminal = (await readProcessTable(["-o", "tty=", "-p", String(shellPid)])).trim();
-    if (!/^ttys\d+$/.test(terminal)) return [];
-    const members: TerminalSessionMember[] = [];
-    for (const line of (await readProcessTable(["-t", terminal, "-o", "pid=,lstart="])).split(
-      "\n",
-    )) {
-      const match = /^\s*(\d+)\s+(\S.*?)\s*$/.exec(line);
-      if (match?.[1] !== undefined && match[2] !== undefined)
-        members.push({ pid: Number(match[1]), startedAt: match[2] });
-    }
-    return members;
-  } catch {
-    // A shell that already exited has no terminal left to read.
-    return [];
+  shellIdentity: string | undefined,
+  read: TerminalProcessTable,
+): Promise<ReadonlyArray<TerminalSessionMember> | undefined> {
+  const members: Array<TerminalSessionMember & { readonly terminal: string }> = [];
+  // Take the shell and jobs in one snapshot, while the shell still owns the tty.
+  for (const line of (await read(["-ax", "-o", "pid=,pgid=,tty=,lstart="])).split("\n")) {
+    const match = /^\s*(\d+)\s+(\d+)\s+(ttys\d+)\s+(\S.*?)\s*$/.exec(line);
+    if (
+      match?.[1] !== undefined &&
+      match[2] !== undefined &&
+      match[3] !== undefined &&
+      match[4] !== undefined
+    )
+      members.push({
+        pid: Number(match[1]),
+        terminal: match[3],
+        processIdentity: darwinProcessIdentity(match[1], match[2], match[4]),
+      });
   }
+  const shell = members.find((member) => member.pid === shellPid);
+  if (shell === undefined) return [];
+  if (shell.processIdentity !== shellIdentity) return undefined;
+  return members.filter((member) => member.pid !== shellPid && member.terminal === shell.terminal);
 }
 
 /** Ends a member only while its pid still names the process that was read. */
-async function endTerminalSessionMember(member: TerminalSessionMember): Promise<void> {
-  let startedAt: string;
+async function endTerminalSessionMember(
+  member: TerminalSessionMember,
+  read: TerminalProcessTable,
+): Promise<void> {
+  let observation: string;
   try {
-    startedAt = (await readProcessTable(["-o", "lstart=", "-p", String(member.pid)])).trim();
-  } catch {
-    return;
+    observation = await read(["-o", "pid=,pgid=,lstart=", "-p", String(member.pid)]);
+  } catch (error) {
+    try {
+      process.kill(member.pid, 0);
+    } catch (signalError) {
+      if ((signalError as NodeJS.ErrnoException).code === "ESRCH") return;
+    }
+    throw error;
   }
-  if (startedAt !== member.startedAt) return;
+  const match = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(observation);
+  if (match?.[1] !== String(member.pid) || match[2] === undefined || match[3] === undefined)
+    throw new Error("Terminal job identity could not be observed.");
+  if (darwinProcessIdentity(match[1], match[2], match[3]) !== member.processIdentity) return;
   try {
     process.kill(member.pid, "SIGKILL");
-  } catch {
-    // Already gone.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
   }
 }
 
