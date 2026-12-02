@@ -616,3 +616,48 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
 }
+
+/* Fallback print isolation when printing while Design Studio is open: hide the
+   Studio toolbars, panels, overlays, and modal chrome so only the artboard
+   viewport prints. Inline Studio blocks inside a printed Canvas stay in flow
+   alongside other Canvas blocks; only dialog or standalone Studio viewports
+   promote to fixed full-page print layout. */
+@media print {
+  body:has(.design-studio-dialog) * {
+    visibility: hidden;
+  }
+
+  body:has(.design-studio-dialog) .design-studio-dialog .design-studio__viewport,
+  body:has(.design-studio-dialog) .design-studio-dialog .design-studio__viewport * {
+    visibility: visible;
+  }
+
+  body:has(.design-studio) .design-studio__topbar,
+  body:has(.design-studio) .design-studio__panel,
+  body:has(.design-studio) .design-studio__floating-bar,
+  body:has(.design-studio) .design-studio__notice,
+  body:has(.design-studio) .design-studio__frame-bar,
+  body:has(.design-studio) .design-studio__overlay {
+    display: none;
+  }
+
+  body:has(.design-studio-dialog) .design-studio-dialog,
+  body:has(.design-studio-dialog) .design-studio-dialog .design-studio__viewport,
+  body:has(.design-studio):not(:has(.design-studio-dialog)):not(:has(.canvas-workspace-tab))
+    .design-studio__viewport {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+
+  body:has(.design-studio-dialog) .design-studio-dialog {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

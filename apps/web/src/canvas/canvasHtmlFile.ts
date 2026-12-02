@@ -61,6 +61,100 @@ export async function copyCanvasHtml(
   return withNotes("Copied the Canvas as HTML.", result);
 }
 
+const PRINT_FRAME_SELECTOR = 'iframe[data-octant-print-frame="true"]';
+const PRINT_LOAD_TIMEOUT_MS = 10_000;
+const PRINT_CLEANUP_TIMEOUT_MS = 60_000;
+
+/**
+ * Print only the host-rendered self-contained Canvas HTML document inside a
+ * hidden sandboxed frame so the surrounding Octant shell, toolbars, and modal
+ * backdrops are never printed.
+ */
+export async function printCanvasHtml(
+  load: CanvasHtmlFileLoader,
+  request: CanvasHtmlFileRequest,
+): Promise<string> {
+  const result = await render(load, request);
+  if (result.kind === "ready-tsx" || result.kind === "ready-binary") {
+    return "Print takes the HTML file; save this export file instead.";
+  }
+  if (result.kind !== "ready") return result.message;
+  const printed = await printHtmlInFrame(result.html, result.fileName);
+  if (!printed) {
+    return "This window cannot print this Canvas directly. Use Export HTML instead.";
+  }
+  return withNotes("Opened the print dialog for this Canvas.", result);
+}
+
+function printHtmlInFrame(html: string, title: string): Promise<boolean> {
+  if (typeof document === "undefined" || document.body === null) {
+    return Promise.resolve(false);
+  }
+  for (const stale of document.querySelectorAll(PRINT_FRAME_SELECTOR)) {
+    stale.remove();
+  }
+  const iframe = document.createElement("iframe");
+  iframe.className = "canvas-print-frame";
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.setAttribute("data-octant-print-frame", "true");
+  iframe.title = title;
+  // `allow-same-origin` lets this parent window invoke `contentWindow.print()`,
+  // and `allow-modals` permits the browser print dialog from a sandboxed frame.
+  // `allow-scripts` is deliberately omitted so design markup can never run script.
+  iframe.setAttribute("sandbox", "allow-same-origin allow-modals");
+
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean, removeNow: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(loadTimer);
+      iframe.removeEventListener("load", onLoad);
+      iframe.removeEventListener("error", onError);
+      if (removeNow) iframe.remove();
+      resolve(ok);
+    };
+
+    const onError = () => finish(false, true);
+
+    const onLoad = () => {
+      const frameWindow = iframe.contentWindow;
+      if (frameWindow === null || typeof frameWindow.print !== "function") {
+        finish(false, true);
+        return;
+      }
+      let cleaned = false;
+      let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        if (cleanupTimer !== undefined) clearTimeout(cleanupTimer);
+        frameWindow.removeEventListener("afterprint", cleanup);
+        iframe.remove();
+      };
+      frameWindow.addEventListener("afterprint", cleanup, { once: true });
+      try {
+        frameWindow.focus?.();
+        frameWindow.print();
+      } catch {
+        cleanup();
+        finish(false, true);
+        return;
+      }
+      if (!cleaned) {
+        cleanupTimer = setTimeout(cleanup, PRINT_CLEANUP_TIMEOUT_MS);
+      }
+      finish(true, false);
+    };
+
+    const loadTimer = setTimeout(() => finish(false, true), PRINT_LOAD_TIMEOUT_MS);
+    iframe.addEventListener("load", onLoad, { once: true });
+    iframe.addEventListener("error", onError, { once: true });
+    iframe.srcdoc = html;
+    document.body.append(iframe);
+  });
+}
+
 async function render(
   load: CanvasHtmlFileLoader,
   request: CanvasHtmlFileRequest,

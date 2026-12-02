@@ -177,12 +177,14 @@ describe("VisitorShareDialog", () => {
       },
     });
     const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    await user.click(within(requests).getByRole("button", { name: /^Send the visitor's request/ }));
+    await user.click(
+      within(requests).getByRole("button", { name: /^Prepare comment for the visitor's request/ }),
+    );
     expect(
       await screen.findByText(/This computer is not set up for visitor links/),
     ).toBeInTheDocument();
-    const toSend = screen.getByRole("group", { name: "Comment to send" });
-    await user.click(within(toSend).getByRole("button", { name: "Copy comment" }));
+    const prepared = screen.getByRole("group", { name: "Prepared comment for thread" });
+    await user.click(within(prepared).getByRole("button", { name: "Copy for thread" }));
     expect(await navigator.clipboard.readText()).toBe("A visitor wrote: hello");
   });
 
@@ -199,15 +201,17 @@ describe("VisitorShareDialog", () => {
       },
     });
     const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    await user.click(within(requests).getByRole("button", { name: /^Send .*Could you try/ }));
+    await user.click(
+      within(requests).getByRole("button", { name: /^Prepare comment .*Could you try/ }),
+    );
     await screen.findByText(/This computer is not set up for visitor links/);
-    const toSend = screen.getByRole("group", { name: "Comment to send" });
-    await user.click(within(toSend).getByRole("button", { name: "Copy comment" }));
+    const prepared = screen.getByRole("group", { name: "Prepared comment for thread" });
+    await user.click(within(prepared).getByRole("button", { name: "Copy for thread" }));
     expect(await navigator.clipboard.readText()).toBe("A visitor wrote: hello");
-    await user.click(within(toSend).getByRole("button", { name: "Done" }));
+    await user.click(within(prepared).getByRole("button", { name: "Done" }));
 
     const actions = [
-      screen.getByRole("button", { name: /^Send .*And this/ }),
+      screen.getByRole("button", { name: /^Prepare comment .*And this/ }),
       screen.getByRole("button", { name: /^Dismiss .*And this/ }),
       screen.getByRole("button", { name: /^Stop sharing/ }),
     ];
@@ -240,7 +244,7 @@ describe("VisitorShareDialog", () => {
     ).toBeInTheDocument();
   });
 
-  it("hands the person a visitor's request to send only after Send, framed as the host framed it", async () => {
+  it("hands the person a visitor's request to paste only after Prepare comment, framed as the host framed it", async () => {
     const user = userEvent.setup();
     const { calls } = renderDialog({
       "visitor-list": statusWith(shared),
@@ -256,16 +260,18 @@ describe("VisitorShareDialog", () => {
     });
     const requests = await screen.findByRole("list", { name: "Visitor requests" });
     expect(within(requests).getByText(/Could you try the/)).toBeInTheDocument();
-    await user.click(within(requests).getByRole("button", { name: /^Send the visitor's request/ }));
+    await user.click(
+      within(requests).getByRole("button", { name: /^Prepare comment for the visitor's request/ }),
+    );
     expect(calls).toContainEqual({
       operation: "visitor-comment",
       body: { commentId: COMMENT, action: "send" },
     });
-    const toSend = await screen.findByRole("group", { name: "Comment to send" });
-    expect(within(toSend).getByText(/A visitor wrote:/)).toBeInTheDocument();
+    const prepared = await screen.findByRole("group", { name: "Prepared comment for thread" });
+    expect(within(prepared).getByText(/A visitor wrote:/)).toBeInTheDocument();
   });
 
-  it("dismisses a visitor's request only after the person confirms, without sending it", async () => {
+  it("dismisses a visitor's request only after the person confirms, without preparing it", async () => {
     const user = userEvent.setup();
     const { calls } = renderDialog({
       "visitor-list": statusWith(shared),
@@ -282,23 +288,27 @@ describe("VisitorShareDialog", () => {
       body: { commentId: COMMENT, action: "dismiss" },
     });
     expect(await screen.findByText("Dismissed. The visitor is not told.")).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Comment to send" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Prepared comment for thread" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("says a sent request was dismissed because its link no longer exists", async () => {
+  it("says a prepared request was dismissed because its link no longer exists", async () => {
     const user = userEvent.setup();
     renderDialog({
       "visitor-list": statusWith(shared),
       "visitor-comment": { status: 200, body: { status: "dismissed" } },
     });
     const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    await user.click(within(requests).getByRole("button", { name: /^Send the visitor's request/ }));
+    await user.click(
+      within(requests).getByRole("button", { name: /^Prepare comment for the visitor's request/ }),
+    );
     expect(
       await screen.findByText(
-        "Nothing was sent: the request's link no longer exists, so Octant dismissed it.",
+        "Nothing was prepared: the request's link no longer exists, so Octant dismissed it.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Octant could not send that comment.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Octant could not prepare that comment.")).not.toBeInTheDocument();
   });
 
   it("keeps a new link until Done, and makes no other link over it", async () => {
@@ -319,7 +329,7 @@ describe("VisitorShareDialog", () => {
     expect(make).toHaveFocus();
   });
 
-  it("keeps a sent request's comment until Done, and sends no other over it", async () => {
+  it("keeps a prepared request's comment until Done, and prepares no other over it", async () => {
     const user = userEvent.setup();
     const second = { commentId: "D".repeat(22), linkId: LINK, text: "And this?", at: NOW };
     renderDialog({
@@ -330,13 +340,15 @@ describe("VisitorShareDialog", () => {
       },
     });
     const requests = await screen.findByRole("list", { name: "Visitor requests" });
-    const send = within(requests).getByRole("button", { name: /^Send .*And this/ });
-    await user.click(within(requests).getByRole("button", { name: /^Send .*Could you try/ }));
-    const toSend = await screen.findByRole("group", { name: "Comment to send" });
-    expect(send).toBeDisabled();
-    expect(send).toHaveAccessibleDescription(/press Done/);
-    await user.click(within(toSend).getByRole("button", { name: "Done" }));
-    expect(send).toBeEnabled();
+    const prepare = within(requests).getByRole("button", { name: /^Prepare comment .*And this/ });
+    await user.click(
+      within(requests).getByRole("button", { name: /^Prepare comment .*Could you try/ }),
+    );
+    const prepared = await screen.findByRole("group", { name: "Prepared comment for thread" });
+    expect(prepare).toBeDisabled();
+    expect(prepare).toHaveAccessibleDescription(/press Done/);
+    await user.click(within(prepared).getByRole("button", { name: "Done" }));
+    expect(prepare).toBeEnabled();
   });
 
   it("moves focus to a new link, and forgets it once that link is stopped", async () => {

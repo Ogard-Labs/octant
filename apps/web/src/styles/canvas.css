@@ -5252,3 +5252,63 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
     border-bottom-color: CanvasText;
   }
 }
+
+.canvas-print-frame {
+  position: fixed;
+  inset: 0;
+  width: 0;
+  height: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Fallback print isolation when printing the main window directly: hide the
+   surrounding app shell and Canvas chrome so only the rendered Canvas prints.
+   Yield completely while the full-viewport Design Studio dialog is open so the
+   background Canvas never competes with the dialog artboard. */
+@media print {
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) * {
+    visibility: hidden;
+  }
+
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog))
+    .canvas-workspace-tab
+    .canvas-view,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog))
+    .canvas-workspace-tab
+    .canvas-view
+    * {
+    visibility: visible;
+  }
+
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-workspace-tab__toolbar,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-workspace-tab__controls,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-workspace-tab__drawer,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog))
+    .canvas-workspace-tab__historical-banner,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog))
+    .canvas-workspace-tab__preview-bar,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog))
+    .canvas-workspace-tab__directions-bar,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-workspace-tab__outline,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-tool-rail,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-workspace-tab__actions,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-design__header-actions,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-design__open,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-block__comment-marker,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-print-frame {
+    display: none;
+  }
+
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog))
+    .canvas-workspace-tab
+    .canvas-view {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    padding: 0;
+  }
+}

@@ -18,6 +18,7 @@ import {
 import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
 import { RightUtilityDock } from "../shell/RightUtilityDock";
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
+import { DesignStudio } from "./studio/DesignStudio";
 import { canvasFixture } from "./test-fixtures";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 
@@ -1987,6 +1988,10 @@ const canvasCss = readFileSync(join(webRoot, "styles/canvas.css"), "utf8").repla
   /\/\*[\s\S]*?\*\//g,
   "",
 );
+const designStudioCss = readFileSync(
+  join(webRoot, "styles/canvas-design-studio.css"),
+  "utf8",
+).replace(/\/\*[\s\S]*?\*\//g, "");
 const dockCss = readFileSync(join(webRoot, "styles/dock.css"), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
   "",
@@ -1995,6 +2000,22 @@ const octantCss = readFileSync(join(webRoot, "styles/octant.css"), "utf8").repla
   /\/\*[\s\S]*?\*\//g,
   "",
 );
+
+function extractMediaPrintCss(css: string): string {
+  const blocks: string[] = [];
+  for (const match of css.matchAll(/@media\s+print\s*\{/g)) {
+    const start = match.index + match[0].length;
+    let depth = 1;
+    let index = start;
+    while (index < css.length && depth > 0) {
+      if (css[index] === "{") depth += 1;
+      else if (css[index] === "}") depth -= 1;
+      index += 1;
+    }
+    if (depth === 0) blocks.push(css.slice(start, index - 1));
+  }
+  return blocks.join("\n");
+}
 
 /** The declarations of every top-level rule naming `selector`, later rules winning. */
 function cssDeclarations(
@@ -2979,5 +3000,885 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     expect(
       await screen.findByRole("heading", { name: "Version Four Agent Update" }),
     ).toBeInTheDocument();
+  });
+
+  it("flushes Design Studio edits immediately on Cmd+S in both inline and dialog modes", async () => {
+    let latestVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Octant Studio</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    const reviseDocument = vi.fn(
+      async (request: {
+        readonly versionId: typeof readyVersion.version.versionId;
+        readonly blocks: typeof readyVersion.version.definition.blocks;
+        readonly title: string;
+      }) => {
+        latestVersion = {
+          ...latestVersion,
+          version: {
+            ...latestVersion.version,
+            versionId: request.versionId,
+            sequence: latestVersion.version.sequence + 1,
+            definition: {
+              ...latestVersion.version.definition,
+              title: request.title,
+              blocks: [...request.blocks],
+            },
+          },
+        };
+        return {
+          kind: "accepted" as const,
+          canvasId: canvasTab.canvasId,
+          versionId: request.versionId,
+          sequence: latestVersion.version.sequence,
+        };
+      },
+    );
+    const client = {
+      ...createCanvasClient(latestVersion),
+      get: vi.fn(async () => latestVersion),
+      history: vi.fn(async () => ({
+        kind: "ready" as const,
+        history: {
+          canvasId: canvasTab.canvasId,
+          currentVersionId: latestVersion.version.versionId,
+          entries: [
+            {
+              versionId: latestVersion.version.versionId,
+              sequence: latestVersion.version.sequence,
+              createdAt: latestVersion.version.createdAt,
+              createdBy: latestVersion.version.createdBy,
+              title: latestVersion.version.definition.title,
+            },
+          ],
+        },
+      })),
+      reviseDocument,
+    };
+
+    render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+
+    // Inline mode edit + Cmd+S from the Studio root (non-input focus, where
+    // DesignStudio's capture listener owns Cmd+S) flushes immediately.
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    const inlineText = screen.getByTestId("design-inspector-text");
+    fireEvent.change(inlineText, { target: { value: "Saved Inline" } });
+    const inlineStudio = screen.getByTestId("design-studio");
+    inlineStudio.focus();
+    fireEvent.keyDown(inlineStudio, { key: "s", metaKey: true });
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+
+    // Expanded dialog mode edit + Ctrl+S from the dialog Studio also flushes immediately.
+    fireEvent.click(screen.getByTestId("design-studio-expand"));
+    const dialog = await screen.findByRole("dialog", { name: "Design Studio: Release Bento" });
+    const dialogLayer = dialog.querySelector<HTMLElement>(
+      '[data-testid="design-layer-select-headline"]',
+    );
+    if (dialogLayer === null) throw new Error("Expected dialog layer button.");
+    fireEvent.click(dialogLayer);
+    const dialogText = dialog.querySelector<HTMLTextAreaElement>(
+      '[data-testid="design-inspector-text"]',
+    );
+    if (dialogText === null) throw new Error("Expected dialog inspector text field.");
+    fireEvent.change(dialogText, { target: { value: "Saved Dialog" } });
+    dialogLayer.focus();
+    fireEvent.keyDown(dialogLayer, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(2));
+  });
+
+  it("commits focused inline artboard text and inspector frame title drafts before flushing on Cmd+S", async () => {
+    let latestVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Original Headline</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    const reviseDocument = vi.fn(
+      async (request: {
+        readonly versionId: typeof readyVersion.version.versionId;
+        readonly blocks: typeof readyVersion.version.definition.blocks;
+        readonly title: string;
+      }) => {
+        latestVersion = {
+          ...latestVersion,
+          version: {
+            ...latestVersion.version,
+            versionId: request.versionId,
+            sequence: latestVersion.version.sequence + 1,
+            definition: {
+              ...latestVersion.version.definition,
+              title: request.title,
+              blocks: [...request.blocks],
+            },
+          },
+        };
+        return {
+          kind: "accepted" as const,
+          canvasId: canvasTab.canvasId,
+          versionId: request.versionId,
+          sequence: latestVersion.version.sequence,
+        };
+      },
+    );
+    const client = {
+      ...createCanvasClient(latestVersion),
+      get: vi.fn(async () => latestVersion),
+      history: vi.fn(async () => ({
+        kind: "ready" as const,
+        history: {
+          canvasId: canvasTab.canvasId,
+          currentVersionId: latestVersion.version.versionId,
+          entries: [
+            {
+              versionId: latestVersion.version.versionId,
+              sequence: latestVersion.version.sequence,
+              createdAt: latestVersion.version.createdAt,
+              createdBy: latestVersion.version.createdBy,
+              title: latestVersion.version.definition.title,
+            },
+          ],
+        },
+      })),
+      reviseDocument,
+    };
+
+    const { container } = render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+
+    // 1. Frame title draft in the inspector: type without blurring or pressing Enter, then Cmd+S.
+    const frameTitleInput = screen.getByTestId<HTMLInputElement>("design-inspector-frame-title");
+    frameTitleInput.focus();
+    fireEvent.change(frameTitleInput, { target: { value: "  Hero Launch  " } });
+    expect(reviseDocument).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(frameTitleInput, { key: "s", metaKey: true });
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const savedTitleBlock = reviseDocument.mock.calls[0]?.[0].blocks[0];
+    expect(savedTitleBlock?.kind).toBe("design");
+    if (savedTitleBlock?.kind !== "design") throw new Error("Expected design block.");
+    expect(savedTitleBlock.frames[0]?.title).toBe("Hero Launch");
+
+    // Subsequent blur after Cmd+S must not emit a duplicate revision.
+    fireEvent.blur(frameTitleInput);
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+
+    // 2. Inline artboard text draft: double-click a leaf text layer, edit without blurring, then Ctrl+S.
+    const iframe = container.querySelector<HTMLIFrameElement>("iframe.design-studio__iframe");
+    if (iframe === null) throw new Error("Expected Design Studio iframe.");
+    const fakeHeadline = document.createElement("h1");
+    fakeHeadline.setAttribute("data-octant-id", "headline");
+    fakeHeadline.textContent = "Original Headline";
+    fakeHeadline.getBoundingClientRect = () =>
+      ({
+        left: 20,
+        top: 30,
+        width: 240,
+        height: 40,
+        right: 260,
+        bottom: 70,
+        x: 20,
+        y: 30,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const fakeDoc = {
+      elementFromPoint: () => fakeHeadline,
+      querySelector: (selector: string) =>
+        selector === '[data-octant-id="headline"]' ? fakeHeadline : null,
+    };
+    Object.defineProperty(iframe, "contentDocument", {
+      configurable: true,
+      get: () => fakeDoc,
+    });
+
+    const overlay = screen.getByTestId("design-studio-overlay-frame-1");
+    fireEvent.doubleClick(overlay, { clientX: 40, clientY: 50 });
+    const inlineInput = await screen.findByTestId<HTMLInputElement>("design-studio-inline-text");
+    inlineInput.focus();
+    fireEvent.change(inlineInput, { target: { value: "Saved From Inline Editor" } });
+    expect(reviseDocument).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(inlineInput, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(2));
+    const savedInlineBlock = reviseDocument.mock.calls[1]?.[0].blocks[0];
+    expect(savedInlineBlock?.kind).toBe("design");
+    if (savedInlineBlock?.kind !== "design") throw new Error("Expected design block.");
+    expect(savedInlineBlock.frames[0]?.html).toContain("Saved From Inline Editor");
+  });
+
+  it("prints only the exported Canvas HTML inside a sandboxed print iframe instead of calling globalThis.print on the app shell", async () => {
+    const designVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Print Me</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    const exportedHtml =
+      "<!DOCTYPE html><html><body><main><h1>Release Bento</h1></main></body></html>";
+    const htmlFile = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: canvasTab.canvasId,
+      versionId: designVersion.version.versionId,
+      fileName: "release-bento.html",
+      html: exportedHtml,
+      writesDesignMarkup: true,
+      imagesLeftOut: 0,
+    }));
+    const client = {
+      ...createCanvasClient(designVersion),
+      reviseDocument: vi.fn(async () => ({
+        kind: "accepted" as const,
+        canvasId: canvasTab.canvasId,
+        versionId: designVersion.version.versionId,
+        sequence: designVersion.version.sequence,
+      })),
+      htmlFile,
+    };
+    const shellPrint = vi.fn();
+    const framePrint = vi.fn();
+    const frameFocus = vi.fn();
+    let capturedFrame: HTMLIFrameElement | null = null;
+    const originalPrint = globalThis.print;
+    Object.defineProperty(globalThis, "print", {
+      configurable: true,
+      writable: true,
+      value: shellPrint,
+    });
+    const originalAppend = document.body.append.bind(document.body);
+    const appendSpy = vi.spyOn(document.body, "append").mockImplementation((...nodes) => {
+      originalAppend(...nodes);
+      for (const node of nodes) {
+        if (
+          node instanceof HTMLIFrameElement &&
+          node.getAttribute("data-octant-print-frame") === "true" &&
+          node.contentWindow !== null
+        ) {
+          capturedFrame = node;
+          Object.defineProperty(node.contentWindow, "print", {
+            configurable: true,
+            writable: true,
+            value: framePrint,
+          });
+          Object.defineProperty(node.contentWindow, "focus", {
+            configurable: true,
+            writable: true,
+            value: frameFocus,
+          });
+        }
+      }
+    });
+
+    try {
+      render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+      await screen.findByTestId("design-studio");
+      fireEvent.click(await screen.findByRole("button", { name: "Print / PDF" }));
+
+      await waitFor(() => expect(framePrint).toHaveBeenCalledTimes(1));
+      expect(htmlFile).toHaveBeenCalledTimes(1);
+      expect(shellPrint).not.toHaveBeenCalled();
+      expect(capturedFrame).not.toBeNull();
+      if (capturedFrame === null) throw new Error("Expected print iframe.");
+      const printFrame: HTMLIFrameElement = capturedFrame;
+      expect(printFrame.getAttribute("sandbox")).toBe("allow-same-origin allow-modals");
+      expect(printFrame.getAttribute("sandbox")).not.toContain("allow-scripts");
+      expect(printFrame.srcdoc).toBe(exportedHtml);
+      expect(screen.getByTestId("canvas-html-file-status")).toHaveTextContent(
+        "Opened the print dialog for this Canvas.",
+      );
+
+      printFrame.contentWindow?.dispatchEvent(new Event("afterprint"));
+      await waitFor(() =>
+        expect(document.querySelector('iframe[data-octant-print-frame="true"]')).toBeNull(),
+      );
+    } finally {
+      appendSpy.mockRestore();
+      Object.defineProperty(globalThis, "print", {
+        configurable: true,
+        writable: true,
+        value: originalPrint,
+      });
+    }
+  });
+
+  it("shows a failure message without unhandled rejections when initial canvas or history load rejects", async () => {
+    const rejections: unknown[] = [];
+    const onProcessRejection = (reason: unknown) => {
+      rejections.push(reason);
+    };
+    const onWindowRejection = (event: PromiseRejectionEvent) => {
+      event.preventDefault();
+      rejections.push(event.reason);
+    };
+    process.on("unhandledRejection", onProcessRejection);
+    window.addEventListener("unhandledrejection", onWindowRejection);
+    try {
+      const failingClient = createCanvasClient(readyVersion, undefined, {
+        get: vi.fn(async () => {
+          throw new Error("host unreachable");
+        }),
+        history: vi.fn(async () => {
+          throw new Error("history unreachable");
+        }),
+      } as unknown as Partial<CanvasClient>);
+
+      const first = render(<CanvasWorkspaceTab client={failingClient} tab={canvasTab} />);
+      expect(await screen.findByText("Canvas unavailable")).toBeInTheDocument();
+      expect(screen.queryByText("Loading canvas…")).toBeNull();
+      expect(screen.getByText(/host unreachable/i)).toBeInTheDocument();
+      first.unmount();
+
+      const historyFailingClient = createCanvasClient(readyVersion, undefined, {
+        history: vi.fn(async () => {
+          throw new Error("history failed");
+        }),
+      } as unknown as Partial<CanvasClient>);
+
+      render(<CanvasWorkspaceTab client={historyFailingClient} tab={canvasTab} />);
+      expect(await screen.findByRole("heading", { name: "Signed Q3 report" })).toBeInTheDocument();
+      // Let microtasks flush so any unhandled rejection would surface.
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onProcessRejection);
+      window.removeEventListener("unhandledrejection", onWindowRejection);
+    }
+  });
+
+  it("isolates only the open Design Studio dialog artboard during print and keeps inline Studio artboards in flow inside Canvas print", async () => {
+    const designBlock = decodeCanvasBlock({
+      blockId: "hero-bento",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Release Bento",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "frame-1",
+          title: "Frame 1",
+          customSize: { width: 1200, height: 900 },
+          html: '<section data-octant-id="root"><h1 data-octant-id="headline">Print Isolation</h1></section>',
+        },
+      ],
+    });
+    if (designBlock.kind !== "design") throw new Error("Expected design block.");
+    const designVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [designBlock],
+        },
+      },
+    };
+    const canvasPrintCss = extractMediaPrintCss(canvasCss);
+    const studioPrintCss = extractMediaPrintCss(designStudioCss);
+    const styleEl = document.createElement("style");
+    document.head.append(styleEl);
+
+    try {
+      const rendered = render(
+        <CanvasWorkspaceTab client={createCanvasClient(designVersion)} tab={canvasTab} />,
+      );
+      const inlineStudio = await screen.findByTestId("design-studio");
+      const canvasView = rendered.container.querySelector(".canvas-view");
+      const canvasToolbar = rendered.container.querySelector(".canvas-workspace-tab__toolbar");
+      const inlineArtboard = within(inlineStudio).getByTestId("design-studio-artboard");
+      const inlineTopbar = inlineStudio.querySelector(".design-studio__topbar");
+      const inlineFloatingBar = inlineStudio.querySelector(".design-studio__floating-bar");
+      const inlineFrameBar = inlineStudio.querySelector(".design-studio__frame-bar");
+      const inlineOverlay = inlineStudio.querySelector(".design-studio__overlay");
+      if (
+        canvasView === null ||
+        canvasToolbar === null ||
+        inlineTopbar === null ||
+        inlineFloatingBar === null ||
+        inlineFrameBar === null ||
+        inlineOverlay === null
+      ) {
+        throw new Error("Expected Canvas view and inline Design Studio elements.");
+      }
+
+      // 1. Inline Design Studio inside Canvas tab (no dialog open):
+      // Canvas view prints full-page, Canvas/Studio chrome hides, and the inline
+      // artboard stays in document flow instead of promoting over the Canvas.
+      for (const combinedPrintCss of [
+        `${canvasPrintCss}\n${studioPrintCss}`,
+        `${studioPrintCss}\n${canvasPrintCss}`,
+      ]) {
+        styleEl.textContent = combinedPrintCss;
+        expect(window.getComputedStyle(canvasView).visibility).toBe("visible");
+        expect(window.getComputedStyle(canvasView).position).toBe("fixed");
+        expect(window.getComputedStyle(canvasView).inset).toBe("0px");
+        expect(window.getComputedStyle(canvasToolbar).display).toBe("none");
+
+        expect(window.getComputedStyle(inlineArtboard).visibility).toBe("visible");
+        expect(window.getComputedStyle(inlineArtboard).position).not.toBe("fixed");
+        expect(window.getComputedStyle(inlineTopbar).display).toBe("none");
+        expect(window.getComputedStyle(inlineFloatingBar).display).toBe("none");
+        expect(window.getComputedStyle(inlineFrameBar).display).toBe("none");
+        expect(window.getComputedStyle(inlineOverlay).display).toBe("none");
+      }
+      styleEl.textContent = "";
+
+      // 2. Expanded Design Studio dialog open over the mounted Canvas tab:
+      // Canvas print rules yield completely so the background Canvas view and
+      // background inline artboard stay hidden and unpromoted while only the
+      // dialog artboard prints full-page.
+      fireEvent.click(screen.getByTestId("design-studio-expand"));
+      const dialog = await screen.findByRole("dialog", { name: "Design Studio: Release Bento" });
+      const dialogArtboard = within(dialog).getByTestId("design-studio-artboard");
+      const dialogIframe = dialog.querySelector(".design-studio__iframe");
+      const dialogTopbar = dialog.querySelector(".design-studio__topbar");
+      const dialogPanel = dialog.querySelector(".design-studio__panel");
+      const dialogFloatingBar = dialog.querySelector(".design-studio__floating-bar");
+      const dialogFrameBar = dialog.querySelector(".design-studio__frame-bar");
+      const dialogOverlay = dialog.querySelector(".design-studio__overlay");
+      if (
+        dialogIframe === null ||
+        dialogTopbar === null ||
+        dialogPanel === null ||
+        dialogFloatingBar === null ||
+        dialogFrameBar === null ||
+        dialogOverlay === null
+      ) {
+        throw new Error("Expected Design Studio dialog elements.");
+      }
+
+      for (const combinedPrintCss of [
+        `${canvasPrintCss}\n${studioPrintCss}`,
+        `${studioPrintCss}\n${canvasPrintCss}`,
+      ]) {
+        styleEl.textContent = combinedPrintCss;
+        expect(window.getComputedStyle(canvasView).visibility).toBe("hidden");
+        expect(window.getComputedStyle(canvasView).position).not.toBe("fixed");
+        expect(window.getComputedStyle(inlineArtboard).visibility).toBe("hidden");
+        expect(window.getComputedStyle(inlineArtboard).position).not.toBe("fixed");
+
+        expect(window.getComputedStyle(dialog).position).toBe("fixed");
+        expect(window.getComputedStyle(dialog).inset).toBe("0px");
+        expect(window.getComputedStyle(dialogArtboard).visibility).toBe("visible");
+        expect(window.getComputedStyle(dialogArtboard).position).toBe("fixed");
+        expect(window.getComputedStyle(dialogArtboard).inset).toBe("0px");
+        expect(window.getComputedStyle(dialogIframe).visibility).toBe("visible");
+
+        expect(window.getComputedStyle(dialogTopbar).display).toBe("none");
+        expect(window.getComputedStyle(dialogPanel).display).toBe("none");
+        expect(window.getComputedStyle(dialogFloatingBar).display).toBe("none");
+        expect(window.getComputedStyle(dialogFrameBar).display).toBe("none");
+        expect(window.getComputedStyle(dialogOverlay).display).toBe("none");
+      }
+
+      styleEl.textContent = "";
+      rendered.unmount();
+
+      // 3. Standalone Design Studio (no Canvas tab and no dialog):
+      // Studio chrome hides and the standalone artboard promotes to full-page print.
+      const standalone = render(
+        <DesignStudio
+          assetUrls={new Map()}
+          block={designBlock}
+          mode="inline"
+          onUpdateBlock={vi.fn()}
+        />,
+      );
+      const standaloneArtboard = screen.getByTestId("design-studio-artboard");
+      const standaloneTopbar = standalone.container.querySelector(".design-studio__topbar");
+      const standalonePanel = standalone.container.querySelector(".design-studio__panel");
+      const standaloneFloatingBar = standalone.container.querySelector(
+        ".design-studio__floating-bar",
+      );
+      if (standaloneTopbar === null || standalonePanel === null || standaloneFloatingBar === null) {
+        throw new Error("Expected standalone Design Studio chrome elements.");
+      }
+      styleEl.textContent = `${canvasPrintCss}\n${studioPrintCss}`;
+      expect(window.getComputedStyle(standaloneArtboard).position).toBe("fixed");
+      expect(window.getComputedStyle(standaloneArtboard).inset).toBe("0px");
+      expect(window.getComputedStyle(standaloneTopbar).display).toBe("none");
+      expect(window.getComputedStyle(standalonePanel).display).toBe("none");
+      expect(window.getComputedStyle(standaloneFloatingBar).display).toBe("none");
+    } finally {
+      styleEl.remove();
+    }
+  });
+
+  it("keeps the saved edit active and editable at the new sequence when post-save reload rejects transiently", async () => {
+    const v1Id = decodeCanvasVersionId("00000000-0000-4000-8000-000000000601");
+    const v1Version = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        versionId: v1Id,
+        sequence: 1,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Original Headline</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    let latestVersion = v1Version;
+    const historyEntries = [
+      {
+        versionId: v1Id,
+        sequence: 1,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v1Version.version.createdAt,
+        createdBy: v1Version.version.createdBy,
+        title: v1Version.version.definition.title,
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      },
+    ];
+    let getCallCount = 0;
+    const get = vi.fn<CanvasClient["get"]>(async () => {
+      getCallCount += 1;
+      if (getCallCount === 2) {
+        throw new Error("transient reload failure");
+      }
+      return latestVersion;
+    });
+    const history = vi.fn<CanvasClient["history"]>(async () => ({
+      kind: "ready" as const,
+      history: {
+        canvasId: canvasTab.canvasId,
+        currentVersionId: latestVersion.version.versionId,
+        entries: [...historyEntries],
+      },
+    }));
+    const reviseDocument = vi.fn<NonNullable<CanvasClient["reviseDocument"]>>(async (request) => {
+      const nextSequence = latestVersion.version.sequence + 1;
+      latestVersion = {
+        ...latestVersion,
+        version: {
+          ...latestVersion.version,
+          versionId: request.versionId,
+          sequence: nextSequence,
+          definition: {
+            ...latestVersion.version.definition,
+            title: request.title ?? latestVersion.version.definition.title,
+            blocks: [...request.blocks],
+          },
+        },
+      };
+      historyEntries.unshift({
+        versionId: request.versionId,
+        sequence: nextSequence,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v1Version.version.createdAt,
+        createdBy: v1Version.version.createdBy,
+        title: latestVersion.version.definition.title,
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      });
+      return {
+        kind: "accepted" as const,
+        canvasId: canvasTab.canvasId,
+        versionId: request.versionId,
+        sequence: nextSequence,
+      };
+    });
+    const client = createCanvasClient(v1Version, undefined, {
+      get,
+      history,
+      reviseDocument,
+    });
+
+    const rejections: unknown[] = [];
+    const onProcessRejection = (reason: unknown) => {
+      rejections.push(reason);
+    };
+    const onWindowRejection = (event: PromiseRejectionEvent) => {
+      event.preventDefault();
+      rejections.push(event.reason);
+    };
+    process.on("unhandledRejection", onProcessRejection);
+    window.addEventListener("unhandledrejection", onWindowRejection);
+    try {
+      render(<CanvasWorkspaceTab client={client} tab={canvasTab} />);
+      await screen.findByTestId("design-studio");
+      await waitFor(() => expect(history).toHaveBeenCalledTimes(1));
+
+      // Edit and save: reviseDocument accepts v2 (sequence 2), the post-save
+      // get() rejects transiently, and history() succeeds with v2 as head.
+      fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+      fireEvent.change(screen.getByTestId("design-inspector-text"), {
+        target: { value: "Saved Headline" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      await waitFor(() => {
+        expect(reviseDocument).toHaveBeenCalledTimes(1);
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(history).toHaveBeenCalledTimes(2);
+      });
+      expect(reviseDocument.mock.calls[0]?.[0]?.expectedSequence).toBe(1);
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      // No unhandled rejection, no historical-version downgrade, saved edit
+      // stays on screen, and editing remains enabled at v2.
+      expect(rejections).toEqual([]);
+      expect(screen.queryByTestId("canvas-historical-banner")).toBeNull();
+      expect(screen.queryByTestId("canvas-edit-status")).toBeNull();
+      expect(screen.getByRole("button", { name: "Version history, v2" })).toBeInTheDocument();
+      expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
+        "Saved Headline",
+      );
+      expect(screen.getByTestId("design-studio-layer-list").textContent).not.toContain(
+        "Original Headline",
+      );
+
+      // A subsequent edit must still be permitted and send expectedSequence: 2.
+      fireEvent.change(screen.getByTestId("design-inspector-text"), {
+        target: { value: "Follow-up Headline" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(2));
+      expect(reviseDocument.mock.calls[1]?.[0]?.expectedSequence).toBe(2);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Version history, v3" })).toBeInTheDocument(),
+      );
+      expect(screen.queryByTestId("canvas-historical-banner")).toBeNull();
+      expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
+        "Follow-up Headline",
+      );
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onProcessRejection);
+      window.removeEventListener("unhandledrejection", onWindowRejection);
+    }
+  });
+
+  it("does not overwrite a newer historical version selection when a superseded post-save reload rejects", async () => {
+    const v1Id = decodeCanvasVersionId("00000000-0000-4000-8000-000000000701");
+    const v0Id = decodeCanvasVersionId("00000000-0000-4000-8000-000000000700");
+    const makeDesignVersion = (
+      versionId: typeof v1Id,
+      sequence: number,
+      headline: string,
+      title: string,
+    ) => ({
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        versionId,
+        sequence,
+        definition: {
+          ...canvasFixture,
+          title,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: `<section data-octant-id="root"><h1 data-octant-id="headline">${headline}</h1></section>`,
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    });
+    const v0Version = makeDesignVersion(v0Id, 1, "Archived Headline", "Archived Bento");
+    const v1Version = makeDesignVersion(v1Id, 2, "Current Headline", "Current Bento");
+    let currentHeadId = v1Id;
+    const historyEntries = [
+      {
+        versionId: v1Id,
+        sequence: 2,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v1Version.version.createdAt,
+        createdBy: v1Version.version.createdBy,
+        title: "Current Bento",
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      },
+      {
+        versionId: v0Id,
+        sequence: 1,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v0Version.version.createdAt,
+        createdBy: v0Version.version.createdBy,
+        title: "Archived Bento",
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      },
+    ];
+    let rejectPostSaveGet: ((error: Error) => void) | undefined;
+    let headGetCount = 0;
+    const get = vi.fn<CanvasClient["get"]>((_canvasId, versionId) => {
+      if (versionId === String(v0Id)) return Promise.resolve(v0Version);
+      headGetCount += 1;
+      if (headGetCount === 2) {
+        return new Promise((_resolve, reject) => {
+          rejectPostSaveGet = reject;
+        });
+      }
+      return Promise.resolve(v1Version);
+    });
+    const history = vi.fn<CanvasClient["history"]>(async () => ({
+      kind: "ready" as const,
+      history: {
+        canvasId: canvasTab.canvasId,
+        currentVersionId: currentHeadId,
+        entries: [...historyEntries],
+      },
+    }));
+    const reviseDocument = vi.fn<NonNullable<CanvasClient["reviseDocument"]>>(async (request) => {
+      currentHeadId = request.versionId;
+      historyEntries.unshift({
+        versionId: request.versionId,
+        sequence: 3,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v1Version.version.createdAt,
+        createdBy: v1Version.version.createdBy,
+        title: "Current Bento",
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      });
+      return {
+        kind: "accepted" as const,
+        canvasId: canvasTab.canvasId,
+        versionId: request.versionId,
+        sequence: 3,
+      };
+    });
+    const client = createCanvasClient(v1Version, undefined, {
+      get,
+      history,
+      reviseDocument,
+    });
+
+    render(<CanvasWorkspaceTab client={client} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+    await waitFor(() => expect(history).toHaveBeenCalledTimes(1));
+
+    // Start saving v3; its post-save head get() stays in flight.
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    fireEvent.change(screen.getByTestId("design-inspector-text"), {
+      target: { value: "Saved v3 Headline" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(rejectPostSaveGet).toBeDefined());
+
+    // While the post-save get() is still pending, pick historical v1 from Version history.
+    await openVersionHistory();
+    fireEvent.click(await screen.findByTestId("canvas-version-1"));
+    await waitFor(() =>
+      expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
+        "Viewing v1 (read-only historical version)",
+      ),
+    );
+    expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
+      "Archived Headline",
+    );
+
+    // Now the superseded post-save get() rejects transiently: it must not
+    // clobber the user's selected historical v1 view.
+    await act(async () => {
+      rejectPostSaveGet?.(new Error("superseded reload failure"));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
+
+    expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
+      "Viewing v1 (read-only historical version)",
+    );
+    expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
+      "Archived Headline",
+    );
+    expect(screen.getByTestId("design-studio-layer-list").textContent).not.toContain(
+      "Saved v3 Headline",
+    );
   });
 });

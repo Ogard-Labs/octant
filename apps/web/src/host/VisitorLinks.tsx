@@ -16,8 +16,8 @@ import "../styles/hub-entrance.css";
  * This computer's visitor links and the visitor comments waiting on them, as
  * the thread's Share with visitor dialog and Settings both show them. Stop
  * sharing revokes a link at once; a comment reaches its thread only through
- * the person's Send, which taints the thread first and hands the person the
- * framed comment to send there (hub-and-spokes.md, Visitor links).
+ * Prepare comment, which taints the thread first and hands the person the
+ * framed comment to copy and paste there (hub-and-spokes.md, Visitor links).
  */
 
 export interface VisitorLink {
@@ -100,7 +100,7 @@ export const VISITOR_REFUSALS: Readonly<Record<string, string>> = {
   "unknown-link": "That link already ended.",
   "unknown-comment": "That comment is gone.",
   "taint-refused":
-    "The thread could not be marked as carrying outside content, so nothing was sent.",
+    "The thread could not be marked as carrying outside content, so nothing was prepared.",
 };
 
 const SCOPE_COPY = { read: "Read only", comment: "Can comment" } as const;
@@ -165,9 +165,11 @@ export function VisitorLinkList(props: {
     const body = await action.run(
       "visitor-comment",
       { commentId: comment.commentId, action: decision },
-      // The host dismisses instead of sending when the request's link is gone.
+      // The host dismisses instead of preparing when the request's link is gone.
       decision === "send" ? ["sent", "dismissed"] : "dismissed",
-      decision === "send" ? "Octant could not send that comment." : "Octant could not dismiss it.",
+      decision === "send"
+        ? "Octant could not prepare that comment."
+        : "Octant could not dismiss it.",
       VISITOR_REFUSALS,
     );
     const text = field(body, "text");
@@ -175,7 +177,7 @@ export function VisitorLinkList(props: {
     if (decision === "send" && field(body, "status") === "dismissed") {
       action.say({
         kind: "error",
-        text: "Nothing was sent: the request's link no longer exists, so Octant dismissed it.",
+        text: "Nothing was prepared: the request's link no longer exists, so Octant dismissed it.",
       });
     }
     if (decision === "dismiss" && body !== undefined) {
@@ -190,18 +192,20 @@ export function VisitorLinkList(props: {
     <>
       {sent === undefined ? null : (
         <div
-          aria-label="Comment to send"
+          aria-label="Prepared comment for thread"
           className="settings-panel__stack"
           ref={sentPanel}
           role="group"
           tabIndex={-1}
         >
           <p className="setrow-hint">
-            The thread now carries outside content. Send this as your next message there:
+            The thread is now marked as carrying outside content, and this comment has not been
+            posted automatically. Copy it and paste it as your next message in the thread:
           </p>
           <pre className="setrow-hint hub-entrance__secret">{visitorText(sent)}</pre>
           <p className="setrow-hint" id={keepId}>
-            Octant cannot show this again, so press Done before you send another request.
+            Copy this comment before pressing Done—Octant cannot show it again, and you must press
+            Done before preparing another request.
           </p>
           <div className="host-settings__controls">
             <OctantButton
@@ -209,7 +213,7 @@ export function VisitorLinkList(props: {
                 void copyToClipboard(visitorText(sent)).then((copied) =>
                   action.say(
                     copied
-                      ? { kind: "success", text: "Comment copied." }
+                      ? { kind: "success", text: "Comment copied. Paste it into the thread." }
                       : {
                           kind: "error",
                           text: "The comment could not be copied. Select it instead.",
@@ -219,7 +223,7 @@ export function VisitorLinkList(props: {
               }
               size="sm"
             >
-              Copy comment
+              Copy for thread
             </OctantButton>
             <OctantButton onClick={() => setSent(undefined)} size="sm" variant="secondary">
               Done
@@ -248,15 +252,15 @@ export function VisitorLinkList(props: {
                 <p className="setrow-hint">{formatWhen(comment.at, props.now)}</p>
                 <div className="setrow-control">
                   <OctantButton
-                    aria-label={`Send the visitor's request: ${visitorText(comment.text).slice(0, 40)}`}
+                    aria-label={`Prepare comment for the visitor's request: ${visitorText(comment.text).slice(0, 40)}`}
                     aria-describedby={stale ? staleId : sent === undefined ? undefined : keepId}
-                    // Another Send would put its comment over this one, which
+                    // Preparing another request would replace this framed comment, which
                     // the host cannot hand out again.
                     disabled={action.busy || stale || sent !== undefined}
                     onClick={() => void decide(comment, "send")}
                     size="sm"
                   >
-                    Send
+                    Prepare comment
                   </OctantButton>
                   <OctantButton
                     aria-label={`Dismiss the visitor's request: ${visitorText(comment.text).slice(0, 40)}`}

@@ -338,7 +338,7 @@ export default function ArtifactsModule(props: Props) {
     );
   }
 
-  if (!threadCardsLoaded && state.status === "loading") {
+  if (!threadCardsLoaded && (state.status === "loading" || projectId === undefined)) {
     return <OctantEmpty state="loading" title="Loading artifacts" />;
   }
 
@@ -395,32 +395,53 @@ export default function ArtifactsModule(props: Props) {
     );
   }
 
+  if (projectId === undefined && canCreateDesign) {
+    return (
+      <section aria-label="Thread artifacts" className="dock-canvas-tool">
+        {createError === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {createError}
+          </OctantAlert>
+        )}
+        <OctantEmpty
+          action={
+            <OctantButton
+              data-testid="dock-new-design"
+              disabled={creatingDesign}
+              onClick={() => void handleCreateDesign()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              <PenLine aria-hidden="true" size={12} />
+              {creatingDesign ? "Creating design…" : "New design"}
+            </OctantButton>
+          }
+          detail="Artifacts created in this Chat thread show here."
+          icon={<Compass size={16} />}
+          layout="line"
+          title="No artifacts yet"
+        />
+      </section>
+    );
+  }
+
   if (state.status === "loading") return <OctantEmpty state="loading" title="Loading artifacts" />;
   if (state.status === "unavailable") {
     return (
-      <OctantEmpty
-        {...(canCreateDesign && projectId === undefined
-          ? {
-              action: (
-                <OctantButton
-                  data-testid="dock-new-design"
-                  disabled={creatingDesign}
-                  onClick={() => void handleCreateDesign()}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  <PenLine aria-hidden="true" size={12} />
-                  {creatingDesign ? "Creating design…" : "New design"}
-                </OctantButton>
-              ),
-            }
-          : {})}
-        detail={state.message}
-        icon={<Compass size={16} />}
-        layout="line"
-        title="Artifacts are unavailable"
-      />
+      <div className="dock-canvas-tool">
+        {createError === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {createError}
+          </OctantAlert>
+        )}
+        <OctantEmpty
+          detail={state.message}
+          icon={<Compass size={16} />}
+          layout="line"
+          title="Artifacts are unavailable"
+        />
+      </div>
     );
   }
 

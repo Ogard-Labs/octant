@@ -7,8 +7,18 @@ import {
   type ThreadGoal,
 } from "@octant/contracts";
 import { WORK_GOAL_LOOP_CEILING, goalLoopBurnDown, goalLoopPauseText } from "@octant/domain";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
+
+/**
+ * How often an open panel re-reads an active loop. A running loop advances its
+ * rounds and aggregate version in the background, so a panel left open without
+ * polling would show stale round counts and fail Pause/Stop on stale-version.
+ */
+export const GOAL_LOOP_REFRESH_INTERVAL_MS = 5_000;
+
+const READ_ERROR_NOTICE = "The loop could not be read.";
 
 export interface GoalLoopPanelProps {
   readonly client?: GoalLoopClient;
@@ -37,44 +47,105 @@ const LIMIT_LABEL = {
  * re-derived here.
  */
 export function GoalLoopPanel(props: GoalLoopPanelProps) {
-  const { client, threadId } = props;
+  const { client, goal, threadId } = props;
+  const goalId = goal === null ? undefined : String(goal.id);
+  const goalVersion = goal?.version;
   const [projection, setProjection] = useState<GoalLoopProjection>({ loop: null, rounds: [] });
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const generationRef = useRef(0);
+  const inFlightTokenRef = useRef<number | undefined>(undefined);
 
-  const reload = useCallback(async () => {
-    if (client === undefined) return;
-    try {
-      setProjection(await client.read(threadId));
-    } catch {
-      setNotice("The loop could not be read.");
-    }
-  }, [client, threadId]);
+  const reload = useCallback(
+    async (options?: { readonly skipIfInFlight?: boolean }) => {
+      if (client === undefined || goalId === undefined) return;
+      if (
+        options?.skipIfInFlight === true &&
+        inFlightTokenRef.current !== undefined &&
+        inFlightTokenRef.current === generationRef.current
+      ) {
+        return;
+      }
+      const token = ++generationRef.current;
+      inFlightTokenRef.current = token;
+      try {
+        const next = await client.read(threadId);
+        if (token !== generationRef.current) return;
+        setProjection(next);
+        setNotice((current) => (current === READ_ERROR_NOTICE ? undefined : current));
+      } catch {
+        if (token !== generationRef.current) return;
+        setNotice(READ_ERROR_NOTICE);
+      } finally {
+        if (inFlightTokenRef.current === token) {
+          inFlightTokenRef.current = undefined;
+        }
+      }
+    },
+    [client, goalId, threadId],
+  );
 
   useEffect(() => {
     void reload();
-  }, [reload]);
+    return () => {
+      generationRef.current += 1;
+      inFlightTokenRef.current = undefined;
+    };
+  }, [goalVersion, reload]);
 
   const loop = projection.loop;
-  const goal = props.goal;
+  const loopStatus = loop?.status;
+  const refreshing =
+    !busy &&
+    client !== undefined &&
+    goal !== null &&
+    (loopStatus === "running" || loopStatus === "paused" || loopStatus === "awaiting-approval");
+  useEffect(() => {
+    if (!refreshing) return;
+    return scheduleVisibleInterval(() => {
+      void reload({ skipIfInFlight: true });
+    }, GOAL_LOOP_REFRESH_INTERVAL_MS);
+  }, [refreshing, reload]);
+
   if (client === undefined || goal === null) return null;
 
   const run = async (command: Parameters<GoalLoopClient["execute"]>[0]) => {
     setBusy(true);
+    const token = ++generationRef.current;
+    inFlightTokenRef.current = token;
     try {
       const result = await client.execute(command);
+      if (token !== generationRef.current) return;
       if (result.kind === "goal-loop-refused") {
         setNotice(result.message);
+        if (result.reason === "stale-version") {
+          await reload();
+        }
         return;
       }
       setNotice(undefined);
       setProjection({ loop: result.loop, rounds: result.rounds });
     } catch (error) {
+      if (token !== generationRef.current) return;
       setNotice(error instanceof Error ? error.message : "The loop command failed.");
     } finally {
+      if (inFlightTokenRef.current === token) {
+        inFlightTokenRef.current = undefined;
+      }
       setBusy(false);
     }
   };
+
+  const startLoop = (expectedVersion: GoalLoop["version"]) =>
+    void run({
+      kind: "start-goal-loop",
+      threadId,
+      expectedVersion,
+      loopId: decodeGoalLoopId(crypto.randomUUID()),
+      goalId: goal.id,
+      ceiling: WORK_GOAL_LOOP_CEILING,
+      trigger: { kind: "continuous" },
+    });
 
   if (loop === null) {
     return (
@@ -87,17 +158,7 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
         </p>
         <OctantButton
           disabled={busy}
-          onClick={() =>
-            void run({
-              kind: "start-goal-loop",
-              threadId,
-              expectedVersion: decodeAggregateVersion(0),
-              loopId: decodeGoalLoopId(crypto.randomUUID()),
-              goalId: goal.id,
-              ceiling: WORK_GOAL_LOOP_CEILING,
-              trigger: { kind: "continuous" },
-            })
-          }
+          onClick={() => startLoop(decodeAggregateVersion(0))}
           type="button"
           variant="secondary"
         >
@@ -114,6 +175,7 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
 
   const burn = goalLoopBurnDown(goal.budget, goal.usage);
   const percent = Math.round(burn.fractionSpent * 100);
+  const terminal = loop.status === "stopped" || loop.status === "complete";
 
   return (
     <section aria-label="Goal loop" className="goal-loop">
@@ -147,7 +209,16 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
       )}
 
       <div className="goal-loop__actions">
-        {loop.status === "running" ? (
+        {terminal ? (
+          <OctantButton
+            disabled={busy}
+            onClick={() => startLoop(loop.version)}
+            type="button"
+            variant="secondary"
+          >
+            Start loop
+          </OctantButton>
+        ) : loop.status === "running" ? (
           <OctantButton
             disabled={busy}
             onClick={() =>
@@ -158,7 +229,7 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
           >
             Pause
           </OctantButton>
-        ) : loop.status === "stopped" || loop.status === "complete" ? null : (
+        ) : (
           <OctantButton
             disabled={busy}
             onClick={() =>
@@ -170,7 +241,7 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
             Resume
           </OctantButton>
         )}
-        {loop.status === "stopped" || loop.status === "complete" ? null : (
+        {terminal ? null : (
           <OctantButton
             disabled={busy}
             onClick={() =>
@@ -182,7 +253,7 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
             Stop
           </OctantButton>
         )}
-        {loop.status === "stopped" || loop.status === "complete" ? null : (
+        {terminal ? null : (
           <OctantButton
             disabled={busy || loop.ceiling.tools === false}
             onClick={() =>

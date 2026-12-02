@@ -252,6 +252,7 @@ export interface DesignArtboardProps {
     kind: "box" | "text",
   ) => void;
   readonly onCommentAt?: (frameId: string, layerId: string | undefined, label: string) => void;
+  readonly registerDraftCommitter?: (commit: () => void) => () => void;
 }
 
 type ResizeHandle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
@@ -335,6 +336,7 @@ export function DesignArtboard({
   onMoveLayerPosition,
   onInsertElementAt,
   onCommentAt,
+  registerDraftCommitter,
 }: DesignArtboardProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
@@ -495,6 +497,7 @@ export function DesignArtboard({
                 ? {}
                 : { selectedLayerId: frameSelectedLayerId })}
               {...(onCommentAt === undefined ? {} : { onCommentAt })}
+              {...(registerDraftCommitter === undefined ? {} : { registerDraftCommitter })}
               {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
               {...(theme === undefined ? {} : { theme })}
             />
@@ -527,6 +530,7 @@ function StudioFrameCanvas({
   onMoveLayerPosition,
   onInsertElementAt,
   onCommentAt,
+  registerDraftCommitter,
 }: {
   readonly block: CanvasDesignBlock;
   readonly frame: CanvasDesignFrame;
@@ -567,6 +571,7 @@ function StudioFrameCanvas({
     kind: "box" | "text",
   ) => void;
   readonly onCommentAt?: (frameId: string, layerId: string | undefined, label: string) => void;
+  readonly registerDraftCommitter?: (commit: () => void) => () => void;
 }) {
   const frameId = String(frame.frameId);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -579,6 +584,8 @@ function StudioFrameCanvas({
     | { readonly layerId: string; readonly value: string; readonly rect: StudioElementRect }
     | undefined
   >(undefined);
+  const inlineEditRef = useRef(inlineEdit);
+  inlineEditRef.current = inlineEdit;
   const [resizeDraft, setResizeDraft] = useState<StudioElementRect | undefined>(undefined);
   const [moveDraft, setMoveDraft] = useState<StudioElementRect | undefined>(undefined);
   const suppressNextClickRef = useRef(false);
@@ -665,12 +672,14 @@ function StudioFrameCanvas({
   useEffect(() => {
     if (readOnly) {
       inlineEditSettledRef.current = true;
+      inlineEditRef.current = undefined;
       setInlineEdit(undefined);
     }
   }, [readOnly]);
 
   useEffect(() => {
     inlineEditSettledRef.current = true;
+    inlineEditRef.current = undefined;
     setInlineEdit(undefined);
   }, [frame.html, frameId]);
 
@@ -797,21 +806,37 @@ function StudioFrameCanvas({
     if (rect === undefined) return;
     onSelect({ frameId, layerId: hitId });
     inlineEditSettledRef.current = false;
-    setInlineEdit({
+    const nextInlineEdit = {
       layerId: hitId,
       value: element.textContent ?? "",
       rect,
-    });
+    };
+    inlineEditRef.current = nextInlineEdit;
+    setInlineEdit(nextInlineEdit);
   };
 
   const commitInlineEdit = (current: { readonly layerId: string; readonly value: string }) => {
     if (inlineEditSettledRef.current) return;
     inlineEditSettledRef.current = true;
+    inlineEditRef.current = undefined;
     setInlineEdit(undefined);
     if (!readOnly) {
       onCommitInlineText(frameId, current.layerId, current.value);
     }
   };
+
+  const commitInlineEditRef = useRef(commitInlineEdit);
+  commitInlineEditRef.current = commitInlineEdit;
+
+  useEffect(() => {
+    if (registerDraftCommitter === undefined) return;
+    return registerDraftCommitter(() => {
+      const pending = inlineEditRef.current;
+      if (pending !== undefined) {
+        commitInlineEditRef.current(pending);
+      }
+    });
+  }, [registerDraftCommitter]);
 
   const beginResize = (handle: ResizeHandle, event: PointerEvent<HTMLButtonElement>) => {
     if (selectedLayerId === undefined || selectedRect === undefined) return;
@@ -1070,11 +1095,14 @@ function StudioFrameCanvas({
                 autoFocus
                 data-testid="design-studio-inline-text"
                 onBlur={() => commitInlineEdit(inlineEdit)}
-                onChange={(event) =>
-                  setInlineEdit((prev) =>
-                    prev === undefined ? undefined : { ...prev, value: event.target.value },
-                  )
-                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  const currentInline = inlineEditRef.current;
+                  const nextInline =
+                    currentInline === undefined ? undefined : { ...currentInline, value };
+                  inlineEditRef.current = nextInline;
+                  setInlineEdit(nextInline);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
@@ -1082,6 +1110,7 @@ function StudioFrameCanvas({
                   } else if (event.key === "Escape") {
                     event.preventDefault();
                     inlineEditSettledRef.current = true;
+                    inlineEditRef.current = undefined;
                     setInlineEdit(undefined);
                   }
                 }}

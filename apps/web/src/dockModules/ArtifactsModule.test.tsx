@@ -351,3 +351,38 @@ it("forwards live agentEditing and live revision updates when the dock thread ru
 
   expect(await screen.findByRole("heading", { name: "Launch plan v2" })).toBeVisible();
 });
+
+it("shows an honest empty state and surfaces createError for a Project-less Chat thread with no artifacts yet", async () => {
+  const threadId = "11111111-1111-4111-8111-111111111114";
+  const create = vi.fn(async () => ({
+    kind: "denied" as const,
+    denialCode: "unavailable" as const,
+    message: "Design creation failed on this host.",
+  }));
+  const canvasClient = {
+    threadReferenceCards: vi.fn(async () => ({
+      mode: "chat" as const,
+      threadId,
+      projectId: null,
+      cards: [],
+    })),
+    create,
+    get: vi.fn(async () => ({ kind: "unavailable" as const })),
+  };
+
+  render(
+    <ArtifactsModule
+      canvasClient={canvasClient as never}
+      serverUrl="http://127.0.0.1:4000"
+      subject={{ mode: "chat", threadId }}
+      windowCapability="cap"
+    />,
+  );
+
+  expect(await screen.findByText("No artifacts yet")).toBeVisible();
+  expect(screen.queryByText("Artifacts are unavailable")).toBeNull();
+
+  fireEvent.click(screen.getByTestId("dock-new-design"));
+  expect(await screen.findByText("Design creation failed on this host.")).toBeVisible();
+  expect(create).toHaveBeenCalledTimes(1);
+});

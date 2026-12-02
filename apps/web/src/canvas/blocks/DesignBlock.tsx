@@ -294,6 +294,7 @@ function StaticDesignBlock({
             readOnly={editRuntime === undefined}
             shortcutsActive={!studioOpen && playingInline === undefined}
             {...(editRuntime?.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
+            {...(editRuntime?.onSave === undefined ? {} : { onSave: editRuntime.onSave })}
             {...(editRuntime?.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
             {...(fontRuntime === undefined ? {} : { fontRuntime })}
             {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
@@ -338,6 +339,7 @@ function StaticDesignBlock({
                     ? {}
                     : { onDiscardReload: dialogDiscardReload })}
                   {...(editRuntime?.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
+                  {...(editRuntime?.onSave === undefined ? {} : { onSave: editRuntime.onSave })}
                   {...(editRuntime?.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
                   {...(fontRuntime === undefined ? {} : { fontRuntime })}
                   {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
@@ -416,6 +418,7 @@ function StaticDesignBlock({
                   ? {}
                   : { onDiscardReload: dialogDiscardReload })}
                 {...(editRuntime.onRedo === undefined ? {} : { onRedo: editRuntime.onRedo })}
+                {...(editRuntime.onSave === undefined ? {} : { onSave: editRuntime.onSave })}
                 {...(editRuntime.onUndo === undefined ? {} : { onUndo: editRuntime.onUndo })}
                 {...(fontRuntime === undefined ? {} : { fontRuntime })}
                 {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}

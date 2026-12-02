@@ -77,6 +77,7 @@ export interface DesignStudioProps {
   readonly canRedo?: boolean;
   readonly onUndo?: () => void;
   readonly onRedo?: () => void;
+  readonly onSave?: () => void;
   readonly onUpdateBlock: (block: CanvasDesignBlock, coalesceKey?: string) => void;
   readonly onAttachDesignElement?: (target: {
     readonly kind: "frame";
@@ -333,6 +334,7 @@ export function DesignStudio({
   canRedo = false,
   onUndo,
   onRedo,
+  onSave,
   onUpdateBlock,
   onAttachDesignElement,
   onQuickExport,
@@ -880,9 +882,41 @@ export function DesignStudio({
   }, [compact]);
 
   useEffect(() => {
+    if (onAttachDesignElement === undefined && tool === "comment") {
+      setTool("select");
+    }
+  }, [onAttachDesignElement, tool]);
+
+  const handleAttachDesignElement = useCallback(
+    (frameId: string, _layerId: string | undefined, label: string) => {
+      if (onAttachDesignElement === undefined) return;
+      onAttachDesignElement({
+        kind: "frame",
+        blockId: String(block.blockId),
+        frameId,
+        label,
+      });
+      setNotice(`Attached ${label} to thread composer.`);
+    },
+    [block.blockId, onAttachDesignElement],
+  );
+
+  const draftCommittersRef = useRef(new Set<() => void>());
+  const registerDraftCommitter = useCallback((commit: () => void) => {
+    draftCommittersRef.current.add(commit);
+    return () => {
+      draftCommittersRef.current.delete(commit);
+    };
+  }, []);
+  const commitPendingDrafts = useCallback(() => {
+    for (const commit of draftCommittersRef.current) {
+      commit();
+    }
+  }, []);
+
+  useEffect(() => {
     if (!shortcutsActive) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isEditableFocus(event.target)) return;
       if (mode === "inline") {
         if (document.querySelector('[role="dialog"]') !== null) return;
         // Scope inline Studio shortcuts strictly to the editor that owns focus so
@@ -897,6 +931,13 @@ export function DesignStudio({
         if (!insideThisStudio) return;
       }
       const key = event.key.toLowerCase();
+      if (!readOnly && (event.metaKey || event.ctrlKey) && key === "s") {
+        event.preventDefault();
+        commitPendingDrafts();
+        onSave?.();
+        return;
+      }
+      if (isEditableFocus(event.target)) return;
       if (!readOnly && (event.metaKey || event.ctrlKey) && key === "z") {
         event.preventDefault();
         if (event.shiftKey) onRedo?.();
@@ -906,10 +947,6 @@ export function DesignStudio({
       if (!readOnly && event.ctrlKey && !event.metaKey && key === "y") {
         event.preventDefault();
         onRedo?.();
-        return;
-      }
-      if (!readOnly && (event.metaKey || event.ctrlKey) && key === "s") {
-        event.preventDefault();
         return;
       }
       if (
@@ -937,7 +974,7 @@ export function DesignStudio({
         if (preset !== undefined) handleAddFrame(preset);
       } else if (!readOnly && key === "r") setTool("box");
       else if (!readOnly && key === "t") setTool("text");
-      else if (key === "c") setTool("comment");
+      else if (key === "c" && onAttachDesignElement !== undefined) setTool("comment");
       else if (key === "0") handleResetView();
       else if (key === "=" || key === "+") {
         setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100));
@@ -977,13 +1014,16 @@ export function DesignStudio({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
     activeFrameId,
+    commitPendingDrafts,
     handleAddFrame,
     handleDeleteLayer,
     handleDuplicateLayer,
     handleResetView,
     handleSetLayerStyle,
     mode,
+    onAttachDesignElement,
     onRedo,
+    onSave,
     onUndo,
     readOnly,
     selectedLayer,
@@ -1251,6 +1291,7 @@ export function DesignStudio({
             onZoomChange={setZoom}
             pan={pan}
             readOnly={readOnly}
+            registerDraftCommitter={registerDraftCommitter}
             selection={selection}
             shortcutsActive={shortcutsActive && (mode === "dialog" || studioFocused)}
             tool={tool}
@@ -1259,13 +1300,7 @@ export function DesignStudio({
             {...(onAttachDesignElement === undefined
               ? {}
               : {
-                  onCommentAt: (frameId, _layerId, label) =>
-                    onAttachDesignElement({
-                      kind: "frame",
-                      blockId: String(block.blockId),
-                      frameId,
-                      label,
-                    }),
+                  onCommentAt: handleAttachDesignElement,
                 })}
             {...(effectiveResolvedFonts === undefined
               ? {}
@@ -1402,6 +1437,7 @@ export function DesignStudio({
             onSetLayerStyle={handleSetLayerStyle}
             onSetLayerText={(layerId, text) => handleSetLayerText(activeFrameId, layerId, text)}
             onUpdateFrameMeta={handleUpdateFrameMeta}
+            registerDraftCommitter={registerDraftCommitter}
             {...(effectiveResolvedFonts === undefined
               ? {}
               : { resolvedFonts: effectiveResolvedFonts })}
@@ -1409,13 +1445,7 @@ export function DesignStudio({
             {...(onAttachDesignElement === undefined
               ? {}
               : {
-                  onAttachLayer: (frameId, _layerId, label) =>
-                    onAttachDesignElement({
-                      kind: "frame",
-                      blockId: String(block.blockId),
-                      frameId,
-                      label,
-                    }),
+                  onAttachLayer: handleAttachDesignElement,
                 })}
             {...(onQuickExport === undefined ? {} : { onQuickExport })}
             {...(selectedLayer === undefined ? {} : { selectedLayer })}

@@ -59,6 +59,7 @@ export interface DesignInspectorPanelProps {
     },
   ) => void;
   readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
+  readonly registerDraftCommitter?: (commit: () => void) => () => void;
 }
 
 const DISPLAY_OPTIONS: ReadonlyArray<OctantSelectOption> = [
@@ -162,6 +163,7 @@ export function DesignInspectorPanel({
   onRemoveDesignFont,
   onUpdateFrameMeta,
   onQuickExport,
+  registerDraftCommitter,
 }: DesignInspectorPanelProps) {
   const [catalog, setCatalog] = useState<ReadonlyArray<CanvasDesignFontCatalogEntry>>([]);
   const [googleFamilyInput, setGoogleFamilyInput] = useState("");
@@ -283,22 +285,32 @@ export function DesignInspectorPanel({
   const [frameTitleDraft, setFrameTitleDraft] = useState<string | undefined>(undefined);
   const [frameWidthDraft, setFrameWidthDraft] = useState<string | undefined>(undefined);
   const [frameHeightDraft, setFrameHeightDraft] = useState<string | undefined>(undefined);
+  const frameTitleDraftRef = useRef<string | undefined>(frameTitleDraft);
+  const frameWidthDraftRef = useRef<string | undefined>(frameWidthDraft);
+  const frameHeightDraftRef = useRef<string | undefined>(frameHeightDraft);
+  frameTitleDraftRef.current = frameTitleDraft;
+  frameWidthDraftRef.current = frameWidthDraft;
+  frameHeightDraftRef.current = frameHeightDraft;
 
   useEffect(() => {
+    frameTitleDraftRef.current = undefined;
     setFrameTitleDraft(undefined);
   }, [activeFrameId, activeFrame.title]);
 
   useEffect(() => {
+    frameWidthDraftRef.current = undefined;
     setFrameWidthDraft(undefined);
   }, [activeFrameId, dims.width]);
 
   useEffect(() => {
+    frameHeightDraftRef.current = undefined;
     setFrameHeightDraft(undefined);
   }, [activeFrameId, dims.height]);
 
   const commitFrameTitleDraft = (raw: string | undefined) => {
     if (raw === undefined) return;
     const trimmed = raw.trim();
+    frameTitleDraftRef.current = undefined;
     setFrameTitleDraft(undefined);
     if (trimmed !== "" && trimmed !== activeFrame.title) {
       onUpdateFrameMeta(activeFrameId, { title: trimmed });
@@ -320,6 +332,7 @@ export function DesignInspectorPanel({
       CANVAS_DESIGN_FRAME_MIN_WIDTH,
       CANVAS_DESIGN_FRAME_MAX_WIDTH,
     );
+    frameWidthDraftRef.current = undefined;
     setFrameWidthDraft(undefined);
     if (width !== undefined && width !== dims.width) {
       onUpdateFrameMeta(activeFrameId, {
@@ -335,6 +348,7 @@ export function DesignInspectorPanel({
       CANVAS_DESIGN_FRAME_MIN_HEIGHT,
       CANVAS_DESIGN_FRAME_MAX_HEIGHT,
     );
+    frameHeightDraftRef.current = undefined;
     setFrameHeightDraft(undefined);
     if (height !== undefined && height !== dims.height) {
       onUpdateFrameMeta(activeFrameId, {
@@ -342,6 +356,61 @@ export function DesignInspectorPanel({
       });
     }
   };
+
+  const commitPendingFrameDrafts = () => {
+    const rawTitle = frameTitleDraftRef.current;
+    const rawWidth = frameWidthDraftRef.current;
+    const rawHeight = frameHeightDraftRef.current;
+    if (rawTitle === undefined && rawWidth === undefined && rawHeight === undefined) return;
+
+    frameTitleDraftRef.current = undefined;
+    frameWidthDraftRef.current = undefined;
+    frameHeightDraftRef.current = undefined;
+    setFrameTitleDraft(undefined);
+    setFrameWidthDraft(undefined);
+    setFrameHeightDraft(undefined);
+
+    const trimmedTitle = rawTitle?.trim();
+    const nextTitle =
+      trimmedTitle !== undefined && trimmedTitle !== "" && trimmedTitle !== activeFrame.title
+        ? trimmedTitle
+        : undefined;
+    const parsedWidth =
+      rawWidth === undefined
+        ? undefined
+        : parseBoundedFrameInt(
+            rawWidth,
+            CANVAS_DESIGN_FRAME_MIN_WIDTH,
+            CANVAS_DESIGN_FRAME_MAX_WIDTH,
+          );
+    const parsedHeight =
+      rawHeight === undefined
+        ? undefined
+        : parseBoundedFrameInt(
+            rawHeight,
+            CANVAS_DESIGN_FRAME_MIN_HEIGHT,
+            CANVAS_DESIGN_FRAME_MAX_HEIGHT,
+          );
+    const nextWidth = parsedWidth ?? dims.width;
+    const nextHeight = parsedHeight ?? dims.height;
+    const sizeChanged = nextWidth !== dims.width || nextHeight !== dims.height;
+    if (nextTitle !== undefined || sizeChanged) {
+      onUpdateFrameMeta(activeFrameId, {
+        ...(nextTitle === undefined ? {} : { title: nextTitle }),
+        ...(sizeChanged ? { customSize: { width: nextWidth, height: nextHeight } } : {}),
+      });
+    }
+  };
+
+  const commitPendingFrameDraftsRef = useRef(commitPendingFrameDrafts);
+  commitPendingFrameDraftsRef.current = commitPendingFrameDrafts;
+
+  useEffect(() => {
+    if (registerDraftCommitter === undefined) return;
+    return registerDraftCommitter(() => {
+      commitPendingFrameDraftsRef.current();
+    });
+  }, [registerDraftCommitter]);
 
   const applyStyle = (key: string, value: string, coalesceSuffix?: string) => {
     if (selectedLayer === undefined) return;
@@ -956,13 +1025,18 @@ export function DesignInspectorPanel({
           <OctantInput
             aria-label="Frame title"
             data-testid="design-inspector-frame-title"
-            onBlur={() => commitFrameTitleDraft(frameTitleDraft)}
-            onChange={(event) => setFrameTitleDraft(event.target.value)}
+            onBlur={() => commitFrameTitleDraft(frameTitleDraftRef.current)}
+            onChange={(event) => {
+              const raw = event.target.value;
+              frameTitleDraftRef.current = raw;
+              setFrameTitleDraft(raw);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
-                commitFrameTitleDraft(frameTitleDraft);
+                commitFrameTitleDraft(frameTitleDraftRef.current);
               } else if (event.key === "Escape") {
+                frameTitleDraftRef.current = undefined;
                 setFrameTitleDraft(undefined);
               }
             }}
@@ -978,9 +1052,10 @@ export function DesignInspectorPanel({
               data-testid="design-inspector-frame-width"
               max={CANVAS_DESIGN_FRAME_MAX_WIDTH}
               min={CANVAS_DESIGN_FRAME_MIN_WIDTH}
-              onBlur={() => commitFrameWidthDraft(frameWidthDraft)}
+              onBlur={() => commitFrameWidthDraft(frameWidthDraftRef.current)}
               onChange={(event) => {
                 const raw = event.target.value;
+                frameWidthDraftRef.current = raw;
                 setFrameWidthDraft(raw);
                 const width = parseBoundedFrameInt(
                   raw,
@@ -995,8 +1070,9 @@ export function DesignInspectorPanel({
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
-                  commitFrameWidthDraft(frameWidthDraft);
+                  commitFrameWidthDraft(frameWidthDraftRef.current);
                 } else if (event.key === "Escape") {
+                  frameWidthDraftRef.current = undefined;
                   setFrameWidthDraft(undefined);
                 }
               }}
@@ -1011,9 +1087,10 @@ export function DesignInspectorPanel({
               data-testid="design-inspector-frame-height"
               max={CANVAS_DESIGN_FRAME_MAX_HEIGHT}
               min={CANVAS_DESIGN_FRAME_MIN_HEIGHT}
-              onBlur={() => commitFrameHeightDraft(frameHeightDraft)}
+              onBlur={() => commitFrameHeightDraft(frameHeightDraftRef.current)}
               onChange={(event) => {
                 const raw = event.target.value;
+                frameHeightDraftRef.current = raw;
                 setFrameHeightDraft(raw);
                 const height = parseBoundedFrameInt(
                   raw,
@@ -1028,8 +1105,9 @@ export function DesignInspectorPanel({
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
-                  commitFrameHeightDraft(frameHeightDraft);
+                  commitFrameHeightDraft(frameHeightDraftRef.current);
                 } else if (event.key === "Escape") {
+                  frameHeightDraftRef.current = undefined;
                   setFrameHeightDraft(undefined);
                 }
               }}
