@@ -1259,6 +1259,50 @@ describe("single owner control socket", () => {
     expect(await readFile(paths.controlSecretPath, "utf8")).not.toBe("orphaned-control-secret");
   });
 
+  it.each(["before verification", "during the move"])(
+    "takes ownership when a stopping owner removes its last control secret %s",
+    async (removal) => {
+      const runtimeBase = await realpath(tmpdir());
+      const root = await mkdtemp(join(runtimeBase, "octant-removing-secret-"));
+      temporaryRoots.push(root);
+      const paths = resolveHostRuntimePaths({
+        env: { OCTANT_DATA_DIR: join(root, "data") },
+        platform: filesystemTestPlatform,
+        home: join(root, "home"),
+        temporaryDirectory: runtimeBase,
+        uid: process.getuid?.() ?? 1000,
+      });
+      await prepareHostRuntimePaths(paths);
+      await writeFile(paths.controlSecretPath, "exiting-owner-secret", { mode: 0o600 });
+
+      const owner = await acquireHostRuntimeOwner({
+        paths,
+        hostId: "11111111-1111-4111-8111-111111111111",
+        instanceId: "33333333-3333-4333-8333-333333333333",
+        serverVersion: "1.2.3",
+        wireVersion: "1",
+        serviceMode: "maintenance",
+        processStart: "replacement-start",
+        beforeSocketlessSecretQuarantine: async () => {
+          if (removal === "before verification") {
+            await unlink(paths.controlSecretPath);
+            return;
+          }
+          const { rename } =
+            await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+          renameMock.mockImplementationOnce(async (from, to) => {
+            await unlink(paths.controlSecretPath);
+            await rename(from, to);
+          });
+        },
+      });
+
+      if (owner.kind === "owner") owners.push(owner);
+      expect(owner.kind).toBe("owner");
+      expect(await readFile(paths.controlSecretPath, "utf8")).not.toBe("exiting-owner-secret");
+    },
+  );
+
   it("leaves a control secret in place when a socket appears before quarantine", async () => {
     const runtimeBase = await realpath(tmpdir());
     const root = await mkdtemp(join(runtimeBase, "octant-orphan-secret-race-"));
