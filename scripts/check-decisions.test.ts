@@ -209,6 +209,46 @@ describe("current documents citing the archive", () => {
   });
 });
 
+describe("decision bullet length", () => {
+  const path = "docs/design/decisions.md";
+  const register = (body: string): ReadonlyArray<ScannedFile> => [
+    index(),
+    { path, content: `## Workspace\n\n### Thread view\n\n${body}` },
+  ];
+  const overlong = `- ${"a".repeat(999)}`;
+
+  it("allows 1,000 Unicode characters and skips status lines and fenced examples", () => {
+    expect(
+      findDecisionViolations(
+        register(
+          `- ${"🧭".repeat(998)}\n\nStatus: Built. ${overlong}\n\n\`\`\`md\n${overlong}\n\`\`\``,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts a whole Markdown item across wrapped lines and checks nested bullets separately", () => {
+    const body = `- ${"a".repeat(600)}\n  ${"b".repeat(399)}\n  - ${"c".repeat(998)}`;
+    expect(findDecisionViolations(register(body))).toEqual([
+      { path, reason: expect.stringContaining("1,002 characters") },
+    ]);
+  });
+
+  it("allows only the recorded overages and requires the baseline to shrink with the text", () => {
+    const baseline = { "Workspace / Thread view": [1001] };
+    expect(findDecisionViolations(register(overlong), baseline)).toEqual([]);
+    expect(findDecisionViolations(register(`${overlong}a`), baseline)).toEqual([
+      { path, reason: expect.stringContaining("1,002 characters") },
+    ]);
+    expect(findDecisionViolations(register(`${overlong}\n${overlong}`), baseline)).toEqual([
+      { path, reason: expect.stringContaining("1,001 characters") },
+    ]);
+    expect(findDecisionViolations(register("- Shortened."), baseline)).toEqual([
+      { path, reason: expect.stringContaining("lower the baseline") },
+    ]);
+  });
+});
+
 describe("findDecisionViolations, on the gaps a weaker gate leaves", () => {
   it("sees a record whose filename does not match the convention", () => {
     // The dangerous case: a misnamed record is invisible to every other rule, so
