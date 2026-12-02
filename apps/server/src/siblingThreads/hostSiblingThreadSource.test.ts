@@ -49,6 +49,7 @@ function fixture(options: {
   readonly widerView: boolean;
   readonly crossProjectReadB?: "enabled" | "disabled";
   readonly callerProviderId?: typeof providerAllowed;
+  readonly restrictedPeerTranscript?: string;
 }) {
   const dir = mkdtempSync(join(tmpdir(), "octant-sibling-host-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
@@ -154,6 +155,7 @@ function fixture(options: {
   const slot = createHostSiblingThreadsSlot();
   slot.bindHost({
     readProject: (projectId) => projects.get(String(projectId)),
+    canSharePeerTranscript: (threadId: string) => threadId !== options.restrictedPeerTranscript,
     isProjectPolicyTargetAllowed: (project, providerId) =>
       isProviderAllowedByProjectPolicy(project, {
         id: providerId,
@@ -385,6 +387,21 @@ describe("host sibling thread source — cross-Project status, turn gate, and ro
       reason: "unauthorized",
       message: SIBLING_THREAD_UNREACHABLE,
     });
+  });
+
+  it("keeps connector-bearing transcripts on the source host while still sharing thread status", async () => {
+    const { slot } = fixture({ widerView: true, restrictedPeerTranscript: String(threadBWork) });
+    const hostDeps = slot.currentHost();
+    if (hostDeps === undefined) throw new Error("expected host deps");
+    const port = createPeerThreadsHostPort(hostDeps);
+    const work = decodeSiblingThreadId(String(threadBWork));
+    const code = decodeSiblingThreadId(String(threadBCode));
+
+    await expect(port.readTranscript(projectB, work)).resolves.toBeUndefined();
+    expect(port.readOpenThread(projectB, work)?.state).toBe("waiting-for-person");
+    await expect(port.readTranscript(projectB, code)).resolves.toEqual([
+      expect.objectContaining({ text: `Transcript of ${code}` }),
+    ]);
   });
 
   it("reports authoritative doneAt timestamps in peer thread state for done Code and Work threads", () => {

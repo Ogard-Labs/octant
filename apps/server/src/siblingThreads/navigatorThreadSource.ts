@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts";
 import { decideSiblingThreadTarget, parseSiblingThreadReference } from "@octant/domain";
 import type { AppManagedToolSet } from "../chat/chatTurnRunner";
+import type { ConnectorHistoryPolicy } from "../extensions/connectorHistoryHandoff";
 import {
   createThreadsTools,
   type SiblingThreadSnapshot,
@@ -72,6 +73,7 @@ export function navigatorThreadTools(deps: {
   readonly reach: (windowId: WindowId, thread: ChatThread) => SiblingThreadSource;
   readonly conversation: (threadId: ChatThreadId) => ChatThread | undefined;
   readonly service: Pick<SiblingThreadsService, "answer">;
+  readonly connectorHistory: ConnectorHistoryPolicy;
   readonly strict: (threadId: string) => boolean;
   readonly readsPerTurn: () => number;
   readonly waitsPerTurn: () => number;
@@ -94,6 +96,10 @@ export function navigatorThreadTools(deps: {
         clock: deps.clock,
       }),
       callerThreadId: String(thread.id),
+      connectorHistory: {
+        providerInstanceId: thread.providerInstanceId,
+        policy: deps.connectorHistory,
+      },
       toolConstraints: [],
       profileDisplayName: "Navigator",
       strict: () => deps.strict(String(thread.id)),

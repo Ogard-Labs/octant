@@ -32,6 +32,7 @@ import {
   type HubMemberId,
   type ProjectId,
   type ProviderExecutionPolicy,
+  type ProviderInstanceId,
   type ProviderToolDefinition,
   type SiblingThreadId,
   type SiblingThreadKind,
@@ -81,6 +82,10 @@ import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { createAgentMessageOperations } from "../agentMessage/agentMessageTools";
 import type { AgentMessageService } from "../agentMessage/agentMessageService";
 import { readPlannerBoard, type CodePlannerToolPort } from "../code/codePlannerTools";
+import type {
+  ConnectorHistoryHandoffSource,
+  ConnectorHistoryPolicy,
+} from "../extensions/connectorHistoryHandoff";
 
 const decodeActor = Schema.decodeUnknownSync(EventActor);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
@@ -158,7 +163,15 @@ export interface SiblingThreadSource {
   readonly remote?: RemoteThreadsPort;
   readTranscript(
     threadId: SiblingThreadId,
+    options?: {
+      readonly observeAnswerProvider: (providerInstanceId: ProviderInstanceId | undefined) => void;
+    },
   ): Promise<ReadonlyArray<ThreadMentionTranscriptEntry> | undefined>;
+}
+
+interface SiblingConnectorSharing {
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly policy: Pick<ConnectorHistoryPolicy, "allows" | "capture" | "retain">;
 }
 
 /**
@@ -235,6 +248,7 @@ export class SiblingThreadsService {
     readonly callerThreadId: SiblingThreadId;
     readonly source: SiblingThreadSource;
     readonly call: SiblingThreadsToolInput;
+    readonly connectorHistory?: SiblingConnectorSharing;
     readonly signal?: AbortSignal;
   }): Promise<SiblingThreadOutcome> {
     if (input.call.operation === "list") {
@@ -255,6 +269,7 @@ export class SiblingThreadsService {
       callerThreadId: input.callerThreadId,
       source: input.source,
       reference: input.call.reference,
+      connectorHistory: input.connectorHistory,
       signal: input.signal,
     };
     return input.call.operation === "read"
@@ -353,7 +368,15 @@ export class SiblingThreadsService {
     }
     const before = decideTarget(call, "text");
     if (before.status === "refused") return before.outcome;
-    const entries = await call.source.readTranscript(before.target.threadId);
+    const { connectorHistory } = call;
+    const answerProviders =
+      connectorHistory === undefined ? undefined : new Set<ProviderInstanceId | undefined>();
+    const entries = await call.source.readTranscript(
+      before.target.threadId,
+      answerProviders === undefined
+        ? undefined
+        : { observeAnswerProvider: (provider) => answerProviders.add(provider) },
+    );
     // Either thread may have closed or moved, or the turn been cancelled,
     // while the transcript was read, so the whole decision is taken again
     // before anything is marked, journaled, or returned.
@@ -363,6 +386,28 @@ export class SiblingThreadsService {
     // unreadable transcript refuses like any other unreachable thread.
     if (entries === undefined) return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
     const { caller: liveCaller, target } = after;
+    let connectorSource: ConnectorHistoryHandoffSource | undefined;
+    if (connectorHistory !== undefined) {
+      const threadId = String(target.threadId);
+      const [previousProviderInstanceId] = answerProviders?.size === 1 ? answerProviders : [];
+      const captured = connectorHistory.policy.capture?.(threadId);
+      connectorSource = {
+        threadId,
+        previousProviderInstanceId,
+        ...(captured === undefined ? {} : { captured }),
+      };
+      // Only a person-sent message can ask for a one-time transfer.
+      if (
+        String(previousProviderInstanceId) !== String(connectorHistory.providerInstanceId) &&
+        !connectorHistory.policy.allows(
+          threadId,
+          connectorHistory.providerInstanceId,
+          connectorSource,
+        )
+      ) {
+        return refused("unauthorized", SIBLING_THREAD_UNREACHABLE);
+      }
+    }
     const window = boundThreadMentionTranscript(
       entries.map((entry) => ({ ...entry, text: bounded(entry.text, MAX_ENTRY_CHARACTERS) })),
     );
@@ -376,6 +421,15 @@ export class SiblingThreadsService {
     });
     const outcome = this.#deliverIngested(liveCaller, "read", answer);
     if (outcome.answer.status === "refused") return outcome;
+    if (
+      connectorSource !== undefined &&
+      connectorHistory?.policy.retain?.(String(liveCaller.threadId), [connectorSource]) !== true
+    ) {
+      return refused(
+        "unavailable",
+        "The host could not record the transcript's connector history.",
+      );
+    }
     return await this.#journaled(liveCaller, target.threadId, "read", outcome);
   }
 
@@ -850,6 +904,7 @@ export function createThreadsTools(input: {
   readonly service: Pick<SiblingThreadsService, "answer">;
   readonly source: SiblingThreadSource;
   readonly callerThreadId: string;
+  readonly connectorHistory?: SiblingConnectorSharing;
   /** The caller thread's snapshotted profile allowlist; empty permits every tool. */
   readonly toolConstraints: ReadonlyArray<string>;
   readonly profileDisplayName: string;
@@ -1116,6 +1171,9 @@ export function createThreadsTools(input: {
             callerThreadId,
             source: input.source,
             call,
+            ...(input.connectorHistory === undefined
+              ? {}
+              : { connectorHistory: input.connectorHistory }),
             ...(signal === undefined ? {} : { signal }),
           }),
         );
@@ -1135,6 +1193,7 @@ interface TargetCall {
   readonly callerThreadId: SiblingThreadId;
   readonly source: SiblingThreadSource;
   readonly reference: string;
+  readonly connectorHistory: SiblingConnectorSharing | undefined;
   readonly signal: AbortSignal | undefined;
 }
 

@@ -62,8 +62,12 @@ export function codeSiblingThreadSource(
         .threads()
         .filter((thread) => String(thread.projectId) === String(projectId))
         .map(snapshot),
-    readTranscript: async (threadId) =>
-      await evidence.mentions.readTranscript(windowId, decodeMentionableThreadId(String(threadId))),
+    readTranscript: async (threadId, options) =>
+      await evidence.mentions.readTranscript(
+        windowId,
+        decodeMentionableThreadId(String(threadId)),
+        options,
+      ),
   };
 }
 

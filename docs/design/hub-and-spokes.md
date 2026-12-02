@@ -1961,13 +1961,18 @@ issue titles) and remote references `<thread id>@<project id>@<member id>`.
 With depth `status-and-text`, A may also `read` a remote reference via
 `POST /api/hub/peer/threads/read` (A taints the calling thread with
 `thread.external-content-ingested@1` and frames the body as data before
-returning it, journaling `thread.sibling-observed@2` with `targetMemberId`);
-with either `status` or `status-and-text`, A may `wait` via a bounded loop of
+returning it, journaling `thread.sibling-observed@2` with `targetMemberId`).
+B shares transcript text only when it can verify the absence of managed
+connector history. The member signature proves the identity of the other
+host, and connector sharing is granted to a specific provider account
+([Hard lines](../architecture.md#overview-and-principles)).
+With either `status` or `status-and-text`, A may `wait` via a bounded loop of
 `POST /api/hub/peer/threads/state` reads (which return `working`, `waiting`,
 `idle`, or `done` plus the newest completed turn id and timestamp when
 present). B rate-limits per member, journals `hub-and-spokes.threads-read@1`
 without transcript text or titles, and collapses missing grants, provider-ruled
-Projects, and unknown threads into one uniform `unauthorized` refusal. An
+Projects, connector history it cannot share, and unknown threads into one
+uniform `unauthorized` refusal. An
 offline member marks `list` `unreachable: true` and returns `unavailable` for
 `read` (nothing cached); an older host answering 404/405 returns `"That
 computer does not answer this yet."`. `send` continues to require the

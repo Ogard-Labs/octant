@@ -2324,6 +2324,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             service: siblingThreadsService,
             source,
             callerThreadId: String(thread.id),
+            connectorHistory: {
+              providerInstanceId: thread.providerInstanceId,
+              policy: deps.connectorHistory,
+            },
             toolConstraints: thread.toolConstraints ?? [],
             profileDisplayName: thread.profileDisplayName ?? "the bound profile",
             readPosture,

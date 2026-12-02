@@ -1055,6 +1055,10 @@ export function wireWork(deps: WorkDependencies) {
                       fallback: fallbackWorkSource,
                     }),
               callerThreadId: String(input.thread.id),
+              connectorHistory: {
+                providerInstanceId: input.thread.providerInstanceId,
+                policy: deps.connectorHistory,
+              },
               toolConstraints: [],
               profileDisplayName: "the bound profile",
               // Plan reads its siblings and sends them nothing.

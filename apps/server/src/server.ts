@@ -1793,6 +1793,7 @@ export function startOctantServer(
     });
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
+        connectorHistory,
         personSentTurns,
         hubActScopeSlot,
         hostSiblingThreadsSlot,
@@ -2088,6 +2089,11 @@ export function startOctantServer(
     });
     hostSiblingThreadsSlot.bindHost({
       readProject: (projectId) => persistence.readProject(projectId),
+      // The member signature proves the host's identity. Connector sharing needs a provider account.
+      canSharePeerTranscript: (threadId) => {
+        const history = connectorHistory.capture?.(String(threadId));
+        return history !== "unverified" && history?.length === 0;
+      },
       isProjectPolicyTargetAllowed,
       windowCanReachProject: (windowId, project) => {
         if (project.lifecycle !== "active") return false;

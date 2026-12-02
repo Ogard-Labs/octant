@@ -6585,6 +6585,12 @@ it creates a worker thread, under the rules in
   `read` returns one target's title, state, and the same bounded transcript
   window a `#thread` mention resolves (12 messages within 8,000 characters,
   truncation stated), and no tool payloads beyond that window, files, or diff.
+  A same-host read to another provider account requires saved Allow for the
+  transcript's managed connector bindings. The host records those bindings
+  on the reader before returning the transcript, including same-provider reads,
+  so later provider switches honor the connection's sharing choice. This
+  enforces the [hard line on where data goes](#overview-and-principles) at
+  every level. For hub reads, see [Messaging between members](design/hub-and-spokes.md#messaging-between-members).
   `wait` returns when the target leaves `working`, or after the caller's
   timeout, 30 seconds by default and at most 120,
   with the state only; `working` in its answer means the time ran out.

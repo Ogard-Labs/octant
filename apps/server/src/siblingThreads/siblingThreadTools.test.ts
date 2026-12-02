@@ -16,9 +16,12 @@ import {
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
   decodeProjectId,
+  decodeProviderInstanceId,
   decodeSiblingThreadId,
   decodeSiblingThreadObserved,
   decodeThreadRetentionThreadId,
+  type ConnectorAccessMode,
+  type ProviderInstanceId,
   type SiblingThreadId,
   type ThreadMentionTranscriptEntry,
   type WindowId,
@@ -29,6 +32,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EXTERNAL_CONTENT_FRAME_OPEN_PREFIX } from "../context/externalContentFraming";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
+import { createConnectorHistoryPolicy } from "../extensions/connectorHistoryHandoff";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -105,6 +109,7 @@ interface HarnessOptions {
   readonly markFails?: boolean;
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly mode?: "work" | "code";
+  readonly answerProvider?: ProviderInstanceId;
   /** The caller is Navigator's conversation: a Chat thread no Project holds. */
   readonly navigator?: boolean;
   readonly planner?: CodePlannerToolPort;
@@ -163,8 +168,9 @@ function harness(options: HarnessOptions = {}) {
     thread: (threadId) => threads.get(String(threadId)),
     projectThreads: (projectId) =>
       [...threads.values()].filter((entry) => String(entry.projectId) === String(projectId)),
-    readTranscript: async (threadId) => {
+    readTranscript: async (threadId, readOptions) => {
       transcriptReads.push(String(threadId));
+      readOptions?.observeAnswerProvider?.(options.answerProvider);
       return transcripts.get(String(threadId));
     },
   };
@@ -202,9 +208,13 @@ function harness(options: HarnessOptions = {}) {
       onSleep?.();
     },
   });
-  const newTurn = (operationId?: string) =>
+  const newTurn = (
+    operationId?: string,
+    connectorHistory?: Parameters<typeof createThreadsTools>[0]["connectorHistory"],
+  ) =>
     createThreadsTools({
       ...(operationId === undefined ? {} : { operationId }),
+      ...(connectorHistory === undefined ? {} : { connectorHistory }),
       ...(options.navigator === true
         ? { mode: "chat" as const, hostConversation: true }
         : { mode: options.mode ?? "code" }),
@@ -268,6 +278,9 @@ function harness(options: HarnessOptions = {}) {
     marks,
     slept,
     connection,
+    journal,
+    actor,
+    ingestion,
     navigatorConversation,
     setOnSleep: (next: (() => void) | undefined) => {
       onSleep = next;
@@ -414,6 +427,69 @@ describe("the sibling threads tool", () => {
     expect(result).toMatchObject({ status: "refused", reason: "unavailable" });
     expect(JSON.stringify(result)).not.toContain("xxx");
     expect(observations()).toEqual([]);
+  });
+
+  it("honors provider sharing for sibling transcripts and retains the bindings for later transfers", async () => {
+    const original = decodeProviderInstanceId("d0000000-0000-4000-8000-000000000001");
+    const other = decodeProviderInstanceId("d0000000-0000-4000-8000-000000000002");
+    const { call, newTurn, connection, journal, actor, ingestion, marks, observations } = harness({
+      answerProvider: original,
+    });
+    const binding = `sha256:${"a".repeat(64)}`;
+    expect(
+      ingestion.record({
+        threadId: String(ids.idle),
+        provenance: { origin: "tool-result", sourceLabel: "mcp-tool", connectorSource: binding },
+        contentReference: "catalog-fixture-result",
+        correlationId: randomUUID(),
+        authorized: true,
+      }),
+    ).toMatchObject({ kind: "recorded" });
+    let permission: ConnectorAccessMode = "off";
+    const requestConnectorHistory = vi.fn(async () => true);
+    const policy = createConnectorHistoryPolicy({
+      connection,
+      journal,
+      actor,
+      readAncestor: () => undefined,
+      readDestination: () => ({ label: "Fixture provider", revision: "1" }),
+      access: {
+        providerModeForHistory: (candidate, destination) =>
+          candidate === binding && destination === other ? permission : "off",
+        historyPolicyRevision: () => 0,
+      },
+      approvals: { requestConnectorHistory },
+    });
+    const read = (providerInstanceId: ProviderInstanceId) =>
+      call(
+        { operation: "read", reference: referenceTo(ids.idle) },
+        undefined,
+        newTurn(undefined, { providerInstanceId, policy }),
+      );
+
+    for (const mode of ["off", "ask"] as const) {
+      permission = mode;
+      const denied = await read(other);
+      expect(denied.isError).toBe(true);
+      expect(denied.result).toEqual({
+        status: "refused",
+        reason: "unauthorized",
+        message: SIBLING_THREAD_UNREACHABLE,
+      });
+    }
+    expect(requestConnectorHistory).not.toHaveBeenCalled();
+    expect(observations()).toEqual([]);
+    expect(marks()).toHaveLength(1);
+
+    expect(unframe((await read(original)).result)).toMatchObject({ status: "read" });
+    expect(policy.capture?.(String(ids.caller))).toEqual([expect.objectContaining({ binding })]);
+    expect(policy.allows(String(ids.caller), other)).toBe(false);
+
+    permission = "allow";
+    expect(unframe((await read(other)).result)).toMatchObject({ status: "read" });
+    expect(policy.allows(String(ids.caller), other)).toBe(true);
+    permission = "off";
+    expect(policy.allows(String(ids.caller), other)).toBe(false);
   });
 
   it("waits until the thread stops working and returns its state alone, unmarked", async () => {
