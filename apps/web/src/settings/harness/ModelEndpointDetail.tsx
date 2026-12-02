@@ -164,10 +164,12 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // A dialog opened from this page renders in a portal: its Escape closes
-    // the dialog, not the page.
+    // the dialog, not the page. Stopping propagation keeps Settings itself open
+    // while stepping back from the endpoint detail page.
     if (event.key !== "Escape" || event.defaultPrevented) return;
     if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return;
     event.preventDefault();
+    event.stopPropagation();
     props.onBack();
   };
 

@@ -12,6 +12,10 @@ export const VIEWER_CSS = `
   --success: #e3f4ea;
   --warning: #fbf0dc;
   --danger: #fbe6e4;
+  --diff-add: #1f7a4d;
+  --diff-remove: #b3261e;
+  --error: #b3261e;
+  --focus: #2f5fd0;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -25,6 +29,10 @@ export const VIEWER_CSS = `
     --success: #173024;
     --warning: #33270f;
     --danger: #3a1b19;
+    --diff-add: #5fd397;
+    --diff-remove: #ff8c85;
+    --error: #ff8c85;
+    --focus: #7ea2f5;
   }
 }
 * { box-sizing: border-box; }
@@ -57,8 +65,9 @@ pre, code { font: 0.875rem/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
 pre { background: var(--surface); padding: 0.75rem 1rem; overflow-x: auto; border-radius: 6px; }
 code { background: var(--surface); padding: 0.1rem 0.3rem; border-radius: 4px; }
 pre code { background: none; padding: 0; }
-.diff-add { color: #1f7a4d; }
-.diff-remove { color: #b3261e; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.diff-add { color: var(--diff-add); }
+.diff-remove { color: var(--diff-remove); }
 .diff-header { color: var(--muted); }
 blockquote { margin: 1rem 0; padding-left: 1rem; border-left: 3px solid var(--line); }
 blockquote footer { border: 0; padding: 0; margin: 0; font-size: 0.875rem; }
@@ -68,9 +77,17 @@ blockquote footer { border: 0; padding: 0; margin: 0; font-size: 0.875rem; }
 .callout.tone-danger { background: var(--danger); }
 .callout-title { font-weight: 600; margin: 0 0 0.25rem; }
 .metric dt { color: var(--muted); font-size: 0.875rem; }
-.metric dd { margin: 0; font-size: 1.75rem; font-weight: 600; }
-.status { padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 0.8125rem; }
+.metric dd, .metric-value { margin: 0; font-size: 1.75rem; font-weight: 600; }
+.delta { color: var(--muted); font-size: 0.875rem; margin-left: 0.5rem; font-weight: 500; }
+.status { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 0.8125rem; }
+.status.tone-info { background: var(--info); }
+.status.tone-success { background: var(--success); }
+.status.tone-warning { background: var(--warning); }
+.status.tone-danger { background: var(--danger); }
+.reference { margin: 0.75rem 0; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.choice-note { color: var(--muted); font-size: 0.875rem; margin-top: 0.5rem; }
 .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.dashboard-cell { padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); min-width: 0; }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.5rem; }
 .pane { border-top: 1px solid var(--line); }
 .tree { list-style: none; padding-left: 0; }
@@ -86,14 +103,24 @@ blockquote footer { border: 0; padding: 0; margin: 0; font-size: 0.875rem; }
 .image { margin: 0 0 1rem; }
 .image img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
 .image figcaption { margin-top: 0.4rem; color: var(--muted); }
-.design-frame { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.design-frame { display: block; width: 100%; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .design-frame-card { margin: 0 0 1rem; }
 .design-frame-card figcaption { color: var(--muted); font-size: 0.875rem; margin-bottom: 0.35rem; }
 .design-frame-switcher { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.75rem; }
 .run-link { display: inline-block; padding: 0.4rem 0.9rem; border: 1px solid var(--accent); border-radius: 6px; text-decoration: none; }
-.error { color: #b3261e; }
+.run-link[aria-current="page"] { background: var(--accent); color: var(--bg); font-weight: 600; }
+.error { color: var(--error); }
 input, select, textarea, button { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
 button { cursor: pointer; background: var(--surface); }
 .report form { display: grid; gap: 0.5rem; max-width: 28rem; margin-top: 0.5rem; }
 .report label { display: grid; gap: 0.25rem; }
+@media (forced-colors: active) {
+  .status, .callout, .dashboard-cell, .reference, .run-link { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; }
+}
+@media print {
+  body { background: #fff; color: #000; }
+  .report, .design-frame-switcher { display: none; }
+  a { color: inherit; text-decoration: underline; }
+}
 `;

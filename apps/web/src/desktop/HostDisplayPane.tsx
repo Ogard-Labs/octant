@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DesktopViewId, HostDisplayRequest } from "@octant/contracts";
+import { moveFocusOut } from "../lib/moveFocusOut";
+import { isApplePlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 
 type Input = Extract<HostDisplayRequest, { action: "input" }>["event"];
@@ -47,6 +49,8 @@ export function HostDisplayPane({
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [picture, setPicture] = useState<{ jpeg: string; geometry: string }>();
+  const [focused, setFocused] = useState(false);
+  const hintId = useId();
   const active = useRef<DesktopViewId>(undefined);
   const alive = useRef(false);
   const controlling = useRef(false);
@@ -219,97 +223,121 @@ export function HostDisplayPane({
           <OctantButton disabled={pending || !picture} onClick={() => void changeControl()}>
             {control ? "Hand back to agent" : "Take control"}
           </OctantButton>
-          <OctantButton onClick={close} variant="outline">
+          <OctantButton onClick={close} variant="secondary">
             Close display
           </OctantButton>
-          {picture && (
-            <img
-              ref={image}
-              alt="Mac display"
-              className="host-display__image"
-              src={"data:image/jpeg;base64," + picture.jpeg}
-              tabIndex={control ? 0 : -1}
-              draggable={false}
-              onContextMenu={(e) => e.preventDefault()}
-              onPointerDown={(e) => {
-                if (!controlling.current || down.current || (e.button !== 0 && e.button !== 2))
-                  return;
-                e.preventDefault();
-                e.currentTarget.focus();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                down.current = {
-                  ...point(e),
-                  geometry: picture.geometry,
-                  button: e.button,
-                  pointerId: e.pointerId,
-                };
-              }}
-              onLostPointerCapture={(e) => {
-                if (down.current?.pointerId === e.pointerId) down.current = undefined;
-              }}
-              onPointerUp={(e) => {
-                const start = down.current;
-                if (!start || start.pointerId !== e.pointerId) return;
-                down.current = undefined;
-                if (e.button !== start.button) return;
-                const end = point(e);
-                if (Math.hypot(end.x - start.x, end.y - start.y) > 0.004) {
-                  lastClick.current = undefined;
-                  if (start.button !== 0) return;
-                  send(
-                    { kind: "drag", x: start.x, y: start.y, endX: end.x, endY: end.y },
-                    start.geometry,
-                  );
-                } else {
-                  const previous = lastClick.current;
-                  const now = performance.now();
-                  const twice =
-                    e.button === 0 &&
-                    previous &&
-                    now - previous.at < 500 &&
-                    Math.hypot(end.x - previous.x, end.y - previous.y) < 0.004;
-                  lastClick.current = e.button === 0 && !twice ? { ...end, at: now } : undefined;
-                  send(
-                    {
-                      kind: e.button === 2 ? "right-click" : twice ? "double-click" : "click",
-                      ...end,
-                    },
-                    start.geometry,
-                  );
-                }
-              }}
-              onKeyDown={(e) => {
-                if (!controlling.current || e.nativeEvent.isComposing) return;
-                if (e.key === "Escape" && e.shiftKey) {
-                  e.currentTarget.blur();
-                  return;
-                }
-                if (["Shift", "Meta", "Alt", "Control", "Dead"].includes(e.key)) return;
-                e.preventDefault();
-                if ([...e.key].length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)
-                  send({ kind: "text", text: e.key });
-                else {
-                  const code = e.code === "NumpadEnter" ? "Enter" : e.code;
-                  if (
-                    !namedKeys.has(code) &&
-                    !/^(Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2]))$/.test(code)
-                  )
+          {picture ? (
+            <>
+              <img
+                ref={image}
+                alt="Mac display"
+                aria-describedby={control ? hintId : undefined}
+                className="host-display__image"
+                src={"data:image/jpeg;base64," + picture.jpeg}
+                tabIndex={control ? 0 : -1}
+                draggable={false}
+                onBlur={() => setFocused(false)}
+                onFocus={() => setFocused(true)}
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={(e) => {
+                  if (!controlling.current || down.current || (e.button !== 0 && e.button !== 2))
                     return;
-                  send({
-                    kind: "key",
-                    code,
-                    shift: e.shiftKey,
-                    ctrl: e.ctrlKey,
-                    meta: e.metaKey,
-                    alt: e.altKey,
-                  });
-                }
-              }}
-            />
+                  e.preventDefault();
+                  e.currentTarget.focus();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  down.current = {
+                    ...point(e),
+                    geometry: picture.geometry,
+                    button: e.button,
+                    pointerId: e.pointerId,
+                  };
+                }}
+                onLostPointerCapture={(e) => {
+                  if (down.current?.pointerId === e.pointerId) down.current = undefined;
+                }}
+                onPointerUp={(e) => {
+                  const start = down.current;
+                  if (!start || start.pointerId !== e.pointerId) return;
+                  down.current = undefined;
+                  if (e.button !== start.button) return;
+                  const end = point(e);
+                  if (Math.hypot(end.x - start.x, end.y - start.y) > 0.004) {
+                    lastClick.current = undefined;
+                    if (start.button !== 0) return;
+                    send(
+                      { kind: "drag", x: start.x, y: start.y, endX: end.x, endY: end.y },
+                      start.geometry,
+                    );
+                  } else {
+                    const previous = lastClick.current;
+                    const now = performance.now();
+                    const twice =
+                      e.button === 0 &&
+                      previous &&
+                      now - previous.at < 500 &&
+                      Math.hypot(end.x - previous.x, end.y - previous.y) < 0.004;
+                    lastClick.current = e.button === 0 && !twice ? { ...end, at: now } : undefined;
+                    send(
+                      {
+                        kind: e.button === 2 ? "right-click" : twice ? "double-click" : "click",
+                        ...end,
+                      },
+                      start.geometry,
+                    );
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (!controlling.current || e.nativeEvent.isComposing) return;
+                  if (e.key === "Escape" && (e.metaKey || e.ctrlKey || e.shiftKey)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setFocused(false);
+                    moveFocusOut(
+                      e.currentTarget,
+                      e.shiftKey && !(e.metaKey || e.ctrlKey)
+                        ? "next"
+                        : e.shiftKey
+                          ? "previous"
+                          : "next",
+                    );
+                    return;
+                  }
+                  if (["Shift", "Meta", "Alt", "Control", "Dead"].includes(e.key)) return;
+                  e.preventDefault();
+                  if ([...e.key].length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)
+                    send({ kind: "text", text: e.key });
+                  else {
+                    const code = e.code === "NumpadEnter" ? "Enter" : e.code;
+                    if (
+                      !namedKeys.has(code) &&
+                      !/^(Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2]))$/.test(code)
+                    )
+                      return;
+                    send({
+                      kind: "key",
+                      code,
+                      shift: e.shiftKey,
+                      ctrl: e.ctrlKey,
+                      meta: e.metaKey,
+                      alt: e.altKey,
+                    });
+                  }
+                }}
+              />
+              {control ? (
+                <p className="terminal-leave-hint" data-visible={focused} id={hintId}>
+                  {isApplePlatform() ? "Cmd+Esc" : "Ctrl+Esc"} leaves the display
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="oct-meta" role="status">
+              Connecting to Mac display…
+            </p>
           )}
         </>
       ) : (
-        <OctantButton disabled={pending} onClick={() => void open()} variant="outline">
+        <OctantButton disabled={pending} onClick={() => void open()} variant="secondary">
           Show Mac desktop
         </OctantButton>
       )}

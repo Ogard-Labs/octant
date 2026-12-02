@@ -63,13 +63,19 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
     if (busy || onAnswer === undefined) return;
     setBusy(true);
     setNotice(undefined);
-    const result = await onAnswer(ask, choice);
-    if (!mounted.current) return;
-    // An answered row stays disabled until the next read takes it away, so a
-    // second click cannot answer it twice.
-    if (result.status === "answered") return;
-    setBusy(false);
-    setNotice(result.message);
+    try {
+      const result = await onAnswer(ask, choice);
+      if (!mounted.current) return;
+      // An answered row stays disabled until the next read takes it away, so a
+      // second click cannot answer it twice.
+      if (result.status === "answered") return;
+      setBusy(false);
+      setNotice(result.message);
+    } catch {
+      if (!mounted.current) return;
+      setBusy(false);
+      setNotice("Could not send that answer. Try again.");
+    }
   }
 
   const threadLabel =
@@ -117,20 +123,20 @@ export function WaitingAskRow(props: WaitingAskRowProps) {
           <>
             <OctantButton
               disabled={busy}
+              onClick={() => void answer("decline")}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {labels.decline}
+            </OctantButton>
+            <OctantButton
+              disabled={busy}
               onClick={() => void answer("approve")}
               size="sm"
               type="button"
             >
               {labels.approve}
-            </OctantButton>
-            <OctantButton
-              disabled={busy}
-              onClick={() => void answer("decline")}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {labels.decline}
             </OctantButton>
           </>
         ) : null}

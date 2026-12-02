@@ -218,7 +218,7 @@ describe("ZenSurface", () => {
         space={space}
       />,
     );
-    expect(screen.getByRole("application", { name: "Zen workspace" })).toHaveStyle({
+    expect(screen.getByRole("region", { name: "Zen workspace" })).toHaveStyle({
       backgroundImage: 'url("blob:octant-safe-background")',
     });
 
@@ -235,7 +235,7 @@ describe("ZenSurface", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(/safe default/i);
-    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    const surface = screen.getByRole("region", { name: "Zen workspace" });
     // The safe default is the theme's own workspace ground with the system
     // dot grid, not a colour of Zen's own — and never the unreadable image.
     expect(surface).toHaveStyle({ backgroundColor: "var(--oct-bg)" });
@@ -266,7 +266,7 @@ describe("ZenSurface", () => {
         space={space}
       />,
     );
-    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    const surface = screen.getByRole("region", { name: "Zen workspace" });
     expect(surface).toHaveStyle({
       backgroundImage: 'url("zen-backgrounds/nordic-fjord-aurora.jpg")',
       backgroundSize: "contain",
@@ -334,7 +334,7 @@ describe("ZenSurface", () => {
       />,
     );
     expect(container.querySelector("[data-octant-app-backdrop]")).toBeNull();
-    expect(screen.getByRole("application", { name: "Zen workspace" })).toHaveStyle({
+    expect(screen.getByRole("region", { name: "Zen workspace" })).toHaveStyle({
       backgroundColor: "var(--oct-bg)",
     });
     vi.restoreAllMocks();
@@ -533,7 +533,7 @@ describe("ZenSurface", () => {
 
     // A gradient is already smooth: the pane draws it behind itself, offset
     // by where the window stands so it lines up with the ground around it.
-    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    const surface = screen.getByRole("region", { name: "Zen workspace" });
     expect(surface).toHaveAttribute("data-glass-ground", "smooth");
     expect(surface.style.getPropertyValue("--zen-frost-image")).toContain("linear-gradient");
     const pane = screen.getByRole("group", { name: "Notes" });
@@ -639,7 +639,7 @@ describe("ZenSurface", () => {
 
       // A moving first-party picture is frosted from its still frame, laid
       // out like the ground and offset by where the window stands.
-      const surface = screen.getByRole("application", { name: "Zen workspace" });
+      const surface = screen.getByRole("region", { name: "Zen workspace" });
       await waitFor(() => expect(surface).toHaveAttribute("data-glass-ground", "picture"));
       expect(read).toContain("zen-backgrounds/perspective-dot-plane.jpg");
       expect(surface.style.getPropertyValue("--zen-frost-image")).toBe('url("blob:frost")');
@@ -1791,6 +1791,14 @@ describe("ZenSurface", () => {
     );
 
     onUpdateElement.mockClear();
+    fireEvent.keyDown(card, { key: "ArrowLeft", altKey: true });
+    expect(onUpdateElement).toHaveBeenCalledWith(
+      expect.objectContaining({
+        geometry: expect.objectContaining({ width: 224 }),
+      }),
+    );
+
+    onUpdateElement.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Minimize Resize me" }));
     expect(onUpdateElement).toHaveBeenLastCalledWith(
       expect.objectContaining({ elementId, minimized: true }),
@@ -2032,7 +2040,7 @@ describe("ZenSurface", () => {
       />,
     );
 
-    const surface = screen.getByRole("application", { name: "Zen workspace" });
+    const surface = screen.getByRole("region", { name: "Zen workspace" });
     surface.focus();
     fireEvent.keyDown(surface, { key: "Escape" });
     expect(onExit).toHaveBeenCalledOnce();

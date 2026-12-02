@@ -21,7 +21,7 @@ export function SelectTrigger({
     <SelectPrimitive.Trigger
       className={cn(
         variant === "bare"
-          ? "inline-flex h-[round(1.429rem,2px)] items-center gap-1 rounded-md bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--oct-icon-xs)"
+          ? "inline-flex min-h-[round(1.714rem,2px)] items-center gap-1 rounded-md bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--oct-icon-xs)"
           : [
               fieldPaint,
               "flex h-[round(2rem,2px)] w-full items-center justify-between gap-2 px-2 py-1 text-sm text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--oct-icon-md) [&_svg:not([class*='text-'])]:text-muted-foreground",
@@ -43,7 +43,7 @@ export function SelectPopup({ className, ...props }: ComponentProps<typeof Selec
   return (
     <SelectPrimitive.Popup
       className={cn(
-        "z-[var(--oct-z-popup)] max-h-[18rem] max-w-[max(var(--anchor-width),var(--oct-menu-max-w))] min-w-[var(--anchor-width)] overflow-auto rounded-(--oct-radius-lg) bg-popover p-(--oct-menu-inset) text-popover-foreground shadow-[var(--octant-shadow-pop)] outline-none",
+        "z-[var(--oct-z-popup)] max-h-[min(18rem,var(--available-height,18rem))] max-w-[min(max(var(--anchor-width),var(--oct-menu-max-w)),var(--available-width,100vw))] min-w-[var(--anchor-width)] overflow-auto rounded-(--oct-radius-lg) bg-popover p-(--oct-menu-inset) text-popover-foreground shadow-[var(--octant-shadow-pop)] outline-none",
         className,
       )}
       data-slot="select-content"

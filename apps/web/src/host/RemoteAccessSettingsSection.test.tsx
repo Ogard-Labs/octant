@@ -515,6 +515,8 @@ describe("RemoteAccessSettingsSection", () => {
 
     const devices = screen.getByRole("list", { name: "Paired devices" });
     await user.click(within(devices).getByRole("button", { name: "Revoke Living room laptop" }));
+    const revokeDialog = await screen.findByRole("dialog", { name: "Revoke Living room laptop?" });
+    await user.click(within(revokeDialog).getByRole("button", { name: "Revoke device" }));
     await waitFor(() => expect(host.revokeRemoteDevice).toHaveBeenCalledWith(deviceId));
     expect(host.calls().filter((call) => call === "inventory").length).toBeGreaterThanOrEqual(3);
   });

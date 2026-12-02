@@ -51,7 +51,16 @@ export function deriveFlowingPalette(accentHex: string, mode: FlowingPaletteMode
   const accent = hexToOklch(accentHex);
   const hue = accent.h;
   const chroma = accent.c;
+  const achromatic = chroma < 0.015;
   if (mode === "light") {
+    if (achromatic) {
+      return {
+        deep: stop(0.97, 0, 0),
+        mid: stop(0.9, 0, 0),
+        light: stop(0.84, 0, 0),
+        glow: stop(0.78, 0, 0),
+      };
+    }
     // Every stop stays light enough that #141414 (primary text) clears 4.5:1
     // against it. The accent's hue is kept; chroma is pulled back so the field
     // reads as a wash, not a saturated slab behind dark type.
@@ -60,6 +69,14 @@ export function deriveFlowingPalette(accentHex: string, mode: FlowingPaletteMode
       mid: stop(0.9, clamp(chroma * 0.28, 0.03, 0.08), hue),
       light: stop(0.84, clamp(chroma * 0.38, 0.04, 0.1), hue),
       glow: stop(0.78, clamp(chroma * 0.46, 0.05, 0.12), hue + GLOW_HUE_SHIFT),
+    };
+  }
+  if (achromatic) {
+    return {
+      deep: stop(0.06, 0, 0),
+      mid: stop(0.32, 0, 0),
+      light: stop(0.48, 0, 0),
+      glow: stop(0.62, 0, 0),
     };
   }
   return {

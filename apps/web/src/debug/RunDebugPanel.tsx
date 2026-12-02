@@ -12,7 +12,8 @@ import type {
   CodeDebugConfiguration,
   CodeDebugConfigurationsResult,
 } from "@octant/contracts/code-debug";
-import { Bug, Info, Play, Plus, RotateCw } from "../ui/icons";
+import { Bug, Play, Plus, RotateCw } from "../ui/icons";
+import { InfoTip } from "../shell/PaneBar";
 import { useDockBarControls } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -539,16 +540,13 @@ function Configurations(props: {
             {launchFile.status === "absent" ? null : (
               // The launch file's promise is said once, here, rather than as a
               // line under its list that reads the same on every visit.
-              <OctantIconButton
-                label={
+              <InfoTip
+                text={
                   canStartUnconfirmed
                     ? "Octant reads .vscode/launch.json to propose configurations. At Full access you can start one directly or review it first."
                     : "Octant reads .vscode/launch.json only to propose configurations. Nothing in it runs until you confirm it."
                 }
-                size="icon-sm"
-              >
-                <Info aria-hidden="true" size={14} />
-              </OctantIconButton>
+              />
             )}
           </span>
           <OctantButton

@@ -51,6 +51,7 @@ import {
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -198,7 +199,11 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
   const [board, setBoard] = useState<ThreadBoardState<CodeBoardView>>({ status: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
 
-  const query = useMemo(() => buildQuery(filters), [filters]);
+  const debouncedText = useDebouncedValue(filters.text, 200);
+  const query = useMemo(
+    () => buildQuery({ ...filters, text: debouncedText }),
+    [filters, debouncedText],
+  );
   const queryKey = JSON.stringify(query);
   const pending = useBoardPendingRequests(props.pendingRequests, "code", () =>
     setRefreshNonce((nonce) => nonce + 1),

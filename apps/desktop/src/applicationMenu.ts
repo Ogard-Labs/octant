@@ -193,6 +193,11 @@ export function buildWindowsLinuxMenuTemplate(
   const [appMenu, , ...rest] = buildApplicationMenuTemplate(options);
   const appItems = Array.isArray(appMenu?.submenu) ? appMenu.submenu : [];
   const carried = (label: string) => appItems.filter((item) => item.label === label);
+  // Drop CmdOrCtrl+Q on Windows and Linux so Ctrl+Q does not hijack terminal or
+  // editor flow; File -> Quit and Alt+F4 remain available.
+  const quitItems = carried(`Quit ${options.appName}`).map(
+    ({ accelerator: _dropped, ...item }) => item,
+  );
   return [
     {
       label: "File",
@@ -201,7 +206,7 @@ export function buildWindowsLinuxMenuTemplate(
         { type: "separator" },
         ...carried("Prepare to shut down…"),
         { role: "close" },
-        ...carried(`Quit ${options.appName}`),
+        ...quitItems,
       ],
     },
     ...rest,

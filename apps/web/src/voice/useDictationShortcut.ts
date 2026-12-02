@@ -29,6 +29,7 @@ export interface DictationShortcutTarget {
   readonly anchor: RefObject<HTMLElement | null>;
   readonly start: () => void;
   readonly stop: () => void;
+  readonly cancel?: () => void;
 }
 
 /**
@@ -71,9 +72,16 @@ export function useDictationShortcut(target: DictationShortcutTarget): void {
     let press: { readonly at: number; readonly key: string; readonly started: boolean } | undefined;
 
     function onKeyDown(event: KeyboardEvent) {
-      if (matchKeybinding(keybindings, event, isApplePlatform()) !== "dictate") return;
       const current = latest.current;
-      if (!current.enabled) return;
+      if (current.recording && event.key === "Escape" && current.cancel !== undefined) {
+        event.preventDefault();
+        event.stopPropagation();
+        press = undefined;
+        stopWhenStarted.current = false;
+        current.cancel();
+        return;
+      }
+      if (matchKeybinding(keybindings, event, isApplePlatform()) !== "dictate") return;
       if (current.recording) {
         event.preventDefault();
         if (event.repeat || press !== undefined) return;
@@ -81,6 +89,7 @@ export function useDictationShortcut(target: DictationShortcutTarget): void {
         current.stop();
         return;
       }
+      if (!current.enabled) return;
       if (recordingComposers.size > 0 || !composerHasFocus(current.anchor.current)) return;
       event.preventDefault();
       if (event.repeat) return;

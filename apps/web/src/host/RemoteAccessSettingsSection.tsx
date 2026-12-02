@@ -243,6 +243,7 @@ export function RemoteAccessSettingsSection({
   const [ticketSource, setTicketSource] = useState<RemotePairingTicketSourceClass>("lan-private");
   const [pairingMessage, setPairingMessage] = useState<string>();
   const [renameDraft, setRenameDraft] = useState<{ deviceId: string; label: string }>();
+  const [revokingDevice, setRevokingDevice] = useState<RemoteDeviceInventoryEntry>();
   const [confirmRevokeAll, setConfirmRevokeAll] = useState(false);
   // The level picked for each waiting request, Full until the person picks another.
   const [approvalLevels, setApprovalLevels] = useState<ReadonlyMap<string, DeviceAccessLevel>>(
@@ -948,6 +949,15 @@ export function RemoteAccessSettingsSection({
                     value={approvalLevels.get(request.ticketId) ?? DEFAULT_DEVICE_ACCESS_LEVEL}
                   />
                   <OctantButton
+                    aria-label={`Deny ${request.deviceLabel}`}
+                    onClick={() => void decide(request, "deny")}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Deny
+                  </OctantButton>
+                  <OctantButton
                     aria-label={`Approve ${request.deviceLabel}`}
                     onClick={() => void decide(request, "approve")}
                     size="sm"
@@ -955,15 +965,6 @@ export function RemoteAccessSettingsSection({
                     variant="default"
                   >
                     Approve
-                  </OctantButton>
-                  <OctantButton
-                    aria-label={`Deny ${request.deviceLabel}`}
-                    onClick={() => void decide(request, "deny")}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Deny
                   </OctantButton>
                 </DeviceRow>
               ))}
@@ -1050,10 +1051,20 @@ export function RemoteAccessSettingsSection({
                 <DeviceRow key={device.deviceId} name={device.deviceLabel}>
                   <OctantInput
                     aria-label={`New label for ${device.deviceLabel}`}
+                    autoFocus
                     maxLength={128}
                     onChange={(event) =>
                       setRenameDraft({ deviceId: device.deviceId, label: event.target.value })
                     }
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        setRenameDraft(undefined);
+                      } else if (event.key === "Enter" && renameDraft.label.trim() !== "") {
+                        event.preventDefault();
+                        void rename();
+                      }
+                    }}
                     value={renameDraft.label}
                   />
                   <OctantButton
@@ -1106,7 +1117,7 @@ export function RemoteAccessSettingsSection({
                   </OctantButton>
                   <OctantButton
                     aria-label={`Revoke ${device.deviceLabel}`}
-                    onClick={() => void revoke(device)}
+                    onClick={() => setRevokingDevice(device)}
                     size="sm"
                     type="button"
                     variant="ghost"
@@ -1118,6 +1129,25 @@ export function RemoteAccessSettingsSection({
             )}
           </DeviceRows>
         )}
+        <OctantDialogPresence>
+          {revokingDevice !== undefined ? (
+            <OctantConfirmDialog
+              cancelLabel="Keep device"
+              confirmLabel="Revoke device"
+              destructive
+              onCancel={() => setRevokingDevice(undefined)}
+              onConfirm={() => {
+                const target = revokingDevice;
+                setRevokingDevice(undefined);
+                void revoke(target);
+              }}
+              title={`Revoke ${revokingDevice.deviceLabel}?`}
+            >
+              {revokingDevice.deviceLabel} will lose access to this computer immediately and will
+              need to pair again to return.
+            </OctantConfirmDialog>
+          ) : null}
+        </OctantDialogPresence>
         {activeDevices.length === 0 ? null : (
           <DeviceRows label="Every device">
             <DeviceRow

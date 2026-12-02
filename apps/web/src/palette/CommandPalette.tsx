@@ -75,6 +75,8 @@ export function CommandPalette() {
   const apple = isApplePlatform();
   const inputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const keyboardNavRef = useRef(false);
+  const lastPointerRef = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const available = commands.length > 0;
@@ -188,6 +190,14 @@ export function CommandPalette() {
                 listbox.setActiveIndex(0);
               }}
               onKeyDown={(event) => {
+                if (
+                  event.key === "ArrowDown" ||
+                  event.key === "ArrowUp" ||
+                  event.key === "Home" ||
+                  event.key === "End"
+                ) {
+                  keyboardNavRef.current = true;
+                }
                 listbox.handleKeyDown(event);
               }}
               placeholder="Search commands"
@@ -209,6 +219,9 @@ export function CommandPalette() {
             className="command-palette__results"
             id={RESULTS_ID}
           >
+            {results.length === 0 ? (
+              <p className="command-palette__empty">No matching command.</p>
+            ) : null}
             {groups.map((group) => (
               <div
                 aria-label={group.group}
@@ -233,7 +246,20 @@ export function CommandPalette() {
                       id={optionId(index)}
                       key={command.id}
                       onClick={() => run(command)}
-                      onMouseMove={() => listbox.setActiveIndex(index)}
+                      onMouseMove={(event) => {
+                        const prev = lastPointerRef.current;
+                        if (
+                          keyboardNavRef.current &&
+                          prev !== undefined &&
+                          prev.x === event.clientX &&
+                          prev.y === event.clientY
+                        ) {
+                          return;
+                        }
+                        lastPointerRef.current = { x: event.clientX, y: event.clientY };
+                        keyboardNavRef.current = false;
+                        listbox.setActiveIndex(index);
+                      }}
                       selected={index === active}
                     >
                       <span className="command-palette__result-title">{command.title}</span>
@@ -243,12 +269,14 @@ export function CommandPalette() {
                       {shortcut === undefined ? null : (
                         <OctantKbd className="command-palette__shortcut">{shortcut}</OctantKbd>
                       )}
-                      {index === active ? (
-                        <span className="command-palette__result-hint">
-                          <CornerDownLeft aria-hidden="true" size={12} />
-                          <span>Enter</span>
-                        </span>
-                      ) : null}
+                      <span
+                        aria-hidden={index !== active}
+                        className="command-palette__result-hint"
+                        data-visible={index === active}
+                      >
+                        <CornerDownLeft aria-hidden="true" size={12} />
+                        <span>Enter</span>
+                      </span>
                     </OctantListboxOption>
                   );
                 })}

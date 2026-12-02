@@ -128,14 +128,25 @@ function scoreTitle(title: string, needle: string): number | undefined {
 }
 
 function scoreCommand(command: OctantCommand, needle: string): number | undefined {
-  const titleRanks = [command.title, ...(command.formerTitles ?? [])].flatMap(
-    (title) => scoreTitle(title, needle) ?? [],
-  );
+  const titles = [command.title, ...(command.formerTitles ?? [])];
+  const titleRanks = titles.flatMap((title) => scoreTitle(title, needle) ?? []);
   if (titleRanks.length > 0) return Math.min(...titleRanks);
-  const haystack = [command.detail ?? "", command.group, ...(command.keywords ?? [])]
+  const haystack = [...titles, command.detail ?? "", command.group, ...(command.keywords ?? [])]
     .join(" ")
     .toLowerCase();
-  return haystack.includes(needle) ? 3 : undefined;
+  if (haystack.includes(needle)) return 3;
+  // Multi-word queries match when every whitespace-delimited token appears
+  // anywhere across title, detail, group, or keywords (for example "settings github").
+  const tokens = needle.split(/\s+/).filter((token) => token.length > 0);
+  if (tokens.length > 1) {
+    if (titles.some((title) => tokens.every((token) => title.toLowerCase().includes(token)))) {
+      return 2.5;
+    }
+    if (tokens.every((token) => haystack.includes(token))) {
+      return 3.5;
+    }
+  }
+  return undefined;
 }
 
 /** Group commands for display while preserving the ranked order within a group. */

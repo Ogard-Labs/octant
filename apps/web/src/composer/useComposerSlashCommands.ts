@@ -84,7 +84,11 @@ export function useComposerSlashCommands(input: {
     token !== undefined && input.draft.slice(token.start, token.end) === `/${token.query}`;
   const open = tokenIsCurrent && commands.length > 0;
   const sync = (draft: string, caret: number | null) => {
-    setToken(parseSlashCommandToken(draft, caret));
+    const next = parseSlashCommandToken(draft, caret);
+    if (next?.start === token?.start && next?.end === token?.end && next?.query === token?.query) {
+      return;
+    }
+    setToken(next);
     setActiveIndex(0);
   };
   const choose = (command: OctantCommand) => {

@@ -22,10 +22,15 @@ export interface GuidedTourProps {
   /** Host state. `undefined` until it arrives, which keeps the tour away. */
   readonly firstRunStatus: FirstRunOnboardingStatus | undefined;
   /**
-   * Another surface owns the window: Settings, a dialog the shell opened, or a
-   * thread that needs an answer. The tour neither starts nor stays over it.
+   * Another modal surface owns the window (Settings, a dialog, Zen). The tour
+   * neither starts automatically nor stays open over it.
    */
   readonly blocked: boolean;
+  /**
+   * A background surface (such as a thread waiting for an answer) should defer
+   * the automatic first-run offer without blocking an explicit "Take the tour".
+   */
+  readonly offerBlocked?: boolean;
 }
 
 /** How often a tour that is owed checks whether the window has gone quiet. */
@@ -39,7 +44,7 @@ const OFFER_CHECK_MS = 400;
  */
 export function GuidedTour(props: GuidedTourProps) {
   const open = useSyncExternalStore(subscribeGuidedTour, isGuidedTourOpen);
-  const { firstRunStatus, blocked } = props;
+  const { firstRunStatus, blocked, offerBlocked = false } = props;
 
   useEffect(() => {
     if (firstRunStatus === "pending") markGuidedTourDue();
@@ -49,7 +54,7 @@ export function GuidedTour(props: GuidedTourProps) {
     (firstRunStatus === "completed" || firstRunStatus === "skipped") &&
     readGuidedTourRecord() === "due";
   useEffect(() => {
-    if (!owed || open || blocked) return;
+    if (!owed || open || blocked || offerBlocked) return;
     const offer = () => {
       if (readGuidedTourRecord() !== "due") return;
       if (document.querySelector(ANSWER_SURFACES) !== null) return;
@@ -59,9 +64,9 @@ export function GuidedTour(props: GuidedTourProps) {
     offer();
     const timer = setInterval(offer, OFFER_CHECK_MS);
     return () => clearInterval(timer);
-  }, [blocked, open, owed]);
+  }, [blocked, offerBlocked, open, owed]);
 
-  // A surface that needs the person takes the window over the tour.
+  // A surface that covers the window takes it over the tour.
   useEffect(() => {
     if (open && blocked) closeGuidedTour();
   }, [blocked, open]);

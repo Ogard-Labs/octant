@@ -171,6 +171,9 @@ export function LibraryView(props: LibraryViewProps) {
   const [failure, setFailure] = useState<ExtensionCommandFailure>();
   /** Lists the person opened to every item; the rest show their first few. */
   const [everyItem, setEveryItem] = useState<ReadonlySet<string>>(new Set());
+  const [groupOpenOverrides, setGroupOpenOverrides] = useState<Readonly<Record<string, boolean>>>(
+    {},
+  );
   const [fresh, setFresh] = useState<Readonly<Record<string, FreshConnection>>>({});
   const opener = useRef<HTMLElement | null>(null);
   const counts = useMemo(() => libraryCounts(props.items), [props.items]);
@@ -184,6 +187,15 @@ export function LibraryView(props: LibraryViewProps) {
     filter.kind !== "all" ||
     filter.state !== "all" ||
     filter.provider !== ALL_PROVIDERS;
+  const [lastFiltering, setLastFiltering] = useState(filtering);
+  if (lastFiltering !== filtering) {
+    setLastFiltering(filtering);
+    setGroupOpenOverrides({});
+  }
+  const setGroupOpen = (key: string, nextOpen: boolean) =>
+    setGroupOpenOverrides((current) =>
+      current[key] === nextOpen ? current : { ...current, [key]: nextOpen },
+    );
   const canConnect =
     props.connectClient !== undefined && props.localHost === true && !props.disabled;
 
@@ -415,7 +427,8 @@ export function LibraryView(props: LibraryViewProps) {
                 <OctantCollapsible
                   chevronSize={12}
                   className="library__fold"
-                  open={filtering}
+                  onToggle={(event) => setGroupOpen("featured", event.currentTarget.open)}
+                  open={groupOpenOverrides["featured"] ?? filtering}
                   summary={
                     <h3 className="library__group-title">
                       Featured <span className="library__count">{lead.length}</span>{" "}
@@ -439,7 +452,8 @@ export function LibraryView(props: LibraryViewProps) {
                 <OctantCollapsible
                   chevronSize={12}
                   className="library__fold"
-                  open={libraryGroupOpen(group.key, filtering)}
+                  onToggle={(event) => setGroupOpen(group.key, event.currentTarget.open)}
+                  open={groupOpenOverrides[group.key] ?? libraryGroupOpen(group.key, filtering)}
                   summary={
                     <h3 className="library__group-title">
                       {group.title} <span className="library__count">{group.items.length}</span>

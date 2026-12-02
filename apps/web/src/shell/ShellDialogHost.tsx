@@ -93,6 +93,7 @@ export interface ShellDialogHostProps {
   readonly firstRunStatus: FirstRunOnboardingStatus | undefined;
   /** Settings is open or a thread needs an answer; the tour keeps out of the way. */
   readonly tourBlocked: boolean;
+  readonly tourOfferBlocked?: boolean;
   readonly announcement: string;
   readonly announcementSequence: number;
   readonly projectAnnouncement: string;
@@ -229,6 +230,7 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
           props.whatsNew.notesOpen
         }
         firstRunStatus={props.firstRunStatus}
+        {...(props.tourOfferBlocked === undefined ? {} : { offerBlocked: props.tourOfferBlocked })}
       />
       <p
         aria-atomic="true"

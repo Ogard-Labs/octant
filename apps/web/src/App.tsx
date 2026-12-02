@@ -457,7 +457,13 @@ import { OctantDialog } from "./ui/base/OctantDialog";
 import { useTodoListHost } from "./todos/useTodoListHost";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { TodoListHostSettingsContext } from "./todos/todoListHostSettingsContext";
-import { TodoQuickAddDialog, useNewTodoShortcut } from "./todos/TodoQuickAddDialog";
+import { useNewTodoShortcut } from "./todos/useNewTodoShortcut";
+
+const TodoQuickAddDialog = lazy(() =>
+  import("./todos/TodoQuickAddDialog").then((module) => ({
+    default: module.TodoQuickAddDialog,
+  })),
+);
 import type { ProjectActionButtonsProps } from "./projects/ProjectActionButtons";
 import { coordinatorDoneWhenEqual } from "@octant/domain";
 import type { ProjectActionTarget } from "./projects/ProjectActionRunDialog";
@@ -1664,15 +1670,21 @@ function LaunchedShell(
     if (!sidebarIsDrawer || !sidebarDrawerOpen) return;
     const close = () => setSidebarCollapsedPersistent(true);
     const onKeyDown = (event: KeyboardEvent) => {
-      // A menu or dialog opened from the drawer takes Escape first.
+      // A menu, listbox, or dialog opened from the drawer takes Escape first.
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (document.querySelector("[role='dialog'], [role='menu']") !== null) return;
+      if (document.querySelector("[role='dialog'], [role='menu'], [role='listbox']") !== null) {
+        return;
+      }
       close();
     };
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest(".shell-frame > .sidebar, [role='menu'], [role='dialog']") !== null) {
+      if (
+        target.closest(
+          ".shell-frame > .sidebar, [role='menu'], [role='dialog'], [role='listbox'], [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
+        ) !== null
+      ) {
         return;
       }
       close();
@@ -10187,6 +10199,7 @@ function LaunchedShell(
           contextSidebarWidth={dockPresentationWidth}
           bottomPanelHeight={bottomPanelHeight}
           bottomPanelOpen={bottomPanelPresentedOpen}
+          sidebarDrawerOpen={sidebarIsDrawer && sidebarDrawerOpen}
           material={material}
           onCommitSidebarWidth={(width) => {
             setPreviewSidebarWidth(width);
@@ -10667,7 +10680,8 @@ function LaunchedShell(
             {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
             whatsNew={whatsNew}
             firstRunStatus={controller.settings?.firstRunOnboarding}
-            tourBlocked={controller.settingsOpen || threadsNeedingYouCount > 0}
+            tourBlocked={controller.settingsOpen}
+            tourOfferBlocked={threadsNeedingYouCount > 0}
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);
@@ -11182,15 +11196,19 @@ function LaunchedShell(
                                 </OctantDialog>
                               )}
                               {todoQuickAddOpen ? (
-                                <TodoQuickAddDialog
-                                  list={todoList}
-                                  {...(todoThisHostId === undefined
-                                    ? {}
-                                    : { thisHostId: todoThisHostId })}
-                                  onClose={() => setTodoQuickAddOpen(false)}
-                                  open
-                                  projects={todoProjects}
-                                />
+                                <Suspense fallback={null}>
+                                  <TodoQuickAddDialog
+                                    list={todoList}
+                                    listKey={todoListChoiceKey}
+                                    {...(todoThisHostId === undefined
+                                      ? {}
+                                      : { thisHostId: todoThisHostId })}
+                                    onClose={() => setTodoQuickAddOpen(false)}
+                                    open
+                                    projects={todoProjects}
+                                    readOnly={todoListReadOnly}
+                                  />
+                                </Suspense>
                               ) : null}
                               {projectActionRun === undefined ? null : (
                                 <Suspense

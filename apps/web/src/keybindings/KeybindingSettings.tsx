@@ -8,9 +8,11 @@ import {
   parseChord,
   type OctantKeybindingActionId,
 } from "@octant/domain";
-import { useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isApplePlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { SettingsDisclosure } from "../settings/primitives";
 import { useKeybindings, type KeybindingController } from "./useKeybindings";
@@ -41,6 +43,8 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
   const [recordError, setRecordError] = useState<string>();
   const [draft, setDraft] = useState<string>();
   const [draftError, setDraftError] = useState<string>();
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const resetAllRef = useRef<HTMLButtonElement>(null);
 
   const groups = OCTANT_KEYBINDING_ACTIONS.reduce<
     Array<{ readonly area: KeybindingArea; readonly actions: Array<KeybindingAction> }>
@@ -54,42 +58,75 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
     return result;
   }, []);
 
-  function record(actionId: OctantKeybindingActionId, event: KeyboardEvent<HTMLButtonElement>) {
-    // Modifier keys arrive on their own while the chord is still being held;
-    // waiting for a real key is what lets the user press Cmd then Shift then P.
-    if (["Meta", "Control", "Shift", "Alt"].includes(event.key)) return;
-    event.preventDefault();
-    // While recording, the chord is being named, not used. Without this it also
-    // reaches the window-level listeners, so pressing a chord that is already
-    // assigned runs its action — Zen mode hiding Settings mid-recording, say.
-    event.stopPropagation();
-    // Only a bare Escape cancels: a modified one is a chord the terminal's way
-    // out may legitimately be recorded as.
-    if (
-      event.key === "Escape" &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      !event.shiftKey
-    ) {
+  const recordKeyEvent = useCallback(
+    (actionId: OctantKeybindingActionId, event: globalThis.KeyboardEvent) => {
+      // Modifier keys arrive on their own while the chord is still being held;
+      // waiting for a real key is what lets the user press Cmd then Shift then P.
+      if (["Meta", "Control", "Shift", "Alt"].includes(event.key)) return;
+      // Bare Tab / Shift+Tab cancels recording and lets normal focus navigation
+      // move on without trapping keyboard users in the recorder button.
+      if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        setRecording(undefined);
+        setRecordError(undefined);
+        return;
+      }
+      event.preventDefault();
+      // While recording, the chord is being named, not used. Capturing on
+      // window stops app-wide capture listeners (like Cmd+F or Escape) before
+      // they fire their action mid-recording.
+      event.stopPropagation();
+      // Only a bare Escape cancels: a modified one is a chord the terminal's way
+      // out may legitimately be recorded as.
+      if (
+        event.key === "Escape" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        setRecording(undefined);
+        setRecordError(undefined);
+        return;
+      }
+      const candidate = formatChord(chordFromEvent(event, apple));
+      // A page's own commands may be a bare key and a terminal's may be a
+      // modified Escape; every other chord must hold Mod or Alt, which
+      // parseChord enforces.
+      const action = OCTANT_KEYBINDING_ACTIONS.find((entry) => entry.id === actionId);
+      const parsed = parseChord(candidate, action === undefined ? {} : chordRulesFor(action));
+      if (parsed.status !== "ok") {
+        setRecordError(parsed.reason);
+        return;
+      }
+      controller.bind(actionId, candidate);
       setRecording(undefined);
       setRecordError(undefined);
-      return;
+    },
+    [apple, controller],
+  );
+
+  useEffect(() => {
+    if (recording === undefined) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      recordKeyEvent(recording, event);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [recordKeyEvent, recording]);
+
+  const conflictingLabel = (action: KeybindingAction): string | undefined => {
+    const chord = controller.keybindings.bindings.get(action.id);
+    if (chord === undefined) return undefined;
+    const formatted = formatChord(chord);
+    for (const other of OCTANT_KEYBINDING_ACTIONS) {
+      if (other.id === action.id) break;
+      const otherChord = controller.keybindings.bindings.get(other.id);
+      if (otherChord !== undefined && formatChord(otherChord) === formatted) {
+        return other.label;
+      }
     }
-    const candidate = formatChord(chordFromEvent(event, apple));
-    // A page's own commands may be a bare key and a terminal's may be a
-    // modified Escape; every other chord must hold Mod or Alt, which
-    // parseChord enforces.
-    const action = OCTANT_KEYBINDING_ACTIONS.find((entry) => entry.id === actionId);
-    const parsed = parseChord(candidate, action === undefined ? {} : chordRulesFor(action));
-    if (parsed.status !== "ok") {
-      setRecordError(parsed.reason);
-      return;
-    }
-    controller.bind(actionId, candidate);
-    setRecording(undefined);
-    setRecordError(undefined);
-  }
+    return undefined;
+  };
 
   return (
     <div className="keybinding-settings">
@@ -109,6 +146,8 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                 const chord = controller.keybindings.bindings.get(action.id);
                 const bound = chord === undefined ? "Unbound" : describeChord(chord, apple);
                 const custom = chord !== undefined && formatChord(chord) !== action.defaultChord;
+                const shadowed = isShadowedKeybinding(controller.keybindings, action.id);
+                const conflict = shadowed ? conflictingLabel(action) : undefined;
                 return (
                   <li key={action.id}>
                     <span className="keybinding-settings__action">
@@ -116,12 +155,15 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                     </span>
                     <OctantButton
                       aria-label={`Change the chord for ${action.label}`}
+                      onBlur={() => {
+                        if (recording === action.id) {
+                          setRecording(undefined);
+                          setRecordError(undefined);
+                        }
+                      }}
                       onClick={() => {
                         setRecordError(undefined);
                         setRecording(recording === action.id ? undefined : action.id);
-                      }}
-                      onKeyDown={(event) => {
-                        if (recording === action.id) record(action.id, event);
                       }}
                       size="sm"
                       variant={recording === action.id ? "secondary" : "ghost"}
@@ -138,9 +180,16 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                         Reset
                       </OctantButton>
                     ) : null}
-                    {isShadowedKeybinding(controller.keybindings, action.id) ? (
+                    {recording === action.id && recordError !== undefined ? (
+                      /* ui-boundary-exception: inline-field-error */
+                      <p className="keybinding-settings__warning" role="alert">
+                        {recordError}
+                      </p>
+                    ) : null}
+                    {shadowed ? (
                       <span className="keybinding-settings__warning" role="note">
-                        Shares {bound} with another action and will not run.
+                        Shares {bound} with {conflict === undefined ? "another action" : conflict}{" "}
+                        and will not run.
                       </span>
                     ) : null}
                   </li>
@@ -150,15 +199,15 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
           </section>
         );
       })}
-      {recordError === undefined ? null : (
-        /* ui-boundary-exception: inline-field-error */
-        <p role="alert">{recordError}</p>
-      )}
-      {controller.keybindings.rejected.map((rejection) => (
-        <OctantAlert key={`${rejection.actionId}-${rejection.chord}`} tone="warning">
-          {rejection.actionId}: {rejection.reason} Using the default instead.
-        </OctantAlert>
-      ))}
+      {controller.keybindings.rejected.map((rejection) => {
+        const action = OCTANT_KEYBINDING_ACTIONS.find((entry) => entry.id === rejection.actionId);
+        return (
+          <OctantAlert key={`${rejection.actionId}-${rejection.chord}`} tone="warning">
+            {action === undefined ? "" : `${action.label} — `}
+            {rejection.actionId}: {rejection.reason} Using the default instead.
+          </OctantAlert>
+        );
+      })}
       {controller.documentError === undefined ? null : (
         <OctantAlert tone="warning">
           Saved keybindings could not be read: {controller.documentError} Every action is on its
@@ -194,11 +243,8 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
               Save JSON
             </OctantButton>
             <OctantButton
-              onClick={() => {
-                controller.resetAll();
-                setDraft(undefined);
-                setDraftError(undefined);
-              }}
+              onClick={() => setConfirmResetAll(true)}
+              ref={resetAllRef}
               size="sm"
               variant="ghost"
             >
@@ -211,6 +257,26 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
           )}
         </div>
       </SettingsDisclosure>
+      <OctantDialogPresence>
+        {confirmResetAll ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep shortcuts"
+            confirmLabel="Reset all"
+            destructive
+            onCancel={() => setConfirmResetAll(false)}
+            onConfirm={() => {
+              setConfirmResetAll(false);
+              controller.resetAll();
+              setDraft(undefined);
+              setDraftError(undefined);
+            }}
+            restoreFocus={resetAllRef}
+            title="Reset all keybindings to defaults?"
+          >
+            All custom keyboard shortcuts will be cleared and returned to their defaults.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
     </div>
   );
 }

@@ -1,9 +1,10 @@
 import type { QuestionnaireDraftIdentity } from "./questionnaireDrafts";
 import type { Questionnaire } from "@octant/contracts";
 import { QuestionnaireCard } from "./QuestionnaireCard";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CircleHelp, Eye, EyeOff } from "../ui/icons";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { ComposerCardHeader } from "../ui/base/OctantApprovalCard";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -58,7 +59,21 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
   const [selected, setSelected] = useState<string | undefined>(secret ? CUSTOM : undefined);
   const [customAnswer, setCustomAnswer] = useState("");
   const [revealed, setRevealed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  const customInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const custom = selected === CUSTOM;
+  useEffect(() => {
+    if (custom && !secret) customInputRef.current?.focus();
+  }, [custom, secret]);
   const count = props.questionCount ?? 1;
   const index = props.questionIndex ?? 1;
   // A secret goes to the agent exactly as typed: spaces at either end can be
@@ -71,6 +86,28 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
     : (props.options.find((o) => o.label === selected)?.label ?? "");
   const blank = custom ? customAnswer.trim().length === 0 : answer.length === 0;
   const last = index >= count;
+  const submit = async () => {
+    if (blank || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await props.onAnswer(answer);
+      if (!mounted.current) return;
+      if (result === false) {
+        setError("Could not send that answer. Try again.");
+      } else if (secret) {
+        setCustomAnswer("");
+        setRevealed(false);
+      }
+    } catch {
+      if (!mounted.current) return;
+      setError("Could not send that answer. Try again.");
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
   return (
     <section
       aria-label="Provider question"
@@ -130,8 +167,16 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
             <OctantInput
               aria-label="Your answer"
               className="provider-question-card__custom"
+              disabled={busy}
               onChange={(event) => setCustomAnswer(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
               placeholder="Type your answer…"
+              ref={customInputRef}
               value={customAnswer}
             />
           ) : null}
@@ -142,15 +187,23 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
                 autoCapitalize="off"
                 autoComplete="off"
                 className="provider-question-card__custom"
+                disabled={busy}
                 onChange={(event) => setCustomAnswer(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void submit();
+                  }
+                }}
                 placeholder="Type the secret…"
+                ref={customInputRef}
                 spellCheck={false}
                 type={revealed ? "text" : "password"}
                 value={customAnswer}
               />
               <OctantIconButton
                 aria-pressed={revealed}
-                disabled={customAnswer.length === 0}
+                disabled={busy || customAnswer.length === 0}
                 label={revealed ? "Hide answer" : "Show answer"}
                 onClick={() => setRevealed(!revealed)}
                 type="button"
@@ -166,19 +219,26 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
           Sent only to the agent. Octant does not save it or add it to the thread.
         </p>
       ) : null}
+      {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}
       <footer className="provider-question-card__actions">
         {props.onDismiss === undefined ? null : (
-          <OctantButton onClick={props.onDismiss} size="sm" type="button" variant="secondary">
+          <OctantButton
+            disabled={busy}
+            onClick={props.onDismiss}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
             Dismiss
           </OctantButton>
         )}
         <OctantButton
-          disabled={blank}
-          onClick={() => props.onAnswer(answer)}
+          disabled={blank || busy}
+          onClick={() => void submit()}
           size="sm"
           type="button"
         >
-          {last ? "Submit" : "Next"}
+          {busy ? "Sending…" : last ? "Submit" : "Next"}
         </OctantButton>
       </footer>
     </section>

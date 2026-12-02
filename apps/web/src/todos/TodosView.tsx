@@ -52,6 +52,15 @@ import {
   type TodoStateFilter,
 } from "./todoListModel";
 import type { TodoChangeOutcome, TodoList } from "./useTodoList";
+import {
+  holdUnsentTodo,
+  readUnsentTodos,
+  subscribeUnsentTodos,
+  unsentStorageKey,
+  writeUnsentTodos,
+  type UnsentTodo,
+} from "./todoUnsentStorage";
+import "../styles/todos.css";
 import "../styles/todo-row-thread.css";
 
 /** A thread started from a to-do whose link the list host has not recorded. */
@@ -125,12 +134,7 @@ export function TodosView(props: TodosPageProps) {
   // Every write starts from what storage holds now, not from this window's
   // copy: two windows holding drafts for one list must not erase each other's.
   const holdUnsent = (draft: UnsentTodo) => {
-    const stored = readUnsentTodos(draftsKey);
-    const next = stored.some((held) => String(held.command.todoId) === String(draft.command.todoId))
-      ? stored
-      : [...stored, draft];
-    writeUnsentTodos(draftsKey, next);
-    setUnsent(next);
+    setUnsent(holdUnsentTodo(draftsKey, draft));
   };
   const dropUnsent = (todoId: string) => {
     const next = readUnsentTodos(draftsKey).filter(
@@ -140,13 +144,16 @@ export function TodosView(props: TodosPageProps) {
     setUnsent(next);
   };
   useEffect(() => {
+    const sync = () => setUnsent(readUnsentTodos(draftsKey));
     const follow = (event: StorageEvent) => {
-      if (event.key === null || event.key === unsentStorageKey(draftsKey)) {
-        setUnsent(readUnsentTodos(draftsKey));
-      }
+      if (event.key === null || event.key === unsentStorageKey(draftsKey)) sync();
     };
+    const unsubscribe = subscribeUnsentTodos(draftsKey, sync);
     globalThis.addEventListener("storage", follow);
-    return () => globalThis.removeEventListener("storage", follow);
+    return () => {
+      unsubscribe();
+      globalThis.removeEventListener("storage", follow);
+    };
   }, [draftsKey]);
   const choices = useMemo(
     () => todoProjectChoices(localHostId, props.projects),
@@ -537,7 +544,6 @@ function TodoRow(props: TodoRowProps) {
         <OctantButton
           aria-expanded={props.selected}
           className="todo-row__open"
-          disabled={props.readOnly}
           onClick={props.onSelect}
           type="button"
           variant="bare"
@@ -613,6 +619,7 @@ function TodoRow(props: TodoRowProps) {
           onClose={props.onSelect}
           onSend={props.onSend}
           projects={props.projects}
+          readOnly={props.readOnly}
           todo={todo}
         />
       ) : null}
@@ -646,6 +653,7 @@ function TodoEditor(props: {
   readonly projects: ReadonlyArray<TodoProjectSource>;
   readonly onSend: (command: TodoCommand) => Promise<TodoChangeOutcome>;
   readonly onClose: () => void;
+  readonly readOnly: boolean;
 }) {
   const { todo } = props;
   const [title, setTitle] = useState(todo.title);
@@ -752,7 +760,7 @@ function TodoEditor(props: {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        if (!props.readOnly) void save();
       }}
     >
       {conflict ? (
@@ -767,6 +775,7 @@ function TodoEditor(props: {
         <OctantInput
           maxLength={TODO_TITLE_MAX_CHARACTERS}
           onChange={(event) => setTitle(event.target.value)}
+          readOnly={props.readOnly}
           value={title}
         />
       </label>
@@ -775,13 +784,18 @@ function TodoEditor(props: {
         <OctantTextarea
           maxLength={TODO_NOTES_MAX_CHARACTERS}
           onChange={(event) => setNotes(event.target.value)}
+          readOnly={props.readOnly}
           rows={3}
           value={notes}
         />
       </label>
       <label className="todo-editor__field">
         <span className="oct-row-detail">Tags, separated by commas</span>
-        <OctantInput onChange={(event) => setTagText(event.target.value)} value={tagText} />
+        <OctantInput
+          onChange={(event) => setTagText(event.target.value)}
+          readOnly={props.readOnly}
+          value={tagText}
+        />
       </label>
       {editable.length === 0 ? null : (
         <fieldset className="todo-editor__projects">
@@ -792,6 +806,7 @@ function TodoEditor(props: {
               <label className="todo-editor__project" key={key}>
                 <OctantCheckbox
                   checked={projectKeys.has(key)}
+                  disabled={props.readOnly}
                   onChange={(event) => {
                     const next = new Set(projectKeys);
                     if (event.target.checked) next.add(key);
@@ -808,11 +823,13 @@ function TodoEditor(props: {
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="todo-editor__actions">
         <OctantButton onClick={props.onClose} size="sm" type="button" variant="ghost">
-          Cancel
+          {props.readOnly ? "Close" : "Cancel"}
         </OctantButton>
-        <OctantButton disabled={busy} size="sm" type="submit">
-          Save
-        </OctantButton>
+        {props.readOnly ? null : (
+          <OctantButton disabled={busy} size="sm" type="submit">
+            Save
+          </OctantButton>
+        )}
       </div>
     </form>
   );
@@ -964,47 +981,4 @@ function TodoThreadLine(props: {
       )}
     </div>
   );
-}
-
-/** A quick add held on this device while the list host could not be reached. */
-interface UnsentTodo {
-  readonly command: Extract<TodoCommand, { kind: "add-todo" }>;
-  readonly title: string;
-}
-
-function unsentStorageKey(listKey: string): string {
-  return `octant.todos.unsent.v1:${listKey}`;
-}
-
-/** Unsent drafts live in this browser's storage only; it may be absent or refuse. */
-function readUnsentTodos(listKey: string): ReadonlyArray<UnsentTodo> {
-  try {
-    const stored = globalThis.localStorage.getItem(unsentStorageKey(listKey));
-    if (stored === null) return [];
-    const parsed: unknown = JSON.parse(stored);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((entry: unknown) => {
-      try {
-        const command = decodeTodoCommand(
-          typeof entry === "object" && entry !== null && "command" in entry
-            ? entry.command
-            : undefined,
-        );
-        return command.kind === "add-todo" ? [{ command, title: command.title }] : [];
-      } catch {
-        return [];
-      }
-    });
-  } catch {
-    return [];
-  }
-}
-
-function writeUnsentTodos(listKey: string, unsent: ReadonlyArray<UnsentTodo>): void {
-  try {
-    if (unsent.length === 0) globalThis.localStorage.removeItem(unsentStorageKey(listKey));
-    else globalThis.localStorage.setItem(unsentStorageKey(listKey), JSON.stringify(unsent));
-  } catch {
-    // Storage refused: the drafts stay for this page's life.
-  }
 }

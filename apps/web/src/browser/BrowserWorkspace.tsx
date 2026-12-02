@@ -72,8 +72,10 @@ import {
   Undo2,
   X,
 } from "../ui/icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
+import { moveFocusOut } from "../lib/moveFocusOut";
+import { isApplePlatform } from "../platform";
 import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -408,6 +410,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     };
   }, [modeForProfile, profileKey, props.client, resolveForProfile, threadIdForProfile]);
   const [remoteFocused, setRemoteFocused] = useState(false);
+  const remoteHintId = useId();
   // Pointing at the page is a separate gesture from using it: while it is on, a
   // click marks a spot to write about instead of clicking through to the page.
   const feedback = useProductFeedback({
@@ -2417,13 +2420,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               {/* The one action of a state in a pane is quiet: the accent
                   fill was the loudest mark on the empty page. */}
               <OctantButton
-                aria-label="Start browser"
                 disabled={starting || url.trim() === ""}
                 onClick={() => void startFromAddress()}
                 type="button"
                 variant="secondary"
               >
-                {starting ? "Starting…" : "Open page"}
+                {starting ? "Starting…" : "Start browser"}
               </OctantButton>
             </div>
           )}
@@ -2479,11 +2481,19 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         />
       ) : (
         <article
+          aria-describedby={remoteHintId}
           aria-label="Interactive headless Browser preview"
           className={`browser-workspace__remote${remoteFocused ? " browser-workspace__remote--focused" : ""}${elementPicking.pointing ? " browser-workspace__remote--picking" : ""}`}
           onBlur={() => setRemoteFocused(false)}
           onFocus={() => setRemoteFocused(true)}
           onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setRemoteFocused(false);
+              moveFocusOut(event.currentTarget, event.shiftKey ? "previous" : "next");
+              return;
+            }
             if (!remoteFocused || event.metaKey || event.ctrlKey || event.altKey) return;
             if (event.key.length === 1) {
               event.preventDefault();
@@ -2538,6 +2548,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               src={snapshot.observation.screenshotDataUrl}
             />
           )}
+          <p className="terminal-leave-hint" data-visible={remoteFocused} id={remoteHintId}>
+            {isApplePlatform() ? "Cmd+Esc" : "Ctrl+Esc"} leaves the browser preview
+          </p>
         </article>
       )}
       {!showFeedback ? null : (
@@ -2796,5 +2809,5 @@ function applyFailure(
     return;
   }
   setStatus("failed");
-  setMessage("Browser automation failed closed.");
+  setMessage("The browser session stopped unexpectedly.");
 }

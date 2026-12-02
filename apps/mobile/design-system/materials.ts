@@ -97,13 +97,18 @@ export function glassChromeStyle(
     };
   }
 
+  if (Platform.OS === "android") {
+    // Android's elevation draws a grey drop shadow underneath translucent fills,
+    // so glass surfaces rely on their hairline stroke instead of elevation.
+    return base;
+  }
+
   return {
     ...base,
-    shadowColor: colors.ink,
+    shadowColor: colors.shadow,
     shadowOpacity: recipe.shadowOpacity,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
   };
 }
 

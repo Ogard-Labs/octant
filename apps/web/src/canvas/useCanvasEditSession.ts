@@ -83,6 +83,10 @@ export function useCanvasEditSession<T>(
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const undoStackRef = useRef(undoStack);
+  undoStackRef.current = undoStack;
+  const redoStackRef = useRef(redoStack);
+  redoStackRef.current = redoStack;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const savingRef = useRef(saving);
@@ -106,6 +110,8 @@ export function useCanvasEditSession<T>(
     if (!dirtyRef.current) {
       sequenceRef.current = options.baseSequence;
       setDraft(options.baseValue);
+      undoStackRef.current = [];
+      redoStackRef.current = [];
       setUndoStack([]);
       setRedoStack([]);
       setStaleConflict(undefined);
@@ -222,19 +228,19 @@ export function useCanvasEditSession<T>(
         at - last.at <= coalesceMs;
 
       if (!shouldCoalesce) {
-        setUndoStack((stack) => {
-          const entry: UndoSnapshot<T> = {
-            value: previous,
-            recordedAt: at,
-            ...(coalesceKey === undefined ? {} : { coalesceKey }),
-          };
-          const appended = [...stack, entry];
-          return appended.length > undoLimit
-            ? appended.slice(appended.length - undoLimit)
-            : appended;
-        });
+        const entry: UndoSnapshot<T> = {
+          value: previous,
+          recordedAt: at,
+          ...(coalesceKey === undefined ? {} : { coalesceKey }),
+        };
+        const appended = [...undoStackRef.current, entry];
+        const nextUndo =
+          appended.length > undoLimit ? appended.slice(appended.length - undoLimit) : appended;
+        undoStackRef.current = nextUndo;
+        setUndoStack(nextUndo);
       }
       lastCoalesceRef.current = coalesceKey === undefined ? undefined : { key: coalesceKey, at };
+      redoStackRef.current = [];
       setRedoStack([]);
       setDraft(resolved);
       draftRef.current = resolved;
@@ -249,41 +255,45 @@ export function useCanvasEditSession<T>(
   const undo = useCallback(() => {
     if (!options.editable) return;
     lastCoalesceRef.current = undefined;
-    setUndoStack((stack) => {
-      const target = stack.at(-1);
-      if (target === undefined) return stack;
-      const current = draftRef.current;
-      setRedoStack((redoEntries) => [...redoEntries, current]);
-      setDraft(target.value);
-      draftRef.current = target.value;
-      const remaining = stack.slice(0, -1);
-      const stillDirty = remaining.length > 0 || !Object.is(target.value, options.baseValue);
-      setDirty(stillDirty);
-      dirtyRef.current = stillDirty;
-      if (stillDirty) scheduleSettle();
-      else clearTimer();
-      return remaining;
-    });
+    const stack = undoStackRef.current;
+    const target = stack.at(-1);
+    if (target === undefined) return;
+    const current = draftRef.current;
+    const remaining = stack.slice(0, -1);
+    const nextRedo = [...redoStackRef.current, current];
+    undoStackRef.current = remaining;
+    redoStackRef.current = nextRedo;
+    setUndoStack(remaining);
+    setRedoStack(nextRedo);
+    setDraft(target.value);
+    draftRef.current = target.value;
+    const stillDirty = remaining.length > 0 || !Object.is(target.value, options.baseValue);
+    setDirty(stillDirty);
+    dirtyRef.current = stillDirty;
+    if (stillDirty) scheduleSettle();
+    else clearTimer();
   }, [clearTimer, options.baseValue, options.editable, scheduleSettle]);
 
   const redo = useCallback(() => {
     if (!options.editable) return;
     lastCoalesceRef.current = undefined;
-    setRedoStack((stack) => {
-      const target = stack.at(-1);
-      if (target === undefined) return stack;
-      const current = draftRef.current;
-      setUndoStack((undoEntries) => {
-        const appended = [...undoEntries, { value: current, recordedAt: now() }];
-        return appended.length > undoLimit ? appended.slice(appended.length - undoLimit) : appended;
-      });
-      setDraft(target);
-      draftRef.current = target;
-      setDirty(true);
-      dirtyRef.current = true;
-      scheduleSettle();
-      return stack.slice(0, -1);
-    });
+    const stack = redoStackRef.current;
+    const target = stack.at(-1);
+    if (target === undefined) return;
+    const current = draftRef.current;
+    const remaining = stack.slice(0, -1);
+    const appended = [...undoStackRef.current, { value: current, recordedAt: now() }];
+    const nextUndo =
+      appended.length > undoLimit ? appended.slice(appended.length - undoLimit) : appended;
+    undoStackRef.current = nextUndo;
+    redoStackRef.current = remaining;
+    setUndoStack(nextUndo);
+    setRedoStack(remaining);
+    setDraft(target);
+    draftRef.current = target;
+    setDirty(true);
+    dirtyRef.current = true;
+    scheduleSettle();
   }, [now, options.editable, scheduleSettle, undoLimit]);
 
   const discard = useCallback(() => {
@@ -293,6 +303,8 @@ export function useCanvasEditSession<T>(
     sequenceRef.current = options.baseSequence;
     setDraft(options.baseValue);
     draftRef.current = options.baseValue;
+    undoStackRef.current = [];
+    redoStackRef.current = [];
     setUndoStack([]);
     setRedoStack([]);
     setDirty(false);

@@ -66,7 +66,13 @@ export function CodeGitPane(props: CodeGitPaneProps) {
   const [lastResult, setLastResult] = useState<string>();
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
-  const selectedPaths = new Set(selected);
+  const [busy, setBusy] = useState(false);
+  const livePaths = new Set<string>(props.observation.status.map((entry) => String(entry.path)));
+  const activeSelected = selected.filter((path) => livePaths.has(path));
+  const selectedPaths = new Set(activeSelected);
+  const allSelected =
+    props.observation.status.length > 0 &&
+    activeSelected.length === props.observation.status.length;
   const staged = props.observation.status.filter(
     (entry) => entry.index !== " " && entry.index !== "?",
   );
@@ -105,6 +111,10 @@ export function CodeGitPane(props: CodeGitPaneProps) {
     exactScope: ReadonlyArray<string>,
     command: Parameters<CodeClient["executeOperation"]>[0],
   ) => {
+    if (busy) return;
+    setBusy(true);
+    setFailure(undefined);
+    setLastResult(undefined);
     try {
       const authority = await authorization(command);
       if (authority === undefined) return;
@@ -113,9 +123,11 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       const result = await props.client.executeOperation(authorizedCommand);
       const label = `${action.slice(0, 1).toUpperCase()}${action.slice(1)}`;
       if (result.kind === "operation-failed") setFailure(result.failure.message);
-      else if (result.kind === "git-mutation-state" && result.state === "completed")
+      else if (result.kind === "git-mutation-state" && result.state === "completed") {
         setLastResult(`${label} completed.`);
-      else if (result.kind === "git-mutation-state")
+        if (action !== "push") setSelected([]);
+        if (action === "commit") setCommitMessage("");
+      } else if (result.kind === "git-mutation-state")
         setFailure(
           result.state === "rejected" && result.reason === "identity-missing"
             ? `${label} needs an identity: set your name and email in Settings → Your profile, or add user.name and user.email to the checkout.`
@@ -125,9 +137,14 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                 ? `${label} failed. ${result.detail}`
                 : `${label} ${result.state}. Refresh checkout state before retrying.`,
         );
-      else setLastResult(`${label} requested. Waiting for the checkout to refresh.`);
+      else {
+        setLastResult(`${label} requested. Waiting for the checkout to refresh.`);
+        if (action !== "push") setSelected([]);
+      }
     } catch {
       setFailure("Git command failed. Refresh checkout state and retry.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -249,14 +266,27 @@ export function CodeGitPane(props: CodeGitPaneProps) {
         </div>
       ) : (
         <div className="code-git-pane__actions">
+          {props.observation.status.length === 0 ? null : (
+            <OctantButton
+              disabled={busy}
+              onClick={() =>
+                setSelected(allSelected ? [] : props.observation.status.map((entry) => entry.path))
+              }
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {allSelected ? "Clear selection" : "Select all"}
+            </OctantButton>
+          )}
           <OctantButton
-            disabled={selected.length === 0}
+            disabled={busy || activeSelected.length === 0}
             onClick={() =>
-              void execute("stage", selected, {
+              void execute("stage", activeSelected, {
                 kind: "stage-git",
                 operationId: props.createOperationId(),
                 gitOperationId: props.createGitOperationId(),
-                paths: selected as [string, ...string[]] as never,
+                paths: activeSelected as [string, ...string[]] as never,
                 expectedStateToken: props.observation.stateToken,
                 ...props.scope,
               })
@@ -265,10 +295,10 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             type="button"
             variant="secondary"
           >
-            Stage {selected.length} {selected.length === 1 ? "file" : "files"}
+            Stage {activeSelected.length} {activeSelected.length === 1 ? "file" : "files"}
           </OctantButton>
           <OctantButton
-            disabled={selectedStaged.length === 0}
+            disabled={busy || selectedStaged.length === 0}
             onClick={() =>
               void execute("unstage", selectedStaged, {
                 kind: "unstage-git",
@@ -288,7 +318,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
           {/* Discarding removes work no commit can bring back, so it asks once
               before it runs rather than relying on the approval prompt alone. */}
           <OctantButton
-            disabled={selectedTracked.length === 0}
+            disabled={busy || selectedTracked.length === 0}
             onClick={() => setConfirmingDiscard(true)}
             size="sm"
             type="button"
@@ -338,7 +368,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             {suggesting ? "Drafting…" : "Suggest commit message"}
           </OctantButton>
           <OctantButton
-            disabled={commitMessage.trim().length === 0 || staged.length === 0}
+            disabled={busy || commitMessage.trim().length === 0 || staged.length === 0}
             onClick={() =>
               void execute(
                 "commit",
@@ -361,7 +391,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
             Commit {staged.length} staged {staged.length === 1 ? "file" : "files"}
           </OctantButton>
           <OctantButton
-            disabled={head.kind !== "branch" || remote === undefined}
+            disabled={busy || head.kind !== "branch" || remote === undefined}
             onClick={() => {
               if (head.kind !== "branch" || remote === undefined) return;
               const localRef = `refs/heads/${head.name}` as const;

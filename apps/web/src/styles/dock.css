@@ -209,18 +209,26 @@
   gap: 2px;
 }
 
-.dock-tool-strip:has(.dock-tool-strip__overflow) > .dock-tool-strip__tab {
+.dock-tool-strip__tabs {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: inherit;
+}
+
+.dock-tool-strip:has(.dock-tool-strip__overflow) .dock-tool-strip__tab {
   max-width: min(12rem, calc(100% - 42px));
 }
 
 /* The shared tab recipe does not shrink, so a long label ("Android emulator")
    beside the overflow count pushed its close button under the count. In the
    dock the tab gives way and its label ellipsizes instead. */
-.dock-tool-strip > .dock-tool-strip__tab {
+.dock-tool-strip .dock-tool-strip__tab {
   flex: 0 1 auto;
 }
 
-.dock-tool-strip > .dock-tool-strip__tab > .content-tab__select {
+.dock-tool-strip .dock-tool-strip__tab > .content-tab__select {
   flex: 0 1 auto;
 }
 
@@ -239,7 +247,7 @@
    the one open tool left two tools of the same kind (two terminals) and a
    Browser beside a Terminal to be told apart by hovering; a long name gives
    way to an ellipsis instead, and the dock now opens wide enough for names. */
-.dock-tool-strip > .dock-tool-strip__tab > .dock-tool-strip__select {
+.dock-tool-strip .dock-tool-strip__tab > .dock-tool-strip__select {
   max-width: 10rem;
 }
 

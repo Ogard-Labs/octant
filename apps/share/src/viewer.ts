@@ -79,14 +79,24 @@ function page(
   return new Response(html, { status, headers });
 }
 
-function notice(ctx: ServiceContext, status: number, title: string, message: string): Response {
+function notice(
+  ctx: ServiceContext,
+  status: number,
+  title: string,
+  message: string,
+  backLink?: { readonly href: string; readonly label: string },
+): Response {
   return page(
     ctx,
     {
       title,
       description: title,
       path: "/",
-      body: `<h1>${e(title)}</h1><p>${e(message)}</p>`,
+      body: `<h1>${e(title)}</h1><p>${e(message)}</p>${
+        backLink === undefined
+          ? ""
+          : `<p><a href="${e(backLink.href)}">${e(backLink.label)}</a></p>`
+      }`,
     },
     status,
   );
@@ -308,7 +318,10 @@ async function reportViaForm(
   } catch {
     return notice(ctx, 400, "Report not sent", "Choose a reason and keep the details short.");
   }
-  return notice(ctx, 200, "Thank you", "Your report was received.");
+  return notice(ctx, 200, "Thank you", "Your report was received.", {
+    href: `/s/${id}`,
+    label: "Back to Canvas",
+  });
 }
 
 /** The public origin's pages. Returns undefined for a path that is not one of them. */

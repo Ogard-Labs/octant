@@ -239,6 +239,10 @@
   }
 }
 
+html[data-octant-reduced-motion="true"] .library__row--skeleton {
+  animation: none;
+}
+
 .library__mark {
   display: inline-flex;
   align-items: center;

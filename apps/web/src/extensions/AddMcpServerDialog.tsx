@@ -55,14 +55,12 @@ export function AddMcpServerDialog(props: AddMcpServerDialogProps) {
       <h2 className="endpoint-add__title" id={titleId}>
         Add an MCP server
       </h2>
-      {props.open ? (
-        <AddMcpServerForm
-          client={props.client}
-          onAdded={props.onAdded}
-          onClose={props.onClose}
-          secretsAvailable={props.secretsAvailable}
-        />
-      ) : null}
+      <AddMcpServerForm
+        client={props.client}
+        onAdded={props.onAdded}
+        onClose={props.onClose}
+        secretsAvailable={props.secretsAvailable}
+      />
     </OctantDialog>
   );
 }

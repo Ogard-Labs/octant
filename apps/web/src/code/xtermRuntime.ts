@@ -64,6 +64,12 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       output = null;
       terminal.write(chunk);
     },
+    clear: () => {
+      // Clear scrollback and viewport without calling reset(), so active PTY
+      // modes (alternate screen, bracketed paste, application cursor) stay intact.
+      output = null;
+      terminal.clear();
+    },
     dispose: () => {
       observer?.disconnect();
       plateWatch.disconnect();
@@ -73,6 +79,10 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       terminal.dispose();
     },
     focus: () => terminal.focus(),
+    paste: (text) => {
+      if (!interactive || text === "") return;
+      terminal.paste(text);
+    },
     readSelection: () => terminal.getSelection(),
     replaceOutput: (nextOutput) => {
       output = nextOutput;

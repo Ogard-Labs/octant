@@ -43,6 +43,8 @@ import { buildLibrary, type LibraryItem } from "./libraryModel";
 import { providerFit } from "./providerFit";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 
@@ -507,6 +509,11 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   /** Set while the reviewed npm version replaces this installed package instead of installing a new one. */
   const [npmUpdateOf, setNpmUpdateOf] = useState<string | undefined>();
   const [addingServer, setAddingServer] = useState(false);
+  const [uninstallingPackage, setUninstallingPackage] = useState<{
+    readonly extensionId: ExtensionSnapshot["packages"][number]["extensionId"];
+    readonly packageId: ExtensionSnapshot["packages"][number]["packageId"];
+    readonly name: string;
+  }>();
   const [discoveredRevision, setDiscoveredRevision] = useState(0);
   const [projectPins, setProjectPins] = useState<ExtensionProjectPinListing>();
   const [installedSkillQuery, setInstalledSkillQuery] = useState("");
@@ -1381,21 +1388,45 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                             `${pkg.extensionId}:${pkg.packageId}`,
                           )
                         }
-                        onUninstall={() =>
-                          runLifecycle(
-                            {
-                              kind: "uninstall-package",
-                              extensionId: pkg.extensionId,
-                              packageId: pkg.packageId,
-                            },
-                            `${pkg.extensionId}:${pkg.packageId}`,
-                          )
-                        }
+                        onUninstall={() => {
+                          setUninstallingPackage({
+                            extensionId: pkg.extensionId,
+                            packageId: pkg.packageId,
+                            name: installedPackageName(pkg),
+                          });
+                          return Promise.resolve(false);
+                        }}
                       />
                     ),
                   )}
                 </ul>
               )}
+              <OctantDialogPresence>
+                {uninstallingPackage !== undefined ? (
+                  <OctantConfirmDialog
+                    cancelLabel="Keep"
+                    confirmLabel="Uninstall"
+                    destructive
+                    onCancel={() => setUninstallingPackage(undefined)}
+                    onConfirm={() => {
+                      const target = uninstallingPackage;
+                      setUninstallingPackage(undefined);
+                      void runLifecycle(
+                        {
+                          kind: "uninstall-package",
+                          extensionId: target.extensionId,
+                          packageId: target.packageId,
+                        },
+                        `${target.extensionId}:${target.packageId}`,
+                      );
+                    }}
+                    title={`Uninstall ${uninstallingPackage.name}?`}
+                  >
+                    This removes {uninstallingPackage.name} from Octant and revokes its active
+                    grants. You can install it again later.
+                  </OctantConfirmDialog>
+                ) : null}
+              </OctantDialogPresence>
               <div className="extensions-settings__local-import">
                 <OctantButton
                   disabled={installing}
@@ -1406,17 +1437,21 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                   Add MCP server…
                 </OctantButton>
               </div>
-              <AddMcpServerDialog
-                client={props.client}
-                onAdded={() => {
-                  setAddingServer(false);
-                  setDiscoveredRevision((revision) => revision + 1);
-                  void reload();
-                }}
-                onClose={() => setAddingServer(false)}
-                open={addingServer}
-                secretsAvailable={props.client.toolGrantsAvailable}
-              />
+              <OctantDialogPresence>
+                {addingServer ? (
+                  <AddMcpServerDialog
+                    client={props.client}
+                    onAdded={() => {
+                      setAddingServer(false);
+                      setDiscoveredRevision((revision) => revision + 1);
+                      void reload();
+                    }}
+                    onClose={() => setAddingServer(false)}
+                    open
+                    secretsAvailable={props.client.toolGrantsAvailable}
+                  />
+                ) : null}
+              </OctantDialogPresence>
             </div>
           </SettingsSection>
 
