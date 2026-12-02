@@ -1782,4 +1782,378 @@ describe("useZenController focus zone", () => {
     });
     expect(result.current.panelBusy).toBe(false);
   });
+
+  it("clears the assistant snapshot on close so reopening for a new model never exposes a stale snapshot while pending or rejected", async () => {
+    const providerA = "00000000-0000-4000-8000-000000000901";
+    const providerB = "00000000-0000-4000-8000-000000000902";
+    const makeAssistantSnapshot = (
+      providerInstanceId: string,
+      modelId: string,
+      toolCapability: "supported" | "unsupported",
+    ) => ({
+      status: "ready" as const,
+      binding: {
+        threadId: "00000000-0000-4000-8000-000000000950" as never,
+        providerId: providerInstanceId,
+        modelId,
+      },
+      provider: {
+        providerInstanceId: providerInstanceId as never,
+        providerLabel: providerInstanceId === providerA ? "Provider A" : "Provider B",
+        modelId: modelId as never,
+        modelLabel: modelId,
+        readiness: "ready" as const,
+        toolCapability,
+        ...(toolCapability === "unsupported"
+          ? { toolCapabilityReason: "Model B does not support Zen tools." }
+          : {}),
+      },
+      transcript: [],
+      manualControls: ["threads", "widgets", "add", "placement", "appearance"] as const,
+    });
+    type AssistantSnap = ReturnType<typeof makeAssistantSnapshot>;
+    type NavState = NonNullable<Parameters<typeof useZenController>[0]["navigatorAssistantState"]>;
+    const readyState = (providerInstanceId: string, modelId: string): NavState => ({
+      kind: "ready",
+      snapshot: {
+        status: "ready",
+        settingsTarget: { section: "harness", setting: "default-model" },
+        threadId: "00000000-0000-4000-8000-000000000950" as never,
+        transcript: [],
+        defaultProvider: {
+          providerInstanceId: providerInstanceId as never,
+          modelId: modelId as never,
+        },
+        imageInput: "supported",
+        visionReviewer: null,
+      },
+    });
+
+    const snapshotA = makeAssistantSnapshot(providerA, "model-a", "supported");
+    const snapshotB = makeAssistantSnapshot(providerB, "model-b", "unsupported");
+    let resolvePendingEnsure: ((snapshot: AssistantSnap) => void) | undefined;
+    let rejectPendingEnsure: ((error: Error) => void) | undefined;
+    const ensureAssistant = vi
+      .fn<() => Promise<AssistantSnap>>()
+      .mockResolvedValueOnce(snapshotA)
+      .mockImplementationOnce(
+        () =>
+          new Promise<AssistantSnap>((resolve) => {
+            resolvePendingEnsure = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<AssistantSnap>((resolve, reject) => {
+            resolvePendingEnsure = resolve;
+            rejectPendingEnsure = reject;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<AssistantSnap>((resolve) => {
+            resolvePendingEnsure = resolve;
+          }),
+      );
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({
+        space: makeSpace({ active: true }),
+        focusZone: twoSpaceZone(spaceId),
+        windowId,
+      })),
+      ensureAssistant,
+    });
+
+    const { result, rerender } = renderHook<
+      ReturnType<typeof useZenController>,
+      { readonly navigatorAssistantState: NavState }
+    >(
+      (props) =>
+        useZenController({
+          client,
+          windowId,
+          navigatorAssistantState: props.navigatorAssistantState,
+        }),
+      { initialProps: { navigatorAssistantState: readyState(providerA, "model-a") } },
+    );
+
+    await act(async () => {
+      await result.current.openAssistant();
+    });
+    expect(result.current.assistantOpen).toBe(true);
+    expect(result.current.assistant?.provider?.modelId).toBe("model-a");
+
+    // Redundantly opening Navigator for the already-ensured model while open
+    // keeps the current snapshot so the panel does not flicker back to opening.
+    let redundantOpen: Promise<void> | undefined;
+    act(() => {
+      redundantOpen = result.current.openAssistant();
+    });
+    await waitFor(() => expect(ensureAssistant).toHaveBeenCalledTimes(2));
+    expect(result.current.assistant?.provider?.modelId).toBe("model-a");
+    await act(async () => {
+      resolvePendingEnsure?.(snapshotA);
+      await redundantOpen;
+    });
+
+    // Closing Navigator clears the snapshot immediately.
+    act(() => {
+      result.current.setAssistantOpen(false);
+    });
+    expect(result.current.assistantOpen).toBe(false);
+    expect(result.current.assistant).toBeNull();
+
+    // Switching the configured model while closed must not call ensureAssistant
+    // or expose the previous model's snapshot.
+    rerender({ navigatorAssistantState: readyState(providerB, "model-b") });
+    expect(ensureAssistant).toHaveBeenCalledTimes(2);
+    expect(result.current.assistant).toBeNull();
+
+    // Reopening while the new ensureAssistant is pending keeps assistant null
+    // so ZenAssistant stays in its opening state rather than rendering model A.
+    let reopenRejecting: Promise<void> | undefined;
+    act(() => {
+      reopenRejecting = result.current.openAssistant();
+    });
+    await waitFor(() => expect(ensureAssistant).toHaveBeenCalledTimes(3));
+    expect(result.current.assistantOpen).toBe(true);
+    expect(result.current.assistant).toBeNull();
+
+    // If the new ensureAssistant rejects, assistant stays null instead of
+    // leaving a stale snapshot visible.
+    await act(async () => {
+      rejectPendingEnsure?.(new Error("Model B is unavailable."));
+      await reopenRejecting;
+    });
+    expect(result.current.assistant).toBeNull();
+    expect(result.current.message).toMatch(/Model B is unavailable/);
+    expect(result.current.panelBusy).toBe(false);
+
+    // Retrying via openAssistant resolves to model B once ensureAssistant finishes.
+    let retryOpen: Promise<void> | undefined;
+    act(() => {
+      retryOpen = result.current.openAssistant();
+    });
+    await waitFor(() => expect(ensureAssistant).toHaveBeenCalledTimes(4));
+    expect(result.current.assistant).toBeNull();
+    await act(async () => {
+      resolvePendingEnsure?.(snapshotB);
+      await retryOpen;
+    });
+    expect(result.current.assistant?.provider?.modelId).toBe("model-b");
+    expect(result.current.assistant?.provider?.toolCapability).toBe("unsupported");
+  });
+
+  it("ignores a late assistant refresh after close and resets assistant state on Exit Zen", async () => {
+    const providerA = "00000000-0000-4000-8000-000000000901";
+    const providerB = "00000000-0000-4000-8000-000000000902";
+    const snapshotA = {
+      status: "ready" as const,
+      binding: {
+        threadId: "00000000-0000-4000-8000-000000000950" as never,
+        providerId: providerA,
+        modelId: "model-a",
+      },
+      provider: {
+        providerInstanceId: providerA as never,
+        providerLabel: "Provider A",
+        modelId: "model-a" as never,
+        modelLabel: "Model A",
+        readiness: "ready" as const,
+        toolCapability: "supported" as const,
+      },
+      transcript: [],
+      manualControls: ["threads", "widgets", "add", "placement", "appearance"] as const,
+    };
+    let resolveAssistantRead: ((snapshot: typeof snapshotA) => void) | undefined;
+    const ensureAssistant = vi.fn(async () => snapshotA);
+    const readAssistant = vi.fn(
+      () =>
+        new Promise<typeof snapshotA>((resolve) => {
+          resolveAssistantRead = resolve;
+        }),
+    );
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({
+        space: makeSpace({ active: true }),
+        focusZone: twoSpaceZone(spaceId),
+        windowId,
+      })),
+      ensureAssistant,
+      assistant: readAssistant,
+    });
+    type NavState = NonNullable<Parameters<typeof useZenController>[0]["navigatorAssistantState"]>;
+    const readyState = (providerInstanceId: string, modelId: string): NavState => ({
+      kind: "ready",
+      snapshot: {
+        status: "ready",
+        settingsTarget: { section: "harness", setting: "default-model" },
+        threadId: "00000000-0000-4000-8000-000000000950" as never,
+        transcript: [],
+        defaultProvider: {
+          providerInstanceId: providerInstanceId as never,
+          modelId: modelId as never,
+        },
+        imageInput: "supported",
+        visionReviewer: null,
+      },
+    });
+
+    const { result, rerender } = renderHook<
+      ReturnType<typeof useZenController>,
+      { readonly navigatorAssistantState: NavState }
+    >(
+      (props) =>
+        useZenController({
+          client,
+          windowId,
+          navigatorAssistantState: props.navigatorAssistantState,
+        }),
+      { initialProps: { navigatorAssistantState: readyState(providerA, "model-a") } },
+    );
+
+    await act(async () => {
+      await result.current.enterZen();
+      await result.current.openAssistant();
+    });
+    expect(result.current.assistant?.provider?.modelId).toBe("model-a");
+
+    // Start refreshAssistant, then close Navigator before the host responds.
+    let refreshPromise: Promise<void> | undefined;
+    act(() => {
+      refreshPromise = result.current.refreshAssistant();
+    });
+    await waitFor(() => expect(readAssistant).toHaveBeenCalledTimes(1));
+    act(() => {
+      result.current.setAssistantOpen(false);
+    });
+    expect(result.current.assistant).toBeNull();
+
+    // Resolving the stale refresh must not repopulate assistant while closed.
+    await act(async () => {
+      resolveAssistantRead?.(snapshotA);
+      await refreshPromise;
+    });
+    expect(result.current.assistant).toBeNull();
+
+    // Reopening and then exiting Zen closes Navigator, clears assistant, and
+    // keeps later model changes outside Zen from re-ensuring in the background.
+    await act(async () => {
+      await result.current.openAssistant();
+    });
+    expect(result.current.assistantOpen).toBe(true);
+    expect(result.current.assistant?.provider?.modelId).toBe("model-a");
+    const ensureCallsBeforeExit = ensureAssistant.mock.calls.length;
+
+    act(() => {
+      result.current.exitZen();
+    });
+    expect(result.current.active).toBe(false);
+    expect(result.current.assistantOpen).toBe(false);
+    expect(result.current.assistant).toBeNull();
+
+    rerender({ navigatorAssistantState: readyState(providerB, "model-b") });
+    await act(async () => undefined);
+    expect(ensureAssistant).toHaveBeenCalledTimes(ensureCallsBeforeExit);
+    expect(result.current.assistant).toBeNull();
+  });
+
+  it("clears the assistant snapshot and rebinds Navigator when switching Zen spaces while open", async () => {
+    const providerA = "00000000-0000-4000-8000-000000000901";
+    const makeSnapshot = (threadId: string) => ({
+      status: "ready" as const,
+      binding: {
+        threadId: threadId as never,
+        providerId: providerA,
+        modelId: "model-a",
+      },
+      provider: {
+        providerInstanceId: providerA as never,
+        providerLabel: "Provider A",
+        modelId: "model-a" as never,
+        modelLabel: "Model A",
+        readiness: "ready" as const,
+        toolCapability: "supported" as const,
+      },
+      transcript: [],
+      manualControls: ["threads", "widgets", "add", "placement", "appearance"] as const,
+    });
+    type AssistantSnap = ReturnType<typeof makeSnapshot>;
+    const firstSpaceSnapshot = makeSnapshot("00000000-0000-4000-8000-000000000951");
+    const secondSpaceSnapshot = makeSnapshot("00000000-0000-4000-8000-000000000952");
+    let resolveSecondEnsure: ((snapshot: AssistantSnap) => void) | undefined;
+    const ensureAssistant = vi
+      .fn<() => Promise<AssistantSnap>>()
+      .mockResolvedValueOnce(firstSpaceSnapshot)
+      .mockImplementationOnce(
+        () =>
+          new Promise<AssistantSnap>((resolve) => {
+            resolveSecondEnsure = resolve;
+          }),
+      );
+    let currentSpace = makeSpace({ active: true });
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({
+        space: currentSpace,
+        focusZone: twoSpaceZone(currentSpace.spaceId),
+        windowId,
+      })),
+      space: vi.fn(async () => {
+        currentSpace = makeSpace({ spaceId: second, active: true });
+        return {
+          result: "focus-zone-updated" as const,
+          zone: twoSpaceZone(second),
+          space: currentSpace,
+        };
+      }),
+      ensureAssistant,
+    });
+    const { result } = renderHook(() =>
+      useZenController({
+        client,
+        windowId,
+        navigatorAssistantState: {
+          kind: "ready",
+          snapshot: {
+            status: "ready",
+            settingsTarget: { section: "harness", setting: "default-model" },
+            threadId: "00000000-0000-4000-8000-000000000951" as never,
+            transcript: [],
+            defaultProvider: {
+              providerInstanceId: providerA as never,
+              modelId: "model-a" as never,
+            },
+            imageInput: "supported",
+            visionReviewer: null,
+          },
+        },
+      }),
+    );
+
+    await act(async () => {
+      await result.current.enterZen();
+      await result.current.openAssistant();
+    });
+    expect(result.current.assistant?.binding?.threadId).toBe(
+      "00000000-0000-4000-8000-000000000951",
+    );
+
+    await act(async () => {
+      await result.current.showSpace(second);
+    });
+    expect(result.current.space?.spaceId).toBe(second);
+    // While the newly activated space is binding, the previous space's snapshot
+    // is cleared instead of staying visible.
+    expect(result.current.assistant).toBeNull();
+    await waitFor(() => expect(ensureAssistant).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      resolveSecondEnsure?.(secondSpaceSnapshot);
+    });
+    await waitFor(() => {
+      expect(result.current.assistant?.binding?.threadId).toBe(
+        "00000000-0000-4000-8000-000000000952",
+      );
+    });
+  });
 });

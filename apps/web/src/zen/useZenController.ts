@@ -142,17 +142,22 @@ export function useZenController(options: UseZenControllerOptions) {
   const [panelBusy, setPanelBusy] = useState(false);
   const activePanelOperations = useRef(0);
   const [assistantOpen, setAssistantOpenState] = useState(false);
+  const assistantOpenRef = useRef(false);
   const [assistant, setAssistant] = useState<ZenAssistantSnapshot | null>(null);
   const ensuredNavigatorKey = useRef<string | undefined>(undefined);
+  const ensuredSpaceId = useRef<string | undefined>(undefined);
   const assistantEnsureGeneration = useRef(0);
   const releaseAssistantEnsureBusy = useRef<(() => void) | undefined>(undefined);
   const navigatorState = options.navigatorAssistantState;
+  const navigatorStateRef = useRef(navigatorState);
+  navigatorStateRef.current = navigatorState;
   const navigatorReadyKey =
     navigatorState?.kind === "ready"
       ? navigatorState.snapshot.defaultProvider === null
         ? "ready"
         : `${String(navigatorState.snapshot.defaultProvider.providerInstanceId)}/${String(navigatorState.snapshot.defaultProvider.modelId)}`
       : undefined;
+  const activeSpaceId = space === null ? undefined : String(space.spaceId);
   const [backgroundObjectUrl, setBackgroundObjectUrl] = useState<string | undefined>(undefined);
   const [backgroundStatus, setBackgroundStatus] = useState<"ready" | "loading" | "unavailable">(
     "ready",
@@ -438,13 +443,35 @@ export function useZenController(options: UseZenControllerOptions) {
     }
   }, [enabled, loadOrCreateSpace, markActive, setPresentation]);
 
+  const invalidateAssistantEnsure = useCallback(() => {
+    ++assistantEnsureGeneration.current;
+    const release = releaseAssistantEnsureBusy.current;
+    releaseAssistantEnsureBusy.current = undefined;
+    release?.();
+  }, []);
+
+  const setAssistantOpen = useCallback(
+    (next: boolean) => {
+      assistantOpenRef.current = next;
+      setAssistantOpenState(next);
+      if (!next) {
+        ensuredNavigatorKey.current = undefined;
+        ensuredSpaceId.current = undefined;
+        invalidateAssistantEnsure();
+        setAssistant(null);
+      }
+    },
+    [invalidateAssistantEnsure],
+  );
+
   const exitZen = useCallback(() => {
     setMessage(undefined);
+    setAssistantOpen(false);
     markActive(false);
     if (presentationSpace.current?.active === true) {
       void setPresentation({ active: false }, { exitGate: true });
     }
-  }, [markActive, setPresentation]);
+  }, [markActive, setAssistantOpen, setPresentation]);
 
   const recoverZen = useCallback(async () => {
     if (client === undefined || windowId === undefined) {
@@ -719,24 +746,6 @@ export function useZenController(options: UseZenControllerOptions) {
     };
   }, []);
 
-  const invalidateAssistantEnsure = useCallback(() => {
-    ++assistantEnsureGeneration.current;
-    const release = releaseAssistantEnsureBusy.current;
-    releaseAssistantEnsureBusy.current = undefined;
-    release?.();
-  }, []);
-
-  const setAssistantOpen = useCallback(
-    (next: boolean) => {
-      setAssistantOpenState(next);
-      if (!next) {
-        ensuredNavigatorKey.current = undefined;
-        invalidateAssistantEnsure();
-      }
-    },
-    [invalidateAssistantEnsure],
-  );
-
   const refreshThreads = useCallback(
     async (query = "") => {
       if (client === undefined) {
@@ -822,13 +831,14 @@ export function useZenController(options: UseZenControllerOptions) {
   );
 
   const runEnsureAssistant = useCallback(
-    async (readyKey: string | undefined) => {
+    async (readyKey: string | undefined, spaceId: string | undefined) => {
       if (client === undefined) return;
       const releaseBusy = beginPanelOperation();
       invalidateAssistantEnsure();
       const generation = assistantEnsureGeneration.current;
       releaseAssistantEnsureBusy.current = releaseBusy;
       if (readyKey !== undefined) ensuredNavigatorKey.current = readyKey;
+      ensuredSpaceId.current = spaceId;
       try {
         const snapshot = await client.ensureAssistant();
         if (!mounted.current || assistantEnsureGeneration.current !== generation) return;
@@ -838,11 +848,13 @@ export function useZenController(options: UseZenControllerOptions) {
         if (!mounted.current || assistantEnsureGeneration.current !== generation) return;
         if (refreshed !== null) setFocusZone(refreshed.focusZone);
         if (refreshed?.space !== null && refreshed?.space !== undefined) {
+          ensuredSpaceId.current = String(refreshed.space.spaceId);
           setSpace(refreshed.space);
         }
       } catch (error) {
         if (!mounted.current || assistantEnsureGeneration.current !== generation) return;
         if (ensuredNavigatorKey.current === readyKey) ensuredNavigatorKey.current = undefined;
+        if (ensuredSpaceId.current === spaceId) ensuredSpaceId.current = undefined;
         setMessage(error instanceof Error ? error.message : "Navigator is unavailable.");
       } finally {
         if (releaseAssistantEnsureBusy.current === releaseBusy) {
@@ -855,10 +867,12 @@ export function useZenController(options: UseZenControllerOptions) {
   );
 
   const openAssistant = useCallback(async () => {
+    if (!enabled) return;
     if (client === undefined) {
       setMessage("Navigator is unavailable.");
       return;
     }
+    const wasOpen = assistantOpenRef.current;
     setThreadPickerOpen(false);
     setAssistantOpen(true);
     // When Navigator state is tracked and not ready yet (loading/unconfigured),
@@ -866,13 +880,27 @@ export function useZenController(options: UseZenControllerOptions) {
     // the effect below binds as soon as Navigator becomes ready.
     if (navigatorState !== undefined && navigatorReadyKey === undefined) {
       ensuredNavigatorKey.current = undefined;
+      ensuredSpaceId.current = undefined;
       invalidateAssistantEnsure();
       setAssistant(null);
       return;
     }
-    await runEnsureAssistant(navigatorReadyKey);
+    // Clear any stale snapshot before runEnsureAssistant records the new
+    // ensured key synchronously; otherwise ZenAssistant keeps rendering the
+    // prior model or space snapshot (with opening={false}) while pending or
+    // after a failed ensure.
+    if (
+      !wasOpen ||
+      navigatorReadyKey !== ensuredNavigatorKey.current ||
+      activeSpaceId !== ensuredSpaceId.current
+    ) {
+      setAssistant(null);
+    }
+    await runEnsureAssistant(navigatorReadyKey, activeSpaceId);
   }, [
+    activeSpaceId,
     client,
+    enabled,
     invalidateAssistantEnsure,
     navigatorReadyKey,
     navigatorState,
@@ -881,26 +909,37 @@ export function useZenController(options: UseZenControllerOptions) {
   ]);
 
   // Retry ensureAssistant automatically whenever Zen's Navigator panel is open
-  // and Navigator transitions to ready or switches to a different model.
+  // and Navigator transitions to ready, switches to a different model, or the
+  // active space changes.
   useEffect(() => {
-    if (!assistantOpen) {
+    if (!enabled || !assistantOpen) {
       ensuredNavigatorKey.current = undefined;
+      ensuredSpaceId.current = undefined;
       invalidateAssistantEnsure();
+      setAssistant(null);
       return;
     }
     if (client === undefined || navigatorState === undefined) return;
     if (navigatorReadyKey === undefined) {
       ensuredNavigatorKey.current = undefined;
+      ensuredSpaceId.current = undefined;
       invalidateAssistantEnsure();
       setAssistant(null);
       return;
     }
-    if (ensuredNavigatorKey.current === navigatorReadyKey) return;
+    if (
+      ensuredNavigatorKey.current === navigatorReadyKey &&
+      ensuredSpaceId.current === activeSpaceId
+    ) {
+      return;
+    }
     setAssistant(null);
-    void runEnsureAssistant(navigatorReadyKey);
+    void runEnsureAssistant(navigatorReadyKey, activeSpaceId);
   }, [
+    activeSpaceId,
     assistantOpen,
     client,
+    enabled,
     invalidateAssistantEnsure,
     navigatorReadyKey,
     navigatorState,
@@ -918,16 +957,23 @@ export function useZenController(options: UseZenControllerOptions) {
    */
   const refreshAssistant = useCallback(async () => {
     if (client === undefined) return;
+    const generation = assistantEnsureGeneration.current;
     try {
       const snapshot = await client.assistant();
-      if (mounted.current) setAssistant(snapshot);
+      if (
+        mounted.current &&
+        assistantOpenRef.current &&
+        assistantEnsureGeneration.current === generation
+      ) {
+        setAssistant(snapshot);
+      }
       const refreshed = await client.bootstrap().catch(() => null);
       if (refreshed !== null && mounted.current) setFocusZone(refreshed.focusZone);
       if (mounted.current && refreshed?.space !== null && refreshed?.space !== undefined) {
         setSpace(refreshed.space);
       }
     } catch (error) {
-      if (mounted.current) {
+      if (mounted.current && assistantEnsureGeneration.current === generation) {
         setMessage(error instanceof Error ? error.message : "Navigator is unavailable.");
       }
     }
@@ -1157,17 +1203,29 @@ export function useZenController(options: UseZenControllerOptions) {
       try {
         const result = await client.space(command);
         if (!mounted.current) return;
+        const previousSpaceId = presentationSpace.current?.spaceId;
+        const spaceChanged =
+          previousSpaceId !== undefined && String(previousSpaceId) !== String(result.space.spaceId);
         setFocusZone(result.zone);
         setSpace(result.space);
         presentationSpace.current = result.space;
         setMessage(undefined);
+        if (spaceChanged) {
+          ensuredNavigatorKey.current = undefined;
+          ensuredSpaceId.current = undefined;
+          invalidateAssistantEnsure();
+          setAssistant(null);
+          if (enabled && assistantOpenRef.current && navigatorStateRef.current === undefined) {
+            void runEnsureAssistant(undefined, String(result.space.spaceId));
+          }
+        }
       } catch (error) {
         if (mounted.current) setMessage(error instanceof Error ? error.message : failure);
       } finally {
         releaseBusy();
       }
     },
-    [beginPanelOperation, client],
+    [beginPanelOperation, client, enabled, invalidateAssistantEnsure, runEnsureAssistant],
   );
 
   const addSpace = useCallback(
@@ -1602,9 +1660,10 @@ export function useZenController(options: UseZenControllerOptions) {
   // Local only: the host refuses every Zen route while the plugin is off, so
   // the stored presentation is left as it is and is not restored on its own.
   useEffect(() => {
-    if (enabled || !active) return;
-    markActive(false);
-  }, [active, enabled, markActive]);
+    if (enabled) return;
+    if (active) markActive(false);
+    if (assistantOpen) setAssistantOpen(false);
+  }, [active, assistantOpen, enabled, markActive, setAssistantOpen]);
 
   useEffect(() => {
     if (!enabled) return;
