@@ -1189,4 +1189,109 @@ describe("coordinator host-checked done-when conditions", () => {
     expect(await recovery).toEqual({ kind: "superseded" });
     expect(h.hostTurns).toEqual([]);
   });
+
+  it("enforces custom coordinator bounds on restart wake recovery and coalesces overlapping sweeps", async () => {
+    const h = harness();
+    const prKey = coordinatorDoneWhenPullRequestKey("Ogard-Labs", "octant", 42);
+    h.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, {
+        coordinator: true,
+        messageWake: true,
+        coordinatorBounds: { rounds: 1, wakesPerHour: 1 },
+        coordinatorDoneWhen: doneWhen,
+      }),
+    );
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+    );
+    h.pullRequests.set(prKey, { status: "observed", state: "open", requiredChecks: "green" });
+
+    // A recovered wake at hop 1 exceeds the custom rounds: 1 bound and must be
+    // dropped rather than falling back to the larger default rounds bound.
+    expect(
+      await h.service.continueWakeAfterRestart({
+        threadId: COORDINATOR,
+        wakeId: "81000000-0000-4000-8000-000000000411",
+        cause: "done-when",
+        senderThreadId: COORDINATOR,
+        hop: 1,
+        unmet: ["pull request Ogard-Labs/octant#42 is not merged (open)"],
+      }),
+    ).toEqual({ kind: "superseded" });
+    expect(h.hostTurns).toHaveLength(0);
+
+    // Hop 0 remains within the custom rounds: 1 bound and dispatches.
+    expect(
+      await h.service.continueWakeAfterRestart({
+        threadId: COORDINATOR,
+        wakeId: "81000000-0000-4000-8000-000000000410",
+        cause: "done-when",
+        senderThreadId: COORDINATOR,
+        hop: 0,
+        unmet: ["pull request Ogard-Labs/octant#42 is not merged (open)"],
+      }),
+    ).toEqual({ kind: "dispatched" });
+    expect(h.hostTurns).toHaveLength(1);
+
+    // Overlapping sweep() calls do not perform duplicate pull-request checks or duplicate wakes.
+    const h2 = harness();
+    h2.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, {
+        coordinator: true,
+        messageWake: true,
+        coordinatorDoneWhen: doneWhen,
+      }),
+    );
+    h2.threads.set(
+      WORKER,
+      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, markedDoneAt: now }),
+    );
+    let markChecking: (() => void) | undefined;
+    const checking = new Promise<void>((resolve) => {
+      markChecking = resolve;
+    });
+    let releaseCheck: (() => void) | undefined;
+    const holdCheck = new Promise<void>((resolve) => {
+      releaseCheck = resolve;
+    });
+    let observations = 0;
+    const guarded = new CoordinatorService({
+      readThread: (id) => h2.threads.get(id),
+      readThreads: () => [...h2.threads.values()],
+      readProject: () => ({ type: "code", lifecycle: "active" }) as unknown as Project,
+      readSettings: () => h2.settings,
+      isDesignatedPlanner: (id) => h2.planners.has(id),
+      isMarked: (id) => h2.marked.has(id),
+      threadState: (id) => h2.states.get(id) ?? "idle",
+      latestTurnId: (id) => h2.turnIds.get(id),
+      providerKnown: () => true,
+      executeCode: async () => {
+        throw new Error("unexpected command");
+      },
+      startHostTurn: async (threadId, prompt) => {
+        h2.hostTurns.push({ threadId: String(threadId), prompt });
+        return { status: "started", operationId: "turn-1" };
+      },
+      propose: () => ({ status: "refused", message: "unused" }),
+      counts: openCountStore(countStoreFile()),
+      observePullRequest: async () => {
+        observations += 1;
+        markChecking?.();
+        await holdCheck;
+        return { status: "observed", state: "open", requiredChecks: "green" };
+      },
+      uuid: () => NEW_WORKER,
+      now: () => h2.clock,
+    });
+    const firstSweep = guarded.sweep();
+    await checking;
+    const overlappingSweep = guarded.sweep();
+    releaseCheck?.();
+    await Promise.all([firstSweep, overlappingSweep]);
+    expect(observations).toBe(1);
+    expect(h2.hostTurns).toHaveLength(1);
+  });
 });

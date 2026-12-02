@@ -1643,6 +1643,39 @@ describe("AutomationDispatchService", () => {
     session.connection.close();
   });
 
+  it("releases admitted capacity when persisting the launch claim throws", async () => {
+    const session = openSession();
+    try {
+      const definition = codeDefinition();
+      const run = claimQueuedRun(session, definition);
+      const code = createCodePort();
+      const release = vi.fn();
+      vi.spyOn(session.store, "appendFirstTurnRuntimeClaimed").mockImplementationOnce(() => {
+        throw new Error("Synthetic journal persistence error");
+      });
+      const dispatcher = new AutomationDispatchService({
+        store: session.store,
+        projection: session.projection,
+        code: code.port,
+        work: unavailableAutomationWorkDispatchPort(),
+        capacity: {
+          admit: () => ({ kind: "admitted", release }),
+        },
+        resolveFacts: () => matchingFacts(definition),
+        now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+      });
+
+      await expect(dispatcher.dispatchNow(definition.id, run.id)).rejects.toThrow(
+        "Synthetic journal persistence error",
+      );
+
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(code.launch).not.toHaveBeenCalled();
+    } finally {
+      session.connection.close();
+    }
+  });
+
   it("is idempotent across restart for the same occurrence thread receipt", async () => {
     const session = openSession();
     const definition = codeDefinition();
@@ -2276,6 +2309,44 @@ describe("routines on a Project on a server", () => {
     const after = session.projection.getRun(run.id);
     expect(after?.failure?.reason).toBe("binding-mismatch");
     expect(after?.failure?.message).toMatch(/server is no longer registered/);
+    session.connection.close();
+  });
+
+  it("checks capacity before recording a launch claim so a queued capacity wait launches as soon as a slot opens", async () => {
+    const session = openSession();
+    const definition = codeDefinition();
+    const run = claimQueuedRun(session, definition);
+    const code = createCodePort();
+    let allowCapacity = false;
+    const dispatcher = new AutomationDispatchService({
+      store: session.store,
+      projection: session.projection,
+      code: code.port,
+      work: unavailableAutomationWorkDispatchPort(),
+      capacity: {
+        admit: () =>
+          allowCapacity
+            ? { kind: "admitted" as const, release: vi.fn() }
+            : { kind: "waiting" as const, message: "Provider busy." },
+      },
+      resolveFacts: () => matchingFacts(definition),
+      now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+    });
+
+    await dispatcher.dispatchNow(definition.id, run.id);
+    expect(code.create).toHaveBeenCalledTimes(1);
+    expect(code.launch).not.toHaveBeenCalled();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("dispatching");
+    expect(session.projection.getRun(run.id)?.runtimeLaunchClaim).toBeUndefined();
+
+    // Once capacity frees up immediately (even at the exact same clock tick),
+    // dispatch acquires the launch claim and proceeds.
+    allowCapacity = true;
+    await dispatcher.dispatchNow(definition.id, run.id);
+    expect(code.create).toHaveBeenCalledTimes(1);
+    expect(code.launch).toHaveBeenCalledTimes(1);
+    expect(session.projection.getRun(run.id)?.runtimeLaunchClaim).toBeDefined();
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
     session.connection.close();
   });
 });

@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -182,4 +182,107 @@ describe("Oh My Pi process probe", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it.skipIf(process.platform === "win32")(
+    "forces termination of a surviving process group when the probe leader exits on SIGTERM",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), "octant-omp-group-"));
+      const binaryPath = join(root, "omp");
+      const leaderScriptPath = join(root, "leader.cjs");
+      const descendantPidPath = join(root, "descendant.pid");
+      const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+      writeFileSync(
+        leaderScriptPath,
+        [
+          'const { spawn } = require("node:child_process");',
+          'const { writeFileSync } = require("node:fs");',
+          "const [descendantPidPath] = process.argv.slice(2);",
+          "const descendant = spawn(",
+          "  process.execPath,",
+          "  [",
+          '    "-e",',
+          "    [",
+          "      'process.on(\"SIGTERM\", () => {});',",
+          "      'process.stdout.write(`${process.pid}\\n`);',",
+          '      "setTimeout(() => process.exit(0), 15_000);",',
+          '    ].join(" "),',
+          "  ],",
+          '  { stdio: ["ignore", "pipe", "ignore"] },',
+          ");",
+          'let output = "";',
+          "let readySent = false;",
+          'descendant.stdout.on("data", (chunk) => {',
+          "  if (readySent) return;",
+          '  output += chunk.toString("utf8");',
+          '  const newline = output.indexOf("\\n");',
+          "  if (newline === -1) return;",
+          "  readySent = true;",
+          '  writeFileSync(descendantPidPath, output.slice(0, newline).trim(), "utf8");',
+          '  process.stdout.write(\'{"type":"ready","protocolVersion":1,"supportedProtocolVersions":[1]}\\n\');',
+          "});",
+          "setTimeout(() => process.exit(0), 15_000);",
+          "",
+        ].join("\n"),
+      );
+      writeFileSync(
+        binaryPath,
+        [
+          "#!/bin/sh",
+          'if [ "${1:-}" = "--version" ]; then printf "17.2.1\\n"; exit 0; fi',
+          `exec ${quote(process.execPath)} ${quote(leaderScriptPath)} ${quote(descendantPidPath)}`,
+          "",
+        ].join("\n"),
+      );
+      chmodSync(binaryPath, 0o755);
+
+      const processExists = (pid: number): boolean => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch (error) {
+          return !(
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            error.code === "ESRCH"
+          );
+        }
+      };
+
+      let descendantPid: number | undefined;
+      try {
+        const connection = await Effect.runPromise(
+          Effect.scoped(
+            port({
+              versionTimeoutMs: 2_000,
+              readyTimeoutMs: 2_000,
+              shutdownTimeoutMs: 100,
+            }).startProbe({
+              binaryPath,
+              managedHome: root,
+              supportedVersion: "17.2.1",
+            }),
+          ),
+        );
+        expect(connection.protocolVersion).toBe(1);
+        descendantPid = Number(readFileSync(descendantPidPath, "utf8").trim());
+        expect(Number.isInteger(descendantPid) && descendantPid > 0).toBe(true);
+        const targetPid = descendantPid;
+        await vi.waitFor(() => expect(processExists(targetPid)).toBe(false), { timeout: 2_000 });
+      } finally {
+        if (descendantPid !== undefined && Number.isInteger(descendantPid) && descendantPid > 0) {
+          try {
+            process.kill(descendantPid, "SIGKILL");
+          } catch {
+            // Already exited.
+          }
+          const targetPid = descendantPid;
+          await vi
+            .waitFor(() => expect(processExists(targetPid)).toBe(false), { timeout: 2_000 })
+            .catch(() => undefined);
+        }
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 });

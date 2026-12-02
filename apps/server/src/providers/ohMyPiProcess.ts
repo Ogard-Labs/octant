@@ -222,18 +222,40 @@ async function readReadyFrame(
   });
 }
 
+function errorCode(error: unknown): string | undefined {
+  return typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string"
+    ? error.code
+    : undefined;
+}
+
+function processGroupExists(child: ChildProcess): boolean {
+  if (child.pid === undefined) return false;
+  try {
+    process.kill(process.platform === "win32" ? child.pid : -child.pid, 0);
+    return true;
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ESRCH") return false;
+    if (code === "EPERM" && (child.exitCode !== null || child.signalCode !== null)) return false;
+    return true;
+  }
+}
+
 async function terminate(child: ChildProcess, timeoutMs: number): Promise<void> {
-  if (child.pid === undefined) return;
+  if (child.pid === undefined || !processGroupExists(child)) return;
   try {
     process.kill(-child.pid, "SIGTERM");
   } catch {
     child.kill("SIGTERM");
   }
   const deadline = Date.now() + timeoutMs;
-  while (child.exitCode === null && Date.now() < deadline) {
+  while (processGroupExists(child) && Date.now() < deadline) {
     await new Promise((resolveWait) => setTimeout(resolveWait, 10));
   }
-  if (child.exitCode !== null) return;
+  if (!processGroupExists(child)) return;
   try {
     process.kill(-child.pid, "SIGKILL");
   } catch {
@@ -331,6 +353,7 @@ export function makeOhMyPiProcessLive(options: OhMyPiProcessOptions = {}): OhMyP
               failure("unavailable", "Oh My Pi process could not be started."),
             );
           }
+          child.stderr?.resume();
           const exited = new Promise<void>((resolveExit, rejectExit) => {
             child.once("exit", (code, signal) => {
               if (code === 0 || signal === "SIGTERM" || signal === "SIGKILL") resolveExit();

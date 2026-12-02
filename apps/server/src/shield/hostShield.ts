@@ -350,6 +350,7 @@ function shieldSpend(
         turnUpperBoundTokens: SHIELD_CALL_TOKEN_BOUND,
         // A review is spend, not a turn of the thread's own.
         countsAsTurn: false,
+        skipTurnAndRunTimeCeiling: true,
       });
       if (admission?.status === "refused") {
         return { status: "refused", reason: admission.refusal.message };

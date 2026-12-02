@@ -4523,12 +4523,14 @@ function makeConnection(
           if (
             activeState === undefined ||
             activeState.terminal ||
-            activeState.context?.terminal === true ||
+            activeState.context === undefined ||
+            activeState.context.terminal ||
             activeState.releasing ||
             activeState.released
           ) {
             return deny("Claude tool request did not pass the Octant authority gate.");
           }
+          const context = activeState.context;
           if (!admitToolUse(activeState, request.toolUseId)) {
             return deny("Claude tool authority state was exhausted.");
           }
@@ -4640,7 +4642,7 @@ function makeConnection(
           // the whole session meanwhile: asking again would put the same call
           // to the person twice.
           if (reusesEarlierAnswer()) return allowUnderEarlierAnswer();
-          const mapped = mapClaudeToolRequest(activeState.context!, request);
+          const mapped = mapClaudeToolRequest(context, request);
           if (mapped.kind === "question") {
             if (providerPrompts === undefined) {
               return deny("Claude user question input was invalid.");
@@ -4687,11 +4689,11 @@ function makeConnection(
             return deny("Claude tool request was denied by Octant.");
           }
           const reuseKey = approvalReuseKey(mapped.request.toolName, mapped.request.inputDigest);
-          if (activeState.pendingApprovals.has(mapped.request.requestId)) {
-            const existing = activeState.pendingApprovals.get(mapped.request.requestId)!;
+          const existingApproval = activeState.pendingApprovals.get(mapped.request.requestId);
+          if (existingApproval !== undefined) {
             activeState.pendingApprovals.delete(mapped.request.requestId);
             freeAuthoritySlot(activeState);
-            existing.decision.resolve({
+            existingApproval.decision.resolve({
               behavior: "deny",
               message: "Claude approval correlation was duplicated.",
             });
@@ -4796,7 +4798,8 @@ function makeConnection(
           if (
             activeState === undefined ||
             activeState.terminal ||
-            activeState.context?.terminal === true ||
+            activeState.context === undefined ||
+            activeState.context.terminal ||
             activeState.releasing ||
             activeState.released ||
             request.sessionId !== activeState.claudeSessionId

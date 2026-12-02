@@ -143,7 +143,7 @@ export function createPinnedFetch(
               callback(new PublicFetchRefused("unresolvable"));
               return;
             }
-            if (addresses.some((address) => isPrivate(address))) {
+            if (!localService && addresses.some((address) => isPrivate(address))) {
               callback(new PublicFetchRefused("private-destination"));
               return;
             }
@@ -171,16 +171,29 @@ export function createPinnedFetch(
           ...(secure ? { servername: url.hostname } : {}),
         },
         (incoming) => {
+          const status = incoming.statusCode;
+          if (status === undefined || status < 200 || status > 599) {
+            incoming.resume();
+            reject(new PublicFetchRefused("invalid-status"));
+            return;
+          }
           const headers = new Headers();
           for (const [name, value] of Object.entries(incoming.headers)) {
             if (typeof value === "string") headers.set(name, value);
             else if (Array.isArray(value)) headers.set(name, value.join(", "));
           }
+          const nullBodyStatus = status === 204 || status === 205 || status === 304;
+          if (nullBodyStatus) incoming.resume();
           resolve(
-            new Response(Readable.toWeb(incoming) as unknown as ReadableStream<Uint8Array>, {
-              status: incoming.statusCode ?? 0,
-              headers,
-            }),
+            new Response(
+              nullBodyStatus
+                ? null
+                : (Readable.toWeb(incoming) as unknown as ReadableStream<Uint8Array>),
+              {
+                status,
+                headers,
+              },
+            ),
           );
         },
       );

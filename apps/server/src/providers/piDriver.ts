@@ -839,10 +839,12 @@ function makeConnection(
           uiId !== undefined &&
           (event.method !== "confirm" || match === undefined || match === null)
         ) {
-          void state.client.respondToUi(
-            uiId,
-            event.method === "confirm" ? { confirmed: false } : { cancelled: true },
-          );
+          void state.client
+            .respondToUi(
+              uiId,
+              event.method === "confirm" ? { confirmed: false } : { cancelled: true },
+            )
+            .catch(() => undefined);
           return;
         }
         if (
@@ -863,16 +865,16 @@ function makeConnection(
           toolName === undefined ||
           tool.name !== toolName
         ) {
-          void state.client.respondToUi(uiId, { confirmed: false });
+          void state.client.respondToUi(uiId, { confirmed: false }).catch(() => undefined);
           return protocolFailure(state, "Pi approval correlation was invalid.");
         }
         if (!decidesCodeEffectsByApproval(state.executionPolicy)) {
-          void state.client.respondToUi(uiId, { confirmed: false });
+          void state.client.respondToUi(uiId, { confirmed: false }).catch(() => undefined);
           return;
         }
         const requestId = factories.makeRequestId();
         if (state.approvals.has(requestId)) {
-          void state.client.respondToUi(uiId, { confirmed: false });
+          void state.client.respondToUi(uiId, { confirmed: false }).catch(() => undefined);
           return protocolFailure(state, "Pi approval identity was repeated.");
         }
         const call = providerApprovalCall({ tool: toolName, arguments: tool.args });
@@ -1327,7 +1329,13 @@ function makeConnection(
           tools: input.tools ?? (input.executionPolicy === "plan" ? [] : identity.tools),
         }).pipe(
           Effect.map(() => ({ sessionId: input.sessionId, resumeCursor: input.resumeCursor })),
-          Effect.mapError(() => failure("stale-resume", "Pi session could not be resumed.")),
+          Effect.mapError((error) =>
+            error.category === "incompatible" ||
+            error.category === "unavailable" ||
+            error.category === "invalid-configuration"
+              ? error
+              : failure("stale-resume", "Pi session could not be resumed."),
+          ),
         );
       },
       send: (input) =>

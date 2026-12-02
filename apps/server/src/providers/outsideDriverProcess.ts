@@ -177,27 +177,33 @@ export class OutsideDriverProcesses {
     // Claimed before the next await, so a second start for this instance
     // cannot slip in while this one is still starting.
     let stopRequested = false;
+    const stopAbort = new AbortController();
+    const forwardAbort = () => stopAbort.abort();
+    if (input.signal?.aborted) stopAbort.abort();
+    else input.signal?.addEventListener("abort", forwardAbort, { once: true });
     let driverProcess: ExtensionProcessHandle | undefined;
     let temporaryDirectory: string | undefined;
     let runtimeInput: ExtensionRuntimeStartInput | undefined;
     let cleanup: Promise<void> | undefined;
     const closedListeners: Array<() => void> = [];
     let exited = false;
+    const stopNow = async (): Promise<void> => {
+      if (runtimeInput !== undefined) {
+        await this.#supervisor.stopInteractive(runtimeInput).catch(() => undefined);
+      }
+      if (temporaryDirectory !== undefined) {
+        await rm(temporaryDirectory, { recursive: true, force: true }).catch(() => undefined);
+      }
+      if (this.#running.get(instanceKey) === running) this.#running.delete(instanceKey);
+    };
     const release = (): Promise<void> => {
-      cleanup ??= (async () => {
-        if (runtimeInput !== undefined) {
-          await this.#supervisor.stopInteractive(runtimeInput).catch(() => undefined);
-        }
-        if (temporaryDirectory !== undefined) {
-          await rm(temporaryDirectory, { recursive: true, force: true }).catch(() => undefined);
-        }
-        if (this.#running.get(instanceKey) === running) this.#running.delete(instanceKey);
-      })();
+      cleanup ??= stopNow();
       return cleanup;
     };
     const running: RunningDriver = {
       stop: () => {
         stopRequested = true;
+        stopAbort.abort();
         return release();
       },
       ending: () => stopRequested || cleanup !== undefined,
@@ -239,17 +245,19 @@ export class OutsideDriverProcesses {
           temporaryDirectory,
         },
       };
-      const started = await this.#supervisor.startInteractive(
-        runtimeInput,
-        input.signal ?? new AbortController().signal,
-      );
+      const started = await this.#supervisor.startInteractive(runtimeInput, stopAbort.signal);
       driverProcess = started.process;
     } catch {
-      await release();
+      await stopNow();
       return refused("start-failed");
+    } finally {
+      input.signal?.removeEventListener("abort", forwardAbort);
     }
     if (stopRequested) {
-      await release();
+      // A stop during startInteractive may have already settled `cleanup`
+      // before the process registered; tear it down again explicitly so the
+      // spawned driver is never orphaned.
+      await stopNow();
       return refused("start-failed");
     }
 

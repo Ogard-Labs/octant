@@ -299,6 +299,9 @@ export class CoordinatorService {
   readonly #doneWhenUnmet = new Map<string, ReadonlyArray<string>>();
   /** Guards against overlapping async done-when checks for the same coordinator. */
   readonly #checkingDoneWhen = new Set<string>();
+  /** Guards against overlapping wake starts for the same recipient thread. */
+  readonly #waking = new Set<string>();
+  #sweeping = false;
   #sweepTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(ports: CoordinatorServicePorts) {
@@ -962,6 +965,16 @@ export class CoordinatorService {
    * idle coordinator for it under the wake bounds.
    */
   async sweep(): Promise<void> {
+    if (this.#sweeping) return;
+    this.#sweeping = true;
+    try {
+      await this.#runSweep();
+    } finally {
+      this.#sweeping = false;
+    }
+  }
+
+  async #runSweep(): Promise<void> {
     await this.#watchFirstTurns();
     const threads = this.#ports.readThreads();
     for (const coordinator of threads) {
@@ -1594,6 +1607,7 @@ export class CoordinatorService {
       | { readonly kind: "notice"; readonly notice?: PendingNotice }
       | { readonly kind: "done-when"; readonly unmet: ReadonlyArray<string> },
   ): Promise<void> {
+    if (this.#waking.has(recipientId)) return;
     const recipient = this.#ports.readThread(recipientId);
     if (recipient === undefined || recipient.lifecycle === "archived") return;
     const now = this.#ports.now();
@@ -1617,30 +1631,35 @@ export class CoordinatorService {
       defaults: this.#ports.messageWakeDefaults?.(),
     });
     if (decision.status !== "wake") return;
-    this.#ports.counts.recordWake(recipientId, now);
-    const wakeId = this.#ports.uuid();
-    // Journaled before the turn starts, so a host that stops in between
-    // leaves an open wake its next start continues or holds.
-    this.#ports.wakes?.decided(recipientId, {
-      wakeId,
-      cause: cause.kind,
-      senderThreadId: senderId,
-      hop,
-      ...(cause.kind === "notice" && cause.notice !== undefined
-        ? {
-            notice: { workerThreadId: senderId, state: cause.notice.state, at: cause.notice.at },
-          }
-        : {}),
-      ...(cause.kind === "done-when" && cause.unmet.length > 0 ? { unmet: cause.unmet } : {}),
-    });
-    await this.#startWakeTurn(
-      recipient.id,
-      wakeId,
-      senderId,
-      hop,
-      cause.kind,
-      cause.kind === "done-when" ? cause.unmet : undefined,
-    );
+    this.#waking.add(recipientId);
+    try {
+      this.#ports.counts.recordWake(recipientId, now);
+      const wakeId = this.#ports.uuid();
+      // Journaled before the turn starts, so a host that stops in between
+      // leaves an open wake its next start continues or holds.
+      this.#ports.wakes?.decided(recipientId, {
+        wakeId,
+        cause: cause.kind,
+        senderThreadId: senderId,
+        hop,
+        ...(cause.kind === "notice" && cause.notice !== undefined
+          ? {
+              notice: { workerThreadId: senderId, state: cause.notice.state, at: cause.notice.at },
+            }
+          : {}),
+        ...(cause.kind === "done-when" && cause.unmet.length > 0 ? { unmet: cause.unmet } : {}),
+      });
+      await this.#startWakeTurn(
+        recipient.id,
+        wakeId,
+        senderId,
+        hop,
+        cause.kind,
+        cause.kind === "done-when" ? cause.unmet : undefined,
+      );
+    } finally {
+      this.#waking.delete(recipientId);
+    }
   }
 
   async #startWakeTurn(
@@ -1713,6 +1732,7 @@ export class CoordinatorService {
             hop: wake.hop,
             wakeTurnRunning: false,
             wakeTurnsInLastHour: 0,
+            bounds: this.#boundsFor(recipient),
             defaults: this.#ports.messageWakeDefaults?.(),
           });
     if (

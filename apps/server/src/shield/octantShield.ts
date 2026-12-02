@@ -291,6 +291,17 @@ export class OctantShield {
         model: model.model,
       });
     }
+    if (request.signal?.aborted === true) {
+      return decide(
+        "ask",
+        "fail-closed",
+        "Shield's model could not be reached, so the person decides.",
+        {
+          rule: "model-unreachable",
+          model: model.model,
+        },
+      );
+    }
     const admission = this.#options.spend?.admit({
       threadId: request.threadId,
       projectId: reviewing.projectId,
@@ -352,18 +363,24 @@ function withTimeout(
   timeoutMs: number,
   signal: AbortSignal | undefined,
 ): Promise<ShieldModelOutcome> {
+  if (signal?.aborted === true) return Promise.resolve({ status: "unreached" });
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => resolve({ status: "timed-out" }), timeoutMs);
-    const abort = () => resolve({ status: "unreached" });
-    if (signal?.aborted === true) abort();
+    let settled = false;
+    const finish = (outcome: ShieldModelOutcome) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      resolve(outcome);
+    };
+    const timer = setTimeout(() => finish({ status: "timed-out" }), timeoutMs);
+    const abort = () => finish({ status: "unreached" });
     signal?.addEventListener("abort", abort, { once: true });
     promise.then(
-      (value) => {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", abort);
-        resolve(value);
-      },
+      (value) => finish(value),
       (error: unknown) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
         reject(error instanceof Error ? error : new Error("Shield model call failed."));

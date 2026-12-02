@@ -4469,6 +4469,8 @@ function makeConnection(
         stateFor(sessionId).pipe(
           Effect.tap((state) =>
             Effect.sync(() => {
+              const activeTurnId = state.activeTurnId;
+              const activeThreadId = state.reviewThreadId ?? state.threadId;
               settleCompaction(state, false);
               state.terminal = true;
               clearPendingApprovals(state);
@@ -4476,6 +4478,14 @@ function makeConnection(
               deactivate(state);
               sessions.delete(sessionId);
               sessionsByThread.delete(state.threadId);
+              if (state.reviewThreadId !== undefined) {
+                sessionsByThread.delete(state.reviewThreadId);
+              }
+              if (activeTurnId !== undefined) {
+                void client
+                  .turnInterrupt({ threadId: activeThreadId, turnId: activeTurnId })
+                  .catch(() => undefined);
+              }
               unsubscribeWhenIdle();
             }),
           ),

@@ -25,6 +25,11 @@ async function listen(): Promise<{ port: number; seen: string[] }> {
       response.write("held response");
       return;
     }
+    if (request.url === "/empty") {
+      response.statusCode = 204;
+      response.end();
+      return;
+    }
     response.end("hello from the pinned address");
   });
   servers.push(server);
@@ -141,5 +146,17 @@ describe("public web fetch", () => {
       }),
     ).rejects.toMatchObject({ name: "PublicFetchRefused", reason: "private-destination" });
     expect(new PublicFetchRefused("x").reason).toBe("x");
+  });
+
+  it("handles a 204 No Content response cleanly without throwing a Response constructor error", async () => {
+    const { port } = await listen();
+    const result = await fetchPublicUrl({
+      url: `http://pinned.test:${port}/empty`,
+      maxBytes: 4_096,
+      fetch: createPinnedFetch({ resolveAll: async () => ["127.0.0.1"], isPrivate: () => false }),
+      resolveAddress: async () => "93.184.216.5",
+    });
+    expect(result.status).toBe(204);
+    expect(result.text).toBe("");
   });
 });

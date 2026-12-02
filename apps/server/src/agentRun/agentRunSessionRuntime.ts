@@ -2542,7 +2542,7 @@ function publishableTextDelta(event: {
   readonly occurredAt?: unknown;
 }): { readonly text: string; readonly occurredAt: UtcTimestamp } | undefined {
   if (event.kind !== "text-delta") return undefined;
-  if (typeof event.text !== "string" || event.text.trim().length === 0) return undefined;
+  if (typeof event.text !== "string" || event.text.length === 0) return undefined;
   let occurredAt: UtcTimestamp;
   try {
     occurredAt = decodeUtcTimestamp(event.occurredAt);
