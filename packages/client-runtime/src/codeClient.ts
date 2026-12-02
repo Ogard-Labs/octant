@@ -1,3 +1,8 @@
+import {
+  CodeLineAttributionResult,
+  decodeCodeLineAttributionQuery,
+  type CodeLineAttributionQuery,
+} from "@octant/contracts/code-operations";
 import { sendWithTypedClaim } from "./typedClaim";
 import {
   CodeProviderFileReviewRead,
@@ -182,6 +187,10 @@ export interface CodeClient {
   readonly repoLessonNotes?: true;
   /** `"poll"` when thread events are read without waiting; see `CodeClientOptions`. */
   readonly threadEvents?: "poll";
+  readLineAttribution?(
+    input: CodeLineAttributionQuery,
+    signal?: AbortSignal,
+  ): Promise<CodeLineAttributionResult>;
   readProviderFileReview?(
     input: CodeProviderFileReviewRequest,
     signal?: AbortSignal,
@@ -1201,6 +1210,17 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
           ...(signal === undefined ? {} : { signal }),
         },
         decodeHostAnswer(CodeEvidenceBatchResponse),
+      );
+    },
+    async readLineAttribution(input, signal) {
+      const query = decodeCodeLineAttributionQuery(input);
+      const url = new URL("/api/code/files/line-attribution", options.baseUrl);
+      url.searchParams.set("query", JSON.stringify(query));
+      return request(
+        fetch,
+        url.toString(),
+        { headers, ...(signal === undefined ? {} : { signal }) },
+        decodeHostAnswer(CodeLineAttributionResult),
       );
     },
     async readProviderFileReview(input, signal) {

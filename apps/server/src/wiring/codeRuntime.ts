@@ -295,6 +295,9 @@ export function withCodeOperationRuntime(
     ...(service.readGitHistory === undefined
       ? {}
       : { readGitHistory: service.readGitHistory.bind(service) }),
+    ...(service.readLineAttribution === undefined
+      ? {}
+      : { readLineAttribution: service.readLineAttribution.bind(service) }),
     ...(service.listFiles === undefined ? {} : { listFiles: service.listFiles.bind(service) }),
     ...(service.readFile === undefined ? {} : { readFile: service.readFile.bind(service) }),
     ...(service.listTests === undefined ? {} : { listTests: service.listTests.bind(service) }),
@@ -352,6 +355,9 @@ export function withCodeBoard(
     ...(service.readGitHistory === undefined
       ? {}
       : { readGitHistory: service.readGitHistory.bind(service) }),
+    ...(service.readLineAttribution === undefined
+      ? {}
+      : { readLineAttribution: service.readLineAttribution.bind(service) }),
     ...(service.listFiles === undefined ? {} : { listFiles: service.listFiles.bind(service) }),
     ...(service.readFile === undefined ? {} : { readFile: service.readFile.bind(service) }),
     ...(service.listTests === undefined ? {} : { listTests: service.listTests.bind(service) }),

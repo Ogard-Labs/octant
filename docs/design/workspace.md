@@ -1293,6 +1293,16 @@ with the full-row selected fill, take a hover fill on the others, and end a chan
 success for added) read from the host's Git observation; the incomplete-tree
 note is one muted line.
 
+In a Code checkout, select lines or point at one and choose **Which turn wrote
+this?** in the editor. The popover gives the recorded turn's time, provider,
+model and prompt excerpt. **Show in thread** reveals that turn in the
+conversation. A line may instead say **Changed outside this thread**,
+**Not yet recorded**, or **History unavailable**. The reading relates a line to
+a recorded turn window and can include another writer's edit during that turn.
+Save an unsaved draft to attribute the displayed version. A local window or a
+device paired by this computer's person may read a thread it can open.
+Server Projects have no local line history.
+
 Closing a Files tab, a file opened in the main area, the Files tool, or
 its Code thread asks about every affected unsaved file, even if Files is
 no longer visible. Closing one view of a file that is still open in
@@ -4983,6 +4993,13 @@ twice as heavy as a removed one in the light theme. Every diff line, in Review, 
 pull request's diff, is one height, `--oct-line-diff` (the body leading on the 12px
 size, in whole pixels): since 2026-11-16, because two panels drew the same line
 at 28px (the line-number buttons set the row) and 22px.
+
+**Attribute lines** marks the modified gutter on a text file in Changes and in
+a final turn's captured review, in Unified and Side by side. The legend names
+the turns and other line origins. The working comparison must still match
+the file on disk. Captured review reads the exact final capture shown,
+including after the checkout changes. Older captures may be unavailable after
+Git cleanup.
 
 ### What's new card and announcement
 

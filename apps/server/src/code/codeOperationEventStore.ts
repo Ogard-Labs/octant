@@ -33,6 +33,7 @@ import {
   type CodeForkMergeBack,
   type CodeProviderLimit,
   type CodeOperationId,
+  type CodeTurnReviewCapture,
   type CodeThreadId,
   type ProviderContextBreakdown,
   type ProviderInstanceId,
@@ -1683,6 +1684,47 @@ export class CodeOperationEventStore {
       ...(currentLimits.length === 0 ? {} : { limits: currentLimits.slice(0, 8) }),
       ...(restoreUndo === undefined ? {} : { restoreUndo }),
     });
+  }
+
+  /** The final captures of turns the conversation can still reveal, in turn order. */
+  finalReviewCaptures(threadId: CodeThreadId, checkoutId: CodeCheckoutId) {
+    const history = this.historyForThread(threadId);
+    if (history.status !== "ok") return [];
+    const turns = new Map<
+      CodeOperationId,
+      {
+        readonly start: Extract<CodeOperationEvent, { kind: "conversation-turn-started" }>;
+        readonly at: UtcTimestamp;
+        capture?: CodeTurnReviewCapture;
+      }
+    >();
+    for (const { operationId, event, occurredAt } of history.frames) {
+      if (event.kind === "conversation-turn-started") {
+        turns.set(operationId, { start: event, at: occurredAt });
+      } else if (
+        event.kind === "conversation-turn-review-preview" &&
+        event.preview.capture?.final === true
+      ) {
+        const turn = turns.get(operationId);
+        if (turn !== undefined && event.preview.capture.checkoutId === checkoutId)
+          turn.capture = event.preview.capture;
+      } else if (
+        event.kind === "operation-result" &&
+        event.result.kind === "thread-rewound" &&
+        event.result.scope !== "files"
+      ) {
+        let removed = false;
+        for (const id of turns.keys()) {
+          if (id === event.result.fromOperationId) removed = true;
+          if (removed) turns.delete(id);
+        }
+      }
+    }
+    return Array.from(turns, ([operationId, { start, at, capture }]) =>
+      capture === undefined || start.checkoutId !== checkoutId
+        ? []
+        : [{ operationId, start, at, capture }],
+    ).flat();
   }
 
   /** Incremental capture/status metadata; passive refresh does not repeatedly decode a long turn. */

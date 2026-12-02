@@ -38,6 +38,50 @@ async function chooseSideBySide() {
 }
 
 describe("CodeDiffPane", () => {
+  it("toggles a file's modified gutter and legend using the shown comparison", async () => {
+    const bytes = new TextEncoder().encode(
+      DIFF.replace(
+        "diff --git a/src/index.ts b/src/index.ts",
+        "diff --git a/src/index.ts b/src/index.ts\nindex abc1234..def5678 100644",
+      ),
+    );
+    const code = client({ bytes });
+    const read = vi.fn<NonNullable<CodeClient["readLineAttribution"]>>(async () => ({
+      status: "attributed",
+      ranges: [{ startLine: 12, endLine: 13, origin: { kind: "not-recorded" } }],
+      turns: [],
+    }));
+    code.readLineAttribution = read;
+    const fixture = runtime();
+    render(<CodeDiffPane client={code} diff={available()} loadRuntime={fixture.loadRuntime} />);
+    const file = within(await screen.findByRole("region", { name: "src/index.ts" }));
+    const toggle = file.getByRole("button", { name: "Attribute lines" });
+    await userEvent.setup().click(toggle);
+    expect(await file.findByText("Not yet recorded")).toBeVisible();
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "src/index.ts",
+        expectedBlob: "def5678",
+        startLine: 12,
+        endLine: 13,
+      }),
+      expect.any(AbortSignal),
+    );
+    expect(file.getAllByTitle("Not yet recorded")).toHaveLength(2);
+    await userEvent.setup().click(toggle);
+    expect(file.queryByText("Not yet recorded")).toBeNull();
+    expect(file.queryByTitle("Not yet recorded")).toBeNull();
+
+    await chooseSideBySide();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Attribute lines" }));
+    await waitFor(() =>
+      expect(fixture.session?.setLineAttribution).toHaveBeenLastCalledWith([
+        expect.objectContaining({ line: 1, label: "Not yet recorded" }),
+        expect.objectContaining({ line: 2, label: "Not yet recorded" }),
+      ]),
+    );
+  });
+
   it("offers supplementary reads only for the current checkout and keeps its Git comparison", async () => {
     const code = client();
     const read = vi.fn<NonNullable<CodeClient["readProviderFileReview"]>>(async (input) =>
@@ -1028,6 +1072,7 @@ function runtime() {
           setTypography: vi.fn(),
           setValues: vi.fn(),
           setIgnoreTrimWhitespace: vi.fn(),
+          setLineAttribution: vi.fn(),
         };
         return session;
       },

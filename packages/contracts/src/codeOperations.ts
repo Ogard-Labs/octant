@@ -856,6 +856,72 @@ export const CodeTurnChangedFiles = Schema.Struct({
 });
 export type CodeTurnChangedFiles = typeof CodeTurnChangedFiles.Type;
 
+export const MAX_CODE_LINE_ATTRIBUTION_LINES = 5_000;
+export const CodeLineAttributionQuery = Schema.Struct({
+  threadId: CodeThreadId,
+  checkoutId: CodeCheckoutId,
+  path: CodeRelativePath,
+  startLine: PositiveInt,
+  endLine: PositiveInt,
+  expectedDigest: Schema.optional(CodeDigest),
+  expectedBlob: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-f0-9]{7,64}$/))),
+  // A review asks about its own immutable, final right-hand side.
+  capture: Schema.optional(Schema.Struct({ operationId: CodeOperationId, cursor: PositiveInt })),
+}).check(
+  Schema.makeFilter(
+    ({ startLine, endLine, expectedDigest, expectedBlob, capture }) =>
+      endLine >= startLine &&
+      endLine - startLine < MAX_CODE_LINE_ATTRIBUTION_LINES &&
+      (expectedDigest === undefined || (expectedBlob === undefined && capture === undefined)) &&
+      (expectedBlob === undefined || capture === undefined),
+  ),
+);
+export type CodeLineAttributionQuery = typeof CodeLineAttributionQuery.Type;
+export const decodeCodeLineAttributionQuery = Schema.decodeUnknownSync(
+  CodeLineAttributionQuery,
+  STRICT_DECODE_OPTIONS,
+);
+
+const CodeLineOrigin = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("turn"), operationId: CodeOperationId }),
+  Schema.Struct({ kind: Schema.Literals(["outside", "not-recorded", "unavailable"]) }),
+]);
+export type CodeLineOrigin = typeof CodeLineOrigin.Type;
+const CodeLineAttributionTurn = Schema.Struct({
+  operationId: CodeOperationId,
+  at: UtcTimestamp,
+  providerInstanceId: ProviderInstanceId,
+  modelId: ProviderModelId,
+  promptExcerpt: Schema.String.check(Schema.isMaxLength(200)),
+});
+export type CodeLineAttributionTurn = typeof CodeLineAttributionTurn.Type;
+const CodeLineAttributionRange = Schema.Struct({
+  startLine: PositiveInt,
+  endLine: PositiveInt,
+  origin: CodeLineOrigin,
+});
+export type CodeLineAttributionRange = typeof CodeLineAttributionRange.Type;
+export const CodeLineAttributionResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("attributed"),
+    ranges: Schema.Array(CodeLineAttributionRange).check(
+      Schema.isMaxLength(MAX_CODE_LINE_ATTRIBUTION_LINES),
+    ),
+    turns: Schema.Array(CodeLineAttributionTurn).check(
+      Schema.isMaxLength(MAX_CODE_LINE_ATTRIBUTION_LINES),
+    ),
+    unavailableBefore: Schema.optional(
+      Schema.Struct({ operationId: CodeOperationId, at: UtcTimestamp }),
+    ),
+  }),
+  Schema.Struct({ status: Schema.Literal("unavailable"), message: boundedNonEmptyText(512) }),
+]);
+export type CodeLineAttributionResult = typeof CodeLineAttributionResult.Type;
+export const decodeCodeLineAttributionResult = Schema.decodeUnknownSync(
+  CodeLineAttributionResult,
+  STRICT_DECODE_OPTIONS,
+);
+
 /** A bounded immutable comparison from the turn's original checkpoint, not exclusive authorship. */
 export const CodeTurnReviewCapture = Schema.Struct({
   checkoutId: CodeCheckoutId,

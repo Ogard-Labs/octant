@@ -98,6 +98,67 @@ describe("Code routes", () => {
     expect(bodyRead).not.toHaveBeenCalled();
   });
 
+  it("admits windows and directly paired readers to line attribution and refuses hub and agent sessions", async () => {
+    const readLineAttribution = vi.fn(async () => ({
+      status: "attributed",
+      ranges: [],
+      turns: [],
+    }));
+    const route = routeFixture({ readLineAttribution });
+    const query = { threadId, checkoutId, path: "src/example.ts", startLine: 1, endLine: 3 };
+    const path =
+      "/api/code/files/line-attribution?query=" + encodeURIComponent(JSON.stringify(query));
+    expect((await route(new Request("http://127.0.0.1" + path)))?.status).toBe(401);
+    expect((await route(request(path)))?.status).toBe(200);
+    expect(readLineAttribution).toHaveBeenLastCalledWith(
+      windowId,
+      query,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    const deviceId = "00000000-0000-4000-8000-000000000915";
+    function fromDevice(
+      admittedBy: "host-person" | "hub-roster",
+      origin = "https://octant.invalid",
+    ) {
+      const remote = request(path);
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: deviceId as never,
+          credentialGeneration: 1,
+          origin,
+          admittedBy,
+          accessLevel: "read-only",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000916" as never,
+        }),
+        scopeId: deviceId as never,
+        abortSignal: new AbortController().signal,
+      });
+      return remote;
+    }
+    expect((await route(fromDevice("host-person")))?.status).toBe(200);
+    expect(readLineAttribution).toHaveBeenLastCalledWith(deviceId, query, expect.anything());
+
+    readLineAttribution.mockClear();
+    expect((await route(fromDevice("hub-roster")))?.status).toBe(403);
+    expect((await route(fromDevice("host-person", AGENT_ACCESS_ORIGIN)))?.status).toBe(403);
+    expect((await route(request(path + "&windowId=" + windowId)))?.status).toBe(400);
+    expect(
+      (
+        await route(
+          request(
+            "/api/code/files/line-attribution?query=" +
+              encodeURIComponent(JSON.stringify({ ...query, path: "../elsewhere" })),
+          ),
+        )
+      )?.status,
+    ).toBe(400);
+    expect(readLineAttribution).not.toHaveBeenCalled();
+  });
+
   it("passes only the authenticated window identity to bootstrap", async () => {
     const bootstrap = vi.fn(async () => ({ settings: settings(), threads: [], checkouts: [] }));
     const route = routeFixture({ bootstrap });

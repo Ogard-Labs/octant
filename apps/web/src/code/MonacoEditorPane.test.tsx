@@ -1,3 +1,8 @@
+import {
+  decodeCodeLineAttributionResult,
+  decodeCodeOperationId,
+} from "@octant/contracts/code-operations";
+import { CodeTurnAttributionRevealContext } from "./codeTurnAttributionReveal";
 import { createWorkspaceViewStore, WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import {
@@ -26,6 +31,59 @@ import { decodeCodeFileMetadata } from "@octant/contracts/code";
 const codeStyles = readFileSync(resolve(import.meta.dirname, "../styles/code.css"), "utf8");
 
 describe("MonacoEditorPane", () => {
+  it("attributes the selected lines and reveals their turn from the editor", async () => {
+    const operationId = decodeCodeOperationId("00000000-0000-4000-8000-000000000999");
+    const file = textFile();
+    const reveal = vi.fn();
+    const readLineAttribution = vi.fn(async () =>
+      decodeCodeLineAttributionResult({
+        status: "attributed",
+        ranges: [
+          { startLine: 2, endLine: 3, origin: { kind: "turn", operationId } },
+          { startLine: 4, endLine: 4, origin: { kind: "outside" } },
+        ],
+        turns: [
+          {
+            operationId,
+            at: "2026-12-02T12:00:00.000Z",
+            providerInstanceId: "00000000-0000-4000-8000-000000000998",
+            modelId: "review-model",
+            promptExcerpt: "Update the example",
+          },
+        ],
+      }),
+    );
+    const editor = runtime();
+    render(
+      <CodeTurnAttributionRevealContext.Provider value={{ providers: [], reveal }}>
+        <MonacoEditorPane
+          client={{ ...client(), readLineAttribution }}
+          file={file}
+          loadRuntime={editor.loadRuntime}
+        />
+      </CodeTurnAttributionRevealContext.Provider>,
+    );
+    await waitFor(() => expect(editor.options?.onLineAttribution).toBeDefined());
+    act(() => editor.options?.onLineAttribution?.(2, 4, 50));
+    expect(await screen.findByText("Update the example")).toBeVisible();
+    expect(screen.getByText("Changed outside this thread")).toBeVisible();
+    expect(readLineAttribution).toHaveBeenCalledWith(
+      expect.objectContaining({ startLine: 2, endLine: 4, expectedDigest: file.metadata.digest }),
+      expect.any(AbortSignal),
+    );
+    await userEvent.setup().click(screen.getByRole("button", { name: "Show in thread" }));
+    expect(reveal).toHaveBeenCalledWith(file.threadId, operationId);
+
+    act(() => editor.options?.onLineAttributionHover?.({ line: 3, top: 70 }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Which turn wrote this?" }));
+    await waitFor(() =>
+      expect(readLineAttribution).toHaveBeenLastCalledWith(
+        expect.objectContaining({ startLine: 3, endLine: 3 }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
   it("restores the cursor and scroll for the same file version without saving, and drops the position on a changed file", async () => {
     const namespace = `editor-view-${crypto.randomUUID()}`;
     const store = createWorkspaceViewStore(namespace);

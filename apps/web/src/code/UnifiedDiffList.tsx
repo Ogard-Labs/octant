@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { CodeReviewLineMark } from "./CodeReviewLineAttribution";
 import type { DiffHunk, ParsedDiffFile } from "./unifiedDiff";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -20,6 +21,12 @@ export interface UnifiedDiffListProps {
   readonly onDiscardFile?: (path: string) => void;
   readonly onOpenFile?: (path: string) => void;
   readonly onReadProviderFile?: (path: string) => void;
+  readonly renderFileAttribution?: (file: ParsedDiffFile) => ReactNode;
+  readonly renderAttributionLegend?: (file: ParsedDiffFile) => ReactNode;
+  readonly lineAttribution?: {
+    readonly fileId: string;
+    readonly marks: ReadonlyMap<number, CodeReviewLineMark>;
+  };
   readonly onSelectLine?: (input: {
     path: string;
     side: "original" | "modified";
@@ -249,6 +256,10 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
             onDiscardFile: props.onDiscardFile,
             onOpenFile: props.onOpenFile,
             onReadProviderFile: props.onReadProviderFile,
+            attributionControl: props.renderFileAttribution?.(file),
+            attributionLegend: props.renderAttributionLegend?.(file),
+            marks:
+              props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
             onSelectLine: props.onSelectLine,
             measureRef: undefined,
           });
@@ -312,6 +323,12 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
                 onDiscardFile: props.onDiscardFile,
                 onOpenFile: props.onOpenFile,
                 onReadProviderFile: props.onReadProviderFile,
+                attributionControl: props.renderFileAttribution?.(file),
+                attributionLegend: props.renderAttributionLegend?.(file),
+                marks:
+                  props.lineAttribution?.fileId === file.id
+                    ? props.lineAttribution.marks
+                    : undefined,
                 onSelectLine: props.onSelectLine,
                 measureRef: virtualizer.measureElement,
               })}
@@ -361,6 +378,10 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
               onDiscardFile: props.onDiscardFile,
               onOpenFile: props.onOpenFile,
               onReadProviderFile: props.onReadProviderFile,
+              attributionControl: props.renderFileAttribution?.(file),
+              attributionLegend: props.renderAttributionLegend?.(file),
+              marks:
+                props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
               onSelectLine: props.onSelectLine,
               measureRef: virtualizer.measureElement,
             })}
@@ -505,6 +526,9 @@ function renderFileSection(input: {
   readonly onDiscardFile: UnifiedDiffListProps["onDiscardFile"];
   readonly onOpenFile: UnifiedDiffListProps["onOpenFile"];
   readonly onReadProviderFile: UnifiedDiffListProps["onReadProviderFile"];
+  readonly attributionControl: ReactNode;
+  readonly attributionLegend: ReactNode;
+  readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
   readonly measureRef: ((element: Element | null) => void) | undefined;
 }): ReactNode {
@@ -568,6 +592,7 @@ function renderFileSection(input: {
             Open
           </OctantButton>
         )}
+        {input.attributionControl}
         {input.onDiscardFile === undefined || input.canDiscardFile?.(file) !== true ? null : (
           <OctantButton
             aria-label={`Discard changes to ${file.path}`}
@@ -580,6 +605,7 @@ function renderFileSection(input: {
             Discard
           </OctantButton>
         )}
+        {input.attributionLegend}
       </header>
       {file.binary ? (
         <p
@@ -613,6 +639,7 @@ function renderFileSection(input: {
                 virtualIndex,
                 path: file.path,
                 onSelectLine: input.onSelectLine,
+                marks: input.marks,
                 measureRef: input.measureRef,
               }),
             )}
@@ -637,6 +664,7 @@ function renderBodyRow(input: {
   readonly virtualIndex: number | undefined;
   readonly path: string;
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
+  readonly marks: ReadonlyMap<number, CodeReviewLineMark> | undefined;
   readonly measureRef: ((element: Element | null) => void) | undefined;
 }): ReactNode {
   const { row, virtualIndex, path, onSelectLine, measureRef } = input;
@@ -677,6 +705,7 @@ function renderBodyRow(input: {
   const { line } = row;
   const oldNumber = line.oldNumber;
   const newNumber = line.newNumber;
+  const mark = newNumber === undefined ? undefined : input.marks?.get(newNumber);
   return (
     <tr
       className="unified-diff__line"
@@ -705,7 +734,14 @@ function renderBodyRow(input: {
           </OctantButton>
         )}
       </td>
-      <td className="unified-diff__number">
+      <td
+        className={
+          mark === undefined
+            ? "unified-diff__number"
+            : `unified-diff__number code-line-attribution-mark ${mark.className}`
+        }
+        title={mark?.label}
+      >
         {line.newNumber === undefined ? (
           ""
         ) : onSelectLine === undefined ? (
@@ -715,7 +751,7 @@ function renderBodyRow(input: {
             type="button"
             variant="bare"
             className={LINE_NUMBER_BUTTON}
-            aria-label={`Comment on ${path} modified line ${line.newNumber}`}
+            aria-label={`Comment on ${path} modified line ${line.newNumber}${mark === undefined ? "" : `, ${mark.label}`}`}
             onClick={() => {
               if (newNumber !== undefined)
                 onSelectLine({ path, side: "modified", line: newNumber, text: line.text });

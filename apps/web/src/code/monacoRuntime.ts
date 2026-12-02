@@ -11,6 +11,7 @@ import type {
   MonacoEditorMarker,
   MonacoLanguageBridge,
 } from "./MonacoEditorAdapter";
+import { LINE_ATTRIBUTION_ACTION, LINE_ATTRIBUTION_COMMAND } from "./lineAttributionAction";
 import { installNativeEditorMenu } from "./nativeEditorMenu";
 import { installMonacoEnvironment } from "./monacoEnvironment";
 import {
@@ -88,7 +89,48 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
     options.onViewState === undefined ? undefined : editor.onDidScrollChange(reportView);
   const viewCursor =
     options.onViewState === undefined ? undefined : editor.onDidChangeCursorPosition(reportView);
-  const disposeMenu = installNativeEditorMenu(editor);
+  const attributionTop = (lineNumber: number) =>
+    element.offsetTop + (editor.getScrolledVisiblePosition({ lineNumber, column: 1 })?.top ?? 0);
+  const lineAttribution =
+    options.onLineAttribution === undefined
+      ? undefined
+      : editor.addAction({
+          id: LINE_ATTRIBUTION_COMMAND,
+          label: LINE_ATTRIBUTION_ACTION,
+          contextMenuGroupId: "navigation",
+          contextMenuOrder: 3,
+          run: (target) => {
+            const range = target.getSelection();
+            if (range === null) return;
+            const endLine =
+              range.endLineNumber > range.startLineNumber && range.endColumn === 1
+                ? range.endLineNumber - 1
+                : range.endLineNumber;
+            options.onLineAttribution?.(
+              range.startLineNumber,
+              endLine,
+              attributionTop(range.positionLineNumber),
+            );
+          },
+        });
+  const attributionHover =
+    options.onLineAttributionHover === undefined
+      ? undefined
+      : editor.onMouseMove((event) => {
+          const line = event.target.position?.lineNumber;
+          if (line !== undefined)
+            options.onLineAttributionHover?.({ line, top: attributionTop(line) });
+        });
+  const attributionScroll =
+    options.onLineAttributionHover === undefined
+      ? undefined
+      : editor.onDidScrollChange(() => options.onLineAttributionHover?.(undefined));
+  const disposeMenu = installNativeEditorMenu(
+    editor,
+    lineAttribution === undefined
+      ? undefined
+      : { command: LINE_ATTRIBUTION_COMMAND, label: LINE_ATTRIBUTION_ACTION },
+  );
   const debugDecorations = editor.createDecorationsCollection();
   const disposeGutter =
     options.onToggleBreakpoint === undefined
@@ -139,6 +181,9 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
       viewScroll?.dispose();
       viewCursor?.dispose();
       disposeMenu();
+      lineAttribution?.dispose();
+      attributionHover?.dispose();
+      attributionScroll?.dispose();
       disposeGutter?.();
       cursor?.dispose();
       references?.dispose();
@@ -560,6 +605,7 @@ export const mountDiff: MonacoDiffRuntime["mountDiff"] = (element, options) => {
   }
   const disposeOriginalMenu = installNativeEditorMenu(editor.getOriginalEditor());
   const disposeModifiedMenu = installNativeEditorMenu(editor.getModifiedEditor());
+  let attribution: monaco.editor.IEditorDecorationsCollection | undefined;
   const lineSelections =
     options.onSelectLine === undefined
       ? []
@@ -580,6 +626,7 @@ export const mountDiff: MonacoDiffRuntime["mountDiff"] = (element, options) => {
       disposed = true;
       disposeOriginalMenu();
       disposeModifiedMenu();
+      attribution?.clear();
       for (const selection of lineSelections) selection.dispose();
       // Monaco defers releasing its view model. Cancel its worker before the
       // text models disappear, including a comparison closed immediately.
@@ -589,6 +636,22 @@ export const mountDiff: MonacoDiffRuntime["mountDiff"] = (element, options) => {
       modified.dispose();
     },
     setRenderSideBySide: (sideBySide) => editor.updateOptions({ renderSideBySide: sideBySide }),
+    setLineAttribution: (marks) => {
+      if (marks.length === 0) {
+        attribution?.clear();
+        return;
+      }
+      attribution ??= editor.getModifiedEditor().createDecorationsCollection();
+      attribution.set(
+        marks.map((mark) => ({
+          range: new monaco.Range(mark.line, 1, mark.line, 1),
+          options: {
+            linesDecorationsClassName: `code-line-attribution-mark ${mark.className}`,
+            hoverMessage: { value: mark.label },
+          },
+        })),
+      );
+    },
     setIgnoreTrimWhitespace: (ignore) => editor.updateOptions({ ignoreTrimWhitespace: ignore }),
     setColors: applyEditorColors,
     setTypography: (next) => {

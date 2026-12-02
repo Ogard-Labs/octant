@@ -1,3 +1,4 @@
+import type { CodeReviewLineMark } from "./CodeReviewLineAttribution";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type {
   CodeIntelligenceFeature,
@@ -32,6 +33,11 @@ export interface MonacoEditorRange {
 export interface MonacoEditorPosition {
   readonly lineNumber: number;
   readonly column: number;
+}
+
+export interface MonacoHoveredLine {
+  readonly line: number;
+  readonly top: number;
 }
 
 export interface MonacoEditorView {
@@ -126,6 +132,8 @@ export interface MonacoAdapterRuntime {
       readonly onChange: (value: string) => void;
       readonly onCursorPosition?: (position: MonacoEditorPosition) => void;
       readonly onReferences?: (position: MonacoEditorPosition) => void;
+      readonly onLineAttribution?: (startLine: number, endLine: number, top: number) => void;
+      readonly onLineAttributionHover?: (line: MonacoHoveredLine | undefined) => void;
       /**
        * A click in the gutter, or F9, on a line: the editor shows a gutter
        * for breakpoints only when this is given.
@@ -145,6 +153,9 @@ export interface MonacoDiffSession {
   readonly setTypography?: (typography: EditorTypographyProjection) => void;
   readonly setValues: (values: { readonly original: string; readonly modified: string }) => void;
   readonly setIgnoreTrimWhitespace?: (ignore: boolean) => void;
+  readonly setLineAttribution?: (
+    marks: ReadonlyArray<CodeReviewLineMark & { readonly line: number }>,
+  ) => void;
 }
 
 export interface MonacoDiffRuntime {
@@ -196,6 +207,8 @@ export interface MonacoEditorAdapterProps {
   readonly onChange: (value: string) => void;
   readonly onCursorPosition?: (position: MonacoEditorPosition) => void;
   readonly onReferences?: (position: MonacoEditorPosition) => void;
+  readonly onLineAttribution?: (startLine: number, endLine: number, top: number) => void;
+  readonly onLineAttributionHover?: (line: MonacoHoveredLine | undefined) => void;
   readonly onSave?: () => void | Promise<void>;
   readonly onReadySave?: (save: (() => Promise<void>) | undefined) => void;
   readonly onAddSelectionToChat?: (selection: MonacoTextSelection) => void;
@@ -371,6 +384,14 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
           ...(latestProps.current.onReferences === undefined
             ? {}
             : { onReferences: (position) => latestProps.current.onReferences?.(position) }),
+          ...(latestProps.current.onLineAttribution === undefined
+            ? {}
+            : {
+                onLineAttribution: (startLine, endLine, top) =>
+                  latestProps.current.onLineAttribution?.(startLine, endLine, top),
+                onLineAttributionHover: (line) =>
+                  latestProps.current.onLineAttributionHover?.(line),
+              }),
           ...(latestProps.current.onToggleBreakpoint === undefined
             ? {}
             : {

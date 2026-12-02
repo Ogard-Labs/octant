@@ -1087,10 +1087,11 @@ Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](../architectu
 
 ### Records of what a turn changed
 
-A turn records an observation of what changed while it ran, never an attribution.
+A turn records an observation of what changed while it ran.
 
 - Recording reads no file contents and never fails or delays a turn.
 - The person may leave notes on a Code turn's changed lines and send them as one follow-up (maintainer decision, 2026-11-14; [Workspace](workspace.md#tool-lifecycles)).
+- A Code line's attribution is derived from its thread's final review captures. The editor and review identify when it changed and keep the distinction between earlier history, between-turn writes, and later edits ([Workspace](workspace.md#file-editing)).
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
 

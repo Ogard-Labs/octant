@@ -1,3 +1,4 @@
+import { useCodeReviewLineAttribution } from "./CodeReviewLineAttribution";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
 import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
@@ -95,7 +96,7 @@ export interface CodeDiffPaneProps {
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
   readonly client: Pick<
     CodeClient,
-    "operationContent" | "executeOperation" | "readProviderFileReview"
+    "operationContent" | "executeOperation" | "readProviderFileReview" | "readLineAttribution"
   >;
   readonly createGitOperationId?: () => CodeGitOperationId;
   readonly createOperationId?: () => CodeOperationId;
@@ -429,7 +430,7 @@ function AvailableDiff(
   }, [evidence.contentId, operationId, props.client, threadId, props.diff.state]);
 
   const files = useMemo(
-    () => (content.kind === "ready" ? parseUnifiedDiff(content.text) : []),
+    () => (content.kind === "ready" ? parseUnifiedDiff(content.text, { retainSource: true }) : []),
     [content.kind, content.kind === "ready" ? content.text : undefined],
   );
   const displayFiles = useMemo(
@@ -455,6 +456,30 @@ function AvailableDiff(
     !files.some((file) => file.path === selectedPath);
   const selected =
     files.find((file) => file.path === selectedPath) ?? (selectionMissing ? undefined : files[0]);
+  const attribution = useCodeReviewLineAttribution({
+    view: `${viewKey}:${props.diff.state}:${operationId}:${props.snapshot.captureCursor ?? ""}`,
+    text: content.kind === "ready" ? content.text : undefined,
+    threadId: props.diff.threadId,
+    checkoutId: props.diff.checkoutId,
+    read: props.client.readLineAttribution,
+    capture:
+      props.diff.state === "turn" && props.diff.capture.final
+        ? { operationId: props.diff.operationId, cursor: props.diff.capture.cursor }
+        : undefined,
+    workingTree: props.diff.state === "available" && props.staleNotice === undefined,
+  });
+  const selectedAttribution = useMemo(
+    () =>
+      selected === undefined ||
+      selected.id !== attribution.fileId ||
+      attribution.marks === undefined
+        ? undefined
+        : diffModelRowSources(selected, "modified").flatMap((line, index) => {
+            const mark = line === undefined ? undefined : attribution.marks?.get(line.line);
+            return mark === undefined ? [] : [{ ...mark, line: index + 1 }];
+          }),
+    [selected, attribution.fileId, attribution.marks],
+  );
   const discardPathFor = (file: ParsedDiffFile | undefined): CodeRelativePath | undefined => {
     if (
       file === undefined ||
@@ -796,6 +821,11 @@ function AvailableDiff(
           >
             <UnifiedDiffList
               files={displayFiles}
+              renderFileAttribution={attribution.control}
+              renderAttributionLegend={attribution.legend}
+              {...(attribution.marks === undefined || attribution.fileId === undefined
+                ? {}
+                : { lineAttribution: { fileId: attribution.fileId, marks: attribution.marks } })}
               getScrollElement={() => reviewStack.current}
               {...(mayDiscard
                 ? {
@@ -850,6 +880,7 @@ function AvailableDiff(
           <div className="code-diff-pane__detail">
             <div className="code-diff-pane__detail-header">
               <h2>{selected.path}</h2>
+              {attribution.control(selected)}
               {props.diff.state === "available" &&
               providerReadsAvailable &&
               selected.nonUtf8Path !== true ? (
@@ -889,6 +920,7 @@ function AvailableDiff(
                 </OctantButton>
               ) : null}
             </div>
+            {attribution.legend(selected)}
             {selected.binary ? (
               <p role="status">
                 This file changed without a textual diff, so there is nothing to compare.
@@ -906,6 +938,9 @@ function AvailableDiff(
                 modified={selected.modified}
                 original={selected.original}
                 renderSideBySide={sideBySide}
+                {...(selectedAttribution === undefined
+                  ? {}
+                  : { lineAttribution: selectedAttribution })}
                 {...(props.diff.state === "turn"
                   ? { ignoreTrimWhitespace: props.ignoreWhitespace?.value === true }
                   : {})}

@@ -1,0 +1,105 @@
+.code-editor-pane:has(> .code-line-attribution-action) {
+  position: relative;
+}
+
+.code-line-attribution-action {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: var(--oct-space-4);
+  background: var(--oct-surface);
+  border-radius: var(--oct-radius-sm);
+}
+
+.code-line-attribution-action button {
+  min-width: var(--oct-space-6);
+  min-height: var(--oct-space-5);
+  width: var(--oct-space-6);
+  height: var(--oct-space-5);
+}
+
+.code-line-attribution-action[data-visible="false"] {
+  visibility: hidden;
+}
+
+.code-line-attribution-popover {
+  width: min(320px, calc(100vw - 24px));
+  height: min(232px, 40vh);
+  overflow: auto;
+  padding: var(--oct-space-3);
+  font-size: var(--oct-text-xs);
+}
+
+.code-line-attribution-popover ol {
+  display: grid;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-line-attribution-popover li > span {
+  font-weight: var(--oct-weight-medium);
+}
+
+.code-line-attribution-popover p {
+  margin: 0 0 var(--oct-space-1);
+  overflow-wrap: anywhere;
+  color: var(--oct-fg-2);
+}
+
+.code-line-origin-0 {
+  --oct-line-origin: var(--oct-series-1);
+}
+.code-line-origin-1 {
+  --oct-line-origin: var(--oct-series-2);
+}
+.code-line-origin-2 {
+  --oct-line-origin: var(--oct-series-3);
+}
+.code-line-origin-3 {
+  --oct-line-origin: var(--oct-series-4);
+}
+.code-line-origin-4 {
+  --oct-line-origin: var(--oct-series-5);
+}
+.code-line-origin-5 {
+  --oct-line-origin: var(--oct-series-6);
+}
+.code-line-origin-outside {
+  --oct-line-origin: var(--oct-fg-2);
+}
+.code-line-origin-not-recorded {
+  --oct-line-origin: var(--oct-meta);
+}
+.code-line-origin-unavailable {
+  --oct-line-origin: var(--oct-border);
+}
+
+.code-line-attribution-mark {
+  box-shadow: inset -2px 0 var(--oct-line-origin);
+}
+
+.unified-diff__file-header:has(> .code-line-attribution-legend) {
+  flex-wrap: wrap;
+}
+
+.code-line-attribution-legend {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  gap: var(--oct-space-3);
+  overflow-x: auto;
+  padding-block: var(--oct-space-1);
+  padding-inline: var(--oct-space-3);
+  font-size: var(--oct-text-xs);
+  white-space: nowrap;
+}
+
+.unified-diff__file-header > .code-line-attribution-legend {
+  width: 100%;
+}
+
+.code-line-attribution-legend > span[class] {
+  border-inline-start: 2px solid var(--oct-line-origin);
+  padding-inline-start: var(--oct-space-2);
+}

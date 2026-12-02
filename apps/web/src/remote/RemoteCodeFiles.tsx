@@ -1,5 +1,6 @@
+import { CodeTurnAttributionRevealContext } from "../code/codeTurnAttributionReveal";
 import type { CodeFileListingClient } from "@octant/client-runtime";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ContextType } from "react";
 import type { CitedFile } from "../markdown/citedFile";
 import type { CodeController } from "../code/useCodeController";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -23,6 +24,7 @@ export function RemoteCodeFiles(props: {
   readonly requestedFile?: { readonly file: CitedFile };
   /** The host's own person, on a thread this session may change. */
   readonly editable: boolean;
+  readonly attributionReveal: ContextType<typeof CodeTurnAttributionRevealContext>;
   readonly onClose: () => void;
 }) {
   const view = props.controller.activeView;
@@ -43,18 +45,20 @@ export function RemoteCodeFiles(props: {
         <OctantEmpty state="loading" title="Loading files" />
       ) : (
         <Suspense fallback={<OctantEmpty state="loading" title="Loading files" />}>
-          <CodeFilesViewer
-            controller={props.controller}
-            explorer={{
-              client: props.listingClient,
-              checkoutId: view.checkout.id,
-              threadId: view.thread.id,
-            }}
-            {...(closeScope === undefined ? {} : { filesCloseScope: closeScope })}
-            {...(props.editable ? {} : { readOnly: true })}
-            {...(props.requestedFile === undefined ? {} : { requestedFile: props.requestedFile })}
-            view={view}
-          />
+          <CodeTurnAttributionRevealContext.Provider value={props.attributionReveal}>
+            <CodeFilesViewer
+              controller={props.controller}
+              explorer={{
+                client: props.listingClient,
+                checkoutId: view.checkout.id,
+                threadId: view.thread.id,
+              }}
+              {...(closeScope === undefined ? {} : { filesCloseScope: closeScope })}
+              {...(props.editable ? {} : { readOnly: true })}
+              {...(props.requestedFile === undefined ? {} : { requestedFile: props.requestedFile })}
+              view={view}
+            />
+          </CodeTurnAttributionRevealContext.Provider>
         </Suspense>
       )}
       {/* The question about unsaved edits; the desktop draws it at its root. */}

@@ -1,3 +1,4 @@
+import type { CodeReviewLineMark } from "./CodeReviewLineAttribution";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { EditorTypographyProjection } from "@octant/theme/typography";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
@@ -19,6 +20,7 @@ export interface MonacoDiffAdapterProps {
     readonly line: number;
   }) => void;
   readonly typography?: EditorTypographyProjection;
+  readonly lineAttribution?: ReadonlyArray<CodeReviewLineMark & { readonly line: number }>;
 }
 
 export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
@@ -70,7 +72,10 @@ export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
           typography: latestTypography.current,
         });
         if (disposed) mounted.dispose();
-        else session.current = mounted;
+        else {
+          session.current = mounted;
+          mounted.setLineAttribution?.(latestProps.current.lineAttribution ?? []);
+        }
       })
       .catch(() => {
         if (!disposed) setRuntimeUnavailable(true);
@@ -96,6 +101,11 @@ export function MonacoDiffAdapter(props: MonacoDiffAdapterProps) {
     if (props.ignoreTrimWhitespace !== undefined)
       session.current?.setIgnoreTrimWhitespace?.(props.ignoreTrimWhitespace);
   }, [props.ignoreTrimWhitespace]);
+
+  useEffect(
+    () => session.current?.setLineAttribution?.(props.lineAttribution ?? []),
+    [props.lineAttribution, props.modified],
+  );
 
   return (
     <>

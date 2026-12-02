@@ -1,3 +1,4 @@
+import { CodeTurnAttributionRevealContext } from "./code/codeTurnAttributionReveal";
 import {
   rememberedProjectDestination,
   type CodeProjectDestination,
@@ -4782,6 +4783,20 @@ function LaunchedShell(
       providerController.defaults.providerOrder,
       providerController.defaults.hiddenModels,
     ],
+  );
+  const codeTurnAttributionReveal = useMemo(
+    () => ({
+      providers: codeProviderGroups,
+      reveal: (threadId: CodeThreadId, operationId: CodeOperationId) => {
+        const thread = codeController.navigation.find(
+          (item) => String(item.threadId) === String(threadId),
+        );
+        if (thread === undefined) return;
+        setRevealTurn({ mode: "code", threadId, operationId });
+        void controller.openCodeThread(threadId, thread.title, undefined, thread.projectId);
+      },
+    }),
+    [codeProviderGroups, codeController.navigation, controller.openCodeThread],
   );
   const workProviderGroups = useMemo(
     () =>
@@ -11514,7 +11529,13 @@ function LaunchedShell(
                                                                           <TerminalShellContext.Provider
                                                                             value={terminalShell}
                                                                           >
-                                                                            {shell}
+                                                                            <CodeTurnAttributionRevealContext.Provider
+                                                                              value={
+                                                                                codeTurnAttributionReveal
+                                                                              }
+                                                                            >
+                                                                              {shell}
+                                                                            </CodeTurnAttributionRevealContext.Provider>
                                                                             {rootNotices}
                                                                           </TerminalShellContext.Provider>
                                                                         </BenchmarkAdviceContext.Provider>

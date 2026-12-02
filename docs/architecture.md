@@ -2953,7 +2953,7 @@ shared guardrail levels, and the new thread takes the level of its own
 Project and scope as any new Code thread does, never a level carried over
 from the Work thread.
 
-**Records of what a turn changed** are observations, never attributions. A
+**Records of what a turn changed** describe the observed checkout delta. A
 Work turn watches its folder from before the provider starts until it settles
 and records relative paths only, reading no file; an unnameable or refused
 path marks the record truncated, and a host that cannot watch records
@@ -2961,7 +2961,8 @@ nothing. A Code turn compares the checkout tree to tree at start and settle
 and journals at most 32 paths with lines added and removed and a binary flag;
 a rename is both paths. With no starting capture (Plan, an unreadable
 checkout) or no change it records nothing. Recording never fails or delays a
-turn.
+turn. [Line attribution](design/workspace.md#file-editing) uses those
+recorded comparisons to infer the turn window in which surviving lines changed.
 
 A **thread plan** is the thread's own journaled aggregate of ordered steps, at
 most one live per thread, proposed and approved whole. Approval names the
@@ -7349,6 +7350,18 @@ flowchart LR
   map of those locations (and per-Project facts) so a person can see what
   this host stores without opening a document. Categories the host cannot
   verify are `unknown`; the map never carries secret values.
+- **Code line attribution.** A checkout-bound read reuses that thread's final
+  review captures. A private bare Git repository under the host data directory
+  links each changed baseline to the previous final tree and each final tree
+  to its turn. Git alternates read the checkout's common object store, including
+  for a linked worktree. Git writes synthetic objects and refs only in the
+  private repository. Live attribution blames confined file bytes and captured
+  review blames its exact final tree. The retained history is keyed by the
+  checkout and its final captures and rechecks tree availability on every
+  read. A missing tree breaks the chain at that turn and the reachable newer
+  suffix can still identify lines it changed. Thread purge removes its private
+  repository. [Workspace](design/workspace.md#file-editing) owns the controls
+  and meaning of the readings.
 - **Compiled code cache.** The host and the desktop app keep V8's compiled
   code in a `compile-cache` folder inside the host data folder (for the
   desktop, the folder its `main` later makes `userData`, resolved by the entry
