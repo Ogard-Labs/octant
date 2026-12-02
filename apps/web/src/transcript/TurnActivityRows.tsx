@@ -366,27 +366,32 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
     disclosures.choose(id, event.currentTarget.open);
   };
 
-  const onSummaryKeyDown = (id: string) => (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    disclosures.choose(id, !isOpen(id));
-  };
+  const onSummaryKeyDown =
+    (id: string, currentlyOpen?: boolean) => (event: KeyboardEvent<HTMLElement>) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      disclosures.choose(id, !(currentlyOpen ?? isOpen(id)));
+    };
 
   const renderGroup = (item: Extract<ActivityItem, { readonly kind: "group" }>) => {
     // A lone read becomes a group when the next look arrives; it keeps the
-    // open state the person gave that row.
+    // open state the person gave that row. A failed call starts expanded so
+    // failures stay visible by default, while still allowing manual collapse.
     const first = item.rows[0];
+    const hasFailure = item.rows.some((row) => row.state === "failed");
     const seeded =
-      first === undefined
+      hasFailure ||
+      (first === undefined
         ? opening.toolCalls
-        : disclosures.isOpen(rowKey(first), opening.toolCalls);
+        : disclosures.isOpen(rowKey(first), opening.toolCalls));
+    const groupOpen = disclosures.isOpen(item.id, seeded);
     return (
       <ExploreGroup
         key={item.id}
         item={item}
-        onKeyDown={onSummaryKeyDown(item.id)}
+        onKeyDown={onSummaryKeyDown(item.id, groupOpen)}
         onToggle={onToggle(item.id)}
-        open={disclosures.isOpen(item.id, seeded)}
+        open={groupOpen}
         settled={settled && !running}
       >
         {item.rows.map(renderDisclosure)}
@@ -652,8 +657,7 @@ function ExploreGroup(props: {
         ? `${failed} failed`
         : "done";
   const stateIcon = running ? "running" : unfinished ? Circle : failed > 0 ? X : Check;
-  // A failed call stays in view, as a failed row does, whatever the level.
-  const open = props.open || failed > 0;
+  const open = props.open;
   return (
     <details
       className="turn-activity__disclosure turn-activity__disclosure--group"

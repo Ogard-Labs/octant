@@ -268,33 +268,65 @@ export function SubagentModelPicker(props: {
       className="chat-composer__command-typeahead subagent-model-picker"
       role="group"
     >
-      <OctantListboxInput
-        activeDescendantId={active < 0 ? undefined : optionId(active)}
-        aria-autocomplete="list"
-        aria-label={chosen === undefined ? "Search models" : "Choose reasoning"}
-        className="subagent-model-picker__search"
-        controlsId={listId}
-        expanded
-        readOnly={chosen !== undefined}
-        onBlur={(event) => {
-          if (
-            !event.currentTarget.closest(".subagent-model-picker")?.contains(event.relatedTarget)
-          ) {
-            props.onDismiss();
-          }
-        }}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setActiveIndex(0);
-        }}
-        onKeyDown={(event) => {
-          listbox.handleKeyDown(event);
-        }}
-        placeholder={chosen === undefined ? "Search models" : chosen.model.displayName}
-        ref={searchRef}
-        unstyled
-        value={query}
-      />
+      <div className="subagent-model-picker__head">
+        {chosen === undefined ? null : (
+          <OctantButton
+            aria-label="Back to models"
+            className="subagent-model-picker__back"
+            onClick={() => {
+              const previousIndex = Math.max(
+                0,
+                routes.findIndex(
+                  (route) =>
+                    String(route.group.instance.id) === String(chosen.group.instance.id) &&
+                    String(route.model.id) === String(chosen.model.id),
+                ),
+              );
+              setChosen(undefined);
+              setActiveIndex(previousIndex);
+            }}
+            onMouseDown={(event) => event.preventDefault()}
+            size="xs"
+            type="button"
+            variant="ghost"
+          >
+            Back
+          </OctantButton>
+        )}
+        <OctantListboxInput
+          activeDescendantId={active < 0 ? undefined : optionId(active)}
+          aria-autocomplete="list"
+          aria-label={chosen === undefined ? "Search models" : "Choose reasoning"}
+          className="subagent-model-picker__search"
+          controlsId={listId}
+          expanded
+          readOnly={chosen !== undefined}
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.closest(".subagent-model-picker")?.contains(event.relatedTarget)
+            ) {
+              props.onDismiss();
+            }
+          }}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActiveIndex(0);
+          }}
+          onKeyDown={(event) => {
+            if (chosen !== undefined && (event.key === "Backspace" || event.key === "ArrowLeft")) {
+              event.preventDefault();
+              setChosen(undefined);
+              setActiveIndex(0);
+              return;
+            }
+            listbox.handleKeyDown(event);
+          }}
+          placeholder={chosen === undefined ? "Search models" : chosen.model.displayName}
+          ref={searchRef}
+          unstyled
+          value={query}
+        />
+      </div>
       <OctantListbox
         activeDescendantId={active < 0 ? undefined : optionId(active)}
         aria-label={chosen === undefined ? "Agent models" : "Reasoning"}

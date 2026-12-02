@@ -145,6 +145,16 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
     detail.mergeability === "mergeable" &&
     props.freshness.status === "fresh" &&
     !waiting;
+  const mergeBlockedReason =
+    detail.pullRequestState !== "open"
+      ? `Cannot merge because this pull request is ${detail.pullRequestState}.`
+      : detail.headSha === ""
+        ? "Cannot merge until the pull request head commit is observed."
+        : waiting || props.freshness.status !== "fresh"
+          ? "Refresh to get a fresh pull-request observation before merging."
+          : detail.mergeability !== "mergeable"
+            ? "This pull request has merge conflicts or is not mergeable yet."
+            : "Merge is unavailable for this pull request.";
   const githubUrl = safeGithubUrl(detail.url);
   const additions = detail.files.reduce((sum, file) => sum + file.additions, 0);
   const deletions = detail.files.reduce((sum, file) => sum + file.deletions, 0);
@@ -321,7 +331,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
                 title={
                   mergeAvailable
                     ? "Merge this pull request after confirming the selected method."
-                    : "Merge is available after a fresh, mergeable pull-request observation."
+                    : mergeBlockedReason
                 }
                 type="button"
                 variant="default"

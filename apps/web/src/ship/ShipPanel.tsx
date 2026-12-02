@@ -132,23 +132,33 @@ export function ShipPanel(props: ShipPanelProps) {
             This makes the change visible to people outside this computer, and no checkpoint here
             undoes that.
           </p>
-          <OctantButton
-            disabled={busy}
-            onClick={() =>
-              void run({
-                kind: "ship",
-                targetId: plan.targetId,
-                threadId: threadId as never,
-                approvalId: crypto.randomUUID(),
-                revision: plan.revision,
-                artifactDigest: plan.artifactDigest,
-              })
-            }
-            type="button"
-            variant="default"
-          >
-            Approve delivery
-          </OctantButton>
+          <div className="ship-panel__actions">
+            <OctantButton
+              disabled={busy}
+              onClick={() => setPlan(undefined)}
+              type="button"
+              variant="secondary"
+            >
+              Cancel
+            </OctantButton>
+            <OctantButton
+              disabled={busy}
+              onClick={() =>
+                void run({
+                  kind: "ship",
+                  targetId: plan.targetId,
+                  threadId: threadId as never,
+                  approvalId: crypto.randomUUID(),
+                  revision: plan.revision,
+                  artifactDigest: plan.artifactDigest,
+                })
+              }
+              type="button"
+              variant="default"
+            >
+              Approve delivery
+            </OctantButton>
+          </div>
         </div>
       )}
 

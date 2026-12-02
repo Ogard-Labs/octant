@@ -226,7 +226,7 @@ export function useCodeAttachments(input: {
         setMessage(refusal);
       } finally {
         inFlight.current = Math.max(0, inFlight.current - 1);
-        setBusy(false);
+        setBusy(inFlight.current > 0);
       }
       return attached ? undefined : refusal;
     },

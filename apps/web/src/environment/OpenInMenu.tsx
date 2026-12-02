@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
 import { OctantMenu } from "../ui/base/OctantMenu";
+import { OctantToast } from "../ui/base/OctantToast";
 
 export interface OpenInMenuProps {
   readonly active?: boolean;
@@ -102,12 +103,20 @@ export function OpenInMenu(props: OpenInMenuProps) {
         triggerLabel={`Open checkout in an application. Default ${first.label}`}
         value={first.id}
       />
-      {error === undefined ? null : (
-        /* ui-boundary-exception: screen-reader-announcement */
-        <span className="sr-only" role="alert">
-          {error}
-        </span>
-      )}
+      {error === undefined || typeof document === "undefined"
+        ? null
+        : createPortal(
+            <div className="toast-stack">
+              <OctantToast
+                detail={error}
+                leavesAfterMs={6_000}
+                onDismiss={() => setError(undefined)}
+                title="Could not open application"
+                tone="warning"
+              />
+            </div>,
+            document.body,
+          )}
     </div>
   );
   return toolbarHost === null ? menu : createPortal(menu, toolbarHost);

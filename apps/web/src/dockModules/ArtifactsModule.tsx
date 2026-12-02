@@ -28,6 +28,7 @@ import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { PaneBar } from "../shell/PaneBar";
 import { Compass, PenLine } from "../ui/icons";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -109,6 +110,7 @@ export default function ArtifactsModule(props: Props) {
   const [observedAt, setObservedAt] = useState(() => new Date().toISOString());
   const [reloads, setReloads] = useState(0);
   const [creatingDesign, setCreatingDesign] = useState(false);
+  const [createError, setCreateError] = useState<string>();
 
   const canCreateDesign =
     canvasClient?.create !== undefined && (subject.mode === "chat" || projectId !== undefined);
@@ -116,6 +118,7 @@ export default function ArtifactsModule(props: Props) {
     const createCanvas = canvasClient?.create;
     if (createCanvas === undefined || creatingDesign) return;
     setCreatingDesign(true);
+    setCreateError(undefined);
     try {
       const context = buildCanvasCreationContext({
         hostId: subject.hostId === undefined ? LOCAL_HOST_ID : decodeHostId(subject.hostId),
@@ -150,9 +153,19 @@ export default function ArtifactsModule(props: Props) {
           ...(cardProject === undefined ? {} : { projectId: cardProject }),
         });
         setReloads((count) => count + 1);
+      } else {
+        setCreateError(
+          "message" in result && typeof result.message === "string" && result.message.length > 0
+            ? result.message
+            : "Could not create a new design.",
+        );
       }
-    } catch {
-      // Leave the dock intact if creation fails.
+    } catch (error) {
+      setCreateError(
+        error instanceof Error && error.message.length > 0
+          ? error.message
+          : "Could not create a new design.",
+      );
     } finally {
       setCreatingDesign(false);
     }
@@ -329,6 +342,11 @@ export default function ArtifactsModule(props: Props) {
             </OctantButton>
           ) : null}
         </PaneBar>
+        {createError === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {createError}
+          </OctantAlert>
+        )}
         <ul className="dock-canvas-tool__list">
           {threadCards.map((card) => {
             const cardProject = cardProjectId(card, undefined);
@@ -414,6 +432,11 @@ export default function ArtifactsModule(props: Props) {
           Refresh
         </OctantButton>
       </div>
+      {createError === undefined ? null : (
+        <OctantAlert layout="row" tone="warning">
+          {createError}
+        </OctantAlert>
+      )}
       <div className="dock-artifacts__body">
         {entries.length === 0 && claudePages.length === 0 ? (
           <OctantEmpty
