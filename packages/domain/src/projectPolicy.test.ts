@@ -20,7 +20,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ProjectPolicyRejected,
   addProjectExtraFolder,
+  extraFolderIsHome,
   extraFolderRefusal,
+  folderContainsPath,
   projectExtraFolderRoots,
   removeProjectExtraFolder,
   changeCodeProjectAccess,
@@ -1177,6 +1179,277 @@ describe("Project extra folders", () => {
         homeDirectory: home,
       }),
     ).toMatch(/whole disk/);
+  });
+
+  it("matches folder containment across Windows drive and UNC paths without confusing siblings or path families", () => {
+    expect(folderContainsPath("C:\\", "C:\\Users\\person")).toBe(true);
+    expect(folderContainsPath("C:/", "c:\\users\\person")).toBe(true);
+    expect(folderContainsPath("C:\\", "D:\\Users\\person")).toBe(false);
+    expect(folderContainsPath("C:\\Users\\person", "c:/users/person/Notes")).toBe(true);
+    expect(folderContainsPath("C:\\Users\\person\\Notes", "C:\\Users\\person\\Notes-old")).toBe(
+      false,
+    );
+    expect(folderContainsPath("\\\\fileserver\\share", "\\\\FILESERVER\\Share\\Specs")).toBe(true);
+    expect(
+      folderContainsPath("\\\\fileserver\\share\\Specs", "\\\\fileserver\\share\\specs\\Drafts"),
+    ).toBe(true);
+    expect(folderContainsPath("\\\\fileserver\\share", "\\\\fileserver\\share-old")).toBe(false);
+    expect(folderContainsPath("/", "C:\\Users\\person")).toBe(false);
+    expect(folderContainsPath("C:\\", "\\\\fileserver\\share\\Specs")).toBe(false);
+  });
+
+  it("adds and removes canonical Windows drive and UNC extra folders", () => {
+    const windowsHome = "C:\\Users\\person";
+    const windowsProject = makeProject(ids.work, "0/1", {
+      type: "work",
+      binding: { canonicalRoot: "C:\\Users\\person\\Workspace" } as CanonicalProjectBinding,
+    });
+    const withDrive = addProjectExtraFolder(windowsProject, {
+      canonicalRoot: "C:\\Users\\person\\Notes",
+      actor,
+      addedAt: updatedAt,
+      homeDirectory: windowsHome,
+    }).project;
+    const withUnc = addProjectExtraFolder(withDrive, {
+      canonicalRoot: "\\\\fileserver\\share\\Specs",
+      actor,
+      addedAt: updatedAt,
+      homeDirectory: windowsHome,
+    }).project;
+    const withSecondDrive = addProjectExtraFolder(withUnc, {
+      canonicalRoot: "D:\\Shared Drive\\Specs",
+      actor,
+      addedAt: updatedAt,
+      homeDirectory: windowsHome,
+    }).project;
+
+    expect(projectExtraFolderRoots(withSecondDrive)).toEqual([
+      "C:\\Users\\person\\Notes",
+      "\\\\fileserver\\share\\Specs",
+      "D:\\Shared Drive\\Specs",
+    ]);
+    expect(decodeProject(withSecondDrive)).toEqual(withSecondDrive);
+
+    const removed = removeProjectExtraFolder(withDrive, "c:\\users\\person\\notes", updatedAt);
+    expect(removed.extraFolders).toBeUndefined();
+    expect(() =>
+      removeProjectExtraFolder(withDrive, "c:\\users\\person\\workspace", updatedAt),
+    ).toThrow(/main folder/);
+  });
+
+  it("refuses Windows drive roots, UNC share roots, and malformed or relative paths", () => {
+    const windowsHome = "C:\\Users\\person";
+    for (const candidate of [
+      "C:\\",
+      "D:\\",
+      "C:/",
+      "\\\\fileserver\\share",
+      "\\\\fileserver\\share\\",
+      "\\\\fileserver",
+      "notes",
+      "C:",
+      "C:Users\\person",
+      "\\Users\\person",
+      "C:\\Users\\person\\Notes\\",
+      "C:\\Users\\person\\..\\Notes",
+      "\\\\?\\C:\\Users\\person\\Notes",
+      "\\\\.\\pipe\\notes",
+      "C:\\Users\\person\\.ssh.",
+    ]) {
+      expect(
+        extraFolderRefusal({
+          mainRoot: "C:\\Users\\person\\Workspace",
+          extraFolders: [],
+          candidate,
+          homeDirectory: windowsHome,
+        }),
+        candidate,
+      ).toBe("Choose a folder, not the whole disk.");
+    }
+  });
+
+  it("enforces Windows home confirmation, Strict refusal, and ancestor rejection case-insensitively", () => {
+    const windowsHome = "C:\\Users\\person";
+    const windowsProject = makeProject(ids.work, "0/1", {
+      type: "work",
+      binding: { canonicalRoot: "C:\\Users\\person\\Workspace" } as CanonicalProjectBinding,
+    });
+
+    expect(extraFolderIsHome("c:\\users\\person", windowsHome)).toBe(true);
+    expect(extraFolderIsHome("c:/users/person", windowsHome)).toBe(true);
+    expect(extraFolderIsHome("/users/example", home)).toBe(false);
+
+    for (const ancestor of ["C:\\Users", "c:\\users"]) {
+      expect(
+        extraFolderRefusal({
+          mainRoot: "C:\\Users\\person\\Workspace",
+          extraFolders: [],
+          candidate: ancestor,
+          homeDirectory: windowsHome,
+        }),
+        ancestor,
+      ).toBe("Choose your home folder or a folder inside it, not one above it.");
+    }
+
+    expect(
+      extraFolderRefusal({
+        mainRoot: "C:\\Users\\person\\Workspace",
+        extraFolders: [],
+        candidate: "c:\\users\\person",
+        homeDirectory: windowsHome,
+      }),
+    ).toBe("Adding your home folder needs your confirmation.");
+
+    expect(
+      extraFolderRefusal({
+        mainRoot: "C:\\Users\\person\\Workspace",
+        extraFolders: [],
+        candidate: "c:\\users\\person",
+        homeDirectory: windowsHome,
+        homeFolderConfirmed: true,
+        strict: true,
+      }),
+    ).toBe("Strict keeps your home folder out of a Project. Choose a folder inside it.");
+
+    const confirmed = addProjectExtraFolder(windowsProject, {
+      canonicalRoot: "c:\\users\\person",
+      actor,
+      addedAt: updatedAt,
+      homeDirectory: windowsHome,
+      homeFolderConfirmed: true,
+    });
+    expect(projectExtraFolderRoots(confirmed.project)).toEqual(["c:\\users\\person"]);
+
+    for (const candidate of ["C:\\Users", "C:\\Users\\person\\.ssh"]) {
+      expect(() =>
+        addProjectExtraFolder(windowsProject, {
+          canonicalRoot: candidate,
+          actor,
+          addedAt: updatedAt,
+          homeDirectory: windowsHome,
+          homeFolderConfirmed: true,
+        }),
+      ).toThrow(ProjectPolicyRejected);
+    }
+  });
+
+  it("refuses Windows system folders and system-owned trees case-insensitively", () => {
+    const windowsHome = "D:\\Users\\person";
+    const judge = (candidate: string) =>
+      extraFolderRefusal({
+        mainRoot: "D:\\Users\\person\\Workspace",
+        extraFolders: [],
+        candidate,
+        homeDirectory: windowsHome,
+      });
+
+    for (const systemFolder of [
+      "C:\\Users",
+      "c:\\users",
+      "C:\\ProgramData",
+      "c:\\windows",
+      "C:\\Program Files",
+      "C:\\Program Files (x86)",
+      "C:\\System Volume Information",
+      "C:\\$Recycle.Bin",
+      "C:\\Recovery",
+    ]) {
+      expect(judge(systemFolder), systemFolder).toBe(
+        "A system folder cannot be added to a Project.",
+      );
+    }
+
+    for (const systemTree of [
+      "C:\\Windows\\System32",
+      "c:/windows/system32/drivers",
+      "C:\\Program Files\\App",
+      "c:\\program files\\app",
+      "C:\\Program Files (x86)\\App",
+      "C:\\ProgramData\\Foo",
+      "d:\\programdata\\ssh",
+      "C:\\System Volume Information\\Snap",
+      "C:\\$Recycle.Bin\\S-1-5-21",
+      "C:\\Recovery\\WindowsRE",
+    ]) {
+      expect(judge(systemTree), systemTree).toBe(
+        "A folder the system owns cannot be added to a Project.",
+      );
+    }
+
+    expect(judge("C:\\WindowsBackup")).toBeUndefined();
+    expect(judge("D:\\Users\\person\\Windows")).toBeUndefined();
+  });
+
+  it("refuses Windows credential folders and their ancestors while allowing sibling folders", () => {
+    const windowsHome = "C:\\Users\\person";
+    const judge = (candidate: string) =>
+      extraFolderRefusal({
+        mainRoot: "C:\\Users\\person\\Workspace",
+        extraFolders: [],
+        candidate,
+        homeDirectory: windowsHome,
+      });
+
+    for (const secretPath of [
+      "C:\\Users\\person\\.ssh",
+      "c:\\users\\person\\.aws\\credentials",
+      "C:\\Users\\person\\.config\\gh",
+      "c:/users/person/.config",
+      "C:\\Users\\person\\.gnupg",
+      "C:\\Users\\person\\AppData",
+      "C:\\Users\\person\\AppData\\Local",
+      "C:\\Users\\person\\AppData\\Roaming",
+      "C:\\Users\\person\\AppData\\Roaming\\Microsoft",
+      "c:\\users\\person\\appdata\\roaming\\microsoft\\credentials",
+      "C:\\Users\\person\\AppData\\Roaming\\Microsoft\\Protect",
+      "C:\\Users\\person\\AppData\\Local\\Microsoft\\Vault",
+      "C:\\Users\\person\\AppData\\Roaming\\gcloud",
+      "c:\\users\\person\\appdata\\roaming\\github cli",
+      "C:\\Users\\person\\AppData\\Local\\1Password",
+      "C:\\Users\\person\\AppData\\Roaming\\Bitwarden",
+      "C:\\Users\\person\\AppData\\Roaming\\gnupg",
+    ]) {
+      expect(judge(secretPath), secretPath).toBe(
+        "A folder that holds keys or credentials cannot be added to a Project.",
+      );
+    }
+
+    expect(judge("C:\\Users\\person\\.config\\nvim")).toBeUndefined();
+    expect(judge("C:\\Users\\person\\AppData\\Local\\MyApp\\Notes")).toBeUndefined();
+  });
+
+  it("detects case-insensitive and separator-insensitive overlaps with Windows main and extra folders", () => {
+    const windowsHome = "C:\\Users\\person";
+    const judge = (candidate: string, overrides?: { mainRoot?: string; extraFolders?: string[] }) =>
+      extraFolderRefusal({
+        mainRoot: overrides?.mainRoot ?? "C:\\Users\\person\\Work\\Workspace",
+        extraFolders: overrides?.extraFolders ?? [
+          "C:\\Users\\person\\Notes",
+          "\\\\fileserver\\share\\Specs",
+        ],
+        candidate,
+        homeDirectory: windowsHome,
+      });
+
+    expect(judge("c:\\users\\person\\work\\workspace")).toBe(
+      "That folder is already the Project's main folder.",
+    );
+    expect(judge("c:/users/person/work/workspace/docs")).toBe(
+      "That folder overlaps the Project's main folder.",
+    );
+    expect(judge("c:\\users\\person\\work")).toBe(
+      "That folder overlaps the Project's main folder.",
+    );
+    expect(judge("c:/users/person/notes")).toBe("That folder is already in the Project.");
+    expect(judge("c:\\users\\person\\notes\\sub")).toBe(
+      "That folder overlaps another folder in the Project.",
+    );
+    expect(judge("\\\\FILESERVER\\Share\\specs")).toBe("That folder is already in the Project.");
+    expect(judge("\\\\fileserver\\share\\Specs\\Drafts")).toBe(
+      "That folder overlaps another folder in the Project.",
+    );
+    expect(judge("C:\\Users\\person\\Notes-old")).toBeUndefined();
+    expect(judge("\\\\fileserver\\share\\Specs-old")).toBeUndefined();
   });
 });
 

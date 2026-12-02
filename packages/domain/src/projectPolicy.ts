@@ -1046,10 +1046,139 @@ export function workProjectKeepsStatusFile(
   );
 }
 
+const WINDOWS_DRIVE_ABSOLUTE_PATH = /^[A-Za-z]:[\\/]/;
+const WINDOWS_DRIVE_ROOT_PATH = /^[A-Za-z]:[\\/]$/;
+const WINDOWS_INVALID_SEGMENT_CHARS = /[<>"|?*:]/;
+
+type ParsedFolderPath =
+  | {
+      readonly kind: "posix";
+      readonly root: boolean;
+      readonly canonical: boolean;
+      readonly path: string;
+    }
+  | {
+      readonly kind: "windows-drive";
+      readonly root: boolean;
+      readonly canonical: boolean;
+      readonly normalized: string;
+      readonly driveRelative: string;
+    }
+  | {
+      readonly kind: "windows-unc";
+      readonly root: boolean;
+      readonly canonical: boolean;
+      readonly normalized: string;
+    };
+
+function isCanonicalPosixSegments(segments: ReadonlyArray<string>): boolean {
+  return segments.every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+function isValidWindowsSegment(segment: string): boolean {
+  if (segment === "" || segment === "." || segment === "..") return false;
+  if (WINDOWS_INVALID_SEGMENT_CHARS.test(segment)) return false;
+  if (segment.endsWith(".") || segment.endsWith(" ")) return false;
+  for (let index = 0; index < segment.length; index += 1) {
+    if (segment.charCodeAt(index) < 0x20) return false;
+  }
+  return true;
+}
+
+function parseFolderPath(value: string): ParsedFolderPath | undefined {
+  if (value.length === 0 || value.includes("\0")) return undefined;
+
+  if (WINDOWS_DRIVE_ABSOLUTE_PATH.test(value)) {
+    const drive = value.slice(0, 2).toLowerCase();
+    if (WINDOWS_DRIVE_ROOT_PATH.test(value)) {
+      return {
+        kind: "windows-drive",
+        root: true,
+        canonical: true,
+        normalized: `${drive}/`,
+        driveRelative: "",
+      };
+    }
+    const hasTrailingSeparator = value.endsWith("/") || value.endsWith("\\");
+    const rest = value.slice(3);
+    const trimmedRest = hasTrailingSeparator ? rest.slice(0, -1) : rest;
+    const segments = trimmedRest.split(/[\\/]/);
+    if (!segments.every(isValidWindowsSegment)) return undefined;
+    const driveRelative = segments.join("/").toLowerCase();
+    return {
+      kind: "windows-drive",
+      root: false,
+      canonical: !hasTrailingSeparator,
+      normalized: `${drive}/${driveRelative}`,
+      driveRelative,
+    };
+  }
+
+  if (value.startsWith("\\\\")) {
+    const hasTrailingSeparator = value.endsWith("/") || value.endsWith("\\");
+    const rest = value.slice(2);
+    const trimmedRest = hasTrailingSeparator ? rest.slice(0, -1) : rest;
+    const segments = trimmedRest.split(/[\\/]/);
+    if (segments.length < 2 || !segments.every(isValidWindowsSegment)) return undefined;
+    return {
+      kind: "windows-unc",
+      // A UNC share (`\\server\share`) is the root of a network volume, matching
+      // how `/` and `C:\` represent whole-disk roots.
+      root: segments.length === 2,
+      canonical: !hasTrailingSeparator,
+      normalized: `//${segments.join("/").toLowerCase()}`,
+    };
+  }
+
+  if (value.startsWith("/")) {
+    if (value === "/") {
+      return { kind: "posix", root: true, canonical: true, path: "/" };
+    }
+    const canonical = !value.endsWith("/") && isCanonicalPosixSegments(value.slice(1).split("/"));
+    return { kind: "posix", root: false, canonical, path: value };
+  }
+
+  return undefined;
+}
+
+function sameFolderPath(left: string, right: string): boolean {
+  const parsedLeft = parseFolderPath(left);
+  const parsedRight = parseFolderPath(right);
+  if (parsedLeft === undefined || parsedRight === undefined) return false;
+  if (parsedLeft.kind === "posix" && parsedRight.kind === "posix") {
+    return parsedLeft.path === parsedRight.path;
+  }
+  if (parsedLeft.kind !== "posix" && parsedRight.kind !== "posix") {
+    return parsedLeft.kind === parsedRight.kind && parsedLeft.normalized === parsedRight.normalized;
+  }
+  return false;
+}
+
 /** Whether `inner` is `outer` or lies beneath it, both canonical absolute paths. */
 export function folderContainsPath(outer: string, inner: string): boolean {
-  if (outer === "/") return inner.startsWith("/");
-  return inner === outer || inner.startsWith(`${outer}/`);
+  const parsedOuter = parseFolderPath(outer);
+  const parsedInner = parseFolderPath(inner);
+  if (parsedOuter === undefined || parsedInner === undefined) return false;
+  if (parsedOuter.kind === "posix" && parsedInner.kind === "posix") {
+    if (parsedOuter.root) return true;
+    return (
+      parsedInner.path === parsedOuter.path || parsedInner.path.startsWith(`${parsedOuter.path}/`)
+    );
+  }
+  if (parsedOuter.kind === "windows-drive" && parsedInner.kind === "windows-drive") {
+    if (parsedOuter.root) return parsedInner.normalized.startsWith(parsedOuter.normalized);
+    return (
+      parsedInner.normalized === parsedOuter.normalized ||
+      parsedInner.normalized.startsWith(`${parsedOuter.normalized}/`)
+    );
+  }
+  if (parsedOuter.kind === "windows-unc" && parsedInner.kind === "windows-unc") {
+    return (
+      parsedInner.normalized === parsedOuter.normalized ||
+      parsedInner.normalized.startsWith(`${parsedOuter.normalized}/`)
+    );
+  }
+  return false;
 }
 
 function foldersOverlap(left: string, right: string): boolean {
@@ -1132,6 +1261,29 @@ const SYSTEM_OWNED_TREES = [
   "/usr",
 ] as const;
 
+/** Windows top-level drive folders the OS owns, normalized lowercase without drive letter. */
+const WINDOWS_SYSTEM_FOLDERS = [
+  "$recycle.bin",
+  "program files",
+  "program files (x86)",
+  "programdata",
+  "recovery",
+  "system volume information",
+  "users",
+  "windows",
+] as const;
+
+/** Windows drive trees whose subfolders are never a person's working files. */
+const WINDOWS_SYSTEM_OWNED_TREES = [
+  "$recycle.bin",
+  "program files",
+  "program files (x86)",
+  "programdata",
+  "recovery",
+  "system volume information",
+  "windows",
+] as const;
+
 /**
  * Folders under home that hold credentials. Granting one, a folder inside one,
  * or a folder that contains one would hand a runtime the keys the OS profiles
@@ -1149,6 +1301,57 @@ const HOME_SECRET_FOLDERS = [
   ".ssh",
   "Library/Keychains",
 ] as const;
+
+/**
+ * Additional credential folders under a Windows user's home directory, aligned
+ * with the `win32` home entries protected by `secretGuardPolicy.ts`.
+ */
+const WINDOWS_HOME_SECRET_FOLDERS = [
+  "AppData/Local/1Password",
+  "AppData/Local/Microsoft/Credentials",
+  "AppData/Local/Microsoft/Vault",
+  "AppData/Roaming/Bitwarden",
+  "AppData/Roaming/GitHub CLI",
+  "AppData/Roaming/Microsoft/Credentials",
+  "AppData/Roaming/Microsoft/Protect",
+  "AppData/Roaming/Microsoft/Vault",
+  "AppData/Roaming/gcloud",
+  "AppData/Roaming/gnupg",
+] as const;
+
+function isSystemFolder(parsed: ParsedFolderPath): boolean {
+  if (parsed.kind === "posix") {
+    return SYSTEM_FOLDERS.some((folder) => folder === parsed.path);
+  }
+  if (parsed.kind === "windows-drive") {
+    return WINDOWS_SYSTEM_FOLDERS.some((folder) => folder === parsed.driveRelative);
+  }
+  return false;
+}
+
+function isInsideSystemOwnedTree(parsed: ParsedFolderPath): boolean {
+  if (parsed.kind === "posix") {
+    return SYSTEM_OWNED_TREES.some((tree) => folderContainsPath(tree, parsed.path));
+  }
+  if (parsed.kind === "windows-drive") {
+    return WINDOWS_SYSTEM_OWNED_TREES.some(
+      (tree) => parsed.driveRelative === tree || parsed.driveRelative.startsWith(`${tree}/`),
+    );
+  }
+  return false;
+}
+
+function joinHomeSecretFolder(homeDirectory: string, secret: string): string {
+  const parsedHome = parseFolderPath(homeDirectory);
+  if (parsedHome !== undefined && parsedHome.kind !== "posix") {
+    const base =
+      homeDirectory.endsWith("\\") || homeDirectory.endsWith("/")
+        ? homeDirectory.slice(0, -1)
+        : homeDirectory;
+    return `${base}\\${secret.replaceAll("/", "\\")}`;
+  }
+  return homeDirectory === "/" ? `/${secret}` : `${homeDirectory}/${secret}`;
+}
 
 export interface ExtraFolderJudgement {
   readonly mainRoot: string;
@@ -1168,23 +1371,25 @@ export const HOME_EXTRA_FOLDER_WARNING =
 
 /** Whether this folder is the host user's home folder, which needs the person's confirmation. */
 export function extraFolderIsHome(candidate: string, homeDirectory: string): boolean {
-  return candidate === homeDirectory;
+  return sameFolderPath(candidate, homeDirectory);
 }
 
 /**
  * Why a folder cannot be added to a Project beside its main folder, or
  * undefined when it can. The candidate is the canonical path the folder picker
- * resolved, so the comparisons here are exact.
+ * resolved, so the comparisons here are exact on POSIX and case/separator-insensitive
+ * on Windows.
  */
 export function extraFolderRefusal(input: ExtraFolderJudgement): string | undefined {
   const { candidate, homeDirectory } = input;
-  if (!candidate.startsWith("/") || candidate === "/") {
+  const parsedCandidate = parseFolderPath(candidate);
+  if (parsedCandidate === undefined || !parsedCandidate.canonical || parsedCandidate.root) {
     return "Choose a folder, not the whole disk.";
   }
-  if (candidate !== homeDirectory && folderContainsPath(candidate, homeDirectory)) {
+  const home = extraFolderIsHome(candidate, homeDirectory);
+  if (!home && folderContainsPath(candidate, homeDirectory)) {
     return "Choose your home folder or a folder inside it, not one above it.";
   }
-  const home = extraFolderIsHome(candidate, homeDirectory);
   // Strict restores the limit the warning lifted: the home folder itself is
   // never an extra folder there, confirmed or not.
   if (home && input.strict === true) {
@@ -1193,32 +1398,40 @@ export function extraFolderRefusal(input: ExtraFolderJudgement): string | undefi
   if (home && input.homeFolderConfirmed !== true) {
     return "Adding your home folder needs your confirmation.";
   }
-  if (SYSTEM_FOLDERS.some((folder) => folder === candidate)) {
+  if (isSystemFolder(parsedCandidate)) {
     return "A system folder cannot be added to a Project.";
   }
-  if (SYSTEM_OWNED_TREES.some((tree) => folderContainsPath(tree, candidate))) {
+  if (isInsideSystemOwnedTree(parsedCandidate)) {
     return "A folder the system owns cannot be added to a Project.";
   }
   // The home folder holds the credential folders below; they stay protected
   // because every confined launch denies them after its folder grants.
+  const parsedHome = parseFolderPath(homeDirectory);
+  const homeSecrets: ReadonlyArray<string> =
+    parsedHome !== undefined && parsedHome.kind !== "posix"
+      ? [...HOME_SECRET_FOLDERS, ...WINDOWS_HOME_SECRET_FOLDERS]
+      : HOME_SECRET_FOLDERS;
   if (
     !home &&
-    HOME_SECRET_FOLDERS.some((secret) => foldersOverlap(`${homeDirectory}/${secret}`, candidate))
+    homeSecrets.some((secret) =>
+      foldersOverlap(joinHomeSecretFolder(homeDirectory, secret), candidate),
+    )
   ) {
     return "A folder that holds keys or credentials cannot be added to a Project.";
   }
   // The confirmed home folder may hold the main folder and the other extra
   // folders: it is the one folder a person asks for knowing it holds them all.
-  if (candidate === input.mainRoot || (!home && foldersOverlap(input.mainRoot, candidate))) {
-    return candidate === input.mainRoot
+  const sameAsMain = sameFolderPath(candidate, input.mainRoot);
+  if (sameAsMain || (!home && foldersOverlap(input.mainRoot, candidate))) {
+    return sameAsMain
       ? "That folder is already the Project's main folder."
       : "That folder overlaps the Project's main folder.";
   }
   const existing = input.extraFolders.find((folder) =>
-    home ? folder === candidate : foldersOverlap(folder, candidate),
+    home ? sameFolderPath(folder, candidate) : foldersOverlap(folder, candidate),
   );
   if (existing !== undefined) {
-    return existing === candidate
+    return sameFolderPath(existing, candidate)
       ? "That folder is already in the Project."
       : "That folder overlaps another folder in the Project.";
   }
@@ -1288,15 +1501,17 @@ export function removeProjectExtraFolder(
     reject("invalid-lifecycle", "Archived Projects are read-only");
   }
   const existing = project.extraFolders ?? [];
-  if (!existing.some((folder) => folder.canonicalRoot === canonicalRoot)) {
+  if (!existing.some((folder) => sameFolderPath(folder.canonicalRoot, canonicalRoot))) {
     reject(
       "extra-folder-refused",
-      canonicalRoot === project.binding.canonicalRoot
+      sameFolderPath(canonicalRoot, project.binding.canonicalRoot)
         ? "The main folder cannot be removed; relink the Project to change it"
         : "That folder is not one of the Project's extra folders",
     );
   }
-  const remaining = existing.filter((folder) => folder.canonicalRoot !== canonicalRoot);
+  const remaining = existing.filter(
+    (folder) => !sameFolderPath(folder.canonicalRoot, canonicalRoot),
+  );
   const { extraFolders: _replaced, ...rest } = project;
   return {
     ...rest,
