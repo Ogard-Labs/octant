@@ -2,6 +2,13 @@
  * Renderer chrome a native page must never be painted over. A native view is a
  * window-level sibling rather than a node in the document, so nothing drawn in
  * React can cover it; while any of these is up the page leaves the window.
+ *
+ * Every entry excludes `[hidden]` elements and descendants of `[hidden]`
+ * ancestors: Base UI popups with `keepMounted` (and Select's closed-trigger
+ * typeahead) stay mounted inside a `hidden` positioner while closed, and the
+ * thread info panel toggles `hidden` rather than unmounting. A closing popup's
+ * positioner stays unhidden until its exit finishes, so leaving chrome still
+ * keeps the native view out of the window.
  */
 export const RENDERER_OVERLAY_SELECTOR = [
   ".code-board-layer",
@@ -26,13 +33,17 @@ export const RENDERER_OVERLAY_SELECTOR = [
   // hover, and the page leaving the window whenever any tooltip in the window
   // opened would flash it away. The Browser toolbar uses native titles, which
   // the system draws above the native view.
-  ".toast-stack",
+  // The stack stays mounted in the shell for lazy notice hosts, so match only
+  // an active toast inside it rather than the empty stack itself.
+  ".toast-stack .toast",
   '[data-slot="popover-content"]',
   '[data-slot="combobox-content"]',
   '[data-slot="select-content"]',
   '[data-slot="dropdown-menu-content"]',
   '[data-slot="context-menu-content"]',
-  ".thread-info__panel:not([hidden])",
+  ".thread-info__panel",
   ".window-chrome__disclosure",
   ".zen-panel",
-].join(", ");
+]
+  .map((selector) => `${selector}:not([hidden]):not([hidden] *)`)
+  .join(", ");

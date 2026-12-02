@@ -5,6 +5,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { RENDERER_OVERLAY_SELECTOR } from "../../browser/rendererOverlaySelector";
 import { expectPopupUnmoved } from "../../test/popupRect.test-support";
 import { CodeWhereControl, type CodeWhereControlProps } from "./CodeWhereControl";
 
@@ -171,5 +172,20 @@ describe("CodeWhereControl", () => {
     );
     await user.click(screen.getByRole("checkbox", { name: "Remember for this Project" }));
     expect(onChange).toHaveBeenCalledWith("managed-worktree");
+  });
+
+  it("matches the renderer overlay selector only while its kept-mounted menu is open", async () => {
+    const user = userEvent.setup();
+    render(<Harness subfolder={<input aria-label="Subfolder field" />} />);
+
+    // Both popovers stay mounted in the document while closed so unsaved input survives closing.
+    expect(document.querySelectorAll('[data-slot="popover-content"]')).toHaveLength(2);
+    expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).toBeNull();
+
+    await user.click(chip());
+    expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).not.toBeNull();
+
+    await user.keyboard("{Escape}");
+    expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).toBeNull();
   });
 });

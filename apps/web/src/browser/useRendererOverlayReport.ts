@@ -20,7 +20,8 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
       void report.call(hostBridge, next);
     };
     const observer = new MutationObserver(sync);
-    // `hidden` covers the thread info panel, which toggles rather than mounts.
+    // `hidden` covers overlays that stay mounted while closed, such as the
+    // thread info panel and kept-mounted Base UI popups.
     observer.observe(document.body, {
       attributeFilter: ["hidden"],
       attributes: true,
