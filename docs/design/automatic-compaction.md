@@ -535,3 +535,23 @@ rule; files that cannot be read show the runtimes' defaults.
   shared one source, and every switch read the whole thread. Now a failed read
   costs only the handover, a thread too long reads nothing, each source names
   its turn, and the conversation is read only once a limit summary is found.
+
+## Compacting a session by a rule
+
+**Compacting a session by a rule.** A person can also have Octant compact a
+thread without asking each time, by a rule set in Settings (General →
+Compaction). A rule runs exactly the compaction above, through the same
+service, as the `host-policy` caller: it is admitted wherever a local window is
+and refused wherever one would be, and the person's setting stands in for the
+confirm. A refused rule journals nothing. A Code thread's session runs in the
+checkout its window resolved, so a rule compacts a Code thread only under the
+window whose turn crossed it, and only while that window is still open. The requested event and
+the receipt carry the rule's `cause`, and the timeline line reads, for example,
+"Compacted automatically · window 91% full · 41.2K freed · summary by Octant
+Harness". The limit rule, before a runtime compacts a thread, asks the thread's
+own provider for a summary of the conversation the host holds (for Code, its
+public prompts and replies, read in a private host folder, not the checkout); the
+receipt names it as `handover`, and a provider switch leads its handoff with it.
+A rule never starts a replacement session on another provider. Which
+rules exist, their defaults, and what is built are owned by
+[Automatic compaction]().

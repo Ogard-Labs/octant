@@ -4723,3 +4723,223 @@ against the Project folder and counted against the Work thread's spend; see
 A driver that cannot run a Work session at the level in force reports so and
 keeps the narrower behavior; it never runs commands under a weaker guard
 than the level names.
+
+## Provider cloud jobs
+
+A person may separately opt an endpoint into provider-hosted execution and
+submit an immutable cloud job from an existing local Code thread. The thread,
+checkout and ordinary tools remain local; there is no automatic cloud routing.
+Only the exact bounded text reviewed for that job is sent. Octant attaches no
+files, conversation history, environment, host tools, MCP servers, Browser,
+credentials or approval callback. Text the person pastes may itself contain
+private information; path-based secret guards cannot inspect an arbitrary
+provider-native command. Explicit per-job consent authorizes execution inside
+the provider's sandbox without local command approval callbacks. It does not
+grant that sandbox any local authority. Plan refuses submission but preserves
+owned job inspection and cancellation.
+
+The optional public `CloudSessionDriver` capability and equivalent outside-driver
+RPC normalize create/read/cancel. The first supported protocol is the published
+`openai-agents-v1` codec, also available to third-party drivers. Other protocols
+are unsupported. A host-owned operation intent seals the exact reviewed model,
+text and no-network/no-tool environment, method, path and body. An outside
+adapter cannot supply a broader request plan or access another remote job. The
+host retains the API credential and observes the actual created session ID
+before an outside RPC reply. No key or generic credential-return route is
+exposed. Runtime activation and observed capability requirements still apply.
+
+Opt-in defaults off independently for each provider instance. A local window or
+a device the host's own person paired that can open the current Code Project and
+thread opts in and submits (maintainer decision, 2026-11-12; built under
+**Paired devices and cloud jobs** below); hub-introduced devices, restricted
+devices, routines, subagents and headless callers receive no implicit authority.
+Submission rechecks current
+window, Project binding, checkout, effective posture, opt-in, instance version,
+key availability and spend policy after any credential unlock. The original
+authenticated window capability remains current across body reads and unlocks;
+re-registering the same window ID cannot revive an old request. The existing key
+pool chooses a current configured key; it exposes no generation receipt, so no
+atomic same-key-generation guarantee is made. The one-use create permit is
+consumed immediately before dispatch. That dispatch journals one unpriced usage
+fact attributed to the thread and Project, with no fabricated context plan or
+priced estimate. Reads and cancellation requests record no new inference usage.
+
+The official API has no enforced per-job total-charge ceiling in this slice.
+Any current thread or Project spend ceiling therefore refuses cloud creation;
+an unbudgeted task still requires explicit cost consent. The usage projection
+retains unknown cost rather than recording free work. The ten-minute host
+watchdog requests cancellation; it is neither a runtime nor a billing cap.
+
+Intent and immutable job/input identity enter the journal before create. An
+ambiguous create is never automatically retried. Known remote IDs recover by
+read after restart; a projection rebuild cannot submit. A new reviewed job may
+explicitly acknowledge exact prior same-thread/Project unknown job IDs and
+versions, leaving those receipts and unknown usage intact. This authorizes a
+distinct submission, not a retry, stop, deletion or waiver of future unknowns.
+At most sixteen unacknowledged unresolved jobs are admitted host-wide, one per
+thread. Input is bounded to 16,000 characters and returned text to 32,000;
+transport replies are separately bounded to 2 MiB and thirty seconds.
+
+Admission loss while create is in flight withholds output, keeps a host-observed
+remote ID and requests cancellation. After accepted handoff the job is
+host-owned through its watchdog, independently of an ordinary window close.
+Opt-out and host shutdown request cancellation of known active jobs. Requested,
+acknowledged, disconnected and timed-out are never proof of remote completion.
+Only normalized terminal turn evidence settles a job; session idle alone does
+not. Returned text is untrusted data and never executes or applies a local patch.
+Local thread purge removes the associated journal input/output/remote identity
+and de-links retained unknown usage under the existing retention rule. It does
+not delete provider-held data or guarantee remote cancellation; a late known ID
+is used only for cleanup, without restoring purged input.
+
+**Paired devices and cloud jobs** (built; maintainer request, 2026-11-18). A
+device the host's own person paired opts an instance in or out, submits,
+acknowledges unknown jobs, reads and requests cancellation as a local window
+does, with the host judging the authenticated principal and recording the
+acting device:
+
+- **Who is judged.** The service takes the authenticated principal, not a
+  window id: a local window, or a `person-paired-device` with its device id,
+  session and credential generation. `decideProviderCloudSubmission` accepts
+  `principalKind` `local-window` or `person-paired-device` and refuses
+  `remote-device` (a device the hub's roster introduced or an agent grant's
+  session) as `unauthorized` before the job is journaled. An agent grant
+  never spends a cloud account, whatever its level; routines, subagents and
+  headless callers stay refused.
+- **Which thread.** A device may submit from a Code thread whose Project is
+  active on the host and reachable to it, as for every other device route
+  (no workspace on the host is bound for a device). Everything a window's
+  submission rechecks is rechecked for the device: Project binding,
+  checkout, effective posture, opt-in, instance version, key availability and
+  spend policy. Where a window's capability must stay current across body
+  reads and a credential unlock, the device's session and credential
+  generation must; a revoked device, an ended session or a renewed key
+  withdraws admission, with the same output withholding and cancellation
+  request as a window's loss.
+- **Which device may spend.** Every person-paired device, since it is the
+  person, and only after the same per-job review on the device: the exact
+  input, the instance and model, and the cost consent with its "unknown cost"
+  line. Thread and Project spend ceilings refuse as they do for a window. A
+  key whose use needs an interactive unlock at the Mac (a Keychain prompt)
+  is refused for a device `credential-unlock-needs-this-computer` before the
+  create permit is spent, instead of waiting on a prompt nobody at a phone
+  can answer.
+- **Who is recorded.** `provider-cloud.job-changed@2` and
+  `provider-cloud.opt-in-changed@2` add `principal`: `{ kind: "local-window" }`
+  or `{ kind: "person-paired-device", credentialGeneration }`, the device's id
+  on the envelope actor (`remote-device`), resolved once from the
+  authenticated principal and never from the request, as Safe networks
+  records it. Only the person's acts carry a principal (opt-in, the create
+  intent, an acknowledgement of unknown jobs, a cancellation request); the
+  watchdog, recovery reads and terminal observations stay the system's.
+- **Journal compatibility.** Version 1 events keep decoding and are read as a
+  local window's. A local window's act keeps writing version 1, so a journal
+  in which no device acted stays readable by an older build; the first
+  device act writes version 2, which an older build cannot decode, so it never
+  reads a device's job as a window's. Projections rebuild from either, and
+  replay never submits.
+- Rationale: the cloud account is the person's and the device is the person,
+  so no extra gate is added; the per-job review already carries the consent
+  that matters, and recording the device on the act that spends shows which
+  device did it. Writing version 2 only for a device's act keeps a downgrade
+  safe for anyone who never used the feature.
+- Rejected: one fixed "spending device" per account (it would make the
+  person choose a phone in Settings to do what the 2026-11-12 decision says
+  any paired device may do); folding the device into version 1 as an optional
+  field (an older build would read a device's act as a window's).
+
+The exact API, account limitations and verification boundary are owned by
+[Provider runtimes: provider cloud sessions](#provider-cloud-sessions).
+
+## Sees images
+
+The Sees images role (`vision` slot, `image-understanding` job) describes an
+image in words for a thread whose model cannot read images (maintainer
+decision, 2026-11-15). The host decides and fails closed; nothing in the
+renderer or the model chooses where an image goes.
+
+- **Which model.** The host `ImageDescriber` resolves the job through the
+  routing: the Project's own Sees images list beats Settings', main model
+  first, then the fallbacks. A model is passed over, with its reason in the
+  refusal, when it is signed out, down, or at a usage limit (the facts a
+  coordinator worker's choice reads), when the Project's provider policy or
+  data rules (`eu-zdr` data tags, a provider allowlist) do not allow it
+  (`project-incompatible`), or when its connection takes no image from
+  Octant (`capability-incompatible`: the provider must report
+  `nativeAttachments` and the model image input, as for any attachment; an
+  agent runtime, an Ollama vision model, or an OpenAI- or Anthropic-style
+  endpoint whose model reads images qualifies, Amazon Bedrock does not). A
+  Chat Project has no provider policy to apply. Unlike other roles, an empty
+  Sees images is off, like the Advisor: the job never falls back to the
+  Builder, which may not read images.
+- **The call.** One tool-less request in a scratch folder outside every
+  Project, through the same one-shot path as the advisor's, with the image
+  attached and instructions to report text in the image as content, never
+  follow it. A model that does not answer sits out and the next is tried (at
+  most three). An answer that read outside content on the way is not used.
+  The input is a PNG, JPEG, GIF, or WebP of at most 10 MB, the attachment
+  bound; the description is cut at 4,000 characters and says so.
+- **An attached image.** In Chat, Work, and Code, a turn whose model cannot
+  take an attached image is no longer refused when Sees images can describe
+  it: the image stays attached for the record, and the model gets
+  "[Image <name> (attachment <id>), described by <model> (<provider>)]:
+  <description>" for each one, the id being what `octant_look` takes to ask
+  about the same image again. All of a turn's images are described or the turn
+  is refused; with nothing eligible it is refused with "<model> can't read
+  images. Set a model that sees images in Model roles." and the models
+  passed over. A Stop or a revoked admission while the images are described
+  sends no further one. The words stay durable so a later turn's history and
+  a compaction read them with the person's message: Code describes before it
+  journals the turn's start and keeps the words in its content store behind
+  `describedImages` on the start, so a restart sends the same words and asks
+  no model again; Work keeps them in `describedImages` on the accepted turn,
+  beside the prompt it already journals; Chat keeps them in the thread's
+  content store behind `describedImages` on the attempt, purged with the
+  thread. The transcript says "<name> described by <model> (<provider>)". A
+  composer whose model cannot read images asks the host
+  (`GET /api/native-harness/routing/sees-images`, which sends nothing and
+  refuses a window that may not see the named Project) and accepts the image
+  when Sees images can describe it. A person's own image adds no
+  outside-content mark.
+- **`octant_look`.** Offered to a Chat, Work, or Code turn only while the
+  thread cannot take an image from Octant and Sees images can describe one
+  for its Project, through the same per-turn tool contributions every runtime
+  receives. It takes an attachment id of the thread, or (Work and Code) a file
+  path relative to the thread's folder, confined like the Code file reads (no
+  `..`, no absolute path, no link out of the folder, no URL), and an optional
+  question of at most 500 characters. Reading a file the thread may already
+  read needs no new approval. Neither source marks the thread, so the result
+  is not outside content; Octant Shield's Watcher still reads it. A thread
+  already marked with outside content keeps `look` (maintainer decision,
+  2026-11-15): the model's question goes only to a model the Project's rules
+  allow. The result names the model that described the image. Rules for the
+  tool are in [Agent tools](agent-tools.md).
+- **Coordinator workers.** `needsImages` work may go to a builder that cannot
+  read images exactly when the describer could take an image for the
+  Project now; the builder then gets `look` and described attachments
+  ([Coordinator threads](coordinator-threads.md#choosing-the-workers-model)).
+
+Rationale for registering `look` in the host: like Project memory's tool it
+is core, contributed per turn with the image tool and the other host-owned
+Octant tools. It reads the thread's own attachment store, a confined file
+read, and the host's model routing and data rules, and the public Code-tool
+port in `@octant/plugin-api` carries none of those; giving a plugin an image
+description port would be a seam extension of its own.
+
+Rationale for registering `transcribe` in the host (maintainer decision,
+2026-11-21): it is host-owned for the same reason. It reads a confined file
+under the turn's folder behind the host's secret guard, asks through the
+host's consent and offer service, and sends audio only to the Voice endpoint
+the host routes to; the public Code-tool port carries none of those. A public
+media-tool port is a seam extension of its own, deferred to a follow-up
+([Plugin boundaries](../architecture.md#plugin-boundaries-and-remaining-extraction)).
+
+- **Spend.** Each describe is admitted under the thread's and its Project's
+  spend ceilings before the image is sent (it is spend, not a turn of its
+  own), and over a ceiling it is refused with the ceiling's own reason and
+  nothing sent. What it used is recorded on the usage ledger under the thread
+  whose image it was, with the describing model, as an `image-description`
+  request on its own `image-description-usage` aggregate. A Work turn's
+  images are admitted this way before the turn's own admission. In Chat the
+  words are written in the same journal transaction as the attempt that
+  names them, so a send refused before that leaves no row behind.

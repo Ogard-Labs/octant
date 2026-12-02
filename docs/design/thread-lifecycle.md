@@ -547,3 +547,21 @@ journaled, and destroying asks once. Built: the seam and the host lifecycle;
 no target plugin ships. Octant operates no hosted machines of its own; an
 Octant-operated hosted service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
+
+## Work fork
+
+**Work fork.** `fork-work-thread` creates a Work thread in the source's
+Project on the source's provider and model, with a `forkedFrom` origin naming
+the source thread and a finished Work turn, and copies the source's turns
+through that point as carried turns in one journal unit with its creation,
+each with the messages the person sent into it while it ran.
+The host checks, as for a Code fork, that the source's Project is readable by
+the confirming window and that every carried turn exists and has settled. The
+fork's first own turn on a provider that keeps its own session starts a new
+one with the carried conversation as a text handoff (the turn's `handoff`,
+reason `fork`), built by the same selector and bounds as a provider switch's
+Work handoff and journaled with the turn's acceptance, before the provider is
+sent anything; a handoff that cannot be built refuses the turn with its
+reason. A Work fork shares the Project root, so it inherits no session grant,
+running turn, or Done mark, and starts at Ask first. A thread forked from a
+marked source starts marked (label `work-fork`).
