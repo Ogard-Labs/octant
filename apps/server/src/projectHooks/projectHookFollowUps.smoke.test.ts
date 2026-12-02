@@ -272,7 +272,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
                 strict: false,
               }),
             );
-            expect(thread.kind).toBe("thread-created");
+            expect(thread).toMatchObject({ kind: "thread-created", thread: { id: threadId } });
 
             const turn = decodeWorkTurnLookupResult(
               await json("/api/work/turns", "POST", {
