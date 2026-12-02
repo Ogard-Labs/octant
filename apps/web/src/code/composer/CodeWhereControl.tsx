@@ -96,7 +96,10 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
         align="start"
         className="code-where__panel"
         keepMounted
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setSubfolderOpen(false);
+        }}
         open={open}
         side="top"
         titledBy={headingId}

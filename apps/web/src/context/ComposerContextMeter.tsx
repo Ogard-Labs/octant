@@ -61,12 +61,22 @@ export function ComposerContextMeter() {
   // person asked; a later answer does not rewrite a dialog they are reading.
   const [confirming, setConfirming] = useState<ContextCompactionExecutor | undefined>(undefined);
   const seenOpenNonce = useRef(scope.openNonce);
+  const pendingCompactionResult = useRef(false);
+  const compactionFailure =
+    scope.compaction?.controller.errorMessage ?? scope.compaction?.controller.refusal;
 
   useEffect(() => {
     setOpen(false);
     setInspecting(false);
     setConfirming(undefined);
+    pendingCompactionResult.current = false;
   }, [scope.subjectKey]);
+
+  useEffect(() => {
+    if (!pendingCompactionResult.current || compactionFailure === undefined) return;
+    pendingCompactionResult.current = false;
+    setOpen(true);
+  }, [compactionFailure]);
 
   useEffect(() => {
     if (scope.visible) return;
@@ -254,6 +264,7 @@ export function ComposerContextMeter() {
             names={compaction.names}
             onCancel={() => setConfirming(undefined)}
             onConfirm={() => {
+              pendingCompactionResult.current = true;
               void compaction.controller.compact().finally(() => setConfirming(undefined));
             }}
             pending={compaction.controller.starting}

@@ -408,7 +408,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                   </span>
                 )}
               </span>
-              <OptionKey index={optionIndex} />
+              {paged || questions.length === 1 ? <OptionKey index={optionIndex} /> : null}
             </>
           );
           return (
