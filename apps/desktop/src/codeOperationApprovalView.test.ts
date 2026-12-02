@@ -742,9 +742,9 @@ describe("Code operation approval palette", () => {
 });
 
 describe("Code operation approval anchor placement under renderer zoom", () => {
-  const windowWithZoom = (zoomFactor: number) => ({
+  const windowWithZoom = (zoomFactor: number, content = { width: 1200, height: 800 }) => ({
     isDestroyed: () => false,
-    getContentBounds: () => ({ width: 1200, height: 800 }),
+    getContentBounds: () => content,
     webContents: { getZoomFactor: () => zoomFactor },
   });
 
@@ -772,5 +772,59 @@ describe("Code operation approval anchor placement under renderer zoom", () => {
       1,
     );
     expect(zoomedIn).toEqual({ x: 100, y: 451, width: 560, height: 216 });
+  });
+
+  it("clamps zoomed-out top anchors to the 36-DIP inset while still rejecting invalid raw top anchors", () => {
+    expect(
+      codeApprovalBoundsForAnchor(
+        windowWithZoom(0.8),
+        { ...anchor(), bounds: { x: 100, y: 36, width: 800, height: 100 } },
+        1,
+      ),
+    ).toEqual({ x: 80, y: 117, width: 560, height: 216 });
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        windowWithZoom(0.67),
+        { ...anchor(), bounds: { x: 100, y: 36, width: 900, height: 100 } },
+        1,
+      ),
+    ).toEqual({ x: 67, y: 99, width: 560, height: 216 });
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        windowWithZoom(0.8),
+        { ...anchor(), bounds: { x: 100, y: 20, width: 800, height: 100 } },
+        1,
+      ),
+    ).toBeUndefined();
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        windowWithZoom(1),
+        { ...anchor(), bounds: { x: 80, y: 35, width: 800, height: 80 } },
+        1,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("clamps zoomed-in rounding overshoot at window edges while rejecting out-of-window anchors", () => {
+    const nonDivisible = windowWithZoom(1.25, { width: 1202, height: 802 });
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        nonDivisible,
+        { ...anchor(), bounds: { x: 322, y: 562, width: 640, height: 80 } },
+        1,
+      ),
+    ).toEqual({ x: 403, y: 479, width: 560, height: 216 });
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        nonDivisible,
+        { ...anchor(), bounds: { x: 322, y: 562, width: 1000, height: 80 } },
+        1,
+      ),
+    ).toBeUndefined();
   });
 });

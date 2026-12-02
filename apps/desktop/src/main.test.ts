@@ -54,6 +54,7 @@ import {
   restartDesktopHostAndRefreshWindowAuthorities,
   resolveBrowserSurfaceBounds,
   decideBeforeQuit,
+  planHostQuitAfterLastClient,
   resolveDesktopDataDirectory,
   resolveDesktopHostCapabilities,
   resolveConfiguredServerPort,
@@ -144,8 +145,8 @@ describe("packaged desktop host capabilities", () => {
 });
 
 describe("native browser surface bounds under renderer zoom", () => {
-  const windowWithZoom = (zoomFactor: number) => ({
-    getContentBounds: () => ({ width: 1200, height: 800 }),
+  const windowWithZoom = (zoomFactor: number, content = { width: 1200, height: 800 }) => ({
+    getContentBounds: () => content,
     webContents: { getZoomFactor: () => zoomFactor },
   });
 
@@ -164,6 +165,47 @@ describe("native browser surface bounds under renderer zoom", () => {
 
     expect(() =>
       resolveBrowserSurfaceBounds({ x: 480, y: 80, width: 520, height: 560 }, windowWithZoom(1.25)),
+    ).toThrow("Octant rejected Browser surface bounds outside the owning window.");
+  });
+
+  it("clamps zoomed-out top edges up to the 36-DIP inset while still rejecting invalid raw top bounds", () => {
+    expect(
+      resolveBrowserSurfaceBounds({ x: 750, y: 36, width: 750, height: 964 }, windowWithZoom(0.8)),
+    ).toEqual({ x: 600, y: 36, width: 600, height: 764 });
+
+    expect(
+      resolveBrowserSurfaceBounds({ x: 0, y: 36, width: 1791, height: 1158 }, windowWithZoom(0.67)),
+    ).toEqual({ x: 0, y: 36, width: 1200, height: 764 });
+
+    expect(() =>
+      resolveBrowserSurfaceBounds({ x: 750, y: 20, width: 750, height: 964 }, windowWithZoom(0.8)),
+    ).toThrow("Octant rejected Browser surface bounds outside the owning window.");
+
+    expect(() =>
+      resolveBrowserSurfaceBounds({ x: 750, y: 36, width: 750, height: 5 }, windowWithZoom(0.8)),
+    ).toThrow("Octant rejected Browser surface bounds outside the owning window.");
+
+    expect(() =>
+      resolveBrowserSurfaceBounds({ x: 600, y: 35, width: 600, height: 720 }, windowWithZoom(1)),
+    ).toThrow("Octant rejected Browser surface bounds outside the owning window.");
+  });
+
+  it("clamps zoomed-in rounding overshoot at window edges while rejecting genuinely out-of-window bounds", () => {
+    const nonDivisible = windowWithZoom(1.25, { width: 1202, height: 802 });
+
+    expect(
+      resolveBrowserSurfaceBounds({ x: 0, y: 36, width: 962, height: 606 }, nonDivisible),
+    ).toEqual({ x: 0, y: 45, width: 1202, height: 757 });
+
+    expect(() =>
+      resolveBrowserSurfaceBounds({ x: 0, y: 36, width: 1400, height: 606 }, nonDivisible),
+    ).toThrow("Octant rejected Browser surface bounds outside the owning window.");
+
+    expect(() =>
+      resolveBrowserSurfaceBounds(
+        { x: 0, y: 36, width: 1203, height: 700 },
+        windowWithZoom(1, { width: 1202, height: 802 }),
+      ),
     ).toThrow("Octant rejected Browser surface bounds outside the owning window.");
   });
 });
@@ -202,6 +244,48 @@ describe("native update quit precedence", () => {
         systemShuttingDown: false,
       }),
     ).toBe("prepare-noninteractive-quit");
+  });
+
+  it("keeps last-client host quit noninteractive and uncancelled when a native update quit races in", () => {
+    expect(
+      planHostQuitAfterLastClient({
+        quitPrepared: false,
+        preparingQuit: false,
+        quittingForNativeUpdate: true,
+      }),
+    ).toEqual({
+      action: "prepare",
+      interactive: false,
+      checkStillRequested: false,
+    });
+
+    expect(
+      planHostQuitAfterLastClient({
+        quitPrepared: false,
+        preparingQuit: false,
+        quittingForNativeUpdate: false,
+      }),
+    ).toEqual({
+      action: "prepare",
+      interactive: true,
+      checkStillRequested: true,
+    });
+
+    expect(
+      planHostQuitAfterLastClient({
+        quitPrepared: true,
+        preparingQuit: false,
+        quittingForNativeUpdate: true,
+      }),
+    ).toEqual({ action: "already-prepared" });
+
+    expect(
+      planHostQuitAfterLastClient({
+        quitPrepared: false,
+        preparingQuit: true,
+        quittingForNativeUpdate: true,
+      }),
+    ).toEqual({ action: "already-preparing" });
   });
 });
 

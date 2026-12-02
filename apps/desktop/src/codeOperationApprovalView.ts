@@ -6,7 +6,7 @@ import type {
 } from "@octant/contracts";
 import { CODE_OPERATION_APPROVAL_VIEW_CHANNELS } from "./codeOperationApprovalViewProtocol";
 export { CODE_OPERATION_APPROVAL_VIEW_CHANNELS } from "./codeOperationApprovalViewProtocol";
-import { scaleRendererBoundsToDip } from "./rendererBoundsZoom";
+import { resolveRendererBoundsInWindow } from "./rendererBoundsZoom";
 
 import type {
   ApprovalSurfacePalette as CodeOperationApprovalPalette,
@@ -692,22 +692,12 @@ export function codeApprovalBoundsForAnchor(
 ): CodeOperationApprovalBounds | undefined {
   if (window.isDestroyed()) return undefined;
   const content = window.getContentBounds();
-  if (
-    ![anchor.bounds.x, anchor.bounds.y, anchor.bounds.width, anchor.bounds.height].every(
-      Number.isFinite,
-    )
-  ) {
-    return undefined;
-  }
-  const bounds = scaleRendererBoundsToDip(anchor.bounds, window.webContents?.getZoomFactor() ?? 1);
-  if (
-    bounds.width < 1 ||
-    bounds.height < 1 ||
-    bounds.x < 0 ||
-    bounds.y < 36 ||
-    bounds.x + bounds.width > content.width ||
-    bounds.y + bounds.height > content.height
-  ) {
+  const bounds = resolveRendererBoundsInWindow(
+    anchor.bounds,
+    content,
+    window.webContents?.getZoomFactor() ?? 1,
+  );
+  if (bounds === undefined) {
     return undefined;
   }
   const width = Math.min(560, Math.max(320, Math.floor(bounds.width)), content.width - 24);

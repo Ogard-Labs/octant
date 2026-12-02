@@ -87,3 +87,25 @@ export function hasCoveringRendererOverlay(selector: string, mountElement: Eleme
   }
   return false;
 }
+
+const NARROW_RIGHT_UTILITY_DOCK_POPUP_SELECTOR =
+  "#right-utility-dock.octant-dialog__popup:not([hidden]):not([hidden] *)";
+
+/**
+ * Whether any visible renderer overlay matching `selector` is open outside the
+ * narrow Right Utility Dock's own dialog shell.
+ *
+ * When the narrow dock is open, `RENDERER_OVERLAY_SELECTOR` already matches the
+ * dock dialog itself so background Code approval views stay hidden, while a
+ * Browser surface hosted inside the dock remains interactive and may open a
+ * native extension popup. Tracking overlays outside the dock dialog lets
+ * `useRendererOverlayReport` re-notify the desktop host to dismiss that popup
+ * when a toast, disclosure, sheet, or second dialog opens above the dock.
+ */
+export function hasNonDockRendererOverlay(selector: string): boolean {
+  const dockPopup = document.querySelector(NARROW_RIGHT_UTILITY_DOCK_POPUP_SELECTOR);
+  if (dockPopup !== null) {
+    return hasCoveringRendererOverlay(selector, dockPopup);
+  }
+  return document.querySelector(selector) !== null;
+}

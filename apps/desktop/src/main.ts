@@ -224,7 +224,7 @@ import {
   type ExtensionPopupView,
 } from "./browserExtensionPopupHost";
 import { fitPopupBounds, validateExtensionPopupRequest } from "./browserExtensionPopupRequest";
-import { scaleRendererBoundsToDip } from "./rendererBoundsZoom";
+import { RENDERER_SURFACE_TOP_INSET, resolveRendererBoundsInWindow } from "./rendererBoundsZoom";
 import { createExtensionBridge } from "./browserExtensionBridge";
 import { createExtensionTabsService } from "./browserExtensionTabs";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
@@ -5100,6 +5100,27 @@ export function decideBeforeQuit(state: {
   return "prepare-noninteractive-quit";
 }
 
+export function planHostQuitAfterLastClient(state: {
+  readonly quitPrepared: boolean;
+  readonly preparingQuit: boolean;
+  readonly quittingForNativeUpdate: boolean;
+}):
+  | { readonly action: "already-prepared" }
+  | { readonly action: "already-preparing" }
+  | {
+      readonly action: "prepare";
+      readonly interactive: boolean;
+      readonly checkStillRequested: boolean;
+    } {
+  if (state.quitPrepared) return { action: "already-prepared" };
+  if (state.preparingQuit) return { action: "already-preparing" };
+  return {
+    action: "prepare",
+    interactive: !state.quittingForNativeUpdate,
+    checkStillRequested: !state.quittingForNativeUpdate,
+  };
+}
+
 function appUpdates(): ReturnType<typeof createAppUpdateService> {
   appUpdateService ??= createAppUpdateService({
     updater: electronAutoUpdater,
@@ -5170,9 +5191,15 @@ export function resolveBrowserSurfaceBounds(
     readonly webContents?: { readonly getZoomFactor: () => number };
   },
 ): BrowserSurfaceRequest["bounds"] {
-  const scaled = scaleRendererBoundsToDip(bounds, window.webContents?.getZoomFactor() ?? 1);
-  validateBrowserSurfaceBounds(scaled, window);
-  return scaled;
+  const resolved = resolveRendererBoundsInWindow(
+    bounds,
+    window.getContentBounds(),
+    window.webContents?.getZoomFactor() ?? 1,
+  );
+  if (resolved === undefined) {
+    throw new Error("Octant rejected Browser surface bounds outside the owning window.");
+  }
+  return resolved;
 }
 
 function validateBrowserSurfaceBounds(
@@ -5182,7 +5209,7 @@ function validateBrowserSurfaceBounds(
   const content = window.getContentBounds();
   if (
     bounds.x < 0 ||
-    bounds.y < 36 ||
+    bounds.y < RENDERER_SURFACE_TOP_INSET ||
     bounds.width < 1 ||
     bounds.height < 1 ||
     bounds.x + bounds.width > content.width ||
@@ -5666,11 +5693,16 @@ const desktopClientLifetime = createDesktopClientLifetime({
 async function quitHostAfterLastClient(
   stillRequested: () => boolean = () => (nightlyWindowLeases?.lifetimeWindowCount() ?? 0) === 0,
 ): Promise<"accepted" | "cancelled"> {
-  if (quitPrepared) return "accepted";
-  if (preparingQuit) return "cancelled";
-  quitCanPrompt = true;
+  const plan = planHostQuitAfterLastClient({
+    quitPrepared,
+    preparingQuit,
+    quittingForNativeUpdate,
+  });
+  if (plan.action === "already-prepared") return "accepted";
+  if (plan.action === "already-preparing") return "cancelled";
+  quitCanPrompt = plan.interactive;
   preparingQuit = true;
-  await prepareToQuit(stillRequested);
+  await prepareToQuit(plan.checkStillRequested ? stillRequested : undefined);
   return quitAccepted ? "accepted" : "cancelled";
 }
 
@@ -5743,7 +5775,7 @@ function finishQuit(): void {
 }
 
 async function prepareToQuit(stillRequested?: () => boolean): Promise<void> {
-  const interactive = quitCanPrompt;
+  const interactive = quitCanPrompt && !quittingForNativeUpdate;
   quitCanPrompt = false;
   let accepted = true;
   if (interactive) {
@@ -6382,7 +6414,7 @@ app.on("window-all-closed", () => {
     pendingRendererRecoveries === 0 &&
     browserSurfaceHost?.persistentOwner?.retainsProcess() !== true
   ) {
-    quitCanPrompt = true;
+    quitCanPrompt = !quittingForNativeUpdate;
     app.quit();
   }
 });
