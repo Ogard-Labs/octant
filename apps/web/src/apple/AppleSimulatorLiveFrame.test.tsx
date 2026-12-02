@@ -330,6 +330,40 @@ describe("AppleSimulatorLiveFrameView", () => {
       });
     });
 
+    it("accumulates small wheel deltas into a swipe on the streamed screen", () => {
+      const onInput = vi.fn();
+      render(liveView({ onInput }));
+      const region = drawnAt402();
+
+      // Three 5px trackpad ticks each sit below tap slop (10px) on their own.
+      fireEvent.wheel(region, { clientX: 211, clientY: 457, deltaY: 5, deltaMode: 0 });
+      fireEvent.wheel(region, { clientX: 211, clientY: 457, deltaY: 5, deltaMode: 0 });
+      expect(onInput).not.toHaveBeenCalled();
+
+      fireEvent.wheel(region, { clientX: 211, clientY: 457, deltaY: 5, deltaMode: 0 });
+      expect(onInput).toHaveBeenCalledTimes(1);
+      expect(onInput.mock.calls[0]?.[0]).toMatchObject({
+        kind: "swipe",
+        from: { x: 603, y: 1311 },
+        to: { x: 603, y: 1266 },
+      });
+    });
+
+    it("normalizes line-mode wheel ticks into pixel swipes on the streamed screen", () => {
+      const onInput = vi.fn();
+      render(liveView({ onInput }));
+      const region = drawnAt402();
+
+      // Line mode (deltaMode: 1) sends small line counts such as 2 lines.
+      fireEvent.wheel(region, { clientX: 211, clientY: 457, deltaY: 2, deltaMode: 1 });
+      expect(onInput).toHaveBeenCalledTimes(1);
+      expect(onInput.mock.calls[0]?.[0]).toMatchObject({
+        kind: "swipe",
+        from: { x: 603, y: 1311 },
+        to: { x: 603, y: 1215 },
+      });
+    });
+
     it("types what is typed on the focused screen as one text once the typing pauses", () => {
       vi.useFakeTimers();
       const onInput = vi.fn();

@@ -3,6 +3,14 @@ import { useRef, type FocusEventHandler } from "react";
 import { gestureFrom, keyIntentFor, type PointerSample } from "../apple/simulatorGestures";
 import type { DeviceInputIntent, EnqueueDeviceInput } from "./deviceInput";
 
+const WHEEL_DOM_DELTA_LINE = 1;
+const WHEEL_DOM_DELTA_PAGE = 2;
+const WHEEL_LINE_PX = 16;
+// Above simulatorGestures's 10px tap slop so accumulated trackpad ticks always yield a swipe.
+const WHEEL_SWIPE_MIN_PX = 12;
+const WHEEL_SWIPE_THROTTLE_MS = 140;
+const WHEEL_IDLE_RESET_MS = 300;
+
 /**
  * A device's streamed screen as one control: press and release become a tap or
  * a swipe, and keys typed while it has focus go to the device.
@@ -28,7 +36,12 @@ export function StreamedScreen(props: {
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pressRef = useRef<(PointerSample & { readonly pointerId: number }) | undefined>(undefined);
-  const lastWheelSwipeAt = useRef(0);
+  const wheelRef = useRef<{
+    dx: number;
+    dy: number;
+    lastEventAt: number | undefined;
+    lastSwipeAt: number | undefined;
+  }>({ dx: 0, dy: 0, lastEventAt: undefined, lastSwipeAt: undefined });
   const { active, attach, enqueue } = props;
   return (
     // The screen is a coordinate hit region: the button recipe's fixed height
@@ -85,25 +98,74 @@ export function StreamedScreen(props: {
         if (gesture !== undefined) enqueue(gesture, false);
       }}
       onWheel={(event) => {
-        if (!active) return;
+        const wheel = wheelRef.current;
+        if (!active) {
+          wheel.dx = 0;
+          wheel.dy = 0;
+          return;
+        }
         const canvas = canvasRef.current;
         if (canvas === null) return;
-        if (Math.hypot(event.deltaX, event.deltaY) < 4) return;
-        const now = event.timeStamp;
-        if (now - lastWheelSwipeAt.current < 140) return;
-        lastWheelSwipeAt.current = now;
         const rect = canvas.getBoundingClientRect();
+        if (
+          rect.width <= 0 ||
+          rect.height <= 0 ||
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        ) {
+          return;
+        }
+        const unitX =
+          event.deltaMode === WHEEL_DOM_DELTA_LINE
+            ? WHEEL_LINE_PX
+            : event.deltaMode === WHEEL_DOM_DELTA_PAGE
+              ? rect.width
+              : 1;
+        const unitY =
+          event.deltaMode === WHEEL_DOM_DELTA_LINE
+            ? WHEEL_LINE_PX
+            : event.deltaMode === WHEEL_DOM_DELTA_PAGE
+              ? rect.height
+              : 1;
+        const deltaX = event.deltaX * unitX;
+        const deltaY = event.deltaY * unitY;
+        if (
+          !Number.isFinite(deltaX) ||
+          !Number.isFinite(deltaY) ||
+          (deltaX === 0 && deltaY === 0)
+        ) {
+          return;
+        }
+        const now = event.timeStamp;
+        if (wheel.lastEventAt !== undefined && now - wheel.lastEventAt > WHEEL_IDLE_RESET_MS) {
+          wheel.dx = 0;
+          wheel.dy = 0;
+        }
+        wheel.dx += deltaX;
+        wheel.dy += deltaY;
+        wheel.lastEventAt = now;
+        if (Math.hypot(wheel.dx, wheel.dy) < WHEEL_SWIPE_MIN_PX) return;
+        if (wheel.lastSwipeAt !== undefined && now - wheel.lastSwipeAt < WHEEL_SWIPE_THROTTLE_MS) {
+          return;
+        }
         const maxDelta = Math.min(rect.width, rect.height) * 0.4;
-        const dx = Math.max(-maxDelta, Math.min(maxDelta, -event.deltaX));
-        const dy = Math.max(-maxDelta, Math.min(maxDelta, -event.deltaY));
+        const swipeDx = Math.max(-maxDelta, Math.min(maxDelta, -wheel.dx));
+        const swipeDy = Math.max(-maxDelta, Math.min(maxDelta, -wheel.dy));
         const gesture = gestureFrom(
           { x: event.clientX, y: event.clientY, atMs: now },
-          { x: event.clientX + dx, y: event.clientY + dy, atMs: now + 120 },
+          { x: event.clientX + swipeDx, y: event.clientY + swipeDy, atMs: now + 120 },
           rect,
           props.screen,
           props.turned === true,
         );
-        if (gesture?.kind === "swipe") enqueue(gesture, false);
+        wheel.dx = 0;
+        wheel.dy = 0;
+        if (gesture?.kind === "swipe") {
+          wheel.lastSwipeAt = now;
+          enqueue(gesture, false);
+        }
       }}
       type="button"
     >
