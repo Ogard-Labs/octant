@@ -248,7 +248,6 @@ function createGlPainter(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext):
       canvas.removeEventListener("webglcontextrestored", onRestored);
       if (program !== undefined) gl.deleteProgram(program);
       if (vertexArray !== null) gl.deleteVertexArray(vertexArray);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
       program = undefined;
     },
   };

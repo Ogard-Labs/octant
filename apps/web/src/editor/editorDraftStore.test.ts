@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEditorDraftStore } from "./editorDraftStore";
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("editor recovery", () => {
   it("recovers after recreating the store, isolates hosts, and removes saved drafts", () => {
@@ -62,5 +68,50 @@ describe("editor recovery", () => {
         removeItem: () => undefined,
       }).read("first"),
     ).toBe("short");
+  });
+
+  it("shares pending debounced writes across stores on the same storage and scope, and drops global listeners once flushed", () => {
+    vi.useFakeTimers();
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+      removeItem: (key: string) => {
+        values.delete(key);
+      },
+    };
+    const addWindow = vi.fn();
+    const removeWindow = vi.fn();
+    vi.stubGlobal("window", {
+      addEventListener: addWindow,
+      removeEventListener: removeWindow,
+    });
+
+    // Creating stores does not attach global window listeners.
+    const editorStore = createEditorDraftStore("host-a", storage, { persistDebounceMs: 250 });
+    const replaceStore = createEditorDraftStore("host-a", storage, { persistDebounceMs: 250 });
+    const otherHostStore = createEditorDraftStore("host-b", storage, { persistDebounceMs: 250 });
+    expect(addWindow).not.toHaveBeenCalled();
+
+    // Debounced write is immediately visible to a sibling store on the same scope.
+    editorStore.write("src/app.ts", "edited draft");
+    expect(values.size).toBe(0);
+    expect(replaceStore.read("src/app.ts")).toBe("edited draft");
+    expect(otherHostStore.read("src/app.ts")).toBeUndefined();
+    expect(addWindow).toHaveBeenCalledWith("pagehide", expect.any(Function));
+
+    // Flushing writes to storage and removes global listeners when no pending writes remain.
+    vi.advanceTimersByTime(250);
+    expect(values.size).toBe(1);
+    expect(removeWindow).toHaveBeenCalledWith("pagehide", expect.any(Function));
+
+    // Clearing from a sibling store cancels a pending write before the timer fires.
+    editorStore.write("src/app.ts", "second unsaved edit");
+    replaceStore.clear("src/app.ts");
+    vi.advanceTimersByTime(250);
+    expect(editorStore.read("src/app.ts")).toBeUndefined();
+    expect(values.size).toBe(0);
   });
 });
