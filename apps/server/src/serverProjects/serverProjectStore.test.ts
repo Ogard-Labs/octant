@@ -703,6 +703,81 @@ describe("server Project catalog", () => {
     expect(hubResponse?.status).toBe(403);
     expect(await hubResponse?.json()).toMatchObject({ reason: "needs-person" });
   });
+
+  it("refuses binding a server that signs in with an Octant-kept key without attempting SSH", async () => {
+    const journal = openJournal(scratch());
+    const keptKeyServer: ShieldServer = { ...web, signIn: "octant-key" };
+    const remote = answering(() => resolvedTo("/srv/app"));
+    const store = storeOn(journal, remote.connection, () => [keptKeyServer]);
+
+    const result = await store.bind({
+      name: "App",
+      serverId: String(keptKeyServer.serverId),
+      folder: "/srv/app",
+      principal: "local-window",
+    });
+    expect(result).toMatchObject({
+      kind: "refused",
+      reason: "kept-key-unsupported",
+    });
+    expect(result.kind === "refused" ? result.message : undefined).toContain("SSH agent");
+    expect(remote.calls).toEqual([]);
+    expect(store.projects()).toEqual([]);
+
+    // Also verify the HTTP route returns 409 with the clear refusal reason and message.
+    const windows = new WindowAuthorityStore();
+    const windowId = decodeWindowId("00000000-0000-4000-8000-000000000998");
+    const handler = createServerProjectRouteHandler({
+      store,
+      windowAuthorityStore: windows,
+      now: () => 1,
+    });
+    const request = new Request("http://127.0.0.1/api/server-projects", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "bind-server-project",
+        name: "App",
+        serverId: String(keptKeyServer.serverId),
+        folder: "/srv/app",
+      }),
+    });
+    bindPrincipalRouteContext(request, {
+      principal: { kind: "local-window", windowId, capabilityGeneration: 1 },
+      scopeId: windowId,
+    });
+    const response = await handler(request);
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({
+      kind: "server-projects-refused",
+      reason: "kept-key-unsupported",
+      message: expect.stringContaining("SSH agent"),
+    });
+    expect(remote.calls).toEqual([]);
+
+    // If a server switches to octant-key while the SSH probe is in flight, bind refuses before journaling.
+    let currentServer: ShieldServer = { ...web, signIn: "ssh-agent" };
+    const switchingStore = storeOn(
+      journal,
+      {
+        run: async () => {
+          currentServer = { ...web, signIn: "octant-key" };
+          return resolvedTo("/srv/app");
+        },
+      },
+      () => [currentServer],
+    );
+    const raceResult = await switchingStore.bind({
+      name: "Race App",
+      serverId: String(web.serverId),
+      folder: "/srv/app",
+      principal: "local-window",
+    });
+    expect(raceResult).toMatchObject({
+      kind: "refused",
+      reason: "kept-key-unsupported",
+    });
+    expect(switchingStore.projects()).toEqual([]);
+  });
 });
 
 describe.skipIf(!canRunThrowawaySshd)("binding a folder on a throwaway server", () => {

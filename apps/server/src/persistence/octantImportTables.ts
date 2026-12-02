@@ -19,6 +19,7 @@ export const EXCLUDED_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   "remote-device",
   "remote-device-alerts",
   "remote-port-forward",
+  "host-push-sender",
   "remote-push-delivery",
   "remote-push-registration",
   "remote-server-grant",

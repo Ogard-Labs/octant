@@ -497,7 +497,8 @@ export class HostExportService {
 export interface HostExportLiveDependencies {
   readonly hostId: HostId;
   readonly clock: () => string;
-  readonly threads: ThreadExportService;
+  readonly threads: Pick<ThreadExportService, "exportThread"> &
+    Partial<Pick<ThreadExportService, "exportThreadForHostExport">>;
   readonly connection: SqliteConnection;
   readonly listWorkThreadIds: () => ReadonlyArray<string>;
   readonly listProjects: () => ReadonlyArray<HostExportProjectSource>;
@@ -540,7 +541,9 @@ export function createLiveHostExportService(input: HostExportLiveDependencies): 
         return readIdPage(input.connection, sql, offset, bounded);
       },
       exportThread: (windowId, mode, threadId) =>
-        input.threads.exportThread(windowId, "local-window", { mode, threadId }),
+        typeof input.threads.exportThreadForHostExport === "function"
+          ? input.threads.exportThreadForHostExport(windowId, "local-window", { mode, threadId })
+          : input.threads.exportThread(windowId, "local-window", { mode, threadId }),
     },
     projects: {
       list: ({ cursor, limit }) =>

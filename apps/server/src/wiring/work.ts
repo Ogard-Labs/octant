@@ -30,6 +30,7 @@ import { join } from "node:path";
 import {
   decodeAgentRunParentThreadId,
   decodeChatThreadId,
+  decodeCodeEvidenceContentId,
   decodeCodeOperationId,
   decodeCodeThreadId,
   decodeContextSubjectRef,
@@ -1865,6 +1866,71 @@ export function wireWork(deps: WorkDependencies) {
           const read = routeCodeService.readOperationContent;
           if (read === undefined) throw new Error("Code operation evidence is unavailable.");
           return await read(windowId, threadId, operationId, contentId);
+        },
+      },
+      hostExport: {
+        work: {
+          read: async (threadId) => {
+            try {
+              const id = decodeWorkThreadId(threadId);
+              const thread = workThreadService.readForHostExport(id);
+              if (thread === undefined) return undefined;
+              const turns = workTurnService.turnsForHostExport(id);
+              if (turns === undefined) return undefined;
+              return { thread, turns };
+            } catch {
+              return undefined;
+            }
+          },
+        },
+        code: {
+          readThread: async (threadId) => {
+            try {
+              const id = decodeCodeThreadId(threadId);
+              const thread =
+                codeService instanceof CodeService
+                  ? codeService.readForHostExport(id)
+                  : persistence.readCodeThread(id);
+              if (thread === undefined) return undefined;
+              return {
+                threadId: String(thread.id),
+                title: thread.title,
+                projectId: thread.projectId,
+                version: thread.version,
+                lastSequence: thread.version,
+                providerInstanceId: thread.providerInstanceId,
+                modelId: thread.modelId,
+                createdAt: thread.createdAt,
+                updatedAt: thread.updatedAt,
+                ...(thread.forkedFrom === undefined
+                  ? {}
+                  : { forkedFrom: { threadId: String(thread.forkedFrom.threadId) } }),
+              };
+            } catch {
+              return undefined;
+            }
+          },
+          conversation: async (threadId, afterCursor, limit) => {
+            const read = deps.codeOperationRuntime?.conversationForHostExport;
+            if (read !== undefined) return await read(threadId, afterCursor, limit);
+            const thread =
+              codeService instanceof CodeService
+                ? codeService.readForHostExport(threadId)
+                : persistence.readCodeThread(threadId);
+            if (thread === undefined) throw new Error("Code thread is unavailable.");
+            return codeBoardEventStore.conversation({
+              threadId,
+              afterCursor,
+              limit,
+              providerInstanceId: thread.providerInstanceId,
+              checkoutId: thread.checkoutId,
+            });
+          },
+          readEvidence: async (threadId, operationId, contentId) => {
+            const read = deps.codeOperationRuntime?.readEvidenceForHostExport;
+            if (read === undefined) throw new Error("Code operation evidence is unavailable.");
+            return await read(threadId, operationId, decodeCodeEvidenceContentId(contentId));
+          },
         },
       },
       canvases: persistence.canvasProjection,

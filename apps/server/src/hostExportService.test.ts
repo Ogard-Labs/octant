@@ -1,6 +1,6 @@
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import { decodeHostId } from "@octant/contracts/host";
-import { HOST_EXPORT_MAX_PAGE_ITEMS } from "@octant/contracts/host-export";
+import { HOST_EXPORT_MAX_PAGE_ITEMS, type HostExportPage } from "@octant/contracts/host-export";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   decodePersonMemoryEntry,
@@ -9,7 +9,13 @@ import {
 } from "@octant/contracts/person-memory";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { ThreadPurgeTombstone } from "@octant/contracts/thread-retention";
-import { decodeWindowId } from "@octant/contracts";
+import {
+  decodeCodeOperationEvent,
+  decodeCodeOperationId,
+  decodeCodeThreadId,
+  decodeEventActor,
+  decodeWindowId,
+} from "@octant/contracts";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
 import {
   assembleHostExportBundle,
@@ -19,19 +25,27 @@ import {
   transcriptWithCounts,
   type ThreadExportSource,
 } from "@octant/domain";
-import { Schema } from "effect";
-import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { Effect, Schema } from "effect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CodeEvidenceStore } from "./code/codeEvidenceStore";
+import { CodeOperationEventStore } from "./code/codeOperationEventStore";
 import {
   createLiveHostExportService,
   HostExportService,
   type HostExportServiceOptions,
 } from "./hostExportService";
+import { Journal } from "./persistence/journal";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
+import { makePersistenceLive } from "./persistence/persistenceService";
+import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
 import { openSqlite } from "./persistence/sqlitePort";
 import { holdSecretValue, noteIssuedSecret } from "./process/secretRedaction";
+import { startOctantServer } from "./server";
+import { ThreadExportService } from "./threadExportService";
 
 const now = "2026-08-19T12:00:00.000Z";
 const generatedAt = decodeUtcTimestamp(now);
@@ -635,5 +649,673 @@ describe("host export", () => {
     } finally {
       release();
     }
+  });
+});
+
+describe("live GET /api/host-control/export across multiple and archived Projects", () => {
+  const tempDirectories: string[] = [];
+  afterEach(() => {
+    for (const directory of tempDirectories.splice(0)) {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  const actor = decodeEventActor({
+    kind: "local-user",
+    actorId: "00000000-0000-4000-8000-000000000002",
+  });
+  const bridgeSecret = `${"H".repeat(42)}A`;
+  const listenerOrigin = "http://127.0.0.1:13779";
+
+  async function seedMultiProjectHost(
+    dataDirectory: string,
+    roots: {
+      readonly codeA: string;
+      readonly codeB: string;
+      readonly codeArchived: string;
+      readonly workArchived: string;
+    },
+  ) {
+    const ids = {
+      provider: "10000000-0000-4000-8000-000000000001",
+      session: "10000000-0000-4000-8000-000000000002",
+      codeProjectA: "20000000-0000-4000-8000-000000000101",
+      codeProjectB: "20000000-0000-4000-8000-000000000102",
+      codeProjectArchived: "20000000-0000-4000-8000-000000000103",
+      workProjectArchived: "20000000-0000-4000-8000-000000000104",
+      codeThreadA: "30000000-0000-4000-8000-000000000201",
+      codeThreadB: "30000000-0000-4000-8000-000000000202",
+      codeThreadArchived: "30000000-0000-4000-8000-000000000203",
+      workThreadArchivedProject: "30000000-0000-4000-8000-000000000204",
+      windowWithCodeA: "70000000-0000-4000-8000-000000000301",
+      windowWithNoCodeProject: "70000000-0000-4000-8000-000000000302",
+    } as const;
+    const secretInCode = `gh${"p"}_${"c".repeat(32)}`;
+    const secretInWork = `gh${"p"}_${"w".repeat(32)}`;
+
+    const connection = openSqlite(join(dataDirectory, "octant.sqlite3"));
+    try {
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const runtime = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: runtime.events,
+        projections: runtime.projections,
+        clock: () => now,
+      });
+      const evidence = new CodeEvidenceStore({ connection, clock: () => now });
+      const codeEvents = new CodeOperationEventStore({
+        journal,
+        uuid: randomUUID,
+        clock: () => now,
+        actor,
+      });
+
+      const appendProject = (
+        id: string,
+        name: string,
+        type: "code" | "work",
+        canonicalRoot: string,
+        lifecycle: "active" | "archived",
+        rank: string,
+      ) => {
+        const bindingRevisionId = randomUUID();
+        const created = {
+          id,
+          name,
+          type,
+          lifecycle: "active" as const,
+          pinned: false,
+          rank,
+          binding: { canonicalRoot },
+          bindingHistory: [
+            {
+              revisionId: bindingRevisionId,
+              revision: 1,
+              currentBinding: { canonicalRoot },
+              actor,
+              changedAt: now,
+            },
+          ],
+          ...(type === "code" ? { codeAccessPersistence: "project-default" as const } : {}),
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        };
+        journal.append({
+          aggregate: { aggregateType: "project", aggregateId: id },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: randomUUID(),
+              eventName: "project.created@1",
+              eventVersion: 1,
+              correlationId: randomUUID(),
+              actor,
+              occurredAt: now,
+              payload: { project: created },
+            },
+          ],
+        });
+        if (lifecycle === "archived") {
+          journal.append({
+            aggregate: { aggregateType: "project", aggregateId: id },
+            expectedVersion: 1,
+            events: [
+              {
+                eventId: randomUUID(),
+                eventName: "project.lifecycle-changed@1",
+                eventVersion: 1,
+                correlationId: randomUUID(),
+                actor,
+                occurredAt: now,
+                payload: { project: { ...created, lifecycle: "archived", version: 2 } },
+              },
+            ],
+          });
+        }
+        return bindingRevisionId;
+      };
+
+      const appendCodeThread = (input: {
+        readonly threadId: string;
+        readonly projectId: string;
+        readonly bindingRevisionId: string;
+        readonly title: string;
+        readonly promptText: string;
+        readonly replyText: string;
+        readonly repoByte: string;
+      }) => {
+        const checkoutId = randomUUID();
+        const repositoryId = `repo_${input.repoByte.repeat(64)}`;
+        journal.append({
+          aggregate: { aggregateType: "code-checkout", aggregateId: checkoutId },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: randomUUID(),
+              eventName: "code.checkout-observed@1",
+              eventVersion: 1,
+              correlationId: randomUUID(),
+              actor,
+              occurredAt: now,
+              payload: {
+                kind: "checkout-observed",
+                checkout: {
+                  id: checkoutId,
+                  repositoryId,
+                  kind: "plain-folder",
+                  availability: "available",
+                  head: { kind: "none" },
+                  observedAt: now,
+                },
+              },
+            },
+          ],
+        });
+        journal.append({
+          aggregate: { aggregateType: "code-thread", aggregateId: input.threadId },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: randomUUID(),
+              eventName: "code.thread-created@1",
+              eventVersion: 1,
+              correlationId: randomUUID(),
+              actor,
+              occurredAt: now,
+              payload: {
+                kind: "thread-created",
+                thread: {
+                  id: input.threadId,
+                  projectId: input.projectId,
+                  bindingRevisionId: input.bindingRevisionId,
+                  repositoryId,
+                  checkoutId,
+                  title: input.title,
+                  lifecycle: "active",
+                  providerInstanceId: ids.provider,
+                  modelId: "model-a",
+                  executionPolicy: "approval-gated",
+                  permissionPersistence: "current-session",
+                  deliveryTarget: {
+                    branchIntent: "main",
+                    remoteName: "origin",
+                    proposedBaseRepository: "octocat/octant",
+                    proposedBaseBranch: "main",
+                    outcomeKind: "opened-pr",
+                    confirmedAt: now,
+                  },
+                  version: 1,
+                  createdAt: now,
+                  updatedAt: now,
+                },
+              },
+            },
+          ],
+        });
+        const operationId = decodeCodeOperationId(randomUUID());
+        const threadId = decodeCodeThreadId(input.threadId);
+        const promptRef = evidence.put(input.promptText);
+        const replyRef = evidence.put(input.replyText);
+        codeEvents.append({
+          threadId,
+          operationId,
+          expectedCursor: 0,
+          event: decodeCodeOperationEvent({
+            kind: "conversation-turn-started",
+            providerInstanceId: ids.provider,
+            modelId: "model-a",
+            sessionId: ids.session,
+            prompt: promptRef,
+          }),
+        });
+        codeEvents.append({
+          threadId,
+          operationId,
+          expectedCursor: 1,
+          event: decodeCodeOperationEvent({
+            kind: "provider-content",
+            channel: "message",
+            content: replyRef,
+          }),
+        });
+        codeEvents.append({
+          threadId,
+          operationId,
+          expectedCursor: 2,
+          event: decodeCodeOperationEvent({
+            kind: "operation-result",
+            result: {
+              kind: "provider-turn-state",
+              operationId,
+              state: "completed",
+            },
+          }),
+        });
+      };
+
+      const bindingA = appendProject(
+        ids.codeProjectA,
+        "Code Alpha",
+        "code",
+        roots.codeA,
+        "active",
+        "1/1",
+      );
+      const bindingB = appendProject(
+        ids.codeProjectB,
+        "Code Beta",
+        "code",
+        roots.codeB,
+        "active",
+        "2/1",
+      );
+      const bindingArchivedCode = appendProject(
+        ids.codeProjectArchived,
+        "Code Archived",
+        "code",
+        roots.codeArchived,
+        "archived",
+        "3/1",
+      );
+      const bindingArchivedWork = appendProject(
+        ids.workProjectArchived,
+        "Work Archived",
+        "work",
+        roots.workArchived,
+        "archived",
+        "4/1",
+      );
+
+      appendCodeThread({
+        threadId: ids.codeThreadA,
+        projectId: ids.codeProjectA,
+        bindingRevisionId: bindingA,
+        title: "Alpha thread",
+        promptText: "Inspect Alpha",
+        replyText: "Alpha ready",
+        repoByte: "a",
+      });
+      appendCodeThread({
+        threadId: ids.codeThreadB,
+        projectId: ids.codeProjectB,
+        bindingRevisionId: bindingB,
+        title: "Beta thread",
+        promptText: `Inspect Beta with ${secretInCode}`,
+        replyText: "Beta ready",
+        repoByte: "b",
+      });
+      appendCodeThread({
+        threadId: ids.codeThreadArchived,
+        projectId: ids.codeProjectArchived,
+        bindingRevisionId: bindingArchivedCode,
+        title: "Archived Code thread",
+        promptText: "Inspect archived Code",
+        replyText: "Archived Code ready",
+        repoByte: "c",
+      });
+
+      journal.append({
+        aggregate: { aggregateType: "work-thread", aggregateId: ids.workThreadArchivedProject },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "work.thread-created@1",
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor,
+            occurredAt: now,
+            payload: {
+              kind: "thread-created",
+              thread: {
+                id: ids.workThreadArchivedProject,
+                projectId: ids.workProjectArchived,
+                title: "Archived Work thread",
+                lifecycle: "active",
+                providerInstanceId: ids.provider,
+                modelId: "model-a",
+                version: 1,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          },
+        ],
+      });
+      const workRequestId = randomUUID();
+      const workTurnId = randomUUID();
+      journal.append({
+        aggregate: { aggregateType: "work-turn", aggregateId: workRequestId },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "work.turn-accepted@1",
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor,
+            occurredAt: now,
+            payload: {
+              kind: "turn-accepted",
+              requestId: workRequestId,
+              threadId: ids.workThreadArchivedProject,
+              turnId: workTurnId,
+              projectId: ids.workProjectArchived,
+              authority: {
+                hostId: "local",
+                projectId: ids.workProjectArchived,
+                bindingRevisionId: bindingArchivedWork,
+                workingDirectory: ".",
+                confinementPosture: "project-root-confined",
+                providerInstanceId: ids.provider,
+                modelId: "model-a",
+              },
+              providerSessionId: ids.session,
+              prompt: `Draft archived memo with ${secretInWork}`,
+              capabilities: {
+                workspace: "project-backed",
+                confinement: "project-root-confined",
+                shell: "denied",
+                git: "denied",
+                worktree: "denied",
+                pullRequest: "denied",
+                code: "denied",
+              },
+              acceptedAt: now,
+            },
+          },
+          {
+            eventId: randomUUID(),
+            eventName: "work.turn-updated@1",
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor,
+            occurredAt: now,
+            payload: {
+              kind: "turn-updated",
+              requestId: workRequestId,
+              threadId: ids.workThreadArchivedProject,
+              turnId: workTurnId,
+              status: "completed",
+              response: "Archived memo done",
+              transcript: [
+                { role: "user", text: `Draft archived memo with ${secretInWork}` },
+                { role: "assistant", text: "Archived memo done" },
+              ],
+              updatedAt: now,
+            },
+          },
+        ],
+      });
+
+      // Seed windowWithCodeA with ONLY Code Project A open; windowWithNoCodeProject stays open on no Project.
+      const pane = (prefix: string, mode: "chat" | "work" | "code") => ({
+        kind: "pane" as const,
+        nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
+        paneId: `${prefix}0000000-0000-4000-8000-000000000002`,
+        surface: {
+          kind: "welcome" as const,
+          id: `${prefix}0000000-0000-4000-8000-000000000003`,
+          mode,
+          title: `Welcome to ${mode}`,
+        },
+      });
+      journal.append({
+        aggregate: { aggregateType: "window-workspace", aggregateId: ids.windowWithCodeA },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "workspace.layout-replaced",
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor,
+            occurredAt: now,
+            payload: {
+              workspace: {
+                windowId: ids.windowWithCodeA,
+                activeMode: "code",
+                layouts: {
+                  chat: pane("1", "chat"),
+                  work: pane("2", "work"),
+                  code: pane("3", "code"),
+                },
+                activePaneIds: {
+                  chat: "10000000-0000-4000-8000-000000000002",
+                  work: "20000000-0000-4000-8000-000000000002",
+                  code: "30000000-0000-4000-8000-000000000002",
+                },
+                contextByMode: {
+                  chat: { host: "local", mode: "chat", projectId: null, boundRoot: null },
+                  work: { host: "local", mode: "work", projectId: null, boundRoot: null },
+                  code: {
+                    host: "local",
+                    mode: "code",
+                    projectId: ids.codeProjectA,
+                    boundRoot: roots.codeA,
+                  },
+                },
+                stowedLayouts: [],
+                version: 1,
+              },
+            },
+          },
+        ],
+      });
+    } finally {
+      connection.close();
+    }
+    return { ids, secretInCode, secretInWork };
+  }
+
+  it("exports all Code and Work threads across multiple, non-open, and archived Projects without widening window-scoped routes", async () => {
+    const root = mkdtempSync(join(tmpdir(), "octant-host-export-live-"));
+    tempDirectories.push(root);
+    const dataDirectory = join(root, "data");
+    const roots = {
+      codeA: join(root, "code-a"),
+      codeB: join(root, "code-b"),
+      codeArchived: join(root, "code-archived"),
+      workArchived: join(root, "work-archived"),
+    };
+    mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
+    for (const folder of Object.values(roots)) mkdirSync(folder, { recursive: true });
+    const canonicalRoots = {
+      codeA: realpathSync(roots.codeA),
+      codeB: realpathSync(roots.codeB),
+      codeArchived: realpathSync(roots.codeArchived),
+      workArchived: realpathSync(roots.workArchived),
+    };
+
+    const { ids, secretInCode, secretInWork } = await seedMultiProjectHost(
+      dataDirectory,
+      canonicalRoots,
+    );
+
+    let handler: ((request: Request) => Response | Promise<Response>) | undefined;
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* startOctantServer({
+            hostname: "127.0.0.1",
+            port: 0,
+            desktopBridgeSecret: bridgeSecret,
+            serve: (options) => {
+              handler = options.fetch;
+              return { url: new URL(listenerOrigin), stop: () => undefined };
+            },
+          });
+
+          const call = async (path: string, init: RequestInit = {}) => {
+            const response = await handler?.(new Request(`${listenerOrigin}${path}`, init));
+            if (response === undefined) throw new Error(`No route answered ${path}.`);
+            return response;
+          };
+
+          const registerWindow = async (targetWindowId: string) => {
+            const capability = randomBytes(32).toString("base64url");
+            const created = await call("/api/desktop/launch-sessions", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-octant-desktop-secret": bridgeSecret,
+              },
+              body: JSON.stringify({
+                windowId: targetWindowId,
+                capability,
+                origin: listenerOrigin,
+              }),
+            });
+            expect(created.status).toBe(201);
+            const { launchToken } = (await created.json()) as { launchToken: string };
+            const exchanged = await call("/api/shell/launch-session", {
+              method: "POST",
+              headers: { "content-type": "application/json", origin: listenerOrigin },
+              body: JSON.stringify({ launchToken }),
+            });
+            expect(exchanged.status).toBe(200);
+            return capability;
+          };
+
+          const runHostExport = async (capability: string) => {
+            const response = await call("/api/host-control/export", {
+              method: "GET",
+              headers: {
+                "x-octant-window-capability": capability,
+                origin: listenerOrigin,
+              },
+            });
+            expect(response.status).toBe(200);
+            const text = await response.text();
+            const pages = text
+              .split("\n")
+              .filter((line) => line.trim().length > 0)
+              .map((line) => JSON.parse(line) as HostExportPage);
+            return assembleHostExportBundle(pages);
+          };
+
+          const capWithCodeA = yield* Effect.promise(() => registerWindow(ids.windowWithCodeA));
+          const capWithNoCode = yield* Effect.promise(() =>
+            registerWindow(ids.windowWithNoCodeProject),
+          );
+
+          // (a) & (c): window holds only Code Project A, while Code Project B is active-but-unopened
+          // and Code Project C + Work Project D are archived.
+          const exportFromWindowA = yield* Effect.promise(() => runHostExport(capWithCodeA));
+          expect(exportFromWindowA.kind).toBe("exported");
+          if (exportFromWindowA.kind === "exported") {
+            const exportedIds = exportFromWindowA.bundle.threads
+              .map((thread) => thread.octant.threadId)
+              .sort();
+            expect(exportedIds).toEqual(
+              [
+                ids.codeThreadA,
+                ids.codeThreadB,
+                ids.codeThreadArchived,
+                ids.workThreadArchivedProject,
+              ].sort(),
+            );
+            const serialized = JSON.stringify(exportFromWindowA.bundle);
+            expect(serialized).toContain("Alpha ready");
+            expect(serialized).toContain("Beta ready");
+            expect(serialized).toContain("Archived Code ready");
+            expect(serialized).toContain("Archived memo done");
+            expect(serialized).not.toContain(secretInCode);
+            expect(serialized).not.toContain(secretInWork);
+          }
+
+          // (b): window has NO Code Project open at all, yet host export still exports every thread.
+          const exportFromEmptyWindow = yield* Effect.promise(() => runHostExport(capWithNoCode));
+          expect(exportFromEmptyWindow.kind).toBe("exported");
+          if (exportFromEmptyWindow.kind === "exported") {
+            expect(exportFromEmptyWindow.bundle.threads).toHaveLength(4);
+          }
+
+          // Ordinary window-scoped Code and Work routes MUST NOT be widened:
+          // windowWithCodeA can read its own open Code Project A, but cannot read
+          // Code Project B or archived Code Project C, and windowWithNoCodeProject
+          // cannot read Code Project A.
+          const readCodeA = yield* Effect.promise(() =>
+            call(`/api/code/threads/${ids.codeThreadA}`, {
+              headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
+            }),
+          );
+          expect(readCodeA.status).toBe(200);
+
+          const readCodeB = yield* Effect.promise(() =>
+            call(`/api/code/threads/${ids.codeThreadB}`, {
+              headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
+            }),
+          );
+          expect(readCodeB.status).toBe(401);
+
+          const readCodeArchived = yield* Effect.promise(() =>
+            call(`/api/code/threads/${ids.codeThreadArchived}`, {
+              headers: { "x-octant-window-capability": capWithCodeA, origin: listenerOrigin },
+            }),
+          );
+          expect(readCodeArchived.status).toBe(401);
+
+          const readCodeAFromEmpty = yield* Effect.promise(() =>
+            call(`/api/code/threads/${ids.codeThreadA}`, {
+              headers: { "x-octant-window-capability": capWithNoCode, origin: listenerOrigin },
+            }),
+          );
+          expect(readCodeAFromEmpty.status).toBe(401);
+
+          const singleThreadExportCodeB = yield* Effect.promise(() =>
+            call("/api/threads/export", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-octant-window-capability": capWithCodeA,
+                origin: listenerOrigin,
+              },
+              body: JSON.stringify({ mode: "code", threadId: ids.codeThreadB }),
+            }),
+          );
+          expect(singleThreadExportCodeB.status).toBe(404);
+
+          const singleThreadExportWorkArchived = yield* Effect.promise(() =>
+            call("/api/threads/export", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-octant-window-capability": capWithCodeA,
+                origin: listenerOrigin,
+              },
+              body: JSON.stringify({ mode: "work", threadId: ids.workThreadArchivedProject }),
+            }),
+          );
+          expect(singleThreadExportWorkArchived.status).toBe(404);
+        }),
+      ).pipe(Effect.provide(makePersistenceLive({ dataDirectory }))),
+    );
+  });
+
+  it("refuses host-export thread reads for non-local-window actors", async () => {
+    const threadExport = new ThreadExportService({
+      hostId,
+      clock: () => now,
+      chat: { read: () => undefined },
+      work: { read: async () => undefined },
+      code: {
+        readThread: async () => undefined,
+        conversation: async () => {
+          throw new Error("unused");
+        },
+        readEvidence: async () => {
+          throw new Error("unused");
+        },
+      },
+      canvases: { byThread: () => [] },
+    });
+    const outcome = await threadExport.exportThreadForHostExport(windowId, "remote-device", {
+      mode: "code",
+      threadId: THREADS.code[0],
+    });
+    expect(outcome).toEqual({ kind: "refused", reason: "unauthorized" });
   });
 });

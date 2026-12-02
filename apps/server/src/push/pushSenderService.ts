@@ -25,8 +25,15 @@ import {
   type RemotePushStatusV1,
 } from "@octant/contracts";
 import type { Journal } from "../persistence/journal";
+import {
+  EventPayloadInvalid,
+  JournalInputInvalid,
+  UnknownEventName,
+  UnsupportedEventVersion,
+} from "../persistence/journalErrors";
 import type { ProviderCredentialStore } from "../providers/credentialBrokerClient";
 import { writeOwnerOnly } from "../remote/selfMadeListenerCertificate";
+import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
   googleCredentialFromServiceAccount,
   isAppleSigningKey,
@@ -110,7 +117,7 @@ export class PushSenderService {
     this.#journal = options.journal;
     this.#uuid = options.uuid ?? (() => crypto.randomUUID());
     this.#clock = options.clock ?? (() => new Date().toISOString());
-    this.#hostActorId = options.hostActorId ?? "local-user";
+    this.#hostActorId = options.hostActorId ?? OCTANT_LOCAL_ACTOR_ID;
     this.#onCredentialChanged = options.onCredentialChanged;
     this.#setting = loadSetting(this.#path) ?? options.legacySetting?.() ?? DEFAULT_SETTING;
   }
@@ -348,8 +355,17 @@ export class PushSenderService {
           },
         ],
       });
-    } catch {
-      // Journal write failure never exposes a credential or crashes a settings save.
+    } catch (error) {
+      // Missing registration or invalid event shapes are programmer errors and must surface loudly.
+      if (
+        error instanceof UnknownEventName ||
+        error instanceof UnsupportedEventVersion ||
+        error instanceof EventPayloadInvalid ||
+        error instanceof JournalInputInvalid
+      ) {
+        throw error;
+      }
+      // Transient journal storage failures never expose a credential or crash a settings save.
     }
   }
 }

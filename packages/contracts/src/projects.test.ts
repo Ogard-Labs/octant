@@ -817,4 +817,67 @@ describe("Project extra folders", () => {
       decodeProjectExtraFolderAdded({ project: chatProject, folder: folder("/a/notes") }),
     ).toThrow();
   });
+
+  it("accepts canonical Windows drive and UNC folder paths while refusing invalid or nested Windows paths", () => {
+    for (const path of [
+      "C:\\Users\\person\\Notes",
+      "C:/Users/person/Notes",
+      "D:\\Shared Drive\\Specs",
+      "\\\\fileserver\\share\\Specs",
+      "\\\\fileserver\\share",
+    ]) {
+      expect(decodeProjectFolderPath(path)).toBe(path);
+    }
+
+    for (const path of [
+      "",
+      "   ",
+      "notes",
+      "C:",
+      "C:\\",
+      "C:/",
+      "C:Users\\person",
+      "\\Users\\person",
+      "C:\\a\\",
+      "C:/a/",
+      "C:\\a\\\\b",
+      "C:/a//b",
+      "C:\\a\\.\\b",
+      "C:\\a\\..\\b",
+      "C:\\a\0b",
+      "\\\\",
+      "\\\\server",
+      "\\\\server\\",
+      "\\\\server\\share\\",
+      "\\\\server\\share\\a\\",
+      "\\\\server\\share\\..\\other",
+      "\\\\server\\share\\.\\other",
+      "\\\\server\\share\\\\other",
+      "\\\\?\\C:\\Users\\person",
+      "\\\\.\\pipe\\notes",
+      "\\\\server\\share\\a\0b",
+    ]) {
+      expect(() => decodeProjectFolderPath(path)).toThrow();
+    }
+
+    const decode = (folders: ReadonlyArray<unknown>) =>
+      decodeProject({ ...workProject, extraFolders: folders });
+    expect(() => decode([folder("C:\\a\\notes"), folder("c:/a/notes")])).toThrow();
+    expect(() => decode([folder("C:\\a\\notes"), folder("C:\\a\\notes\\drafts")])).toThrow();
+    expect(() => decode([folder("C:\\a\\notes\\drafts"), folder("c:/a/Notes")])).toThrow();
+    expect(() =>
+      decode([folder("\\\\fileserver\\share"), folder("\\\\fileserver\\share\\specs")]),
+    ).toThrow();
+    expect(decode([folder("C:\\a\\notes"), folder("C:\\a\\notes-old")])).toMatchObject({
+      extraFolders: [{ canonicalRoot: "C:\\a\\notes" }, { canonicalRoot: "C:\\a\\notes-old" }],
+    });
+    expect(
+      decode([folder("\\\\fileserver\\share"), folder("\\\\fileserver\\share-old")]),
+    ).toMatchObject({
+      extraFolders: [
+        { canonicalRoot: "\\\\fileserver\\share" },
+        { canonicalRoot: "\\\\fileserver\\share-old" },
+      ],
+    });
+  });
 });

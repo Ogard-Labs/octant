@@ -141,6 +141,7 @@ export class ActivityHistoryProjection implements Projection {
     "chat-thread",
     "code-thread",
     "work-thread",
+    "work-turn",
     "code-operation",
     "agent-run",
     "code-home-activity",

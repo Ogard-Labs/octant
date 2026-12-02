@@ -938,15 +938,17 @@ describe("provider registry contracts", () => {
         },
       }),
     ).toThrow();
-    expect(() =>
+    expect(
       decodeProviderInstance({
         ...claude,
         configuration: {
           ...claude.configuration,
           configDirectory: "C:\\Users\\example\\.claude-accounts\\work",
         },
-      }),
-    ).toThrow();
+      }).configuration,
+    ).toMatchObject({
+      configDirectory: "C:\\Users\\example\\.claude-accounts\\work",
+    });
     expect(() =>
       decodeProviderInstance({
         ...claude,
@@ -3750,5 +3752,154 @@ describe("provider runtime contracts", () => {
         mentions: [{ kind: "skill", name: "local", scope: "repo" }],
       }),
     ).toThrow();
+  });
+
+  it("accepts POSIX and Windows absolute paths for provider binaries and account directories while refusing invalid paths", () => {
+    const pi = {
+      id: ids.instance,
+      displayName: "Pi local",
+      driverKind: "pi",
+      configuration: { kind: "pi-rpc", binaryPath: "/opt/homebrew/bin/pi" },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: occurredAt,
+      updatedAt: occurredAt,
+    } as const;
+    const codex = {
+      id: ids.instance,
+      displayName: "Codex local",
+      driverKind: "codex",
+      configuration: { kind: "codex-cli", binaryPath: "/opt/homebrew/bin/codex" },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: occurredAt,
+      updatedAt: occurredAt,
+    } as const;
+    const claude = {
+      id: ids.instance,
+      displayName: "Claude local",
+      driverKind: "claude",
+      configuration: {
+        kind: "claude-agent-sdk",
+        binaryPath: "/opt/homebrew/bin/claude",
+        authentication: "subscription",
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: occurredAt,
+      updatedAt: occurredAt,
+    } as const;
+
+    for (const binaryPath of [
+      "/opt/homebrew/bin/pi",
+      "C:\\Users\\example\\.local\\bin\\pi.exe",
+      "C:/Program Files/Pi/pi.exe",
+      "\\\\fileserver\\tools\\bin\\pi.exe",
+    ]) {
+      expect(
+        decodeProviderInstance({ ...pi, configuration: { ...pi.configuration, binaryPath } }),
+      ).toMatchObject({ configuration: { binaryPath } });
+      expect(
+        decodeProviderInstance({
+          id: ids.instance,
+          displayName: "Added local agent",
+          driverKind: "acp-agent",
+          configuration: {
+            kind: "acp-agent",
+            source: { kind: "local", command: binaryPath },
+            args: [],
+            install: { executable: binaryPath, integrity: "local-command" },
+            trusted: true,
+          },
+          enabled: true,
+          environmentPolicy: "inherit-host",
+          version: 1,
+          createdAt: occurredAt,
+          updatedAt: occurredAt,
+        }),
+      ).toMatchObject({ configuration: { source: { command: binaryPath } } });
+    }
+
+    const invalidAbsolutePaths = [
+      "",
+      "   ",
+      "bin/pi",
+      "./pi",
+      "..\\bin\\pi.exe",
+      "C:",
+      "C:\\",
+      "C:/",
+      "C:\\\\",
+      "C:bin\\pi.exe",
+      "\\bin\\pi.exe",
+      "\\\\",
+      "\\\\server",
+      "\\\\server\\",
+      "\\\\?\\C:\\tools\\pi.exe",
+      "\\\\.\\pipe\\pi",
+      "/usr/bin\0/pi",
+      "C:\\tools\\pi\0.exe",
+    ];
+    for (const binaryPath of invalidAbsolutePaths) {
+      expect(() =>
+        decodeProviderInstance({ ...pi, configuration: { ...pi.configuration, binaryPath } }),
+      ).toThrow();
+    }
+
+    for (const codexHome of [
+      "/Users/example/.codex-accounts/work",
+      "C:\\Users\\example\\.codex-accounts\\work",
+      "C:/Users/example/.codex-accounts/work",
+      "\\\\fileserver\\profiles\\.codex-accounts\\work",
+    ]) {
+      expect(
+        decodeProviderInstance({ ...codex, configuration: { ...codex.configuration, codexHome } }),
+      ).toMatchObject({ configuration: { codexHome } });
+    }
+    for (const codexHome of [
+      ...invalidAbsolutePaths,
+      "/Users/example/.codex/auth.json",
+      "/Users/example/.codex/.auth.json",
+      "C:\\Users\\example\\.codex\\auth.json",
+      "C:\\Users\\example\\.codex\\AUTH.JSON\\\\",
+      "C:/Users/example/.codex/.auth.json//",
+      "\\\\fileserver\\profiles\\.codex\\.auth.json",
+    ]) {
+      expect(() =>
+        decodeProviderInstance({ ...codex, configuration: { ...codex.configuration, codexHome } }),
+      ).toThrow();
+    }
+
+    for (const configDirectory of [
+      "/Users/example/.claude-accounts/work",
+      "C:\\Users\\example\\.claude-accounts\\work",
+      "C:/Users/example/.claude-accounts/work",
+      "\\\\fileserver\\profiles\\.claude-accounts\\work",
+    ]) {
+      expect(
+        decodeProviderInstance({
+          ...claude,
+          configuration: { ...claude.configuration, configDirectory },
+        }),
+      ).toMatchObject({ configuration: { configDirectory } });
+    }
+    for (const configDirectory of [
+      ...invalidAbsolutePaths,
+      "/Users/example/.claude/.credentials.json",
+      "C:\\Users\\example\\.claude\\.credentials.json",
+      "C:\\Users\\example\\.claude\\.CREDENTIALS.JSON\\\\",
+      "C:/Users/example/.claude/.credentials.json//",
+      "\\\\fileserver\\profiles\\.claude\\.credentials.json",
+    ]) {
+      expect(() =>
+        decodeProviderInstance({
+          ...claude,
+          configuration: { ...claude.configuration, configDirectory },
+        }),
+      ).toThrow();
+    }
   });
 });

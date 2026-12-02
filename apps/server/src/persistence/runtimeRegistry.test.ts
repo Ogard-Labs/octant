@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { REMOTE_ACCESS_EVENT_NAMES } from "@octant/contracts/remote-access";
+import { HOST_PUSH_SENDER_EVENT_NAMES } from "@octant/contracts/remote-push-notifications";
 import { SERVER_ATTACHMENT_CLEANUP_EVENT_NAMES } from "@octant/contracts/server-projects";
+import { PUSH_SENDER_AGGREGATE_TYPE } from "../push/pushSenderService";
 import { EventPayloadInvalid, UnknownEventName } from "./journalErrors";
+import { isExcludedOctantEvent } from "./octantImportTables";
 import { RETIRED_EVENT_NAMES } from "./retiredEvents";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { decodePersistedShellSettings } from "./shellPersistenceSchema";
@@ -89,6 +92,67 @@ describe("createPhase1RuntimeRegistries", () => {
       updatedAt: "2026-08-10T00:00:00.000Z",
     };
     expect(registry.events.decode("agent-run-settings.updated@1", 1, payload)).toEqual(payload);
+  });
+
+  it("registers host.push-sender-changed@1 and marks host-push-sender as host-local for Octant import", () => {
+    const registry = createPhase1RuntimeRegistries().events;
+    const payload = {
+      change: "credential-changed",
+      platform: "ios",
+      recordedAt: "2026-10-01T12:00:00.000Z",
+    } as const;
+    expect(registry.decode(HOST_PUSH_SENDER_EVENT_NAMES.changed, 1, payload)).toEqual(payload);
+    expect(registry.decodePersisted(HOST_PUSH_SENDER_EVENT_NAMES.changed, 1, payload)).toEqual(
+      payload,
+    );
+    expect(() =>
+      registry.decode(HOST_PUSH_SENDER_EVENT_NAMES.changed, 1, {
+        ...payload,
+        privateKey: "secret",
+      }),
+    ).toThrow(EventPayloadInvalid);
+    expect(
+      isExcludedOctantEvent(PUSH_SENDER_AGGREGATE_TYPE, HOST_PUSH_SENDER_EVENT_NAMES.changed),
+    ).toBe(true);
+  });
+
+  it("decodes persisted pre-sidebarBackground theme.settings-updated@1 payloads with the default sidebar background", () => {
+    const registry = createPhase1RuntimeRegistries().events;
+    const legacySettings = {
+      mode: "dark",
+      density: "comfortable",
+      translucency: "translucent",
+      fontSmoothing: "auto",
+      timestampFormat: "24h",
+      typography: {
+        ui: { family: "Inter", size: 13 },
+        editor: { family: "JetBrains Mono", size: 13, lineHeight: 1.5, ligatures: true },
+        terminal: { family: "JetBrains Mono", size: 12, lineHeight: 1.4, ligatures: false },
+      },
+      semanticOverrides: [],
+      increasedContrast: false,
+      reducedMotion: false,
+      reducedTransparency: false,
+    };
+    const decoded = registry.decodePersisted("theme.settings-updated@1", 1, {
+      settings: legacySettings,
+      version: 1,
+      updatedAt: "2026-07-22T10:00:00.000Z",
+    }) as { settings: { sidebarBackground: unknown; mode: string } };
+    expect(decoded.settings.mode).toBe("dark");
+    expect(decoded.settings.sidebarBackground).toEqual({
+      kind: "none",
+      overlayColor: "#1a1a1c",
+      overlayOpacity: 100,
+      vibrancyMode: "subtle",
+    });
+    expect(() =>
+      registry.decodePersisted("theme.settings-updated@1", 1, {
+        settings: { ...legacySettings, secret: "leaked" },
+        version: 1,
+        updatedAt: "2026-07-22T10:00:00.000Z",
+      }),
+    ).toThrow(EventPayloadInvalid);
   });
 
   it("registers agent.run-result-delivery-settled@1 so a finished run's delivery can settle", () => {

@@ -324,6 +324,7 @@ export const ServerProjectsRefusalReason = Schema.Literals([
   "needs-person",
   "needs-local-window",
   "server-not-registered",
+  "kept-key-unsupported",
   "server-unreachable",
   "folder-not-found",
   "project-not-found",

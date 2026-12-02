@@ -453,11 +453,16 @@ export function erasePurgedProjectData(input: {
   }
   connection.pragma("foreign_keys = OFF");
   try {
-    connection.prepare("DELETE FROM project_memory_projection WHERE project_id = ?").run(projectId);
-    connection.prepare("DELETE FROM browser_page_projection WHERE project_id = ?").run(projectId);
-    eraseReplicaArtifactCopies(connection, input.canvasIds);
-    deleteJournalEvents(connection, [...aggregates.values()]);
-    reconcileAggregateHeads(connection);
+    connection.transaction(() => {
+      connection
+        .prepare("DELETE FROM project_memory_projection WHERE project_id = ?")
+        .run(projectId);
+      connection.prepare("DELETE FROM browser_page_projection WHERE project_id = ?").run(projectId);
+      eraseReplicaArtifactCopies(connection, input.canvasIds);
+      deleteJournalEvents(connection, [...aggregates.values()]);
+      reconcileAggregateHeads(connection);
+      clampCheckpointsToJournalHead(connection);
+    })();
   } finally {
     connection.pragma("foreign_keys = ON");
   }

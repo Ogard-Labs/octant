@@ -2249,6 +2249,15 @@ export class CodeService {
     };
   }
 
+  /**
+   * Reads any projected Code thread on this host without window-pane or
+   * active-Project checks. Used only by local-owner host export; ordinary
+   * window routes still call `read`.
+   */
+  readForHostExport(threadId: CodeThreadId): CodeThread | undefined {
+    return this.#persistence.readCodeThread(threadId);
+  }
+
   /** Called only by the host's owner route after verifying its action-bound unlock. */
   changeOwnerPosture(input: {
     readonly threadId: CodeThreadId;

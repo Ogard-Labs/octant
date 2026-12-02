@@ -90,6 +90,18 @@ export interface ThreadExportWorkPort {
   >;
 }
 
+/**
+ * Host-wide Work thread reader for local-owner host export only. Carries no
+ * `windowId` so it can never be mistaken for a window-scoped route reader.
+ */
+export interface ThreadExportHostWorkPort {
+  readonly read: (
+    threadId: string,
+  ) => Promise<
+    { readonly thread: WorkThread; readonly turns: ReadonlyArray<WorkTurnState> } | undefined
+  >;
+}
+
 export interface ThreadExportCodePort {
   readonly readThread: (
     windowId: WindowId,
@@ -123,12 +135,53 @@ export interface ThreadExportCodePort {
   ) => Promise<{ readonly bytes: Uint8Array }>;
 }
 
+/**
+ * Host-wide Code thread reader for local-owner host export only. Carries no
+ * `windowId` so it can never be mistaken for a window-scoped route reader.
+ */
+export interface ThreadExportHostCodePort {
+  readonly readThread: (threadId: string) => Promise<
+    | {
+        readonly threadId: string;
+        readonly title: string;
+        readonly projectId: ProjectId;
+        readonly version: number;
+        readonly lastSequence: number;
+        readonly providerInstanceId: ProviderInstanceId;
+        readonly modelId: ProviderModelId;
+        readonly createdAt: UtcTimestamp;
+        readonly updatedAt: UtcTimestamp;
+        readonly forkedFrom?: { readonly threadId: string };
+      }
+    | undefined
+  >;
+  readonly conversation: (
+    threadId: CodeThreadId,
+    afterCursor: number,
+    limit: number,
+  ) => Promise<CodeConversationPage>;
+  readonly readEvidence: (
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    contentId: string,
+  ) => Promise<{ readonly bytes: Uint8Array }>;
+}
+
 export interface ThreadExportServiceOptions {
   readonly hostId: HostId;
   readonly clock: () => string;
   readonly chat: ThreadExportChatPort;
   readonly work: ThreadExportWorkPort;
   readonly code: ThreadExportCodePort;
+  /**
+   * Dedicated host-wide readers used only by `exportThreadForHostExport` for
+   * local-owner host export (`GET /api/host-control/export`), never by ordinary
+   * window-scoped `exportThread` or `readToolCallRecords`.
+   */
+  readonly hostExport?: {
+    readonly work?: ThreadExportHostWorkPort;
+    readonly code?: ThreadExportHostCodePort;
+  };
   readonly canvases: Pick<CanvasProjection, "byThread">;
   readonly generatedImages?: {
     readonly listByScope: (scopeId: ImageGenerationScopeId) => ReadonlyArray<ImageJob>;
@@ -165,6 +218,8 @@ export class ThreadExportService {
   readonly #chat: ThreadExportChatPort;
   readonly #work: ThreadExportWorkPort;
   readonly #code: ThreadExportCodePort;
+  readonly #hostExportWork: ThreadExportHostWorkPort | undefined;
+  readonly #hostExportCode: ThreadExportHostCodePort | undefined;
   readonly #canvases: Pick<CanvasProjection, "byThread">;
   readonly #generatedImages: ThreadExportServiceOptions["generatedImages"];
   readonly #browserCaptures: ThreadExportServiceOptions["browserCaptures"];
@@ -176,6 +231,8 @@ export class ThreadExportService {
     this.#chat = options.chat;
     this.#work = options.work;
     this.#code = options.code;
+    this.#hostExportWork = options.hostExport?.work;
+    this.#hostExportCode = options.hostExport?.code;
     this.#canvases = options.canvases;
     this.#generatedImages = options.generatedImages;
     this.#browserCaptures = options.browserCaptures;
@@ -191,17 +248,44 @@ export class ThreadExportService {
     if (authorization.kind === "denied") {
       return decodeThreadExportOutcome({ kind: "refused", reason: "unauthorized" });
     }
+    // A paired device never reads a thread's Browser captures or its
+    // tool-call records, so an export it asks for must not carry their page
+    // addresses and titles, or what a tool was given and returned, either.
+    const withCaptures = actorKind === "local-window";
+    return this.#export(windowId, input, withCaptures, false);
+  }
+
+  /**
+   * Host-wide thread cut for local-owner host export (`GET /api/host-control/export`).
+   *
+   * Refuses every actor other than `"local-window"` and reads through the
+   * dedicated host-export ports when configured so threads in archived or
+   * non-open Projects export cleanly without widening window-scoped routes.
+   */
+  async exportThreadForHostExport(
+    windowId: WindowId,
+    actorKind: ThreadExportActorKind,
+    input: unknown,
+  ): Promise<ThreadExportOutcome> {
+    if (actorKind !== "local-window") {
+      return decodeThreadExportOutcome({ kind: "refused", reason: "unauthorized" });
+    }
+    return this.#export(windowId, input, true, true);
+  }
+
+  async #export(
+    windowId: WindowId,
+    input: unknown,
+    withCaptures: boolean,
+    hostExportScope: boolean,
+  ): Promise<ThreadExportOutcome> {
     let request: ThreadExportRequest;
     try {
       request = decodeThreadExportRequest(input);
     } catch {
       return decodeThreadExportOutcome({ kind: "refused", reason: "not-found" });
     }
-    // A paired device never reads a thread's Browser captures or its
-    // tool-call records, so an export it asks for must not carry their page
-    // addresses and titles, or what a tool was given and returned, either.
-    const withCaptures = actorKind === "local-window";
-    const source = await this.#assemble(windowId, request, withCaptures);
+    const source = await this.#assemble(windowId, request, withCaptures, hostExportScope);
     if (source === undefined) {
       return decodeThreadExportOutcome({ kind: "refused", reason: "not-found" });
     }
@@ -251,12 +335,13 @@ export class ThreadExportService {
     windowId: WindowId,
     request: ThreadExportRequest,
     withCaptures: boolean,
+    hostExportScope: boolean,
   ): Promise<ThreadExportSource | undefined> {
     if (request.mode === "chat") return this.#assembleChat(request.threadId, withCaptures);
     if (request.mode === "work") {
-      return this.#assembleWork(windowId, request.threadId, withCaptures);
+      return this.#assembleWork(windowId, request.threadId, withCaptures, hostExportScope);
     }
-    return this.#assembleCode(windowId, request.threadId, withCaptures);
+    return this.#assembleCode(windowId, request.threadId, withCaptures, hostExportScope);
   }
 
   #assembleChat(threadId: ThreadExportId, withCaptures: boolean): ThreadExportSource | undefined {
@@ -371,8 +456,12 @@ export class ThreadExportService {
     windowId: WindowId,
     threadId: ThreadExportId,
     withCaptures: boolean,
+    hostExportScope: boolean,
   ): Promise<ThreadExportSource | undefined> {
-    const read = await this.#work.read(windowId, threadId);
+    const read =
+      hostExportScope && this.#hostExportWork !== undefined
+        ? await this.#hostExportWork.read(threadId)
+        : await this.#work.read(windowId, threadId);
     const access = decideThreadExportAccess({
       exists: read !== undefined,
       readable: read !== undefined,
@@ -451,14 +540,23 @@ export class ThreadExportService {
     windowId: WindowId,
     threadId: ThreadExportId,
     withCaptures: boolean,
+    hostExportScope: boolean,
   ): Promise<ThreadExportSource | undefined> {
-    const thread = await this.#code.readThread(windowId, threadId);
+    const hostCode = hostExportScope ? this.#hostExportCode : undefined;
+    const thread =
+      hostCode !== undefined
+        ? await hostCode.readThread(threadId)
+        : await this.#code.readThread(windowId, threadId);
     const access = decideThreadExportAccess({
       exists: thread !== undefined,
       readable: thread !== undefined,
     });
     if (access.kind === "refuse" || thread === undefined) return undefined;
-    const conversation = await this.#readCodeConversation(windowId, decodeCodeThreadId(threadId));
+    const conversation = await this.#readCodeConversation(
+      windowId,
+      decodeCodeThreadId(threadId),
+      hostCode,
+    );
     const attachments = this.#threadAttachments(threadId, withCaptures);
     const branched =
       thread.forkedFrom === undefined
@@ -502,6 +600,7 @@ export class ThreadExportService {
   async #readCodeConversation(
     windowId: WindowId,
     threadId: CodeThreadId,
+    hostCode: ThreadExportHostCodePort | undefined,
   ): Promise<{
     readonly entries: ReadonlyArray<ThreadExportTranscriptEntry>;
     readonly inProgress: number;
@@ -513,12 +612,15 @@ export class ThreadExportService {
     let truncated = false;
     try {
       for (let pages = 0; pages < MAX_CODE_EXPORT_CONVERSATION_PAGES; pages += 1) {
-        const page = await this.#code.conversation(
-          windowId,
-          threadId,
-          cursor,
-          MAX_CODE_CONVERSATION_PAGE_SIZE,
-        );
+        const page =
+          hostCode !== undefined
+            ? await hostCode.conversation(threadId, cursor, MAX_CODE_CONVERSATION_PAGE_SIZE)
+            : await this.#code.conversation(
+                windowId,
+                threadId,
+                cursor,
+                MAX_CODE_CONVERSATION_PAGE_SIZE,
+              );
         collected.push(...page.turns);
         if (!page.hasMore) break;
         if (page.nextCursor <= cursor) {
@@ -543,6 +645,7 @@ export class ThreadExportService {
         turn.operationId,
         [turn.prompt.contentId],
         decoder,
+        hostCode,
       );
       if (prompt === undefined) unreadable += 1;
       else {
@@ -561,6 +664,7 @@ export class ThreadExportService {
         turn.operationId,
         turn.assistant.map((reference) => reference.contentId),
         decoder,
+        hostCode,
       );
       if (response === undefined) unreadable += 1;
       else {
@@ -581,11 +685,15 @@ export class ThreadExportService {
     operationId: CodeOperationId,
     contentIds: ReadonlyArray<string>,
     decoder: TextDecoder,
+    hostCode: ThreadExportHostCodePort | undefined,
   ): Promise<string | undefined> {
     let text = "";
     for (const contentId of contentIds) {
       try {
-        const evidence = await this.#code.readEvidence(windowId, threadId, operationId, contentId);
+        const evidence =
+          hostCode !== undefined
+            ? await hostCode.readEvidence(threadId, operationId, contentId)
+            : await this.#code.readEvidence(windowId, threadId, operationId, contentId);
         text += decoder.decode(evidence.bytes);
       } catch {
         return undefined;

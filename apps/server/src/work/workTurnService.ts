@@ -435,6 +435,7 @@ export interface WorkTurnServiceDependencies {
       readonly threads: ReadonlyArray<WorkThread>;
     }>;
     readonly read: (windowId: WindowId, threadId: WorkThreadId) => Promise<WorkThread | undefined>;
+    readonly readForHostExport?: (threadId: WorkThreadId) => WorkThread | undefined;
   };
   readonly projects: {
     readonly bootstrap: (windowId: WindowId) => Promise<{
@@ -3197,6 +3198,18 @@ export class WorkTurnService {
     if (thread === undefined) {
       throw this.#failure("unauthorized", "Work thread is unavailable for this window.");
     }
+    return this.#projection.listForThread(threadId).map((turn) => this.#withLive(turn));
+  }
+
+  /**
+   * Every turn of any non-deleted Work thread on this host, oldest first, for
+   * local-owner host export only (including archived threads and threads in
+   * archived Projects). Ordinary routes still call `transcript` or `turns`.
+   */
+  turnsForHostExport(threadId: WorkThreadId): ReadonlyArray<WorkTurnState> | undefined {
+    this.#assertReady();
+    const thread = this.#threads.readForHostExport?.(threadId);
+    if (thread === undefined) return undefined;
     return this.#projection.listForThread(threadId).map((turn) => this.#withLive(turn));
   }
 

@@ -1220,6 +1220,15 @@ export interface CodeOperationRuntime {
     limit: number,
   ): Promise<CodeConversationPage>;
   /**
+   * Host-wide Code conversation page for local-owner host export only.
+   * Ordinary routes must keep calling `conversation`.
+   */
+  conversationForHostExport?(
+    threadId: CodeThreadId,
+    afterCursor: number,
+    limit: number,
+  ): Promise<CodeConversationPage>;
+  /**
    * One page of the thread's own turns, newest first in reading order, under
    * the same two checks as the forward read. A refused anchor is a value: the
    * client starts again from the newest page.
@@ -1253,6 +1262,15 @@ export interface CodeOperationRuntime {
     operationId: CodeOperationId,
     contentId: CodeEvidenceContentId,
     admissionCurrent?: () => boolean,
+  ): Promise<{ readonly bytes: Uint8Array; readonly digest: string; readonly byteLength: number }>;
+  /**
+   * Host-wide Code evidence read for local-owner host export only.
+   * Ordinary routes must keep calling `readEvidence`.
+   */
+  readEvidenceForHostExport?(
+    threadId: CodeThreadId,
+    operationId: CodeOperationId,
+    contentId: CodeEvidenceContentId,
   ): Promise<{ readonly bytes: Uint8Array; readonly digest: string; readonly byteLength: number }>;
   readEvidenceBatch?(
     windowId: WindowId,
@@ -2965,6 +2983,19 @@ export function createCodeOperationRuntime(
         checkoutId: thread.checkoutId,
       });
     },
+    conversationForHostExport: async (threadId, afterCursor, limit) => {
+      const thread = options.persistence.readCodeThread(threadId);
+      if (thread === undefined || thread.id !== threadId) {
+        throw new CodeOperationServiceError("invalid");
+      }
+      return events.conversation({
+        threadId,
+        afterCursor,
+        limit,
+        providerInstanceId: thread.providerInstanceId,
+        checkoutId: thread.checkoutId,
+      });
+    },
     conversationWindow: async (windowId, threadId, request) => {
       const thread = options.persistence.readCodeThread(threadId);
       if (thread === undefined || thread.id !== threadId) {
@@ -3071,6 +3102,22 @@ export function createCodeOperationRuntime(
           contentId,
           admissionCurrent,
         );
+        const bytes = new TextEncoder().encode(evidence.text);
+        const digest = createHash("sha256").update(bytes).digest("hex");
+        if (
+          bytes.byteLength !== evidence.reference.byteLength ||
+          digest !== evidence.reference.digest
+        ) {
+          throw new Error("verification failed");
+        }
+        return { bytes, digest, byteLength: bytes.byteLength };
+      } catch (error) {
+        throw codeEvidenceReadFailure(error);
+      }
+    },
+    readEvidenceForHostExport: async (threadId, operationId, contentId) => {
+      try {
+        const evidence = await service.readEvidenceForHostExport(threadId, operationId, contentId);
         const bytes = new TextEncoder().encode(evidence.text);
         const digest = createHash("sha256").update(bytes).digest("hex");
         if (
