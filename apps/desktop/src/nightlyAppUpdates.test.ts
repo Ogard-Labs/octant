@@ -8,6 +8,7 @@ import { decodeNightlyWindowBootstrap } from "@octant/contracts/nightly-browser"
 import { canonicalReleaseBytes } from "@octant/domain";
 import { createFeedVerifier } from "./appUpdateFeed";
 import { createNightlyAppUpdates } from "./nightlyAppUpdates";
+import { createPortableImagePort } from "./portableImageUpdate";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -249,4 +250,102 @@ it("lets person quit supersede apply while cleanup is pending", async () => {
   finish?.();
   expect(await pending).toEqual({ kind: "not-ready" });
   expect(f.apply).not.toHaveBeenCalled();
+});
+
+it("applies a Linux portable-image Nightly update through the portableImage port and marks update quit before app.quit", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "octant-nightly-linux-update-"));
+  const imagePath = join(directory, "Octant-Nightly.AppImage");
+  const makeImage = (label: string) => {
+    const bytes = Buffer.alloc(64);
+    bytes[8] = 0x41;
+    bytes[9] = 0x49;
+    bytes[10] = 0x02;
+    bytes.write(label, 16);
+    return bytes;
+  };
+  await writeFile(imagePath, makeImage("old-nightly"));
+  const nextImage = makeImage("new-nightly");
+  const keys = generateKeyPairSync("ed25519");
+  const publicKey = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64");
+  const release = decodeAppUpdateRelease({
+    product: "octant-nightly",
+    version: "0.1.0-preview.20261104.2",
+    platform: "linux",
+    arch: "x64",
+    ring: "preview",
+    url: "https://updates.example.test/Octant-Nightly.AppImage",
+    sha256: createHash("sha256").update(nextImage).digest("hex"),
+    releasedAt: "2026-11-04T10:00:00.000Z",
+  });
+  const feed = {
+    schemaVersion: 1,
+    release,
+    signature: sign(null, canonicalReleaseBytes(release), keys.privateKey).toString("base64"),
+  };
+  const order: string[] = [];
+  const relaunched: string[] = [];
+  const updates = await createNightlyAppUpdates({
+    userDataDirectory: directory,
+    prepare: async () => {
+      order.push("prepare");
+      return { kind: "closed" };
+    },
+    canApply: () => true,
+    recover: async () => {
+      order.push("recover");
+    },
+    fetchActivity: async () =>
+      Response.json({
+        product: "Octant",
+        status: "ok",
+        storage: "ready",
+        instanceId: instance,
+        activeAgentCount: 0,
+      }),
+    service: {
+      updater: {
+        setFeedURL: () => {},
+        checkForUpdates: () => {},
+        quitAndInstall: () => {
+          throw new Error("Linux portable update must not call Squirrel quitAndInstall");
+        },
+        on: () => {},
+      },
+      portableImage: createPortableImagePort({
+        env: { APPIMAGE: imagePath },
+        relaunch: async (path) => {
+          relaunched.push(path);
+          order.push("relaunch");
+        },
+        quit: () => {
+          order.push("quit");
+        },
+      }),
+      app: {
+        version: decodeAppVersion("0.1.0-preview.20261104.1"),
+        platform: "linux",
+        arch: "x64",
+      },
+      feedBaseUrl: "https://updates.example.test",
+      fetchImpl: async (input) =>
+        String(input).includes(".json") ? Response.json(feed) : new Response(nextImage),
+      verifier: createFeedVerifier({
+        stable: [publicKey],
+        preview: [publicKey],
+        candidate: [publicKey],
+      }),
+      schedule: () => () => {},
+    },
+  });
+  cleanups.push(async () => {
+    updates.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  expect((await updates.check()).status).toBe("available");
+  expect((await updates.download()).status).toBe("ready");
+  expect(await updates.install({ bootstrap, current: () => true })).toEqual({ kind: "installing" });
+  expect(relaunched).toEqual([imagePath]);
+  expect(order).toEqual(["prepare", "relaunch", "quit"]);
+  expect(await readFile(imagePath)).toEqual(nextImage);
 });

@@ -1115,18 +1115,32 @@ async function withLinuxNativeToolchain(build: () => Promise<void>): Promise<voi
   }
 }
 
+const ROOT_WORKSPACE_CATALOG = (
+  JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as {
+    readonly workspaces: { readonly catalog: Readonly<Record<string, string>> };
+  }
+).workspaces.catalog;
+
+function catalogDependencyVersion(name: string): string {
+  const version = ROOT_WORKSPACE_CATALOG[name];
+  if (version === undefined) {
+    throw new Error(`Root workspace catalog is missing ${name}.`);
+  }
+  return version;
+}
+
 export function createServerRuntimeManifest() {
   return {
     name: "@octant/server-runtime",
     private: true,
     type: "module",
     dependencies: {
-      "@anthropic-ai/claude-agent-sdk": "0.3.211",
-      "@opencode-ai/sdk": "1.18.0",
-      "better-sqlite3": "12.11.1",
-      "node-pty": "1.1.0",
-      "playwright-core": "1.62.0",
-      yaml: "2.8.3",
+      "@anthropic-ai/claude-agent-sdk": catalogDependencyVersion("@anthropic-ai/claude-agent-sdk"),
+      "@opencode-ai/sdk": catalogDependencyVersion("@opencode-ai/sdk"),
+      "better-sqlite3": catalogDependencyVersion("better-sqlite3"),
+      "node-pty": catalogDependencyVersion("node-pty"),
+      "playwright-core": catalogDependencyVersion("playwright-core"),
+      yaml: catalogDependencyVersion("yaml"),
     },
   } as const;
 }

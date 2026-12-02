@@ -7,6 +7,7 @@ import {
 import {
   CODE_OPERATION_APPROVAL_VIEW_CHANNELS,
   approvalViewHtml,
+  codeApprovalBoundsForAnchor,
   createCodeOperationApprovalViewController,
   decodeCodeOperationApprovalPalette,
   type CodeOperationApprovalAnchor,
@@ -736,6 +737,94 @@ describe("Code operation approval palette", () => {
         muted: "#a9a9a9",
         surface: "#112233",
       }),
+    ).toBeUndefined();
+  });
+});
+
+describe("Code operation approval anchor placement under renderer zoom", () => {
+  const windowWithZoom = (zoomFactor: number, content = { width: 1200, height: 800 }) => ({
+    isDestroyed: () => false,
+    getContentBounds: () => content,
+    webContents: { getZoomFactor: () => zoomFactor },
+  });
+
+  it("scales renderer CSS-pixel anchors to DIPs at zoom < 1, 1, and > 1", () => {
+    // At 0.8 zoom, a 1200x800 DIP window has a 1500x1000 CSS viewport.
+    const zoomedOut = codeApprovalBoundsForAnchor(
+      windowWithZoom(0.8),
+      { ...anchor(), bounds: { x: 100, y: 850, width: 1000, height: 100 } },
+      1,
+    );
+    expect(zoomedOut).toEqual({ x: 80, y: 456, width: 560, height: 216 });
+
+    // At 1.0 zoom, DIPs equal CSS pixels.
+    const unzoomed = codeApprovalBoundsForAnchor(
+      windowWithZoom(1),
+      { ...anchor(), bounds: { x: 80, y: 680, width: 800, height: 80 } },
+      1,
+    );
+    expect(unzoomed).toEqual({ x: 80, y: 456, width: 560, height: 216 });
+
+    // At 1.25 zoom, a 1200x800 DIP window has a 960x640 CSS viewport.
+    const zoomedIn = codeApprovalBoundsForAnchor(
+      windowWithZoom(1.25),
+      { ...anchor(), bounds: { x: 80, y: 540, width: 640, height: 80 } },
+      1,
+    );
+    expect(zoomedIn).toEqual({ x: 100, y: 451, width: 560, height: 216 });
+  });
+
+  it("clamps zoomed-out top anchors to the 36-DIP inset while still rejecting invalid raw top anchors", () => {
+    expect(
+      codeApprovalBoundsForAnchor(
+        windowWithZoom(0.8),
+        { ...anchor(), bounds: { x: 100, y: 36, width: 800, height: 100 } },
+        1,
+      ),
+    ).toEqual({ x: 80, y: 117, width: 560, height: 216 });
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        windowWithZoom(0.67),
+        { ...anchor(), bounds: { x: 100, y: 36, width: 900, height: 100 } },
+        1,
+      ),
+    ).toEqual({ x: 67, y: 99, width: 560, height: 216 });
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        windowWithZoom(0.8),
+        { ...anchor(), bounds: { x: 100, y: 20, width: 800, height: 100 } },
+        1,
+      ),
+    ).toBeUndefined();
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        windowWithZoom(1),
+        { ...anchor(), bounds: { x: 80, y: 35, width: 800, height: 80 } },
+        1,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("clamps zoomed-in rounding overshoot at window edges while rejecting out-of-window anchors", () => {
+    const nonDivisible = windowWithZoom(1.25, { width: 1202, height: 802 });
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        nonDivisible,
+        { ...anchor(), bounds: { x: 322, y: 562, width: 640, height: 80 } },
+        1,
+      ),
+    ).toEqual({ x: 403, y: 479, width: 560, height: 216 });
+
+    expect(
+      codeApprovalBoundsForAnchor(
+        nonDivisible,
+        { ...anchor(), bounds: { x: 322, y: 562, width: 1000, height: 80 } },
+        1,
+      ),
     ).toBeUndefined();
   });
 });

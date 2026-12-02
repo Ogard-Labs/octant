@@ -143,11 +143,12 @@ describe("bundled What's new", () => {
     ).toBe(undefined);
   });
 
-  it("ships a local document for the running build", async () => {
+  it("ships a local document for the running build without naming a single platform", async () => {
     const text = await readFile(
       resolve(import.meta.dirname, "../resources", BUNDLED_WHATS_NEW_FILENAME),
       "utf8",
     );
     expect(parseWhatsNewDocument(text).kind).toBe("notes");
+    expect(text).not.toMatch(/Apple Silicon/i);
   });
 });

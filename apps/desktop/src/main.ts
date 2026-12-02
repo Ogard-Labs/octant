@@ -224,6 +224,7 @@ import {
   type ExtensionPopupView,
 } from "./browserExtensionPopupHost";
 import { fitPopupBounds, validateExtensionPopupRequest } from "./browserExtensionPopupRequest";
+import { RENDERER_SURFACE_TOP_INSET, resolveRendererBoundsInWindow } from "./rendererBoundsZoom";
 import { createExtensionBridge } from "./browserExtensionBridge";
 import { createExtensionTabsService } from "./browserExtensionTabs";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
@@ -2168,6 +2169,7 @@ function reportWindowActive(window: BrowserWindow): void {
 function popupWindowOf(window: BrowserWindow): ExtensionPopupShellWindow {
   return {
     isDestroyed: () => window.isDestroyed(),
+    getContentBounds: () => window.getContentBounds(),
     contentView: {
       addChildView: (view) => {
         if (view instanceof WebContentsView) window.contentView.addChildView(view);
@@ -4364,7 +4366,7 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.browserSurfaceAttach, (event, value: unknown) => {
     const context = ownedTopLevelWindowContext(event);
     const request = validateBrowserSurfaceRequest(value);
-    validateBrowserSurfaceBounds(request.bounds, context.window);
+    const bounds = resolveBrowserSurfaceBounds(request.bounds, context.window);
     if (browserSurfaceHost === undefined || browserRuntimeBroker === undefined) {
       throw new Error("Octant live Browser is unavailable.");
     }
@@ -4372,17 +4374,17 @@ function installIpcHandlers(): void {
       request.contextId,
       { windowId: context.windowId, threadId: request.threadId },
       context.window as unknown as import("./browserSurfaceHost").BrowserSurfaceShellWindowPort,
-      request.bounds,
+      bounds,
     );
   });
   ipcMain.handle(IPC_CHANNELS.browserSurfaceBounds, (event, value: unknown) => {
     const context = ownedTopLevelWindowContext(event);
     const request = validateBrowserSurfaceRequest(value);
-    validateBrowserSurfaceBounds(request.bounds, context.window);
+    const bounds = resolveBrowserSurfaceBounds(request.bounds, context.window);
     browserSurfaceHost?.updateBounds(
       request.contextId,
       { windowId: context.windowId, threadId: request.threadId },
-      request.bounds,
+      bounds,
     );
   });
   ipcMain.handle(IPC_CHANNELS.browserSurfaceDetach, (event, value: unknown) => {
@@ -4472,7 +4474,12 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.browserExtensionPopupOpen, async (event, value: unknown) => {
     const context = ownedTopLevelWindowContext(event);
     const request = validateExtensionPopupRequest(value);
-    const bounds = fitPopupBounds(request.anchor, request.size, context.window.getContentBounds());
+    const bounds = fitPopupBounds(
+      request.anchor,
+      request.size,
+      context.window.getContentBounds(),
+      context.window.webContents.getZoomFactor(),
+    );
     validateBrowserSurfaceBounds(bounds, context.window);
     if (browserExtensionPopupHost === undefined) return { opened: false };
     const profile = decodeStoredBrowserProfile(request.profile);
@@ -5063,10 +5070,66 @@ function packagedUpdateRing(): (typeof applicationIdentity.rings)[number] {
   );
 }
 
+function markNativeUpdateQuit(): void {
+  quittingForNativeUpdate = true;
+  quitCanPrompt = false;
+  interactiveQuitWindows = undefined;
+  filesClose.releaseAll();
+}
+
+export function decideBeforeQuit(state: {
+  readonly preparingQuit: boolean;
+  readonly quitCanPrompt: boolean;
+  readonly quittingForNativeUpdate: boolean;
+  readonly platform: NodeJS.Platform | string;
+  readonly hasWindows: boolean;
+  readonly systemShuttingDown: boolean;
+}): "ignore" | "interactive-local-quit" | "preflight-native-quit" | "prepare-noninteractive-quit" {
+  if (state.preparingQuit) return "ignore";
+  if (state.quitCanPrompt && !state.quittingForNativeUpdate) return "interactive-local-quit";
+  if (
+    shouldPreflightNativeQuit({
+      platform: state.platform,
+      hasWindows: state.hasWindows,
+      systemShuttingDown: state.systemShuttingDown,
+      internalQuit: state.quittingForNativeUpdate,
+    })
+  ) {
+    return "preflight-native-quit";
+  }
+  return "prepare-noninteractive-quit";
+}
+
+export function planHostQuitAfterLastClient(state: {
+  readonly quitPrepared: boolean;
+  readonly preparingQuit: boolean;
+  readonly quittingForNativeUpdate: boolean;
+}):
+  | { readonly action: "already-prepared" }
+  | { readonly action: "already-preparing" }
+  | {
+      readonly action: "prepare";
+      readonly interactive: boolean;
+      readonly checkStillRequested: boolean;
+    } {
+  if (state.quitPrepared) return { action: "already-prepared" };
+  if (state.preparingQuit) return { action: "already-preparing" };
+  return {
+    action: "prepare",
+    interactive: !state.quittingForNativeUpdate,
+    checkStillRequested: !state.quittingForNativeUpdate,
+  };
+}
+
 function appUpdates(): ReturnType<typeof createAppUpdateService> {
   appUpdateService ??= createAppUpdateService({
     updater: electronAutoUpdater,
-    portableImage: createPortableImagePort({ quit: () => app.quit() }),
+    portableImage: createPortableImagePort({
+      quit: () => {
+        markNativeUpdateQuit();
+        app.quit();
+      },
+    }),
     feedBaseUrl: resolveUpdateFeedBaseUrl(process.env),
     app: {
       version: app.getVersion() as AppVersion,
@@ -5121,14 +5184,32 @@ function nightlyInstaller(): ReturnType<typeof createNightlyInstaller> {
   return nightlyInstallerInstance;
 }
 
+export function resolveBrowserSurfaceBounds(
+  bounds: BrowserSurfaceRequest["bounds"],
+  window: {
+    readonly getContentBounds: () => { readonly width: number; readonly height: number };
+    readonly webContents?: { readonly getZoomFactor: () => number };
+  },
+): BrowserSurfaceRequest["bounds"] {
+  const resolved = resolveRendererBoundsInWindow(
+    bounds,
+    window.getContentBounds(),
+    window.webContents?.getZoomFactor() ?? 1,
+  );
+  if (resolved === undefined) {
+    throw new Error("Octant rejected Browser surface bounds outside the owning window.");
+  }
+  return resolved;
+}
+
 function validateBrowserSurfaceBounds(
   bounds: BrowserSurfaceRequest["bounds"],
-  window: BrowserWindow,
+  window: { readonly getContentBounds: () => { readonly width: number; readonly height: number } },
 ): void {
   const content = window.getContentBounds();
   if (
     bounds.x < 0 ||
-    bounds.y < 36 ||
+    bounds.y < RENDERER_SURFACE_TOP_INSET ||
     bounds.width < 1 ||
     bounds.height < 1 ||
     bounds.x + bounds.width > content.width ||
@@ -5612,11 +5693,16 @@ const desktopClientLifetime = createDesktopClientLifetime({
 async function quitHostAfterLastClient(
   stillRequested: () => boolean = () => (nightlyWindowLeases?.lifetimeWindowCount() ?? 0) === 0,
 ): Promise<"accepted" | "cancelled"> {
-  if (quitPrepared) return "accepted";
-  if (preparingQuit) return "cancelled";
-  quitCanPrompt = true;
+  const plan = planHostQuitAfterLastClient({
+    quitPrepared,
+    preparingQuit,
+    quittingForNativeUpdate,
+  });
+  if (plan.action === "already-prepared") return "accepted";
+  if (plan.action === "already-preparing") return "cancelled";
+  quitCanPrompt = plan.interactive;
   preparingQuit = true;
-  await prepareToQuit(stillRequested);
+  await prepareToQuit(plan.checkStillRequested ? stillRequested : undefined);
   return quitAccepted ? "accepted" : "cancelled";
 }
 
@@ -5689,7 +5775,7 @@ function finishQuit(): void {
 }
 
 async function prepareToQuit(stillRequested?: () => boolean): Promise<void> {
-  const interactive = quitCanPrompt;
+  const interactive = quitCanPrompt && !quittingForNativeUpdate;
   quitCanPrompt = false;
   let accepted = true;
   if (interactive) {
@@ -5712,6 +5798,9 @@ async function prepareToQuit(stillRequested?: () => boolean): Promise<void> {
     interactiveQuitWindows = undefined;
     preparingQuit = false;
     nightlyRelaunch.quitCancelled();
+    // A native or portable-image update restart may have arrived while the
+    // interactive confirmation dialog was open; re-enter quit now that it ended.
+    if (quittingForNativeUpdate) app.quit();
     return;
   }
   if (interactive && interactiveQuitWindows !== undefined) {
@@ -5729,6 +5818,7 @@ async function prepareToQuit(stillRequested?: () => boolean): Promise<void> {
       interactiveQuitWindows = undefined;
       preparingQuit = false;
       nightlyRelaunch.quitCancelled();
+      if (quittingForNativeUpdate) app.quit();
       return;
     }
   }
@@ -6216,8 +6306,7 @@ function startDesktopInstance(): void {
         // The update restart closes windows itself before `before-quit` runs:
         // anything a Files question still holds is released, not asked.
         electronAutoUpdater.on("before-quit-for-update", () => {
-          quittingForNativeUpdate = true;
-          filesClose.releaseAll();
+          markNativeUpdateQuit();
         });
       }
       if (launch?.kind === "host-only" && launch.backgroundService) {
@@ -6325,7 +6414,7 @@ app.on("window-all-closed", () => {
     pendingRendererRecoveries === 0 &&
     browserSurfaceHost?.persistentOwner?.retainsProcess() !== true
   ) {
-    quitCanPrompt = true;
+    quitCanPrompt = !quittingForNativeUpdate;
     app.quit();
   }
 });
@@ -6337,8 +6426,16 @@ app.on("before-quit", (event) => {
     quitAfterFailedStartup();
     return;
   }
-  if (preparingQuit) return;
-  if (quitCanPrompt) {
+  const action = decideBeforeQuit({
+    preparingQuit,
+    quitCanPrompt,
+    quittingForNativeUpdate,
+    platform: process.platform,
+    hasWindows: desktopWindows.active().length > 0,
+    systemShuttingDown: systemShuttingDown(),
+  });
+  if (action === "ignore") return;
+  if (action === "interactive-local-quit") {
     quitCanPrompt = false;
     void desktopClientLifetime.requestLocalQuit().then((result) => {
       if (result === "quit-required") return quitHostAfterLastClient();
@@ -6351,23 +6448,18 @@ app.on("before-quit", (event) => {
       if (result === "failed") {
         logQuitProblem("Octant could not finish closing its local windows.");
       }
+      if (quittingForNativeUpdate) app.quit();
     });
     return;
   }
-  if (
-    shouldPreflightNativeQuit({
-      platform: process.platform,
-      hasWindows: desktopWindows.active().length > 0,
-      systemShuttingDown: systemShuttingDown(),
-      internalQuit: quittingForNativeUpdate,
-    })
-  ) {
+  if (action === "preflight-native-quit") {
     // The Dock's Quit arrives without the app menu's intent flag. Known
     // updater and system exits are excluded before we ask.
     requestInteractiveQuit();
     return;
   }
   // A noninteractive quit supersedes any Files question still open.
+  quitCanPrompt = false;
   filesClose.releaseAll();
   interactiveQuitWindows = undefined;
   preparingQuit = true;

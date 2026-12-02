@@ -14,7 +14,7 @@ import {
 } from "electron";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, release as systemRelease } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { clearSecretServiceTestData, type DesktopIdentity } from "@octant/host-runtime";
@@ -51,7 +51,9 @@ import { installCanvasFrameGuards, isolateEachCanvasFrameDocument } from "./canv
 import { openNightlyClientWindow } from "./nightlyClientWindow";
 import { createNightlyClientRecovery } from "./nightlyClientRecovery";
 import { createNightlyAppUpdates } from "./nightlyAppUpdates";
+import { createPortableImagePort } from "./portableImageUpdate";
 import { resolveUpdateFeedBaseUrl } from "./appUpdateFeed";
+import { nativeMaterialSupported } from "./windowPresentation";
 import {
   acknowledgeWhatsNew,
   loadBundledWhatsNew,
@@ -72,6 +74,19 @@ import {
   createRelaunchIntent,
   nightlyTestDataSupported,
 } from "./nightlyTestData";
+
+export function resolveNightlyHostCapabilities(
+  platform: NodeJS.Platform,
+  release: string = systemRelease(),
+) {
+  return {
+    sidebarVibrancySupported: nativeMaterialSupported(platform, release),
+    liveBrowserSupported: true,
+    embeddedBrowserSupported: true,
+    liveSimulatorFrameSupported: false,
+    liveAndroidFrameSupported: false,
+  };
+}
 
 /** Ordinary client entry: this module never imports the host-owning main. */
 export async function runNightlyClient(
@@ -243,13 +258,9 @@ export async function runNightlyClient(
   register(DESKTOP_IPC_CHANNELS.filesCloseReply, (event, payload) =>
     filesClose.reply(owns(event), payload),
   );
-  register(DESKTOP_IPC_CHANNELS.hostCapabilities, () => ({
-    sidebarVibrancySupported: process.platform === "darwin",
-    liveBrowserSupported: true,
-    embeddedBrowserSupported: true,
-    liveSimulatorFrameSupported: false,
-    liveAndroidFrameSupported: false,
-  }));
+  register(DESKTOP_IPC_CHANNELS.hostCapabilities, () =>
+    resolveNightlyHostCapabilities(process.platform),
+  );
   const presentations = new Map<number, NightlyBrowserPresentation>();
   const closingPresentations = new Set<Promise<void>>();
   supported.add(DESKTOP_IPC_CHANNELS.browserHumanPresentation);
@@ -716,6 +727,18 @@ export async function runNightlyClient(
           }
         },
       },
+      portableImage: createPortableImagePort({
+        quit: () => {
+          // Mark updater teardown before `app.quit()` so a concurrent Files
+          // prompt or interactive quit check cannot block the replacement
+          // AppImage while it waits for this PID to exit.
+          updating = true;
+          filesClose.releaseAll();
+          acceptedQuit = true;
+          updates?.dispose();
+          app.quit();
+        },
+      }),
       feedBaseUrl: resolveUpdateFeedBaseUrl(process.env),
       app: {
         version: decodeAppVersion(app.getVersion()),

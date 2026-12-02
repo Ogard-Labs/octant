@@ -3,6 +3,7 @@ import { SidebarBackgroundListResult, SidebarBackgroundMetadata } from "@octant/
 import { decodeHostAnswer } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
+import { isApplePlatform, type PlatformNavigator } from "../platform";
 import type { GlassRefusalReason, OctantHostBridge, ResolvedSidebarMaterial } from "./hostBridge";
 
 export function useResolvedMaterial(
@@ -156,22 +157,43 @@ export function useHostReportedGlassRefusal(
  * The sentence Settings shows beside the Glass control while Glass is
  * chosen but the window is opaque. It always names the reason.
  */
-export function glassOffNote(refusal: GlassRefusalReason | null, hostPresent: boolean): string {
+export function glassOffNote(
+  refusal: GlassRefusalReason | null,
+  hostPresent: boolean,
+  navigatorLike: PlatformNavigator | undefined = globalThis.navigator,
+): string {
   if (!hostPresent) {
     return "Glass is off because a browser window has no material to frost.";
   }
+  const apple = isApplePlatform(navigatorLike);
+  const windows = !apple && isWindowsPlatform(navigatorLike);
   switch (refusal) {
     case "unsupported-platform":
       return "Glass is off because this system has no window material.";
     case "reduced-transparency":
-      return "Glass is off because macOS Reduce transparency is on.";
+      return apple
+        ? "Glass is off because macOS Reduce transparency is on."
+        : windows
+          ? "Glass is off because Windows transparency effects are off."
+          : "Glass is off because system reduced transparency is on.";
     case "increased-contrast":
-      return "Glass is off because macOS Increase contrast is on.";
+      return apple
+        ? "Glass is off because macOS Increase contrast is on."
+        : windows
+          ? "Glass is off because Windows high contrast is on."
+          : "Glass is off because system high contrast is on.";
     case "thermal-pressure":
-      return "Glass is off because this Mac is under thermal pressure.";
+      return apple
+        ? "Glass is off because this Mac is under thermal pressure."
+        : "Glass is off because this computer is under thermal pressure.";
     case null:
       return "Glass is off because the desktop app has not applied it yet.";
   }
+}
+
+function isWindowsPlatform(navigatorLike: PlatformNavigator | undefined): boolean {
+  const reported = navigatorLike?.userAgentData?.platform || navigatorLike?.platform || "";
+  return /^win/i.test(reported);
 }
 
 /**

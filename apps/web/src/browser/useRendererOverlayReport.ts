@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
-import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
+import { hasNonDockRendererOverlay, RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 
 /**
  * Tells the desktop host whenever renderer chrome that native views must not
@@ -13,17 +13,37 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
     const report = hostBridge?.setRendererOverlayOpen;
     if (report === undefined || typeof MutationObserver === "undefined") return;
     let open = false;
+    let nonDockOpen = false;
+    let frame: number | undefined;
     const sync = () => {
       const next = document.querySelector(RENDERER_OVERLAY_SELECTOR) !== null;
-      if (next === open) return;
+      // While the narrow Right Utility Dock dialog is open, `next` is already
+      // true so background Code approval views stay hidden, yet a Browser
+      // surface inside the dock can still open a native extension popup.
+      // Re-reporting `true` when any overlay opens outside the dock dismisses
+      // that popup on the host without changing the IPC contract.
+      const nextNonDock = next && hasNonDockRendererOverlay(RENDERER_OVERLAY_SELECTOR);
+      const shouldReport = next !== open || (nextNonDock && !nonDockOpen);
       open = next;
+      nonDockOpen = nextNonDock;
+      if (!shouldReport) return;
       void report.call(hostBridge, next);
     };
-    const observer = new MutationObserver(sync);
+    // Every DOM insertion anywhere in the document reaches here, streamed
+    // transcript text included. Coalesce to one selector scan per frame and
+    // report only transitions.
+    const observer = new MutationObserver(() => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        sync();
+      });
+    });
     // `hidden` covers overlays that stay mounted while closed, such as the
-    // thread info panel and kept-mounted Base UI popups.
+    // thread info panel and kept-mounted Base UI popups; `data-sidebar-drawer-open`
+    // covers the narrow-viewport sidebar drawer toggling over the workspace.
     observer.observe(document.body, {
-      attributeFilter: ["hidden"],
+      attributeFilter: ["hidden", "data-sidebar-drawer-open"],
       attributes: true,
       childList: true,
       subtree: true,
@@ -31,6 +51,7 @@ export function useRendererOverlayReport(hostBridge: OctantHostBridge | undefine
     sync();
     return () => {
       observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
       if (open) void report.call(hostBridge, false);
     };
   }, [hostBridge]);

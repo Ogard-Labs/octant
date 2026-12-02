@@ -1384,6 +1384,19 @@ describe("desktop packaging boundary", () => {
     expect(createServerRuntimeManifest().dependencies["node-pty"]).toBe("1.1.0");
   });
 
+  it("keeps every server runtime manifest dependency version in sync with the root catalog", async () => {
+    const rootPackage = JSON.parse(
+      await readFile(resolve(repositoryRoot, "package.json"), "utf8"),
+    ) as { readonly workspaces: { readonly catalog: Readonly<Record<string, string>> } };
+    const manifestDependencies = createServerRuntimeManifest().dependencies;
+    for (const [name, version] of Object.entries(manifestDependencies)) {
+      expect(version).toBe(rootPackage.workspaces.catalog[name]);
+    }
+    expect(manifestDependencies["better-sqlite3"]).toBe(
+      rootPackage.workspaces.catalog["better-sqlite3"],
+    );
+  });
+
   it("rejects unresolved internal imports before packaging", () => {
     expect(() =>
       validateBundledInternalRuntime([

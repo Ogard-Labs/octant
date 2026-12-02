@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EmbeddedBrowserAccessibility } from "./EmbeddedBrowserAccessibility";
 import { EmbeddedBrowserTextInput } from "./EmbeddedBrowserTextInput";
+import { hasCoveringRendererOverlay } from "./rendererOverlaySelector";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   decodeHumanBrowserRequest,
@@ -94,7 +95,7 @@ export function EmbeddedBrowserSurface(props: {
         displayed.current === 0 ||
         presentationId === undefined ||
         !element.contains(document.activeElement) ||
-        document.querySelector(props.overlaySelector) !== null
+        hasCoveringRendererOverlay(props.overlaySelector, element)
       )
         return;
       void execute({
@@ -129,7 +130,7 @@ export function EmbeddedBrowserSurface(props: {
             rect.width > 0 &&
             rect.height > 0 &&
             element.getClientRects().length > 0 &&
-            document.querySelector(props.overlaySelector) === null,
+            !hasCoveringRendererOverlay(props.overlaySelector, element),
         };
         visible = layout.visible;
         const serialized = JSON.stringify(layout);
