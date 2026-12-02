@@ -3,10 +3,13 @@ import {
   PROJECT_HOOK_RUN_RECORDED,
   decodeEventActor,
   decodeProjectHookRun,
+  decodeThreadRetentionThreadId,
   type ProjectHookRun,
 } from "@octant/contracts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { Journal } from "../persistence/journal";
+import type { SqliteConnection } from "../persistence/sqlitePort";
+import { readThreadPurgeTombstone } from "../persistence/threadRetentionProjection";
 
 const AGGREGATE_TYPE = "project-hook-run";
 const READ_LIMIT = 100;
@@ -20,25 +23,37 @@ function runIdentity(run: Pick<ProjectHookRun, "mode" | "threadId" | "operationI
 }
 
 /** The transcript reads directly from the journal; there is no second copy of hook output. */
-export function createProjectHookJournal(journal: Journal) {
+export function createProjectHookJournal(journal: Journal, connection: SqliteConnection) {
   return {
     record(run: ProjectHookRun) {
-      const aggregate = runIdentity(run);
-      const previous = journal.latestAggregateEvent(aggregate);
-      if (previous !== undefined && run.followUp === undefined) return;
-      const event = {
-        eventId: randomUUID(),
-        eventName: PROJECT_HOOK_RUN_RECORDED,
-        eventVersion: 1,
-        correlationId: run.operationId,
-        actor: decodeEventActor({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID }),
-        occurredAt: run.finishedAt,
-        payload: run,
-      };
-      journal.append({
-        aggregate,
-        expectedVersion: previous?.aggregateVersion ?? 0,
-        events: [event],
+      journal.transaction(() => {
+        // A command can finish after retention has already erased its thread.
+        if (
+          readThreadPurgeTombstone(
+            connection,
+            run.mode,
+            decodeThreadRetentionThreadId(run.threadId),
+          )
+        )
+          return;
+        const aggregate = runIdentity(run);
+        const previous = journal.latestAggregateEvent(aggregate);
+        if (previous !== undefined && run.followUp === undefined) return;
+        journal.append({
+          aggregate,
+          expectedVersion: previous?.aggregateVersion ?? 0,
+          events: [
+            {
+              eventId: randomUUID(),
+              eventName: PROJECT_HOOK_RUN_RECORDED,
+              eventVersion: 1,
+              correlationId: run.operationId,
+              actor: decodeEventActor({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID }),
+              occurredAt: run.finishedAt,
+              payload: run,
+            },
+          ],
+        });
       });
     },
     read(run: Pick<ProjectHookRun, "mode" | "threadId" | "operationId" | "hookId">) {

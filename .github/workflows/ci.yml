@@ -112,6 +112,7 @@ jobs:
           bun run --cwd apps/server test --
           src/process/macosSandboxScopeProcess.test.ts src/process/macosSandboxSupervisorProcess.test.ts
           src/process/sandboxLaunchPolicyProcess.test.ts src/process/claudeApprovalProcess.test.ts
+          src/projectHooks/projectHookRunner.process.test.ts
 
   # One machine ran every step below in a row and took about 28 minutes, 25 of
   # them in the web and server suites. The jobs now run side by side, and the
@@ -416,7 +417,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -465,7 +466,8 @@ jobs:
     # Skipped on a draft along with the jobs it needs. A draft cannot merge, and
     # marking it ready runs this again before the merge queue runs it once more.
     if: always() && github.event.pull_request.draft != true
-    needs: [scope, static, packages, web, server, server-process, sandbox-native]
+    needs:
+      [scope, static, packages, web, server, server-process, sandbox-native, node-compatibility]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -473,7 +475,7 @@ jobs:
           SCOPE_RESULT: ${{ needs.scope.result }}
           STATIC_RESULT: ${{ needs.static.result }}
           CODE_SCOPE: ${{ needs.scope.outputs.code }}
-          CODE_RESULTS: ${{ needs.packages.result }} ${{ needs.web.result }} ${{ needs.server.result }} ${{ needs.server-process.result }} ${{ needs.sandbox-native.result }}
+          CODE_RESULTS: ${{ needs.packages.result }} ${{ needs.web.result }} ${{ needs.server.result }} ${{ needs.server-process.result }} ${{ needs.sandbox-native.result }} ${{ needs.node-compatibility.result }}
         run: |
           echo "scope=$SCOPE_RESULT static=$STATIC_RESULT code=$CODE_SCOPE jobs=($CODE_RESULTS)"
           [ "$SCOPE_RESULT" = "success" ] || exit 1

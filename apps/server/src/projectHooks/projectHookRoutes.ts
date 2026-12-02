@@ -103,6 +103,9 @@ export function createProjectHookRoutes(options: {
         },
         hook,
       );
+      if (!admitted()) return respond({ error: "The window is no longer available." }, 403);
+      if (!current())
+        return respond({ error: "The Project folder or hook is no longer available." }, 409);
       return run === undefined
         ? respond({ error: "The hook is already running." }, 409)
         : respond(run);

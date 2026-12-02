@@ -29,7 +29,7 @@ const hookPrompt = "Follow up on the observed Project file change.";
 const reply = "The fixture turn completed.";
 
 async function startProvider(onTurn: (ordinal: number) => Promise<void>) {
-  const prompts: Array<string | undefined> = [];
+  const prompts: Array<ReadonlyArray<string>> = [];
   const errors: Array<unknown> = [];
   const server = createServer(async (request, response) => {
     const json = (data: unknown) => {
@@ -54,9 +54,11 @@ async function startProvider(onTurn: (ordinal: number) => Promise<void>) {
         const body = JSON.parse(await text(request)) as {
           readonly messages: ReadonlyArray<{ readonly role: string; readonly content: string }>;
         };
-        const prompt = body.messages.findLast(({ role }) => role === "user")?.content;
+        const userMessages = body.messages
+          .filter(({ role }) => role === "user")
+          .map(({ content }) => content);
         let message;
-        if (prompt?.includes(OCTANT_CAPABILITY_ECHO_TOOL_NAME)) {
+        if (userMessages.some((content) => content.includes(OCTANT_CAPABILITY_ECHO_TOOL_NAME))) {
           message = {
             role: "assistant",
             content: "",
@@ -67,7 +69,7 @@ async function startProvider(onTurn: (ordinal: number) => Promise<void>) {
             ],
           };
         } else {
-          prompts.push(prompt);
+          prompts.push(userMessages);
           await onTurn(prompts.length);
           message = { role: "assistant", content: reply };
         }
@@ -327,9 +329,9 @@ it("starts two host follow-up turns for observed Work file changes and reports t
               });
             });
             expect(fixture.prompts).toEqual([
-              expect.stringContaining(personPrompt),
-              expect.stringContaining(hookPrompt),
-              expect.stringContaining(hookPrompt),
+              expect.arrayContaining([expect.stringContaining(personPrompt)]),
+              expect.arrayContaining([expect.stringContaining(hookPrompt)]),
+              expect.arrayContaining([expect.stringContaining(hookPrompt)]),
             ]);
             const admissions = journal
               .replayAggregateTypeForThread({

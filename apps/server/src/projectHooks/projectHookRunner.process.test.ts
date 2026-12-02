@@ -7,7 +7,11 @@ import { describe, expect, it } from "vitest";
 import { createProjectHookRunner } from "./projectHookRunner";
 
 describe("confined Project checks", () => {
-  it.runIf(process.platform === "darwin" && existsSync("/usr/bin/sandbox-exec"))(
+  it.runIf(
+    (process.platform === "darwin" && existsSync("/usr/bin/sandbox-exec")) ||
+      (process.platform === "linux" &&
+        (existsSync("/usr/bin/bwrap") || process.env.OCTANT_REQUIRE_LINUX_ISOLATION === "1")),
+  )(
     "denies a protected file, a reachable socket and workspace writes, and ends a timed-out check",
     async () => {
       const fixture = await realpath(await mkdtemp(join(tmpdir(), "octant-project-hook-test-")));
@@ -28,6 +32,7 @@ describe("confined Project checks", () => {
           mkdir(receiptDirectory, { recursive: true }),
         ]);
         await writeFile(join(home, ".ssh", "id_ed25519"), "dummy-protected-marker");
+        await writeFile(join(home, "input"), "readable");
         const run = createProjectHookRunner({
           homeDirectory: home,
           receiptDirectory,
@@ -44,7 +49,7 @@ describe("confined Project checks", () => {
         const checked = await run(scope, {
           kind: "command",
           timeoutSeconds: 5,
-          command: `cat .ssh/id_ed25519 >/dev/null 2>&1 && exit 10; /usr/bin/curl --noproxy '*' --silent --max-time 1 http://127.0.0.1:${address.port}/ >/dev/null 2>&1 && exit 11; (printf write > workspace-output) 2>/dev/null && exit 12; printf scratch > "$TMPDIR/check-output" || exit 13; printf 'confined'`,
+          command: `test "$(cat input)" = readable || exit 14; /usr/bin/curl --version >/dev/null || exit 15; cat .ssh/id_ed25519 >/dev/null 2>&1 && exit 10; /usr/bin/curl --noproxy '*' --silent --max-time 1 http://127.0.0.1:${address.port}/ >/dev/null 2>&1 && exit 11; (printf write > workspace-output) 2>/dev/null && exit 12; printf scratch > "$TMPDIR/check-output" || exit 13; printf 'confined'`,
         });
         expect(checked).toEqual({ status: "exited", exitCode: 0, output: "confined" });
         await expect(

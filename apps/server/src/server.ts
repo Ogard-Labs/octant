@@ -1166,7 +1166,10 @@ export function startOctantServer(
       windowAuthorityStore,
     });
     let threadWaitsService: ThreadWaitsService | undefined;
-    const projectHookJournal = createProjectHookJournal(persistence.journal);
+    const projectHookJournal = createProjectHookJournal(
+      persistence.journal,
+      persistence.connection,
+    );
     const projectHooks = new ProjectHookService(
       createProjectHookRunner({
         root: join(providerDataDirectory, "project-hooks"),

@@ -12,7 +12,11 @@ import {
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
-import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
+import {
+  Persistence,
+  makePersistenceLive,
+  type PersistenceService,
+} from "../persistence/persistenceService";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createProjectHookJournal } from "./projectHookJournal";
@@ -40,34 +44,33 @@ const run = decodeProjectHookRun({
   finishedAt: timestamp,
 });
 
+function withPersistence<T>(
+  directory: string,
+  read: (persistence: PersistenceService) => Promise<T>,
+) {
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const persistence = yield* Persistence;
+        return yield* Effect.promise(() => read(persistence));
+      }).pipe(
+        Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => timestamp })),
+      ),
+    ),
+  );
+}
+
 describe("Project hook results", () => {
   it("replays a result from the journal and allows a paired read without exposing manual controls", async () => {
     const directory = await mkdtemp(join(tmpdir(), "octant-hook-journal-"));
     try {
-      const withPersistence = <T>(
-        read: (
-          persistence: import("../persistence/persistenceService").PersistenceService,
-        ) => Promise<T>,
-      ) =>
-        Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const persistence = yield* Persistence;
-              return yield* Effect.promise(() => read(persistence));
-            }).pipe(
-              Effect.provide(
-                makePersistenceLive({ dataDirectory: directory, clock: () => timestamp }),
-              ),
-            ),
-          ),
-        );
-      await withPersistence(async ({ journal }) => {
-        const hooks = createProjectHookJournal(journal);
+      await withPersistence(directory, async ({ journal, connection }) => {
+        const hooks = createProjectHookJournal(journal, connection);
         hooks.record(run);
         hooks.record({ ...run, followUp: "limit-reached" });
       });
-      await withPersistence(async ({ journal }) => {
-        const hooks = createProjectHookJournal(journal);
+      await withPersistence(directory, async ({ journal, connection }) => {
+        const hooks = createProjectHookJournal(journal, connection);
         const windows = new WindowAuthorityStore();
         windows.register({ windowId, capability, now: Date.now() });
         const command = vi.fn();
@@ -135,6 +138,79 @@ describe("Project hook results", () => {
         expect(command).not.toHaveBeenCalled();
         lifetime.abort();
         expect((await route(pairedRead))?.status).toBe(403);
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to return manual hook output when its window was revoked during the check", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-hook-revocation-"));
+    try {
+      await withPersistence(directory, async ({ journal, connection }) => {
+        const hooks = createProjectHookJournal(journal, connection);
+        const windows = new WindowAuthorityStore();
+        windows.register({ windowId, capability, now: Date.now() });
+        const started = Promise.withResolvers<void>();
+        const finished = Promise.withResolvers<void>();
+        const service = new ProjectHookService(
+          async () => {
+            started.resolve();
+            await finished.promise;
+            return { status: "exited", exitCode: 0, output: "Private check output" };
+          },
+          hooks.record,
+          () => timestamp,
+        );
+        const route = createProjectHookRoutes({
+          windows,
+          journal: hooks,
+          service,
+          canRead: () => true,
+          manualHooks: () => [
+            {
+              id: hookId,
+              name: run.name,
+              event: "manual",
+              enabled: true,
+              action: { kind: "command", command: "true", timeoutSeconds: 5 },
+              onFailure: "report",
+            },
+          ],
+          manualScope: async () => ({ root: "/project", current: () => true }),
+        });
+        const pending = route(
+          new Request(`http://127.0.0.1${RUN_PROJECT_HOOK_PATH}`, {
+            method: "POST",
+            headers: { "x-octant-window-capability": capability },
+            body: JSON.stringify({ mode: "work", threadId, hookId, operationId }),
+          }),
+        );
+        await started.promise;
+        windows.revoke(windowId);
+        finished.resolve();
+        const response = await pending;
+        expect(response?.status).toBe(403);
+        expect(await response?.text()).not.toContain("Private check output");
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("does not append a check result after its thread has been purged", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-hook-purged-"));
+    try {
+      await withPersistence(directory, async ({ journal, connection }) => {
+        const hooks = createProjectHookJournal(journal, connection);
+        connection
+          .prepare(
+            "INSERT INTO thread_purge_tombstone (mode, thread_id, purged_at, last_sequence) VALUES (?, ?, ?, 1)",
+          )
+          .run(run.mode, run.threadId, timestamp);
+        hooks.record(run);
+        expect(hooks.recent(run)).toEqual([]);
+        expect(hooks.read(run)).toBeUndefined();
       });
     } finally {
       await rm(directory, { recursive: true, force: true });
