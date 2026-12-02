@@ -98,20 +98,22 @@ export function phoneFromPad(layout: PadLayout): {
   const root =
     layout.place === "inbox" ? "inboxRoot" : layout.place === "prs" ? "prsRoot" : "threadsRoot";
   const stage: ReadonlyArray<CarriedPage> =
-    layout.thread !== undefined
-      ? [
-          {
-            name: "thread",
-            params: {
-              row: layout.thread.row,
-              ...(layout.thread.focusTurnId === undefined
-                ? {}
-                : { focusTurnId: layout.thread.focusTurnId }),
-            },
-          },
-        ]
-      : layout.place === "prs" && layout.pullRequest !== undefined
+    layout.place === "prs"
+      ? layout.pullRequest !== undefined
         ? [{ name: "pullRequest", params: layout.pullRequest }]
+        : []
+      : layout.thread !== undefined
+        ? [
+            {
+              name: "thread",
+              params: {
+                row: layout.thread.row,
+                ...(layout.thread.focusTurnId === undefined
+                  ? {}
+                  : { focusTurnId: layout.thread.focusTurnId }),
+              },
+            },
+          ]
         : [];
   return { place: layout.place, routes: [{ name: root }, ...stage, ...layout.pages] };
 }

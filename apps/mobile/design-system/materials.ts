@@ -83,12 +83,12 @@ export function glassChromeStyle(
     borderRadius: radius,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: recipe.borderColor,
-    overflow: "hidden",
   };
 
   if (Platform.OS === "web") {
     return {
       ...base,
+      overflow: "hidden",
       ...({
         backdropFilter: `blur(${recipe.blurIntensity}px)`,
         WebkitBackdropFilter: `blur(${recipe.blurIntensity}px)`,
@@ -97,10 +97,15 @@ export function glassChromeStyle(
     };
   }
 
+  // Android draws elevation shadows behind translucent fills (creating a muddy
+  // dark box), so only iOS receives the outer drop shadow; callers clip child
+  // content on an inner wrapper rather than putting `overflow: "hidden"` on
+  // the shadow-bearing view.
   if (Platform.OS === "android") {
-    // Android's elevation draws a grey drop shadow underneath translucent fills,
-    // so glass surfaces rely on their hairline stroke instead of elevation.
-    return base;
+    return {
+      ...base,
+      overflow: "hidden",
+    };
   }
 
   return {

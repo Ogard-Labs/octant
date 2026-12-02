@@ -25,6 +25,8 @@ import { useReduceMotion } from "./useReduceMotion";
 export function ImagePreviewModal(props: ImagePreviewModalProps) {
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
+  const imageWidth = Math.max(200, width - space.lg);
+  const imageHeight = Math.max(200, height - 140);
   const reduceMotion = useReduceMotion();
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
@@ -33,21 +35,17 @@ export function ImagePreviewModal(props: ImagePreviewModalProps) {
   const savedTranslateX = useSharedValue(0);
   const savedTranslateY = useSharedValue(0);
 
-  const imageWidth = Math.max(200, width - space.lg);
-  const imageHeight = Math.max(200, height - 140);
-
+  // Reset zoom and pan whenever the preview opens on a new image or closes.
   useEffect(() => {
-    if (!props.visible) {
-      scale.value = 1;
-      savedScale.value = 1;
-      translateX.value = 0;
-      translateY.value = 0;
-      savedTranslateX.value = 0;
-      savedTranslateY.value = 0;
-    }
+    scale.value = 1;
+    savedScale.value = 1;
+    translateX.value = 0;
+    translateY.value = 0;
+    savedTranslateX.value = 0;
+    savedTranslateY.value = 0;
   }, [
-    props.visible,
     props.uri,
+    props.visible,
     savedScale,
     savedTranslateX,
     savedTranslateY,
@@ -56,59 +54,74 @@ export function ImagePreviewModal(props: ImagePreviewModalProps) {
     translateY,
   ]);
 
-  const pinch = Gesture.Pinch()
-    .onUpdate((event) => {
-      const nextScale = Math.max(1, Math.min(4, savedScale.value * event.scale));
-      scale.value = nextScale;
-      if (nextScale <= 1.01) {
-        translateX.value = 0;
-        translateY.value = 0;
-      }
-    })
-    .onEnd(() => {
-      savedScale.value = scale.value;
-      if (scale.value <= 1.01) {
-        savedTranslateX.value = 0;
-        savedTranslateY.value = 0;
-        translateX.value = 0;
-        translateY.value = 0;
-      }
-    });
+  const gesture = useMemo(() => {
+    const clamp = (value: number, limit: number) => {
+      "worklet";
+      return Math.max(-limit, Math.min(limit, value));
+    };
+    const pinch = Gesture.Pinch()
+      .onUpdate((event) => {
+        const nextScale = Math.max(1, Math.min(4, savedScale.value * event.scale));
+        scale.value = nextScale;
+        const maxX = ((nextScale - 1) * imageWidth) / 2;
+        const maxY = ((nextScale - 1) * imageHeight) / 2;
+        translateX.value = clamp(translateX.value, maxX);
+        translateY.value = clamp(translateY.value, maxY);
+      })
+      .onEnd(() => {
+        savedScale.value = scale.value;
+        if (scale.value <= 1.01) {
+          translateX.value = reduceMotion ? 0 : withSpring(0);
+          translateY.value = reduceMotion ? 0 : withSpring(0);
+          savedTranslateX.value = 0;
+          savedTranslateY.value = 0;
+        } else {
+          savedTranslateX.value = translateX.value;
+          savedTranslateY.value = translateY.value;
+        }
+      });
 
-  const pan = Gesture.Pan()
-    .onUpdate((event) => {
-      if (scale.value <= 1.01) return;
-      const maxX = ((scale.value - 1) * imageWidth) / 2;
-      const maxY = ((scale.value - 1) * imageHeight) / 2;
-      translateX.value = Math.max(
-        -maxX,
-        Math.min(maxX, savedTranslateX.value + event.translationX),
-      );
-      translateY.value = Math.max(
-        -maxY,
-        Math.min(maxY, savedTranslateY.value + event.translationY),
-      );
-    })
-    .onEnd(() => {
-      savedTranslateX.value = translateX.value;
-      savedTranslateY.value = translateY.value;
-    });
+    const pan = Gesture.Pan()
+      .minPointers(1)
+      .maxPointers(2)
+      .onUpdate((event) => {
+        if (scale.value <= 1.01) return;
+        const maxX = ((scale.value - 1) * imageWidth) / 2;
+        const maxY = ((scale.value - 1) * imageHeight) / 2;
+        translateX.value = clamp(savedTranslateX.value + event.translationX, maxX);
+        translateY.value = clamp(savedTranslateY.value + event.translationY, maxY);
+      })
+      .onEnd(() => {
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
+      });
 
-  const doubleTap = Gesture.Tap()
-    .numberOfTaps(2)
-    .onEnd(() => {
-      const next = scale.value > 1.2 ? 1 : 2.5;
-      scale.value = reduceMotion ? next : withSpring(next);
-      savedScale.value = next;
-      if (next === 1) {
-        translateX.value = reduceMotion ? 0 : withSpring(0);
-        translateY.value = reduceMotion ? 0 : withSpring(0);
-        savedTranslateX.value = 0;
-        savedTranslateY.value = 0;
-      }
-    });
+    const doubleTap = Gesture.Tap()
+      .numberOfTaps(2)
+      .onEnd(() => {
+        const next = scale.value > 1.2 ? 1 : 2.5;
+        scale.value = reduceMotion ? next : withSpring(next);
+        savedScale.value = next;
+        if (next === 1) {
+          translateX.value = reduceMotion ? 0 : withSpring(0);
+          translateY.value = reduceMotion ? 0 : withSpring(0);
+          savedTranslateX.value = 0;
+          savedTranslateY.value = 0;
+        }
+      });
 
-  const gesture = Gesture.Simultaneous(pinch, pan, doubleTap);
+    return Gesture.Simultaneous(pinch, pan, doubleTap);
+  }, [
+    imageHeight,
+    imageWidth,
+    reduceMotion,
+    savedScale,
+    savedTranslateX,
+    savedTranslateY,
+    scale,
+    translateX,
+    translateY,
+  ]);
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: translateX.value },

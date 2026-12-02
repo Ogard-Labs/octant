@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPollGuard } from "./pollGuard";
+import { createPollGuard, samePolledValue } from "./pollGuard";
 
 describe("poll guard", () => {
   it("skips a timer tick while a request is still in flight", () => {
@@ -30,5 +30,13 @@ describe("poll guard", () => {
     guard.dispose();
     if (ticket !== undefined) expect(guard.finish(ticket)).toBe(false);
     expect(guard.start({ force: true })).toBeUndefined();
+  });
+
+  it("treats structurally equal polled arrays and records as unchanged", () => {
+    expect(samePolledValue([], [])).toBe(true);
+    expect(samePolledValue([{ id: "a", count: 1 }], [{ id: "a", count: 1 }])).toBe(true);
+    expect(samePolledValue([{ id: "a", count: 1 }], [{ id: "a", count: 2 }])).toBe(false);
+    expect(samePolledValue(new Date(1000), new Date(1000))).toBe(true);
+    expect(samePolledValue(new Date(1000), new Date(2000))).toBe(false);
   });
 });

@@ -86,6 +86,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
   const [prQuery, setPrQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<TextInputRef>(null);
 
   useEffect(() => {
@@ -390,7 +391,11 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         pointerEvents="none"
         style={styles.searchFade}
       />
-      <KeyboardRoom style={styles.searchDock}>
+      <KeyboardRoom
+        enabled={searchFocused}
+        leaves={Math.max(insets.bottom, 12)}
+        style={styles.searchDock}
+      >
         <LiquidGlassSurface contentStyle={styles.searchRow} interactive radius={24}>
           <Icon color={colors.textSecondary} name="search" size={19} />
           <TextInput
@@ -398,7 +403,9 @@ export function PadWorkbench(props: PadWorkbenchProps) {
             autoCapitalize="none"
             autoCorrect={false}
             clearButtonMode="never"
+            onBlur={() => setSearchFocused(false)}
             onChangeText={setActiveQuery}
+            onFocus={() => setSearchFocused(true)}
             placeholder={searchPlaceholder}
             placeholderTextColor={colors.textTertiary}
             ref={searchInputRef}
@@ -447,6 +454,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         onOpenSettings={props.onOpenSettings}
         onSelectPlace={props.onSelectPlace}
         prominentAction={prominentAction}
+        rightInset={insets.right}
         settingsNotice={settingsNotice}
         settingsOpen={props.settingsOpen}
         topInset={topInset}

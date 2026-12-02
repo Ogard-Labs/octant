@@ -201,6 +201,103 @@ describe("dictation on the phone", () => {
     expect(run.dictation.view()).toEqual({ kind: "idle" });
     expect(run.notices.at(-1)).toBe("Allow microphone access in Settings to dictate.");
   });
+
+  it("drops a late transcript instead of appending it after cancel during transcription", async () => {
+    let finishTranscribe: ((result: MobileTranscriptionResult) => void) | undefined;
+    const run = fixture({
+      transcribe: () =>
+        new Promise<MobileTranscriptionResult>((resolve) => {
+          finishTranscribe = resolve;
+        }),
+    });
+    run.dictation.setReady(true);
+    await run.dictation.press();
+    const finishing = run.dictation.press();
+    await vi.waitFor(() => expect(run.dictation.view()).toEqual({ kind: "transcribing" }));
+    await run.dictation.cancel();
+    expect(run.dictation.view()).toEqual({ kind: "idle" });
+    finishTranscribe?.({ status: "transcribed", text: "stale text" });
+    await finishing;
+    expect(run.appendToDraft).not.toHaveBeenCalled();
+    expect(run.draft()).toBe("Please");
+  });
+
+  it("does not let a canceled transcription discard a newly started recording", async () => {
+    const resolves: Array<(result: MobileTranscriptionResult) => void> = [];
+    const run = fixture({
+      transcribe: () =>
+        new Promise<MobileTranscriptionResult>((resolve) => {
+          resolves.push(resolve);
+        }),
+    });
+    run.dictation.setReady(true);
+    await run.dictation.press();
+    const firstFinish = run.dictation.press();
+    await vi.waitFor(() => expect(resolves).toHaveLength(1));
+
+    await run.dictation.cancel();
+    expect(run.events).toEqual(["start", "stop", "transcribe", "discard"]);
+
+    // Start a fresh recording before the canceled transcription resolves.
+    await run.dictation.press();
+    expect(run.dictation.view()).toEqual({ kind: "recording" });
+    expect(run.events).toEqual(["start", "stop", "transcribe", "discard", "start"]);
+
+    // Late resolution of the canceled transcription must not touch the active recording.
+    resolves[0]?.({ status: "transcribed", text: "stale text" });
+    await firstFinish;
+    expect(run.dictation.view()).toEqual({ kind: "recording" });
+    expect(run.events).toEqual(["start", "stop", "transcribe", "discard", "start"]);
+    expect(run.appendToDraft).not.toHaveBeenCalled();
+
+    // Completing the second recording still works normally.
+    const secondFinish = run.dictation.press();
+    await vi.waitFor(() => expect(resolves).toHaveLength(2));
+    resolves[1]?.({ status: "transcribed", text: "fresh text" });
+    await secondFinish;
+    expect(run.draft()).toBe("Please fresh text");
+    expect(run.events).toEqual([
+      "start",
+      "stop",
+      "transcribe",
+      "discard",
+      "start",
+      "stop",
+      "transcribe",
+      "discard",
+    ]);
+  });
+
+  it("serializes a new recording behind a canceled stop before touching the recorder", async () => {
+    let finishStop:
+      | ((result: { readonly status: "recorded"; readonly clip: RecordedVoiceClip }) => void)
+      | undefined;
+    const run = fixture({
+      recorder: {
+        stop: vi.fn(
+          () =>
+            new Promise<{ readonly status: "recorded"; readonly clip: RecordedVoiceClip }>(
+              (resolve) => {
+                finishStop = resolve;
+              },
+            ),
+        ),
+      },
+    });
+    run.dictation.setReady(true);
+    await run.dictation.press();
+    const firstFinish = run.dictation.press();
+    await vi.waitFor(() => expect(finishStop).toBeDefined());
+
+    await run.dictation.cancel();
+    const secondStart = run.dictation.press();
+    expect(run.recorder.start).toHaveBeenCalledTimes(1);
+
+    finishStop?.({ status: "recorded", clip });
+    await Promise.all([firstFinish, secondStart]);
+    expect(run.events).toEqual(["start", "discard", "start"]);
+    expect(run.dictation.view()).toEqual({ kind: "recording" });
+  });
 });
 
 describe("appending a transcript", () => {

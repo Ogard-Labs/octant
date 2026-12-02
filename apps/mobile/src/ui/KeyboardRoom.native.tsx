@@ -16,7 +16,12 @@ export function KeyboardRoom(props: KeyboardRoomProps) {
   const leaves = props.leaves ?? 0;
   const offset = useMemo(() => ({ closed: 0, opened: leaves }), [leaves]);
   return (
-    <KeyboardStickyView offset={offset} style={props.style} testID={props.testID}>
+    <KeyboardStickyView
+      enabled={props.enabled ?? true}
+      offset={offset}
+      style={props.style}
+      testID={props.testID}
+    >
       {props.children}
     </KeyboardStickyView>
   );

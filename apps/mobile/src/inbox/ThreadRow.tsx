@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -100,7 +100,7 @@ export const LARGE_TEXT = 1.4;
  * glyph where it has one, its second line naming the Project as well, so the
  * Project needs no badge of its own there.
  */
-export function ThreadRow(props: {
+export const ThreadRow = memo(function ThreadRow(props: {
   readonly row: MobileInboxRow;
   readonly last: boolean;
   readonly onOpen: (row: MobileInboxRow) => void;
@@ -435,4 +435,4 @@ export function ThreadRow(props: {
       </ThreadRowMenu>
     </ThreadRowSwipe>
   );
-}
+});

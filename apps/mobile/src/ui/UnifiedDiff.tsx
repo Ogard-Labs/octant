@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "./Text";
 import { LegendList } from "@legendapp/list/react-native";
@@ -149,6 +149,10 @@ export function UnifiedDiff(props: {
       }),
     [colors, digits, fontScale],
   );
+  const extraData = useMemo(
+    () => ({ oldColours, newColours, draftsByKey }),
+    [draftsByKey, newColours, oldColours],
+  );
   return (
     <View style={diffStyles.frame} testID={props.testID ?? "mobile-pane-review-diff"}>
       <LegendList
@@ -159,7 +163,7 @@ export function UnifiedDiff(props: {
         data={lines}
         estimatedItemSize={Math.ceil(18 * fontScale)}
         // The colours arrive after the first draw; rows on screen draw again then.
-        extraData={[oldColours, newColours, props.draftLineComments]}
+        extraData={extraData}
         keyExtractor={(_line, index) => String(index)}
         ListHeaderComponent={
           <Text style={diffStyles.path}>
@@ -241,7 +245,7 @@ function diffRowLabel(line: NumberedDiffLine): string {
   return number === undefined ? `${head}: ${text}` : `${head} ${number}: ${text}`;
 }
 
-function DiffRow(props: {
+const DiffRow = memo(function DiffRow(props: {
   readonly line: NumberedDiffLine;
   /** The line's syntax colours, without its mark; absent while plain. */
   readonly runs: ReadonlyArray<CodeToken> | undefined;
@@ -332,4 +336,4 @@ function DiffRow(props: {
       ))}
     </View>
   );
-}
+});

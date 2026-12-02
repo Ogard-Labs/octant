@@ -28,23 +28,28 @@ export function ThemeProvider(props: {
   const systemScheme = useColorScheme();
   const [reduceTransparency, setReduceTransparency] = useState(false);
   useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled?.()
-      .then((enabled) => {
-        if (alive) setReduceTransparency(enabled);
-      })
-      .catch(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener?.(
-      "reduceTransparencyChanged",
-      setReduceTransparency,
-    );
+    let active = true;
+    if (typeof AccessibilityInfo?.isReduceTransparencyEnabled === "function") {
+      void AccessibilityInfo.isReduceTransparencyEnabled()
+        .then((enabled) => {
+          if (active) setReduceTransparency(enabled);
+        })
+        .catch(() => undefined);
+    }
+    const subscription =
+      typeof AccessibilityInfo?.addEventListener === "function"
+        ? AccessibilityInfo.addEventListener("reduceTransparencyChanged", (enabled) => {
+            if (active) setReduceTransparency(enabled);
+          })
+        : undefined;
     return () => {
-      alive = false;
+      active = false;
       subscription?.remove();
     };
   }, []);
-  const requestedSurfaceStyle = props.surfaceStyle ?? "glass";
-  const surfaceStyle: SurfaceStylePreference = reduceTransparency ? "flat" : requestedSurfaceStyle;
+  const surfaceStyle: SurfaceStylePreference = reduceTransparency
+    ? "flat"
+    : (props.surfaceStyle ?? "glass");
   const value = useMemo(() => {
     const scheme = resolveThemeScheme(props.preference, systemScheme);
     return {

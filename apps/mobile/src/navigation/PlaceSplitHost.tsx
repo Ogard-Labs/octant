@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Easing, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { useReduceMotion } from "../ui/useReduceMotion";
@@ -33,9 +33,10 @@ const SLIDE_MS = 260;
  * took the app down, and built, its columns came up empty (iPad mini
  * Simulator, iOS 27.2, 2026-11-29).
  *
- * The sidebar slides in and out rather than jumping, and leaves once the
- * slide ends (its list keeps its scroll in the place's store); Reduce Motion
- * makes the slide a jump.
+ * The sidebar stays mounted across hide/show and docked/overlay switches so
+ * nested list state and search focus survive; when hidden after its slide it
+ * is taken out of layout and accessibility. Overlay mode drives opacity and
+ * translateX on the native driver, while docked mode animates column width.
  */
 export function PlaceSplitHost(props: PlaceSplitHostProps) {
   const { colors } = useTheme();
@@ -44,54 +45,78 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
   const inspectorWidth = inspectorColumnWidth(props.width);
   const hidden = props.sidebarHidden === true;
   const overlays = props.sidebarOverlays === true;
-  const shown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
-  // Gone once the slide out ends.
+  const dockedShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
+  const overlayShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
+  // Taken out of layout and accessibility once the slide out ends.
   const [settledHidden, setSettledHidden] = useState(hidden);
 
   useEffect(() => {
     if (!hidden) setSettledHidden(false);
     const target = hidden ? 0 : 1;
     if (reduceMotion) {
-      shown.setValue(target);
+      dockedShown.setValue(target);
+      overlayShown.setValue(target);
       if (hidden) setSettledHidden(true);
       return;
     }
-    const slide = Animated.timing(shown, {
+    const active = overlays ? overlayShown : dockedShown;
+    const inactive = overlays ? dockedShown : overlayShown;
+    inactive.setValue(target);
+    const slide = Animated.timing(active, {
       toValue: target,
       duration: SLIDE_MS,
       easing: Easing.out(Easing.cubic),
-      // Beside the stage the column's width moves, which the native driver
-      // cannot animate; over it only the sidebar moves.
-      useNativeDriver: false,
+      useNativeDriver: overlays && Platform.OS !== "web",
     });
     slide.start(({ finished }) => {
       if (finished && hidden) setSettledHidden(true);
     });
     return () => slide.stop();
-  }, [hidden, reduceMotion, shown]);
-
-  const sidebar = (
-    <View
-      pointerEvents={hidden ? "none" : "auto"}
-      style={{ width: listWidth, flex: 1, backgroundColor: colors.sidebar }}
-    >
-      {props.list}
-    </View>
-  );
+  }, [dockedShown, hidden, overlayShown, overlays, reduceMotion]);
 
   return (
     <View style={[styles.row, { backgroundColor: colors.canvas }]} testID="mobile-place-columns">
-      {overlays ? null : (
+      <Animated.View
+        accessibilityElementsHidden={settledHidden}
+        aria-hidden={settledHidden}
+        importantForAccessibility={settledHidden ? "no-hide-descendants" : "auto"}
+        pointerEvents={hidden ? "none" : "auto"}
+        style={[
+          overlays ? styles.overlayHost : styles.dockedHost,
+          overlays
+            ? { width: listWidth }
+            : {
+                width: dockedShown.interpolate({ inputRange: [0, 1], outputRange: [0, listWidth] }),
+                backgroundColor: colors.sidebar,
+              },
+          settledHidden ? styles.hidden : null,
+        ]}
+      >
         <Animated.View
-          style={{
-            width: shown.interpolate({ inputRange: [0, 1], outputRange: [0, listWidth] }),
-            overflow: "hidden",
-            backgroundColor: colors.sidebar,
-          }}
+          style={[
+            styles.sidebarInner,
+            { width: listWidth, backgroundColor: colors.sidebar },
+            overlays
+              ? [
+                  styles.overlaySheet,
+                  {
+                    shadowColor: colors.shadow,
+                    transform: [
+                      {
+                        translateX: overlayShown.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [-listWidth, 0],
+                        }),
+                      },
+                    ],
+                  },
+                ]
+              : null,
+          ]}
         >
-          {settledHidden ? null : sidebar}
+          {props.list}
         </Animated.View>
-      )}
+      </Animated.View>
       <View
         // Behind an open overlaid sidebar the stage is out of reach to a
         // screen reader too, as it is to a finger under the dimmed layer.
@@ -110,46 +135,25 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
         </View>
       ) : null}
       {overlays && !settledHidden ? (
-        <>
-          <Animated.View
-            pointerEvents={hidden ? "none" : "auto"}
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                backgroundColor: withAlpha(colors.shadow, 0.28),
-                opacity: shown,
-              },
-            ]}
-          >
-            <Pressable
-              accessibilityLabel={MOBILE_COPY.toggleSidebarHide}
-              accessibilityRole="button"
-              onPress={props.onDismissSidebar}
-              style={styles.fill}
-              testID="mobile-sidebar-scrim"
-            />
-          </Animated.View>
-          <Animated.View
-            style={[
-              styles.overlay,
-              {
-                width: listWidth,
-                backgroundColor: colors.sidebar,
-                shadowColor: colors.shadow,
-                transform: [
-                  {
-                    translateX: shown.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [-listWidth, 0],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            {sidebar}
-          </Animated.View>
-        </>
+        <Animated.View
+          pointerEvents={hidden ? "none" : "auto"}
+          style={[
+            StyleSheet.absoluteFill,
+            styles.scrim,
+            {
+              backgroundColor: withAlpha(colors.shadow, 0.28),
+              opacity: overlayShown,
+            },
+          ]}
+        >
+          <Pressable
+            accessibilityLabel={MOBILE_COPY.toggleSidebarHide}
+            accessibilityRole="button"
+            onPress={props.onDismissSidebar}
+            style={styles.fill}
+            testID="mobile-sidebar-scrim"
+          />
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -158,14 +162,21 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
 const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: "row" },
   fill: { flex: 1 },
-  overlay: {
+  hidden: { display: "none" },
+  dockedHost: { overflow: "hidden" },
+  overlayHost: {
     position: "absolute",
     top: 0,
     bottom: 0,
     left: 0,
+    zIndex: 3,
+  },
+  sidebarInner: { flex: 1 },
+  overlaySheet: {
     shadowOpacity: 0.18,
     shadowRadius: 24,
     shadowOffset: { width: 6, height: 0 },
     elevation: 12,
   },
+  scrim: { zIndex: 2 },
 });

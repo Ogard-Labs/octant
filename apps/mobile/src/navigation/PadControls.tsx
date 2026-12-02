@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "../ui/Text";
 import { radii, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
@@ -25,6 +25,7 @@ const SHORT_WINDOW_HEIGHT = 480;
 export interface PadControlsProps {
   readonly topInset: number;
   readonly bottomInset: number;
+  readonly rightInset?: number | undefined;
   readonly activePlace: MobilePlaceId;
   /** Settings is on top of the stage, so its button reads as the one chosen. */
   readonly settingsOpen: boolean;
@@ -59,16 +60,23 @@ export function PadControls(props: PadControlsProps) {
   const roundSize = short ? 40 : 48;
   const placeSize = short ? 40 : 44;
   const gap = short ? 4 : 6;
+  const rightInset = props.rightInset ?? 0;
   const styles = useMemo(
     () =>
       StyleSheet.create({
         column: {
-          width: PAD_CONTROLS_WIDTH,
+          width: PAD_CONTROLS_WIDTH + rightInset,
+          paddingRight: rightInset,
+          backgroundColor: colors.canvas,
+        },
+        columnScroll: { flex: 1 },
+        columnContent: {
+          flexGrow: 1,
           paddingTop: props.topInset + 8,
           paddingBottom: Math.max(props.bottomInset, 12) + 4,
+          gap: short ? 8 : 12,
           alignItems: "center",
           justifyContent: "space-between",
-          backgroundColor: colors.canvas,
         },
         top: { alignItems: "center", gap: short ? 8 : 12 },
         round: {
@@ -127,7 +135,17 @@ export function PadControls(props: PadControlsProps) {
           borderColor: colors.canvas,
         },
       }),
-    [colors, gap, placeSize, props.bottomInset, props.topInset, roundSize, scheme, short],
+    [
+      colors,
+      gap,
+      placeSize,
+      props.bottomInset,
+      props.topInset,
+      rightInset,
+      roundSize,
+      scheme,
+      short,
+    ],
   );
 
   const placeButton = (input: {
@@ -189,85 +207,96 @@ export function PadControls(props: PadControlsProps) {
 
   return (
     <View style={styles.column} testID="mobile-pad-controls">
-      <LiquidGlassGroup style={styles.top}>
-        <PointerHover effect="highlight" radius={roundSize / 2}>
-          <LiquidGlassSurface interactive radius={roundSize / 2}>
-            <Pressable
-              accessibilityLabel={MOBILE_COPY.newThread}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: props.newDisabled }}
-              disabled={props.newDisabled}
-              onPress={props.onNewThread}
-              style={({ pressed }) => [
-                styles.round,
-                props.newDisabled ? styles.disabled : null,
-                pressed ? styles.pressed : null,
-              ]}
-              testID="mobile-new-thread"
-            >
-              <Icon color={colors.textPrimary} name="create-outline" size={21} />
-            </Pressable>
-          </LiquidGlassSurface>
-        </PointerHover>
-        <MoreMenu label={MOBILE_COPY.more} sections={props.moreSections} testID="mobile-stage-more">
-          <LiquidGlassSurface radius={roundSize / 2}>
-            <View style={styles.round}>
-              <Icon color={colors.textPrimary} name="ellipsis-horizontal" size={21} />
-            </View>
-          </LiquidGlassSurface>
-        </MoreMenu>
-        {prominent === undefined ? null : (
+      <ScrollView
+        bounces={false}
+        contentContainerStyle={styles.columnContent}
+        showsVerticalScrollIndicator={false}
+        style={styles.columnScroll}
+      >
+        <LiquidGlassGroup style={styles.top}>
           <PointerHover effect="highlight" radius={roundSize / 2}>
             <LiquidGlassSurface interactive radius={roundSize / 2}>
               <Pressable
-                accessibilityLabel={prominent.label}
+                accessibilityLabel={MOBILE_COPY.newThread}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: prominent.disabled === true }}
-                disabled={prominent.disabled === true}
-                onPress={prominent.onPress}
+                accessibilityState={{ disabled: props.newDisabled }}
+                disabled={props.newDisabled}
+                onPress={props.onNewThread}
                 style={({ pressed }) => [
                   styles.round,
-                  prominent.disabled === true ? styles.disabled : null,
+                  props.newDisabled ? styles.disabled : null,
                   pressed ? styles.pressed : null,
                 ]}
-                testID="mobile-stage-prominent"
+                testID="mobile-new-thread"
               >
-                <Icon color={colors.textPrimary} name={prominent.icon} size={21} />
+                <Icon color={colors.textPrimary} name="create-outline" size={21} />
               </Pressable>
             </LiquidGlassSurface>
           </PointerHover>
-        )}
-      </LiquidGlassGroup>
-
-      <LiquidGlassSurface contentStyle={styles.capsule} radius={(placeSize + gap * 2) / 2}>
-        <View accessibilityRole="tablist" style={styles.places} testID="mobile-tab-bar">
-          {workbenchPlaces().map((place) =>
-            placeButton({
-              id: place.id,
-              label: place.label,
-              icon: place.icon,
-              chosenIcon: place.selectedIcon,
-              chosen: !props.settingsOpen && props.activePlace === place.id,
-              badge: place.id === "inbox" ? props.inboxCount : undefined,
-              role: "tab",
-              testID: `mobile-tab-${place.id}`,
-              onPress: () => props.onSelectPlace(place.id),
-            }),
+          <MoreMenu
+            label={MOBILE_COPY.more}
+            sections={props.moreSections}
+            testID="mobile-stage-more"
+          >
+            <LiquidGlassSurface radius={roundSize / 2}>
+              <View style={styles.round}>
+                <Icon color={colors.textPrimary} name="ellipsis-horizontal" size={21} />
+              </View>
+            </LiquidGlassSurface>
+          </MoreMenu>
+          {prominent === undefined ? null : (
+            <PointerHover effect="highlight" radius={roundSize / 2}>
+              <LiquidGlassSurface interactive radius={roundSize / 2}>
+                <Pressable
+                  accessibilityLabel={prominent.label}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: prominent.disabled === true }}
+                  disabled={prominent.disabled === true}
+                  onPress={prominent.onPress}
+                  style={({ pressed }) => [
+                    styles.round,
+                    prominent.disabled === true ? styles.disabled : null,
+                    pressed ? styles.pressed : null,
+                  ]}
+                  testID="mobile-stage-prominent"
+                >
+                  <Icon color={colors.textPrimary} name={prominent.icon} size={21} />
+                </Pressable>
+              </LiquidGlassSurface>
+            </PointerHover>
           )}
-        </View>
-        {placeButton({
-          id: "settings",
-          label: MOBILE_SCREEN_TITLES.settings,
-          icon: "settings-outline",
-          chosenIcon: "settings",
-          chosen: props.settingsOpen,
-          dot: props.settingsNotice?.tone,
-          spokenNote: props.settingsNotice?.label,
-          role: "button",
-          testID: "mobile-home-settings",
-          onPress: props.onOpenSettings,
-        })}
-      </LiquidGlassSurface>
+        </LiquidGlassGroup>
+
+        <LiquidGlassSurface contentStyle={styles.capsule} radius={(placeSize + gap * 2) / 2}>
+          <View accessibilityRole="tablist" style={styles.places} testID="mobile-tab-bar">
+            {workbenchPlaces().map((place) =>
+              placeButton({
+                id: place.id,
+                label: place.label,
+                icon: place.icon,
+                chosenIcon: place.selectedIcon,
+                chosen: !props.settingsOpen && props.activePlace === place.id,
+                badge: place.id === "inbox" ? props.inboxCount : undefined,
+                role: "tab",
+                testID: `mobile-tab-${place.id}`,
+                onPress: () => props.onSelectPlace(place.id),
+              }),
+            )}
+          </View>
+          {placeButton({
+            id: "settings",
+            label: MOBILE_SCREEN_TITLES.settings,
+            icon: "settings-outline",
+            chosenIcon: "settings",
+            chosen: props.settingsOpen,
+            dot: props.settingsNotice?.tone,
+            spokenNote: props.settingsNotice?.label,
+            role: "button",
+            testID: "mobile-home-settings",
+            onPress: props.onOpenSettings,
+          })}
+        </LiquidGlassSurface>
+      </ScrollView>
     </View>
   );
 }

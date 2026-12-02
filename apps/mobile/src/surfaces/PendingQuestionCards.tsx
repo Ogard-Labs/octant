@@ -6,10 +6,7 @@ import {
   decodeHostAnswer,
   type CodeOperationResult,
 } from "@octant/contracts";
-import {
-  PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE,
-  PendingRequest,
-} from "@octant/contracts/pending-requests";
+import type { PendingRequest } from "@octant/contracts/pending-requests";
 import {
   forgetSettledQuestionnaireDrafts,
   questionnaireDraftKey,
@@ -17,14 +14,13 @@ import {
 import { usePolledResource } from "../runtime/usePolledResource";
 import { QuestionnaireCard, questionCardAnswerText } from "./QuestionnaireCard";
 import { AskSlot } from "./AskSlot";
+import { readThreadPendingRequests } from "./threadPendingRequests";
 
 /** A Chat or Code question the phone can answer in its thread. */
 export type ThreadPendingQuestion = Extract<
   PendingRequest,
   { readonly mode: "chat" | "code"; readonly kind: "question" }
 >;
-
-const decodePendingRequest = decodeHostAnswer(PendingRequest);
 
 /** The thread's waiting questions, and whether the host's list held all of them. */
 export interface ThreadPendingQuestions {
@@ -49,33 +45,9 @@ export async function listThreadPendingQuestions(
   mode: "chat" | "code",
   threadId: string,
 ): Promise<ThreadPendingQuestions> {
-  const read = (path: string) =>
-    transport.authenticatedFetch({
-      method: "GET",
-      path,
-      headers: { accept: PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE },
-    });
-  let response = await read(`/api/pending-requests?threadId=${encodeURIComponent(threadId)}`);
-  // An older host refuses the query: its route with 400, and its remote
-  // listener, which forwards no query on this read, with 404.
-  if (response.status === 400 || response.status === 404)
-    response = await read("/api/pending-requests");
-  if (!response.ok) throw new Error("The host's waiting questions could not be read.");
-  const body: unknown = await response.json();
-  const items =
-    typeof body === "object" && body !== null && "requests" in body && Array.isArray(body.requests)
-      ? (body.requests as ReadonlyArray<unknown>)
-      : [];
-  const incomplete =
-    typeof body !== "object" || body === null || !("truncated" in body) || body.truncated !== false;
+  const { requests, incomplete } = await readThreadPendingRequests(transport, threadId);
   const questions: ThreadPendingQuestion[] = [];
-  for (const item of items) {
-    let request: PendingRequest;
-    try {
-      request = decodePendingRequest(item);
-    } catch {
-      continue;
-    }
+  for (const request of requests) {
     if (
       request.kind === "question" &&
       (request.mode === "chat" || request.mode === "code") &&

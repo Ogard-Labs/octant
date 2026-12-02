@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AppState } from "react-native";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,8 @@ vi.mock("react-native", () => vi.importActual("react-native-web"));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const roots: Root[] = [];
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
 });
@@ -134,6 +137,81 @@ describe("a coordinator's proposals on the phone", () => {
     expect(host.startedThreadId()).toBe(host.createdThreadId());
     expect(container.textContent).not.toContain("Worker approved and started.");
     expect(container.textContent).toContain("Open it to retry.");
+  });
+
+  it("keeps foreground wakes on a single polling chain and ignores superseded reads", async () => {
+    vi.useFakeTimers();
+    const listeners = new Set<(state: string) => void>();
+    vi.spyOn(AppState, "addEventListener").mockImplementation(((_event, listener) => {
+      listeners.add(listener as (state: string) => void);
+      return {
+        remove: () => {
+          listeners.delete(listener as (state: string) => void);
+        },
+      };
+    }) as typeof AppState.addEventListener);
+
+    const pendingResponses: Array<(response: Response) => void> = [];
+    let fetchCount = 0;
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: (async () => {
+        fetchCount += 1;
+        if (fetchCount <= 2) {
+          return new Promise<Response>((resolve) => {
+            pendingResponses.push(resolve);
+          });
+        }
+        return Response.json({
+          designation: { kind: "none", projectId: PROJECT, updatedAt: NOW },
+          designationVersion: 0,
+          proposals: [{ ...PENDING, proposal: { ...PENDING.proposal, title: "Fresh after wake" } }],
+        });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+
+    const container = await renderPanel(transport, false);
+    expect(fetchCount).toBe(1);
+
+    // Background and return while read #1 is still pending.
+    for (const listener of listeners) listener("background");
+    for (const listener of listeners) listener("active");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetchCount).toBe(2);
+
+    // Read #2 resolves with newer data, then stale read #1 resolves later.
+    await act(async () => {
+      pendingResponses[1]?.(
+        Response.json({
+          designation: { kind: "none", projectId: PROJECT, updatedAt: NOW },
+          designationVersion: 0,
+          proposals: [{ ...PENDING, proposal: { ...PENDING.proposal, title: "Fresh after wake" } }],
+        }),
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      pendingResponses[0]?.(
+        Response.json({
+          designation: { kind: "none", projectId: PROJECT, updatedAt: NOW },
+          designationVersion: 0,
+          proposals: [
+            { ...PENDING, proposal: { ...PENDING.proposal, title: "Stale before wake" } },
+          ],
+        }),
+      );
+      await Promise.resolve();
+    });
+    expect(container.textContent).toContain("Fresh after wake");
+    expect(container.textContent).not.toContain("Stale before wake");
+
+    // Advancing one poll interval triggers exactly one poll, not two.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(fetchCount).toBe(3);
   });
 });
 

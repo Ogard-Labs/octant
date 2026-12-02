@@ -254,7 +254,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [modelOpen, setModelOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const { width: windowWidth } = useWindowDimensions();
-  const usesInspectorColumn = showsInspectorColumn(windowWidth);
+  // A beside thread shares the stage side-by-side with the main thread, so it
+  // does not have room for an inline inspector column and uses the sheet instead.
+  const usesInspectorColumn =
+    showsInspectorColumn(windowWidth) && props.stageBar?.onCloseBeside === undefined;
   const [localPanesOpen, setLocalPanesOpen] = useState(false);
   const inspectorHost = props.inspectorHost;
   const panesOpen = inspectorHost !== undefined ? inspectorHost.open : localPanesOpen;
@@ -374,7 +377,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const refreshers = { chat: chat.refresh, work: work.refresh, code: code.refresh };
   const refreshSelected = refreshers[mode ?? "chat"];
   const refresh = useCallback(
-    (options?: { readonly quiet?: boolean }) =>
+    (options?: { readonly quiet?: boolean; readonly transcriptOnly?: boolean }) =>
       identity === undefined ? Promise.resolve() : refreshSelected(options),
     [identity, refreshSelected],
   );
@@ -423,8 +426,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const codeRereads = code.rereads;
   useEffect(() => {
     if (mode === "chat" || (!workTurnLive && !codeRereads)) return;
+    let inFlight = false;
     const timer = setInterval(() => {
-      if (AppState.currentState === "active") void refresh({ quiet: true });
+      if (inFlight || AppState.currentState !== "active") return;
+      inFlight = true;
+      const done = () => {
+        inFlight = false;
+      };
+      void refresh({ quiet: true, transcriptOnly: true }).then(done, done);
     }, MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS);
     return () => clearInterval(timer);
   }, [codeRereads, mode, refresh, workTurnLive]);
@@ -437,8 +446,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const noticeCodeTurn = code.noticeTurnStartedElsewhere;
   useEffect(() => {
     if (!codeLooksForNewTurn) return;
+    let inFlight = false;
     const timer = setInterval(() => {
-      if (AppState.currentState === "active") void noticeCodeTurn();
+      if (inFlight || AppState.currentState !== "active") return;
+      inFlight = true;
+      const done = () => {
+        inFlight = false;
+      };
+      void noticeCodeTurn().then(done, done);
     }, MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS);
     return () => clearInterval(timer);
   }, [codeLooksForNewTurn, noticeCodeTurn]);
@@ -1042,6 +1057,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // or Command-Return there would send this one's draft.
     props.stageBar?.onCloseBeside === undefined,
   );
+  const hasStageBar = props.stageBar !== undefined;
+  const stageBarTopInset = props.stageBar?.topInset ?? 0;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -1058,10 +1075,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
           paddingLeft: mobileSpacing.md,
           paddingRight: mobileSpacing.md,
           // On the workbench the bar floats over the transcript, which starts below it.
-          paddingTop:
-            props.stageBar === undefined
-              ? mobileSpacing.sm
-              : (props.stageBar.topInset ?? 0) + STAGE_BAR_HEIGHT + mobileSpacing.sm,
+          paddingTop: !hasStageBar
+            ? mobileSpacing.sm
+            : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
           paddingBottom: mobileSpacing.xl,
           gap: mobileSpacing.sm,
           flexGrow: 1,
@@ -1141,11 +1157,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
         listEnds: { gap: mobileSpacing.sm },
         floatingView: {
           position: "absolute",
-          top: mobileSpacing.sm,
+          top: !hasStageBar
+            ? mobileSpacing.sm
+            : stageBarTopInset + STAGE_BAR_HEIGHT + mobileSpacing.sm,
           right: mobileSpacing.md,
           width: 148,
           borderRadius: radii.md,
-          overflow: "hidden",
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.glassStrokeStrong,
           // Solid, not glass: the card sits over transcript text, and a see-through
@@ -1156,6 +1173,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
           shadowRadius: 12,
           shadowOffset: { width: 0, height: 6 },
           elevation: 6,
+        },
+        floatingInner: {
+          borderRadius: radii.md,
+          overflow: "hidden",
         },
         floatingHeader: {
           flexDirection: "row",
@@ -1170,7 +1191,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           fontWeight: "500",
         },
       }),
-    [colors],
+    [colors, hasStageBar, stageBarTopInset],
   );
 
   const inspectorPanel =
@@ -1255,13 +1276,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
   }, [
     activePane,
     code.thread,
+    colors,
     initialPane,
     inspectorHost,
     offlineDemo,
     panesOpen,
+    props.onOpenPullRequest,
     routinesProjectId,
+    selected?.hostId,
     selected?.mode,
     selected?.threadId,
+    stageBarTopInset,
     surfaces,
     threadTools,
     transport,
@@ -1738,28 +1763,30 @@ export function ThreadScreen(props: ThreadScreenProps) {
           !offlineDemo &&
           transport !== undefined ? (
             <View style={styles.floatingView} testID="mobile-thread-view-floating">
-              <View style={styles.floatingHeader}>
-                <Text style={styles.floatingLabel}>
-                  {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
-                </Text>
-                <Pressable
-                  accessibilityLabel="Close the browser"
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  onPress={() => openSurface("chat")}
-                  testID="mobile-thread-view-floating-close"
-                >
-                  <Icon color={colors.textSecondary} name="close" size={15} />
-                </Pressable>
+              <View style={styles.floatingInner}>
+                <View style={styles.floatingHeader}>
+                  <Text style={styles.floatingLabel}>
+                    {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
+                  </Text>
+                  <Pressable
+                    accessibilityLabel="Close the browser"
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    onPress={() => openSurface("chat")}
+                    testID="mobile-thread-view-floating-close"
+                  >
+                    <Icon color={colors.textSecondary} name="close" size={15} />
+                  </Pressable>
+                </View>
+                <BrowserSurfacePanel
+                  actsAsHostPerson={standing.actsAsHostPerson}
+                  compact={{ onExpand: () => setViewFloating(false) }}
+                  mode={selected.mode}
+                  reach={browserReach}
+                  threadId={selected.threadId}
+                  transport={transport}
+                />
               </View>
-              <BrowserSurfacePanel
-                actsAsHostPerson={standing.actsAsHostPerson}
-                compact={{ onExpand: () => setViewFloating(false) }}
-                mode={selected.mode}
-                reach={browserReach}
-                threadId={selected.threadId}
-                transport={transport}
-              />
             </View>
           ) : null}
         </View>

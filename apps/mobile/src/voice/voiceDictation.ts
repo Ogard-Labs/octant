@@ -43,6 +43,11 @@ export class VoiceDictation {
   // Bumped by a cancel, so a microphone that finishes opening afterwards is
   // closed and discarded instead of recording in the background.
   #attempt = 0;
+  // Tracks which attempt owns the shared recorder and serializes recorder I/O
+  // (start/stop/discard) so a canceled transcription cannot discard a newer clip.
+  #recorderOwner: number | undefined;
+  #stopping = false;
+  #recorderTail: Promise<void> | undefined;
   #shown: { readonly kind: VoiceDictationView["kind"]; readonly notice: string | undefined } = {
     kind: "hidden",
     notice: undefined,
@@ -60,7 +65,10 @@ export class VoiceDictation {
 
   setReady(ready: boolean): void {
     this.#ready = ready;
-    if (!ready && (this.#phase === "starting" || this.#phase === "recording")) {
+    if (
+      !ready &&
+      (this.#phase === "starting" || this.#phase === "recording" || this.#phase === "transcribing")
+    ) {
       void this.cancel();
     }
     this.#emit();
@@ -72,19 +80,32 @@ export class VoiceDictation {
     if (this.#phase === "idle" && this.view().kind === "idle") return this.#start();
   }
 
-  /** Drops a recording in progress without sending it. */
+  /** Drops a recording or in-flight transcription without appending to the draft. */
   async cancel(): Promise<void> {
     if (this.#phase === "starting") {
+      const canceledAttempt = this.#attempt;
       this.#attempt += 1;
       this.#phase = "idle";
       this.#emit();
+      void this.#enqueueRecorder(() => this.#discardIfOwned(canceledAttempt));
+      return;
+    }
+    if (this.#phase === "transcribing") {
+      const canceledAttempt = this.#attempt;
+      this.#attempt += 1;
+      this.#phase = "idle";
+      this.#emit();
+      const cleanup = this.#enqueueRecorder(() => this.#discardIfOwned(canceledAttempt));
+      if (!this.#stopping) await cleanup;
       return;
     }
     if (this.#phase !== "recording") return;
+    const canceledAttempt = this.#attempt;
+    this.#attempt += 1;
     this.#clearTimer();
     this.#phase = "idle";
     this.#emit();
-    await this.#discard();
+    await this.#enqueueRecorder(() => this.#discardIfOwned(canceledAttempt));
   }
 
   async #start(): Promise<void> {
@@ -93,14 +114,23 @@ export class VoiceDictation {
     this.#phase = "starting";
     this.#notice = undefined;
     this.#emit();
-    let started: VoiceRecorderStart;
-    try {
-      started = await this.#options.recorder.start();
-    } catch {
-      started = { status: "failed" };
-    }
-    if (attempt !== this.#attempt || this.#phase !== "starting") {
-      if (started.status === "recording") await this.#discard();
+    const started = await this.#enqueueRecorder<VoiceRecorderStart | undefined>(async () => {
+      if (attempt !== this.#attempt || this.#phase !== "starting") return undefined;
+      let result: VoiceRecorderStart;
+      try {
+        result = await this.#options.recorder.start();
+      } catch {
+        return { status: "failed" };
+      }
+      if (result.status !== "recording") return result;
+      if (attempt !== this.#attempt || this.#phase !== "starting") {
+        await this.#discard();
+        return undefined;
+      }
+      this.#recorderOwner = attempt;
+      return result;
+    });
+    if (started === undefined || attempt !== this.#attempt || this.#phase !== "starting") {
       return;
     }
     if (started.status !== "recording") {
@@ -117,28 +147,71 @@ export class VoiceDictation {
 
   async #finish(): Promise<void> {
     if (this.#phase !== "recording") return;
+    const attempt = this.#attempt;
     this.#clearTimer();
     this.#phase = "transcribing";
     this.#emit();
     let notice: string | undefined;
     try {
-      const stopped = await this.#options.recorder.stop();
+      const stopped = await this.#enqueueRecorder(async () => {
+        if (attempt !== this.#attempt) return undefined;
+        this.#stopping = true;
+        try {
+          return await this.#options.recorder.stop();
+        } finally {
+          this.#stopping = false;
+        }
+      });
+      if (stopped === undefined || attempt !== this.#attempt) return;
       if (stopped.status === "failed") {
         notice = "Could not finish the recording.";
       } else {
         const result = await this.#options.transcribe(stopped.clip);
+        if (attempt !== this.#attempt) return;
         if (result.status === "refused") notice = refusalNotice(result);
         else if (result.text.trim().length === 0) notice = "Nothing was heard in the recording.";
         else this.#options.appendToDraft(result.text);
       }
     } catch {
+      if (attempt !== this.#attempt) return;
       notice = "Could not transcribe the recording.";
     } finally {
-      await this.#discard();
+      if (this.#recorderOwner === attempt) {
+        await this.#enqueueRecorder(() => this.#discardIfOwned(attempt));
+      }
     }
+    if (attempt !== this.#attempt) return;
     this.#phase = "idle";
     this.#notice = notice;
     this.#emit();
+  }
+
+  #enqueueRecorder<T>(operation: () => Promise<T>): Promise<T> {
+    const run =
+      this.#recorderTail === undefined
+        ? new Promise<T>((resolve, reject) => {
+            try {
+              resolve(operation());
+            } catch (error) {
+              reject(error);
+            }
+          })
+        : this.#recorderTail.then(operation, operation);
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#recorderTail = tail;
+    void tail.finally(() => {
+      if (this.#recorderTail === tail) this.#recorderTail = undefined;
+    });
+    return run;
+  }
+
+  async #discardIfOwned(attempt: number): Promise<void> {
+    if (this.#recorderOwner !== attempt) return;
+    this.#recorderOwner = undefined;
+    await this.#discard();
   }
 
   async #discard(): Promise<void> {

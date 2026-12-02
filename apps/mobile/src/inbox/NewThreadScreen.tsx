@@ -71,7 +71,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
   // answered here, so it is not kept for the next time the page comes back.
   useEffect(() => {
     takesKeyboard();
-  });
+  }, [takesKeyboard]);
   const styles = useMemo(
     () =>
       StyleSheet.create({

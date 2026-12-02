@@ -700,11 +700,12 @@ function PadShell(props: {
   const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
   const { environment, hosts } = useMobileSession();
   const insets = useSafeAreaInsets();
+  const controlsWidth = PAD_CONTROLS_WIDTH + insets.right;
   const newDisabled = accessReason !== undefined || hosts.length === 0;
   // Over the stage the sidebar starts closed: open, it covered the overview
   // the app opens on with a drawer nobody had asked for.
   const [sidebarOpen, setSidebarOpen] = useState(
-    () => !sidebarOverlaysStage(props.width, PAD_CONTROLS_WIDTH),
+    () => !sidebarOverlaysStage(props.width, controlsWidth),
   );
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
   const inspectorFits = showsInspectorColumn(props.width);
@@ -733,7 +734,7 @@ function PadShell(props: {
   // foldable's inner screen, the inspector open on an iPad upright): the
   // sidebar slides over the stage. At the 640-point minimum the thread had
   // 268 points left.
-  const sidebarOverlays = sidebarOverlaysStage(props.width, PAD_CONTROLS_WIDTH + inspectorWidth);
+  const sidebarOverlays = sidebarOverlaysStage(props.width, controlsWidth + inspectorWidth);
   const wasOverlaying = useRef(sidebarOverlays);
   // What the person had beside the stage, which comes back with the room:
   // turned upright and back, an iPad mini kept its sidebar hidden.
@@ -753,7 +754,7 @@ function PadShell(props: {
   const besideFits =
     props.width -
       (sidebarOpen && !sidebarOverlays ? listWidth : 0) -
-      PAD_CONTROLS_WIDTH -
+      controlsWidth -
       inspectorWidth >=
     BESIDE_MIN_WIDTH;
   const { onOpenThread, onOpenPullRequest, onSelectPlace } = props;
@@ -1182,21 +1183,30 @@ export function RootNavigator(props: RootNavigatorProps) {
         pages: padPages.current,
       });
       padPages.current = [];
-      if (phone.routes.length > 1) pendingPhone.current = phone;
+      if (phone.routes.length > 1 || phone.place !== "threads") pendingPhone.current = phone;
     }
     const carried = phoneStack.current;
     if (!wasWide && wide && carried !== undefined) {
       phoneStack.current = undefined;
       const pad = padFromPhone(carried);
       if (pad.thread !== undefined) {
+        const carriedRow = pad.thread.row;
         padThreadNonce.current += 1;
+        setPadBeside((beside) =>
+          beside !== undefined && threadKey(beside.row) === threadKey(carriedRow)
+            ? undefined
+            : beside,
+        );
         setPadThread({
-          row: pad.thread.row,
+          row: carriedRow,
           focusTurnId: pad.thread.focusTurnId,
           focusNonce: padThreadNonce.current,
         });
+      } else {
+        setPadThread(undefined);
+        setPadBeside(undefined);
       }
-      if (pad.pullRequest !== undefined) setPadPullRequest(pad.pullRequest);
+      setPadPullRequest(pad.pullRequest);
       setPadPlace(pad.place);
       pendingPadPages.current = pad.pages;
     }

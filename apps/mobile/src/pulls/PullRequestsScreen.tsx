@@ -120,6 +120,10 @@ export function PullRequestsScreen(props: {
     [hosts, transports],
   );
 
+  // Read latest health inside `load` via a ref so health updates reconcile
+  // staleness in the dedicated effect below without re-fetching every PR list.
+  const healthRef = useRef(health);
+  healthRef.current = health;
   const load = useCallback(
     async (refresh: boolean, onlyHostId?: string) => {
       const read = (reads.current += 1);
@@ -161,7 +165,7 @@ export function PullRequestsScreen(props: {
                     })),
                 ],
           hostIds,
-          health,
+          health: healthRef.current,
         }),
       );
       setViewerLogins((previous) => {
@@ -174,7 +178,7 @@ export function PullRequestsScreen(props: {
       setLoading(false);
       setRefreshing(false);
     },
-    [health, hostIds, transports],
+    [hostIds, transports],
   );
 
   // Re-apply host health staleness whenever health changes without discarding rows.
@@ -723,6 +727,7 @@ export function PullRequestsScreen(props: {
             label={MOBILE_COPY.pullRequestsViewsDefault}
             last={savedViews.length === 0}
             onPress={() => {
+              props.onExternalQueryChange?.(DEFAULT_PULL_REQUEST_VIEW_FILTER.query);
               setFilter(DEFAULT_PULL_REQUEST_VIEW_FILTER);
               setActiveViewId(undefined);
               setViewsOpen(false);
@@ -736,7 +741,9 @@ export function PullRequestsScreen(props: {
               label={formatScreenshotSafeLabel(view.name)}
               last={index === savedViews.length - 1}
               onPress={() => {
-                setFilter(extractPullRequestViewFilter(view));
+                const nextFilter = extractPullRequestViewFilter(view);
+                props.onExternalQueryChange?.(nextFilter.query);
+                setFilter(nextFilter);
                 setActiveViewId(view.id);
                 setViewsOpen(false);
               }}

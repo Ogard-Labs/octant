@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Alert, Linking, StyleSheet, View } from "react-native";
 import { MOBILE_COPY } from "../copy";
@@ -28,9 +28,9 @@ function offerLink(url: string, whileHere: (act: () => void) => () => void): voi
 }
 
 /** A reply as the system's own text: selection, the edit menu, links and tables. */
-export function MessageBlocks(props: MessageBlocksProps) {
+export const MessageBlocks = memo(function MessageBlocks(props: MessageBlocksProps) {
   return props.tone === "user" ? <PlainBlocks {...props} /> : <Reply {...props} />;
-}
+});
 
 /** A reply's markdown in theme colours; the library's own defaults are light-mode ink. */
 export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {

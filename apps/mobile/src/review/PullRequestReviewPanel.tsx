@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
   loadMobileCodeThread,
@@ -21,6 +21,7 @@ import { usePullRequestMerge } from "./usePullRequestMerge";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { useTheme } from "../../design-system/theme";
+import { fonts } from "../../design-system/tokens";
 
 const RUNNING_GUIDE_REFRESH_MS = 3_000;
 
@@ -140,7 +141,10 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
   useEffect(() => {
     if (!guideRunning || observedReview === undefined || projectId === undefined) return;
     let cancelled = false;
-    const timer = setTimeout(() => {
+    const isActive = () =>
+      AppState?.currentState === undefined || AppState.currentState === "active";
+    const poll = () => {
+      if (cancelled || !isActive()) return;
       void loadMobilePullRequestGuide({
         transport: props.transport,
         target: {
@@ -156,10 +160,26 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           setGuideError(undefined);
         })
         .catch(() => undefined);
-    }, RUNNING_GUIDE_REFRESH_MS);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined = isActive()
+      ? setTimeout(poll, RUNNING_GUIDE_REFRESH_MS)
+      : undefined;
+    const subscription =
+      typeof AppState?.addEventListener === "function"
+        ? AppState.addEventListener("change", (next) => {
+            if (next === "active") {
+              clearTimeout(timer);
+              poll();
+            } else {
+              clearTimeout(timer);
+              timer = undefined;
+            }
+          })
+        : undefined;
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      subscription?.remove();
     };
   }, [guideRunning, guideView, observedReview, projectId, props.transport]);
 
@@ -262,7 +282,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         file: {
           ...mobileTypography.caption,
           color: colors.textPrimary,
-          fontFamily: "monospace",
+          fontFamily: fonts.mono,
         },
         fileRow: {
           paddingVertical: 4,
@@ -301,7 +321,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         anchorLink: {
           ...mobileTypography.caption,
           color: colors.accent,
-          fontFamily: "monospace",
+          fontFamily: fonts.mono,
         },
         diffScroll: {
           maxHeight: 320,
@@ -309,7 +329,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         diffLine: {
           ...mobileTypography.caption,
           color: colors.textPrimary,
-          fontFamily: "monospace",
+          fontFamily: fonts.mono,
         },
         diffAdded: {
           color: colors.success,
@@ -413,7 +433,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         ) : parsedFile.binary ? (
           <Text style={styles.help}>Binary file.</Text>
         ) : (
-          <ScrollView style={styles.diffScroll}>
+          <ScrollView nestedScrollEnabled style={styles.diffScroll}>
             {numbered.map((line, index) => {
               const inAnchor =
                 anchorVerified &&
@@ -547,7 +567,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         )}
       </View>
       <Text style={styles.section}>Changed files</Text>
-      <ScrollView style={styles.fileList}>
+      <ScrollView nestedScrollEnabled style={styles.fileList}>
         {files.map((file) => (
           <Pressable
             accessibilityRole="button"

@@ -168,3 +168,7 @@ export function useAppearance(): AppearanceContextValue {
   }
   return value;
 }
+
+export function useOptionalAppearance(): AppearanceContextValue | undefined {
+  return useContext(AppearanceContext);
+}

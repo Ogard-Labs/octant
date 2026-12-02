@@ -2,15 +2,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { executeMobileCodeOperation, type MobileRemoteTransport } from "@octant/client-runtime";
-import {
-  decodeCodeOperationId,
-  decodeHostAnswer,
-  type CodeOperationResult,
-} from "@octant/contracts";
-import {
-  PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
-  PendingRequest,
-} from "@octant/contracts/pending-requests";
+import { decodeCodeOperationId, type CodeOperationResult } from "@octant/contracts";
+import type { PendingRequest } from "@octant/contracts/pending-requests";
 import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
@@ -23,14 +16,13 @@ import {
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { AskSlot } from "./AskSlot";
+import { readThreadPendingRequests } from "./threadPendingRequests";
 
 /** A Code thread provider approval the phone can answer in its thread. */
 export type ThreadPendingCodeApproval = Extract<
   PendingRequest,
   { readonly mode: "code"; readonly kind: "approval" }
 >;
-
-const decodePendingRequest = decodeHostAnswer(PendingRequest);
 
 /**
  * The Code thread's waiting provider approvals, read from `/api/pending-requests`
@@ -40,30 +32,9 @@ export async function listThreadCodeApprovals(
   transport: MobileRemoteTransport,
   threadId: string,
 ): Promise<ReadonlyArray<ThreadPendingCodeApproval>> {
-  const read = (path: string) =>
-    transport.authenticatedFetch({
-      method: "GET",
-      path,
-      headers: { accept: PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE },
-    });
-  let response = await read(`/api/pending-requests?threadId=${encodeURIComponent(threadId)}`);
-  if (response.status === 400 || response.status === 404) {
-    response = await read("/api/pending-requests");
-  }
-  if (!response.ok) throw new Error("The host's waiting approvals could not be read.");
-  const body: unknown = await response.json();
-  const items =
-    typeof body === "object" && body !== null && "requests" in body && Array.isArray(body.requests)
-      ? (body.requests as ReadonlyArray<unknown>)
-      : [];
+  const { requests } = await readThreadPendingRequests(transport, threadId);
   const approvals: ThreadPendingCodeApproval[] = [];
-  for (const item of items) {
-    let request: PendingRequest;
-    try {
-      request = decodePendingRequest(item);
-    } catch {
-      continue;
-    }
+  for (const request of requests) {
     if (
       request.mode === "code" &&
       request.kind === "approval" &&

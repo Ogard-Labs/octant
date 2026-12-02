@@ -65,6 +65,7 @@ export function useExpoVoiceRecorder(): MobileVoiceRecorderPort {
           recorder.record({ forDuration: REMOTE_TRANSCRIPTION_MAX_CLIP_MS / 1_000 });
           return { status: "recording" };
         } catch {
+          await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
           return { status: "failed" };
         }
       },
@@ -76,6 +77,7 @@ export function useExpoVoiceRecorder(): MobileVoiceRecorderPort {
           const audio = await new File(uri).bytes();
           return { status: "recorded", clip: { audio, mediaType: "audio/mp4" } };
         } catch {
+          await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
           return { status: "failed" };
         }
       },

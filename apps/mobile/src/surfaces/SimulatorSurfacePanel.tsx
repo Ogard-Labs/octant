@@ -30,6 +30,7 @@ import type {
 import { APPLE_INPUT_GRANT_MS, appleInputGrantIsLive } from "@octant/domain";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
+import { samePolledValue } from "../runtime/usePolledResource";
 import {
   MAX_SIMULATOR_TEXT_LENGTH,
   SIMULATOR_INPUT_NOTE,
@@ -215,14 +216,22 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
   useEffect(() => {
     if (!ready || !appActive) return;
     const abort = new AbortController();
+    let inFlight = false;
     const timer = setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
       void client
         .snapshot(snapshotRequest(scope), abort.signal)
         .then((next) => {
-          if (!abort.signal.aborted) setRuntime(next);
+          if (!abort.signal.aborted) {
+            setRuntime((previous) => (samePolledValue(previous, next) ? previous : next));
+          }
         })
         // A poll that fails leaves the last good snapshot; the next one tries again.
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
+        });
     }, SNAPSHOT_POLL_MS);
     return () => {
       abort.abort();
@@ -281,9 +290,15 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         ending = "The live view showed no picture.";
         abort.abort();
       }, FIRST_PICTURE_MS);
-      for await (const jpeg of watch.frames) {
-        if (abort.signal.aborted) break;
-        clearTimeout(noPicture);
+      // Skip identical consecutive JPEG frames and coalesce bursts faster than
+      // one animation frame so base64 encoding and state updates never pile up.
+      let lastBytes: Uint8Array | undefined;
+      let pendingBytes: Uint8Array | undefined;
+      let frameRaf: number | undefined;
+      let lastCommittedAt = 0;
+      const commitFrame = (jpeg: Uint8Array) => {
+        lastBytes = jpeg;
+        lastCommittedAt = Date.now();
         const size = jpegSize(jpeg);
         setLive({
           status: "live",
@@ -291,6 +306,45 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
           ...started,
           frame: { src: jpegDataUrl(jpeg), ...(size === undefined ? {} : { size }) },
         });
+      };
+      for await (const jpeg of watch.frames) {
+        if (abort.signal.aborted) break;
+        clearTimeout(noPicture);
+        if (sameBytes(lastBytes, jpeg)) continue;
+        const canDefer =
+          typeof requestAnimationFrame === "function" &&
+          lastCommittedAt > 0 &&
+          Date.now() - lastCommittedAt < 16;
+        if (!canDefer) {
+          if (frameRaf !== undefined && typeof cancelAnimationFrame === "function") {
+            cancelAnimationFrame(frameRaf);
+            frameRaf = undefined;
+          }
+          pendingBytes = undefined;
+          commitFrame(jpeg);
+        } else {
+          pendingBytes = jpeg;
+          if (frameRaf === undefined) {
+            frameRaf = requestAnimationFrame(() => {
+              frameRaf = undefined;
+              const next = pendingBytes;
+              pendingBytes = undefined;
+              if (!abort.signal.aborted && next !== undefined && !sameBytes(lastBytes, next)) {
+                commitFrame(next);
+              }
+            });
+          }
+        }
+      }
+      if (frameRaf !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameRaf);
+      }
+      if (
+        !abort.signal.aborted &&
+        pendingBytes !== undefined &&
+        !sameBytes(lastBytes, pendingBytes)
+      ) {
+        commitFrame(pendingBytes);
       }
       clearTimeout(noPicture);
       // The host or the connection stopped the frames. The view does not
@@ -663,6 +717,14 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       )}
     </View>
   );
+}
+
+function sameBytes(left: Uint8Array | undefined, right: Uint8Array): boolean {
+  if (left === undefined || left.byteLength !== right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
 }
 
 function snapshotRequest(scope: SimulatorThreadScope) {

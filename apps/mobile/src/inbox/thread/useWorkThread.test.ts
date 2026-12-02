@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createSelectedThreadGuard } from "./selectedThreadGuard";
+import { useWorkThread, WORK_METADATA_REFRESH_INTERVAL_MS } from "./useWorkThread";
+
+const runtimeMocks = vi.hoisted(() => ({
+  loadMobileWorkThread: vi.fn(),
+  loadMobileWorkTranscript: vi.fn(),
+}));
+
+vi.mock("@octant/client-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@octant/client-runtime")>()),
+  loadMobileWorkThread: runtimeMocks.loadMobileWorkThread,
+  loadMobileWorkTranscript: runtimeMocks.loadMobileWorkTranscript,
+}));
+
+vi.mock("./useThreadAttachments", () => ({
+  useThreadAttachments: () => ({
+    pending: [],
+    attach: vi.fn(),
+    pasteImage: vi.fn(),
+    receiveStaged: vi.fn(),
+    sent: vi.fn(),
+  }),
+}));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const transport: MobileRemoteTransport = { hostId: "host", authenticatedFetch: vi.fn() };
+
+function fakeThread(version: number, providerInstanceId: string) {
+  return {
+    id: "work-1",
+    version,
+    providerInstanceId,
+  };
+}
+
+function fakeTurn(status: string, usageLimit?: { readonly message: string }) {
+  return {
+    turnId: "turn-1",
+    status,
+    ...(usageLimit === undefined ? {} : { failure: { usageLimit } }),
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-02T08:00:00Z"));
+  runtimeMocks.loadMobileWorkThread.mockReset();
+  runtimeMocks.loadMobileWorkTranscript.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("skips metadata reads during steady-state live polls but refreshes on turn transitions and cadence", async () => {
+  const guard = createSelectedThreadGuard();
+  guard.select("host:work-1");
+  let latest: ReturnType<typeof useWorkThread> | undefined;
+
+  function Harness() {
+    latest = useWorkThread({
+      transport,
+      target: { identity: "host:work-1", hostId: "host", threadId: "work-1", mode: "work" },
+      guard,
+      ui: { setBusy: () => undefined, setError: () => undefined },
+      gate: { allowProductMutations: true, message: "" },
+      prompt: "",
+      typedScope: "thread:host:work-1",
+      setPrompt: () => undefined,
+    });
+    return null;
+  }
+
+  let threadSnapshot = fakeThread(1, "provider-a");
+  let transcriptSnapshot = { threadId: "work-1", turns: [fakeTurn("running")] };
+  runtimeMocks.loadMobileWorkThread.mockImplementation(async () => threadSnapshot);
+  runtimeMocks.loadMobileWorkTranscript.mockImplementation(async () => transcriptSnapshot);
+
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness)));
+
+  // Initial full load fetches both metadata and transcript.
+  await act(async () => latest?.refresh());
+  expect(runtimeMocks.loadMobileWorkThread).toHaveBeenCalledTimes(1);
+  expect(runtimeMocks.loadMobileWorkTranscript).toHaveBeenCalledTimes(1);
+  expect(latest?.thread?.version).toBe(1);
+
+  // Steady-state 750ms poll skips metadata read.
+  vi.advanceTimersByTime(750);
+  await act(async () => latest?.refresh({ quiet: true, transcriptOnly: true }));
+  expect(runtimeMocks.loadMobileWorkThread).toHaveBeenCalledTimes(1);
+  expect(runtimeMocks.loadMobileWorkTranscript).toHaveBeenCalledTimes(2);
+
+  // When a turn hits a usage limit and the host hands off the thread, metadata refreshes immediately.
+  threadSnapshot = fakeThread(2, "provider-b");
+  transcriptSnapshot = {
+    threadId: "work-1",
+    turns: [fakeTurn("waiting", { message: "limit reached" })],
+  };
+  vi.advanceTimersByTime(750);
+  await act(async () => latest?.refresh({ quiet: true, transcriptOnly: true }));
+  expect(runtimeMocks.loadMobileWorkThread).toHaveBeenCalledTimes(2);
+  expect(latest?.thread?.version).toBe(2);
+  expect(latest?.thread?.providerInstanceId).toBe("provider-b");
+
+  // While staying in the same waiting state past the cadence window, metadata refreshes again.
+  threadSnapshot = fakeThread(3, "provider-c");
+  vi.advanceTimersByTime(WORK_METADATA_REFRESH_INTERVAL_MS);
+  await act(async () => latest?.refresh({ quiet: true, transcriptOnly: true }));
+  expect(runtimeMocks.loadMobileWorkThread).toHaveBeenCalledTimes(3);
+  expect(latest?.thread?.version).toBe(3);
+  expect(latest?.thread?.providerInstanceId).toBe("provider-c");
+
+  // When the turn settles, metadata refreshes immediately before polling stops.
+  threadSnapshot = fakeThread(4, "provider-c");
+  transcriptSnapshot = { threadId: "work-1", turns: [fakeTurn("completed")] };
+  vi.advanceTimersByTime(750);
+  await act(async () => latest?.refresh({ quiet: true, transcriptOnly: true }));
+  expect(runtimeMocks.loadMobileWorkThread).toHaveBeenCalledTimes(4);
+  expect(latest?.thread?.version).toBe(4);
+  expect(latest?.live).toBe(false);
+
+  act(() => root.unmount());
+});

@@ -74,7 +74,15 @@ export function ThreadWorkShelf(props: {
           fontSize: typography.meta.fontSize,
           marginTop: 2,
         },
-        itemPad: { paddingVertical: space.sm, paddingHorizontal: space.md, gap: space.xs },
+        itemPad: {
+          paddingVertical: space.sm,
+          paddingHorizontal: space.md,
+          gap: space.xs,
+          borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
+          backgroundColor: colors.control,
+        },
         actions: { flexDirection: "row", gap: space.xs, marginTop: space.xs },
         actionChip: {
           alignSelf: "flex-start",
@@ -137,11 +145,7 @@ export function ThreadWorkShelf(props: {
         {expanded ? (
           <View style={styles.list}>
             {currentItems.map((item) => (
-              <LiquidGlassSurface
-                contentStyle={styles.itemPad}
-                key={String(item.id)}
-                radius={radii.sm}
-              >
+              <View key={String(item.id)} style={styles.itemPad}>
                 <Text style={styles.itemTitle}>{item.title}</Text>
                 <Text style={styles.itemMeta}>
                   {item.status}
@@ -171,7 +175,7 @@ export function ThreadWorkShelf(props: {
                     ) : null}
                   </View>
                 ) : null}
-              </LiquidGlassSurface>
+              </View>
             ))}
           </View>
         ) : null}
