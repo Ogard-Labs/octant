@@ -7804,6 +7804,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       })
       .finally(() => {
         clearInterval(folderWatch);
+        const observedFiles = active.hookFileObservation?.finish();
         active.reviewCapture?.close();
         // A flush failure here has already marked the turn; the terminal state
         // is journaled, so only the open burst is lost.
@@ -7813,7 +7814,6 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         if (this.#active.get(String(active.thread.id)) === active)
           this.#active.delete(String(active.thread.id));
         if (this.#options.onProjectHookTurnSettled !== undefined && active.state !== "waiting") {
-          const observedFiles = active.hookFileObservation?.finish();
           const changed =
             (active.changedFilesObserved === true || (observedFiles?.paths.length ?? 0) > 0) &&
             active.shutDown !== true &&

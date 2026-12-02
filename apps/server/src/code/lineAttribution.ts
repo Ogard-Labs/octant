@@ -145,6 +145,10 @@ function contentsLines(bytes: Uint8Array): number {
   return lines;
 }
 
+function gitBlobId(format: History["objectFormat"], bytes: Uint8Array): string {
+  return createHash(format).update(`blob ${bytes.byteLength}\0`).update(bytes).digest("hex");
+}
+
 /**
  * Synthetic history stays in host data. The checkout's real object store is
  * an alternate (also for linked worktrees); all Git writes go to the explicit
@@ -217,15 +221,23 @@ export class LineAttribution {
     if (history === undefined)
       return unavailableResult("The recorded line history is unavailable.");
 
-    if (bytes !== undefined && query.expectedBlob !== undefined) {
-      const blob = createHash(history.objectFormat)
-        .update(`blob ${bytes.byteLength}\0`)
-        .update(bytes)
-        .digest("hex");
-      if (!blob.startsWith(query.expectedBlob))
+    let blameBytes = bytes;
+    if (
+      bytes !== undefined &&
+      query.expectedBlob !== undefined &&
+      !gitBlobId(history.objectFormat, bytes).startsWith(query.expectedBlob)
+    ) {
+      // A working diff hashes Git's normalized blob. Prove the LF version is
+      // that blob before blaming it, without invoking checkout filters.
+      const normalized = Buffer.from(Buffer.from(bytes).toString("utf8").replaceAll("\r\n", "\n"));
+      if (
+        normalized.byteLength === bytes.byteLength ||
+        !gitBlobId(history.objectFormat, normalized).startsWith(query.expectedBlob)
+      )
         return unavailableResult(
           "The file changed. Refresh the comparison to attribute these lines.",
         );
+      blameBytes = normalized;
     }
 
     const revision =
@@ -284,7 +296,7 @@ export class LineAttribution {
         "--",
         query.path,
       ],
-      query.capture === undefined ? bytes : undefined,
+      query.capture === undefined ? blameBytes : undefined,
     );
     if (output === undefined) return unavailableResult("The recorded line history is unavailable.");
 

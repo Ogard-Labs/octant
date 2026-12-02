@@ -10,7 +10,10 @@
   to its turn. Git alternates read the checkout's common object store, including
   for a linked worktree. Git writes synthetic objects and refs only in the
   private repository. Live attribution blames confined file bytes and captured
-  review blames its exact final tree. The retained history is keyed by the
+  review blames its exact final tree. For a working comparison, if the raw
+  bytes do not match its blob, only CRLF-to-LF conversion may be tried. Blame
+  uses those converted bytes only when they match, and runs no checkout
+  filters. The retained history is keyed by the
   checkout and its final captures and rechecks tree availability on every
   read. A missing tree breaks the chain at that turn and the reachable newer
   suffix can still identify lines it changed. Thread purge removes its private

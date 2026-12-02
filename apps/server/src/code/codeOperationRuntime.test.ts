@@ -1,5 +1,6 @@
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
+import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import {
   ContentIngestedPayload,
@@ -6270,6 +6271,75 @@ describe("CodeOperationRuntime", () => {
       }),
     );
     fixture.close();
+  });
+
+  it("releases the file observation when a plain-folder turn parks without running its hooks", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const settled = vi.fn(async () => undefined);
+    const finish = vi.fn(() => ({ paths: ["changed.txt"], truncated: false }));
+    const project = decodeProject({
+      id: thread().projectId,
+      type: "code",
+      name: "Project",
+      lifecycle: "active",
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      binding: { canonicalRoot: "/repo" },
+      codeAccessPersistence: "current-session",
+      hooks: [
+        {
+          id: "e80d1373-7032-45f5-9e10-3a9a15544110",
+          name: "Check changes",
+          event: "after-turn",
+          enabled: true,
+          action: { kind: "prompt", text: "Review the changes." },
+          onFailure: "report",
+        },
+      ],
+    });
+    const fixture = runtimeFixture({
+      onProjectHookTurnSettled: settled,
+      provider: providerDriver(connection),
+      readProject: () => project,
+      checkoutIdentity: decodeCodeCheckoutIdentity({
+        id: checkoutId,
+        repositoryId: thread().repositoryId,
+        kind: "plain-folder",
+        availability: "available",
+        head: { kind: "none" },
+        observedAt: now,
+      }),
+    });
+    const observe = vi.spyOn(WorkTurnFileObserver.prototype, "observe").mockReturnValue({ finish });
+    try {
+      const startOperation = operationId(27);
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      expect(observe).toHaveBeenCalledOnce();
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "waiting" })));
+      await vi.waitFor(async () =>
+        expect(await lastOperationEvent(fixture.runtime, startOperation)).toMatchObject({
+          kind: "operation-state",
+          state: "waiting",
+        }),
+      );
+      await vi.waitFor(() => expect(finish).toHaveBeenCalledOnce());
+      expect(settled).not.toHaveBeenCalled();
+    } finally {
+      observe.mockRestore();
+      fixture.close();
+    }
   });
 
   it("journals what changed while a turn ran, before the turn reads as settled", async () => {

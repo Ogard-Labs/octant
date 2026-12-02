@@ -8,7 +8,10 @@ import {
   decodeCodeRelativePath,
   decodeCodeThreadId,
 } from "@octant/contracts/code";
-import { decodeCodeOperationId } from "@octant/contracts/code-operations";
+import {
+  decodeCodeOperationId,
+  type CodeLineAttributionQuery,
+} from "@octant/contracts/code-operations";
 import { LineAttribution, type AttributionCapture } from "./lineAttribution";
 
 const threadId = decodeCodeThreadId("e80d1373-7032-45f5-9e10-3a9a15544100");
@@ -62,8 +65,11 @@ async function gitFixture(directory: string) {
     startLine: 1,
     endLine: 6,
   };
-  const read = (captures: ReadonlyArray<AttributionCapture>, text: string, query = request) =>
-    source.read({ checkoutRoot: checkout, captures, query, bytes: Buffer.from(text) });
+  const read = (
+    captures: ReadonlyArray<AttributionCapture>,
+    text: string,
+    query: CodeLineAttributionQuery = request,
+  ) => source.read({ checkoutRoot: checkout, captures, query, bytes: Buffer.from(text) });
   return { checkout, repository, data, file, git, tree, capture, source, read, request };
 }
 
@@ -132,6 +138,36 @@ describe("Code line attribution", () => {
       await source.purge(threadId);
       expect(await readdir(data)).toEqual([]);
     }));
+
+  it.each(["core.autocrlf", ".gitattributes"])(
+    "attributes a working comparison whose line endings Git normalizes through %s",
+    async (normalization) =>
+      withGit(async ({ checkout, file, git, tree, capture, read, request }) => {
+        if (normalization === "core.autocrlf") git(["config", "core.autocrlf", "true"]);
+        else await writeFile(join(checkout, ".gitattributes"), "code.txt text eol=crlf\n");
+        const baseline = git(["write-tree"]);
+        const recorded = await tree("pre-existing\r\nrecorded\r\n");
+        const current = "pre-existing\r\nrecorded\r\nlater\r\n";
+        await writeFile(file, current);
+        const patch = git(["diff", "--no-ext-diff", "--no-color", "--", path]);
+        const expectedBlob = /^index [0-9a-f]+\.\.([0-9a-f]+) /m.exec(patch)?.[1];
+        if (expectedBlob === undefined) throw new Error("Git did not produce a review blob.");
+        const captures = [capture(1, baseline, recorded)];
+        const query = { ...request, expectedBlob, endLine: 3 };
+        expect(await read(captures, current, query)).toMatchObject({
+          status: "attributed",
+          ranges: [
+            { startLine: 1, endLine: 1, origin: { kind: "outside" } },
+            { startLine: 2, endLine: 2, origin: { kind: "turn", operationId: operationId(1) } },
+            { startLine: 3, endLine: 3, origin: { kind: "not-recorded" } },
+          ],
+        });
+        expect(await read(captures, current.replace("later", "changed"), query)).toMatchObject({
+          status: "unavailable",
+          message: "The file changed. Refresh the comparison to attribute these lines.",
+        });
+      }),
+  );
 
   it("keeps newer lines attributable when a cached capture tree is pruned", async () =>
     withGit(async ({ repository, git, tree, capture, read, source, request }) => {
