@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
+import { decodeProviderInstanceId } from "@octant/contracts";
+import type { ConnectorAccessRequest, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { LibraryView, monogramFor } from "./LibraryView";
 import { buildLibrary, type LibraryItem } from "./libraryModel";
 
@@ -74,6 +75,129 @@ function renderLibrary(overrides: Partial<React.ComponentProps<typeof LibraryVie
 }
 
 describe("the library view", () => {
+  it("saves agent access and a separate provider sharing choice from the service detail", async () => {
+    const user = userEvent.setup();
+    const available = buildLibrary({ snapshot: undefined }).find(
+      (item) => item.connectorId === "github",
+    );
+    if (available === undefined) throw new Error("Expected GitHub in the catalog");
+    const extensionId = "44000000-0000-4000-8000-000000000002";
+    const componentId = "mcp-github";
+    const binding = `sha256:${"a".repeat(64)}`;
+    const item: LibraryItem = {
+      ...available,
+      id: `package:${extensionId}`,
+      packageRef: { extensionId, stateVersion: 1, trusted: true, desired: true },
+      mcpComponentId: componentId,
+    };
+    const providerId = decodeProviderInstanceId("44000000-0000-4000-8000-000000000003");
+    const otherProviderId = decodeProviderInstanceId("44000000-0000-4000-8000-000000000004");
+    const access = vi.fn(async (input: ConnectorAccessRequest) => ({
+      kind: "access" as const,
+      mode:
+        input.kind === "read"
+          ? ("ask" as const)
+          : input.kind === "set"
+            ? input.mode
+            : ("allow" as const),
+      revision: input.kind === "read" ? 1 : input.revision + 1,
+      binding,
+      needsConfirmation: false,
+      destinations: [
+        {
+          id: providerId,
+          label: "Team provider",
+          mode: input.kind === "set-provider-destination" ? input.mode : ("off" as const),
+        },
+        { id: otherProviderId, label: "Personal provider", mode: "off" as const },
+      ],
+    }));
+    renderLibrary({
+      items: [item],
+      initialDetailId: item.id,
+      connectClient: {
+        addUserMcpServer,
+        mcpServerSignIn: vi.fn(async () => ({ kind: "not-applicable" as const })),
+        connectorAccess: access,
+      },
+      localHost: true,
+    });
+    const region = within(screen.getByRole("region", { name: "Agent access" }));
+    expect(await region.findByRole("button", { name: "Ask", pressed: true })).toBeEnabled();
+    await user.click(region.getByRole("button", { name: "Allow" }));
+    expect(await region.findByRole("button", { name: "Allow", pressed: true })).toBeEnabled();
+    const destination = region.getByRole("combobox", {
+      name: "Team provider earlier connector data",
+    });
+    await user.click(destination);
+    await user.click(await screen.findByRole("option", { name: "Ask" }));
+    expect(destination).toHaveTextContent("Ask");
+    expect(
+      region.getByRole("combobox", { name: "Personal provider earlier connector data" }),
+    ).toHaveTextContent("Off");
+    expect(access.mock.calls).toEqual([
+      [{ kind: "read", extensionId, componentId }, expect.any(AbortSignal)],
+      [{ kind: "set", extensionId, componentId, mode: "allow", revision: 1, binding }],
+      [
+        {
+          kind: "set-provider-destination",
+          extensionId,
+          componentId,
+          providerInstanceId: providerId,
+          mode: "ask",
+          revision: 2,
+          binding,
+        },
+      ],
+    ]);
+  });
+
+  it("removes legacy Asana only on request and offers the v2 setup in the same detail", async () => {
+    const user = userEvent.setup();
+    const available = buildLibrary({ snapshot: undefined }).find(
+      (item) => item.connectorId === "asana",
+    );
+    if (available === undefined) throw new Error("Expected catalog Asana");
+    const legacy: LibraryItem = {
+      ...available,
+      id: "package:old-asana",
+      packageRef: { extensionId: "old-asana", stateVersion: 1, trusted: true, desired: true },
+      mcpComponentId: "asana",
+      connection: {
+        state: "blocked",
+        catalogSetupChanged: true,
+        reason: "Asana v2 requires a new app and account consent.",
+      },
+    };
+    const onRemoveOldConnection = vi.fn(async () => true);
+    const mcpServerSignIn = vi.fn();
+    const props = {
+      initialDetailId: legacy.id,
+      connectClient: { addUserMcpServer, mcpServerSignIn } as never,
+      localHost: true,
+      disabled: false,
+      marketplaceFetchesEnabled: false,
+      onOpen: vi.fn(),
+      onTrust: vi.fn(),
+      onPluginDesired: vi.fn(),
+      onRemoveOldConnection,
+    };
+    const { rerender } = render(<LibraryView {...props} items={[legacy]} />);
+    const detail = within(screen.getByRole("dialog", { name: "Asana" }));
+    expect(detail.getByText(/Asana v2 requires/)).toBeVisible();
+    expect(mcpServerSignIn).not.toHaveBeenCalled();
+    expect(onRemoveOldConnection).not.toHaveBeenCalled();
+    await user.click(detail.getByRole("button", { name: "Remove old connection" }));
+    expect(onRemoveOldConnection).toHaveBeenCalledWith(legacy);
+    rerender(<LibraryView {...props} items={[available]} />);
+    expect(
+      within(screen.getByRole("dialog", { name: "Asana" })).getByRole("button", {
+        name: "Connect",
+      }),
+    ).toBeEnabled();
+    expect(addUserMcpServer).not.toHaveBeenCalled();
+  });
+
   it("adds Paper through the local package route and keeps Desktop/file readiness unclaimed", async () => {
     const user = userEvent.setup();
     const addUserMcpServer = vi.fn(async () => ({ kind: "extension-state-updated", snapshot }));
@@ -241,8 +365,15 @@ describe("the library view", () => {
     await user.click(screen.getByRole("button", { name: "Add key… Keyed" }));
     expect(addUserMcpServer).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Key"), "k-123");
-    await user.click(within(dialog).getByRole("button", { name: "Connect" }));
+    const input = within(dialog).getByLabelText("Key");
+    const submit = within(dialog).getByRole("button", { name: "Connect" });
+    await user.click(submit);
+    expect(within(dialog).getByRole("alert").textContent).toContain("Enter a key to connect.");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(addUserMcpServer).not.toHaveBeenCalled();
+    await user.type(input, "k-123");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    await user.click(submit);
     expect(addUserMcpServer).toHaveBeenCalledWith(
       expect.objectContaining({
         server: expect.objectContaining({

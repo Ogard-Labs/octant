@@ -22,6 +22,15 @@ import type {
   ConversationInputPolicy,
 } from "@octant/contracts/conversation-inputs";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
+import {
+  CONNECTOR_HISTORY_HANDOFF_REFUSAL,
+  CONNECTOR_MENTION_RETENTION_REFUSAL,
+  prepareConnectorHistoryHandoff,
+  retainMentionedConnectorHistory,
+  type ConnectorHistoryHandoffSource,
+  type ConnectorHistoryHandoffTarget,
+  type ConnectorHistoryPolicy,
+} from "../extensions/connectorHistoryHandoff";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
 import type { ProviderAttachmentInput, ProviderInstance } from "@octant/contracts";
 import { type Questionnaire } from "@octant/contracts";
@@ -388,6 +397,7 @@ export interface CodeTrackerToolInput {
 }
 
 export interface CodeOperationRuntimeOptions {
+  readonly connectorHistory?: ConnectorHistoryPolicy;
   readonly prepareWorktree?: CodeOperationServiceOptions["prepareWorktree"];
   readonly checkoutObserved?: CodeOperationServiceOptions["checkoutObserved"];
   /** How long a Stop waits for the runtime to confirm it; defaults to {@link STOP_CONFIRMATION_MS}. */
@@ -3857,6 +3867,7 @@ type HandoffRefusal =
   | { readonly subject: "rewind"; readonly reason: ProviderSwitchHandoffRefusal }
   | { readonly subject: "fork"; readonly reason: CodeForkHandoffRefusal }
   | { readonly subject: "inherited"; readonly reason: InheritedHandoffRefusal }
+  | { readonly subject: "connector-history"; readonly message: string }
   | { readonly subject: "personal-sign-in"; readonly message: string };
 
 function handoffRefusalMessage(refusal: HandoffRefusal): string {
@@ -3869,6 +3880,7 @@ function handoffRefusalMessage(refusal: HandoffRefusal): string {
       return CODE_FORK_HANDOFF_REFUSALS[refusal.reason];
     case "inherited":
       return INHERITED_HANDOFF_REFUSALS[refusal.reason];
+    case "connector-history":
     case "personal-sign-in":
       return refusal.message;
   }
@@ -4112,11 +4124,64 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // one with a disclosed text handoff of the thread's own conversation. The
     // handoff is chosen before anything else is prepared, so a refusal names
     // its reason and leaves nothing behind.
+    const connectorTransferSignal = input.connectorTransferSignal;
+    const connectorTarget: ConnectorHistoryHandoffTarget = {
+      threadId: String(input.thread.id),
+      projectId: String(input.thread.projectId),
+      providerInstanceId: String(input.thread.providerInstanceId),
+      windowId: connectorTransferSignal === undefined ? undefined : input.windowId,
+      ...(connectorTransferSignal === undefined ? {} : { signal: connectorTransferSignal }),
+      ...(input.admissionCurrent === undefined ? {} : { current: input.admissionCurrent }),
+      ...(input.mentionedConnectorSources === undefined
+        ? {}
+        : { mentioned: input.mentionedConnectorSources }),
+    };
+    // Pick merge-back context before planning the handoff so a switch and
+    // pending merges can be covered by the same destination decision.
+    let forkMerges: Awaited<ReturnType<typeof forkMergeDelivery>>;
+    let recoveredMergeInputs = false;
+    if (runtimeTurn) forkMerges = { status: "ready", blocks: [], records: [], sources: [] };
+    else
+      try {
+        const replay = this.#events.replay({
+          threadId: input.thread.id,
+          operationId: command.operationId,
+          afterCursor: 0,
+          limit: MAX_CODE_OPERATION_REPLAY_LIMIT,
+        });
+        recoveredMergeInputs =
+          replay.status === "ok" &&
+          replay.frames.some((frame) => frame.event.kind === "fork-context-delivered");
+        forkMerges =
+          replay.status === "ok"
+            ? await forkMergeDelivery(
+                { events: this.#events, readEvidence: this.#options.evidence.read },
+                { threadId: input.thread.id, frames: replay.frames },
+              )
+            : { status: "refused" };
+      } catch {
+        forkMerges = { status: "refused" };
+      }
+    if (forkMerges.status === "refused") {
+      await input.extensionTools?.close?.().catch(() => undefined);
+      return failStart(FORK_MERGE_UNREADABLE);
+    }
+    const mergeConnectorSources: ReadonlyArray<ConnectorHistoryHandoffSource> =
+      forkMerges.sources.map(({ forkThreadId, throughOperationId }) => ({
+        threadId: String(forkThreadId),
+        through: { mode: "code", id: String(throughOperationId) },
+        previousProviderInstanceId: this.#recordedForkProvider({
+          threadId: forkThreadId,
+          throughOperationId,
+        }),
+      }));
     let switchHandoff = await this.#providerSwitchHandoff(
       input.thread,
       command.operationId,
       providerSwitch,
       input.windowId,
+      connectorTarget,
+      mergeConnectorSources,
       rewind === undefined ? "provider-switch" : "rewind",
     );
     if (switchHandoff?.status === "refused")
@@ -4270,6 +4335,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         switchHandoff = {
           status: "ready",
           blocks: [],
+          connectorHistoryCurrent: switchHandoff.connectorHistoryCurrent,
           ...(switchHandoff.journaled === undefined
             ? {
                 record: {
@@ -4316,6 +4382,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     ) {
       if (input.folderCurrent?.() === false || input.admissionCurrent?.() === false)
         return refuseRevokedAdmission();
+      if (!switchHandoff.connectorHistoryCurrent())
+        return failStart(CONNECTOR_HISTORY_HANDOFF_REFUSAL);
       const carried = await carrier
         .carry({
           fromInstanceId: providerSwitch.providerInstanceId,
@@ -4332,6 +4400,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         switchHandoff = {
           status: "ready",
           blocks: [],
+          connectorHistoryCurrent: switchHandoff.connectorHistoryCurrent,
           ...(switchHandoff.journaled === undefined
             ? {
                 record: {
@@ -4365,6 +4434,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       | {
           readonly blocks: ReadonlyArray<ProviderContextBlock>;
           readonly record?: PendingHandoffRecord;
+          readonly connectorHistoryCurrent?: () => boolean;
           readonly inputSelection?: Extract<
             AgentRunParentContextSelection,
             { readonly status: "available" }
@@ -4386,7 +4456,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           },
         };
       } else {
-        const selected = await this.#forkTextHandoff(input.thread, forkOrigin, input.windowId);
+        const selected = await this.#forkTextHandoff(
+          input.thread,
+          forkOrigin,
+          command.operationId,
+          input.windowId,
+          connectorTarget,
+          mergeConnectorSources,
+        );
         if (selected.status === "refused") {
           await input.extensionTools?.close?.().catch(() => undefined);
           return failStart(
@@ -4408,6 +4485,19 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const transferredAttachments: ProviderAttachmentInput[] = [];
     const inputGuards: Array<() => boolean> = [];
     const inputContext: ProviderContextBlock[] = [];
+    const connectorHistoryCurrent =
+      switchHandoff?.connectorHistoryCurrent ??
+      forkHandoff?.connectorHistoryCurrent ??
+      (await prepareConnectorHistoryHandoff(
+        this.#options.connectorHistory,
+        connectorTarget,
+        mergeConnectorSources,
+      ));
+    if (connectorHistoryCurrent === undefined) {
+      await input.extensionTools?.close?.().catch(() => undefined);
+      return failStart(CONNECTOR_HISTORY_HANDOFF_REFUSAL);
+    }
+    inputGuards.push(connectorHistoryCurrent);
     for (const handoff of [switchHandoff, forkHandoff]) {
       if (
         handoff === undefined ||
@@ -4493,40 +4583,6 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           else forkHandoff = { ...forkHandoff, blocks: handoff.blocks, record };
         }
       }
-    }
-    // Conversation a person merged back from a fork of this thread goes with
-    // its next turn, disclosed and journaled before the prompt is sent. A turn
-    // that cannot read it refuses rather than dropping it silently.
-    let forkMerges: Awaited<ReturnType<typeof forkMergeDelivery>>;
-    let recoveredMergeInputs = false;
-    // A turn the runtime started by itself sends nothing, so it carries no
-    // merged fork and journals no delivery for one: the merge stays pending
-    // for the person's next turn.
-    if (runtimeTurn) forkMerges = { status: "ready", blocks: [], records: [] };
-    else
-      try {
-        const replay = this.#events.replay({
-          threadId: input.thread.id,
-          operationId: command.operationId,
-          afterCursor: 0,
-          limit: MAX_CODE_OPERATION_REPLAY_LIMIT,
-        });
-        recoveredMergeInputs =
-          replay.status === "ok" &&
-          replay.frames.some((frame) => frame.event.kind === "fork-context-delivered");
-        forkMerges =
-          replay.status === "ok"
-            ? await forkMergeDelivery(
-                { events: this.#events, readEvidence: this.#options.evidence.read },
-                { threadId: input.thread.id, frames: replay.frames },
-              )
-            : { status: "refused" };
-      } catch {
-        forkMerges = { status: "refused" };
-      }
-    if (forkMerges.status === "refused") {
-      await input.extensionTools?.close?.().catch(() => undefined);
-      return failStart(FORK_MERGE_UNREADABLE);
     }
     for (const entry of forkMerges.inputReceipts ?? []) {
       if (
@@ -4661,6 +4717,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     ) {
       await serverTools?.close?.().catch(() => undefined);
       return refuseRevokedAdmission();
+    }
+    if (
+      !runtimeTurn &&
+      !retainMentionedConnectorHistory(
+        this.#options.connectorHistory,
+        String(input.thread.id),
+        input.mentionedConnectorSources ?? [],
+      )
+    ) {
+      await serverTools?.close?.().catch(() => undefined);
+      await input.extensionTools?.close?.().catch(() => undefined);
+      return failStart(CONNECTOR_MENTION_RETENTION_REFUSAL);
     }
     // Feedback stays pending through every preparation refusal. Consuming it
     // here does not yield between the final admission check and owning the turn;
@@ -4877,6 +4945,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     operationId: CodeOperationId,
     previous: Extract<CodeOperationEvent, { readonly kind: "provider-session-ready" }> | undefined,
     windowId: WindowId,
+    connectorTarget: ConnectorHistoryHandoffTarget,
+    mergeConnectorSources: ReadonlyArray<ConnectorHistoryHandoffSource>,
     /** Why the previous session is not resumed: another provider or model, or a rewind. */
     reason: "provider-switch" | "rewind" = "provider-switch",
   ): Promise<
@@ -4884,6 +4954,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         readonly status: "ready";
         readonly blocks: ReadonlyArray<ProviderContextBlock>;
         readonly record?: PendingHandoffRecord;
+        readonly connectorHistoryCurrent: () => boolean;
         /** What an already journaled record carried, when this read it back. */
         readonly journaled?: "text" | "native-session";
         readonly inputSelection?: Extract<
@@ -4911,6 +4982,31 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const journaled = replay.frames.find(
       (frame) => frame.event.kind === "context-handoff-attached",
     )?.event;
+    const earlierProvider =
+      journaled !== undefined && "previousProviderInstanceId" in journaled
+        ? journaled.previousProviderInstanceId
+        : previous?.providerInstanceId;
+    const sources = [...mergeConnectorSources];
+    if (earlierProvider !== undefined)
+      sources.push({
+        threadId: String(thread.id),
+        excludeCodeOperationId: String(operationId),
+        previousProviderInstanceId: String(earlierProvider),
+      });
+    if (journaled !== undefined && "forkedFrom" in journaled) {
+      const origin = await this.#readableForkSource(thread, journaled.forkedFrom, windowId);
+      if (origin.status === "refused")
+        return refused({ subject: "inherited", reason: origin.reason });
+      sources.push({
+        threadId: String(thread.id),
+        excludeCodeOperationId: String(operationId),
+        previousProviderInstanceId: this.#recordedForkProvider(journaled.forkedFrom),
+      });
+    }
+    const prepareHistory = () =>
+      prepareConnectorHistoryHandoff(this.#options.connectorHistory, connectorTarget, sources);
+    const historyRefused = () =>
+      refused({ subject: "connector-history", message: CONNECTOR_HISTORY_HANDOFF_REFUSAL });
     if (journaled?.kind === "context-handoff-attached") {
       const leftSession =
         journaled.reason === "provider-switch" ||
@@ -4945,18 +5041,26 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         !sameOrigin(journaled.inherited.forkedFrom)
       )
         return refused({ subject: "inherited", reason: "source-changed" });
+      const connectorHistoryCurrent = await prepareHistory();
+      if (connectorHistoryCurrent === undefined) return historyRefused();
       if (
         journaled.reason === "fork-native-session" ||
         journaled.reason === "rewind-native-session" ||
         journaled.reason === "account-move-native-session"
       )
-        return { status: "ready", blocks: [], journaled: "native-session" };
+        return {
+          status: "ready",
+          blocks: [],
+          connectorHistoryCurrent,
+          journaled: "native-session",
+        };
       try {
         const text = await this.#options.evidence.read?.(journaled.content);
         if (text === undefined) return refused({ subject, reason: "handoff-unreadable" });
         return {
           status: "ready",
           blocks: decodeAgentRunAdmittedContext(JSON.parse(text)),
+          connectorHistoryCurrent,
           ...(journaled.inputReceipt === undefined ? {} : { inputReceipt: journaled.inputReceipt }),
           journaled: "text",
         };
@@ -5039,9 +5143,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         ? this.#handoverSummary(thread)
         : undefined;
     const carried = withHandoverSummary(selection, handover);
+    const connectorHistoryCurrent = await prepareHistory();
+    if (connectorHistoryCurrent === undefined) return historyRefused();
     return {
       status: "ready",
       blocks: carried.blocks,
+      connectorHistoryCurrent,
       inputSelection: carried,
       record: {
         kind: "context-handoff-attached",
@@ -5121,6 +5228,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     return { status: "readable", source };
   }
 
+  #recordedForkProvider(origin: NonNullable<CodeThread["forkedFrom"]>): string | undefined {
+    const turn = this.#events.replay({
+      threadId: origin.threadId,
+      operationId: decodeCodeOperationId(origin.throughOperationId),
+      afterCursor: 0,
+      limit: MAX_CODE_OPERATION_REPLAY_LIMIT,
+    });
+    const start =
+      turn.status === "ok"
+        ? turn.frames.find((frame) => frame.event.kind === "conversation-turn-started")?.event
+        : undefined;
+    return start?.kind === "conversation-turn-started"
+      ? String(start.providerInstanceId)
+      : undefined;
+  }
+
   /**
    * A copy of a session cut back at a kept turn, for a fork's first session
    * or a rewound thread's next one. A runtime that copies its own session
@@ -5170,12 +5293,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   async #forkTextHandoff(
     thread: CodeThread,
     origin: NonNullable<CodeThread["forkedFrom"]>,
+    operationId: CodeOperationId,
     windowId: WindowId,
+    connectorTarget: ConnectorHistoryHandoffTarget,
+    mergeConnectorSources: ReadonlyArray<ConnectorHistoryHandoffSource>,
   ): Promise<
     | {
         readonly status: "ready";
         readonly blocks: ReadonlyArray<ProviderContextBlock>;
         readonly record: PendingHandoffRecord;
+        readonly connectorHistoryCurrent?: () => boolean;
         readonly inputSelection: Extract<
           AgentRunParentContextSelection,
           { readonly status: "available" }
@@ -5210,9 +5337,24 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
     if (selected.status === "refused") return selected;
     const { selection } = selected;
+    const connectorHistoryCurrent = await prepareConnectorHistoryHandoff(
+      this.#options.connectorHistory,
+      connectorTarget,
+      [
+        ...mergeConnectorSources,
+        {
+          threadId: String(thread.id),
+          excludeCodeOperationId: String(operationId),
+          previousProviderInstanceId: this.#recordedForkProvider(origin),
+        },
+      ],
+    );
+    if (connectorHistoryCurrent === undefined)
+      return { status: "refused", message: CONNECTOR_HISTORY_HANDOFF_REFUSAL };
     return {
       status: "ready",
       blocks: selection.blocks,
+      connectorHistoryCurrent,
       inputSelection: selection,
       record: {
         kind: "context-handoff-attached",

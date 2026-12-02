@@ -1002,6 +1002,7 @@ describe("remote route policy", () => {
     // host's own person paired and holds every other session to the catalogue.
     for (const path of [
       "/api/extensions/tool-grants",
+      "/api/extensions/connector-access",
       "/api/extensions/lifecycle",
       "/api/extensions/npm",
       "/api/extensions/skills",

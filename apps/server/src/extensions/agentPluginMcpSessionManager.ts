@@ -8,11 +8,14 @@ import type { AgentPluginsMcpLaunchSpec } from "@octant/plugin-host/agent-plugin
 import type {
   ExtensionEffectiveSnapshot,
   ExtensionSnapshot,
+  GoogleToolApproval,
+  GoogleToolApprovalChoice,
 } from "@octant/contracts/extension-rpc";
 import {
   decodeProviderToolAnswer,
   decodeProviderToolDefinition,
   type ProviderToolDefinition,
+  type ContentProvenance,
   type ShieldWatcherLabel,
   type WindowId,
 } from "@octant/contracts";
@@ -36,6 +39,8 @@ import type {
 } from "../context/externalContentIngestionStore";
 import type { ExtensionPackageStore } from "./extensionPackageStore";
 import type { ExtensionToolExecutionPort, ExtensionToolThread } from "./extensionChatResolver";
+import type { ConnectorAccessTarget } from "./connectorAccessStore";
+import { isMcpInputRequired, readGoogleMcpForm } from "./googleMcpForm";
 import type { ExtensionRuntimeStartInput, ExtensionSupervisor } from "./extensionSupervisor";
 
 export interface AgentPluginMcpSessionKey {
@@ -49,6 +54,7 @@ export interface AgentPluginMcpSessionKey {
 }
 
 interface McpSessionAuthentication {
+  readonly googleReadOnly?: true;
   readonly check: () => Promise<"unchanged" | "changed" | "unavailable">;
   readonly rejected: () => Promise<void>;
 }
@@ -161,6 +167,14 @@ export interface AgentPluginMcpSessionManagerOptions {
   /** The host platform; the macOS profile is the one that cannot run a launcher script. */
   readonly platform?: NodeJS.Platform;
   readonly authorizeToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
+  readonly authorizeGoogleToolCall?: (
+    call: ExtensionToolCall,
+    approval: GoogleToolApproval,
+  ) => Promise<GoogleToolApprovalChoice | undefined>;
+  readonly connectorCallsOff?: (target: ConnectorAccessTarget) => Promise<boolean>;
+  readonly connectorResultSource?: (
+    target: ConnectorAccessTarget,
+  ) => Promise<ContentProvenance["connectorSource"]>;
   readonly recordExternalContentIngestion?: (
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
@@ -201,6 +215,9 @@ export class AgentPluginMcpSessionManager {
   readonly #baseEnv: Readonly<Record<string, string>>;
   readonly #platform: NodeJS.Platform;
   readonly #authorizeToolCall: AgentPluginMcpSessionManagerOptions["authorizeToolCall"];
+  readonly #authorizeGoogleToolCall: AgentPluginMcpSessionManagerOptions["authorizeGoogleToolCall"];
+  readonly #connectorCallsOff: AgentPluginMcpSessionManagerOptions["connectorCallsOff"];
+  readonly #connectorResultSource: AgentPluginMcpSessionManagerOptions["connectorResultSource"];
   readonly #recordExternalContentIngestion: AgentPluginMcpSessionManagerOptions["recordExternalContentIngestion"];
   readonly #uuid: () => string;
   readonly #isUserAddedSource: AgentPluginMcpSessionManagerOptions["isUserAddedSource"];
@@ -279,6 +296,9 @@ export class AgentPluginMcpSessionManager {
     this.#baseEnv = options.baseEnv ?? approvedAgentPluginMcpBaseEnvironment();
     this.#platform = options.platform ?? process.platform;
     this.#authorizeToolCall = options.authorizeToolCall;
+    this.#authorizeGoogleToolCall = options.authorizeGoogleToolCall;
+    this.#connectorCallsOff = options.connectorCallsOff;
+    this.#connectorResultSource = options.connectorResultSource;
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#uuid = options.uuid ?? randomUUID;
     this.#now = options.now ?? (() => new Date());
@@ -457,26 +477,40 @@ export class AgentPluginMcpSessionManager {
           return { result: { error: "extension-tool-input-invalid" }, isError: true };
         }
         const definitionDigest = record.toolDefinitionDigests.get(indexed.toolName);
-        const approved =
-          this.#authorizeToolCall === undefined || definitionDigest === undefined
-            ? false
-            : await this.#whileAuthorizing(indexed.sessionKey, record, this.#authorizeToolCall, {
-                thread,
-                windowId,
-                extensionId: record.extensionId,
-                packageId: record.packageId,
-                componentId: record.componentId,
-                serverName: record.serverName,
-                version: record.version,
-                digest: record.digest,
-                definitionDigest,
-                reach: record.reach,
-                ...(record.askEveryCall.includes(indexed.toolName) ? { askEveryCall: true } : {}),
-                providerToolName: name,
-                mcpToolName: indexed.toolName,
-                inputJson,
-                ...(signal === undefined ? {} : { signal }),
-              });
+        if (this.#authorizeToolCall === undefined || definitionDigest === undefined)
+          return { result: { error: "extension-tool-approval-required" }, isError: true };
+        if (
+          thread.planTurn &&
+          record.session.googleApproval &&
+          !record.authentication?.googleReadOnly
+        )
+          return {
+            result: { error: "Plan requires a read-only Google connection." },
+            isError: true,
+          };
+        const call: ExtensionToolCall = {
+          thread,
+          windowId,
+          extensionId: record.extensionId,
+          packageId: record.packageId,
+          componentId: record.componentId,
+          serverName: record.serverName,
+          version: record.version,
+          digest: record.digest,
+          definitionDigest,
+          reach: record.reach,
+          ...(record.askEveryCall.includes(indexed.toolName) ? { askEveryCall: true } : {}),
+          providerToolName: name,
+          mcpToolName: indexed.toolName,
+          inputJson,
+          ...(signal === undefined ? {} : { signal }),
+        };
+        const approved = await this.#whileAuthorizing(
+          indexed.sessionKey,
+          record,
+          this.#authorizeToolCall,
+          call,
+        );
         if (!approved) {
           // A session retired while its ask waited withdrew the ask; say why
           // the call was refused, as a late approval would have heard.
@@ -505,6 +539,12 @@ export class AgentPluginMcpSessionManager {
             };
           }
         }
+        if (
+          (await this.#connectorCallsOff?.(record)) === true ||
+          !this.#currentRecord(indexed.sessionKey, record)
+        ) {
+          return { result: { error: "extension-tool-authentication-changed" }, isError: true };
+        }
         if (signal?.aborted)
           return {
             result: { error: "MCP tool call was cancelled before dispatch." },
@@ -516,13 +556,90 @@ export class AgentPluginMcpSessionManager {
         if (signal?.aborted) controller.abort();
         else signal?.addEventListener("abort", onCallerAbort, { once: true });
         let timedOut = false;
-        const timeout = setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-        }, this.#toolCallTimeoutMs);
-        timeout.unref?.();
+        const startTimeout = () => {
+          const timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, this.#toolCallTimeoutMs);
+          timer.unref?.();
+          return timer;
+        };
+        let timeout = startTimeout();
+        let connectorSource: ContentProvenance["connectorSource"];
         try {
-          const result = await record.session.callTool(indexed.toolName, args, controller.signal);
+          connectorSource = await this.#connectorResultSource?.(record);
+          if (!this.#currentRecord(indexed.sessionKey, record) || controller.signal.aborted)
+            return {
+              result: { error: "Connection access changed before dispatch." },
+              isError: true,
+            };
+          let result = await record.session.callTool(indexed.toolName, args, controller.signal);
+          if (isMcpInputRequired(result) && this.#currentRecord(indexed.sessionKey, record)) {
+            clearTimeout(timeout);
+            const authorize = this.#authorizeGoogleToolCall;
+            const form = record.session.googleApproval ? readGoogleMcpForm(result) : undefined;
+            if (
+              form === undefined ||
+              authorize === undefined ||
+              record.authentication === undefined
+            )
+              return {
+                result: { error: "The service requested a confirmation Octant cannot complete." },
+                isError: true,
+              };
+            let choice: GoogleToolApprovalChoice | undefined;
+            const answered = await this.#whileAuthorizing(
+              indexed.sessionKey,
+              record,
+              async (pending) => {
+                choice = await authorize(pending, form.approval);
+                return choice !== undefined;
+              },
+              call,
+            );
+            if (!answered || choice === undefined || controller.signal.aborted)
+              return {
+                result: { error: "The Google confirmation ended before the action continued." },
+                isError: true,
+              };
+            const authentication = await record.authentication
+              .check()
+              .catch(() => "unavailable" as const);
+            if (
+              authentication !== "unchanged" ||
+              (await this.#connectorCallsOff?.(record)) === true ||
+              !this.#currentRecord(indexed.sessionKey, record) ||
+              controller.signal.aborted
+            )
+              return {
+                result: {
+                  error:
+                    "The Google connection changed while awaiting approval. The action was not continued.",
+                },
+                isError: true,
+              };
+            timeout = startTimeout();
+            result = await record.session.callTool(indexed.toolName, args, controller.signal, {
+              requestState: form.requestState,
+              choice,
+            });
+            if (choice === "DENY_ONCE")
+              return {
+                result: {
+                  error:
+                    "The person declined the Google action. A new request from them is required to try again.",
+                },
+                isError: true,
+              };
+            if (isMcpInputRequired(result))
+              return {
+                result: {
+                  error:
+                    "Google did not accept the confirmation. Check the action before starting a new request.",
+                },
+                isError: true,
+              };
+          }
           if (!this.#currentRecord(indexed.sessionKey, record))
             return {
               result: {
@@ -537,7 +654,14 @@ export class AgentPluginMcpSessionManager {
               isError: true,
             };
           }
-          return this.#taintToolResult(thread.id, result);
+          const framed = this.#taintToolResult(thread.id, result, connectorSource);
+          return record.session.googleApproval &&
+            typeof result === "object" &&
+            result !== null &&
+            "isError" in result &&
+            result.isError === true
+            ? { ...framed, isError: true }
+            : framed;
         } catch (error) {
           if (!this.#currentRecord(indexed.sessionKey, record))
             return {
@@ -561,7 +685,7 @@ export class AgentPluginMcpSessionManager {
           }
           if (error instanceof McpJsonRpcError) {
             return {
-              ...this.#taintToolResult(thread.id, { error: error.serverMessage }),
+              ...this.#taintToolResult(thread.id, { error: error.serverMessage }, connectorSource),
               isError: true,
             };
           }
@@ -597,6 +721,7 @@ export class AgentPluginMcpSessionManager {
   #taintToolResult(
     threadId: ExtensionToolThread["id"],
     result: unknown,
+    connectorSource?: ContentProvenance["connectorSource"],
   ): {
     readonly result: unknown;
     readonly isError?: boolean;
@@ -616,10 +741,16 @@ export class AgentPluginMcpSessionManager {
     } catch {
       return { result: { error: "extension-tool-unavailable" }, isError: true };
     }
-    const digest = createHash("sha256").update(body).digest("hex");
+    const digest = createHash("sha256")
+      .update(connectorSource === undefined ? body : JSON.stringify([connectorSource, body]))
+      .digest("hex");
     const ingested = record({
       threadId,
-      provenance: { origin: "tool-result", sourceLabel: "mcp-tool" },
+      provenance: {
+        origin: "tool-result",
+        sourceLabel: "mcp-tool",
+        ...(connectorSource === undefined ? {} : { connectorSource }),
+      },
       contentReference: `mcp-${digest}`,
       correlationId: this.#uuid(),
       authorized: true,
@@ -656,6 +787,13 @@ export class AgentPluginMcpSessionManager {
       for (const componentState of packageState.components) {
         if (componentState.effectiveState.kind !== "effective") continue;
         if (componentState.component.kind !== "mcp-server") continue;
+        if (
+          (await this.#connectorCallsOff?.({
+            extensionId: String(packageState.extensionId),
+            componentId: String(componentState.component.id),
+          })) === true
+        )
+          continue;
         const sourceRef =
           "sourceRef" in packageState.source ? packageState.source.sourceRef : undefined;
         const egressHosts =
@@ -882,6 +1020,7 @@ export class AgentPluginMcpSessionManager {
     authenticationGeneration: number,
     controller: AbortController,
   ): Promise<void> {
+    if ((await this.#connectorCallsOff?.(target)) === true || controller.signal.aborted) return;
     const versionRef = {
       extensionId: target.extensionId,
       packageId: target.packageId,

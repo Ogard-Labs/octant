@@ -3151,6 +3151,38 @@ describe("WorkTurnService", () => {
     expect(replayed.lookup(ids.request)?.threadMentionIds).toEqual(["release-notes-thread"]);
   });
 
+  it("records a mentioned transcript's connector history before Work sends it", async () => {
+    const source = {
+      threadId: "release-notes-thread",
+      previousProviderInstanceId: "source-provider",
+    };
+    let permitted = false;
+    const retain = vi.fn(() => true);
+    const run = vi.fn(async (input: Parameters<WorkTurnRuntimePort["run"]>[0]) => {
+      expect(retain).toHaveBeenCalledExactlyOnceWith(String(ids.thread), [source]);
+      expect(input.context).toContainEqual({ kind: "user-message", text: "Mentioned transcript" });
+      return { kind: "completed" as const, response: "Ready" };
+    });
+    const fixture = serviceFixture({
+      connectorHistory: { allows: (id) => id !== source.threadId || permitted, retain },
+      resolveThreadMentionContext: async ({ observeConnectorSource }) => {
+        observeConnectorSource?.(source);
+        return [{ kind: "user-message", text: "Mentioned transcript" }];
+      },
+      turnRuntime: { run },
+    });
+    const command = { ...startCommand(), threadMentionIds: [source.threadId] };
+    await expect(fixture.service.startFirstTurn(ids.window, command)).rejects.toThrow(
+      "no permission to receive",
+    );
+    expect(retain).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    permitted = true;
+    await fixture.service.startFirstTurn(ids.window, command);
+    await fixture.waitForIdle();
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it("keeps the pull requests and issues a Work message mentioned through a replay, reading nothing for the agent", async () => {
     const run = vi.fn(async () => ({ kind: "completed" as const, response: "done" }));
     const fixture = serviceFixture({ turnRuntime: { run } });
@@ -7362,6 +7394,8 @@ function serviceFixture(
     readonly safeInputBudgetTokens?: number;
     readonly resolveSelectedExtensions?: WorkTurnServiceDependencies["resolveSelectedExtensions"];
     readonly resolveSideChatReturns?: WorkTurnServiceDependencies["resolveSideChatReturns"];
+    readonly resolveThreadMentionContext?: WorkTurnServiceDependencies["resolveThreadMentionContext"];
+    readonly connectorHistory?: WorkTurnServiceDependencies["connectorHistory"];
     readonly resolveFileMentionContext?: WorkTurnServiceDependencies["resolveFileMentionContext"];
     readonly carryAgentMessages?: WorkTurnServiceDependencies["carryAgentMessages"];
     readonly confirmAgentMessagesDelivered?: WorkTurnServiceDependencies["confirmAgentMessagesDelivered"];
@@ -7588,6 +7622,12 @@ function serviceFixture(
               })),
         }),
     turnRuntime: options.turnRuntime ?? defaultRuntime,
+    ...(options.resolveThreadMentionContext === undefined
+      ? {}
+      : { resolveThreadMentionContext: options.resolveThreadMentionContext }),
+    ...(options.connectorHistory === undefined
+      ? {}
+      : { connectorHistory: options.connectorHistory }),
     ...(options.prepareProductFeedbackForTurn === undefined
       ? {}
       : { prepareProductFeedbackForTurn: options.prepareProductFeedbackForTurn }),

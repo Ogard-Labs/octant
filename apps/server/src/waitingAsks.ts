@@ -5,7 +5,7 @@ import type {
   ServiceOffer,
 } from "@octant/contracts";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
-import type { ExtensionToolApproval } from "@octant/contracts/extension-rpc";
+import type { ExtensionApproval } from "@octant/contracts/extension-rpc";
 import {
   decodeWaitingAsk,
   MAX_WAITING_ASK_DETAIL_LENGTH,
@@ -30,7 +30,7 @@ export interface WaitingAskThread {
  * device for its own turns) decides what is here; nothing below widens it.
  */
 export interface WaitingAskViews {
-  readonly toolApprovals: ReadonlyArray<ExtensionToolApproval>;
+  readonly toolApprovals: ReadonlyArray<ExtensionApproval>;
   readonly browserApprovals: ReadonlyArray<BrowserToolApproval>;
   readonly memoryProposals: ReadonlyArray<ProjectMemoryProposal>;
   readonly routineProposals: ReadonlyArray<RoutineAgentRequest>;
@@ -98,14 +98,18 @@ export function waitingAsksFrom(
   );
 }
 
-function toolApprovalWords(approval: ExtensionToolApproval): AskWords {
+function toolApprovalWords(approval: ExtensionApproval): AskWords {
   return {
     kind: "tool-approval",
     askId: approval.approvalId,
     threadId: approval.threadId,
     requestedAt: approval.requestedAt,
-    text: `Run ${approval.mcpToolName} from ${approval.serverName}?`,
-    detail: approval.inputJson,
+    ...("kind" in approval
+      ? { text: `Share earlier connector data with ${approval.providerLabel}?` }
+      : {
+          text: `Run ${approval.mcpToolName} from ${approval.serverName}?`,
+          detail: approval.inputJson,
+        }),
   };
 }
 

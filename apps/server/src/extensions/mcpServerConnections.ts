@@ -155,24 +155,35 @@ export function transportOf(
   displayName: string,
   componentId: string,
 ): McpServerConnection["transport"] {
+  return transportOfEntry(configuredServer(configuration, displayName, componentId));
+}
+
+function transportOfEntry(entry: object | undefined): McpServerConnection["transport"] {
+  if (entry !== undefined && "url" in entry) return "streamable-http";
+  if (entry !== undefined && "command" in entry) return "stdio";
+  return "unknown";
+}
+
+function configuredServer(
+  configuration: string,
+  displayName: string,
+  componentId: string,
+): object | undefined {
   try {
     const parsed: unknown = JSON.parse(configuration);
     const servers =
       typeof parsed === "object" && parsed !== null && "mcpServers" in parsed
         ? parsed.mcpServers
         : undefined;
-    if (typeof servers !== "object" || servers === null) return "unknown";
+    if (typeof servers !== "object" || servers === null) return undefined;
     const entry = selectMcpServer(
       Object.entries(servers).map(([name, value]: [string, unknown]) => ({ name, value })),
       displayName,
       componentId,
     )?.value;
-    if (typeof entry !== "object" || entry === null) return "unknown";
-    if ("url" in entry) return "streamable-http";
-    if ("command" in entry) return "stdio";
-    return "unknown";
+    return typeof entry === "object" && entry !== null ? entry : undefined;
   } catch {
-    return "unknown";
+    return undefined;
   }
 }
 
@@ -213,6 +224,14 @@ export async function listMcpServerConnections(
         sources.readConfiguration(packageState, componentId).catch(() => ""),
       ]);
       const observation = observations.get(`${extensionId}\u0000${componentId}`);
+      const entry = configuredServer(configuration, component.component.displayName, componentId);
+      const catalogRequiresSignIn = catalogSignIn(packageState, sources.addedInSettings);
+      const legacyAsana =
+        catalogRequiresSignIn &&
+        packageState.slug === "connector-asana" &&
+        entry !== undefined &&
+        "url" in entry &&
+        entry.url === "https://mcp.asana.com/mcp";
       servers.push({
         extensionId: packageState.extensionId,
         packageId: packageState.packageId,
@@ -220,13 +239,20 @@ export async function listMcpServerConnections(
         packageName:
           packageState.displayName ?? packageState.slug ?? String(packageState.packageId),
         serverName: component.component.displayName,
-        transport: transportOf(configuration, component.component.displayName, componentId),
-        ...describeMcpServerConnection({
-          component,
-          signIn,
-          signInRequired: catalogSignIn(packageState, sources.addedInSettings),
-          ...(observation === undefined ? {} : { observation }),
-        }),
+        transport: transportOfEntry(entry),
+        ...(legacyAsana
+          ? {
+              state: "blocked",
+              catalogSetupChanged: true,
+              reason:
+                "Asana v2 requires a new app and account consent. Remove the old connection to set it up again.",
+            }
+          : describeMcpServerConnection({
+              component,
+              signIn,
+              signInRequired: catalogRequiresSignIn,
+              ...(observation === undefined ? {} : { observation }),
+            })),
       });
     }
   }

@@ -41,6 +41,7 @@ import { workSiblingThreadState, type WorkSiblingThreadEvidence } from "./workSi
 
 export interface HostSiblingThreadsDependencies {
   readonly readProject: (projectId: ProjectId) => Project | undefined;
+  readonly canSharePeerTranscript: (threadId: SiblingThreadId) => boolean;
   readonly isProjectPolicyTargetAllowed: (
     project: Exclude<Project, { readonly type: "chat" }>,
     providerInstanceId: ProviderInstance["id"],
@@ -215,13 +216,13 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
         .map((thread) => workSnapshot(thread, rowByThreadId.get(String(thread.id))));
       return [...codeRows, ...workRows];
     },
-    readTranscript: async (threadId) => {
+    readTranscript: async (threadId, options) => {
       const id = decodeMentionableThreadId(String(threadId));
       if (host.code.thread(decodeCodeThreadId(String(threadId))) !== undefined) {
-        return await host.code.mentions.readTranscript(input.windowId, id);
+        return await host.code.mentions.readTranscript(input.windowId, id, options);
       }
       if (host.work.thread(decodeWorkThreadId(String(threadId))) !== undefined) {
-        return await host.work.mentions.readTranscript(input.windowId, id);
+        return await host.work.mentions.readTranscript(input.windowId, id, options);
       }
       return undefined;
     },
@@ -326,18 +327,15 @@ export function createPeerThreadsHostPort(
       return undefined;
     },
     readTranscript: async (projectId, threadId) => {
-      const id = decodeMentionableThreadId(String(threadId));
       const code = deps.code.thread(decodeCodeThreadId(String(threadId)));
-      if (code !== undefined) {
-        if (String(code.projectId) !== String(projectId)) return undefined;
-        return await deps.code.mentions.readTranscript(ROUTINE_HOST_SCOPE_ID, id);
-      }
-      const work = deps.work.thread(decodeWorkThreadId(String(threadId)));
-      if (work !== undefined) {
-        if (String(work.projectId) !== String(projectId)) return undefined;
-        return await deps.work.mentions.readTranscript(ROUTINE_HOST_SCOPE_ID, id);
-      }
-      return undefined;
+      const thread = code ?? deps.work.thread(decodeWorkThreadId(String(threadId)));
+      if (thread === undefined || String(thread.projectId) !== String(projectId)) return undefined;
+      const directory = code === undefined ? deps.work.mentions : deps.code.mentions;
+      const entries = await directory.readTranscript(
+        ROUTINE_HOST_SCOPE_ID,
+        decodeMentionableThreadId(String(threadId)),
+      );
+      return deps.canSharePeerTranscript(threadId) ? entries : undefined;
     },
     readThreadState: (projectId, threadId): PeerThreadsStateSummary | undefined => {
       const code = deps.code.thread(decodeCodeThreadId(String(threadId)));

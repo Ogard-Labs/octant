@@ -6585,6 +6585,12 @@ it creates a worker thread, under the rules in
   `read` returns one target's title, state, and the same bounded transcript
   window a `#thread` mention resolves (12 messages within 8,000 characters,
   truncation stated), and no tool payloads beyond that window, files, or diff.
+  A same-host read to another provider account requires saved Allow for the
+  transcript's managed connector bindings. The host records those bindings
+  on the reader before returning the transcript, including same-provider reads,
+  so later provider switches honor the connection's sharing choice. This
+  enforces the [hard line on where data goes](#overview-and-principles) at
+  every level. For hub reads, see [Messaging between members](design/hub-and-spokes.md#messaging-between-members).
   `wait` returns when the target leaves `working`, or after the caller's
   timeout, 30 seconds by default and at most 120,
   with the state only; `working` in its answer means the time ran out.
@@ -15009,7 +15015,9 @@ that is not yet effective for the thread is refused and never reaches the model.
   resolved, or the server receives the call. Validation never coerces or
   rewrites arguments. An advertised draft-07, 2019-09, or 2020-12 dialect
   selects the matching validator; an absent dialect uses 2020-12, and any
-  unsupported dialect omits the tool.
+  unsupported dialect omits the tool. A saved catalog Agent access choice
+  takes precedence over ordinary remembered approvals and the Full access
+  shortcut for that managed component.
   - A grant grows only through that answer from a person, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12). No route, command,
     manifest field, structured reference, tool call, model output, or
     host-owned turn (a routine, a goal loop, a usage-limit resume, a child-run
@@ -15543,12 +15551,14 @@ the detail. More than ten uninstalled items show the first eight with "Show
 all N"; everything installed is always drawn, and items awaiting a decision
 (blocked, awaiting trust, not connecting) lead.
 
-The Library finishes the job in place, through the same commands the other
-views use and under the same server checks. Connect calls the one shared
-connect function Connectors uses: Connect… on a card opens the detail, which
-states the authority in full and holds the one confirming press, the key field
-for a key connector and the sign-in for a sign-in connector; it still installs,
-trusts and turns on as one act, from the Octant window of the host or a device the host's own person paired (maintainer decision, 2026-11-12).
+Library, Connectors and Server connections open the same detail for a catalog
+connector. The detail states its reach before the person confirms Connect and
+collects the key or starts the sign-in the entry requires. Select another
+credential option for GitHub or Airtable from that service’s detail. An
+installed connector offers sign-in and connection recovery there. Connecting
+installs, trusts and turns on the package as one act, from the Octant window
+of the host or a device the host's own person paired (maintainer decision,
+2026-11-12).
 Rationale: one press on a card would connect without the authority statement
 in view. A Marketplace plugin
 is read first (the same inspection Marketplace makes, so the Marketplace
@@ -15610,6 +15620,53 @@ foundation does not itself add vendor entries or promise their eligibility. Hide
 sight on this computer and Show hidden brings every entry back; that
 preference lives in the renderer's storage, since it changes nothing on the
 host. Connecting works from the Octant window on the host or from a device the host's own person paired, like Add MCP server (maintainer decision, 2026-11-12).
+
+**Agent access for a catalog connection.** The connector detail in Library,
+Connectors or Server Connections holds one choice for the installed route.
+**Allow** covers supported tool calls in eligible interactive tasks, limited
+by the connection's credential and scopes and the task's own authority.
+**Ask** requests approval per call, including at Full access. **Off** removes
+the connector from managed tool discovery, closes its sessions and withdraws
+pending approval. An in-flight write may have completed and needs checking
+before any retry. Plan, Strict, Project bounds, and service approval still
+apply. A host-owned routine or limited remote device cannot inherit the
+interactive Allow. Unsaved choices use the existing tool approval policy.
+
+The host journals the connection's extension and component IDs, the saved
+choice, a binding digest and the actor. The digest binds the catalog route
+and package to the verified account and scopes or to the opaque consent
+grant when account identity is unavailable. Reconnecting with the same
+binding keeps Allow. Changed consent, scope, package, stored key or an
+uninstall, rollback or trust withdrawal holds a stale Allow until the person
+chooses again. The Settings route validates the binding and revision and
+admits only the host's person. Credential values and connector content stay
+out of these events.
+
+The same detail lets the person choose Allow, Ask, or Off for each
+destination provider account. Off is the initial choice. The host records
+the binding behind each managed connector result before a model receives
+it. Before sending text, summaries or context to another provider, the host
+checks the conversation's bindings, including history through the selected
+turn of a branch, fork, or Code merge-back. A thread mention checks the
+destination before sharing its source snapshot across provider accounts.
+The receiving thread retains the snapshot's connector binding digests for
+later handoffs, even when the source changes or its outside-content warning
+is cleared. A Side Chat checks the source
+snapshot before sharing it across provider accounts. It identifies the
+source account from the transcript's recorded answers, and retains the
+source receipt for later handoffs. A continued session can refer to its
+unchanged snapshot without transferring it again. Allow
+authorizes future transfers on the same binding. When at least one binding
+requires Ask and all others permit sharing, a message the person sends can
+wait for one approval from a local window or a person-paired device. The
+answer covers the pending transfer and expires if the relevant history,
+destination or policy changes. It grants no standing access. An automated
+send can use standing Allow. With Off, the person can review their choice
+or start a fresh conversation. When earlier MCP data has no provable
+connection, a fresh conversation is required. Clearing the
+outside-content warning preserves the recorded binding. This check
+protects the [authority boundary](#overview-and-principles) for data
+leaving the host.
 An entry that needs an app the person registers also carries numbered
 `setupSteps`, shown beside Client setup before sign-in: the vendor's part,
 worded only from what the entry and its linked guide already say, then
@@ -15627,10 +15684,12 @@ person signs in to Composio, and Composio holds the vendor sign-ins. That is a
 different custody from every other entry: Composio stores those credentials
 encrypted on its servers, and the content the agent reads or writes passes
 through them, so the vendor's own authorization never reaches the broker.
-Octant does not know Composio's retention. The entry therefore carries a
-`permissionNotice` that says so before sign-in; the sign-in grant to Composio
-itself lives in the credential broker like any other. Per-call approvals,
-taint rules and the confined launch apply unchanged. No Composio API key
+Composio documents its standard cloud as US hosted and determines its
+retention. The entry discloses that path before sign-in. The sign-in grant to
+Composio itself lives in the credential broker like any other. Zapier likewise
+discloses that requests and results pass through Zapier and that the
+configured apps and actions determine reach. The saved connection choice and
+the task's authority apply to these gateway routes. No Composio API key
 entry exists: the sign-in covers personal and organization accounts alike,
 chosen on Composio's side.
 
@@ -15679,6 +15738,14 @@ sandbox refuses, resolving dependencies at run time) and over a GitHub source
 publisher's account at the time of pinning, and the server can read and change
 the roots it is given (`/Sync` by default); the egress list and per-call
 approvals limit where data can go and what is deleted or published.
+
+**Asana setup.** The catalog uses Asana’s `https://mcp.asana.com/v2/mcp`
+endpoint. The person creates an MCP app in Asana, registers Octant’s callback
+and links its client secret in Client setup. The connected account's access
+determines which tasks and projects the server can reach. A saved catalog
+connection at the older address is marked blocked and offers removal in
+the same detail before setup for v2. See
+[Asana’s setup guide](https://developers.asana.com/docs/integrating-with-asanas-mcp-server).
 
 **Atlassian and Airtable setup.** Both non-featured entries use the existing
 MCP PKCE sign-in, generated-package activation and credential broker. Atlassian
@@ -16283,21 +16350,33 @@ never leave the host's credential broker either way.
   verification step, so the device always shows the issuer's host name beside
   the user code.
 
-**Google Workspace preview connectors.** Gmail, Drive and Calendar are three
-separate read-only MCP connections at Google's documented `/mcp/v1` endpoints.
-Each requires its own account consent and selects only that service's read
-scopes; advertised resource scopes never select a scope union. Gmail cannot
-draft, send, label or delete mail; Drive cannot create, modify, share or delete
-files; Calendar cannot change events or send replies. The Library and Client
-setup explain these limits before consent. A selected connection uses the
-ordinary extension activation, provider capability and per-tool task authority.
-Neither setup nor consent enables another service or provider feature.
+**Google Workspace connectors.** Gmail, Drive and Calendar are separate
+connections at Google's documented `/mcp/v1` endpoints. Each service has its
+own account consent and offers read-only or read and write permissions. Gmail
+adds drafts and sending through `gmail.compose`. Drive adds changes to files
+authorized for the app through `drive.file`. Calendar adds event changes
+through `calendar.events`. The host requests and checks the exact selected
+scope set whether Google advertises fewer, the same or more scopes. Earlier
+read-only grants retain their scope and adding write scope requires fresh
+consent. Plan requires a read-only Google grant.
+
+Google evaluates each requested action. When its server requires confirmation,
+the host shows the vendor's action details and offered choices, including
+persistent choices when the service permits them. One response carries the
+same tool and arguments and the original opaque state, after the host checks
+the session, account and access again. The state stays in memory on the host.
+Session retirement withdraws the request. A lost or interrupted response can
+leave an uncertain outcome, so the host never retries it automatically.
+See [Google Workspace tool confirmations](https://developers.google.com/workspace/guides/mcp-elicitation).
 
 Google's documented native contract is an agentic **Desktop app** public
 client, PKCE S256, system-browser account selection and a local loopback
 callback. The existing registered-client setup retains that callback and
-stores the client identity separately from account grants. No client secret,
-hosted Octant service or second token store is introduced. The closed
+stores the client identity separately from account grants. When every saved
+Google Desktop registration names the same compatible client, Client setup
+offers its ID for another Google service. The person saves the setup for that
+service and approves its own account consent. No client secret, hosted Octant
+service or second token store is introduced. The closed
 Google wire adapter within `mcp-authorization` verifies the exact Google resource,
 issuer and authorization/token endpoints, requests `access_type=offline`, and
 refuses broader response scopes or missing scopes at initial consent. A refresh
@@ -16310,21 +16389,15 @@ never erase a task or draft. The wire adapter is available through the same
 discovery and broker contract for user-added and plugin MCP servers naming
 those endpoints, not through a catalog-only call into host internals.
 
-Requirements checked on 2026-11-03: Google's Developer Preview requires an
-enrolled Workspace account and registered Cloud project, product and MCP APIs,
-the agentic-client setting, consent-screen audience eligibility and any required
-administrator approval. A client ID does not prove enrollment. Google's terms
-prohibit public inclusion and outside-domain/company access before GA absent
-specific permission. This implementation is an unpublished reviewable slice;
-public distribution remains held until Google permits it or announces GA.
-Sensitive/restricted scope verification and possible restricted-data security
-review are separate requirements, not satisfied by endpoint discovery or a
-token exchange. Google's request/response screening requirement must be
-reconciled with Octant's external-content and approval protections before that
-distribution gate is lifted. See the [Workspace setup guide](https://developers.google.com/workspace/guides/configure-mcp-servers),
+Google lists Gmail, Drive and Calendar as generally available (checked
+2026-12-01). Setup requires a Cloud project, the product and MCP APIs, the
+agentic-client setting, consent-screen audience eligibility and any required
+administrator approval. Sensitive and restricted scope verification and any
+required data security review remain separate from endpoint discovery or an
+OAuth exchange. See the [Workspace setup guide](https://developers.google.com/workspace/guides/configure-mcp-servers),
 [native client rules](https://developers.google.com/identity/protocols/oauth2/native-app),
-[preview terms](https://developers.google.com/workspace/preview), and the
-[user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/advanced/google-workspace.md).
+and the
+[user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/integrations/google-workspace.md).
 
 **Computer use plugin.** The bundled Computer component supplies
 `octant_computer` through the provider's existing app-managed tool transport on

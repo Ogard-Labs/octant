@@ -1,9 +1,12 @@
 import { actsAsHostPerson, type PrincipalKind } from "@octant/domain/remote-access-policy";
 import type { ApprovalOutsideContent, EventActor, WindowId } from "@octant/contracts";
 import {
+  decodeConnectorHistoryApproval,
   decodeExtensionToolApproval,
-  type ExtensionToolApproval,
+  type ExtensionApproval,
   type ExtensionToolApprovalDecision,
+  type GoogleToolApproval,
+  type GoogleToolApprovalChoice,
 } from "@octant/contracts/extension-rpc";
 
 /**
@@ -21,10 +24,12 @@ export interface ExtensionToolApprovalAnswerer {
 }
 
 interface PendingApproval {
-  readonly view: ExtensionToolApproval;
+  readonly view: ExtensionApproval;
   readonly windowId: WindowId;
   readonly remember?: (scope: "tool" | "server", actor?: EventActor) => boolean;
   readonly approvedBy?: (actor: EventActor | undefined) => void;
+  readonly googleDecision?: (choice: GoogleToolApprovalChoice) => void;
+  readonly current?: () => boolean;
   readonly resolve: (approved: boolean) => void;
   readonly signal?: AbortSignal;
   readonly onAbort?: () => void;
@@ -117,6 +122,10 @@ export class ExtensionToolApprovalService {
      * keeps is journaled as that person's device or window.
      */
     readonly approvedBy?: (actor: EventActor | undefined) => void;
+    readonly google?: {
+      readonly approval: GoogleToolApproval;
+      readonly decide: (choice: GoogleToolApprovalChoice) => void;
+    };
     readonly signal?: AbortSignal;
   }): Promise<boolean> {
     if (input.signal?.aborted) return Promise.resolve(false);
@@ -137,7 +146,57 @@ export class ExtensionToolApprovalService {
       rememberable: input.remember !== undefined,
       ...(input.answerCovers === undefined ? {} : { answerCovers: input.answerCovers }),
       ...(input.outsideContent === undefined ? {} : { outsideContent: input.outsideContent }),
+      ...(input.google === undefined ? {} : { googleApproval: input.google.approval }),
     });
+    return this.#wait(view, {
+      windowId: input.windowId,
+      ...(input.remember === undefined ? {} : { remember: input.remember }),
+      ...(input.approvedBy === undefined ? {} : { approvedBy: input.approvedBy }),
+      ...(input.google === undefined ? {} : { googleDecision: input.google.decide }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+  }
+
+  requestConnectorHistory(input: {
+    readonly windowId: WindowId;
+    readonly threadId: string;
+    readonly projectId: string | undefined;
+    readonly providerLabel: string;
+    readonly current: () => boolean;
+    readonly signal?: AbortSignal;
+  }): Promise<boolean> {
+    if (
+      input.signal?.aborted === true ||
+      !input.current() ||
+      this.options.isHostScope?.(input.windowId) === true ||
+      [...this.#pending.values()].some(
+        (pending) =>
+          "kind" in pending.view &&
+          pending.view.threadId === input.threadId &&
+          this.#current(pending),
+      )
+    )
+      return Promise.resolve(false);
+    const view = decodeConnectorHistoryApproval({
+      kind: "connector-history",
+      approvalId: this.options.uuid(),
+      threadId: input.threadId,
+      ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+      providerLabel: input.providerLabel,
+      requestedAt: new Date(this.options.now()).toISOString(),
+    });
+    return this.#wait(view, {
+      windowId: input.windowId,
+      current: input.current,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+  }
+
+  #wait(
+    view: ExtensionApproval,
+    input: Omit<PendingApproval, "view" | "resolve" | "onAbort">,
+  ): Promise<boolean> {
+    const { approvalId } = view;
     return new Promise<boolean>((resolve) => {
       const settle = (approved: boolean) => {
         const current = this.#pending.get(approvalId);
@@ -151,24 +210,21 @@ export class ExtensionToolApprovalService {
       };
       const onAbort = input.signal === undefined ? undefined : () => settle(false);
       this.#pending.set(approvalId, {
+        ...input,
         view,
-        windowId: input.windowId,
-        ...(input.remember === undefined ? {} : { remember: input.remember }),
-        ...(input.approvedBy === undefined ? {} : { approvedBy: input.approvedBy }),
         resolve: settle,
-        ...(input.signal === undefined ? {} : { signal: input.signal }),
         ...(onAbort === undefined ? {} : { onAbort }),
       });
       this.options.onChanged?.();
-      this.options.onAsked?.({ threadId: input.threadId, askId: approvalId });
-      input.signal?.addEventListener("abort", onAbort!, { once: true });
+      this.options.onAsked?.({ threadId: view.threadId, askId: approvalId });
+      if (onAbort !== undefined) input.signal?.addEventListener("abort", onAbort, { once: true });
       if (input.signal?.aborted) settle(false);
     });
   }
 
-  list(answerer: ExtensionToolApprovalAnswerer): ReadonlyArray<ExtensionToolApproval> {
+  list(answerer: ExtensionToolApprovalAnswerer): ReadonlyArray<ExtensionApproval> {
     return [...this.#pending.values()]
-      .filter((pending) => this.#answerableBy(pending, answerer))
+      .filter((pending) => this.#answerableBy(pending, answerer) && this.#current(pending))
       .map((pending) => pending.view);
   }
 
@@ -177,7 +233,29 @@ export class ExtensionToolApprovalService {
     decision: ExtensionToolApprovalDecision,
   ): boolean {
     const pending = this.#pending.get(decision.approvalId);
-    if (pending === undefined || !this.#answerableBy(pending, answerer)) return false;
+    if (pending === undefined || !this.#answerableBy(pending, answerer) || !this.#current(pending))
+      return false;
+    if ("kind" in pending.view) {
+      if (decision.remember === true || decision.googleChoice !== undefined) return false;
+      pending.resolve(decision.decision === "approved");
+      return true;
+    }
+    const googleApproval = pending.view.googleApproval;
+    if (googleApproval !== undefined) {
+      const choice =
+        decision.googleChoice ?? (decision.decision === "approved" ? "ALLOW_ONCE" : "DENY_ONCE");
+      if (
+        decision.remember === true ||
+        !googleApproval.choices.some((option) => option.choice === choice) ||
+        (choice === "DENY_ONCE") !== (decision.decision === "denied") ||
+        (choice !== "DENY_ONCE" && choice !== "ALLOW_ONCE" && !actsAsHostPerson(answerer.kind))
+      )
+        return false;
+      pending.googleDecision?.(choice);
+      pending.resolve(decision.decision === "approved");
+      return true;
+    }
+    if (decision.googleChoice !== undefined) return false;
     if (decision.remember === true) {
       // A remembered approval grows only from the host's own person: the local
       // window whose own turn raised the prompt, or a device they paired,
@@ -205,6 +283,12 @@ export class ExtensionToolApprovalService {
     return true;
   }
 
+  #current(pending: PendingApproval): boolean {
+    if (pending.current?.() !== false) return true;
+    pending.resolve(false);
+    return false;
+  }
+
   /**
    * A local window answers its own prompts. A host-owned turn's prompt has no
    * window of its own, and a paired device's turn may be answered from the
@@ -223,6 +307,14 @@ export class ExtensionToolApprovalService {
   #answerableBy(pending: PendingApproval, answerer: ExtensionToolApprovalAnswerer): boolean {
     const { isHostScope, isPairedDeviceScope, threadAuthorityIsCurrent, windowCanReachThread } =
       this.options;
+    if (
+      "kind" in pending.view &&
+      (!actsAsHostPerson(answerer.kind) ||
+        isHostScope?.(answerer.scopeId) === true ||
+        (threadAuthorityIsCurrent !== undefined &&
+          !threadAuthorityIsCurrent(pending.view.threadId, pending.view.projectId)))
+    )
+      return false;
     if (answerer.kind === "person-paired-device") {
       return (
         threadAuthorityIsCurrent !== undefined &&

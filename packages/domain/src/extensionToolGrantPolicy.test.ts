@@ -105,6 +105,39 @@ describe("remembered MCP tool approval", () => {
     });
   });
 
+  it("asks for each call when the connection owner chose Ask even at Full access", () => {
+    expect(
+      decideExtensionToolGrant(facts({ fullAccessTurn: true, connectorAccess: "ask" })),
+    ).toEqual({
+      kind: "ask",
+      reason: "connector-ask",
+      answerCovers: "call",
+    });
+  });
+
+  it("uses a connection's standing Allow on interactive turns while keeping Plan, Strict and routine approval", () => {
+    const allowed = { connectorAccess: "allow", grant: undefined } as const;
+    expect(decideExtensionToolGrant(facts({ ...allowed, askEveryCall: true }))).toEqual({
+      kind: "covered",
+    });
+    expect(
+      decideExtensionToolGrant(facts({ ...allowed, hostOwnedTurn: true, fullAccessTurn: true })),
+    ).toMatchObject({
+      kind: "ask",
+      answerCovers: "call",
+    });
+    expect(decideExtensionToolGrant(facts({ ...allowed, planTurn: true }))).toMatchObject({
+      kind: "ask",
+      reason: "plan-turn",
+    });
+    expect(
+      decideExtensionToolGrant(facts({ ...allowed, fullAccessTurn: true, threadTainted: true })),
+    ).toMatchObject({
+      kind: "ask",
+      reason: "network-tool-on-tainted-thread",
+    });
+  });
+
   it("runs a tool the catalog marks ask-every-call unasked at Full access", () => {
     expect(
       decideExtensionToolGrant(

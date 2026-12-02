@@ -5,6 +5,7 @@ import {
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import type { EventActor, ProviderDriverKind } from "@octant/contracts";
 import type { CodeOperationEventAuthor } from "./codeOperationEventStore";
+import type { ConnectorHistoryHandoffSource } from "../extensions/connectorHistoryHandoff";
 import {
   attachedFilesMessage,
   partitionAttachedFiles,
@@ -1199,6 +1200,7 @@ export interface CodeOperationTurnPort {
      * of the message the journal keeps and no later turn replays it.
      */
     readonly context?: ReadonlyArray<ProviderContextBlock>;
+    readonly mentionedConnectorSources?: ReadonlyArray<ConnectorHistoryHandoffSource>;
     /**
      * Which of the context blocks are Octant's instructions and skills, so the
      * window of a runtime that reports no categories can count them.
@@ -1215,6 +1217,7 @@ export interface CodeOperationTurnPort {
     readonly extensionTools?: AppManagedToolSet;
     /** The host rechecks this after runtime preparation, before launching. */
     readonly admissionCurrent?: () => boolean;
+    readonly connectorTransferSignal?: AbortSignal;
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
     /**
@@ -1406,6 +1409,7 @@ export interface CodeOperationExecuteOptions {
    * and an agent grant never carry it.
    */
   readonly typedByPerson?: true;
+  readonly connectorTransferSignal?: AbortSignal;
   /** Host-only revocation check; never grants authority or travels on the wire. */
   readonly admissionCurrent?: () => boolean;
   /** Host-owned input preparation, only for a fresh start after checkout authority resolves. */
@@ -1709,6 +1713,7 @@ export interface CodeOperationServiceOptions {
     /** The thread whose turn names the mentions; a marked mention marks it. */
     readonly readerThreadId: string;
     readonly windowId: WindowId;
+    readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
   }) => Promise<ReadonlyArray<CodeThreadMentionContext>>;
   /**
    * Resolves the `@file` mentions a Code turn names.
@@ -2634,6 +2639,11 @@ export class CodeOperationService {
                           options.limitRecovery !== true &&
                           (options.actor === undefined || options.actor.kind === "local-user"),
                         options.actor,
+                        options.typedByPerson === true &&
+                          command.kind === "start-provider-turn" &&
+                          command.delivery === undefined
+                          ? options.connectorTransferSignal
+                          : undefined,
                       );
               } catch (error) {
                 const category =
@@ -4479,6 +4489,7 @@ export class CodeOperationService {
     routineRun?: AutomationRunReference,
     includeProductFeedback = false,
     personActor?: EventActor,
+    connectorTransferSignal?: AbortSignal,
   ): Promise<CodeOperationResult> {
     const workingDirectory = root.workingDirectory ?? root.checkoutRoot;
     // What this request journals on another operation (a Stop's marker or an
@@ -5334,6 +5345,7 @@ export class CodeOperationService {
           thread.workingFolderId === undefined ? undefined : root.workingDirectory,
           thread.workingFolderId === undefined ? undefined : root.rootCurrent,
           includeProductFeedback,
+          connectorTransferSignal,
         );
       case "answer-provider-input":
         return this.#providerInput(command, thread, root.checkoutRoot, initiator);
@@ -7311,6 +7323,7 @@ export class CodeOperationService {
     providerRoot?: string,
     folderCurrent?: () => boolean,
     includeProductFeedback = false,
+    connectorTransferSignal?: AbortSignal,
   ): Promise<CodeOperationResult> {
     // `thread` carries the level this turn runs at: the composer's, a
     // recorded start's, or a Strict coordinator's Plan, clamped to the
@@ -7429,11 +7442,17 @@ export class CodeOperationService {
         );
       }
     }
+    const mentionedConnectorSources: ConnectorHistoryHandoffSource[] = [];
     const context = [
       ...skillContext,
       ...profileContext.blocks,
       ...sideChatReturnContext,
-      ...(await this.#resolveThreadMentions(thread.id, command.threadMentionIds, windowId)),
+      ...(await this.#resolveThreadMentions(
+        thread.id,
+        command.threadMentionIds,
+        windowId,
+        (source) => mentionedConnectorSources.push(source),
+      )),
       ...(await this.#resolveFileMentions(command.fileMentionPaths, windowId, thread)),
       ...(issueContext === undefined
         ? []
@@ -7675,6 +7694,7 @@ export class CodeOperationService {
       ...(rootIdentity === undefined ? {} : { rootIdentity }),
       prompt,
       ...(context.length === 0 ? {} : { context }),
+      ...(mentionedConnectorSources.length === 0 ? {} : { mentionedConnectorSources }),
       ...(sentContext.instructions.length === 0 && sentContext.skills.length === 0
         ? {}
         : { sentContext }),
@@ -7682,6 +7702,7 @@ export class CodeOperationService {
       ...(attachmentsFolder === undefined ? {} : { attachmentsFolder }),
       ...(extensionTools === undefined ? {} : { extensionTools }),
       ...(admissionCurrent === undefined ? {} : { admissionCurrent }),
+      ...(connectorTransferSignal === undefined ? {} : { connectorTransferSignal }),
       ...(routineRun === undefined ? {} : { routineRun }),
       // A message is delivered when a provider has it, not when the turn was
       // taken on: the runtime launches after this call returns, and a host
@@ -7948,6 +7969,7 @@ export class CodeOperationService {
     readerThreadId: CodeThreadId,
     threadMentionIds: ReadonlyArray<MentionableThreadId> | undefined,
     windowId: WindowId,
+    observeConnectorSource: (source: ConnectorHistoryHandoffSource) => void,
   ): Promise<ReadonlyArray<ProviderContextBlock>> {
     if (threadMentionIds === undefined || threadMentionIds.length === 0) return [];
     const unreadable = () =>
@@ -7962,6 +7984,7 @@ export class CodeOperationService {
         threadMentionIds,
         readerThreadId: String(readerThreadId),
         windowId,
+        observeConnectorSource,
       });
     } catch {
       // A resolver that throws proves nothing about any one mention, so every

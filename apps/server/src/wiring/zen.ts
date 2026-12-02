@@ -65,7 +65,7 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
   > &
   Pick<UsageWiring, "zenEventStore"> &
   Pick<WorkspaceWiring, "projectService" | "shellService"> &
-  Pick<ProvidersWiring, "providerDataDirectory"> &
+  Pick<ProvidersWiring, "providerDataDirectory" | "connectorHistory"> &
   Pick<BrowserWiring, "windowHoldsProject"> &
   Pick<CodeRuntimeWiring, "codeOperationRuntime"> &
   Pick<CodeToolingWiring, "projectTerminals"> &
@@ -375,6 +375,7 @@ export function wireZen(deps: ZenDependencies) {
       reach: navigatorReach,
       conversation: navigatorConversation,
       service: siblingThreadsService,
+      connectorHistory: deps.connectorHistory,
       strict: resolveThreadStrict,
       readsPerTurn: () => navigatorSettings().siblingThreadReadsPerTurn,
       waitsPerTurn: () => navigatorSettings().siblingThreadWaitsPerTurn,

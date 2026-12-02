@@ -5,6 +5,7 @@ import {
   principalIsHubIntroduced,
 } from "./clientPrincipal";
 import { actsAsHostPerson, type PrincipalKind } from "@octant/domain/remote-access-policy";
+import type { GoogleWorkspaceAccess } from "@octant/domain";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import type { McpOAuthClientRegistration } from "@octant/contracts/host-oauth";
 import { CodeWorktreeLocation } from "@octant/contracts/code";
@@ -12,13 +13,14 @@ import type {
   ExtensionCommand,
   ExtensionCommandResult,
   ExtensionSnapshot,
-  ExtensionToolApproval,
+  ExtensionApproval,
   ExtensionToolApprovalDecision,
   ExtensionToolGrant,
   ExtensionToolGrantRequest,
 } from "@octant/contracts/extension-rpc";
 import {
   decodeExtensionCommand,
+  decodeConnectorAccessRequest,
   decodeExtensionToolApprovalDecision,
   decodeExtensionToolGrantRequest,
   decodeDiscoveredAgentToolingRequest,
@@ -36,6 +38,8 @@ import {
   type McpServerSignInView,
   type McpClientSetupInput,
   type UserAddedMcpServerRequest,
+  type ConnectorAccessRequest,
+  type ConnectorAccessView,
 } from "@octant/contracts/extension-rpc";
 import type { McpSignInDeviceBinding } from "./extensions/mcpServerSignIn";
 import type { ThreadMcpSignInRequest } from "./extensions/threadMcpSignIn";
@@ -119,6 +123,7 @@ export function createExtensionRouteHandler(options: {
       principalKind: PrincipalKind,
       actor?: EventActor,
       device?: McpSignInDeviceBinding,
+      googleAccess?: GoogleWorkspaceAccess,
     ): Promise<McpServerSignInView>;
     poll(
       extensionId: string,
@@ -166,7 +171,7 @@ export function createExtensionRouteHandler(options: {
    * refuses a paired device's request to remember an answer.
    */
   readonly toolApprovals?: {
-    list(answerer: ExtensionToolApprovalAnswerer): ReadonlyArray<ExtensionToolApproval>;
+    list(answerer: ExtensionToolApprovalAnswerer): ReadonlyArray<ExtensionApproval>;
     decide(
       answerer: ExtensionToolApprovalAnswerer,
       decision: ExtensionToolApprovalDecision,
@@ -185,6 +190,10 @@ export function createExtensionRouteHandler(options: {
     list(): ReadonlyArray<ExtensionToolGrant>;
     revoke(grantId: string, actor?: EventActor): "revoked" | "not-found";
   };
+  readonly connectorAccess?: (
+    request: ConnectorAccessRequest,
+    actor: EventActor,
+  ) => Promise<ConnectorAccessView>;
 }): (request: Request) => Promise<Response | undefined> {
   const now = options.now ?? Date.now;
   const maximumBodySize = options.maxRequestBodySize ?? 1_048_576;
@@ -294,6 +303,34 @@ export function createExtensionRouteHandler(options: {
     // Who the journal names for what this request changes: the device, when a
     // device asked.
     const actor = eventActorForPrincipal(principalContext.principal);
+    if (url.pathname === "/api/extensions/connector-access") {
+      if (
+        !principalActsAsHostPerson(principalContext.principal) ||
+        options.connectorAccess === undefined
+      ) {
+        return response(failure("unauthorized", "Connection access is unavailable."), 401, origin);
+      }
+      const body = await readBody(request, maximumBodySize);
+      if (body.kind === "too-large") {
+        return response(failure("invalid", "Extension request is too large."), 413, origin);
+      }
+      let access;
+      try {
+        if (body.kind !== "ok") throw new Error("invalid");
+        access = decodeConnectorAccessRequest(body.value);
+      } catch {
+        return response(
+          failure("invalid", "The connection access request is invalid."),
+          400,
+          origin,
+        );
+      }
+      try {
+        return response(await options.connectorAccess(access, actor), 200, origin);
+      } catch {
+        return response(failure("failed", "Connection access could not be updated."), 500, origin);
+      }
+    }
     if (url.pathname === "/api/extensions/tool-approvals") {
       if (options.toolApprovals === undefined) {
         return response(
@@ -315,7 +352,14 @@ export function createExtensionRouteHandler(options: {
         actor,
       };
       if (hasExactKeys(body.value, ["kind"]) && body.value.kind === "list") {
-        return response(options.toolApprovals.list(answerer), 200, origin);
+        const approvals = options.toolApprovals.list(answerer);
+        return response(
+          url.searchParams.get("include") === "connector-history"
+            ? approvals
+            : approvals.filter((approval) => !("kind" in approval)),
+          200,
+          origin,
+        );
       }
       try {
         if (
@@ -757,15 +801,29 @@ export function createExtensionRouteHandler(options: {
         }
         if (signIn.kind === "begin") {
           return response(
-            device === undefined
-              ? await options.mcpServerSignIn.begin(extensionId, componentId, principalKind, actor)
-              : await options.mcpServerSignIn.begin(
+            signIn.googleAccess !== undefined
+              ? await options.mcpServerSignIn.begin(
                   extensionId,
                   componentId,
                   principalKind,
                   actor,
                   device,
-                ),
+                  signIn.googleAccess,
+                )
+              : device === undefined
+                ? await options.mcpServerSignIn.begin(
+                    extensionId,
+                    componentId,
+                    principalKind,
+                    actor,
+                  )
+                : await options.mcpServerSignIn.begin(
+                    extensionId,
+                    componentId,
+                    principalKind,
+                    actor,
+                    device,
+                  ),
             200,
             origin,
           );
@@ -1150,7 +1208,7 @@ function response(
   value:
     | ExtensionCommandResult
     | ExtensionSnapshot
-    | ReadonlyArray<ExtensionToolApproval>
+    | ReadonlyArray<ExtensionApproval>
     | ReadonlyArray<ExtensionToolGrant>
     | { readonly accepted: boolean }
     | { readonly revoked: boolean }
@@ -1158,6 +1216,7 @@ function response(
     | RuntimeCompactionDefaults
     | McpServerSignInView
     | McpServerSignInRelayResult
+    | ConnectorAccessView
     | McpServerConnectionListing
     | McpServerReconnectResult
     | ExtensionProjectPinListing,

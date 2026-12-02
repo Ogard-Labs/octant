@@ -97,9 +97,8 @@ export const CONNECTOR_CATEGORY_LABEL: Readonly<Record<ConnectorCategory, string
  * up in the UI. Slack is separately documented on 2026-11-02: its exact dedicated
  * metadata requires a person-owned registered confidential client and a single
  * public-search scope; no live registration/consent/tool acceptance is claimed.
- * Google entries are Developer Preview: the 2026-11-03 documentation establishes
- * agentic Desktop public clients and per-service read scopes, not live acceptance
- * or permission for public distribution. Box's resource metadata names an
+ * Google's Workspace MCP setup guide covers agentic Desktop public clients.
+ * Octant requests per-service read scopes. Box's resource metadata names an
  * authorization server with PKCE S256 and client-secret token authentication
  * but no dynamic registration, so it needs the admin-enabled integration's own
  * client; no live consent or tool acceptance is claimed.
@@ -129,23 +128,23 @@ const ENTRIES: ReadonlyArray<ConnectorCatalogEntry> = [
   ...GOOGLE_WORKSPACE_SERVICES.map(
     (service): ConnectorCatalogEntry => ({
       id: service.id,
-      displayName: `${service.displayName} preview`,
-      description: service.description,
+      displayName: service.displayName,
+      description: service.writeLabel,
       category: "business",
       url: service.resource,
-      docs: "https://developers.google.com/workspace/guides/create-credentials#desktop-app",
+      docs: "https://developers.google.com/workspace/guides/configure-mcp-servers",
       auth: {
         kind: "sign-in",
         clientSetup: "registered",
-        setupGuide: "https://developers.google.com/workspace/guides/create-credentials#desktop-app",
+        setupGuide: "https://developers.google.com/workspace/guides/configure-mcp-servers",
         requestedScopes: service.scopes,
         setupSteps: [
           "In your own Google Cloud project, create a Desktop app client with Use this client for an AI-powered agent selected (the Google guide above shows where).",
           `Enable ${service.api} and ${service.mcpApi} in that project.`,
           "Paste the client ID into Client setup. This client needs no secret.",
-          "Save client setup, then press Sign in and approve access in your browser.",
+          "Save client setup, then sign in with the access you want and approve it in your browser.",
         ],
-        permissionNotice: `Developer Preview requires an enrolled Workspace account and project. ${service.description} Public distribution requires Google's permission or general availability.`,
+        permissionNotice: "Google requires a Cloud project and an OAuth client for an AI agent.",
       },
     }),
   ),
@@ -363,9 +362,18 @@ const ENTRIES: ReadonlyArray<ConnectorCatalogEntry> = [
     description: "Find and update tasks and projects.",
     category: "popular",
     keywords: ["tasks", "project management"],
-    url: "https://mcp.asana.com/mcp",
-    docs: "https://developers.asana.com/docs/using-asanas-mcp-server",
-    auth: { kind: "sign-in" },
+    url: "https://mcp.asana.com/v2/mcp",
+    docs: "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
+    auth: {
+      kind: "sign-in",
+      clientSetup: "registered",
+      setupGuide: "https://developers.asana.com/docs/integrating-with-asanas-mcp-server",
+      setupSteps: registeredAppSteps(
+        "Create an MCP app in the Asana developer console. Make it available to the workspaces you need.",
+      ),
+      permissionNotice:
+        "Available actions follow your Asana account’s access to tasks and projects. Register an Asana MCP app and link its client secret to sign in.",
+    },
   },
   {
     id: "dropbox",
@@ -615,7 +623,11 @@ const ENTRIES: ReadonlyArray<ConnectorCatalogEntry> = [
     keywords: ["automation", "workflows", "integrations"],
     url: "https://mcp.zapier.com/api/mcp/mcp",
     docs: "https://docs.zapier.com/mcp/home",
-    auth: { kind: "sign-in" },
+    auth: {
+      kind: "sign-in",
+      permissionNotice:
+        "Requests and results pass through Zapier. The apps and actions you set up in Zapier determine what the agent can reach.",
+    },
   },
   {
     id: "composio",
@@ -628,7 +640,7 @@ const ENTRIES: ReadonlyArray<ConnectorCatalogEntry> = [
     auth: {
       kind: "sign-in",
       permissionNotice:
-        "Composio is a third-party hosted service. It stores the sign-ins you give it for other apps, and the content the agent reads or writes in them passes through its servers, not only between this Mac and the app. Octant does not control how long Composio keeps it.",
+        "Composio is a third-party hosted service in the United States. It stores the sign-ins you give it for other apps. The data agents read and write passes through Composio, which sets its retention.",
     },
   },
   {

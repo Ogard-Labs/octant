@@ -306,6 +306,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   Pick<
     ProvidersWiring,
     | "chatAttachmentStore"
+    | "connectorHistory"
     | "configuredDriverOptions"
     | "imageJobService"
     | "videoJobService"
@@ -759,6 +760,7 @@ export function wireWork(deps: WorkDependencies) {
       );
     };
     const workTurnService = new WorkTurnService({
+      connectorHistory: deps.connectorHistory,
       // A Work session hands its runtime's wake-ups to the host's schedule.
       wakeupsForThread: (threadId) => threadWakeups.service?.forSession("work", threadId),
       toolCallRecorders: threadToolCallRecorders({
@@ -1053,6 +1055,10 @@ export function wireWork(deps: WorkDependencies) {
                       fallback: fallbackWorkSource,
                     }),
               callerThreadId: String(input.thread.id),
+              connectorHistory: {
+                providerInstanceId: input.thread.providerInstanceId,
+                policy: deps.connectorHistory,
+              },
               toolConstraints: [],
               profileDisplayName: "the bound profile",
               // Plan reads its siblings and sends them nothing.
@@ -1616,15 +1622,11 @@ export function wireWork(deps: WorkDependencies) {
         () => threadMentionService,
         threadOutsideContentMarks,
       ),
-      resolveThreadMentionContext: async ({ threadMentionIds, readerThreadId, windowId }) => {
+      resolveThreadMentionContext: async (input) => {
         const resolved = await threadMentionContextResolver(
           () => threadMentionService,
           threadOutsideContentMarks,
-        )({
-          threadMentionIds,
-          readerThreadId,
-          windowId,
-        });
+        )(input);
         return resolved.map((mention) => ({
           kind: "user-message" as const,
           text: mention.kind === "resolved" ? mention.text : THREAD_MENTION_UNREADABLE_CONTEXT,

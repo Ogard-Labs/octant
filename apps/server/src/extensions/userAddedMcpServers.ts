@@ -305,6 +305,14 @@ export class UserAddedMcpServerStore {
     return this.#registry.get(sourceRef) !== undefined;
   }
 
+  catalogConnector(sourceRef: string): ReturnType<typeof connectorById> {
+    const registered = this.#registry.get(sourceRef);
+    if (registered === undefined) return undefined;
+    const folder = basename(registered.absolutePath);
+    if (!folder.startsWith(CONNECTOR_PACKAGE_PREFIX)) return undefined;
+    return connectorById(folder.slice(CONNECTOR_PACKAGE_PREFIX.length));
+  }
+
   /**
    * Whether that package is a server the person typed in themselves, not a
    * catalog connector (a reserved `connector-<id>` folder) or a local setup.

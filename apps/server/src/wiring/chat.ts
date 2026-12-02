@@ -178,6 +178,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   Pick<
     ProvidersWiring,
     | "agentPluginMcpSessionManager"
+    | "connectorHistory"
     | "chatAttachmentStore"
     | "chatDataDirectory"
     | "configuredDriverOptions"
@@ -487,6 +488,7 @@ export function wireChat(deps: ChatDependencies) {
       },
     });
     const chatService = new ChatService({
+      connectorHistory: deps.connectorHistory,
       stalledTurnLimitMs: (turn) =>
         stalledTurnLimitMs(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -943,6 +945,7 @@ export function wireChat(deps: ChatDependencies) {
         codeThreadMentionDirectory,
       ],
       sidecars: sideChatSidecars,
+      captureConnectorHistory: deps.connectorHistory.capture,
       sideChatThreads: createChatSideChatThreadFactory({
         execute: (command) => chatService.execute(command),
         // A thread Chat refuses to open — missing, deleting, or deleted — is

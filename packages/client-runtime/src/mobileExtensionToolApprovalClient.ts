@@ -1,6 +1,7 @@
 import {
-  ExtensionToolApprovalList,
+  ExtensionApprovalList,
   decodeExtensionToolApprovalDecision,
+  type GoogleToolApprovalChoice,
 } from "@octant/contracts/extension-rpc";
 import { decodeHostAnswer } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
@@ -17,16 +18,16 @@ export async function listMobileExtensionToolApprovals(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly signal?: AbortSignal;
-}): Promise<ExtensionToolApprovalList> {
+}): Promise<ExtensionApprovalList> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: TOOL_APPROVALS_PATH,
+    path: `${TOOL_APPROVALS_PATH}?include=connector-history`,
     body: JSON.stringify({ kind: "list" }),
     contentType: "application/json",
     ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
   if (!response.ok) throw new Error(`Listing tool approvals failed with ${response.status}.`);
-  const listed = decodeHostAnswer(ExtensionToolApprovalList)(await response.json());
+  const listed = decodeHostAnswer(ExtensionApprovalList)(await response.json());
   return listed.filter((approval) => String(approval.threadId) === input.threadId);
 }
 
@@ -40,11 +41,13 @@ export async function decideMobileExtensionToolApproval(input: {
   readonly approvalId: string;
   readonly decision: "approved" | "denied";
   readonly remember?: boolean;
+  readonly googleChoice?: GoogleToolApprovalChoice;
 }): Promise<"accepted" | "refused"> {
   const decision = decodeExtensionToolApprovalDecision({
     approvalId: input.approvalId,
     decision: input.decision,
     ...(input.remember === true ? { remember: true } : {}),
+    ...(input.googleChoice === undefined ? {} : { googleChoice: input.googleChoice }),
   });
   const response = await input.transport.authenticatedFetch({
     method: "POST",

@@ -326,7 +326,11 @@ export { onePasswordCommandCredentials } from "./onePasswordCommandCredentials";
 
 export { resolveOnePasswordExecutable } from "./linkedSecretStores";
 
-export { GOOGLE_WORKSPACE_MCP_OAUTH, googleWorkspaceMcpScopes } from "./googleWorkspaceMcpOAuth";
+export {
+  GOOGLE_WORKSPACE_MCP_OAUTH,
+  googleWorkspaceMcpScopeAccess,
+  googleWorkspaceMcpScopes,
+} from "./googleWorkspaceMcpOAuth";
 
 export {
   GITHUB_MCP_OAUTH_APP,

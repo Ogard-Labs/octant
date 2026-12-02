@@ -1353,7 +1353,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               operation.typedByPerson === true &&
               operationInitiator === "user" &&
               !agentGrantSession
-                ? { typedByPerson: true as const }
+                ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
                 : {}),
               ...(operation.kind === "start-provider-turn" ||
               // An answer is kept for the session or the Project only while the

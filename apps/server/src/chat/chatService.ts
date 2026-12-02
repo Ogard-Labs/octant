@@ -8,6 +8,14 @@ import type { TurnAcceptance } from "../hostDrain";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
+import {
+  CONNECTOR_HISTORY_HANDOFF_REFUSAL,
+  CONNECTOR_MENTION_RETENTION_REFUSAL,
+  prepareConnectorHistoryHandoff,
+  retainMentionedConnectorHistory,
+  type ConnectorHistoryHandoffSource,
+  type ConnectorHistoryPolicy,
+} from "../extensions/connectorHistoryHandoff";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
 import { describedImageText, validateQuestionnaireAnswer } from "@octant/domain";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
@@ -702,6 +710,7 @@ export interface ChatServiceExecutionContext {
    * host and a restricted or agent session cannot claim it.
    */
   readonly typedByPerson?: true;
+  readonly connectorTransferSignal?: AbortSignal;
   /** One-hop coordination calls cannot expose the coordination tool again. */
   readonly coordinationDepth?: number;
   /**
@@ -779,6 +788,7 @@ export interface ChatServiceOptions {
   /** A side task or child run the thread started that is not done, which holds every settle. */
   readonly unfinishedWork?: (threadId: string) => ThreadUnfinishedWork | undefined;
   readonly conversationInputTransfer?: Pick<ConversationInputTransfer, "prepare">;
+  readonly connectorHistory?: ConnectorHistoryPolicy;
   /**
    * Carries a thread's session to another account of the same provider on the
    * first turn after a move; absent, every such move hands over as text.
@@ -1003,6 +1013,7 @@ export interface ChatServiceOptions {
     readonly readerThreadId: string;
     readonly windowId?: WindowId;
     readonly dialogueEnabled?: boolean;
+    readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
   }) => Promise<ReadonlyArray<ChatThreadMentionContext>>;
   /**
    * Gathers per-candidate runtime facts for multi-model pool routing.
@@ -1062,6 +1073,7 @@ export type SideChatSourceContext =
       /** Framed, bounded, read-only transcript of the source thread. */
       readonly text: string;
       readonly receipt?: SideChatSourceReceipt;
+      readonly transcriptProviderInstanceId?: ProviderInstanceId;
     }
   | { readonly kind: "unreadable" };
 
@@ -1301,6 +1313,7 @@ export class ChatService {
     ChatServiceOptions["gatherMultiModelRuntimeFacts"]
   >;
   readonly #conversationInputTransfer: ChatServiceOptions["conversationInputTransfer"];
+  readonly #connectorHistory: ConnectorHistoryPolicy | undefined;
   readonly #accountSessionCarrier: ChatServiceOptions["accountSessionCarrier"];
   readonly #attachmentStore: ChatAttachmentStore;
   readonly #beforeAttachmentPurge: ChatServiceOptions["beforeAttachmentPurge"];
@@ -1381,6 +1394,7 @@ export class ChatService {
     this.#attachmentStore =
       options.attachmentStore ?? new ChatAttachmentStore(options.dataDirectory);
     this.#conversationInputTransfer = options.conversationInputTransfer;
+    this.#connectorHistory = options.connectorHistory;
     this.#accountSessionCarrier = options.accountSessionCarrier;
     this.#beforeAttachmentPurge = options.beforeAttachmentPurge;
     this.#scratchStore = new ChatScratchStore(options.dataDirectory);
@@ -5559,6 +5573,78 @@ export class ChatService {
     );
     let toolsPrepared = false;
     try {
+      const mentioned: ConnectorHistoryHandoffSource[] = [];
+      const threadMentionContexts = await this.#resolveThreadMentions(
+        thread.id,
+        threadMentionIds,
+        executionContext,
+        tools?.definitions.some((definition) => definition.name === THREAD_DIALOGUE_TOOL_NAME) ===
+          true,
+        (source) => mentioned.push(source),
+      );
+      const sideChatSourceRead = await this.#resolveSideChatSource(
+        thread,
+        executionContext,
+        (tools?.definitions ?? [])
+          .map((definition) => definition.name)
+          .filter((name) => SIDE_CHAT_READ_TOOL_NAMES.has(name)),
+      );
+      const sideChatReceipt = sideChatSourceRead?.receipt;
+      const sideChatHistory: ConnectorHistoryHandoffSource[] =
+        sideChatReceipt === undefined
+          ? []
+          : [
+              {
+                threadId: String(sideChatReceipt.sourceThreadId),
+                previousProviderInstanceId: sideChatSourceRead?.transcriptProviderInstanceId,
+              },
+            ];
+      const earlierProvider =
+        previous?.handoff?.reason === "provider-switch" && previous.outcome !== "completed"
+          ? previous.handoff.previousProviderInstanceId
+          : previous?.providerInstanceId;
+      const crossesProviders = earlierProvider !== providerInstanceId;
+      const signal = executionContext?.connectorTransferSignal;
+      const prepareHistory = (
+        sources: ReadonlyArray<ConnectorHistoryHandoffSource>,
+        includeMentions: boolean,
+      ) =>
+        prepareConnectorHistoryHandoff(
+          this.#connectorHistory,
+          {
+            threadId: String(thread.id),
+            projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+            providerInstanceId: String(providerInstanceId),
+            windowId:
+              executionContext?.typedByPerson === true ? executionContext.windowId : undefined,
+            ...(signal === undefined ? {} : { signal }),
+            ...(includeMentions ? { mentioned } : {}),
+          },
+          sources,
+        );
+      let connectorHistoryCurrent = await prepareHistory(
+        [
+          {
+            threadId: String(thread.id),
+            previousProviderInstanceId: earlierProvider,
+            // The current snapshot is checked explicitly. Its new receipt must
+            // not appear as earlier history when the guard is rechecked at launch.
+            ...(sideChatReceipt === undefined
+              ? {}
+              : { before: this.#persistence.journal.headSequence() + 1 }),
+          },
+          ...(crossesProviders ? sideChatHistory : []),
+        ],
+        crossesProviders,
+      );
+      const assertConnectorHistoryCurrent = () => {
+        if (connectorHistoryCurrent?.() !== true)
+          throw new ChatServiceError({
+            category: "unauthorized",
+            message: CONNECTOR_HISTORY_HANDOFF_REFUSAL,
+          });
+      };
+      assertConnectorHistoryCurrent();
       const branchWithoutSession =
         thread.branchedFrom !== undefined &&
         previousTurn !== undefined &&
@@ -5811,15 +5897,8 @@ export class ChatService {
         probe,
         decodeProviderModelId(thread.modelId),
       );
-      const sideChatSourceRead = await this.#resolveSideChatSource(
-        thread,
-        executionContext,
-        (tools?.definitions ?? [])
-          .map((definition) => definition.name)
-          .filter((name) => SIDE_CHAT_READ_TOOL_NAMES.has(name)),
-      );
       const sideChatSource = sideChatSourceRead?.text;
-      const sideChatSourceContext =
+      let sideChatSourceContext =
         sideChatSource === undefined
           ? undefined
           : this.#sideChatSourceForTurn(thread.id, sideChatSource, {
@@ -5860,13 +5939,6 @@ export class ChatService {
             message: SIDE_CHAT_RETURN_UNAVAILABLE,
           });
       }
-      const threadMentionContexts = await this.#resolveThreadMentions(
-        thread.id,
-        threadMentionIds,
-        executionContext,
-        tools?.definitions.some((definition) => definition.name === THREAD_DIALOGUE_TOOL_NAME) ===
-          true,
-      );
       // A continued harness session already holds the conversation, but it is
       // still planned in full: the plan is what admission and capacity size the
       // request by (the session sends its transcript again with every request),
@@ -5932,19 +6004,52 @@ export class ChatService {
         // and the plan is built again once with it. The fresh session also
         // never saw the sidecar source the continued one held.
         personMemoryText = personMemoryFor(true);
-        context = planWith(
-          sideChatSource !== undefined && sideChatSourceContext !== sideChatSource
-            ? this.#sideChatSourceForTurn(thread.id, sideChatSource, { reusable: false, previous })
-            : sideChatSourceContext,
-        );
+        if (sideChatSource !== undefined && sideChatSourceContext !== sideChatSource)
+          sideChatSourceContext = this.#sideChatSourceForTurn(thread.id, sideChatSource, {
+            reusable: false,
+            previous,
+          });
+        context = planWith(sideChatSourceContext);
       }
+      // A continued session can reuse its copy. A full refresh or rebuild
+      // carries the source again and needs the source's destination check.
+      const resendsSideChat =
+        sideChatHistory.length > 0 && sideChatSourceContext === sideChatSource;
+      if (!crossesProviders && (resendsSideChat || mentioned.length > 0))
+        connectorHistoryCurrent = await prepareHistory(
+          resendsSideChat ? sideChatHistory : [],
+          true,
+        );
+      // Planning may await provider facts or attachment reads before sharing
+      // earlier context with a compactor or the new session.
+      assertConnectorHistoryCurrent();
       const maintained = nativeConversation
         ? context
         : await this.#compactDroppedConversation(thread, context, driver, providerInstanceId);
+      assertConnectorHistoryCurrent();
+      if (
+        !retainMentionedConnectorHistory(
+          this.#connectorHistory,
+          String(thread.id),
+          mentioned,
+          maintained.snapshot.next,
+        )
+      )
+        throw new ChatServiceError({
+          category: "unavailable",
+          message: CONNECTOR_MENTION_RETENTION_REFUSAL,
+        });
       toolsPrepared = true;
       return {
         executionThread: thread,
-        ...(inputsCurrent === undefined ? {} : { inputsCurrent }),
+        ...(inputsCurrent === undefined &&
+        (this.#connectorHistory === undefined ||
+          (!crossesProviders && sideChatHistory.length === 0 && mentioned.length === 0))
+          ? {}
+          : {
+              inputsCurrent: () =>
+                connectorHistoryCurrent?.() === true && inputsCurrent?.() !== false,
+            }),
         ...(inputReceipt === undefined ? {} : { inputReceipt }),
         ...(described === undefined
           ? {}
@@ -6091,7 +6196,9 @@ export class ChatService {
             decodeProviderInstanceId(preference.providerInstanceId),
           );
     const fallbackRefusedForAutoRouting =
-      personalSignInRefusals(fallbackInstance)?.refusesAutomaticCrossModelRouting !== undefined;
+      personalSignInRefusals(fallbackInstance)?.refusesAutomaticCrossModelRouting !== undefined ||
+      (fallbackInstance !== undefined &&
+        this.#connectorHistory?.allows(String(thread.id), String(fallbackInstance.id)) === false);
     if (
       preference !== undefined &&
       String(preference.providerInstanceId) !== String(providerInstanceId) &&
@@ -6198,7 +6305,10 @@ export class ChatService {
       });
     }
     if (source === undefined) return undefined;
-    if (source.kind === "unreadable") {
+    if (
+      source.kind === "unreadable" ||
+      (this.#connectorHistory !== undefined && source.receipt === undefined)
+    ) {
       throw new ChatServiceError({
         category: "unavailable",
         message: SIDE_CHAT_SOURCE_UNREADABLE,
@@ -6263,6 +6373,7 @@ export class ChatService {
     threadMentionIds: ReadonlyArray<MentionableThreadId> | undefined,
     executionContext: ChatServiceExecutionContext | undefined,
     dialogueEnabled: boolean,
+    observeConnectorSource: (source: ConnectorHistoryHandoffSource) => void,
   ): Promise<ReadonlyArray<{ readonly threadId: MentionableThreadId; readonly text: string }>> {
     if (threadMentionIds === undefined || threadMentionIds.length === 0) return [];
     if (this.#resolveThreadMentionContext === undefined) {
@@ -6280,6 +6391,7 @@ export class ChatService {
           ? {}
           : { windowId: executionContext.windowId }),
         ...(dialogueEnabled ? { dialogueEnabled: true } : {}),
+        observeConnectorSource,
       });
     } catch {
       // A resolver that throws proves nothing about any one mention, so every

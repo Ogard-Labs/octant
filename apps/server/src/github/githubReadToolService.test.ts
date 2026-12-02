@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import type { CodeThread, GithubAuthenticationSnapshot } from "@octant/contracts";
+import type { CodeThread, GithubAuthenticationSnapshot, LinkedIssueRef } from "@octant/contracts";
 import type { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
-import { GITHUB_READ_TOOL_NAME, GithubReadToolService } from "./githubReadToolService";
+import { linkedIssueUpdatePort } from "../trackerIssues/agentIssueUpdates";
+import {
+  GITHUB_READ_TOOL_NAME,
+  GithubReadToolService,
+  type GithubIssueUpdatePort,
+} from "./githubReadToolService";
 
 const readySnapshot: GithubAuthenticationSnapshot = {
   state: "ready",
@@ -109,6 +114,7 @@ function setup(
     currentThread?: CodeThread | undefined;
     read?: ReturnType<typeof vi.fn>;
     ingestion?: Pick<ExternalContentIngestionStore, "record">;
+    issueUpdates?: GithubIssueUpdatePort;
     uuid?: () => string;
   } = {},
 ) {
@@ -123,6 +129,7 @@ function setup(
     windowId: "window-1" as never,
     thread,
     readThread: () => ("currentThread" in options ? options.currentThread : thread),
+    ...(options.issueUpdates === undefined ? {} : { issueUpdates: options.issueUpdates }),
   });
   return { toolSet, read };
 }
@@ -132,6 +139,38 @@ function execute(toolSet: ReturnType<GithubReadToolService["createToolSet"]>, in
 }
 
 describe("GithubReadToolService", () => {
+  it("uses the Project's standing choice for repeated comments on its linked GitHub issue", async () => {
+    const issue: LinkedIssueRef = {
+      forge: "github",
+      owner: "octant",
+      repository: "octant",
+      number: 7,
+    };
+    const ask = vi.fn(async () => "approved" as const);
+    const agentComment = vi.fn(async () => ({ status: "applied" as const }));
+    const { toolSet } = setup({
+      issueUpdates: linkedIssueUpdatePort({
+        linked: () => [issue],
+        projectAllowsUpdates: () => true,
+        readOutsideContent: () => false,
+        ask,
+        writes: { agentComment, agentSetState: vi.fn() },
+      }),
+    });
+    for (const body of ["Review started.", "Review complete."]) {
+      expect(await execute(toolSet, { operation: "comment", number: 7, body })).toMatchObject({
+        isError: false,
+        result: { applied: true },
+      });
+      expect(agentComment).toHaveBeenLastCalledWith(String(thread.id), issue, body, undefined);
+    }
+    expect(ask).not.toHaveBeenCalled();
+    expect(
+      await execute(toolSet, { operation: "comment", number: 8, body: "Outside the thread" }),
+    ).toMatchObject({ isError: true, result: { error: "issue-not-linked" } });
+    expect(agentComment).toHaveBeenCalledTimes(2);
+  });
+
   it("tells the model what the read covers and that it changes nothing on GitHub", () => {
     const { toolSet } = setup();
     expect(toolSet.definitions[0]?.description).toMatch(/issue reads one issue or pull request/);

@@ -70,6 +70,7 @@ export interface ServerConnectionsProps {
   readonly disabled: boolean;
   /** The first read has not answered: the list shows its shape, not a failure. */
   readonly loading?: boolean;
+  readonly manageConnector?: (server: McpServerConnection) => (() => void) | undefined;
   /** Told after a Reconnect or a sign-in change, so the listing is read again. */
   readonly onChanged: () => void;
 }
@@ -121,6 +122,7 @@ export function ServerConnections(props: ServerConnectionsProps) {
             {servers.map((server) => {
               const key = `${server.extensionId}:${server.componentId}`;
               const checked = checkedLabel(server.checkedAt);
+              const manage = props.manageConnector?.(server);
               return (
                 <li className="connectors__row" data-state={server.state} key={key}>
                   <span className="connectors__text">
@@ -135,7 +137,20 @@ export function ServerConnections(props: ServerConnectionsProps) {
                     </span>
                     <ConnectionStatus connection={server} />
                   </span>
-                  {props.localHost ? (
+                  {manage !== undefined ? (
+                    <span className="connectors__actions">
+                      <OctantButton
+                        aria-label={`Manage ${server.serverName}`}
+                        disabled={props.disabled}
+                        onClick={manage}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        Manage
+                      </OctantButton>
+                    </span>
+                  ) : props.localHost ? (
                     <span className="connectors__actions">
                       {server.state === "needs-sign-in" ? (
                         <McpServerSignInControl

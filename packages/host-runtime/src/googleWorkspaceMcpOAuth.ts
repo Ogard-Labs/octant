@@ -1,3 +1,5 @@
+import { googleWorkspaceServiceForResource, type GoogleWorkspaceAccess } from "@octant/domain";
+
 /** Google's native-client wire rules, independently checked inside the credential broker. */
 export const GOOGLE_WORKSPACE_MCP_OAUTH = {
   issuer: "https://accounts.google.com",
@@ -5,28 +7,21 @@ export const GOOGLE_WORKSPACE_MCP_OAUTH = {
   tokenEndpoint: "https://oauth2.googleapis.com/token",
 } as const;
 
-const READ_SCOPES: Readonly<Record<string, ReadonlyArray<string>>> = {
-  "https://gmailmcp.googleapis.com/mcp/v1": ["https://www.googleapis.com/auth/gmail.readonly"],
-  "https://drivemcp.googleapis.com/mcp/v1": ["https://www.googleapis.com/auth/drive.readonly"],
-  "https://calendarmcp.googleapis.com/mcp/v1": [
-    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
-    "https://www.googleapis.com/auth/calendar.events.readonly",
-  ],
-};
-
 export function googleWorkspaceMcpScopes(
   resource: string | undefined,
+  access: GoogleWorkspaceAccess = "read-only",
 ): ReadonlyArray<string> | undefined {
-  return resource === undefined || !Object.hasOwn(READ_SCOPES, resource)
-    ? undefined
-    : READ_SCOPES[resource];
+  if (resource === undefined) return undefined;
+  const service = googleWorkspaceServiceForResource(resource);
+  return access === "read-write" ? service?.writeScopes : service?.scopes;
 }
 
 export function googleWorkspaceMcpScopeMatches(
   resource: string | undefined,
   scope: string,
+  access: GoogleWorkspaceAccess = "read-only",
 ): boolean {
-  const expected = googleWorkspaceMcpScopes(resource);
+  const expected = googleWorkspaceMcpScopes(resource, access);
   if (expected === undefined) return false;
   const granted = scope.split(/\s+/).filter(Boolean);
   return (
@@ -34,6 +29,16 @@ export function googleWorkspaceMcpScopeMatches(
     new Set(granted).size === expected.length &&
     expected.every((entry) => granted.includes(entry))
   );
+}
+
+export function googleWorkspaceMcpScopeAccess(
+  resource: string | undefined,
+  scope: string | undefined,
+): GoogleWorkspaceAccess | undefined {
+  if (scope === undefined) return undefined;
+  if (googleWorkspaceMcpScopeMatches(resource, scope)) return "read-only";
+  if (googleWorkspaceMcpScopeMatches(resource, scope, "read-write")) return "read-write";
+  return undefined;
 }
 
 export function isGoogleWorkspaceMcpDescriptorBinding(value: {
@@ -59,7 +64,7 @@ export function isGoogleWorkspaceMcpDescriptorBinding(value: {
     value.redirectHostname === undefined &&
     value.mcpIssuer === undefined &&
     value.mcpTransportUrl === undefined &&
-    googleWorkspaceMcpScopeMatches(value.resource, value.scopes.join(" "))
+    googleWorkspaceMcpScopeAccess(value.resource, value.scopes.join(" ")) !== undefined
   );
 }
 

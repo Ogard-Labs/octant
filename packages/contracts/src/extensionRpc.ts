@@ -32,10 +32,16 @@ import {
   SourceQualifiedSkillId,
   StandaloneSkillRecord,
 } from "./extensions";
-import { ExtensionToolGrantId, extensionToolGrantRecordedFields } from "./extensionEvents";
+import {
+  ConnectorAccessBinding,
+  ConnectorAccessMode,
+  ExtensionToolGrantId,
+  extensionToolGrantRecordedFields,
+} from "./extensionEvents";
 import { ToolExtensionId } from "./toolActions";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
+import { ProviderInstanceId } from "./providers";
 import { SecretStoreItemReference, SecretStoreKind } from "./secretStores";
 
 const boundedText = (maximumLength: number) =>
@@ -67,6 +73,25 @@ export const ExtensionEffectiveStateQuery = Schema.Struct({
 });
 export type ExtensionEffectiveStateQuery = typeof ExtensionEffectiveStateQuery.Type;
 
+export const GoogleToolApprovalChoice = Schema.Literals([
+  "ALLOW_ONCE",
+  "DENY_ONCE",
+  "ALLOW_TOOL_ALWAYS",
+  "ALLOW_RESOURCE_ALWAYS",
+  "ALLOW_AUDIENCE_ALWAYS",
+  "ALLOW_OWNER_ALWAYS",
+]);
+export type GoogleToolApprovalChoice = typeof GoogleToolApprovalChoice.Type;
+export const decodeGoogleToolApprovalChoice = Schema.decodeUnknownSync(GoogleToolApprovalChoice);
+export const GoogleToolApproval = Schema.Struct({
+  title: boundedText(1024),
+  message: boundedText(8192),
+  choices: Schema.Array(
+    Schema.Struct({ choice: GoogleToolApprovalChoice, label: boundedText(256) }),
+  ).check(Schema.isMinLength(2), Schema.isMaxLength(6)),
+});
+export type GoogleToolApproval = typeof GoogleToolApproval.Type;
+
 export const ExtensionToolApproval = Schema.Struct({
   approvalId: GuidString,
   threadId: GuidString,
@@ -97,15 +122,36 @@ export const ExtensionToolApproval = Schema.Struct({
   answerCovers: Schema.optional(Schema.Literals(["call", "server", "server-on-thread"])),
   /** Present when the thread has taken in outside content; see `ApprovalOutsideContent`. */
   outsideContent: Schema.optional(ApprovalOutsideContent),
+  googleApproval: Schema.optional(GoogleToolApproval),
 }).annotate(personDecides);
 export type ExtensionToolApproval = typeof ExtensionToolApproval.Type;
 
 export const ExtensionToolApprovalList = Schema.Array(ExtensionToolApproval);
 export type ExtensionToolApprovalList = typeof ExtensionToolApprovalList.Type;
 
+export const ConnectorHistoryApproval = Schema.Struct({
+  kind: Schema.Literal("connector-history"),
+  approvalId: GuidString,
+  threadId: GuidString,
+  projectId: Schema.optional(GuidString),
+  providerLabel: boundedText(256),
+  requestedAt: UtcTimestamp,
+}).annotate(personDecides);
+export type ConnectorHistoryApproval = typeof ConnectorHistoryApproval.Type;
+export const decodeConnectorHistoryApproval = Schema.decodeUnknownSync(
+  ConnectorHistoryApproval,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ExtensionApproval = Schema.Union([ExtensionToolApproval, ConnectorHistoryApproval]);
+export type ExtensionApproval = typeof ExtensionApproval.Type;
+export const ExtensionApprovalList = Schema.Array(ExtensionApproval);
+export type ExtensionApprovalList = typeof ExtensionApprovalList.Type;
+
 export const ExtensionToolApprovalDecision = Schema.Struct({
   approvalId: GuidString,
   decision: Schema.Literals(["approved", "denied"]),
+  googleChoice: Schema.optional(GoogleToolApprovalChoice),
   /**
    * Names what the approval is kept for, where the prompt is `rememberable`.
    * Left out, an approval there is kept for every tool of the server. Only
@@ -121,6 +167,9 @@ export const ExtensionToolApprovalDecision = Schema.Struct({
   Schema.makeFilter(
     (answer) =>
       (answer.remember !== true || answer.decision === "approved") &&
+      (answer.googleChoice === undefined ||
+        (answer.remember !== true &&
+          (answer.googleChoice === "DENY_ONCE") === (answer.decision === "denied"))) &&
       (answer.rememberScope === undefined || answer.remember === true),
   ),
 );
@@ -266,6 +315,50 @@ const signInTarget = {
   extensionId: ToolExtensionId,
   componentId: ExtensionComponentId,
 };
+
+export const ConnectorAccessRequest = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("read"), ...signInTarget }),
+  Schema.Struct({
+    kind: Schema.Literal("set"),
+    ...signInTarget,
+    revision: NonNegativeInt,
+    binding: Schema.optional(ConnectorAccessBinding),
+    mode: ConnectorAccessMode,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("set-provider-destination"),
+    ...signInTarget,
+    revision: NonNegativeInt,
+    binding: ConnectorAccessBinding,
+    providerInstanceId: ProviderInstanceId,
+    mode: ConnectorAccessMode,
+  }),
+]);
+export type ConnectorAccessRequest = typeof ConnectorAccessRequest.Type;
+export const decodeConnectorAccessRequest = Schema.decodeUnknownSync(
+  ConnectorAccessRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const ConnectorAccessView = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("access"),
+    mode: Schema.optional(ConnectorAccessMode),
+    binding: Schema.optional(ConnectorAccessBinding),
+    revision: NonNegativeInt,
+    needsConfirmation: Schema.Boolean,
+    destinations: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          id: ProviderInstanceId,
+          label: boundedText(256),
+          mode: ConnectorAccessMode,
+        }),
+      ).check(Schema.isMaxLength(128)),
+    ),
+  }),
+  Schema.Struct({ kind: Schema.Literal("refused"), message: boundedText(1024) }),
+]);
+export type ConnectorAccessView = typeof ConnectorAccessView.Type;
 /** A linked store item address, never the secret value or a caller-created broker id. */
 export const McpClientSetupInput = Schema.Struct({
   binding: Schema.Struct({
@@ -297,7 +390,11 @@ export const McpServerSignInRequest = Schema.Union([
     registration: McpOAuthClientRegistration,
   }),
   Schema.Struct({ kind: Schema.Literal("status"), ...signInTarget }),
-  Schema.Struct({ kind: Schema.Literal("begin"), ...signInTarget }),
+  Schema.Struct({
+    kind: Schema.Literal("begin"),
+    ...signInTarget,
+    googleAccess: Schema.optional(Schema.Literals(["read-only", "read-write"])),
+  }),
   Schema.Struct({
     kind: Schema.Literal("poll"),
     ...signInTarget,
@@ -341,6 +438,9 @@ export const McpServerSignInView = Schema.Union([
     ),
     secretStoreAvailable: Schema.Boolean,
     registration: Schema.optional(McpOAuthClientRegistration),
+    suggestedGoogleClientId: Schema.optional(
+      Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}\.apps\.googleusercontent\.com$/)),
+    ),
   }),
   Schema.Struct({ kind: Schema.Literal("not-applicable") }),
   Schema.Struct({ kind: Schema.Literal("signed-out") }),
@@ -379,6 +479,7 @@ export const McpServerSignInView = Schema.Union([
     /** The authorization server that issued the grant, for the row. */
     issuer: boundedText(256),
     account: Schema.optional(McpReportedAccount),
+    googleAccess: Schema.optional(Schema.Literals(["read-only", "read-write"])),
   }),
   Schema.Struct({
     kind: Schema.Literal("sign-in-again"),
@@ -496,6 +597,8 @@ export const McpServerConnection = Schema.Struct({
   serverName: boundedText(256),
   transport: Schema.Literals(["stdio", "streamable-http", "unknown"]),
   state: McpServerConnectionState,
+  /** The host owns the catalog package and its saved address needs replacement. */
+  catalogSetupChanged: Schema.optional(Schema.Literal(true)),
   /** One plain sentence on why the server is not connected; absent when nothing is wrong. */
   reason: Schema.optional(boundedText(512)),
   /** When the host last saw a connection open or fail. */

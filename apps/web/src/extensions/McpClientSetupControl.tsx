@@ -109,7 +109,11 @@ function McpClientSetupDialog(
   const [kind, setKind] = useState<McpClientSetupInput["kind"]>(
     google === undefined ? (props.setup.registration?.kind ?? "registered") : "registered",
   );
-  const [clientId, setClientId] = useState(props.setup.registration?.clientId ?? "");
+  const [clientId, setClientId] = useState(
+    props.setup.registration?.clientId ??
+      (google === undefined ? undefined : props.setup.suggestedGoogleClientId) ??
+      "",
+  );
   const [authentication, setAuthentication] = useState<McpClientSetupInput["authentication"]>(
     google !== undefined
       ? "none"
@@ -242,17 +246,22 @@ function McpClientSetupDialog(
         {google === undefined ? null : (
           <>
             <p className="endpoint-flow__hint">
-              Developer Preview requires an enrolled Google Workspace account and Cloud project. A
-              client ID alone does not establish eligibility. Public distribution requires Google's
-              permission or general availability.
+              Google requires a Cloud project and an OAuth client for an AI agent. Your organization
+              may need to allow access.
             </p>
+            {props.setup.suggestedGoogleClientId === undefined ? null : (
+              <p className="endpoint-flow__hint">
+                Review the Google Desktop client ID saved on this computer before saving. Google
+                still asks for consent to this service.
+              </p>
+            )}
             <p className="endpoint-flow__hint">{google.description}</p>
             <p className="endpoint-flow__hint">
               Create a Desktop app client with Use this client for an AI-powered agent selected.
               Enable {google.api} and {google.mcpApi}. No client secret is needed.
             </p>
             <a
-              href="https://developers.google.com/workspace/guides/create-credentials#desktop-app"
+              href="https://developers.google.com/workspace/guides/configure-mcp-servers"
               rel="noreferrer"
               target="_blank"
             >

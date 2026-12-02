@@ -58,6 +58,10 @@ import {
   type ThreadOutsideContentMarks,
 } from "../context/inheritedExternalContentMark";
 import type { SideChatSidecarStore } from "./sideChatSidecarStore";
+import type {
+  ConnectorHistoryHandoffSource,
+  ConnectorHistoryPolicy,
+} from "../extensions/connectorHistoryHandoff";
 
 /**
  * One thread the current principal can already Open, as its owning mode's
@@ -102,6 +106,7 @@ export interface ThreadMentionDirectory {
     options?: {
       readonly maxEntries?: number;
       readonly observeVersion?: (fact: SideChatSourceVersionFact) => void;
+      readonly observeAnswerProvider?: (providerInstanceId: ProviderInstanceId | undefined) => void;
     },
   ): Promise<ReadonlyArray<ThreadMentionTranscriptEntry> | undefined>;
 }
@@ -120,6 +125,7 @@ export type SideChatSourceResolution =
         readonly placement: ThreadMentionPlacement;
         readonly transcript: ReadonlyArray<ThreadMentionTranscriptEntry>;
         readonly truncated: boolean;
+        readonly transcriptProviderInstanceId?: ProviderInstanceId;
         readonly versionBefore?: AggregateVersion;
         readonly versions?: ReadonlyArray<SideChatSourceVersionFact>;
         readonly versionsTruncated?: boolean;
@@ -160,6 +166,7 @@ export interface ThreadMentionServiceOptions {
   readonly sidecars: SideChatSidecarStore;
   readonly sideChatThreads: SideChatThreadFactory;
   readonly clock: () => string;
+  readonly captureConnectorHistory?: ConnectorHistoryPolicy["capture"];
   /** Mints the sidecar thread id the registry claims before Chat is touched. */
   readonly uuid: () => string;
   /**
@@ -190,6 +197,7 @@ export class ThreadMentionService {
   readonly #sidecars: SideChatSidecarStore;
   readonly #sideChatThreads: SideChatThreadFactory;
   readonly #clock: () => string;
+  readonly #captureConnectorHistory: ThreadMentionServiceOptions["captureConnectorHistory"];
   readonly #uuid: () => string;
   /**
    * One in-flight Side Chat admission per source thread. The claim and the
@@ -206,6 +214,7 @@ export class ThreadMentionService {
     this.#sidecars = options.sidecars;
     this.#sideChatThreads = options.sideChatThreads;
     this.#clock = options.clock;
+    this.#captureConnectorHistory = options.captureConnectorHistory;
     this.#uuid = options.uuid;
     this.#admitsMention = options.admitsMention;
   }
@@ -436,11 +445,13 @@ export class ThreadMentionService {
     const directory = this.#directories.find((candidate) => candidate.mode === thread.mode);
     if (directory === undefined) return { kind: "unreadable" };
     const versions: SideChatSourceVersionFact[] = [];
+    const answerProviders = new Set<ProviderInstanceId | undefined>();
     let versionsTruncated = false;
     let entries: ReadonlyArray<ThreadMentionTranscriptEntry> | undefined;
     try {
       entries = await directory.readTranscript(windowId, sourceThreadId, {
         maxEntries: MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_ENTRIES,
+        observeAnswerProvider: (providerInstanceId) => answerProviders.add(providerInstanceId),
         observeVersion: (fact) => {
           if (versions.length < MAX_SIDE_CHAT_SOURCE_VERSION_FACTS) versions.push(fact);
           else versionsTruncated = true;
@@ -451,6 +462,8 @@ export class ThreadMentionService {
     }
     if (entries === undefined) return { kind: "unreadable" };
     const bounded = boundSideChatSourceTranscript(entries);
+    // A later provider selection says nothing about which account saw these answers.
+    const [transcriptProviderInstanceId] = answerProviders.size === 1 ? answerProviders : [];
     return {
       kind: "resolved",
       source: {
@@ -460,6 +473,7 @@ export class ThreadMentionService {
         placement: thread.placement,
         transcript: bounded.transcript,
         truncated: bounded.truncated,
+        ...(transcriptProviderInstanceId === undefined ? {} : { transcriptProviderInstanceId }),
         ...(thread.version === undefined ? {} : { versionBefore: thread.version }),
         versions,
         versionsTruncated,
@@ -534,10 +548,21 @@ export class ThreadMentionService {
     } satisfies ThreadMentionCandidate;
   }
 
+  async resolveForTurn(
+    windowId: WindowId,
+    threadIds: ReadonlyArray<MentionableThreadId>,
+    readerThreadId: string,
+    observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void,
+  ): Promise<ReadonlyArray<ResolvedThreadMention>> {
+    return (await this.#resolve(windowId, threadIds, readerThreadId, observeConnectorSource))
+      .mentions;
+  }
+
   async #resolve(
     windowId: WindowId,
     threadIds: ReadonlyArray<MentionableThreadId>,
     readerThreadId?: string,
+    observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void,
   ): Promise<{
     readonly mentions: ReadonlyArray<ResolvedThreadMention>;
     readonly unavailable: ReadonlyArray<UnavailableThreadMention>;
@@ -562,8 +587,17 @@ export class ThreadMentionService {
         continue;
       }
       let entries: ReadonlyArray<ThreadMentionTranscriptEntry> | undefined;
+      const answerProviders =
+        observeConnectorSource === undefined
+          ? undefined
+          : new Set<ProviderInstanceId | undefined>();
       try {
-        entries = await directory.readTranscript(windowId, threadId);
+        entries =
+          answerProviders === undefined
+            ? await directory.readTranscript(windowId, threadId)
+            : await directory.readTranscript(windowId, threadId, {
+                observeAnswerProvider: (provider) => answerProviders.add(provider),
+              });
       } catch {
         entries = undefined;
       }
@@ -572,6 +606,15 @@ export class ThreadMentionService {
         continue;
       }
       const bounded = boundThreadMentionTranscript(entries);
+      if (answerProviders !== undefined && String(threadId) !== readerThreadId) {
+        const captured = this.#captureConnectorHistory?.(String(threadId));
+        const [provider] = answerProviders.size === 1 ? answerProviders : [];
+        observeConnectorSource?.({
+          threadId: String(threadId),
+          previousProviderInstanceId: provider,
+          ...(captured === undefined ? {} : { captured }),
+        });
+      }
       mentions.push({
         threadId: thread.threadId,
         mode: thread.mode,
@@ -765,12 +808,14 @@ export function threadMentionContextResolver(
     readerThreadId,
     windowId,
     dialogueEnabled,
+    observeConnectorSource,
   }: {
     readonly threadMentionIds: ReadonlyArray<MentionableThreadId>;
     /** The thread whose turn names the mentions, which the host marks. */
     readonly readerThreadId: string;
     readonly windowId?: WindowId;
     readonly dialogueEnabled?: boolean;
+    readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
   }): Promise<
     ReadonlyArray<
       | { readonly kind: "resolved"; readonly threadId: MentionableThreadId; readonly text: string }
@@ -783,19 +828,21 @@ export function threadMentionContextResolver(
     // authority from, so nothing resolves rather than resolving on authority
     // nobody proved.
     if (windowId === undefined) return unreadable();
-    let resolved: ThreadMentionCommandResult;
+    const sources = new Map<string, ConnectorHistoryHandoffSource>();
+    let resolved: ReadonlyArray<ResolvedThreadMention>;
     try {
-      resolved = await threadMentions().execute(
-        { kind: "resolve-mentions", requestId: randomUUID(), threadIds: threadMentionIds },
-        { windowId, readerThreadId },
+      resolved = await threadMentions().resolveForTurn(
+        windowId,
+        threadMentionIds,
+        readerThreadId,
+        observeConnectorSource === undefined
+          ? undefined
+          : (source) => sources.set(source.threadId, source),
       );
     } catch {
       return unreadable();
     }
-    if (resolved.kind !== "mentions-resolved") return unreadable();
-    const byThreadId = new Map(
-      resolved.mentions.map((mention) => [String(mention.threadId), mention]),
-    );
+    const byThreadId = new Map(resolved.map((mention) => [String(mention.threadId), mention]));
     return threadMentionIds.map((threadId) => {
       const mention = byThreadId.get(String(threadId));
       if (mention === undefined) return { kind: "unreadable" as const, threadId };
@@ -807,6 +854,8 @@ export function threadMentionContextResolver(
         correlationId: randomUUID,
       });
       if (marked.status === "refused") return { kind: "unreadable" as const, threadId };
+      const source = sources.get(String(threadId));
+      if (source !== undefined) observeConnectorSource?.(source);
       return {
         kind: "resolved" as const,
         threadId,
@@ -872,6 +921,7 @@ export function createChatThreadMentionDirectory(input: {
       readonly createdAt: UtcTimestamp;
       readonly attempts: ReadonlyArray<{
         readonly outcome: string;
+        readonly providerInstanceId?: ProviderInstanceId;
         readonly responseRefs: ReadonlyArray<{ readonly contentId: unknown }>;
         readonly updatedAt: UtcTimestamp;
       }>;
@@ -937,6 +987,7 @@ export function createChatThreadMentionDirectory(input: {
         for (const reference of attempt.responseRefs) {
           const response = bodies.get(String(reference.contentId));
           if (response === undefined || response.trim().length === 0) continue;
+          options?.observeAnswerProvider?.(attempt.providerInstanceId);
           entries.push({
             role: "assistant",
             text: truncateEntry(response),
@@ -1067,6 +1118,7 @@ export function createWorkThreadMentionDirectory(input: {
     readonly turns: ReadonlyArray<{
       readonly turnId?: string;
       readonly version?: AggregateVersion;
+      readonly authority?: { readonly providerInstanceId: ProviderInstanceId };
       readonly status: string;
       readonly transcript: ReadonlyArray<{
         readonly role: "user" | "assistant";
@@ -1126,6 +1178,8 @@ export function createWorkThreadMentionDirectory(input: {
           if (line.role === "assistant" && turn.status !== "completed") continue;
           const text = line.text.trim();
           if (text.length === 0) continue;
+          if (line.role === "assistant")
+            options?.observeAnswerProvider?.(turn.authority?.providerInstanceId);
           entries.push({
             role: line.role,
             text: truncateEntry(text),
@@ -1174,6 +1228,7 @@ export function createCodeThreadMentionDirectory(input: {
   ) => Promise<{
     readonly turns: ReadonlyArray<{
       readonly operationId: CodeOperationId;
+      readonly providerInstanceId?: ProviderInstanceId;
       readonly prompt: { readonly contentId: string };
       readonly assistant: ReadonlyArray<{ readonly contentId: string }>;
       readonly steeredMessages?: SteeredMentionMessages | undefined;
@@ -1244,6 +1299,7 @@ export function createCodeThreadMentionDirectory(input: {
           options?.observeVersion,
         );
         if (response !== undefined) {
+          options?.observeAnswerProvider?.(turn.providerInstanceId);
           entries.push({ role: "assistant", text: response, occurredAt: turn.updatedAt });
         }
       }

@@ -3,12 +3,33 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { decodeWindowId, type WindowId } from "@octant/contracts";
-import type { ExtensionEffectiveSnapshot } from "@octant/contracts/extension-rpc";
+import {
+  AggregateId,
+  CorrelationId,
+  EventId,
+  EventName,
+  WorkThreadForkOrigin,
+  decodeAggregateVersion,
+  decodeCodeOperationId,
+  decodeCodeThreadId,
+  decodeEventActor,
+  decodeProviderInstanceId,
+  decodeUtcTimestamp,
+  decodeWindowId,
+  type WindowId,
+} from "@octant/contracts";
+import {
+  decodeConnectorAccessRequest,
+  type ConnectorAccessView,
+  type ExtensionEffectiveSnapshot,
+} from "@octant/contracts/extension-rpc";
+import type { ConnectorAccessMode } from "@octant/contracts/extension-events";
 import { EXTENSION_TOOL_GRANT_EVENT_NAMES } from "@octant/contracts/extension-events";
 import type { ExtensionLifecycleEvent } from "@octant/contracts/extension-events";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
+import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
 import {
@@ -36,7 +57,17 @@ import {
   extensionToolDefinitionDigest,
 } from "./agentPluginMcpSessionManager";
 import { ExtensionToolApprovalService } from "./extensionToolApprovalService";
-import { createExtensionToolCallAuthorizer } from "./extensionToolCallAuthorizer";
+import { ConnectorAccessStore } from "./connectorAccessStore";
+import {
+  connectorHistoryAdmitsProvider,
+  connectorHistoryAncestor,
+  createConnectorHistoryPolicy,
+  prepareConnectorHistoryHandoff,
+} from "./connectorHistoryHandoff";
+import {
+  askForGoogleToolApproval,
+  createExtensionToolCallAuthorizer,
+} from "./extensionToolCallAuthorizer";
 import { ExtensionToolGrantStore } from "./extensionToolGrantStore";
 
 const now = "2026-10-12T10:00:00.000Z";
@@ -49,6 +80,8 @@ const threadOne = "73000000-0000-4000-8000-000000000001";
 const threadTwo = "73000000-0000-4000-8000-000000000002";
 const threadThree = "73000000-0000-4000-8000-000000000003";
 const threadFour = "73000000-0000-4000-8000-000000000004";
+const historyProvider = decodeProviderInstanceId("75000000-0000-4000-8000-000000000001");
+const otherHistoryProvider = decodeProviderInstanceId("75000000-0000-4000-8000-000000000002");
 const windowId = decodeWindowId("74000000-0000-4000-8000-000000000001");
 const pairedDevice = decodeWindowId("74000000-0000-4000-8000-0000000000d1");
 const isPairedDeviceScope = (scope: WindowId) => String(scope) === String(pairedDevice);
@@ -91,6 +124,8 @@ function openHost(
     readonly signedBy?: Readonly<Record<string, string>>;
     /** The run of same-source updates the host journaled for each unsigned version, by version. */
     readonly updateLines?: Readonly<Record<string, string>>;
+    readonly connectorBinding?: () => string | undefined;
+    readonly google?: { readonly resource: string; readonly tool: string };
   } = {},
 ) {
   const connection = openSqlite(join(directory, "octant.sqlite3"));
@@ -124,15 +159,53 @@ function openHost(
     threadAuthorityIsCurrent: () => true,
     windowCanReachThread: () => true,
   });
+  const connectorAccess = new ConnectorAccessStore({
+    journal,
+    uuid: randomUUID,
+    now: () => decodeUtcTimestamp(now),
+    providerDestinations: () => [{ id: historyProvider, label: "Destination" }],
+    readConnection: async () => {
+      const binding = options.connectorBinding?.();
+      return binding === undefined ? {} : { binding };
+    },
+  });
   const server = {
     tools: [
       { name: "search", description: "Search notes.", inputSchema: { type: "object" } },
       { name: "delete", description: "Delete a note.", inputSchema: { type: "object" } },
+      ...(options.google === undefined
+        ? []
+        : [{ name: options.google.tool, inputSchema: { type: "object" } }]),
     ] as ReadonlyArray<ListedTool>,
     calls: [] as Array<string>,
+    googleRequests: [] as Array<Record<string, unknown>>,
   };
-  const answerRpc = (message: { method?: string; id?: number; params?: { name?: string } }) => {
-    if (message.method === "tools/call") server.calls.push(message.params?.name ?? "");
+  const answerRpc = (message: {
+    method?: string;
+    id?: number;
+    params?: Record<string, unknown>;
+  }) => {
+    if (message.method === "tools/call" && typeof message.params?.name === "string")
+      server.calls.push(message.params.name);
+    if (
+      options.google !== undefined &&
+      message.method === "tools/call" &&
+      message.params?.name === options.google.tool
+    ) {
+      const params = message.params;
+      server.googleRequests.push(params);
+      return {
+        jsonrpc: "2.0",
+        id: message.id,
+        result:
+          params.requestState === undefined
+            ? googleConfirmation
+            : {
+                resultType: "complete",
+                content: [{ type: "text", text: "Google completed the action." }],
+              },
+      };
+    }
     return {
       jsonrpc: "2.0",
       id: message.id,
@@ -156,6 +229,23 @@ function openHost(
   }) as typeof fetch;
   const transport = options.transport ?? "streamable-http";
   const manager = new AgentPluginMcpSessionManager({
+    connectorCallsOff: async (target) => (await connectorAccess.modeFor(target)) === "off",
+    ...(options.connectorBinding === undefined
+      ? {}
+      : {
+          connectorResultSource: async () => options.connectorBinding?.() ?? "unverified-connector",
+        }),
+    authorizeGoogleToolCall: (call, approval) =>
+      askForGoogleToolApproval(approvals, call, approval),
+    ...(options.google === undefined
+      ? {}
+      : {
+          isUserAddedSource: () => true,
+          bindUserAddedAuthentication: async () => ({
+            check: async () => "unchanged" as const,
+            rejected: async () => undefined,
+          }),
+        }),
     store: {
       contentRoot: () => "/tmp/plugin",
       pluginDataRoot: () => "/tmp/plugin-data",
@@ -166,7 +256,10 @@ function openHost(
             notes:
               transport === "stdio"
                 ? { type: "stdio", command: "./server" }
-                : { type: "streamable-http", url: "https://example.test/mcp" },
+                : {
+                    type: "streamable-http",
+                    url: options.google?.resource ?? "https://example.test/mcp",
+                  },
           },
         }),
     },
@@ -203,6 +296,7 @@ function openHost(
     authorizeToolCall: createExtensionToolCallAuthorizer({
       grants,
       approvals,
+      connectorAccess: (target) => connectorAccess.modeFor(target),
       isHostScope: isRoutineHostScope,
       isPairedDeviceScope,
       threadTainted: (threadId) =>
@@ -258,7 +352,8 @@ function openHost(
   async function prompt() {
     await vi.waitFor(() => expect(approvals.list(atWindow)).toHaveLength(1));
     const [pending] = approvals.list(atWindow);
-    if (pending === undefined) throw new Error("No extension tool approval is pending.");
+    if (pending === undefined || "kind" in pending)
+      throw new Error("No extension tool approval is pending.");
     return pending;
   }
 
@@ -289,11 +384,63 @@ function openHost(
     return result;
   }
 
+  const target = { extensionId, componentId: "mcp-notes" };
+  const owner = decodeEventActor({ kind: "local-user", actorId });
+  function accessView() {
+    return connectorAccess.execute(
+      decodeConnectorAccessRequest({ kind: "read", ...target }),
+      owner,
+      async () => undefined,
+    );
+  }
+  async function setAccess(
+    mode: ConnectorAccessMode,
+    previous?: Extract<ConnectorAccessView, { readonly kind: "access" }>,
+  ) {
+    const view = previous ?? (await accessView());
+    if (view.kind !== "access") throw new Error(view.message);
+    return connectorAccess.execute(
+      decodeConnectorAccessRequest({
+        kind: "set",
+        ...target,
+        mode,
+        revision: view.revision,
+        ...(view.binding === undefined ? {} : { binding: view.binding }),
+      }),
+      owner,
+      (current) => manager.invalidateAuthentication(current.extensionId, current.componentId),
+    );
+  }
+  async function setDestination(mode: ConnectorAccessMode) {
+    const view = await accessView();
+    if (view.kind !== "access" || view.binding === undefined)
+      throw new Error("Expected an active connection");
+    return connectorAccess.execute(
+      decodeConnectorAccessRequest({
+        kind: "set-provider-destination",
+        ...target,
+        binding: view.binding,
+        revision: view.revision,
+        providerInstanceId: historyProvider,
+        mode,
+      }),
+      owner,
+      async () => undefined,
+    );
+  }
+  function canReceive(threadId: string, provider: string) {
+    return connectorHistoryAdmitsProvider(connection, threadId, provider, (binding, destination) =>
+      connectorAccess.admitsProviderHistory(binding, destination),
+    );
+  }
+
   return {
     connection,
     journal,
     grants,
     approvals,
+    connectorAccess,
+    taint,
     manager,
     server,
     call,
@@ -301,8 +448,97 @@ function openHost(
     answer,
     deny,
     unprompted,
+    accessView,
+    setAccess,
+    setDestination,
+    canReceive,
     close,
   };
+}
+
+function codeHistoryEvents(host: ReturnType<typeof openHost>) {
+  return new CodeOperationEventStore({
+    journal: host.journal,
+    uuid: randomUUID,
+    clock: () => now,
+    actor: decodeEventActor({ kind: "system", actorId }),
+  });
+}
+
+function settleCodeTurn(events: CodeOperationEventStore, threadId: string) {
+  const operationId = decodeCodeOperationId(randomUUID());
+  events.append({
+    threadId: decodeCodeThreadId(threadId),
+    operationId,
+    expectedCursor: 0,
+    event: { kind: "operation-state", state: "completed" },
+  });
+  return operationId;
+}
+
+function settleWorkTurn(
+  host: ReturnType<typeof openHost>,
+  threadId: string,
+  carriedFrom?: { threadId: string; requestId: string },
+) {
+  const requestId = randomUUID();
+  const turnId = randomUUID();
+  const pending = (name: string, payload: unknown) => ({
+    eventName: Schema.decodeUnknownSync(EventName)(name),
+    eventId: Schema.decodeUnknownSync(EventId)(randomUUID()),
+    correlationId: Schema.decodeUnknownSync(CorrelationId)(requestId),
+    eventVersion: 1,
+    actor: decodeEventActor({ kind: "system", actorId }),
+    occurredAt: decodeUtcTimestamp(now),
+    payload,
+  });
+  host.journal.append({
+    aggregate: {
+      aggregateType: "work-turn",
+      aggregateId: Schema.decodeUnknownSync(AggregateId)(requestId),
+    },
+    expectedVersion: decodeAggregateVersion(0),
+    events: [
+      pending("work.turn-accepted@1", {
+        kind: "turn-accepted",
+        requestId,
+        threadId,
+        turnId,
+        projectId: projectA,
+        authority: {
+          hostId: "local",
+          projectId: projectA,
+          bindingRevisionId: randomUUID(),
+          workingDirectory: ".",
+          confinementPosture: "project-root-confined",
+          providerInstanceId: otherHistoryProvider,
+          modelId: "model",
+        },
+        providerSessionId: randomUUID(),
+        ...(carriedFrom === undefined ? {} : { carriedFrom }),
+        prompt: "Fixture prompt",
+        capabilities: {
+          workspace: "project-backed",
+          confinement: "project-root-confined",
+          shell: "denied",
+          git: "denied",
+          worktree: "denied",
+          pullRequest: "denied",
+          code: "denied",
+        },
+        acceptedAt: now,
+      }),
+      pending("work.turn-updated@1", {
+        kind: "turn-updated",
+        requestId,
+        threadId,
+        turnId,
+        status: "completed",
+        updatedAt: now,
+      }),
+    ],
+  });
+  return requestId;
 }
 
 function effectiveSnapshot(
@@ -352,6 +588,32 @@ function effectiveSnapshot(
 }
 
 const installedDigest = `sha256:${"c".repeat(64)}`;
+
+const googleConfirmation = {
+  resultType: "input_required",
+  requestState: "host-only-vendor-continuation",
+  inputRequests: {
+    approval_choice: {
+      method: "elicitation/create",
+      params: {
+        mode: "form",
+        message: "This fixture operation needs confirmation.",
+        requestedSchema: {
+          type: "object",
+          required: ["approval_choice"],
+          properties: {
+            approval_choice: {
+              type: "string",
+              title: "Allow this fixture operation?",
+              enum: ["ALLOW_ONCE", "ALLOW_AUDIENCE_ALWAYS", "DENY_ONCE"],
+              enumNames: ["Allow once", "Always allow for these recipients", "Don't allow"],
+            },
+          },
+        },
+      },
+    },
+  },
+};
 
 /** The package lifecycle as the journal holds it, without the lifecycle service's other work. */
 function lifecycle(host: ReturnType<typeof openHost>) {
@@ -437,6 +699,402 @@ async function rememberSearch(host: ReturnType<typeof openHost>) {
   expect(await host.answer(true)).toBe(true);
   await expect(first).resolves.not.toMatchObject({ isError: true });
 }
+
+describe("a connector with a saved access choice", () => {
+  it("retains the chosen provider destination across restart and applies a later revocation", async () => {
+    const directory = temporaryDirectory();
+    const connectorBinding = () => `sha256:${"a".repeat(64)}`;
+    const host = openHost(directory, { connectorBinding });
+    await host.setAccess("allow");
+    await host.unprompted({ threadId: threadOne, projectId: projectA });
+    expect(host.canReceive(threadOne, historyProvider)).toBe(false);
+    expect(await host.setDestination("allow")).toMatchObject({
+      destinations: [{ id: historyProvider, mode: "allow" }],
+    });
+    expect(host.canReceive(threadOne, historyProvider)).toBe(true);
+    expect(host.canReceive(threadOne, otherHistoryProvider)).toBe(false);
+    await host.close();
+    const restarted = openHost(directory, { connectorBinding });
+    expect(restarted.canReceive(threadOne, historyProvider)).toBe(true);
+    expect(await restarted.setDestination("ask")).toMatchObject({
+      destinations: [{ id: historyProvider, mode: "ask" }],
+    });
+    expect(restarted.canReceive(threadOne, historyProvider)).toBe(false);
+    await restarted.close();
+    const reopened = openHost(directory, { connectorBinding });
+    expect(await reopened.accessView()).toMatchObject({
+      destinations: [{ id: historyProvider, mode: "ask" }],
+    });
+    expect(await reopened.setDestination("off")).toMatchObject({
+      destinations: [{ id: historyProvider, mode: "off" }],
+    });
+  });
+
+  it("shares an inherited connector result once with an owner-approved destination", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => "sha256:" + "a".repeat(64),
+    });
+    let revision = "1";
+    await host.setAccess("allow");
+    const ingest = () =>
+      host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
+    await ingest();
+    const throughOperationId = settleCodeTurn(codeHistoryEvents(host), threadOne);
+    const policy = createConnectorHistoryPolicy({
+      connection: host.connection,
+      access: host.connectorAccess,
+      approvals: host.approvals,
+      readAncestor: (threadId) =>
+        threadId === threadTwo
+          ? { threadId: threadOne, through: { mode: "code", id: throughOperationId } }
+          : undefined,
+      readDestination: (id) =>
+        id === historyProvider ? { label: "Destination", revision } : undefined,
+    });
+    await host.setDestination("ask");
+    const target = {
+      threadId: threadTwo,
+      projectId: projectA,
+      providerInstanceId: historyProvider,
+      windowId,
+    };
+    const sources = [{ threadId: threadTwo, previousProviderInstanceId: otherHistoryProvider }];
+    const handoff = () => prepareConnectorHistoryHandoff(policy, target, sources);
+    const response = handoff();
+    const [pending] = host.approvals.list(atWindow);
+    expect(pending).toMatchObject({
+      kind: "connector-history",
+      threadId: threadTwo,
+      projectId: projectA,
+      providerLabel: "Destination",
+    });
+    if (pending === undefined) throw new Error("Expected a transfer approval");
+    const answer = { approvalId: pending.approvalId, decision: "approved" } as const;
+    const restricted = { scopeId: windowId, kind: "remote-device" } as const;
+    expect(host.approvals.list(restricted)).toEqual([]);
+    expect(host.approvals.decide(restricted, answer)).toBe(false);
+    expect(host.approvals.decide(atWindow, { ...answer, remember: true })).toBe(false);
+    expect(
+      host.approvals.decide({ scopeId: pairedDevice, kind: "person-paired-device" }, answer),
+    ).toBe(true);
+    const current = await response;
+    expect(current?.()).toBe(true);
+    expect(policy.allows(threadTwo, historyProvider)).toBe(false);
+    await expect(
+      prepareConnectorHistoryHandoff(policy, { ...target, windowId: undefined }, sources),
+    ).resolves.toBeUndefined();
+    expect(host.approvals.list(atWindow)).toEqual([]);
+
+    revision = "2";
+    expect(current?.()).toBe(false);
+    const next = handoff();
+    const [nextPrompt] = host.approvals.list(atWindow);
+    expect(nextPrompt?.approvalId).not.toBe(answer.approvalId);
+    if (nextPrompt === undefined) throw new Error("Expected a new transfer approval");
+    expect(
+      host.approvals.decide(atWindow, {
+        approvalId: nextPrompt.approvalId,
+        decision: "approved",
+      }),
+    ).toBe(true);
+    const nextCurrent = await next;
+    expect(nextCurrent?.()).toBe(true);
+    const recordResult = (threadId: string) =>
+      host.taint.record({
+        threadId,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel: "mcp-tool",
+          connectorSource: "sha256:" + "a".repeat(64),
+        },
+        contentReference: `new-connector-result-${threadId}`,
+        correlationId: randomUUID(),
+        authorized: true,
+      });
+    expect(recordResult(threadOne)).toMatchObject({ kind: "recorded" });
+    expect(nextCurrent?.()).toBe(true);
+    expect(recordResult(threadTwo)).toMatchObject({ kind: "recorded" });
+    expect(nextCurrent?.()).toBe(false);
+
+    const waiting = handoff();
+    await host.setDestination("off");
+    expect(host.approvals.list(atWindow)).toEqual([]);
+    await expect(waiting).resolves.toBeUndefined();
+    await expect(handoff()).resolves.toBeUndefined();
+  });
+
+  it("requires destination permission for connector results delivered from a Code fork", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => "sha256:" + "a".repeat(64),
+    });
+    const events = codeHistoryEvents(host);
+    const parentPoint = settleCodeTurn(events, threadOne);
+    const policy = createConnectorHistoryPolicy({
+      connection: host.connection,
+      access: host.connectorAccess,
+      approvals: host.approvals,
+      readAncestor: (threadId) =>
+        threadId === threadTwo
+          ? { threadId: threadOne, through: { mode: "code", id: parentPoint } }
+          : undefined,
+      readDestination: () => ({ label: "Destination", revision: "1" }),
+    });
+    const allows = () => policy.allows(threadOne, historyProvider);
+    await host.setAccess("allow");
+    await host.unprompted({ threadId: threadTwo, projectId: projectA, fullAccessTurn: true });
+    const throughOperationId = settleCodeTurn(events, threadTwo);
+    expect(allows()).toBe(true);
+    events.append({
+      threadId: decodeCodeThreadId(threadOne),
+      operationId: decodeCodeOperationId(randomUUID()),
+      expectedCursor: 0,
+      event: {
+        kind: "fork-context-delivered",
+        forkThreadId: decodeCodeThreadId(threadTwo),
+        throughOperationId,
+        mergeOperationId: decodeCodeOperationId(randomUUID()),
+        messages: 1,
+        omissions: {
+          earlierMessages: 0,
+          unfinishedReplies: 0,
+          missingBodies: 0,
+          oversizedBodies: 0,
+          emptyBodies: 0,
+          attachments: 0,
+          truncatedMessages: 0,
+          truncatedCharacters: 0,
+          sourceTruncatedMessages: 0,
+        },
+        externalContentIngested: true,
+      },
+    });
+    expect(allows()).toBe(false);
+    await host.setDestination("allow");
+    expect(
+      host.taint.record({
+        threadId: threadTwo,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel: "mcp-tool",
+          connectorSource: "unverified-connector",
+        },
+        contentReference: "later-fork-result",
+        correlationId: randomUUID(),
+        authorized: true,
+      }),
+    ).toMatchObject({ kind: "recorded" });
+    expect(allows()).toBe(true);
+  });
+
+  it("allows a Code fork of a clean turn after a later source turn reads a connector", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => "sha256:" + "a".repeat(64),
+    });
+    const throughOperationId = settleCodeTurn(codeHistoryEvents(host), threadOne);
+    await host.setAccess("allow");
+    await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
+    const policy = createConnectorHistoryPolicy({
+      connection: host.connection,
+      access: host.connectorAccess,
+      approvals: host.approvals,
+      readAncestor: (threadId) =>
+        connectorHistoryAncestor(
+          {
+            chat: () => undefined,
+            code: (id) =>
+              String(id) === threadTwo
+                ? { forkedFrom: { threadId: decodeCodeThreadId(threadOne), throughOperationId } }
+                : undefined,
+            work: () => undefined,
+          },
+          threadId,
+        ),
+      readDestination: () => ({ label: "Destination", revision: "1" }),
+    });
+    expect(policy.allows(threadOne, historyProvider)).toBe(false);
+    expect(policy.allows(threadTwo, historyProvider)).toBe(true);
+  });
+
+  it("holds a Work handoff with connector data inherited across two forks", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => "sha256:" + "a".repeat(64),
+    });
+    const clean = settleWorkTurn(host, threadOne);
+    await host.setAccess("allow");
+    await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
+    const withConnector = settleWorkTurn(host, threadOne);
+    const copiedClean = settleWorkTurn(host, threadTwo, { threadId: threadOne, requestId: clean });
+    const copiedConnector = settleWorkTurn(host, threadTwo, {
+      threadId: threadOne,
+      requestId: withConnector,
+    });
+    const parents = new Map([
+      [threadTwo, { threadId: threadOne, throughRequestId: withConnector, carriedTurnCount: 2 }],
+      [
+        threadThree,
+        { threadId: threadTwo, throughRequestId: copiedConnector, carriedTurnCount: 2 },
+      ],
+      [threadFour, { threadId: threadTwo, throughRequestId: copiedClean, carriedTurnCount: 1 }],
+    ]);
+    const policy = createConnectorHistoryPolicy({
+      connection: host.connection,
+      access: host.connectorAccess,
+      approvals: host.approvals,
+      readAncestor: (threadId) =>
+        connectorHistoryAncestor(
+          {
+            chat: () => undefined,
+            code: () => undefined,
+            work: (id) => {
+              const parent = parents.get(String(id));
+              return parent === undefined
+                ? undefined
+                : { forkedFrom: Schema.decodeUnknownSync(WorkThreadForkOrigin)(parent) };
+            },
+          },
+          threadId,
+        ),
+      readDestination: (id) =>
+        id === historyProvider ? { label: "Destination", revision: "1" } : undefined,
+    });
+    expect(policy.allows(threadFour, historyProvider)).toBe(true);
+    const handoff = () =>
+      prepareConnectorHistoryHandoff(
+        policy,
+        {
+          threadId: threadThree,
+          projectId: projectA,
+          providerInstanceId: historyProvider,
+          windowId,
+        },
+        [{ threadId: threadThree, previousProviderInstanceId: otherHistoryProvider }],
+      );
+    await expect(handoff()).resolves.toBeUndefined();
+    await host.setDestination("allow");
+    expect((await handoff())?.()).toBe(true);
+  });
+
+  it.each([
+    ["https://gmailmcp.googleapis.com/mcp/v1", "send_message"],
+    ["https://drivemcp.googleapis.com/mcp/v1", "update_file"],
+    ["https://calendarmcp.googleapis.com/mcp/v1", "create_event"],
+  ])(
+    "holds a write for the vendor's decision on %s even under standing Allow",
+    async (resource, tool) => {
+      const host = openHost(temporaryDirectory(), {
+        connectorBinding: () => `sha256:${"a".repeat(64)}`,
+        google: { resource, tool },
+      });
+      await host.setAccess("allow");
+      const running = host.call({ threadId: threadOne, projectId: projectA, tool });
+      const pending = await host.prompt();
+      expect(pending.googleApproval?.title).toBe("Allow this fixture operation?");
+      expect(JSON.stringify(pending)).not.toContain(googleConfirmation.requestState);
+      const first = host.server.googleRequests[0];
+      expect(first).toMatchObject({
+        name: tool,
+        arguments: { q: "plan" },
+        _meta: { "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } } },
+      });
+      expect(
+        host.approvals.decide(atWindow, {
+          approvalId: pending.approvalId,
+          decision: "approved",
+          googleChoice: "ALLOW_OWNER_ALWAYS",
+        }),
+      ).toBe(false);
+      expect(host.server.googleRequests).toHaveLength(1);
+      expect(
+        host.approvals.decide(atWindow, {
+          approvalId: pending.approvalId,
+          decision: "approved",
+          googleChoice: "ALLOW_AUDIENCE_ALWAYS",
+        }),
+      ).toBe(true);
+      const result = await running;
+      expect(JSON.stringify(result)).toContain("Google completed the action");
+      expect(JSON.stringify(result)).not.toContain(googleConfirmation.requestState);
+      expect(host.server.googleRequests).toEqual([
+        first,
+        {
+          ...first,
+          requestState: googleConfirmation.requestState,
+          inputResponses: {
+            approval_choice: {
+              action: "accept",
+              content: {
+                approval_choice: "ALLOW_AUDIENCE_ALWAYS",
+              },
+            },
+          },
+        },
+      ]);
+
+      const interrupted = host.call({ threadId: threadTwo, projectId: projectA, tool });
+      expect((await host.prompt()).googleApproval).toBeDefined();
+      await host.setAccess("off");
+      expect(await interrupted).toMatchObject({ isError: true });
+      expect(host.approvals.list(atWindow)).toEqual([]);
+      expect(host.server.googleRequests).toHaveLength(3);
+    },
+  );
+
+  it("covers different tools across Projects and reconnects until the bound connection changes", async () => {
+    const directory = temporaryDirectory();
+    let binding = `sha256:${"a".repeat(64)}`;
+    const connectorBinding = () => binding;
+    const host = openHost(directory, { connectorBinding });
+    const allowed = await host.setAccess("allow");
+    expect(allowed).toMatchObject({ kind: "access", mode: "allow", needsConfirmation: false });
+    expect(await host.setAccess("allow")).toEqual(allowed);
+    await host.unprompted({ threadId: threadOne, projectId: projectA, tool: "search" });
+    await host.manager.invalidateAuthentication(extensionId, "mcp-notes");
+    await host.unprompted({ threadId: threadTwo, projectId: projectB, tool: "delete" });
+    expect(host.server.calls).toEqual(["search", "delete"]);
+    await host.close();
+
+    const restarted = openHost(directory, { connectorBinding });
+    const previous = await restarted.accessView();
+    expect(previous).toEqual(allowed);
+    await restarted.unprompted({ threadId: threadThree, projectId: projectA, tool: "delete" });
+    binding = `sha256:${"b".repeat(64)}`;
+    expect(await restarted.accessView()).toMatchObject({ needsConfirmation: true });
+    if (previous.kind !== "access") throw new Error(previous.message);
+    expect(await restarted.setAccess("allow", previous)).toMatchObject({ kind: "refused" });
+    await restarted.manager.reconcile(
+      effectiveSnapshot(threadThree, projectA, {
+        version: "1.0.0",
+        digest: `sha256:${"c".repeat(64)}`,
+      }),
+    );
+    expect(restarted.manager.sessions()).toEqual([]);
+    expect(restarted.server.calls).toEqual(["delete"]);
+  });
+
+  it("asks at Full access and withdraws a waiting call when the owner turns access Off", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => `sha256:${"a".repeat(64)}`,
+    });
+    await host.setAccess("ask");
+    const input = { threadId: threadOne, projectId: projectA, fullAccessTurn: true };
+    const first = host.call(input);
+    expect(await host.prompt()).toMatchObject({ answerCovers: "call" });
+    expect(await host.answer(false)).toBe(true);
+    await first;
+    expect(host.server.calls).toEqual(["search"]);
+
+    const second = host.call({ ...input, tool: "delete" });
+    const pending = await host.prompt();
+    await host.setAccess("off");
+    await expect(second).resolves.toMatchObject({ isError: true });
+    expect(host.approvals.list(atWindow)).toEqual([]);
+    expect(
+      host.approvals.decide(atWindow, { approvalId: pending.approvalId, decision: "approved" }),
+    ).toBe(false);
+    expect(host.server.calls).toEqual(["search"]);
+    expect(host.manager.sessions()).toEqual([]);
+  });
+});
 
 describe("an MCP server a person is asked about once", () => {
   it("covers every tool of the server in that Project after the first approval, and still asks a Plan turn", async () => {

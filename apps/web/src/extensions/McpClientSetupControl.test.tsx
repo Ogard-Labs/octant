@@ -74,7 +74,7 @@ function setup(
 }
 
 describe("MCP application identity setup", () => {
-  it("uses an agentic Desktop public client for Google and explains its read-only preview consent before saving", async () => {
+  it("uses an agentic Desktop public client for Google and describes optional write access before saving", async () => {
     const user = userEvent.setup();
     const google = {
       ...prepared,
@@ -87,8 +87,10 @@ describe("MCP application identity setup", () => {
     };
     const { mcpServerSignIn } = setup({ view: google });
     await user.click(await screen.findByRole("button", { name: "Client setup" }));
-    expect(await screen.findByText(/Developer Preview requires/)).toBeVisible();
-    expect(screen.getByText(/Cannot draft, send, label, or delete/)).toBeVisible();
+    expect(await screen.findByText(/Google requires a Cloud project/)).toBeVisible();
+    expect(
+      screen.getByText("Search and read mail, with optional permission to create drafts and send."),
+    ).toBeVisible();
     expect(screen.getByText(/AI-powered agent/)).toBeVisible();
     expect(screen.queryByLabelText("Client secret item reference")).toBeNull();
     await user.type(

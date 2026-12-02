@@ -144,6 +144,9 @@ export async function resolveSideChatSourceContext(
   return {
     kind: "resolved",
     text,
+    ...(resolved.source.transcriptProviderInstanceId === undefined
+      ? {}
+      : { transcriptProviderInstanceId: resolved.source.transcriptProviderInstanceId }),
     receipt: decodeSideChatSourceReceipt({
       sourceThreadId: sidecar.sourceThreadId,
       sourceMode: sidecar.sourceMode,

@@ -42,6 +42,7 @@ import {
   createChatThreadMentionDirectory,
   createChatSideChatThreadFactory,
   sideChatReturnContextResolver,
+  threadMentionContextResolver,
 } from "./threadMentionService";
 import { resolveSideChatSourceContext } from "./sideChatSource";
 import { decodeMentionableThreadId, WEB_SEARCH_TOOL_DEFINITION } from "@octant/contracts";
@@ -182,6 +183,11 @@ import { ChatService, ChatServiceError, type ChatServiceOptions } from "./chatSe
 import { createCheckpointChatPort } from "../checkpoint/threadCheckpointPorts";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
+import {
+  connectorHistoryAdmitsProvider,
+  connectorHistoryAncestor,
+  createConnectorHistoryPolicy,
+} from "../extensions/connectorHistoryHandoff";
 import {
   ExternalContentTaintProjection,
   readThreadExternalContentTaint,
@@ -329,6 +335,7 @@ function openFixture(options?: {
   readonly verifyModelToolsOnFirstUse?: ChatServiceOptions["verifyModelToolsOnFirstUse"];
   readonly inputTransfer?: (directory: string) => Pick<ConversationInputTransfer, "prepare">;
   readonly accountSessionCarrier?: ChatServiceOptions["accountSessionCarrier"];
+  readonly connectorHistory?: ChatServiceOptions["connectorHistory"];
   readonly beforeAttachmentPurge?: (threadId: ChatThreadId) => Promise<void>;
   readonly nativeConversation?: boolean;
   readonly toolCatalogContinuation?: ProviderDriver["toolCatalogContinuation"];
@@ -831,6 +838,9 @@ function openFixture(options?: {
     ...(options?.accountSessionCarrier === undefined
       ? {}
       : { accountSessionCarrier: options.accountSessionCarrier }),
+    ...(options?.connectorHistory === undefined
+      ? {}
+      : { connectorHistory: options.connectorHistory }),
     ...(options?.inputTransfer === undefined
       ? {}
       : { conversationInputTransfer: options.inputTransfer(dataDirectory) }),
@@ -13978,6 +13988,311 @@ describe("handing a Chat conversation to a new provider session", () => {
     ).toHaveLength(2);
   });
 
+  it("keeps connector-derived conversation out of a provider until that destination is allowed", async () => {
+    const binding = `sha256:${"a".repeat(64)}`;
+    const allowed = new Set<string>();
+    let revokeWhilePreparing = false;
+    const fixture = openMoving({
+      nativeConversationFor: ownsConversation,
+      contextFacts: {
+        observeModelLimits: ({ instanceId }) =>
+          Effect.sync(() => {
+            if (revokeWhilePreparing) allowed.delete(String(instanceId));
+            return [];
+          }),
+        observeServiceLimits: ({ instanceId }) =>
+          Effect.succeed(
+            decodeProviderServiceLimits({
+              providerInstanceId: instanceId,
+              scope: "provider-instance",
+              requests: { status: "unavailable" },
+              tokens: { status: "unavailable" },
+              concurrency: { status: "unavailable" },
+              retry: { status: "inactive" },
+              quota: "unknown",
+              source: "runtime-reported",
+              confidence: "medium",
+              updatedAt: now,
+            }),
+          ),
+      },
+      connectorHistory: {
+        allows: (threadId, providerId): boolean =>
+          connectorHistoryAdmitsProvider(
+            fixture.persistence.connection,
+            threadId,
+            providerId,
+            (source, destination) => source === binding && allowed.has(destination),
+          ),
+      },
+    });
+    const threadId = await answeredThread(fixture);
+    expect(
+      fixture.ingestions.record({
+        threadId,
+        provenance: { origin: "tool-result", sourceLabel: "mcp-tool", connectorSource: binding },
+        contentReference: "fixture-connector-result",
+        correlationId: crypto.randomUUID(),
+        authorized: true,
+      }),
+    ).toMatchObject({ kind: "recorded" });
+
+    await moveTo(fixture, threadId, otherNative);
+    await expect(sendFollowUp(fixture, threadId)).rejects.toThrow("no permission to receive");
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(1);
+    expect(fixture.fakeDriver.acquireInputs).toHaveLength(1);
+    allowed.add(otherNative);
+    revokeWhilePreparing = true;
+    await expect(sendFollowUp(fixture, threadId)).rejects.toThrow("no permission to receive");
+    expect(fixture.fakeDriver.acquireInputs).toHaveLength(1);
+    revokeWhilePreparing = false;
+    allowed.add(otherNative);
+    await sendFollowUp(fixture, threadId);
+    expect(JSON.stringify(fixture.fakeDriver.sentTurns.at(-1)?.context)).toContain(
+      "Remember the walrus",
+    );
+
+    await moveTo(fixture, threadId, native);
+    await expect(sendFollowUp(fixture, threadId)).rejects.toThrow("no permission to receive");
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(2);
+    allowed.add(native);
+    await sendFollowUp(fixture, threadId);
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(3);
+  });
+
+  it("switches a nested Chat branch through a clean inherited turn", async () => {
+    const fixture = openMoving({
+      nativeConversationFor: ownsConversation,
+      connectorHistory: { allows: (...args) => policy.allows(...args) },
+    });
+    const policy = createConnectorHistoryPolicy({
+      connection: fixture.persistence.connection,
+      access: { providerModeForHistory: () => "off", historyPolicyRevision: () => 1 },
+      approvals: { requestConnectorHistory: async () => false },
+      readAncestor: (id) =>
+        connectorHistoryAncestor(
+          {
+            chat: fixture.persistence.readChatThread,
+            code: () => undefined,
+            work: () => undefined,
+          },
+          id,
+        ),
+      readDestination: () => ({ label: "Destination", revision: "1" }),
+    });
+    const sourceId = await answeredThread(fixture);
+    expect(
+      fixture.ingestions.record({
+        threadId: sourceId,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel: "mcp-tool",
+          connectorSource: `sha256:${"a".repeat(64)}`,
+        },
+        contentReference: "fixture-connector-result",
+        correlationId: crypto.randomUUID(),
+        authorized: true,
+      }),
+    ).toMatchObject({ kind: "recorded" });
+    await sendFollowUp(fixture, sourceId, "Follow up on the connector result");
+    const branchAt = async (threadId: ChatThreadId, position: number) => {
+      const view = fixture.service.read(threadId);
+      const turn = view.turns[position];
+      if (turn === undefined) throw new Error("Expected a source turn");
+      const result = await fixture.service.execute({
+        kind: "branch-chat-thread",
+        threadId,
+        turnId: turn.id,
+        expectedVersion: view.thread.version,
+        title: "Branch",
+      });
+      if (result.kind !== "thread-created") throw new Error("Expected a branch");
+      return result.thread.id;
+    };
+    const branchId = await branchAt(sourceId, 1);
+    const cleanId = await branchAt(branchId, 0);
+    await moveTo(fixture, branchId, otherNative);
+    await expect(sendFollowUp(fixture, branchId)).rejects.toThrow("no permission to receive");
+    await moveTo(fixture, cleanId, otherNative);
+    await sendFollowUp(fixture, cleanId);
+    const context = JSON.stringify(fixture.fakeDriver.sentTurns.at(-1)?.context);
+    expect(context).toContain("Remember the walrus");
+    expect(context).not.toContain("Follow up on the connector result");
+  });
+
+  it("retains a mentioned transcript's connector permissions for subsequent handoffs", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "thread-mention-sharing-"));
+    const sidecars = new SideChatSidecarStore(directory);
+    const windowId = decodeWindowId("84000000-0000-4000-8000-000000000099");
+    const binding = `sha256:${"b".repeat(64)}`;
+    let mode: "off" | "ask" | "allow" = "off";
+    let mentions: ThreadMentionService;
+    const requestConnectorHistory = vi.fn(async () => true);
+    const fixture = openMoving({
+      nativeConversationFor: ownsConversation,
+      connectorHistory: {
+        allows: (...args) => policy.allows(...args),
+        request: (transfer) => policy.request?.(transfer) ?? Promise.resolve(undefined),
+        before: () => fixture.persistence.journal.headSequence() + 1,
+        retain: (...args) => policy.retain?.(...args) === true,
+      },
+      resolveThreadMentionContext: threadMentionContextResolver(() => mentions, {
+        isMarked: (id) =>
+          readThreadExternalContentTaint(fixture.persistence.connection, id)
+            .externalContentIngested,
+        record: (input) => fixture.ingestions.record(input),
+      }),
+    });
+    const openPolicy = () =>
+      createConnectorHistoryPolicy({
+        connection: fixture.persistence.connection,
+        journal: fixture.persistence.journal,
+        actor: decodeEventActor({ kind: "system", actorId: ids.actor }),
+        access: {
+          providerModeForHistory: (source) => (source === binding ? mode : "off"),
+          historyPolicyRevision: () => 1,
+        },
+        approvals: { requestConnectorHistory },
+        readAncestor: () => undefined,
+        readDestination: () => ({ label: "Destination", revision: "1" }),
+      });
+    const policy = openPolicy();
+    const { service, fakeDriver } = fixture;
+    mentions = new ThreadMentionService({
+      sidecars,
+      captureConnectorHistory: policy.capture,
+      sideChatThreads: createChatSideChatThreadFactory({
+        execute: (command) => service.execute(command),
+        read: (id) => fixture.persistence.readChatThreadView(id),
+      }),
+      directories: [
+        createChatThreadMentionDirectory({
+          bootstrap: () => service.bootstrap(),
+          read: (id) => service.read(id),
+        }),
+      ],
+      clock: () => now,
+      uuid: () => crypto.randomUUID(),
+    });
+    try {
+      await sidecars.hydrate();
+      const sourceId = await answeredThread(fixture);
+      const receiverId = await answeredThread(fixture);
+      const ingest = (connectorSource: string) =>
+        fixture.ingestions.record({
+          threadId: sourceId,
+          provenance: { origin: "tool-result", sourceLabel: "mcp-tool", connectorSource },
+          contentReference: crypto.randomUUID(),
+          correlationId: crypto.randomUUID(),
+          authorized: true,
+        });
+      expect(ingest(binding)).toMatchObject({ kind: "recorded" });
+      const clears = new ExternalContentClearStore({
+        journal: fixture.persistence.journal,
+        connection: fixture.persistence.connection,
+        uuid: () => crypto.randomUUID(),
+        clock: () => now,
+        actor: decodeEventActor({ kind: "local-user", actorId: ids.actor }),
+      });
+      expect(
+        clears.clear({
+          threadId: sourceId,
+          windowId,
+          expectedVersion: clears.read(sourceId).version,
+          principal: "local-window",
+          turn: "idle",
+        }),
+      ).toMatchObject({ kind: "cleared" });
+      const mention = () =>
+        service.execute(
+          {
+            kind: "send-chat-turn",
+            threadId: receiverId,
+            expectedVersion: service.read(receiverId).thread.version,
+            prompt: "Use this thread's context",
+            threadMentionIds: [sourceId],
+          },
+          { windowId, typedByPerson: true },
+        );
+      await mention();
+      expect(requestConnectorHistory).not.toHaveBeenCalled();
+      expect(clears.read(receiverId).externalContentIngested).toBe(false);
+      expect(JSON.stringify(fakeDriver.sentTurns.at(-1)?.context)).toContain("Remember the walrus");
+      expect(JSON.stringify(fakeDriver.sentTurns.at(-1)?.context)).toContain(String(sourceId));
+      await moveTo(fixture, receiverId, otherNative);
+      await expect(sendFollowUp(fixture, receiverId)).rejects.toThrow("no permission to receive");
+      expect(fakeDriver.sentTurns).toHaveLength(3);
+
+      await expect(mention()).rejects.toThrow("no permission to receive");
+      mode = "ask";
+      await mention();
+      expect(requestConnectorHistory).toHaveBeenCalledTimes(1);
+      expect(fakeDriver.sentTurns).toHaveLength(4);
+
+      const reopened = openPolicy();
+      expect(reopened.allows(receiverId, hosted)).toBe(false);
+      mode = "allow";
+      expect(ingest("unverified-connector")).toMatchObject({ kind: "recorded" });
+      expect(reopened.allows(receiverId, hosted)).toBe(true);
+      expect(reopened.allows(sourceId, hosted)).toBe(false);
+      erasePurgedThread({
+        connection: fixture.persistence.connection,
+        mode: "chat",
+        threadId: decodeThreadRetentionThreadId(sourceId),
+      });
+      mode = "off";
+      expect(reopened.allows(receiverId, hosted)).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("waits for the person's connector transfer answer before sending the handoff", async () => {
+    const decision = Promise.withResolvers<() => boolean>();
+    const request = vi.fn(() => decision.promise);
+    const fixture = openMoving({
+      nativeConversationFor: ownsConversation,
+      connectorHistory: {
+        allows: (_threadId, providerId) => providerId !== otherNative,
+        request,
+      },
+    });
+    const threadId = await answeredThread(fixture);
+    await moveTo(fixture, threadId, otherNative);
+    await expect(sendFollowUp(fixture, threadId)).rejects.toThrow("no permission to receive");
+    expect(request).not.toHaveBeenCalled();
+
+    const windowId = decodeWindowId("84000000-0000-4000-8000-0000000000ff");
+    const transfer = fixture.service.execute(
+      {
+        kind: "send-chat-turn",
+        threadId,
+        expectedVersion: fixture.service.read(threadId).thread.version,
+        prompt: "Continue",
+      },
+      { typedByPerson: true, windowId },
+    );
+    try {
+      await vi.waitFor(() => {
+        expect(request).toHaveBeenCalledWith(
+          expect.objectContaining({
+            threadId: String(threadId),
+            providerInstanceId: otherNative,
+            windowId,
+          }),
+        );
+      });
+      expect(fixture.fakeDriver.sentTurns).toHaveLength(1);
+    } finally {
+      decision.resolve(() => true);
+      await transfer;
+    }
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(2);
+    expect(JSON.stringify(fixture.fakeDriver.sentTurns.at(-1)?.context)).toContain(
+      "Remember the walrus",
+    );
+  });
+
   describe("moving a thread to another account", () => {
     const person = decodeEventActor({ kind: "local-user", actorId: ids.actor });
     const moveAccount = (
@@ -14431,6 +14746,140 @@ describe("handing a Chat conversation to a new provider session", () => {
     expect(contextOf(1)).toContain(SIDE_CHAT_SOURCE_UNCHANGED_CONTEXT);
     expect(contextOf(2)).toContain("ship the notes");
     expect(contextOf(2)).not.toContain(SIDE_CHAT_SOURCE_UNCHANGED_CONTEXT);
+  });
+
+  it("applies the source's connector sharing to Side Chat and later handoffs", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "side-chat-sharing-"));
+    const sidecars = new SideChatSidecarStore(directory);
+    const windowId = decodeWindowId("84000000-0000-4000-8000-000000000099");
+    const binding = `sha256:${"a".repeat(64)}`;
+    let destinationMode: "off" | "ask" | "allow" = "off";
+    let mentions: ThreadMentionService;
+    const requestConnectorHistory = vi.fn(async () => true);
+    const fixture = openMoving({
+      nativeConversationFor: ownsConversation,
+      connectorHistory: {
+        allows: (...args) => policy.allows(...args),
+        request: (transfer) => policy.request?.(transfer) ?? Promise.resolve(undefined),
+      },
+      resolveSideChatSourceContext: (input) =>
+        resolveSideChatSourceContext(
+          {
+            findSidecar: (id) => sidecars.findBySidecarThread(decodeChatThreadId(id)),
+            resolveSource: (window, id) => mentions.resolveSideChatSource(window, id),
+            readState: async () => ({}),
+            marks: {
+              isMarked: (id) =>
+                readThreadExternalContentTaint(fixture.persistence.connection, id)
+                  .externalContentIngested,
+              record: (ingestion) => fixture.ingestions.record(ingestion),
+            },
+            uuid: () => crypto.randomUUID(),
+            clock: () => now,
+          },
+          { ...input, readToolNames: [] },
+        ),
+    });
+    const openPolicy = () =>
+      createConnectorHistoryPolicy({
+        connection: fixture.persistence.connection,
+        access: {
+          providerModeForHistory: (source) => (source === binding ? destinationMode : "off"),
+          historyPolicyRevision: () => 1,
+        },
+        approvals: { requestConnectorHistory },
+        readAncestor: () => undefined,
+        readDestination: () => ({ label: "Destination", revision: "1" }),
+      });
+    const policy = openPolicy();
+    const { service, fakeDriver } = fixture;
+    mentions = new ThreadMentionService({
+      sidecars,
+      sideChatThreads: createChatSideChatThreadFactory({
+        execute: (command) => service.execute(command),
+        read: (id) => fixture.persistence.readChatThreadView(id),
+      }),
+      directories: [
+        createChatThreadMentionDirectory({
+          bootstrap: () => service.bootstrap(),
+          read: (id) => service.read(id),
+        }),
+      ],
+      clock: () => now,
+      uuid: () => crypto.randomUUID(),
+    });
+    try {
+      await sidecars.hydrate();
+      const sourceId = await answeredThread(fixture);
+      const ingest = (connectorSource: string) =>
+        fixture.ingestions.record({
+          threadId: sourceId,
+          provenance: { origin: "tool-result", sourceLabel: "mcp-tool", connectorSource },
+          contentReference: crypto.randomUUID(),
+          correlationId: crypto.randomUUID(),
+          authorized: true,
+        });
+      expect(ingest(binding)).toMatchObject({ kind: "recorded" });
+      const opened = await mentions.execute(
+        { kind: "open-side-chat", requestId: crypto.randomUUID(), sourceThreadId: sourceId },
+        { windowId },
+      );
+      if (opened.kind !== "side-chat-opened") throw new Error("Expected a Side Chat");
+      const sidecarId = opened.sidecar.sidecarThreadId;
+      const send = (prompt: string) =>
+        service.execute(
+          {
+            kind: "send-chat-turn",
+            threadId: sidecarId,
+            expectedVersion: service.read(sidecarId).thread.version,
+            prompt,
+          },
+          { windowId, typedByPerson: true },
+        );
+      await moveTo(fixture, sidecarId, otherNative);
+      await expect(send("Can this provider open the source?")).rejects.toThrow(
+        "no permission to receive",
+      );
+      expect(fakeDriver.sentTurns).toHaveLength(1);
+      await moveTo(fixture, sidecarId, native);
+      await send("Same-provider question");
+      expect(JSON.stringify(fakeDriver.sentTurns.at(-1)?.context)).toContain("Remember the walrus");
+      expect(requestConnectorHistory).not.toHaveBeenCalled();
+      // Merely selecting the destination in the source does not give that
+      // provider a copy of its transcript.
+      await moveTo(fixture, sourceId, otherNative);
+      await moveTo(fixture, sidecarId, otherNative);
+      await expect(send("Can the new provider see this?")).rejects.toThrow(
+        "no permission to receive",
+      );
+      expect(fakeDriver.sentTurns).toHaveLength(2);
+
+      destinationMode = "ask";
+      await send("Share this transcript once");
+      expect(requestConnectorHistory).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(fakeDriver.sentTurns.at(-1)?.context)).toContain("Remember the walrus");
+      await send("Can you still see it?");
+      expect(requestConnectorHistory).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(fakeDriver.sentTurns.at(-1)?.context)).toContain(
+        SIDE_CHAT_SOURCE_UNCHANGED_CONTEXT,
+      );
+
+      const reopened = openPolicy();
+      expect(reopened.allows(sidecarId, hosted)).toBe(false);
+      destinationMode = "off";
+      await moveTo(fixture, sourceId, native);
+      await sendFollowUp(fixture, sourceId, "New source context");
+      await expect(send("Can you see the new source context?")).rejects.toThrow(
+        "no permission to receive",
+      );
+      expect(fakeDriver.sentTurns).toHaveLength(5);
+      destinationMode = "allow";
+      expect(ingest("unverified-connector")).toMatchObject({ kind: "recorded" });
+      expect(reopened.allows(sidecarId, hosted)).toBe(true);
+      expect(reopened.allows(sourceId, hosted)).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   describe("a handoff turn that may never have reached the new session", () => {

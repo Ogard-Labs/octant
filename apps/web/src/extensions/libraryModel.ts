@@ -88,7 +88,7 @@ export interface LibraryItem {
    * How the package's MCP server is connecting, as the host last saw it; the
    * server most in need of attention when the package has several.
    */
-  readonly connection?: Pick<McpServerConnection, "state" | "reason">;
+  readonly connection?: Pick<McpServerConnection, "state" | "reason" | "catalogSetupChanged">;
   /** The Marketplace entry this item is, so it can be reviewed and installed here. */
   readonly marketplaceExtensionId?: string;
   readonly address?: string;
@@ -126,6 +126,7 @@ function connectionFor(
     ...item,
     connection: {
       state: shown.state,
+      ...(shown.catalogSetupChanged === true ? { catalogSetupChanged: true } : {}),
       ...(shown.reason === undefined ? {} : { reason: shown.reason }),
     },
   };
@@ -362,6 +363,7 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
             ],
           },
           localSetupId: "paper" as const,
+          ...(server === undefined ? {} : { mcpComponentId: String(server.id) }),
           address: PAPER_LOCAL_SETUP.url,
           stateLabel: state === "on" ? "Installed · on" : LIBRARY_STATE_LABEL[state],
           stateNote:

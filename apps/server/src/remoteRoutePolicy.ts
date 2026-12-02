@@ -145,6 +145,7 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   // native picker and stays with a window there.
   "/api/extensions/skills",
   "/api/extensions/tool-grants",
+  "/api/extensions/connector-access",
   "/api/extensions/user-servers",
   "/api/extensions/project-pins",
   "/api/extensions/sign-in",

@@ -26,6 +26,7 @@ function toolsFor(input: { readonly bound?: boolean; readonly personTurn?: boole
         throw new Error("No call is made here.");
       },
     },
+    connectorHistory: { allows: () => true },
     strict: () => true,
     readsPerTurn: () => 8,
     waitsPerTurn: () => 4,

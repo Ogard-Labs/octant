@@ -223,10 +223,13 @@ describe("Code sibling-thread source", () => {
     const target = codeThread("a1000000-0000-4000-8000-000000000051");
     const evidence = evidenceFor({ threads: [target] });
     const source = codeSiblingThreadSource(evidence, windowId);
+    const observeAnswerProvider = vi.fn();
 
-    await expect(source.readTranscript(decodeSiblingThreadId(String(target.id)))).resolves.toEqual([
-      { role: "user", text: "Ship it.", occurredAt: created },
-    ]);
-    expect(evidence.readTranscript).toHaveBeenCalledExactlyOnceWith(windowId, String(target.id));
+    await expect(
+      source.readTranscript(decodeSiblingThreadId(String(target.id)), { observeAnswerProvider }),
+    ).resolves.toEqual([{ role: "user", text: "Ship it.", occurredAt: created }]);
+    expect(evidence.readTranscript).toHaveBeenCalledExactlyOnceWith(windowId, String(target.id), {
+      observeAnswerProvider,
+    });
   });
 });

@@ -536,6 +536,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
   Pick<
     ProvidersWiring,
     | "codeThreadDrivers"
+    | "connectorHistory"
     | "configuredDriverOptions"
     | "extensionApiService"
     | "extensionPackageStore"
@@ -1264,6 +1265,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }),
       );
       codeOperationRuntime = createCodeOperationRuntime({
+        connectorHistory: deps.connectorHistory,
         pullRequestLinks: pullRequestLinkService,
         stalledTurnLimitMs: (turn) =>
           stalledTurnLimitMs(
@@ -2322,6 +2324,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             service: siblingThreadsService,
             source,
             callerThreadId: String(thread.id),
+            connectorHistory: {
+              providerInstanceId: thread.providerInstanceId,
+              policy: deps.connectorHistory,
+            },
             toolConstraints: thread.toolConstraints ?? [],
             profileDisplayName: thread.profileDisplayName ?? "the bound profile",
             readPosture,

@@ -67,6 +67,7 @@ async function list(input: {
   readonly signIn?: Record<string, McpServerSignInView>;
   readonly observations?: ReadonlyArray<McpConnectionObservation>;
   readonly slug?: string;
+  readonly remoteUrl?: string;
   readonly addedInSettings?: boolean;
 }) {
   const signInStatus = vi.fn(
@@ -82,7 +83,9 @@ async function list(input: {
     readConfiguration: async (_packageState, componentId) =>
       componentId === "local"
         ? JSON.stringify({ mcpServers: { local: { command: "node", args: ["server.js"] } } })
-        : JSON.stringify({ mcpServers: { remote: { url: "https://mcp.example.com/mcp" } } }),
+        : JSON.stringify({
+            mcpServers: { remote: { url: input.remoteUrl ?? "https://mcp.example.com/mcp" } },
+          }),
   });
   return { listing, signInStatus };
 }
@@ -99,6 +102,25 @@ describe("the server connection listing", () => {
       }),
       expect.objectContaining({ serverName: "local", transport: "stdio", state: "ready" }),
     ]);
+  });
+
+  it("guides an older catalog Asana connection to the new setup without changing a hand-added server", async () => {
+    const old = {
+      components: [server("remote")],
+      slug: "connector-asana",
+      remoteUrl: "https://mcp.asana.com/mcp",
+    };
+    expect((await list(old)).listing.servers[0]).toMatchObject({
+      state: "blocked",
+      catalogSetupChanged: true,
+      reason: expect.stringContaining("Asana v2"),
+    });
+    expect((await list({ ...old, addedInSettings: false })).listing.servers[0]).not.toHaveProperty(
+      "catalogSetupChanged",
+    );
+    expect(
+      (await list({ ...old, remoteUrl: "https://mcp.asana.com/v2/mcp" })).listing.servers[0],
+    ).not.toHaveProperty("catalogSetupChanged");
   });
 
   it("says a switched-off server is off before anything else", async () => {

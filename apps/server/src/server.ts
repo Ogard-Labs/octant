@@ -659,6 +659,7 @@ export function startOctantServer(
     });
     const {
       agentPluginMcpSessionManager,
+      connectorHistory,
       bindCodeToolHost,
       githubRoutineEventSources,
       chatAttachmentStore,
@@ -1182,6 +1183,7 @@ export function startOctantServer(
       onCodeTurnCancelled,
       terminalProcessPort,
     } = yield* wireCodeRuntime({
+      connectorHistory,
       threadFollowUpSuggestions,
       isPairedDeviceSessionCurrent,
       narrationForTurn,
@@ -1419,6 +1421,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      connectorHistory,
       gitObservationPort,
       projectService,
       trackerMentionTrackers,
@@ -1520,6 +1523,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      connectorHistory,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
       threadUnfinishedWorkHost,
@@ -1789,6 +1793,7 @@ export function startOctantServer(
     });
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
+        connectorHistory,
         personSentTurns,
         hubActScopeSlot,
         hostSiblingThreadsSlot,
@@ -2084,6 +2089,11 @@ export function startOctantServer(
     });
     hostSiblingThreadsSlot.bindHost({
       readProject: (projectId) => persistence.readProject(projectId),
+      // The member signature proves the host's identity. Connector sharing needs a provider account.
+      canSharePeerTranscript: (threadId) => {
+        const history = connectorHistory.capture?.(String(threadId));
+        return history !== "unverified" && history?.length === 0;
+      },
       isProjectPolicyTargetAllowed,
       windowCanReachProject: (windowId, project) => {
         if (project.lifecycle !== "active") return false;

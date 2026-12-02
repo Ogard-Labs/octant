@@ -17,6 +17,7 @@ export interface McpServerSignInControlProps {
   readonly autoBegin?: boolean;
   readonly autoSetup?: boolean;
   readonly onAutoSetup?: () => void;
+  readonly googleWriteLabel?: string;
   readonly registration?: {
     readonly guideUrl: string;
     readonly requestedScopes: readonly string[];
@@ -259,15 +260,31 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
       </div>
     );
   const signIn = (
-    <OctantButton
-      disabled={props.disabled || busy}
-      onClick={() => void ask({ kind: "begin", ...target })}
-      size="sm"
-      type="button"
-      variant="outline"
-    >
-      {view.kind === "sign-in-again" ? "Sign in again" : "Sign in"}
-    </OctantButton>
+    <>
+      {props.googleWriteLabel === undefined ? null : (
+        <OctantButton
+          disabled={props.disabled || busy}
+          onClick={() => void ask({ kind: "begin", ...target, googleAccess: "read-write" })}
+          size="sm"
+          type="button"
+        >
+          {props.googleWriteLabel}
+        </OctantButton>
+      )}
+      <OctantButton
+        disabled={props.disabled || busy}
+        onClick={() => void ask({ kind: "begin", ...target })}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        {props.googleWriteLabel !== undefined
+          ? "Sign in for read-only access"
+          : view.kind === "sign-in-again"
+            ? "Sign in again"
+            : "Sign in"}
+      </OctantButton>
+    </>
   );
   if (view.kind === "signed-out") {
     return (
@@ -437,7 +454,15 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
         <span className="mcp-sign-in__state" role="status">
           Signed in through {view.issuer}
         </span>
-        {props.registration !== undefined || view.account !== undefined ? (
+        {view.googleAccess === undefined ? null : (
+          <span className="mcp-sign-in__state">
+            {view.googleAccess === "read-only"
+              ? "Read-only access"
+              : (props.googleWriteLabel ?? "Reads and writes")}
+          </span>
+        )}
+        {view.account !== undefined ||
+        (props.registration !== undefined && view.googleAccess === undefined) ? (
           <span className="mcp-sign-in__account mcp-sign-in__state">
             <span>Reported workspace ID: {view.account?.workspaceId ?? "Not reported"}</span>
             <span>Reported user ID: {view.account?.userId ?? "Not reported"}</span>

@@ -1,13 +1,16 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { PAPER_LOCAL_SETUP } from "@octant/domain";
+import { googleWorkspaceServiceForResource, PAPER_LOCAL_SETUP } from "@octant/domain";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import { decodeConnectorAccessRequest } from "@octant/contracts/extension-rpc";
 import type {
+  ConnectorAccessView,
   DiscoveredAgentToolingListing,
   ExtensionCommandFailure,
   ExtensionPackagePreview,
 } from "@octant/contracts/extension-rpc";
 import { BookOpen, Check, Puzzle, Search, Server, X } from "../ui/icons";
 import {
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -25,6 +28,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -95,6 +99,9 @@ export interface LibraryInspection {
 
 export interface LibraryViewProps {
   readonly items: ReadonlyArray<LibraryItem>;
+  readonly initialDetailId?: string;
+  readonly onCloseDetail?: () => void;
+  readonly onRemoveOldConnection?: (item: LibraryItem) => Promise<boolean>;
   /** Set while the installed set has not been read yet. */
   readonly loading?: boolean;
   /** The local scan of Claude Code and Codex failed or has not answered. */
@@ -108,7 +115,8 @@ export interface LibraryViewProps {
   readonly onTrust: (item: LibraryItem, trusted: boolean) => void;
   readonly onPluginDesired: (item: LibraryItem, desired: boolean) => void;
   /** Connects a catalog connector from the Library; without it a connector can only be opened. */
-  readonly connectClient?: Pick<ExtensionClient, "addUserMcpServer" | "mcpServerSignIn">;
+  readonly connectClient?: Pick<ExtensionClient, "addUserMcpServer" | "mcpServerSignIn"> &
+    Partial<Pick<ExtensionClient, "reconnectMcpServer" | "connectorAccess">>;
   /** Whether this host keeps keys and runs sign-ins: the Octant window on it. */
   readonly localHost?: boolean;
   /** Told after a connector was added, so the installed set is read again. */
@@ -166,7 +174,7 @@ export function LibraryView(props: LibraryViewProps) {
     state: "all",
     provider: ALL_PROVIDERS,
   });
-  const [openId, setOpenId] = useState<string>();
+  const [openId, setOpenId] = useState(props.initialDetailId);
   const [connectingId, setConnectingId] = useState<string>();
   const [failure, setFailure] = useState<ExtensionCommandFailure>();
   /** Lists the person opened to every item; the rest show their first few. */
@@ -182,6 +190,7 @@ export function LibraryView(props: LibraryViewProps) {
   const lead = useMemo(() => featuredItems(shown, filter), [shown, filter]);
   const groups = useMemo(() => groupLibrary(shown, filter), [shown, filter]);
   const open = resolveOpen(props.items, openId);
+  const options = credentialOptions(props.items, open);
   const filtering =
     filter.query.trim() !== "" ||
     filter.kind !== "all" ||
@@ -240,6 +249,13 @@ export function LibraryView(props: LibraryViewProps) {
     }));
     props.onConnected?.();
     return true;
+  };
+
+  const closeDetail = () => {
+    setOpenId(undefined);
+    setFailure(undefined);
+    setFresh({});
+    props.onCloseDetail?.();
   };
 
   // Connect on a card opens the detail, which states the authority in full
@@ -486,17 +502,28 @@ export function LibraryView(props: LibraryViewProps) {
             item={open}
             localHost={props.localHost === true}
             marketplaceFetchesEnabled={props.marketplaceFetchesEnabled}
-            onClose={() => {
-              setOpenId(undefined);
+            key={open.connectorId ?? open.id}
+            options={options}
+            onSelectOption={(item) => {
+              setOpenId(item.id);
               setFailure(undefined);
-              // A sign-in starts on its own only right after the person pressed Connect.
               setFresh({});
             }}
+            onConnectionChanged={() => props.onConnected?.()}
+            onRemoveOldConnection={async () => {
+              if (open.connectorId === undefined || props.onRemoveOldConnection === undefined)
+                return;
+              if (await props.onRemoveOldConnection(open)) {
+                setFresh({});
+                setOpenId(`connector:${open.connectorId}`);
+              }
+            }}
+            onClose={closeDetail}
             onConnect={(secret) => connect(open, secret)}
             onInspect={() => props.onInspect?.(open)}
             onInstall={(steps) => props.onInstall?.(open, steps)}
             onOpen={(target) => {
-              setOpenId(undefined);
+              closeDetail();
               props.onOpen(target, open);
             }}
             onPluginDesired={(desired) => props.onPluginDesired(open, desired)}
@@ -747,8 +774,33 @@ function StepLadder(props: { readonly steps: LibrarySteps }) {
   );
 }
 
+function credentialOptions(
+  items: ReadonlyArray<LibraryItem>,
+  item: LibraryItem | undefined,
+): ReadonlyArray<LibraryItem> {
+  const id = item?.connectorId;
+  const github = ["github", "github-oauth", "github-repositories"];
+  const airtable = ["airtable", "airtable-pat"];
+  const related =
+    id !== undefined && github.includes(id)
+      ? github
+      : id !== undefined && airtable.includes(id)
+        ? airtable
+        : [];
+  return items.filter(
+    (candidate) =>
+      candidate.connectorId !== undefined &&
+      candidate.connectorId !== id &&
+      related.includes(candidate.connectorId),
+  );
+}
+
 interface LibraryDetailProps {
   readonly item: LibraryItem;
+  readonly options: ReadonlyArray<LibraryItem>;
+  readonly onSelectOption: (item: LibraryItem) => void;
+  readonly onConnectionChanged: () => void;
+  readonly onRemoveOldConnection: () => Promise<void>;
   readonly busy: boolean;
   readonly disabled: boolean;
   readonly canConnect: boolean;
@@ -770,17 +822,194 @@ interface LibraryDetailProps {
   readonly restoreFocus: React.RefObject<HTMLElement | null>;
 }
 
+const CONNECTOR_ACCESS_CHOICES = [
+  { mode: "allow", label: "Allow" },
+  { mode: "ask", label: "Ask" },
+  { mode: "off", label: "Off" },
+] as const;
+
+function ConnectorAccessControl({
+  access,
+  extensionId,
+  componentId,
+  disabled,
+}: {
+  readonly access: NonNullable<ExtensionClient["connectorAccess"]>;
+  readonly extensionId: string;
+  readonly componentId: string;
+  readonly disabled: boolean;
+}) {
+  const title = useId();
+  const [view, setView] = useState<ConnectorAccessView>();
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const request = decodeConnectorAccessRequest({ kind: "read", extensionId, componentId });
+    void access(request, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) setView(result);
+      },
+      () => {
+        if (!controller.signal.aborted)
+          setView({ kind: "refused", message: "Agent access could not be loaded." });
+      },
+    );
+    return () => controller.abort();
+  }, [access, attempt, extensionId, componentId]);
+
+  async function save(
+    change:
+      | { readonly kind: "set"; readonly mode: (typeof CONNECTOR_ACCESS_CHOICES)[number]["mode"] }
+      | {
+          readonly kind: "set-provider-destination";
+          readonly providerInstanceId: string;
+          readonly mode: (typeof CONNECTOR_ACCESS_CHOICES)[number]["mode"];
+        },
+  ) {
+    if (view?.kind !== "access" || saving) return;
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      const result = await access(
+        decodeConnectorAccessRequest({
+          ...change,
+          extensionId,
+          componentId,
+          revision: view.revision,
+          ...(view.binding === undefined ? {} : { binding: view.binding }),
+        }),
+      );
+      if (result.kind === "refused") {
+        setProblem(result.message);
+        setView(undefined);
+        setAttempt((previous) => previous + 1);
+      } else {
+        setView(result);
+      }
+    } catch {
+      setProblem("The access choice could not be saved. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={title} className="library-detail__review">
+      <h4 className="library-detail__label" id={title}>
+        Agent access
+      </h4>
+      <p className="oct-meta">
+        Allow covers available reads and writes. Ask requests approval each time. Off pauses agent
+        access. The service may still require its own approval.
+      </p>
+      {view === undefined ? (
+        <p className="oct-meta" role="status">
+          Loading access…
+        </p>
+      ) : null}
+      {view?.kind === "access" ? (
+        <>
+          {view.mode === undefined ? (
+            <p className="oct-meta">Uses the thread’s current approval settings.</p>
+          ) : null}
+          {view.needsConfirmation ? (
+            <p className="oct-meta" role="status">
+              The connection changed. Choose access again.
+            </p>
+          ) : null}
+          <div className="library-detail__actions" role="group" aria-labelledby={title}>
+            {CONNECTOR_ACCESS_CHOICES.map(({ mode, label }) => (
+              <OctantButton
+                aria-pressed={!view.needsConfirmation && view.mode === mode}
+                disabled={disabled || saving || (mode === "allow" && view.binding === undefined)}
+                key={mode}
+                onClick={() => void save({ kind: "set", mode })}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {label}
+              </OctantButton>
+            ))}
+          </div>
+          {view.destinations === undefined || view.destinations.length === 0 ? null : (
+            <>
+              <p className="oct-meta">
+                Choose who can receive earlier connector data when you switch providers.
+              </p>
+              <div role="group" aria-label="Provider access to earlier connector data">
+                {view.destinations.map(({ id, label, mode }) => (
+                  <div className="library-detail__destination" key={id}>
+                    <span className="oct-meta">{label}</span>
+                    <OctantSelectField
+                      aria-label={label + " earlier connector data"}
+                      disabled={disabled || saving || view.needsConfirmation}
+                      onValueChange={(selected) => {
+                        const choice = CONNECTOR_ACCESS_CHOICES.find(
+                          ({ mode }) => mode === selected,
+                        );
+                        if (choice !== undefined && choice.mode !== mode)
+                          void save({
+                            kind: "set-provider-destination",
+                            providerInstanceId: String(id),
+                            mode: choice.mode,
+                          });
+                      }}
+                      options={CONNECTOR_ACCESS_CHOICES.map(({ mode, label }) => ({
+                        id: mode,
+                        label,
+                      }))}
+                      value={mode}
+                    />
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      ) : null}
+      {view?.kind === "refused" ? (
+        <OctantAlert tone="warning">
+          {view.message}{" "}
+          <OctantButton
+            disabled={disabled}
+            onClick={() => {
+              setView(undefined);
+              setAttempt((previous) => previous + 1);
+            }}
+            size="sm"
+            type="button"
+            variant="link"
+          >
+            Try again
+          </OctantButton>
+        </OctantAlert>
+      ) : null}
+      {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
+    </section>
+  );
+}
+
 function LibraryDetail(props: LibraryDetailProps) {
   const { item } = props;
   const titleId = useId();
   const hostPlatform = useHostPlatform();
   const [key, setKey] = useState("");
+  const [keyMissing, setKeyMissing] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [reconnectProblem, setReconnectProblem] = useState<string>();
+  const [accessReload, setAccessReload] = useState(0);
   const ref = item.packageRef;
   const next = item.steps.trust === "next" ? "trust" : item.steps.enable === "next" ? "enable" : "";
   const locked = props.disabled || props.busy;
   const available = ref === undefined;
   const connector = available && item.kind === "connector" && item.connectorId !== undefined;
   const localSetup = item.localSetupId === "paper";
+  const keyLabel = item.connectorAuth?.kind === "command" ? item.connectorAuth.secret.label : "Key";
+  const keyErrorId = `${titleId}-key-error`;
   const reviewable = available && item.marketplaceExtensionId !== undefined;
   const preview = props.inspection?.status === "ready" ? props.inspection.preview : undefined;
   const capabilities = preview?.review.declaredCapabilities;
@@ -788,9 +1017,43 @@ function LibraryDetail(props: LibraryDetailProps) {
   const abilities = capabilities === undefined ? item.abilities : abilitiesFor(capabilities);
   const signInComponent = item.mcpComponentId ?? props.fresh?.componentId;
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
+  const google =
+    item.address === undefined ? undefined : googleWorkspaceServiceForResource(item.address);
+  const connectionChanged = () => {
+    setAccessReload((previous) => previous + 1);
+    props.onConnectionChanged();
+  };
+  const reconnect = async () => {
+    if (
+      signInExtension === undefined ||
+      signInComponent === undefined ||
+      props.connectClient?.reconnectMcpServer === undefined
+    )
+      return;
+    setReconnecting(true);
+    setReconnectProblem(undefined);
+    try {
+      const result = await props.connectClient.reconnectMcpServer({
+        extensionId: signInExtension,
+        componentId: signInComponent,
+      });
+      if (result.kind === "refused") setReconnectProblem(result.message);
+    } catch {
+      setReconnectProblem("Reconnect did not reach this computer. Try again.");
+    } finally {
+      setReconnecting(false);
+      connectionChanged();
+    }
+  };
   const submitKey = (event: FormEvent) => {
     event.preventDefault();
-    if (key.trim().length > 0) void props.onConnect(key.trim()).then((ok) => ok && setKey(""));
+    const secret = key.trim();
+    if (secret.length === 0) {
+      setKeyMissing(true);
+      return;
+    }
+    setKeyMissing(false);
+    void props.onConnect(secret).then((ok) => ok && setKey(""));
   };
   return (
     <OctantDialog
@@ -824,6 +1087,23 @@ function LibraryDetail(props: LibraryDetailProps) {
       {item.summary === undefined ? null : (
         <p className="library-detail__summary">{item.summary}</p>
       )}
+      {props.options.length === 0 ? null : (
+        <section aria-label="Other connection options" className="library-detail__review">
+          <h4 className="library-detail__label">Other connection options</h4>
+          {props.options.map((option) => (
+            <OctantButton
+              disabled={props.connecting || props.disabled}
+              key={option.id}
+              onClick={() => props.onSelectOption(option)}
+              size="sm"
+              type="button"
+              variant="link"
+            >
+              {option.connectorId === "github" ? "GitHub personal access token" : option.name}
+            </OctantButton>
+          ))}
+        </section>
+      )}
       <StepLadder steps={item.steps} />
       {localSetup ? (
         <section aria-label="Paper Desktop setup" className="library-detail__review">
@@ -851,13 +1131,29 @@ function LibraryDetail(props: LibraryDetailProps) {
         </p>
       )}
       {item.connection !== undefined && connectionNeedsAttention(item.connection.state) ? (
-        <p className="library__note" role="status">
-          <ConnectionStatus connection={item.connection} />{" "}
-          <OctantButton onClick={() => props.onOpen("installed")} size="sm" variant="link">
-            Server connections
-          </OctantButton>
-        </p>
+        <div className="library__note">
+          <ConnectionStatus connection={item.connection} />
+          {item.connectorId === undefined && !localSetup ? (
+            <OctantButton onClick={() => props.onOpen("installed")} size="sm" variant="link">
+              Server connections
+            </OctantButton>
+          ) : item.connection.state === "failed" &&
+            props.localHost &&
+            props.connectClient?.reconnectMcpServer !== undefined ? (
+            <OctantButton
+              disabled={locked || reconnecting}
+              onClick={() => void reconnect()}
+              size="sm"
+              variant="outline"
+            >
+              {reconnecting ? "Reconnecting…" : "Reconnect"}
+            </OctantButton>
+          ) : null}
+        </div>
       ) : null}
+      {reconnectProblem === undefined ? null : (
+        <OctantAlert tone="warning">{reconnectProblem}</OctantAlert>
+      )}
       <div className="library-detail__cols">
         <section aria-label="What it can do">
           <h4 className="library-detail__label">What it can do</h4>
@@ -934,6 +1230,7 @@ function LibraryDetail(props: LibraryDetailProps) {
         <OctantAlert tone="warning">{props.connectFailure.message}</OctantAlert>
       )}
       {item.connectorAuth?.kind === "sign-in" &&
+      item.connection?.catalogSetupChanged !== true &&
       props.connectClient !== undefined &&
       signInComponent !== undefined &&
       signInExtension !== undefined ? (
@@ -958,10 +1255,25 @@ function LibraryDetail(props: LibraryDetailProps) {
               : {})}
             client={props.connectClient}
             componentId={signInComponent}
+            {...(google === undefined ? {} : { googleWriteLabel: google.writeLabel })}
             disabled={props.disabled}
             extensionId={signInExtension}
+            onChanged={connectionChanged}
           />
         </div>
+      ) : null}
+      {(item.connectorId !== undefined || localSetup) &&
+      props.connectClient?.connectorAccess !== undefined &&
+      signInExtension !== undefined &&
+      signInComponent !== undefined &&
+      item.connection?.catalogSetupChanged !== true ? (
+        <ConnectorAccessControl
+          key={`${signInExtension}/${signInComponent}/${accessReload}`}
+          access={props.connectClient.connectorAccess}
+          componentId={signInComponent}
+          disabled={locked}
+          extensionId={signInExtension}
+        />
       ) : null}
       {connector &&
       (item.connectorAuth?.kind === "key" || item.connectorAuth?.kind === "command") &&
@@ -973,17 +1285,30 @@ function LibraryDetail(props: LibraryDetailProps) {
           onSubmit={submitKey}
         >
           <OctantInput
-            aria-label="Key"
+            aria-describedby={keyMissing ? keyErrorId : undefined}
+            aria-invalid={keyMissing || undefined}
+            aria-label={keyLabel}
             autoComplete="off"
-            onChange={(event) => setKey(event.currentTarget.value)}
+            onChange={(event) => {
+              setKey(event.currentTarget.value);
+              setKeyMissing(false);
+            }}
             placeholder="Paste the key"
+            required
             spellCheck={false}
             type="password"
             value={key}
           />
-          <OctantButton disabled={props.connecting || key.trim() === ""} type="submit">
+          <OctantButton disabled={props.connecting} type="submit">
             {props.connecting ? "Connecting…" : "Connect"}
           </OctantButton>
+          {keyMissing ? (
+            <OctantFieldError id={keyErrorId}>
+              {item.connectorAuth.kind === "command"
+                ? `Enter ${keyLabel} to connect.`
+                : "Enter a key to connect."}
+            </OctantFieldError>
+          ) : null}
           <span className="oct-meta">
             {item.connectorAuth.kind === "command"
               ? `Runs ${item.connectorAuth.package.name}@${item.connectorAuth.package.version} (checked against ${item.connectorAuth.package.integrity.slice(0, 19)}…) on this computer. Create the token at `
@@ -1016,6 +1341,16 @@ function LibraryDetail(props: LibraryDetailProps) {
         <p className="oct-meta">{item.connectorAuth.permissionNotice}</p>
       ) : null}
       <footer className="library-detail__actions">
+        {item.connection?.catalogSetupChanged === true && props.canConnect ? (
+          <OctantButton
+            disabled={locked}
+            onClick={() => void props.onRemoveOldConnection()}
+            type="button"
+            variant="outline"
+          >
+            Remove old connection
+          </OctantButton>
+        ) : null}
         {localSetup && available ? (
           <OctantButton
             disabled={!props.canConnect || props.connecting}

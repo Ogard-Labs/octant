@@ -106,12 +106,16 @@ describe("Work sibling-thread source", () => {
     const target = workThread("a2000000-0000-4000-8000-000000000031");
     const evidence = evidenceFor([target]);
     const source = workSiblingThreadSource(evidence, windowId);
+    const observeAnswerProvider = vi.fn();
 
-    await source.readTranscript(decodeSiblingThreadId(String(target.id)));
+    await source.readTranscript(decodeSiblingThreadId(String(target.id)), {
+      observeAnswerProvider,
+    });
 
     expect(evidence.mentions.readTranscript).toHaveBeenCalledExactlyOnceWith(
       windowId,
       String(target.id),
+      { observeAnswerProvider },
     );
   });
 });

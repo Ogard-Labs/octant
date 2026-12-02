@@ -1204,6 +1204,7 @@ Agent-to-agent messaging is a host-delivered channel, and seeing sibling threads
 - Messaging never crosses modes or Projects (maintainer request, 2026-11-12); a refusal reveals nothing about another thread, and sending grants nothing.
 - Navigator's conversation reads too, and is the only Chat thread that does: on a person's turn it lists, reads and waits on every open Work and Code thread its window reaches on this host whose Project's provider rule admits its model, without the per-Project switch, and messages, starts and stops none (maintainer decision, 2026-11-30: following and steering every agent is what Navigator is for).
 - Same-host cross-Project reads require the target Project's provider rule to admit the caller's model; cross-hub reads drop any Project with a provider rule, taint the reader before return, journal `thread.sibling-observed@2` (reader) and `hub-and-spokes.threads-read@1` (asked host, without text), and reuse the shared active-work row builder (never PR or issue titles).
+- A sibling transcript shared with a different provider account on the same host requires saved Allow for its managed connector bindings. The reader keeps those bindings for future provider switches. Hub transcript reads require the source host to verify that the thread has no managed connector history.
 - Reads mark the caller; delivery marks the recipient and frames the message as data. Bodies never enter the journal.
 - Under Strict a turn's reads, waits and asks are capped by settings; outside Strict none is capped (maintainer decision, 2026-11-19).
 - A message wakes an idle recipient only when a person at a local window turned its wake switch on, or as [Coordinator threads](#coordinator-threads) say, through ordinary admission within bounded rounds (maintainer requests, 2026-11-07 and 2026-11-13).
@@ -1221,7 +1222,7 @@ Status: Partly built. Since: 2026-10-12. Detail: [Architecture: Modes: Chat, Wor
 
 A `#thread` mention is a bounded, read-only view of a thread the sender can already open. Side Chat is a Chat-mode sidecar about exactly one source thread.
 
-- A mention stores only thread ids, never titles, transcripts or authority (maintainer decision, 2026-11-25).
+- A message stores thread ids for mention chips (maintainer decision, 2026-11-25). The host retains the connector binding digests of snapshots it shares, so the initial share and later handoffs honor the connector's destination choice.
 - A side task's receipt and its report row open the started thread's card from the task's title while the window lists that thread, asking the host for nothing; a report row finds its thread only by the id the report carries, never by title ([Thread view](thread-view.md#mentioning-a-thread-in-a-prompt)).
 - The `#` list also offers pull requests and GitHub issues of the composer's Project repository and Linear issues of its mapped team (every connected team without a mapping), only through connections the host already holds, never prompting for one (maintainer request, 2026-11-27).
 - Mentioning one adds a plain link to the prompt and records its kind, source, id and URL with the turn for the chip; it reads nothing for the agent and grants nothing (maintainer decision, 2026-11-27; [Thread view](thread-view.md#mentioning-a-pull-request-or-issue-in-a-prompt)).
@@ -2016,13 +2017,15 @@ A person connects an MCP server from Settings, in a local window or on a device 
 - A server the person typed in by hand reads as Needs sign-in only when its refusal is the protocol's sign-in challenge; any other refusal reads as Not connecting.
 - A thread whose next turn would get a server that needs sign-in offers the same sign-in control, and signing in reselects only that server's refused `@` names.
 - Reading connection states never connects, signs in or lists tools. Reconnect clears sessions so the next authorized task connects fresh, and is the person's act from a local window or a person-paired device; a failed call is never replayed.
-- A Project pin offers a plugin on every turn but grants nothing; calls still ask per [MCP tool approvals](#mcp-tool-approvals).
+- A Project pin offers a plugin on every turn. Tool access follows [MCP tool approvals](#mcp-tool-approvals) and the owner's saved catalog connection choice.
+- Agent access is chosen once in the shared connection detail. Allow covers supported interactive calls within the exact installed route and consent grant. Ask applies at Full access. Off withdraws the managed connector, sessions and pending approvals. Reconnect with the same authority retains Allow. A changed binding requires a fresh choice. Plan, Strict, Project and service rules still apply, and routines need their own authority.
+- The connection detail offers Allow, Ask, and Off per destination provider account. Allow covers future transfers on the same binding. Ask lets the host's person approve one transfer of the current connector history during a message they send. Off blocks sharing. The check includes history through the selected turn of each branch, fork, or Code merge-back. If Octant cannot prove an earlier connector binding, the person starts a fresh conversation. Clearing an outside-content warning preserves the journaled binding.
 - Hosted-server sign-in uses the protocol's authorization flow with PKCE, and the grant lives in the broker; a person-paired device starts and finishes one as a local window does ([Connector sign-in finished from a paired device](#connector-sign-in-finished-from-a-paired-device)). Paired devices cannot prepare or save client setup. Vendor consent, permissions and admin restrictions stay authoritative, and no scope, shared secret or hosted service is invented.
 - A person may add or remove a server, marketplace or plugin on one Claude Code or Codex account only by Octant running that program's own command, shown exactly first and run once from the window that asked (time limit in Settings › Limits; maintainer decision, 2026-11-21). It is refused on a paired device, unreachable to an agent, runs with no shell, and a secret is never an argument.
 
 Not built yet:
 
-- Google's Gmail, Drive and Calendar for everyone: the enrolled-account live check is owed, public distribution waits for Google's permission or general availability, and scope verification and any restricted-data review are separate gates.
+- Gmail, Drive and Calendar offer independent read-only or read and write consent. The broker enforces the selected scope on initial consent and refresh. Google's own decisions stay in force under standing Allow. Signed-in acceptance and any applicable restricted-data review remain open.
 - Live vendor acceptance of the shared sign-in foundation, public-none compatibility, and GitHub MCP tool support: not yet run.
 - Automatic routine occurrences, durable catch-up, gap and loop composition, and live acceptance in the GitHub Actions reader: not built in that reader.
 
@@ -2442,6 +2445,7 @@ Status: Partly built. Detail: [Architecture: Security and authority, Project bro
 A Side Chat may read its source thread's transcript, state and files but never inherits the source's Work or Code execution authority.
 
 - It gains only list, search and read file tools, re-checked per call; results are recorded as external content, and it has no write, shell, Git, network or `#thread` tool.
+- A source snapshot carries its connector destination permissions into Side Chat and later provider handoffs. An unchanged snapshot already held by the session can stay there.
 
 Status: Built. Detail: [Architecture: Security and authority, Side Chat reads](../architecture.md#security-and-authority).
 

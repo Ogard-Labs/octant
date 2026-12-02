@@ -246,6 +246,8 @@ import {
   DiagnosticsFailureIncidentRecorded,
   DiagnosticsFailureIncidentRecordedV1,
   ExtensionLifecycleEvent,
+  CONNECTOR_ACCESS_CHANGED,
+  ConnectorAccessChanged,
   EXTENSION_TOOL_GRANT_EVENT_NAMES,
   ExtensionToolGrantRecorded,
   ExtensionToolGrantRevoked,
@@ -337,6 +339,7 @@ import {
   ThreadRetentionThreadPurged,
   ThreadRetentionWindowSet,
   ContentClearedPayload,
+  ConnectorHistoryRetainedPayload,
   ContentIngestedPayload,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
   THREAD_STANDING_ANSWER_RECORDED,
@@ -998,6 +1001,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("validation.report-completed@1", 1, ValidationReportCompleted)
     .register("theme.settings-updated@1", 1, ThemeSettingsUpdated)
     .register(EXTENSION_LIFECYCLE_EVENT, 1, ExtensionLifecycleEvent)
+    .register(CONNECTOR_ACCESS_CHANGED, 1, ConnectorAccessChanged)
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.recorded, 1, ExtensionToolGrantRecorded)
     .register(EXTENSION_TOOL_GRANT_EVENT_NAMES.revoked, 1, ExtensionToolGrantRevoked)
     .register(EXTENSION_PROJECT_PIN_EVENT_NAMES.changed, 1, ExtensionProjectPinChanged)
@@ -1107,6 +1111,11 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(THREAD_RETENTION_EVENT_NAMES.threadPurged, 1, ThreadRetentionThreadPurged)
     .register(THREAD_EXTERNAL_CONTENT_EVENT_NAMES.ingested, 1, ContentIngestedPayload)
     .register(THREAD_EXTERNAL_CONTENT_EVENT_NAMES.cleared, 1, ContentClearedPayload)
+    .register(
+      THREAD_EXTERNAL_CONTENT_EVENT_NAMES.connectorHistoryRetained,
+      1,
+      ConnectorHistoryRetainedPayload,
+    )
     .register(THREAD_STANDING_ANSWER_RECORDED, 1, ThreadStandingAnswerRecorded)
     .register(SIBLING_THREAD_EVENT_NAMES.observed, 1, SiblingThreadObserved)
     .register(SIBLING_THREAD_EVENT_NAMES.observedRemote, 1, SiblingThreadObservedRemote)

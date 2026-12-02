@@ -6,7 +6,7 @@ import type {
   ExtensionCommandResult,
   ExtensionSnapshot,
 } from "@octant/contracts/extension-rpc";
-import type { HubGrant } from "@octant/contracts";
+import { decodeWindowId, type HubGrant } from "@octant/contracts";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createExtensionRouteHandler, type ExtensionRouteService } from "./extensionRoutes";
@@ -101,6 +101,32 @@ function request(path: string, body?: unknown, headers: Record<string, string> =
 }
 
 describe("bounded authenticated extension routes", () => {
+  it("accepts connection access changes only from the host person and rejects extra fields", async () => {
+    const authorities = new WindowAuthorityStore();
+    authorities.register({ windowId: decodeWindowId(windowId), capability, now });
+    const connectorAccess = vi.fn(async () => ({
+      kind: "access" as const,
+      revision: 1,
+      mode: "off" as const,
+      needsConfirmation: false,
+    }));
+    const handler = createExtensionRouteHandler({
+      service: { snapshot: setupSnapshot, execute: vi.fn() },
+      windowAuthorityStore: authorities,
+      connectorAccess,
+      now: () => now,
+    });
+    const path = "/api/extensions/connector-access";
+    const body = { kind: "set", extensionId, componentId: "mcp-notes", revision: 0, mode: "off" };
+    expect((await handler(pairedDeviceRequest(path, body)))?.status).toBe(401);
+    expect((await handler(request(path, { ...body, actor: "forged" })))?.status).toBe(400);
+    expect(connectorAccess).not.toHaveBeenCalled();
+    expect((await handler(request(path, body)))?.status).toBe(200);
+    expect(connectorAccess).toHaveBeenCalledWith(body, localUser);
+    expect((await handler(pairedDeviceRequest(path, body, "host-person")))?.status).toBe(200);
+    expect(connectorAccess).toHaveBeenLastCalledWith(body, pairedDevice);
+  });
+
   it("resolves a native skill-purpose receipt only for its local window, without installing or enabling", async () => {
     const authorities = new WindowAuthorityStore();
     authorities.register({ windowId: windowId as never, capability, now });
@@ -267,6 +293,13 @@ describe("bounded authenticated extension routes", () => {
   it("lists and decides only window-bound extension tool approvals", async () => {
     const windowAuthorityStore = new WindowAuthorityStore();
     windowAuthorityStore.register({ windowId: windowId as never, capability, now });
+    const transfer = {
+      kind: "connector-history",
+      approvalId: "44000000-0000-4000-8000-000000000015",
+      threadId: "44000000-0000-4000-8000-000000000011",
+      providerLabel: "Team provider",
+      requestedAt: "2026-08-09T06:00:00.000Z",
+    };
     const list = vi.fn(
       () =>
         [
@@ -280,6 +313,7 @@ describe("bounded authenticated extension routes", () => {
             inputJson: "{}",
             requestedAt: "2026-08-09T06:00:00.000Z",
           },
+          transfer,
         ] as never,
     );
     const decide = vi.fn(() => true);
@@ -292,7 +326,12 @@ describe("bounded authenticated extension routes", () => {
 
     const listed = await handler(request("/api/extensions/tool-approvals", { kind: "list" }));
     expect(listed?.status).toBe(200);
-    expect(await listed?.json()).toEqual(list());
+    expect(await listed?.json()).toEqual([list()[0]]);
+    const extended = await handler(
+      request("/api/extensions/tool-approvals?include=connector-history", { kind: "list" }),
+    );
+    expect(extended?.status).toBe(200);
+    expect(await extended?.json()).toEqual(list());
     const decided = await handler(
       request("/api/extensions/tool-approvals", {
         kind: "decide",

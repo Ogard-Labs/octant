@@ -308,6 +308,9 @@ export async function forkMergeDelivery(
       readonly status: "ready";
       readonly blocks: ReadonlyArray<ProviderContextBlock>;
       readonly records: ReadonlyArray<ForkContextDelivered>;
+      readonly sources: ReadonlyArray<
+        Pick<ForkContextMerged, "forkThreadId" | "throughOperationId">
+      >;
       readonly inputReceipts?: ReadonlyArray<{
         readonly mergeOperationId: CodeOperationId;
         readonly receipt: ConversationInputReceipt;
@@ -321,7 +324,7 @@ export async function forkMergeDelivery(
   const merges = ports.events.forkContextMerges(input.threadId);
   if (merges === undefined) return { status: "refused" };
   if (journaled.length === 0 && merges.merges.length === 0)
-    return { status: "ready", blocks: [], records: [] };
+    return { status: "ready", blocks: [], records: [], sources: [] };
   let chosen: ReadonlyArray<{
     readonly operationId: CodeOperationId;
     readonly event: ForkContextMerged;
@@ -342,7 +345,7 @@ export async function forkMergeDelivery(
         : merges.merges.findIndex((merge) => String(merge.operationId) === String(last)) + 1;
     chosen = merges.merges.slice(start, start + MAX_CODE_FORK_MERGE_BACKS_PER_TURN);
   }
-  if (chosen.length === 0) return { status: "ready", blocks: [], records: [] };
+  if (chosen.length === 0) return { status: "ready", blocks: [], records: [], sources: [] };
   if (ports.readEvidence === undefined) return { status: "refused" };
   const blocks: ProviderContextBlock[] = [];
   for (const merge of chosen) {
@@ -357,6 +360,10 @@ export async function forkMergeDelivery(
   return {
     status: "ready",
     blocks,
+    sources: chosen.map(({ event }) => ({
+      forkThreadId: event.forkThreadId,
+      throughOperationId: event.throughOperationId,
+    })),
     ...(chosen.some((merge) => merge.event.inputReceipt !== undefined)
       ? {
           inputReceipts: chosen.flatMap((merge) => {
