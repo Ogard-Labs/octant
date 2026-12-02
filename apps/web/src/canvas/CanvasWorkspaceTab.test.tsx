@@ -3109,6 +3109,145 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(2));
   });
 
+  it("commits focused inline artboard text and inspector frame title drafts before flushing on Cmd+S", async () => {
+    let latestVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Original Headline</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    const reviseDocument = vi.fn(
+      async (request: {
+        readonly versionId: typeof readyVersion.version.versionId;
+        readonly blocks: typeof readyVersion.version.definition.blocks;
+        readonly title: string;
+      }) => {
+        latestVersion = {
+          ...latestVersion,
+          version: {
+            ...latestVersion.version,
+            versionId: request.versionId,
+            sequence: latestVersion.version.sequence + 1,
+            definition: {
+              ...latestVersion.version.definition,
+              title: request.title,
+              blocks: [...request.blocks],
+            },
+          },
+        };
+        return {
+          kind: "accepted" as const,
+          canvasId: canvasTab.canvasId,
+          versionId: request.versionId,
+          sequence: latestVersion.version.sequence,
+        };
+      },
+    );
+    const client = {
+      ...createCanvasClient(latestVersion),
+      get: vi.fn(async () => latestVersion),
+      history: vi.fn(async () => ({
+        kind: "ready" as const,
+        history: {
+          canvasId: canvasTab.canvasId,
+          currentVersionId: latestVersion.version.versionId,
+          entries: [
+            {
+              versionId: latestVersion.version.versionId,
+              sequence: latestVersion.version.sequence,
+              createdAt: latestVersion.version.createdAt,
+              createdBy: latestVersion.version.createdBy,
+              title: latestVersion.version.definition.title,
+            },
+          ],
+        },
+      })),
+      reviseDocument,
+    };
+
+    const { container } = render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+
+    // 1. Frame title draft in the inspector: type without blurring or pressing Enter, then Cmd+S.
+    const frameTitleInput = screen.getByTestId<HTMLInputElement>("design-inspector-frame-title");
+    frameTitleInput.focus();
+    fireEvent.change(frameTitleInput, { target: { value: "  Hero Launch  " } });
+    expect(reviseDocument).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(frameTitleInput, { key: "s", metaKey: true });
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const savedTitleBlock = reviseDocument.mock.calls[0]?.[0].blocks[0];
+    expect(savedTitleBlock?.kind).toBe("design");
+    if (savedTitleBlock?.kind !== "design") throw new Error("Expected design block.");
+    expect(savedTitleBlock.frames[0]?.title).toBe("Hero Launch");
+
+    // Subsequent blur after Cmd+S must not emit a duplicate revision.
+    fireEvent.blur(frameTitleInput);
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+
+    // 2. Inline artboard text draft: double-click a leaf text layer, edit without blurring, then Ctrl+S.
+    const iframe = container.querySelector<HTMLIFrameElement>("iframe.design-studio__iframe");
+    if (iframe === null) throw new Error("Expected Design Studio iframe.");
+    const fakeHeadline = document.createElement("h1");
+    fakeHeadline.setAttribute("data-octant-id", "headline");
+    fakeHeadline.textContent = "Original Headline";
+    fakeHeadline.getBoundingClientRect = () =>
+      ({
+        left: 20,
+        top: 30,
+        width: 240,
+        height: 40,
+        right: 260,
+        bottom: 70,
+        x: 20,
+        y: 30,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const fakeDoc = {
+      elementFromPoint: () => fakeHeadline,
+      querySelector: (selector: string) =>
+        selector === '[data-octant-id="headline"]' ? fakeHeadline : null,
+    };
+    Object.defineProperty(iframe, "contentDocument", {
+      configurable: true,
+      get: () => fakeDoc,
+    });
+
+    const overlay = screen.getByTestId("design-studio-overlay-frame-1");
+    fireEvent.doubleClick(overlay, { clientX: 40, clientY: 50 });
+    const inlineInput = await screen.findByTestId<HTMLInputElement>("design-studio-inline-text");
+    inlineInput.focus();
+    fireEvent.change(inlineInput, { target: { value: "Saved From Inline Editor" } });
+    expect(reviseDocument).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(inlineInput, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(2));
+    const savedInlineBlock = reviseDocument.mock.calls[1]?.[0].blocks[0];
+    expect(savedInlineBlock?.kind).toBe("design");
+    if (savedInlineBlock?.kind !== "design") throw new Error("Expected design block.");
+    expect(savedInlineBlock.frames[0]?.html).toContain("Saved From Inline Editor");
+  });
+
   it("prints only the exported Canvas HTML inside a sandboxed print iframe instead of calling globalThis.print on the app shell", async () => {
     const designVersion = {
       ...readyVersion,

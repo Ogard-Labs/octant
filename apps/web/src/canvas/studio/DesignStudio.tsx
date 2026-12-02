@@ -901,6 +901,19 @@ export function DesignStudio({
     [block.blockId, onAttachDesignElement],
   );
 
+  const draftCommittersRef = useRef(new Set<() => void>());
+  const registerDraftCommitter = useCallback((commit: () => void) => {
+    draftCommittersRef.current.add(commit);
+    return () => {
+      draftCommittersRef.current.delete(commit);
+    };
+  }, []);
+  const commitPendingDrafts = useCallback(() => {
+    for (const commit of draftCommittersRef.current) {
+      commit();
+    }
+  }, []);
+
   useEffect(() => {
     if (!shortcutsActive) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -920,6 +933,7 @@ export function DesignStudio({
       const key = event.key.toLowerCase();
       if (!readOnly && (event.metaKey || event.ctrlKey) && key === "s") {
         event.preventDefault();
+        commitPendingDrafts();
         onSave?.();
         return;
       }
@@ -1000,6 +1014,7 @@ export function DesignStudio({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
     activeFrameId,
+    commitPendingDrafts,
     handleAddFrame,
     handleDeleteLayer,
     handleDuplicateLayer,
@@ -1276,6 +1291,7 @@ export function DesignStudio({
             onZoomChange={setZoom}
             pan={pan}
             readOnly={readOnly}
+            registerDraftCommitter={registerDraftCommitter}
             selection={selection}
             shortcutsActive={shortcutsActive && (mode === "dialog" || studioFocused)}
             tool={tool}
@@ -1421,6 +1437,7 @@ export function DesignStudio({
             onSetLayerStyle={handleSetLayerStyle}
             onSetLayerText={(layerId, text) => handleSetLayerText(activeFrameId, layerId, text)}
             onUpdateFrameMeta={handleUpdateFrameMeta}
+            registerDraftCommitter={registerDraftCommitter}
             {...(effectiveResolvedFonts === undefined
               ? {}
               : { resolvedFonts: effectiveResolvedFonts })}
