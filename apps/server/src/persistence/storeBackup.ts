@@ -48,20 +48,41 @@ export function createStoreBackup(
   }
 
   assertNativeFile(input, input.backupPath);
-  removeQuietly(input.backupPath, input.windowsFiles);
+  const temporaryPath = temporaryBackupPath(input.backupPath, input.windowsFiles);
+  assertNativeFile(input, temporaryPath);
+  removeQuietly(temporaryPath, input.windowsFiles);
   try {
-    input.connection.exec(`VACUUM main INTO '${escapeSqlPath(input.backupPath)}'`);
+    input.connection.exec(`VACUUM main INTO '${escapeSqlPath(temporaryPath)}'`);
   } catch {
-    removeQuietly(input.backupPath, input.windowsFiles);
+    removeQuietly(temporaryPath, input.windowsFiles);
     throw new StoreBackupFailed({ operation: "create" });
   }
 
-  const verification = verifyStoreBackup({
-    dataDirectory: input.dataDirectory,
-    backupPath: input.backupPath,
-    ...(input.openConnection === undefined ? {} : { openConnection: input.openConnection }),
-    ...(input.windowsFiles === undefined ? {} : { windowsFiles: input.windowsFiles }),
-  });
+  let verification: { readonly migrationVersion: number; readonly journalHead: number };
+  try {
+    verification = verifyStoreBackup({
+      dataDirectory: input.dataDirectory,
+      backupPath: temporaryPath,
+      ...(input.openConnection === undefined ? {} : { openConnection: input.openConnection }),
+      ...(input.windowsFiles === undefined ? {} : { windowsFiles: input.windowsFiles }),
+    });
+  } catch (error) {
+    removeBackupTempSidecars(temporaryPath, input.windowsFiles);
+    removeQuietly(temporaryPath, input.windowsFiles);
+    throw error;
+  }
+
+  try {
+    assertNativeFile(input, temporaryPath);
+    renameSync(temporaryPath, input.backupPath);
+    assertNativeFile(input, input.backupPath);
+    removeBackupTempSidecars(temporaryPath, input.windowsFiles);
+  } catch {
+    removeBackupTempSidecars(temporaryPath, input.windowsFiles);
+    removeQuietly(temporaryPath, input.windowsFiles);
+    throw new StoreBackupFailed({ operation: "create" });
+  }
+
   return {
     migrationVersion: verification.migrationVersion,
     journalHead: verification.journalHead,
@@ -186,8 +207,9 @@ export function restoreStoreBackup(
     removeQuietly(temporaryPath, input.windowsFiles);
     copyFileSync(input.backupPath, temporaryPath);
     assertNativeFile(input, temporaryPath);
-    renameSync(temporaryPath, input.databasePath);
-    assertNativeFile(input, input.databasePath);
+    // Unlink stale WAL/SHM sidecars before swapping the restored main file in,
+    // so an interrupted restore or concurrent reader can never replay old WAL
+    // frames onto the restored store.
     if (input.windowsFiles !== undefined) {
       // Native inspection covers this exact main file and all three sidecars.
       // Only the trusted owner can mutate its held private profile here.
@@ -197,6 +219,8 @@ export function restoreStoreBackup(
       removeQuietly(`${input.databasePath}-wal`);
       removeQuietly(`${input.databasePath}-shm`);
     }
+    renameSync(temporaryPath, input.databasePath);
+    assertNativeFile(input, input.databasePath);
   } catch {
     removeQuietly(temporaryPath, input.windowsFiles);
     throw new StoreRestoreFailed({ stage: "swap-store" });
@@ -258,6 +282,27 @@ function removeQuietly(path: string, files?: WindowsSqliteStores): void {
     rmSync(path, { force: true });
   } catch {
     // best effort; a missing file is the desired post-state
+  }
+}
+
+function temporaryBackupPath(backupPath: string, windowsFiles?: WindowsSqliteStores): string {
+  if (windowsFiles !== undefined) {
+    const pidTag = process.pid.toString(36);
+    const candidate = win32.join(win32.dirname(backupPath), `octant.sqlite3.backup-tmp-${pidTag}`);
+    return candidate === backupPath
+      ? win32.join(win32.dirname(backupPath), `octant.sqlite3.backup-tmp2-${pidTag}`)
+      : candidate;
+  }
+  return `${backupPath}.tmp-${process.pid}`;
+}
+
+function removeBackupTempSidecars(temporaryPath: string, windowsFiles?: WindowsSqliteStores): void {
+  if (windowsFiles !== undefined) {
+    rmSync(`${temporaryPath}-wal`, { force: true });
+    rmSync(`${temporaryPath}-shm`, { force: true });
+  } else {
+    removeQuietly(`${temporaryPath}-wal`);
+    removeQuietly(`${temporaryPath}-shm`);
   }
 }
 

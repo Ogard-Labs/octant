@@ -1925,6 +1925,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       setReceipts: managedWorktreeSetReceipts,
       ...managedWorktreePorts,
       authority: managedWorktreeAuthority,
+      isPullRequestMerged,
       worktreeBaseDirectory,
       now: Date.now,
     });

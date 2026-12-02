@@ -50,6 +50,7 @@ import type { Projection } from "../persistence/projection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { AutomationEventStore } from "./automationEventStore";
 import {
+  AUTOMATION_DEFINITION_AGGREGATE_TYPE,
   AUTOMATION_EVENT_SOURCE_OBSERVED,
   AUTOMATION_FILE_SOURCE_OBSERVED,
   AUTOMATION_FILE_SOURCE_WINDOW_CHANGED,
@@ -66,6 +67,7 @@ import {
   AUTOMATION_NOTIFICATION_REF_RECORDED,
   AUTOMATION_OCCURRENCE_CLAIMED,
   AUTOMATION_OCCURRENCE_SKIPPED,
+  AUTOMATION_RUN_AGGREGATE_TYPE,
   AUTOMATION_RUN_CREATED,
   AUTOMATION_RUN_RESULT_REPORTED,
   AUTOMATION_RUN_STATUS_CHANGED,
@@ -164,6 +166,11 @@ export interface AutomationRunPage {
 export class AutomationProjection implements Projection {
   readonly name = "automations";
   readonly dependencies: ReadonlyArray<string> = [];
+  readonly holdsStateInMemory = true as const;
+  readonly aggregateTypes: ReadonlyArray<string> = [
+    AUTOMATION_DEFINITION_AGGREGATE_TYPE,
+    AUTOMATION_RUN_AGGREGATE_TYPE,
+  ];
   readonly #fileSources = new Map<AutomationId, AutomationFileSourceCheckpoint>();
   readonly #eventSources = new Map<AutomationId, AutomationEventSourceCheckpoint>();
   readonly #finishWaits = new Map<AutomationId, AutomationFinishWaitRecord>();

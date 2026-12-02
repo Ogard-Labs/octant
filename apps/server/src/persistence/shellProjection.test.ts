@@ -254,6 +254,35 @@ describe("ShellProjection", () => {
     ).toMatchObject({ surface: codeSurface });
   });
 
+  it("preserves an Apple workbench surface in Code mode and recovers one placed outside Code mode", () => {
+    const code = workspace.layouts.code;
+    const chat = workspace.layouts.chat;
+    if (code.kind !== "pane" || chat.kind !== "pane") {
+      throw new Error("fixture layouts must be panes");
+    }
+    const appleWorkbench = {
+      kind: "apple-workbench" as const,
+      id: code.surface.id,
+      threadId: "70000000-0000-4000-8000-000000000022",
+      projectPath: "Fixture/Fixture.xcodeproj",
+      mode: "code" as const,
+      title: "Apple workbench",
+    };
+
+    const restored = decodePersistedWindowWorkspace({
+      ...workspace,
+      layouts: {
+        ...workspace.layouts,
+        code: { ...code, surface: appleWorkbench },
+        chat: { ...chat, surface: { ...appleWorkbench, id: chat.surface.id } },
+      },
+    });
+    expect(restored.layouts.code).toMatchObject({ surface: appleWorkbench });
+    expect(restored.layouts.chat).toMatchObject({
+      surface: { kind: "welcome", id: chat.surface.id, mode: "chat" },
+    });
+  });
+
   it("restores a Side Chat surface with its sidecar identity intact", () => {
     const work = workspace.layouts.work;
     if (work.kind !== "pane") throw new Error("fixture Work layout must be a pane");

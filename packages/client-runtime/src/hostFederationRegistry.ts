@@ -100,7 +100,10 @@ function localHostRegistration(): ClientHostRegistration {
   };
 }
 
-function assertRemoteRegistration(registration: ClientHostRegistration): void {
+function assertRemoteRegistration(registration: ClientHostRegistration): {
+  readonly origin: string;
+  readonly credential: ClientHostCredentialHandle;
+} {
   if (registration.kind !== "remote") {
     throw new Error("Only remote hosts may be upserted into the federation registry.");
   }
@@ -116,6 +119,7 @@ function assertRemoteRegistration(registration: ClientHostRegistration): void {
   if (registration.credential.keyId.length === 0) {
     throw new Error("Remote credential handle requires a keyId.");
   }
+  return { origin: registration.origin, credential: registration.credential };
 }
 
 function parseStored(raw: string): ClientHostRegistration[] {
@@ -139,80 +143,87 @@ function parseStored(raw: string): ClientHostRegistration[] {
     if (typeof record.enabled !== "boolean") {
       throw new Error("Host registry entry is missing enabled.");
     }
-    const base: ClientHostRegistration = {
+    const lastKnownCapabilities = Array.isArray(record.lastKnownCapabilities)
+      ? record.lastKnownCapabilities.filter((c): c is string => typeof c === "string")
+      : undefined;
+    const cacheMetadata =
+      record.cacheMetadata !== undefined &&
+      record.cacheMetadata !== null &&
+      typeof record.cacheMetadata === "object"
+        ? (record.cacheMetadata as NonNullable<ClientHostRegistration["cacheMetadata"]>)
+        : undefined;
+    if (kind === "remote") {
+      if (typeof record.origin !== "string" || record.origin.length === 0) {
+        throw new Error("Host registry remote entry is missing origin.");
+      }
+      if (
+        record.credential === undefined ||
+        record.credential === null ||
+        typeof record.credential !== "object"
+      ) {
+        throw new Error("Host registry remote entry is missing credential.");
+      }
+      const credential = parseCredentialHandle(record.credential);
+      return {
+        hostId,
+        kind,
+        displayName: record.displayName,
+        enabled: record.enabled,
+        origin: record.origin,
+        credential,
+        ...(record.through === "hub" ? { through: "hub" as const } : {}),
+        ...(record.through === "hub" && record.role === "hub" ? { role: "hub" as const } : {}),
+        ...(lastKnownCapabilities !== undefined ? { lastKnownCapabilities } : {}),
+        ...(cacheMetadata !== undefined ? { cacheMetadata } : {}),
+      };
+    }
+    return {
       hostId,
       kind,
       displayName: record.displayName,
       enabled: record.enabled,
-    };
-    if (typeof record.origin === "string") {
-      return {
-        ...base,
-        origin: record.origin,
-        ...(kind === "remote" && record.through === "hub" ? { through: "hub" as const } : {}),
-        ...(kind === "remote" && record.through === "hub" && record.role === "hub"
-          ? { role: "hub" as const }
-          : {}),
-        ...(Array.isArray(record.lastKnownCapabilities)
-          ? {
-              lastKnownCapabilities: record.lastKnownCapabilities.filter(
-                (c): c is string => typeof c === "string",
-              ),
-            }
-          : {}),
-        ...(record.cacheMetadata !== undefined &&
-        record.cacheMetadata !== null &&
-        typeof record.cacheMetadata === "object"
-          ? {
-              cacheMetadata: record.cacheMetadata as NonNullable<
-                ClientHostRegistration["cacheMetadata"]
-              >,
-            }
-          : {}),
-        ...(record.credential !== undefined &&
-        record.credential !== null &&
-        typeof record.credential === "object"
-          ? { credential: parseCredentialHandle(record.credential) }
-          : {}),
-      };
-    }
-    return {
-      ...base,
-      ...(Array.isArray(record.lastKnownCapabilities)
-        ? {
-            lastKnownCapabilities: record.lastKnownCapabilities.filter(
-              (c): c is string => typeof c === "string",
-            ),
-          }
+      ...(typeof record.origin === "string" && record.origin.length > 0
+        ? { origin: record.origin }
         : {}),
-      ...(record.cacheMetadata !== undefined &&
-      record.cacheMetadata !== null &&
-      typeof record.cacheMetadata === "object"
-        ? {
-            cacheMetadata: record.cacheMetadata as NonNullable<
-              ClientHostRegistration["cacheMetadata"]
-            >,
-          }
-        : {}),
-      ...(kind === "remote" &&
-      record.credential !== undefined &&
-      record.credential !== null &&
-      typeof record.credential === "object"
-        ? { credential: parseCredentialHandle(record.credential) }
-        : {}),
+      ...(lastKnownCapabilities !== undefined ? { lastKnownCapabilities } : {}),
+      ...(cacheMetadata !== undefined ? { cacheMetadata } : {}),
     };
   });
 }
 
 function parseCredentialHandle(value: object): ClientHostCredentialHandle {
-  const handle = value as ClientHostCredentialHandle & { readonly listenerTrust?: unknown };
-  if (handle.listenerTrust === undefined) return handle;
-  // An unreadable trust is never read as a weaker one.
-  const listenerTrust = decodeListenerOriginTrust(handle.listenerTrust);
-  if (listenerTrust === undefined) {
-    throw new Error("Host registry entry has an unreadable listener trust.");
+  const record = value as Record<string, unknown>;
+  if (typeof record.keyId !== "string" || record.keyId.length === 0) {
+    throw new Error("Host registry credential handle is missing keyId.");
   }
-  return { ...handle, listenerTrust };
+  if (
+    typeof record.credentialGeneration !== "number" ||
+    !Number.isSafeInteger(record.credentialGeneration) ||
+    record.credentialGeneration < 0
+  ) {
+    throw new Error("Host registry credential handle has an invalid credentialGeneration.");
+  }
+  if (typeof record.hostKeyFingerprint !== "string" || record.hostKeyFingerprint.length === 0) {
+    throw new Error("Host registry credential handle is missing hostKeyFingerprint.");
+  }
+  if (record.deviceId !== undefined && typeof record.deviceId !== "string") {
+    throw new Error("Host registry credential handle has an invalid deviceId.");
+  }
+  let listenerTrust: ListenerOriginTrust | undefined;
+  if (record.listenerTrust !== undefined) {
+    // An unreadable trust is never read as a weaker one.
+    listenerTrust = decodeListenerOriginTrust(record.listenerTrust);
+    if (listenerTrust === undefined) {
+      throw new Error("Host registry entry has an unreadable listener trust.");
+    }
+  }
+  return {
+    keyId: record.keyId,
+    credentialGeneration: record.credentialGeneration,
+    hostKeyFingerprint: record.hostKeyFingerprint,
+    ...(record.deviceId !== undefined ? { deviceId: record.deviceId } : {}),
+    ...(listenerTrust !== undefined ? { listenerTrust } : {}),
+  };
 }
 
 /**
@@ -255,6 +266,18 @@ export function credentialHandlesAreIndependent(
 }
 
 export function createClientHostRegistry(storage: ClientHostRegistryStorage): ClientHostRegistry {
+  // Serialize async read-modify-write mutations so concurrent callers cannot
+  // clobber each other's updates against asynchronous storage.
+  let queue: Promise<void> = Promise.resolve();
+  const serialize = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work, work);
+    queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
+
   const readAll = async (): Promise<ClientHostRegistration[]> => {
     const raw = await storage.getItem(REGISTRY_KEY);
     if (raw === null || raw.length === 0) {
@@ -270,112 +293,127 @@ export function createClientHostRegistry(storage: ClientHostRegistryStorage): Cl
 
   return {
     async list() {
+      await queue;
       return readAll();
     },
 
     async get(hostId) {
       const id = decodeHostId(hostId);
+      await queue;
       return (await readAll()).find((host) => host.hostId === id);
     },
 
-    async upsertRemote(registration) {
-      assertRemoteRegistration(registration);
-      const hostId = decodeHostId(registration.hostId);
-      const hosts = await readAll();
-      const credential = registration.credential!;
-      const conflicting = hosts.find(
-        (host) =>
-          host.hostId !== hostId &&
-          host.credential !== undefined &&
-          host.credential.keyId === credential.keyId,
-      );
-      if (conflicting !== undefined) {
-        throw new Error(
-          `Credential keyId is already bound to host ${conflicting.hostId}; credentials must not join across hosts.`,
-        );
-      }
-      const nextRemote: ClientHostRegistration = {
-        ...registration,
-        hostId,
-        kind: "remote",
-        credential,
-      };
-      const index = hosts.findIndex((host) => host.hostId === hostId);
-      if (index >= 0) {
-        const existing = hosts[index];
-        if (existing?.kind === "local") {
-          throw new Error("Cannot replace the local host with a remote registration.");
-        }
-        hosts[index] = nextRemote;
-      } else {
-        hosts.push(nextRemote);
-      }
-      await writeAll(hosts);
-    },
-
-    async removeRemote(hostId) {
-      const id = decodeHostId(hostId);
-      if (id === LOCAL_HOST_ID) {
-        throw new Error("Cannot remove the local host from the federation registry.");
-      }
-      const hosts = await readAll();
-      const removed = hosts.find((host) => host.hostId === id && host.kind === "remote");
-      if (removed === undefined) return undefined;
-      await writeAll(hosts.filter((host) => host.hostId !== id));
-      return removed;
-    },
-
-    async update(hostId, patch) {
-      const id = decodeHostId(hostId);
-      const hosts = await readAll();
-      const index = hosts.findIndex((host) => host.hostId === id);
-      if (index < 0) {
-        throw new Error(`Unknown host ${id}.`);
-      }
-      const current = hosts[index]!;
-      if (current.kind === "local" && patch.credential !== undefined) {
-        throw new Error("The local host cannot carry a remote device credential handle.");
-      }
-      if (patch.credential !== undefined) {
+    upsertRemote(registration) {
+      return serialize(async () => {
+        const { origin, credential } = assertRemoteRegistration(registration);
+        const hostId = decodeHostId(registration.hostId);
+        const hosts = await readAll();
         const conflicting = hosts.find(
           (host) =>
-            host.hostId !== id &&
+            host.hostId !== hostId &&
             host.credential !== undefined &&
-            host.credential.keyId === patch.credential!.keyId,
+            host.credential.keyId === credential.keyId,
         );
         if (conflicting !== undefined) {
           throw new Error(
             `Credential keyId is already bound to host ${conflicting.hostId}; credentials must not join across hosts.`,
           );
         }
-      }
-      const updated: ClientHostRegistration = {
-        hostId: current.hostId,
-        kind: current.kind,
-        displayName: patch.displayName ?? current.displayName,
-        enabled: patch.enabled ?? current.enabled,
-        ...(current.origin !== undefined ? { origin: current.origin } : {}),
-        ...(current.through === undefined ? {} : { through: current.through }),
-        ...(current.role === undefined ? {} : { role: current.role }),
-        ...(patch.lastKnownCapabilities !== undefined
-          ? { lastKnownCapabilities: patch.lastKnownCapabilities }
-          : current.lastKnownCapabilities !== undefined
-            ? { lastKnownCapabilities: current.lastKnownCapabilities }
+        const nextRemote: ClientHostRegistration = {
+          ...registration,
+          hostId,
+          kind: "remote",
+          origin,
+          credential,
+        };
+        const index = hosts.findIndex((host) => host.hostId === hostId);
+        if (index >= 0) {
+          const existing = hosts[index];
+          if (existing?.kind === "local") {
+            throw new Error("Cannot replace the local host with a remote registration.");
+          }
+          hosts[index] = nextRemote;
+        } else {
+          hosts.push(nextRemote);
+        }
+        await writeAll(hosts);
+      });
+    },
+
+    removeRemote(hostId) {
+      return serialize(async () => {
+        const id = decodeHostId(hostId);
+        if (id === LOCAL_HOST_ID) {
+          throw new Error("Cannot remove the local host from the federation registry.");
+        }
+        const hosts = await readAll();
+        const removed = hosts.find((host) => host.hostId === id && host.kind === "remote");
+        if (removed === undefined) return undefined;
+        await writeAll(hosts.filter((host) => host.hostId !== id));
+        return removed;
+      });
+    },
+
+    update(hostId, patch) {
+      return serialize(async () => {
+        const id = decodeHostId(hostId);
+        const hosts = await readAll();
+        const index = hosts.findIndex((host) => host.hostId === id);
+        const current = index >= 0 ? hosts[index] : undefined;
+        if (current === undefined) {
+          throw new Error(`Unknown host ${id}.`);
+        }
+        const patchCredential = patch.credential;
+        if (current.kind === "local" && patchCredential !== undefined) {
+          throw new Error("The local host cannot carry a remote device credential handle.");
+        }
+        if (patchCredential !== undefined) {
+          const conflicting = hosts.find(
+            (host) =>
+              host.hostId !== id &&
+              host.credential !== undefined &&
+              host.credential.keyId === patchCredential.keyId,
+          );
+          if (conflicting !== undefined) {
+            throw new Error(
+              `Credential keyId is already bound to host ${conflicting.hostId}; credentials must not join across hosts.`,
+            );
+          }
+        }
+        const resolvedCredential = patchCredential ?? current.credential;
+        if (current.kind === "remote" && resolvedCredential === undefined) {
+          throw new Error(`Remote host ${id} is missing a credential handle.`);
+        }
+        const updated: ClientHostRegistration = {
+          hostId: current.hostId,
+          kind: current.kind,
+          displayName: patch.displayName ?? current.displayName,
+          enabled: patch.enabled ?? current.enabled,
+          ...(current.origin !== undefined ? { origin: current.origin } : {}),
+          ...(current.through === undefined ? {} : { through: current.through }),
+          ...(current.role === undefined ? {} : { role: current.role }),
+          ...(patch.lastKnownCapabilities !== undefined
+            ? { lastKnownCapabilities: patch.lastKnownCapabilities }
+            : current.lastKnownCapabilities !== undefined
+              ? { lastKnownCapabilities: current.lastKnownCapabilities }
+              : {}),
+          ...(patch.cacheMetadata !== undefined
+            ? { cacheMetadata: patch.cacheMetadata }
+            : current.cacheMetadata !== undefined
+              ? { cacheMetadata: current.cacheMetadata }
+              : {}),
+          ...(current.kind === "remote" && resolvedCredential !== undefined
+            ? { credential: resolvedCredential }
             : {}),
-        ...(patch.cacheMetadata !== undefined
-          ? { cacheMetadata: patch.cacheMetadata }
-          : current.cacheMetadata !== undefined
-            ? { cacheMetadata: current.cacheMetadata }
-            : {}),
-        ...(current.kind === "remote"
-          ? {
-              credential: patch.credential !== undefined ? patch.credential : current.credential!,
-            }
-          : {}),
-      };
-      hosts[index] = updated;
-      await writeAll(hosts);
-      return (await readAll()).find((host) => host.hostId === id)!;
+        };
+        hosts[index] = updated;
+        await writeAll(hosts);
+        const saved = (await readAll()).find((host) => host.hostId === id);
+        if (saved === undefined) {
+          throw new Error(`Host ${id} could not be read back after update.`);
+        }
+        return saved;
+      });
     },
   };
 }

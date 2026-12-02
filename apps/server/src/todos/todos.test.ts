@@ -574,4 +574,30 @@ describe("the person's to-do list", () => {
     });
     expect(policy.inspect(forwarded).kind).not.toBe("allow");
   });
+
+  it("rebuilds clean todo and list-host state when reset and reloaded from the journal", async () => {
+    const hub = {
+      kind: "other-host" as const,
+      hostId: decodeStableHostId("22222222-2222-4222-8222-222222222222"),
+      name: "Hub",
+    };
+    const h = host(() => hub);
+    expect(h.store.listHost().choice).toEqual(hub);
+    await h.fromWindow("/api/todos/list-host", {
+      kind: "choose-todo-list-host",
+      choice: { kind: "this-host" },
+    });
+    await h.fromWindow("/api/todos/commands", {
+      kind: "add-todo",
+      todoId: TODO_1,
+      title: "Persist",
+    });
+    expect(h.store.view().todos).toHaveLength(1);
+
+    h.store.reset();
+    expect(h.store.view().todos).toEqual([]);
+    h.store.reload();
+    expect(h.store.listHost().choice).toEqual({ kind: "this-host" });
+    expect(h.store.view().todos.map((item) => item.title)).toEqual(["Persist"]);
+  });
 });

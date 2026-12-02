@@ -47,7 +47,11 @@ import type { Journal } from "../persistence/journal";
 import { LINUX_BUBBLEWRAP_MISSING_NOTICE } from "../process/linuxConfinement";
 import { ProcessConfinementError } from "../process/seatbeltProfile";
 import type { ServerTerminalLogin, ServerTerminalRefusal } from "../serverProjects/serverTerminal";
-import type { TerminalService, TerminalSnapshot } from "./terminalService";
+import {
+  MAX_RETAINED_ENDED_TERMINALS,
+  type TerminalService,
+  type TerminalSnapshot,
+} from "./terminalService";
 import { isTerminalReport } from "./terminalReports";
 import { defaultTerminalShell } from "./terminalShell";
 import type { WorktreePreparationService } from "./worktreePreparationService";
@@ -325,6 +329,8 @@ export class ProjectTerminalService {
   readonly #options: ProjectTerminalServiceOptions;
   readonly #actor: EventActorValue;
   readonly #owners = new Map<string, Owner>();
+  /** Ended owners retained briefly for final attach/read-output, bounded like TerminalService. */
+  readonly #endedOwners = new Set<string>();
   /**
    * Shells the last run of this host left running, by terminal id, so a card
    * still naming one learns that a restart ended it rather than reading a bare
@@ -601,6 +607,7 @@ export class ProjectTerminalService {
           );
       }
     } catch {
+      if (owner.ended) this.#forgetOwner(command.terminalId);
       return refused("unavailable", "This terminal is no longer running.");
     }
   }
@@ -1670,7 +1677,7 @@ export class ProjectTerminalService {
           emission.snapshot.exitCode === 255
         )
           owner.uncertainty = "server-transport-lost";
-        owner.stopObserving?.();
+        this.#disposeObserver(owner);
         this.#safeJournalEnded(
           command.projectId,
           command.terminalId,
@@ -1678,6 +1685,7 @@ export class ProjectTerminalService {
           emission.snapshot.exitCode,
           owner.actor,
         );
+        this.#rememberEndedOwner(command.terminalId, owner);
       },
     );
     // A command can exit before its receipt is persisted. Terminal observers
@@ -1698,8 +1706,9 @@ export class ProjectTerminalService {
         snapshot.exitCode,
         owner.actor,
       );
+      this.#rememberEndedOwner(command.terminalId, owner);
     }
-    if (owner.ended) owner.stopObserving?.();
+    if (owner.ended) this.#disposeObserver(owner);
     if (owner.authorized?.() === false && !owner.ended) {
       await this.#end(command.terminalId, owner, "authority-revoked");
       return refused(
@@ -1788,7 +1797,7 @@ export class ProjectTerminalService {
     if (owner.action?.server !== undefined || owner.serverWorkShell)
       owner.uncertainty = "server-stop-unconfirmed";
     owner.ended = true;
-    owner.stopObserving?.();
+    this.#disposeObserver(owner);
     let snapshot: TerminalSnapshot | undefined;
     try {
       snapshot = await this.#options.terminals.terminate(String(terminalId));
@@ -1802,6 +1811,36 @@ export class ProjectTerminalService {
       snapshot?.exitCode,
       actor,
     );
+    this.#rememberEndedOwner(terminalId, owner);
+  }
+
+  #forgetOwner(terminalId: CodeTerminalId): void {
+    const key = String(terminalId);
+    this.#endedOwners.delete(key);
+    this.#owners.delete(key);
+  }
+
+  #rememberEndedOwner(terminalId: CodeTerminalId, owner: Owner): void {
+    const key = String(terminalId);
+    // Dispose before clearing so an already-exited command settled before the
+    // post-observe check never leaks its observer and blocks TerminalService
+    // ended-record eviction.
+    this.#disposeObserver(owner);
+    this.#endedOwners.delete(key);
+    this.#endedOwners.add(key);
+    while (this.#endedOwners.size > MAX_RETAINED_ENDED_TERMINALS) {
+      const oldest = this.#endedOwners.values().next().value;
+      if (oldest === undefined) break;
+      this.#endedOwners.delete(oldest);
+      const candidate = this.#owners.get(oldest);
+      if (candidate?.ended === true) this.#owners.delete(oldest);
+    }
+  }
+
+  #disposeObserver(owner: Owner): void {
+    const stop = owner.stopObserving;
+    owner.stopObserving = undefined;
+    stop?.();
   }
 
   #safeJournalEnded(

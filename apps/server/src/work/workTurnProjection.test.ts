@@ -8,7 +8,11 @@ import {
   THREAD_MESSAGE_STEERED,
   THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
 } from "../messageQueue/threadMessageSteeredRecord";
-import { WorkTurnProjection, hydrateWorkTurnProjectionFromJournal } from "./workTurnProjection";
+import {
+  WorkTurnProjection,
+  hydrateWorkTurnProjectionFromJournal,
+  settleWorkTurnsCutOffByRestart,
+} from "./workTurnProjection";
 
 const ids = {
   request: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -237,5 +241,105 @@ describe("a Work turn's steered child results and messages", () => {
       idleMs: 1_800_000,
       occurredAt: "2026-10-30T12:31:00.000Z",
     });
+  });
+
+  it("ignores stale or duplicate turn events by aggregate version instead of incrementing version", () => {
+    const firstRow = rows[0];
+    const updateRow = rows[3];
+    if (firstRow === undefined || updateRow === undefined) throw new Error("Expected rows");
+    const projection = new WorkTurnProjection();
+
+    projection.apply(firstRow.payload as never, { aggregateVersion: 1 });
+    projection.apply(firstRow.payload as never, { aggregateVersion: 1 });
+    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))?.version).toBe(1);
+
+    projection.apply(updateRow.payload as never, { aggregateVersion: 2 });
+    projection.apply(updateRow.payload as never, { aggregateVersion: 2 });
+    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))).toMatchObject({
+      status: "completed",
+      version: 2,
+    });
+  });
+
+  it("journals restart settlements before mutating in-memory turns so a failed append leaves memory intact", () => {
+    const firstRow = rows[0];
+    if (firstRow === undefined) throw new Error("Expected accepted row");
+    const projection = new WorkTurnProjection();
+    projection.apply(firstRow.payload as never, { aggregateVersion: 1 });
+
+    const failed = settleWorkTurnsCutOffByRestart({
+      projection,
+      journal: {
+        append: () => {
+          throw new Error("disk full");
+        },
+      },
+      actorId: ids.provider,
+      uuid: () => ids.run,
+      settledAt: "2026-08-11T12:05:00.000Z",
+    });
+    expect(failed).toEqual([]);
+    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))?.status).toBe("accepted");
+
+    const appended: unknown[] = [];
+    const settled = settleWorkTurnsCutOffByRestart({
+      projection,
+      journal: {
+        append: (input) => {
+          appended.push(input);
+          return [] as never;
+        },
+      },
+      actorId: ids.provider,
+      uuid: () => ids.run,
+      settledAt: "2026-08-11T12:05:00.000Z",
+    });
+    expect(appended).toHaveLength(1);
+    expect(settled).toHaveLength(1);
+    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))).toMatchObject({
+      status: "failed",
+      version: 2,
+    });
+  });
+
+  it("clears partial in-memory turn state and fails closed on malformed steered events or scan cap", () => {
+    const firstRow = rows[0];
+    if (firstRow === undefined) throw new Error("Expected accepted row");
+    const projection = new WorkTurnProjection();
+    projection.apply(firstRow.payload as never, { aggregateVersion: 1 });
+
+    expect(() =>
+      hydrateWorkTurnProjectionFromJournal({
+        replay: (cursor) =>
+          cursor.afterSequence > 0
+            ? []
+            : [
+                firstRow,
+                {
+                  globalSequence: 2,
+                  aggregateType: AGENT_RESULT_STEERING_AGGREGATE_TYPE,
+                  eventName: AGENT_RESULT_STEERED,
+                  eventVersion: 1,
+                  payload: { kind: "agent-result-steered", malformed: true },
+                },
+              ],
+        projection,
+      }),
+    ).toThrow();
+    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))).toBeUndefined();
+
+    projection.apply(firstRow.payload as never, { aggregateVersion: 1 });
+    expect(
+      hydrateWorkTurnProjectionFromJournal({
+        replay: (cursor) =>
+          Array.from({ length: 2 }, (_unused, index) => ({
+            ...firstRow,
+            globalSequence: cursor.afterSequence + index + 1,
+          })),
+        projection,
+        maxScan: 1,
+      }),
+    ).toBe("snapshot-required");
+    expect(projection.lookup(decodeWorkTurnRequestId(ids.request))).toBeUndefined();
   });
 });

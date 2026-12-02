@@ -189,6 +189,60 @@ describe("WorkThreadProjection", () => {
       },
     ]);
   });
+
+  it("ignores stale or duplicate thread versions without overwriting state or duplicating lifecycle facts", () => {
+    const projection = new WorkThreadProjection();
+    const created = thread();
+    const updated = thread({
+      title: "Latest title",
+      lifecycle: "archived",
+      version: 2 as AggregateVersion,
+      updatedAt: "2026-07-26T20:05:00.000Z" as UtcTimestamp,
+    });
+
+    projection.apply({ kind: "thread-created", thread: created });
+    projection.apply({ kind: "thread-updated", thread: updated });
+    projection.apply({ kind: "thread-updated", thread: updated });
+    projection.apply({
+      kind: "thread-created",
+      thread: thread({ title: "Stale title", version: 1 as AggregateVersion }),
+    });
+
+    expect(projection.read(ids.thread)).toEqual(updated);
+    expect(projection.listLifecycleFacts()).toHaveLength(2);
+  });
+
+  it("fails closed and clears partial state when hydrating a malformed Work thread event", () => {
+    const projection = new WorkThreadProjection();
+    projection.apply({ kind: "thread-created", thread: thread() });
+
+    expect(() =>
+      hydrateWorkThreadProjectionFromJournal({
+        replay: (cursor) =>
+          cursor.afterSequence > 0
+            ? []
+            : [
+                {
+                  globalSequence: 1,
+                  aggregateType: "work-thread",
+                  eventName: "work.thread-created@1",
+                  eventVersion: 1,
+                  payload: { kind: "thread-created", thread: thread() },
+                },
+                {
+                  globalSequence: 2,
+                  aggregateType: "work-thread",
+                  eventName: "work.thread-updated@1",
+                  eventVersion: 1,
+                  payload: { kind: "thread-updated", thread: { broken: true } },
+                },
+              ],
+        projection,
+      }),
+    ).toThrow();
+    expect(projection.read(ids.thread)).toBeUndefined();
+    expect(projection.listLifecycleFacts()).toEqual([]);
+  });
 });
 
 function thread(overrides: Partial<ReturnType<typeof decodeWorkThread>> = {}) {

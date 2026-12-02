@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { holdSecretValue } from "../process/secretRedaction";
 import {
   MAX_RETAINED_ENDED_TERMINALS,
   MAX_TERMINAL_TRANSCRIPT_BYTES,
@@ -939,6 +940,196 @@ describe("TerminalService", () => {
     expect(second.close).toHaveBeenCalledOnce();
     expect(service.attach("terminal-1").status).toBe("interrupted");
     expect(service.attach("terminal-2").status).toBe("interrupted");
+  });
+
+  it("serializes concurrent launches for the same terminal id so only one PTY starts", async () => {
+    let releaseResolve: ((value: string) => void) | undefined;
+    const first = fakeProcess();
+    const second = fakeProcess();
+    const port = { start: vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second) };
+    const service = new TerminalService({
+      port,
+      inheritedEnvironment: {},
+      credentials: {
+        resolve: () =>
+          new Promise<string>((resolve) => {
+            releaseResolve = resolve;
+          }),
+      },
+    });
+    const request = {
+      terminalId: "terminal-race",
+      shell: "/bin/zsh",
+      cwd: "/repo",
+      stateScope: "repo_test",
+      columns: 80,
+      rows: 24,
+      credentialReferences: [{ environmentName: "TOKEN", reference: "cred-1" }],
+    } as const;
+
+    const firstLaunch = service.launch(request);
+    const secondLaunch = service.launch(request);
+    await Promise.resolve();
+    releaseResolve?.("secret-value");
+
+    await expect(firstLaunch).resolves.toMatchObject({ status: "running" });
+    await expect(secondLaunch).rejects.toThrow("already in use");
+    expect(port.start).toHaveBeenCalledOnce();
+  });
+
+  it("runs protection cleanup once when PTY exit races with terminate", async () => {
+    const process = fakeProcess();
+    let releaseCleanup: (() => void) | undefined;
+    const onClosed = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseCleanup = resolve;
+        }),
+    );
+    const service = new TerminalService({
+      port: { start: () => process },
+      inheritedEnvironment: {},
+      credentials: { resolve: async () => "" },
+    });
+    await service.launch({
+      terminalId: "terminal-cleanup-race",
+      shell: "/bin/zsh",
+      cwd: "/repo",
+      stateScope: "repo_test",
+      columns: 80,
+      rows: 24,
+      credentialReferences: [],
+      onClosed,
+    });
+
+    process.emitExit({ exitCode: 0 });
+    const terminating = service.terminate("terminal-cleanup-race");
+    await Promise.resolve();
+    expect(onClosed).toHaveBeenCalledOnce();
+    releaseCleanup?.();
+    await terminating;
+    expect(onClosed).toHaveBeenCalledOnce();
+  });
+
+  it("redacts host-known secrets across PTY chunks even without launch credential references", async () => {
+    const process = fakeProcess();
+    const service = new TerminalService({
+      port: { start: () => process },
+      inheritedEnvironment: {},
+      credentials: { resolve: async () => "" },
+    });
+    const release = holdSecretValue("octant-held-secret-9876543210");
+    try {
+      await service.launch({
+        terminalId: "terminal-host-secrets",
+        shell: "/bin/zsh",
+        cwd: "/repo",
+        stateScope: "repo_test",
+        columns: 80,
+        rows: 24,
+        credentialReferences: [],
+      });
+      process.emitData("held=octant-held-");
+      process.emitData("secret-9876543210\n");
+      process.emitData("gh=ghp_1234567890abcdef");
+      process.emitData("1234567890abcdef1234\n");
+
+      const transcript = service.attach("terminal-host-secrets").transcript.chunks.join("");
+      expect(transcript).not.toContain("octant-held-secret-9876543210");
+      expect(transcript).not.toContain("ghp_1234567890abcdef1234567890abcdef1234");
+      expect(transcript).toContain("[redacted secret]");
+    } finally {
+      release();
+    }
+  });
+
+  it("keeps incremental readers consistent when host-known or shaped secrets span PTY callbacks", async () => {
+    const process = fakeProcess();
+    const service = new TerminalService({
+      port: { start: () => process },
+      inheritedEnvironment: {},
+      credentials: { resolve: async () => "" },
+    });
+    const release = holdSecretValue("octant-held-secret-9876543210");
+    try {
+      await service.launch({
+        terminalId: "terminal-incremental-host-secrets",
+        shell: "/bin/zsh",
+        cwd: "/repo",
+        stateScope: "repo_test",
+        columns: 80,
+        rows: 24,
+        credentialReferences: [],
+      });
+
+      const emissions: Array<{ readonly text: string; readonly replace: boolean }> = [];
+      let observedText = "";
+      service.observe(
+        "terminal-incremental-host-secrets",
+        (emission) => {
+          emissions.push({ text: emission.text, replace: emission.replace });
+          observedText = emission.replace ? emission.text : observedText + emission.text;
+        },
+        { windowMs: 0 },
+      );
+
+      let polledCursor = 0;
+      let polledText = "";
+      const poll = () => {
+        const read = service.readSince("terminal-incremental-host-secrets", polledCursor);
+        polledCursor = read.characters;
+        polledText = read.replace ? read.text : polledText + read.text;
+        return read;
+      };
+
+      // Case 1: Host-known secret prefix withheld across callbacks so incremental
+      // readers neither observe the partial secret nor a corrupted suffix.
+      process.emitData("held=octant-held-");
+      const firstHeldPoll = poll();
+      expect(firstHeldPoll.text).toBe("held=");
+      expect(observedText).toBe("held=");
+
+      process.emitData("secret-9876543210\n");
+      const secondHeldPoll = poll();
+      expect(secondHeldPoll.replace).toBe(false);
+      expect(polledText).toBe("held=[redacted secret]\n");
+      expect(observedText).toBe("held=[redacted secret]\n");
+      expect(emissions.every((emission) => !emission.text.includes("octant-held-"))).toBe(true);
+
+      // Case 2: Redaction rewrites behind an already-consumed cursor where the
+      // rewritten transcript is longer than the prior cursor (pattern-shaped secret
+      // with trailing text, plus a 2-character prefix split of a held secret).
+      process.emitData("gh=ghp_1234567890abcdef");
+      poll();
+      process.emitData("1234567890abcdef1234 ok\n");
+      const shapedPoll = poll();
+      expect(shapedPoll.replace).toBe(true);
+      expect(polledText).toBe("held=[redacted secret]\ngh=[redacted secret] ok\n");
+      expect(observedText).toBe("held=[redacted secret]\ngh=[redacted secret] ok\n");
+      expect(polledText).not.toContain("[Octant terminal output truncated]");
+
+      process.emitData("short=oc");
+      poll();
+      process.emitData("tant-held-secret-9876543210\n");
+      const shortSplitPoll = poll();
+      expect(shortSplitPoll.replace).toBe(true);
+      expect(polledText).toBe(
+        "held=[redacted secret]\ngh=[redacted secret] ok\nshort=[redacted secret]\n",
+      );
+      expect(observedText).toBe(polledText);
+
+      // Subsequent ordinary output resumes incrementally without forcing replace.
+      process.emitData("tail\n");
+      const tailPoll = poll();
+      expect(tailPoll.replace).toBe(false);
+      expect(tailPoll.text).toBe("tail\n");
+      expect(polledText).toBe(
+        "held=[redacted secret]\ngh=[redacted secret] ok\nshort=[redacted secret]\ntail\n",
+      );
+      expect(observedText).toBe(polledText);
+    } finally {
+      release();
+    }
   });
 });
 

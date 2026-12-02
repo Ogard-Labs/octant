@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CredentialStoreFailure, type CredentialStore } from "@octant/host-runtime";
 import {
   S3_PROBE_KEY_PREFIX,
+  createFetchS3Transport,
   openS3ReplicaStore,
   type OpenS3ReplicaStoreInput,
   type S3ReplicaStore,
@@ -392,5 +393,59 @@ describe("S3 replica store", () => {
     const bucket = bucketFake(BUCKET);
     const store = offeredStore({ transport: bucket.transport });
     expect(await store.status()).toBe("ready");
+  });
+
+  it("aborts a stalled S3 fetch request once the transport timeout elapses", async () => {
+    let observedSignal: AbortSignal | undefined;
+    const stalledFetch: NonNullable<Parameters<typeof createFetchS3Transport>[0]> = (
+      _input,
+      init,
+    ) => {
+      observedSignal = init?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          "abort",
+          () => {
+            reject(init.signal?.reason ?? new Error("aborted"));
+          },
+          { once: true },
+        );
+      });
+    };
+    const transport = createFetchS3Transport(stalledFetch, { timeoutMs: 20 });
+    await expect(
+      transport({ url: `${ENDPOINT}/${BUCKET}/${KEY}`, method: "GET", headers: {} }),
+    ).rejects.toThrow("S3 request timed out.");
+    expect(observedSignal?.aborted).toBe(true);
+  });
+
+  it("propagates a caller abort signal to the underlying S3 fetch request", async () => {
+    const caller = new AbortController();
+    let observedSignal: AbortSignal | undefined;
+    const pendingFetch: NonNullable<Parameters<typeof createFetchS3Transport>[0]> = (
+      _input,
+      init,
+    ) => {
+      observedSignal = init?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          "abort",
+          () => {
+            reject(init.signal?.reason ?? new Error("aborted"));
+          },
+          { once: true },
+        );
+      });
+    };
+    const transport = createFetchS3Transport(pendingFetch, { timeoutMs: 5_000 });
+    const pending = transport({
+      url: `${ENDPOINT}/${BUCKET}/${KEY}`,
+      method: "GET",
+      headers: {},
+      signal: caller.signal,
+    });
+    caller.abort(new Error("caller-cancelled"));
+    await expect(pending).rejects.toThrow("caller-cancelled");
+    expect(observedSignal?.aborted).toBe(true);
   });
 });

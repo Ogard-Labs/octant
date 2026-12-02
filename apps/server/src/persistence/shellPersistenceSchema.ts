@@ -287,6 +287,10 @@ function sanitizeSurface(value: unknown, mode: "chat" | "work" | "code"): unknow
     }
     return decodeOrWelcome(value, welcomeInPlace);
   }
+  if (value.kind === "apple-workbench") {
+    if (mode !== "code") return welcomeInPlace();
+    return decodeOrWelcome(value, welcomeInPlace);
+  }
   if (value.kind === "browser" || value.kind === "files") {
     if (mode === "chat") return welcomeInPlace();
     return decodeOrWelcome(value, welcomeInPlace);

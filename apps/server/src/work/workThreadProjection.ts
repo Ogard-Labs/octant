@@ -45,6 +45,16 @@ export class WorkThreadProjection {
     this.#settings = settings;
   }
 
+  clearThreads(): void {
+    this.#threads.clear();
+    this.#lifecycleFacts.length = 0;
+    this.#usageResumeByThread.clear();
+  }
+
+  clearSettings(): void {
+    this.#settings = undefined;
+  }
+
   apply(event: WorkThreadCreated | WorkThreadUpdated | WorkThreadCompletionConfirmed): void {
     const thread =
       event.kind === "thread-created"
@@ -52,6 +62,8 @@ export class WorkThreadProjection {
         : event.kind === "thread-updated"
           ? decodeWorkThreadUpdated(event).thread
           : decodeWorkThreadCompletionConfirmed(event).thread;
+    const existing = this.#threads.get(thread.id);
+    if (existing !== undefined && thread.version <= existing.version) return;
     this.#threads.set(thread.id, thread);
     this.#lifecycleFacts.push({
       projectId: thread.projectId,
@@ -144,40 +156,37 @@ export function hydrateWorkThreadProjectionFromJournal(input: {
   readonly projection: WorkThreadProjection;
   readonly maxScan?: number;
 }): "ok" | "snapshot-required" {
-  return hydrateJournalProjection({
-    replay: input.replay,
-    aggregateType: "work-thread",
-    ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
-    apply: (envelope) => {
-      if (
-        (envelope.aggregateType !== undefined && envelope.aggregateType !== "work-thread") ||
-        envelope.eventVersion !== 1
-      ) {
-        return;
-      }
-      if (
-        envelope.eventName === USAGE_RESUME_SCHEDULED ||
-        envelope.eventName === USAGE_RESUME_CANCELLED ||
-        envelope.eventName === USAGE_RESUME_SETTLED
-      ) {
-        try {
+  input.projection.clearThreads();
+  try {
+    const status = hydrateJournalProjection({
+      replay: input.replay,
+      aggregateType: "work-thread",
+      ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      apply: (envelope) => {
+        if (
+          (envelope.aggregateType !== undefined && envelope.aggregateType !== "work-thread") ||
+          envelope.eventVersion !== 1
+        ) {
+          return;
+        }
+        if (
+          envelope.eventName === USAGE_RESUME_SCHEDULED ||
+          envelope.eventName === USAGE_RESUME_CANCELLED ||
+          envelope.eventName === USAGE_RESUME_SETTLED
+        ) {
           input.projection.applyUsageResume({
             eventName: envelope.eventName,
             payload: envelope.payload,
           });
-        } catch {
-          // Ignore malformed historical records during best-effort hydration.
+          return;
         }
-        return;
-      }
-      if (
-        envelope.eventName !== "work.thread-created@1" &&
-        envelope.eventName !== "work.thread-updated@1" &&
-        envelope.eventName !== "work.thread-completion-confirmed@1"
-      ) {
-        return;
-      }
-      try {
+        if (
+          envelope.eventName !== "work.thread-created@1" &&
+          envelope.eventName !== "work.thread-updated@1" &&
+          envelope.eventName !== "work.thread-completion-confirmed@1"
+        ) {
+          return;
+        }
         input.projection.apply(
           envelope.eventName === "work.thread-created@1"
             ? decodeWorkThreadCreated(envelope.payload)
@@ -185,11 +194,17 @@ export function hydrateWorkThreadProjectionFromJournal(input: {
               ? decodeWorkThreadUpdated(envelope.payload)
               : decodeWorkThreadCompletionConfirmed(envelope.payload),
         );
-      } catch {
-        // Ignore malformed historical records during best-effort hydration.
-      }
-    },
-  });
+      },
+    });
+    if (status !== "ok") {
+      input.projection.clearThreads();
+      return status;
+    }
+    return "ok";
+  } catch (error) {
+    input.projection.clearThreads();
+    throw error;
+  }
 }
 
 /** Rebuilds Work's defaults from their own journal aggregate. */
@@ -198,25 +213,32 @@ export function hydrateWorkSettingsFromJournal(input: {
   readonly projection: WorkThreadProjection;
   readonly maxScan?: number;
 }): "ok" | "snapshot-required" {
-  return hydrateJournalProjection({
-    replay: input.replay,
-    aggregateType: "work-settings",
-    ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
-    apply: (envelope) => {
-      if (
-        (envelope.aggregateType !== undefined && envelope.aggregateType !== "work-settings") ||
-        envelope.eventVersion !== 1 ||
-        envelope.eventName !== "work.settings-updated@1"
-      ) {
-        return;
-      }
-      try {
+  input.projection.clearSettings();
+  try {
+    const status = hydrateJournalProjection({
+      replay: input.replay,
+      aggregateType: "work-settings",
+      ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      apply: (envelope) => {
+        if (
+          (envelope.aggregateType !== undefined && envelope.aggregateType !== "work-settings") ||
+          envelope.eventVersion !== 1 ||
+          envelope.eventName !== "work.settings-updated@1"
+        ) {
+          return;
+        }
         input.projection.applySettings(decodeWorkSettingsUpdated(envelope.payload));
-      } catch {
-        // Ignore malformed historical records during best-effort hydration.
-      }
-    },
-  });
+      },
+    });
+    if (status !== "ok") {
+      input.projection.clearSettings();
+      return status;
+    }
+    return "ok";
+  } catch (error) {
+    input.projection.clearSettings();
+    throw error;
+  }
 }
 
 function compareIds(left: WorkThread, right: WorkThread): number {

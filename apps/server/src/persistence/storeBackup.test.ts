@@ -99,6 +99,23 @@ describe("createStoreBackup", () => {
     ).toThrow(PathOutsideDataDirectory);
     connection.close();
   });
+
+  it("preserves an existing verified backup when creating a replacement fails", () => {
+    const { directory, databasePath } = temporaryStore();
+    const connection = openSqlite(databasePath);
+    applyMigrations(connection, MIGRATIONS, () => now);
+    seedEvent(connection, "1");
+    const backupPath = backupPathFor(databasePath, "pre-migration");
+    const original = createStoreBackup({ connection, dataDirectory: directory, backupPath });
+    connection.close();
+
+    // Closing the connection makes VACUUM fail; the temp-file-then-rename flow
+    // must leave the earlier valid backup intact.
+    expect(() => createStoreBackup({ connection, dataDirectory: directory, backupPath })).toThrow();
+    const preserved = verifyStoreBackup({ dataDirectory: directory, backupPath });
+    expect(preserved.journalHead).toBe(original.journalHead);
+    expect(preserved.migrationVersion).toBe(original.migrationVersion);
+  });
 });
 
 describe("verifyStoreBackup", () => {

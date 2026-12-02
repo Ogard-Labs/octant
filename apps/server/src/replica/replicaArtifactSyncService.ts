@@ -430,7 +430,8 @@ export interface ReplicaArtifactSyncPorts {
   readonly membership: Pick<
     ReplicaMembershipService,
     "execute" | "publishArtifact" | "restoreListing" | "restoreRead"
-  >;
+  > &
+    Partial<Pick<ReplicaMembershipService, "flushPending">>;
   /** The store sync uses; `not-configured` while sync is off or none is chosen. */
   readonly store: () => ReplicaStoreSelection;
   readonly membershipState: () => ReplicaMembershipState;
@@ -1343,6 +1344,12 @@ export class ReplicaArtifactSyncService {
       await this.restore();
     } else {
       await this.pull();
+    }
+    if (
+      this.#ports.membershipState().pending !== undefined &&
+      this.restoreProgress()?.state !== "stopped"
+    ) {
+      await this.#ports.membership.flushPending?.();
     }
     await this.drain();
   }

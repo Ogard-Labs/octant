@@ -102,8 +102,21 @@ export function createAgentTerminal(options: {
         }
       },
       interrupt: async () => {
-        terminals.write(terminalId, "\u0003");
-        return read();
+        try {
+          terminals.write(terminalId, "\u0003");
+        } catch {
+          // A terminal that already exited cannot accept Ctrl-C; return its
+          // current snapshot instead of letting an uncaught error escape.
+        }
+        try {
+          return await read();
+        } catch {
+          return {
+            terminalId,
+            status: "exited",
+            transcript: { chunks: [], truncated: false, characters: 0 },
+          };
+        }
       },
       terminate,
       // Kept with the terminal, so a later turn's tools see the shell it

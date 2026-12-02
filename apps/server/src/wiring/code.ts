@@ -1064,6 +1064,7 @@ export function wireCode(deps: CodeDependencies) {
               setId: input.setId,
               confirmedByLocalUser: input.confirmedByLocalUser,
               ...(input.onArchive === true ? { onArchive: true as const } : {}),
+              ...(input.ignoredFiles === undefined ? {} : { ignoredFiles: input.ignoredFiles }),
             },
             signal,
           );

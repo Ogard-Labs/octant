@@ -1,7 +1,15 @@
 import { registerSandboxCleanup, sandboxToolPolicy } from "../process/sandboxRuntimePolicy";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { constants as osConstants, homedir, tmpdir } from "node:os";
 import { dirname, join, posix, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +35,8 @@ import { WINDOWS_SANDBOX_OPERATION_REFUSAL } from "@octant/domain/guardrail-poli
 import { windowsShellArguments } from "./terminalShell";
 
 export const MAX_TERMINAL_INPUT_BYTES = 64 * 1024;
+/** Maximum bytes buffered in a Bun PTY before a listener attaches or resumes. */
+export const MAX_PENDING_PTY_OUTPUT_BYTES = 1024 * 1024;
 const execFileAsync = promisify(execFile);
 
 /**
@@ -62,7 +72,7 @@ export const MAX_TERMINAL_ROWS = 500;
 export interface PtyProcess {
   readonly pid: number;
   /** The name of the terminal's foreground process, where the platform reports it. */
-  readonly process?: string;
+  readonly process?: string | undefined;
   write(data: string): void;
   resize(columns: number, rows: number): void;
   onData(listener: (data: string) => void): { dispose(): void };
@@ -658,7 +668,7 @@ export class TerminalProcessPort {
       ? await readTerminalSessionMembers(pty.pid)
       : [];
     try {
-      await this.#closeProcessGroup(pty);
+      await this.#closeProcessGroup(pty, shellExited);
     } finally {
       for (const member of members) await endTerminalSessionMember(member);
     }
@@ -682,21 +692,25 @@ export class TerminalProcessPort {
       throw new Error("Terminal process tree did not exit.");
   }
 
-  async #closeProcessGroup(pty: PtyProcess): Promise<void> {
+  async #closeProcessGroup(pty: PtyProcess, shellExited: () => boolean): Promise<void> {
     const groupId = -Math.abs(pty.pid);
     if (!signalProcessGroupIfPresent(this.#dependencies.killProcessGroup, groupId, "SIGTERM"))
       return;
-    if (
-      (await this.#dependencies.waitForExit(pty, this.#dependencies.gracefulTimeoutMs)) &&
-      (await this.#waitForProcessGroupExit(pty.pid))
-    )
-      return;
+    // Remember when the shell itself has already exited so escalating to
+    // SIGKILL for a lingering process-group child does not call waitForExit a
+    // second time on a PTY whose exit event already fired.
+    let ptyExited =
+      shellExited() ||
+      (await this.#dependencies.waitForExit(pty, this.#dependencies.gracefulTimeoutMs));
+    if (ptyExited && (await this.#waitForProcessGroupExit(pty.pid))) return;
     if (!signalProcessGroupIfPresent(this.#dependencies.killProcessGroup, groupId, "SIGKILL"))
       return;
-    if (
-      !(await this.#dependencies.waitForExit(pty, this.#dependencies.gracefulTimeoutMs)) ||
-      !(await this.#waitForProcessGroupExit(pty.pid))
-    ) {
+    if (!ptyExited) {
+      ptyExited =
+        shellExited() ||
+        (await this.#dependencies.waitForExit(pty, this.#dependencies.gracefulTimeoutMs));
+    }
+    if (!ptyExited || !(await this.#waitForProcessGroupExit(pty.pid))) {
       throw new Error("Terminal process group did not exit.");
     }
   }
@@ -755,14 +769,32 @@ function spawnBunPty(shell: string, args: readonly string[], options: PtyForkOpt
   const exitListeners = new Set<(event: { exitCode: number; signal?: number }) => void>();
   const decoder = new TextDecoder();
   const pendingOutput: string[] = [];
+  let pendingBytes = 0;
   let paused = false;
   let exitEvent: { exitCode: number; signal?: number } | undefined;
   let terminal: Bun.Terminal | undefined;
 
+  const enqueuePending = (data: string): void => {
+    const bytes = Buffer.byteLength(data, "utf8");
+    if (bytes >= MAX_PENDING_PTY_OUTPUT_BYTES) {
+      pendingOutput.length = 0;
+      const tail = tailUtf8Bytes(data, MAX_PENDING_PTY_OUTPUT_BYTES);
+      pendingOutput.push(tail);
+      pendingBytes = Buffer.byteLength(tail, "utf8");
+      return;
+    }
+    pendingOutput.push(data);
+    pendingBytes += bytes;
+    while (pendingBytes > MAX_PENDING_PTY_OUTPUT_BYTES && pendingOutput.length > 1) {
+      const dropped = pendingOutput.shift();
+      if (dropped === undefined) break;
+      pendingBytes -= Buffer.byteLength(dropped, "utf8");
+    }
+  };
   const publishData = (data: string): void => {
     if (data.length === 0) return;
     if (paused || dataListeners.size === 0) {
-      pendingOutput.push(data);
+      enqueuePending(data);
       return;
     }
     for (const listener of dataListeners) listener(data);
@@ -770,6 +802,7 @@ function spawnBunPty(shell: string, args: readonly string[], options: PtyForkOpt
   const flushOutput = (): void => {
     if (paused || dataListeners.size === 0 || pendingOutput.length === 0) return;
     const data = pendingOutput.splice(0).join("");
+    pendingBytes = 0;
     for (const listener of dataListeners) listener(data);
   };
   const subprocess = Bun.spawn([shell, ...args], {
@@ -804,6 +837,9 @@ function spawnBunPty(shell: string, args: readonly string[], options: PtyForkOpt
 
   return {
     pid: subprocess.pid,
+    get process(): string | undefined {
+      return exitEvent === undefined ? readForegroundProcessName(subprocess.pid) : undefined;
+    },
     write: (data) => {
       terminal!.write(data);
     },
@@ -826,6 +862,91 @@ function spawnBunPty(shell: string, args: readonly string[], options: PtyForkOpt
       flushOutput();
     },
   };
+}
+
+function tailUtf8Bytes(value: string, maxBytes: number): string {
+  const bytes = Buffer.from(value, "utf8");
+  if (bytes.length <= maxBytes) return value;
+  let start = bytes.length - maxBytes;
+  while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start += 1;
+  return bytes.subarray(start).toString("utf8");
+}
+
+function normalizeForegroundProcessName(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  const name = posix.basename(trimmed).replace(/^-/, "");
+  return name.length > 0 ? name : undefined;
+}
+
+/**
+ * Reads the foreground process name of a POSIX PTY session leader so Bun PTYs
+ * report `.process` the same way node-pty does and `octant_terminal` can detect
+ * when a shell returns to its prompt after Ctrl-C.
+ */
+function readForegroundProcessName(
+  pid: number,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  if (!Number.isSafeInteger(pid) || pid < 1) return undefined;
+  if (platform === "linux") {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const closeParen = stat.lastIndexOf(")");
+      if (closeParen === -1) return undefined;
+      const fields = stat
+        .slice(closeParen + 1)
+        .trim()
+        .split(/\s+/);
+      const tpgid = Number(fields[5]);
+      if (!Number.isSafeInteger(tpgid) || tpgid < 1) return undefined;
+      return normalizeForegroundProcessName(readFileSync(`/proc/${tpgid}/comm`, "utf8"));
+    } catch {
+      return undefined;
+    }
+  }
+  if (platform !== "darwin") return undefined;
+  try {
+    const shell = spawnSync("/bin/ps", ["-o", "tpgid=,tty=,comm=", "-p", String(pid)], {
+      encoding: "utf8",
+      timeout: 1_000,
+      maxBuffer: 64 * 1024,
+    });
+    if (shell.status !== 0) return undefined;
+    const match = /^\s*(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(shell.stdout.trim());
+    if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) {
+      return undefined;
+    }
+    const tpgid = Number(match[1]);
+    if (!Number.isSafeInteger(tpgid) || tpgid < 1) return undefined;
+    if (tpgid === pid) return normalizeForegroundProcessName(match[3]);
+    const foreground = spawnSync("/bin/ps", ["-o", "comm=", "-p", String(tpgid)], {
+      encoding: "utf8",
+      timeout: 1_000,
+      maxBuffer: 64 * 1024,
+    });
+    if (foreground.status === 0) {
+      const direct = normalizeForegroundProcessName(foreground.stdout);
+      if (direct !== undefined) return direct;
+    }
+    const tty = match[2];
+    if (!/^ttys\d+$/.test(tty)) return undefined;
+    const members = spawnSync("/bin/ps", ["-t", tty, "-o", "pgid=,comm="], {
+      encoding: "utf8",
+      timeout: 1_000,
+      maxBuffer: 64 * 1024,
+    });
+    if (members.status !== 0) return undefined;
+    for (const line of members.stdout.split("\n")) {
+      const member = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
+      if (member?.[1] !== undefined && member[2] !== undefined && Number(member[1]) === tpgid) {
+        return normalizeForegroundProcessName(member[2]);
+      }
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

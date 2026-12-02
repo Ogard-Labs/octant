@@ -3122,4 +3122,34 @@ describe("Canvas decision-form answers through the replica", () => {
       },
     });
   });
+
+  it("flushes a stopped pending membership write during background artifact sync", async () => {
+    const mem = memoryStore();
+    let failNextKey: string | undefined;
+    const flakyStore: ReplicaStore = {
+      ...mem.store,
+      async putIfAbsent(key, bytes) {
+        if (failNextKey !== undefined && key.endsWith(failNextKey)) {
+          failNextKey = undefined;
+          return { status: "not-connected" };
+        }
+        return mem.store.putIfAbsent(key, bytes);
+      },
+    };
+    const shared: SharedStore = {
+      kind: "direct",
+      selection: () => ({ status: "selected", store: flakyStore }),
+    };
+    const { studio, laptop } = await pair(shared);
+
+    failNextKey = `${studio.id()}/3.json`;
+    const failed = await studio.membership.execute({ kind: "revoke", subject: laptop.id() });
+    expect(failed.kind).toBe("store-failed");
+    expect(studio.membershipProjection.state().pending?.origin.sequence).toBe(3);
+    expect(mem.files.has(`${studio.id()}/3.json`)).toBe(false);
+
+    await studio.sync.sync();
+    expect(studio.membershipProjection.state().pending).toBeUndefined();
+    expect(mem.files.has(`${studio.id()}/3.json`)).toBe(true);
+  });
 });

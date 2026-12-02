@@ -1381,4 +1381,78 @@ describe("RemoteConnection secret leakage", () => {
       }
     }
   });
+
+  it("keeps transport state ready during proactive session refresh instead of dropping to authenticating", async () => {
+    const server = createFakeServer({});
+    const { store } = createTestDeviceKeyStore();
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: server.fetch,
+      deviceKey: store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+
+    await connection.connect();
+    const statesDuringRefresh: RemoteConnectionState[] = [];
+    connection.onStateChange((state) => statesDuringRefresh.push(state));
+
+    await connection.refresh();
+    expect(connection.state()).toBe("ready");
+    expect(statesDuringRefresh).not.toContain("authenticating");
+  });
+
+  it("aborts a stalled handshake when the request timeout expires", async () => {
+    const { store } = createTestDeviceKeyStore();
+    let aborted = false;
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      requestTimeoutMs: 25,
+      fetch: (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            aborted = true;
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+      deviceKey: store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+
+    await expect(connection.connect()).rejects.toMatchObject({ category: "unavailable" });
+    expect(aborted).toBe(true);
+    expect(connection.state()).toBe("unavailable");
+  });
+
+  it("ignores a superseded connect attempt after disconnect cancels its generation", async () => {
+    const server = createFakeServer({});
+    const { store } = createTestDeviceKeyStore();
+    let releaseHello: (() => void) | undefined;
+    const delayedFetch: typeof globalThis.fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/remote/hello")) {
+        await new Promise<void>((resolve) => {
+          releaseHello = resolve;
+        });
+      }
+      return server.fetch(input, init);
+    };
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: delayedFetch,
+      deviceKey: store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+
+    const connecting = connection.connect();
+    await vi.waitFor(() => expect(releaseHello).toBeDefined());
+    connection.disconnect();
+    releaseHello?.();
+
+    await expect(connecting).rejects.toBeInstanceOf(RemoteConnectionError);
+    expect(connection.state()).toBe("stale");
+    expect(connection.session()).toBeUndefined();
+  });
 });

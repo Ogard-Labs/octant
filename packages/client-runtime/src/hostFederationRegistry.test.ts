@@ -369,4 +369,100 @@ describe("ClientHostRegistry (Post-preview B1)", () => {
       credential: { keyId: "key-b" },
     });
   });
+
+  it("serializes concurrent remote upserts against async storage so neither registration is lost", async () => {
+    const inner = createInMemoryClientHostRegistryStorage();
+    const slowStorage = {
+      async getItem(key: string) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return inner.getItem(key);
+      },
+      async setItem(key: string, value: string) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return inner.setItem(key, value);
+      },
+      async deleteItem(key: string) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return inner.deleteItem(key);
+      },
+    };
+    const registry = createClientHostRegistry(slowStorage);
+
+    await Promise.all([
+      registry.upsertRemote(
+        remoteHost({
+          hostId: HOST_A as ClientHostRegistration["hostId"],
+          displayName: "Studio",
+          origin: "https://studio.example",
+          credential: {
+            keyId: "key-a",
+            credentialGeneration: 1,
+            hostKeyFingerprint: "a".repeat(64),
+          },
+        }),
+      ),
+      registry.upsertRemote(
+        remoteHost({
+          hostId: HOST_B as ClientHostRegistration["hostId"],
+          displayName: "Laptop",
+          origin: "https://laptop.example",
+          credential: {
+            keyId: "key-b",
+            credentialGeneration: 1,
+            hostKeyFingerprint: "b".repeat(64),
+          },
+        }),
+      ),
+    ]);
+
+    const listed = await registry.list();
+    expect(listed.map((host) => host.hostId)).toEqual([LOCAL_HOST_ID, HOST_A, HOST_B]);
+  });
+
+  it("rejects persisted remote registrations with missing or malformed origin or credential handles", async () => {
+    const storage = createInMemoryClientHostRegistryStorage();
+    await storage.setItem(
+      "octant.client.host-registry.v1",
+      JSON.stringify({
+        version: 1,
+        hosts: [
+          {
+            hostId: HOST_A,
+            kind: "remote",
+            displayName: "Damaged",
+            origin: "not-a-url",
+            enabled: true,
+            credential: {
+              keyId: "key-a",
+              credentialGeneration: 1,
+              hostKeyFingerprint: "a".repeat(64),
+            },
+          },
+        ],
+      }),
+    );
+    await expect(createClientHostRegistry(storage).list()).rejects.toThrow(
+      /Host registry is corrupt/,
+    );
+
+    await storage.setItem(
+      "octant.client.host-registry.v1",
+      JSON.stringify({
+        version: 1,
+        hosts: [
+          {
+            hostId: HOST_A,
+            kind: "remote",
+            displayName: "Damaged",
+            origin: "https://studio.example",
+            enabled: true,
+            credential: { keyId: "", credentialGeneration: 0, hostKeyFingerprint: "" },
+          },
+        ],
+      }),
+    );
+    await expect(createClientHostRegistry(storage).list()).rejects.toThrow(
+      /Host registry is corrupt/,
+    );
+  });
 });

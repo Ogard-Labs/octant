@@ -21,6 +21,18 @@ describe("openSqlite", () => {
   it("satisfies the shared SQLite connection contract", () => {
     assertSqliteConformance(openSqlite);
   });
+
+  it("opens an in-memory database with busy_timeout configured and without touching the filesystem", () => {
+    const connection = openSqlite(":memory:");
+    try {
+      expect(connection.pragma("busy_timeout", { simple: true })).toBe(5_000);
+      connection.exec("CREATE TABLE probe(id INTEGER PRIMARY KEY)");
+      connection.prepare("INSERT INTO probe(id) VALUES (?)").run(1);
+      expect(connection.prepare("SELECT id FROM probe").get()).toEqual({ id: 1 });
+    } finally {
+      connection.close();
+    }
+  });
 });
 
 describe("cacheStatements", () => {

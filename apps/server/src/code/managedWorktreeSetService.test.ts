@@ -947,4 +947,91 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
     expect(cleaned).toMatchObject({ status: "removed" });
     expect(existsSync(created.set.layoutRoot)).toBe(false);
   });
+
+  it("keeps a worktree set with ignored files by default on archive, removes it when ignoredFiles is remove, and accepts a squash-merged PR", async () => {
+    const f = await createMultiRepoFixture();
+    const signal = new AbortController().signal;
+    git(f.repoA, ["rm", "-f", "libs/core", ".gitmodules"]);
+    writeFileSync(join(f.repoA, ".gitignore"), "*.ignored\n");
+    git(f.repoA, ["add", ".gitignore"]);
+    git(f.repoA, ["commit", "-m", "drop submodule and ignore pattern"]);
+    git(f.repoA, ["push", "origin", "main"]);
+    const cleanHeadA = git(f.repoA, ["rev-parse", "HEAD"]);
+
+    let prMerged = false;
+    const service = new ManagedWorktreeSetService({
+      grants: new ManagedRootGrantStore(),
+      setReceipts: f.setReceipts,
+      repository: f.ports.repository,
+      filesystem: f.ports.filesystem,
+      git: f.ports.git,
+      authority: f.authority,
+      isPullRequestMerged: async () => prMerged,
+      now: () => 1_700_000_000_000,
+    });
+
+    const baseInput = f.creationInput("octant/ignored-and-squash");
+    const [baseA, baseB] = baseInput.members;
+    if (baseA === undefined || baseB === undefined) throw new Error("missing fixture members");
+    const input: ManagedWorktreeSetCreationInput = {
+      ...baseInput,
+      members: [{ ...baseA, startPoint: cleanHeadA }, baseB],
+    };
+    const planned = await service.planCreation(input, signal);
+    if (planned.status !== "planned") throw new Error("expected planned");
+    const created = await service.create(
+      {
+        ...input,
+        grantIdsByRepositoryId: new Map(
+          planned.members.map((m) => [String(m.repositoryId), m.grant.grantId]),
+        ),
+      },
+      signal,
+    );
+    if (created.status !== "ready") throw new Error("expected ready");
+    const [memberA, memberB] = created.members;
+    if (memberA === undefined || memberB === undefined) throw new Error("missing members");
+
+    // Local commit only in memberB (not pushed), simulating a squash-merged PR,
+    // plus an ignored file in memberA.
+    writeFileSync(join(memberB.canonicalWorktreePath, "squash.txt"), "squashed\n");
+    git(memberB.canonicalWorktreePath, ["add", "squash.txt"]);
+    git(memberB.canonicalWorktreePath, ["commit", "-m", "local work before squash merge"]);
+    writeFileSync(join(memberA.canonicalWorktreePath, "cache.ignored"), "ignored data\n");
+
+    // 1. Default archive keeps ignored files -> refused as unrecoverable-files.
+    expect(
+      await service.cleanupSet(
+        { setId: created.set.setId, confirmedByLocalUser: false, onArchive: true },
+        signal,
+      ),
+    ).toEqual({ status: "refused", reason: "unrecoverable-files" });
+
+    // 2. With ignoredFiles: "remove", unmerged local commit is still refused as undelivered.
+    expect(
+      await service.cleanupSet(
+        {
+          setId: created.set.setId,
+          confirmedByLocalUser: false,
+          onArchive: true,
+          ignoredFiles: "remove",
+        },
+        signal,
+      ),
+    ).toEqual({ status: "refused", reason: "undelivered" });
+
+    // 3. Once isPullRequestMerged reports the PR merged, archive cleanup removes the whole set.
+    prMerged = true;
+    const removed = await service.cleanupSet(
+      {
+        setId: created.set.setId,
+        confirmedByLocalUser: false,
+        onArchive: true,
+        ignoredFiles: "remove",
+      },
+      signal,
+    );
+    expect(removed.status).toBe("removed");
+    expect(existsSync(created.set.layoutRoot)).toBe(false);
+  });
 });

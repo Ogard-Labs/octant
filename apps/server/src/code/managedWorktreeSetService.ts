@@ -12,6 +12,7 @@ import type {
   ProjectId,
   WindowId,
 } from "@octant/contracts";
+import type { CodeWorktreeIgnoredFilesPolicy } from "@octant/contracts/code";
 import { forReceipt } from "./boundedGit";
 import {
   ManagedRootGrantError,
@@ -30,6 +31,7 @@ import {
   type ManagedWorktreeRefusalReason,
   type ManagedWorktreeRepositoryPort,
   type ManagedWorktreeRollbackResult,
+  type PullRequestMergedPredicate,
 } from "./managedWorktreeService";
 import {
   deriveSetMemberRelativePaths,
@@ -115,6 +117,8 @@ export interface ManagedWorktreeSetServiceOptions {
   readonly filesystem: ManagedWorktreeFileSystemPort;
   readonly git: ManagedWorktreeGitPort;
   readonly authority: ManagedWorktreeAuthorityPort;
+  /** Optional forge-cached check for squash/rebase-merged pull requests. */
+  readonly isPullRequestMerged?: PullRequestMergedPredicate;
   /** Optional host-configured base folder where new worktree sets are created for a Project. */
   readonly worktreeBaseDirectory?: (projectId: ProjectId) => string | undefined;
   readonly homeDirectory?: () => string;
@@ -167,6 +171,7 @@ export class ManagedWorktreeSetService {
   readonly #filesystem: ManagedWorktreeFileSystemPort;
   readonly #git: ManagedWorktreeGitPort;
   readonly #authority: ManagedWorktreeAuthorityPort;
+  readonly #isPullRequestMerged: PullRequestMergedPredicate | undefined;
   readonly #worktreeBaseDirectory: ((projectId: ProjectId) => string | undefined) | undefined;
   readonly #homeDirectory: () => string;
   readonly #now: () => number;
@@ -181,6 +186,7 @@ export class ManagedWorktreeSetService {
     this.#filesystem = options.filesystem;
     this.#git = options.git;
     this.#authority = options.authority;
+    this.#isPullRequestMerged = options.isPullRequestMerged;
     this.#worktreeBaseDirectory = options.worktreeBaseDirectory;
     this.#homeDirectory = options.homeDirectory ?? homedir;
     this.#now = options.now ?? Date.now;
@@ -475,6 +481,8 @@ export class ManagedWorktreeSetService {
       setId: string;
       confirmedByLocalUser: boolean;
       onArchive?: true;
+      /** How archive cleanup handles ignored files (`.env`, `node_modules`). Absent is `"keep"`. */
+      ignoredFiles?: CodeWorktreeIgnoredFilesPolicy | undefined;
     }>,
     signal: AbortSignal,
   ): Promise<ManagedWorktreeSetCleanupResult> {
@@ -627,6 +635,21 @@ export class ManagedWorktreeSetService {
       if (dirty.dirty) return { status: "refused", reason: "dirty" };
 
       if (input.onArchive === true) {
+        // Honor the person's ignored-files policy on archive cleanup just as
+        // single-worktree archive cleanup does: `"keep"` (default) preserves
+        // worktrees that contain ignored files such as `.env`.
+        if (input.ignoredFiles !== "remove" && this.#git.hasUnrecoverableFiles !== undefined) {
+          let extra: Awaited<
+            ReturnType<NonNullable<ManagedWorktreeGitPort["hasUnrecoverableFiles"]>>
+          >;
+          try {
+            extra = await this.#git.hasUnrecoverableFiles(member.canonicalWorktreePath, signal);
+          } catch {
+            return { status: "interrupted", set };
+          }
+          if (extra.status !== "observed") return { status: "waiting", set };
+          if (extra.found) return { status: "refused", reason: "unrecoverable-files" };
+        }
         let delivered: Awaited<ReturnType<NonNullable<ManagedWorktreeGitPort["isDelivered"]>>>;
         try {
           delivered = (await this.#git.isDelivered?.(
@@ -640,7 +663,27 @@ export class ManagedWorktreeSetService {
           return { status: "interrupted", set };
         }
         if (delivered.status !== "observed") return { status: "waiting", set };
-        if (!delivered.delivered) return { status: "refused", reason: "undelivered" };
+        let isDelivered = delivered.delivered;
+        if (!isDelivered && this.#isPullRequestMerged !== undefined) {
+          const targetPath = member.canonicalWorktreePath;
+          isDelivered = await this.#isPullRequestMerged({
+            threadId: member.threadId,
+            branch: expectedBranch,
+            head: target.head,
+            ...(this.#git.isCommitIncludedIn === undefined
+              ? {}
+              : {
+                  isCommitIncludedIn: async (commit: string, descendant: string) => {
+                    const included = await this.#git.isCommitIncludedIn?.(
+                      { targetPath, commit, descendant },
+                      signal,
+                    );
+                    return included?.status === "observed" && included.included;
+                  },
+                }),
+          });
+        }
+        if (!isDelivered) return { status: "refused", reason: "undelivered" };
       }
 
       checked.push({ member, observation, present: true });

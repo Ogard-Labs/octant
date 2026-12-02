@@ -29,6 +29,7 @@ import {
   type CodeDebugSessionResult,
 } from "@octant/contracts/code-debug";
 import type { ExtensionCommandResult, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
+import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type { PrincipalKind } from "@octant/domain";
 import { DEBUG_ADAPTER_PACKAGE_DOCUMENT_PATH } from "@octant/plugin-api/debug-adapter-package";
 import { CodexPluginPackageResolver } from "../extensions/codexPluginResolver";
@@ -49,6 +50,7 @@ import {
   makeProcessConfinementLive,
   type ProcessConfinementPort,
 } from "../process/seatbeltProfile";
+import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import type { RecordExternalContentIngestionInput } from "../context/externalContentIngestionStore";
 import {
   createCodeDebugAgentSessionApprovals,
@@ -326,6 +328,11 @@ async function host(
   const extraFolders: string[] = [];
   /** Holds the checkout's folder while it is resolved, as a slow disk would. */
   const folderGate: { wait: Promise<void> | undefined } = { wait: undefined };
+  /** Holds adapter process launch in flight so close() racing launch can be observed. */
+  const launchGate: {
+    entered?: (() => void) | undefined;
+    wait: Promise<void> | undefined;
+  } = { wait: undefined };
   const service = new CodeDebugService({
     authority: {
       readThread: (threadId) =>
@@ -363,6 +370,8 @@ async function host(
     processes: {
       launch: async (input) => {
         launches += 1;
+        launchGate.entered?.();
+        await launchGate.wait;
         const outcome = await processes.launch(input);
         if (outcome.status === "launched") running = outcome.process;
         return outcome;
@@ -482,6 +491,7 @@ async function host(
         expectedStateVersion: installed().stateVersion,
       } as Parameters<ExtensionApiService["execute"]>[0]),
     folderGate,
+    launchGate,
     hasSession: () => service.hasSession(thread().id),
     configurations: (principal?: PrincipalKind) =>
       service.configurations(caller(principal), scope()),
@@ -2085,6 +2095,87 @@ describe("the agent's debug tool", () => {
     expect(test.journal.approvals()).toHaveLength(0);
     if (started.status === "started") {
       await test.ask(started.sessionId, { kind: "stop" }, "person-paired-device");
+    }
+  });
+
+  it("awaits an in-flight adapter launch during close, kills the late process, and disposes sandbox cleanup", async () => {
+    let cleanupRegistered = 0;
+    let cleanupDisposed = 0;
+    const test = await host(passthrough);
+    const selection = decodeSandboxPolicySelection({
+      policy: {
+        schemaVersion: 1,
+        revision: 1,
+        filesystem: { readOnlyRoots: [], readWriteRoots: [], protectedPaths: [] },
+        credentials: "existing-policy",
+        network: "existing-policy",
+        hostServices: "blocked",
+      },
+      context: {
+        root: test.checkout,
+        hostId: "host",
+        projectId: test.thread().projectId,
+        threadId: test.thread().id,
+        checkoutId: test.thread().checkoutId,
+        sessionId: "debug-close-cleanup",
+        provider: "codex",
+      },
+    });
+    configureSandboxRestrictionsAuthority({
+      validateSelection: () => true,
+      active: () => selection,
+      beginTurn: () => ({ status: "refused", message: "unused" }),
+      storageDirectory: () => undefined,
+      deny: () => undefined,
+      registerCleanup: () => {
+        cleanupRegistered += 1;
+        return () => {
+          cleanupDisposed += 1;
+        };
+      },
+    });
+    try {
+      await test.install(adapterFolder(test.root));
+      await test.enable();
+      const value = test.configuration();
+      expect(await test.approve(value)).toMatchObject({ status: "approved" });
+
+      let releaseLaunch: (() => void) | undefined;
+      let markEntered: (() => void) | undefined;
+      const entered = new Promise<void>((resolve) => {
+        markEntered = resolve;
+      });
+      test.launchGate.entered = markEntered;
+      test.launchGate.wait = new Promise<void>((resolve) => {
+        releaseLaunch = resolve;
+      });
+
+      const starting = test.start(value);
+      await entered;
+      let closeSettled = false;
+      const closing = test.service.close().then(() => {
+        closeSettled = true;
+      });
+      await Promise.resolve();
+      expect(closeSettled).toBe(false);
+      releaseLaunch?.();
+      await closing;
+      expect(closeSettled).toBe(true);
+      expect(await starting).toEqual({ status: "failed", reason: "launch-failed" });
+      expect(test.service.running).toBe(0);
+      expect(cleanupRegistered).toBeGreaterThanOrEqual(1);
+      expect(cleanupDisposed).toBe(cleanupRegistered);
+      // Started was journaled before launch and cleanly paired with host-shutdown on close.
+      expect(test.journal.sessions().map((entry) => entry.eventName)).toEqual([
+        "code.debug-session-started@1",
+        "code.debug-session-ended@1",
+      ]);
+      expect(test.journal.sessions().at(-1)?.payload).toMatchObject({
+        endReason: "host-shutdown",
+      });
+      expect(await readdir(join(test.root, "receipts"))).toEqual([]);
+    } finally {
+      configureSandboxRestrictionsAuthority(undefined);
     }
   });
 });

@@ -11,8 +11,8 @@ import {
   decodeChatThreadUpdated,
   decodeChatTurnCreated,
   decodeCodeOperationEventFrame,
-  decodeCodeThreadCreated,
-  decodeCodeThreadUpdated,
+  decodePersistedCodeThreadCreated,
+  decodePersistedCodeThreadUpdated,
   decodeNativeSessionHistoryImported,
   decodeThreadMessageSteered,
   NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
@@ -301,8 +301,8 @@ export class ThreadSearchProjection implements Projection {
       case "code.thread-updated@1": {
         const thread =
           event.eventName === "code.thread-created@1"
-            ? decodeCodeThreadCreated(event.payload).thread
-            : decodeCodeThreadUpdated(event.payload).thread;
+            ? decodePersistedCodeThreadCreated(event.payload).thread
+            : decodePersistedCodeThreadUpdated(event.payload).thread;
         index.setTitle("code", String(thread.id), thread.title);
         return;
       }
@@ -450,7 +450,7 @@ export class ThreadSearchProjection implements Projection {
       `),
       codeTurnsFrom: connection.prepare(`
         SELECT DISTINCT turn_key FROM thread_search_document
-        WHERE mode = 'code' AND thread_id = ? AND field != 'title'
+        WHERE mode = 'code' AND thread_id = ? AND field != 'title' AND field != 'canvas'
           AND start_sequence >= ? AND start_sequence < ?
       `),
     };

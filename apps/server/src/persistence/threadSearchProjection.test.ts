@@ -11,6 +11,7 @@ import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { openSqlite } from "./sqlitePort";
 import {
   MAX_THREAD_SEARCH_TOOL_TEXT,
+  ThreadSearchProjection,
   searchThreads,
   type ThreadSearchVisibleThread,
 } from "./threadSearchProjection";
@@ -353,6 +354,95 @@ describe("search across modes", () => {
       });
       expect(rows()).toEqual(before);
       expect(answer()).toEqual([operation(4), operation(1)]);
+    } finally {
+      store.connection.close();
+    }
+  });
+
+  it("indexes a persisted legacy Code thread missing outcomeKind and preserves its Canvas across rewinds", () => {
+    const store = openStore();
+    try {
+      const legacyThreadId = "84000000-0000-4000-8000-000000000999";
+      const projection = new ThreadSearchProjection();
+      const op1 = "84000000-0000-4000-8000-000000000901";
+      const rewindOp = "84000000-0000-4000-8000-000000000902";
+
+      // Simulate a historical Code thread event written before deliveryTarget.outcomeKind existed.
+      store.connection
+        .prepare(`
+          INSERT INTO event_journal (
+            event_id, aggregate_type, aggregate_id, aggregate_version,
+            event_name, event_version, correlation_id, causation_id,
+            actor_kind, actor_id, occurred_at, payload_json
+          ) VALUES (?, 'code-thread', ?, 1, 'code.thread-created@1', 1, ?, NULL, 'system', ?, ?, ?)
+        `)
+        .run(
+          "84000000-0000-4000-8000-000000009001",
+          legacyThreadId,
+          ids.correlation,
+          ids.actor,
+          now,
+          JSON.stringify({
+            kind: "thread-created",
+            thread: {
+              id: legacyThreadId,
+              projectId: ids.project,
+              bindingRevisionId: ids.binding,
+              repositoryId,
+              checkoutId: ids.checkout,
+              title: "Legacy checkout migration",
+              lifecycle: "active",
+              providerInstanceId: ids.provider,
+              modelId: "model-a",
+              executionPolicy: "approval-gated",
+              permissionPersistence: "current-session",
+              deliveryTarget: {
+                branchIntent: "feature/legacy",
+                remoteName: "origin",
+                proposedBaseRepository: "octocat/octant",
+                proposedBaseBranch: "main",
+                confirmedAt: now,
+              },
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            },
+          }),
+        );
+
+      store.thread(ids.thread, "Active thread", now);
+      store.turn(ids.thread, op1, "Draft the chart", ["Chart created"]);
+      store.canvas(1, "Quarterly architecture diagram", [
+        { blockId: "intro", kind: "rich-text", text: "Keep this canvas searchable after rewind" },
+      ]);
+      store.rewind(ids.thread, rewindOp, op1, "conversation");
+
+      rebuildProjection({
+        connection: store.connection,
+        journal: store.journal,
+        projection,
+        clock: () => now,
+      });
+
+      const visible = [code(legacyThreadId), code(ids.thread)];
+      const legacyMatches = searchThreads(
+        store.connection,
+        "Legacy checkout migration",
+        visible,
+        10,
+      );
+      expect(legacyMatches.matches.map((match) => match.threadId)).toContain(legacyThreadId);
+
+      const canvasMatches = searchThreads(
+        store.connection,
+        "Quarterly architecture diagram",
+        visible,
+        10,
+      );
+      expect(canvasMatches.matches.map((match) => match.threadId)).toContain(ids.thread);
+
+      const rewoundTurnMatches = searchThreads(store.connection, "Draft the chart", visible, 10);
+      expect(rewoundTurnMatches.matches).toEqual([]);
     } finally {
       store.connection.close();
     }

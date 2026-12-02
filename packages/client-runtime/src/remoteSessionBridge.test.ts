@@ -608,4 +608,39 @@ describe("RemoteSessionBridge", () => {
     await waitUntil(() => bridge.getState().kind === "incompatible");
     expect(bridge.getState()).toMatchObject({ kind: "incompatible" });
   });
+
+  it("disconnects and unsubscribes a superseded connection so stale state changes never overwrite the bridge", async () => {
+    const server = createFakeRemoteServer({});
+    const pairingStore = createInMemoryDeviceKeyStore();
+    const { deviceKeyId, deviceId } = await registerWebCryptoDevice(server, pairingStore);
+    const bridge = createRemoteSessionBridge({
+      fetch: server.fetch,
+      deviceKeyStore: pairingStore,
+    });
+
+    const params = {
+      ticketId: TICKET_ID,
+      hostId,
+      deviceId,
+      credentialGeneration: 1,
+      deviceKeyId,
+      origin: ORIGIN,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    };
+    bridge.connect(params);
+    await waitUntil(() => bridge.getState().kind === "ready");
+    const firstConnection = bridge.connection();
+    expect(firstConnection).toBeDefined();
+
+    bridge.connect(params);
+    await waitUntil(
+      () => bridge.getState().kind === "ready" && bridge.connection() !== firstConnection,
+    );
+    expect(firstConnection?.state()).toBe("stale");
+
+    // Mutating the old connection must not move the bridge away from the new active one.
+    firstConnection?.disconnect();
+    expect(bridge.getState().kind).toBe("ready");
+  });
 });

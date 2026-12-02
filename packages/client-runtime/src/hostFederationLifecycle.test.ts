@@ -596,4 +596,25 @@ describe("HostFederationLifecycle (Post-preview B6)", () => {
     expect(identities.find((host) => host.hostId === HOST_B)?.health).toBe("healthy");
     expect(identities.find((host) => host.hostId === LOCAL_HOST_ID)?.health).toBe("healthy");
   });
+
+  it("unsubscribes from transport events and stops notifying listeners after dispose", async () => {
+    const { lifecycle, bridges } = await seedTwoRemotes();
+    const observed: number[] = [];
+    lifecycle.subscribe(() => {
+      observed.push(lifecycle.toHostIdentities().length);
+    });
+    observed.length = 0;
+
+    expect(lifecycle.dispose).toBeTypeOf("function");
+    lifecycle.dispose?.();
+    bridges.get(HOST_A)?.setState({
+      kind: "unavailable",
+      reason: "Studio dropped after dispose.",
+      hostId: HOST_A,
+      displayName: "Studio",
+    });
+    await lifecycle.sync();
+
+    expect(observed).toEqual([]);
+  });
 });

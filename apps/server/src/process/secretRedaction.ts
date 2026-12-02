@@ -144,6 +144,22 @@ export function redactHostSecrets(text: string): string {
   return redactSecrets(text, [...issued], [...held.keys()]).text;
 }
 
+/**
+ * Secret values currently active in `redactHostSecrets` (issued broker values
+ * of redactable length and currently held thread secret forms). Used by
+ * incremental terminal streaming to withhold partial host-secret prefixes
+ * before they can be published across PTY callback boundaries.
+ */
+export function activeHostRedactionSecrets(): ReadonlyArray<string> {
+  if (issued.size === 0 && held.size === 0) return [];
+  const values = new Set<string>();
+  for (const value of issued) {
+    if (value.length >= MINIMUM_ENCODED_LENGTH) values.add(value);
+  }
+  for (const form of held.keys()) values.add(form);
+  return [...values];
+}
+
 /** Every string in a JSON-shaped value, keys left as they are. */
 export function redactHostSecretsInValue<T>(value: T): T {
   return redactSecretsInValue(value, [...issued], [...held.keys()]);

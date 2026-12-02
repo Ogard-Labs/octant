@@ -199,4 +199,72 @@ describe("archived worktrees", () => {
     await expect(measureFolder(root)).resolves.toEqual({ bytes: 8, complete: true });
     await expect(measureFolder(join(root, "missing"))).resolves.toBeUndefined();
   });
+
+  it("forwards the project ignoredFiles policy to worktree set cleanup on archive", async () => {
+    const thread = {
+      id: threadId,
+      projectId: "76000000-0000-4000-8000-000000000003",
+      checkoutId: "76000000-0000-4000-8000-000000000004",
+      title: "Multi repo archive",
+      lifecycle: "archived",
+    };
+    const cleanupSet = vi.fn(async () => ({
+      status: "removed" as const,
+      set: {
+        version: 1 as const,
+        kind: "worktree-set" as const,
+        setId: "set-1",
+        state: "removed" as const,
+        threadId,
+        projectId: thread.projectId,
+        projectMainRoot: "/repos/r",
+        layoutRoot: "/repos/.octant-worktrees/sets/set-1",
+        branchIntent: "octant/multi",
+        memberReceiptIds: ["m-1"],
+        createdAt: "2026-11-11T00:00:00.000Z",
+        updatedAt: "2026-11-11T00:00:00.000Z",
+      },
+      members: [],
+    }));
+    const worktrees = createArchivedWorktrees({
+      readCodeThreads: () => [thread] as never,
+      readCodeThread: () => thread as never,
+      readCodeCheckout: () => undefined,
+      loadReceipt: async () => undefined,
+      loadSetForThread: async () => ({
+        set: {
+          version: 1,
+          kind: "worktree-set",
+          setId: "set-1",
+          state: "ready",
+          threadId,
+          projectId: thread.projectId,
+          projectMainRoot: "/repos/r",
+          layoutRoot: "/repos/.octant-worktrees/sets/set-1",
+          branchIntent: "octant/multi",
+          memberReceiptIds: ["m-1"],
+          createdAt: "2026-11-11T00:00:00.000Z",
+          updatedAt: "2026-11-11T00:00:00.000Z",
+        },
+        members: [],
+      }),
+      cleanup: vi.fn(async () => ({ status: "refused" as const, reason: "unowned" as const })),
+      cleanupSet,
+      ignoredFiles: () => "remove",
+      turnInProgress: () => false,
+      measure: async () => ({ bytes: 1, complete: true }),
+    });
+    await worktrees.reclaimOnArchive(threadId);
+    expect(cleanupSet).toHaveBeenCalledWith(
+      {
+        setId: "set-1",
+        memberReceiptIds: ["m-1"],
+        confirmedByLocalUser: false,
+        onArchive: true,
+        ignoredFiles: "remove",
+      },
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
+  });
 });

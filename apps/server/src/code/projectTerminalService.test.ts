@@ -43,7 +43,7 @@ import { ProjectTerminalService } from "./projectTerminalService";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
-import { TerminalService } from "./terminalService";
+import { MAX_RETAINED_ENDED_TERMINALS, TerminalService } from "./terminalService";
 import { TerminalProcessPort } from "./terminalProcessPort";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import { vi } from "vitest";
@@ -2939,4 +2939,106 @@ describe("Work task provider terminal", () => {
       f.connection.close();
     }
   });
+});
+
+it("evicts the oldest exited terminal owners beyond the retention limit", async () => {
+  const f = harness();
+  try {
+    const total = MAX_RETAINED_ENDED_TERMINALS + 2;
+    const idsList: string[] = [];
+    for (let index = 0; index < total; index += 1) {
+      const id = `95000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+      idsList.push(id);
+      const started = await f.service.execute(windowId, "local-window", start({ terminalId: id }));
+      expect(started.kind).toBe("project-terminal");
+      f.terminals.exit(id, 0);
+    }
+    const oldestId = decodeCodeTerminalId(idsList[0] ?? "");
+    const newestId = decodeCodeTerminalId(idsList[idsList.length - 1] ?? "");
+    expect(
+      await f.service.execute(windowId, "local-window", {
+        kind: "attach",
+        projectId,
+        terminalId: oldestId,
+      }),
+    ).toMatchObject({ kind: "project-terminal-refused", reason: "unavailable" });
+    expect(
+      await f.service.execute(windowId, "local-window", {
+        kind: "attach",
+        projectId,
+        terminalId: newestId,
+      }),
+    ).toMatchObject({ kind: "project-terminal", terminal: { state: "exited" } });
+  } finally {
+    f.connection.close();
+  }
+});
+
+it("disposes the terminal observer when a command exits before its launch receipt settles", async () => {
+  const f = harness();
+  const terminals = new TerminalService({
+    port: {
+      start: () => {
+        let onExitListener: ((event: { exitCode: number; signal?: number }) => void) | undefined;
+        let resolveReceipt: (() => void) | undefined;
+        const receiptReady = new Promise<void>((resolve) => {
+          resolveReceipt = resolve;
+        });
+        return {
+          write: () => undefined,
+          resize: () => undefined,
+          close: async () => undefined,
+          onData: () => () => undefined,
+          onExit: (listener) => {
+            onExitListener = listener;
+            queueMicrotask(() => {
+              onExitListener?.({ exitCode: 0 });
+              resolveReceipt?.();
+            });
+            return () => undefined;
+          },
+          pause: () => undefined,
+          resume: () => undefined,
+          receiptReady,
+        };
+      },
+    },
+    inheritedEnvironment: {},
+    credentials: { resolve: async () => "" },
+  });
+  const service = new ProjectTerminalService({
+    terminals,
+    readProject: (id) => f.projects.get(String(id)),
+    canAccessProject: () => true,
+    resolveRoot: async () => root,
+    suggestActions: async () => [],
+    readRunning: () => [],
+    journal: f.journal,
+    actor,
+    uuid: () => crypto.randomUUID(),
+    clock: () => now,
+    shell: () => "/bin/sh",
+  });
+  try {
+    const total = MAX_RETAINED_ENDED_TERMINALS + 2;
+    const idsList: string[] = [];
+    for (let index = 0; index < total; index += 1) {
+      const id = `96000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+      idsList.push(id);
+      const started = await service.execute(windowId, "local-window", start({ terminalId: id }));
+      expect(started).toMatchObject({
+        kind: "project-terminal",
+        terminal: { state: "exited", exitCode: 0 },
+      });
+    }
+    const oldestId = idsList[0] ?? "";
+    const newestId = idsList[idsList.length - 1] ?? "";
+    // If the already-exited path leaked its TerminalService observer,
+    // TerminalService.#forgetOldestEnded would retain the oldest record forever.
+    expect(() => terminals.attach(oldestId)).toThrow("Terminal does not exist.");
+    expect(terminals.attach(newestId).status).toBe("exited");
+  } finally {
+    service.close();
+    f.connection.close();
+  }
 });
