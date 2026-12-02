@@ -10,7 +10,9 @@ import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
+  CONNECTOR_MENTION_RETENTION_REFUSAL,
   prepareConnectorHistoryHandoff,
+  retainMentionedConnectorHistory,
   type ConnectorHistoryHandoffSource,
   type ConnectorHistoryPolicy,
 } from "../extensions/connectorHistoryHandoff";
@@ -1011,6 +1013,7 @@ export interface ChatServiceOptions {
     readonly readerThreadId: string;
     readonly windowId?: WindowId;
     readonly dialogueEnabled?: boolean;
+    readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
   }) => Promise<ReadonlyArray<ChatThreadMentionContext>>;
   /**
    * Gathers per-candidate runtime facts for multi-model pool routing.
@@ -5570,6 +5573,15 @@ export class ChatService {
     );
     let toolsPrepared = false;
     try {
+      const mentioned: ConnectorHistoryHandoffSource[] = [];
+      const threadMentionContexts = await this.#resolveThreadMentions(
+        thread.id,
+        threadMentionIds,
+        executionContext,
+        tools?.definitions.some((definition) => definition.name === THREAD_DIALOGUE_TOOL_NAME) ===
+          true,
+        (source) => mentioned.push(source),
+      );
       const sideChatSourceRead = await this.#resolveSideChatSource(
         thread,
         executionContext,
@@ -5593,7 +5605,10 @@ export class ChatService {
           : previous?.providerInstanceId;
       const crossesProviders = earlierProvider !== providerInstanceId;
       const signal = executionContext?.connectorTransferSignal;
-      const prepareHistory = (sources: ReadonlyArray<ConnectorHistoryHandoffSource>) =>
+      const prepareHistory = (
+        sources: ReadonlyArray<ConnectorHistoryHandoffSource>,
+        includeMentions: boolean,
+      ) =>
         prepareConnectorHistoryHandoff(
           this.#connectorHistory,
           {
@@ -5603,21 +5618,25 @@ export class ChatService {
             windowId:
               executionContext?.typedByPerson === true ? executionContext.windowId : undefined,
             ...(signal === undefined ? {} : { signal }),
+            ...(includeMentions ? { mentioned } : {}),
           },
           sources,
         );
-      let connectorHistoryCurrent = await prepareHistory([
-        {
-          threadId: String(thread.id),
-          previousProviderInstanceId: earlierProvider,
-          // The current snapshot is checked explicitly. Its new receipt must
-          // not appear as earlier history when the guard is rechecked at launch.
-          ...(sideChatReceipt === undefined
-            ? {}
-            : { before: this.#persistence.journal.headSequence() + 1 }),
-        },
-        ...(crossesProviders ? sideChatHistory : []),
-      ]);
+      let connectorHistoryCurrent = await prepareHistory(
+        [
+          {
+            threadId: String(thread.id),
+            previousProviderInstanceId: earlierProvider,
+            // The current snapshot is checked explicitly. Its new receipt must
+            // not appear as earlier history when the guard is rechecked at launch.
+            ...(sideChatReceipt === undefined
+              ? {}
+              : { before: this.#persistence.journal.headSequence() + 1 }),
+          },
+          ...(crossesProviders ? sideChatHistory : []),
+        ],
+        crossesProviders,
+      );
       const assertConnectorHistoryCurrent = () => {
         if (connectorHistoryCurrent?.() !== true)
           throw new ChatServiceError({
@@ -5920,13 +5939,6 @@ export class ChatService {
             message: SIDE_CHAT_RETURN_UNAVAILABLE,
           });
       }
-      const threadMentionContexts = await this.#resolveThreadMentions(
-        thread.id,
-        threadMentionIds,
-        executionContext,
-        tools?.definitions.some((definition) => definition.name === THREAD_DIALOGUE_TOOL_NAME) ===
-          true,
-      );
       // A continued harness session already holds the conversation, but it is
       // still planned in full: the plan is what admission and capacity size the
       // request by (the session sends its transcript again with every request),
@@ -6001,12 +6013,13 @@ export class ChatService {
       }
       // A continued session can reuse its copy. A full refresh or rebuild
       // carries the source again and needs the source's destination check.
-      if (
-        !crossesProviders &&
-        sideChatHistory.length > 0 &&
-        sideChatSourceContext === sideChatSource
-      )
-        connectorHistoryCurrent = await prepareHistory(sideChatHistory);
+      const resendsSideChat =
+        sideChatHistory.length > 0 && sideChatSourceContext === sideChatSource;
+      if (!crossesProviders && (resendsSideChat || mentioned.length > 0))
+        connectorHistoryCurrent = await prepareHistory(
+          resendsSideChat ? sideChatHistory : [],
+          true,
+        );
       // Planning may await provider facts or attachment reads before sharing
       // earlier context with a compactor or the new session.
       assertConnectorHistoryCurrent();
@@ -6014,12 +6027,24 @@ export class ChatService {
         ? context
         : await this.#compactDroppedConversation(thread, context, driver, providerInstanceId);
       assertConnectorHistoryCurrent();
+      if (
+        !retainMentionedConnectorHistory(
+          this.#connectorHistory,
+          String(thread.id),
+          mentioned,
+          maintained.snapshot.next,
+        )
+      )
+        throw new ChatServiceError({
+          category: "unavailable",
+          message: CONNECTOR_MENTION_RETENTION_REFUSAL,
+        });
       toolsPrepared = true;
       return {
         executionThread: thread,
         ...(inputsCurrent === undefined &&
         (this.#connectorHistory === undefined ||
-          (!crossesProviders && sideChatHistory.length === 0))
+          (!crossesProviders && sideChatHistory.length === 0 && mentioned.length === 0))
           ? {}
           : {
               inputsCurrent: () =>
@@ -6348,6 +6373,7 @@ export class ChatService {
     threadMentionIds: ReadonlyArray<MentionableThreadId> | undefined,
     executionContext: ChatServiceExecutionContext | undefined,
     dialogueEnabled: boolean,
+    observeConnectorSource: (source: ConnectorHistoryHandoffSource) => void,
   ): Promise<ReadonlyArray<{ readonly threadId: MentionableThreadId; readonly text: string }>> {
     if (threadMentionIds === undefined || threadMentionIds.length === 0) return [];
     if (this.#resolveThreadMentionContext === undefined) {
@@ -6365,6 +6391,7 @@ export class ChatService {
           ? {}
           : { windowId: executionContext.windowId }),
         ...(dialogueEnabled ? { dialogueEnabled: true } : {}),
+        observeConnectorSource,
       });
     } catch {
       // A resolver that throws proves nothing about any one mention, so every

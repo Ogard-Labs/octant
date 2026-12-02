@@ -11953,6 +11953,58 @@ describe("provider switch handoff", () => {
     });
   }
 
+  it("checks and records connector history before sending a mentioned transcript in Code", async () => {
+    const drivers = twoHarnesses();
+    const source = {
+      threadId: "release-notes-thread",
+      previousProviderInstanceId: String(harnessInstance),
+    };
+    let permitted = false;
+    const retain = vi.fn(() => true);
+    const fixture = runtimeFixture({
+      resolveProviderDriver: drivers.resolveProviderDriver,
+      connectorHistory: { allows: (id) => id !== source.threadId || permitted, retain },
+      resolveThreadMentionContext: async ({ threadMentionIds, observeConnectorSource }) => {
+        observeConnectorSource?.(source);
+        return threadMentionIds.map((threadId) => ({
+          kind: "resolved",
+          threadId,
+          text: "Mentioned transcript",
+        }));
+      },
+    });
+    const send = (n: number) =>
+      fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(n),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+        threadMentionIds: [source.threadId],
+      });
+    try {
+      fixture.setThread(onProvider(providerInstance, "model-a"));
+      expect(await send(84)).toMatchObject({
+        state: "failed",
+        failure: { message: expect.stringContaining("no permission to receive") },
+      });
+      expect(retain).not.toHaveBeenCalled();
+      expect(drivers.provider.send).not.toHaveBeenCalled();
+      permitted = true;
+      await send(85);
+      await vi.waitFor(() => expect(drivers.provider.send).toHaveBeenCalledOnce());
+      expect(retain).toHaveBeenCalledExactlyOnceWith(String(threadId), [source]);
+      expect(vi.mocked(drivers.provider.send).mock.calls[0]?.[0].context).toContainEqual({
+        kind: "user-message",
+        text: "Mentioned transcript",
+      });
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("uses a new session with a journaled text handoff when the person explicitly updates tools", async () => {
     const drivers = twoHarnesses();
     const fixture = runtimeFixture({
@@ -14709,6 +14761,9 @@ function selectThreadConversation(
 
 function runtimeFixture(options: {
   connectorHistory?: Parameters<typeof createCodeOperationRuntime>[0]["connectorHistory"];
+  resolveThreadMentionContext?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["resolveThreadMentionContext"];
   verifyModelToolsOnFirstUse?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["verifyModelToolsOnFirstUse"];
@@ -15117,6 +15172,9 @@ function runtimeFixture(options: {
       readEvidence: (reference) => evidenceValues.get(reference.contentId),
     });
   const runtime = createCodeOperationRuntime({
+    ...(options.resolveThreadMentionContext === undefined
+      ? {}
+      : { resolveThreadMentionContext: options.resolveThreadMentionContext }),
     ...(options.connectorHistory === undefined
       ? {}
       : { connectorHistory: options.connectorHistory }),

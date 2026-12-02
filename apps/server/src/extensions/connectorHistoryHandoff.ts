@@ -3,16 +3,29 @@ import {
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
 } from "@octant/contracts/content-provenance";
 import {
+  AggregateId,
+  CorrelationId,
+  EventId,
+  EventName,
+  decodeAggregateVersion,
   decodeChatThreadId,
   decodeCodeThreadId,
+  decodeUtcTimestamp,
   decodeWorkThreadId,
   type ChatThreadBranchOrigin,
   type CodeThreadForkOrigin,
+  type ContextManifest,
+  type ContextPlan,
+  type EventActor,
   type WindowId,
   type WorkThreadForkOrigin,
 } from "@octant/contracts";
 import { activeChatTurns } from "@octant/domain";
+import { randomUUID } from "node:crypto";
+import { Schema } from "effect";
 import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
+import { readAggregateVersion } from "../persistence/chatProjection";
+import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { ConnectorAccessStore } from "./connectorAccessStore";
 import type { ExtensionToolApprovalService } from "./extensionToolApprovalService";
@@ -27,6 +40,7 @@ type HistoryPoint =
 interface HistoryScope {
   readonly through?: HistoryPoint;
   readonly before?: number;
+  readonly captured?: ConnectorHistorySnapshot;
   /** This turn's own merge-back receipts are checked as inputs to the same send. */
   readonly excludeCodeOperationId?: string;
 }
@@ -57,9 +71,13 @@ export interface ConnectorHistoryHandoffTarget {
   readonly windowId: WindowId | undefined;
   readonly signal?: AbortSignal;
   readonly current?: () => boolean;
+  readonly mentioned?: ReadonlyArray<ConnectorHistoryHandoffSource>;
 }
 
-type InteractiveConnectorHistoryHandoff = Omit<ConnectorHistoryHandoffTarget, "windowId"> & {
+type InteractiveConnectorHistoryHandoff = Omit<
+  ConnectorHistoryHandoffTarget,
+  "windowId" | "mentioned"
+> & {
   readonly windowId: WindowId;
   readonly sources: ReadonlyArray<HistorySlice>;
 };
@@ -71,6 +89,12 @@ export type RequestConnectorHistoryHandoff = (
 export interface ConnectorHistoryPolicy {
   readonly allows: ConnectorHistoryAccess;
   readonly request?: RequestConnectorHistoryHandoff;
+  readonly before?: () => number;
+  readonly capture?: (threadId: string) => ConnectorHistorySnapshot;
+  readonly retain?: (
+    threadId: string,
+    sources: ReadonlyArray<ConnectorHistoryHandoffSource>,
+  ) => boolean;
 }
 
 interface ConnectorHistoryThreadReaders {
@@ -111,22 +135,68 @@ export async function prepareConnectorHistoryHandoff(
   target: ConnectorHistoryHandoffTarget,
   sources: ReadonlyArray<ConnectorHistoryHandoffSource>,
 ): Promise<(() => boolean) | undefined> {
-  const transferred = sources.filter(
-    ({ previousProviderInstanceId }) => previousProviderInstanceId !== target.providerInstanceId,
-  );
+  const { mentioned = [], ...admission } = target;
+  // These new inputs are checked explicitly. Their receipt must not count as
+  // earlier history when the same admission guard runs again before launch.
+  const before = mentioned.length === 0 ? undefined : policy?.before?.();
+  const transferred = [...sources, ...mentioned]
+    .filter(
+      ({ previousProviderInstanceId }) => previousProviderInstanceId !== target.providerInstanceId,
+    )
+    .map((source) =>
+      before === undefined || source.threadId !== target.threadId
+        ? source
+        : { ...source, before: Math.min(before, source.before ?? before) },
+    );
   const current = () =>
     transferred.every(
       (source) => policy?.allows(source.threadId, target.providerInstanceId, source) !== false,
     );
   if (current()) return current;
   if (target.windowId === undefined || policy?.request === undefined) return undefined;
-  return policy.request({ ...target, windowId: target.windowId, sources: transferred });
+  return policy.request({ ...admission, windowId: target.windowId, sources: transferred });
+}
+
+export const CONNECTOR_MENTION_RETENTION_REFUSAL =
+  "Could not record the connector history from the mentioned threads. Nothing was sent.";
+
+/** Preserve only transcripts the provider receives, including truncated entries. */
+export function retainMentionedConnectorHistory(
+  policy: ConnectorHistoryPolicy | undefined,
+  threadId: string,
+  sources: ReadonlyArray<ConnectorHistoryHandoffSource>,
+  context?: { readonly manifest: ContextManifest; readonly plan?: ContextPlan },
+): boolean {
+  if (policy === undefined || sources.length === 0) return true;
+  const plannedStates =
+    context?.plan === undefined
+      ? undefined
+      : new Map(context.plan.entries.map((entry) => [entry.entryId, entry.state]));
+  const carried =
+    context === undefined
+      ? sources
+      : sources.filter((source) =>
+          context.manifest.entries.some((entry) => {
+            if (entry.source.referenceId !== `thread-mention:${source.threadId}`) return false;
+            const state = plannedStates === undefined ? entry.state : plannedStates.get(entry.id);
+            return (
+              state !== undefined &&
+              state !== "omitted" &&
+              state !== "reserved" &&
+              state !== "summarized"
+            );
+          }),
+        );
+  return carried.length === 0 || policy.retain?.(threadId, carried) === true;
 }
 
 interface ConnectorHistorySource {
   readonly binding: string;
   readonly lastSequence: number;
 }
+
+/** Bindings read with the transcript, independent of later source edits or purge. */
+type ConnectorHistorySnapshot = ReadonlyArray<ConnectorHistorySource> | "unverified";
 
 const END_OF_JOURNAL = Number.MAX_SAFE_INTEGER;
 
@@ -138,19 +208,25 @@ function readConnectorHistory(
 ): ReadonlyArray<ConnectorHistorySource> | undefined {
   const rows = connection
     .prepare(
-      `SELECT json_extract(payload_json, '$.provenance.connectorSource') AS source,
-       MAX(global_sequence) AS lastSequence
-     FROM event_journal
-     WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
-       AND global_sequence < ?
-       AND json_extract(payload_json, '$.provenance.sourceLabel') = 'mcp-tool'
-     GROUP BY source ORDER BY source`,
+      `WITH history AS (
+        SELECT event_name, global_sequence, payload_json FROM event_journal
+        WHERE aggregate_type = ? AND aggregate_id = ? AND global_sequence < ?
+      ), bindings AS (
+        SELECT json_extract(payload_json, '$.provenance.connectorSource') AS source, global_sequence
+        FROM history WHERE event_name = ?
+          AND json_extract(payload_json, '$.provenance.sourceLabel') = 'mcp-tool'
+        UNION ALL
+        SELECT binding.value, global_sequence FROM history, json_each(payload_json, '$.bindings') AS binding
+        WHERE event_name = ?
+      )
+      SELECT source, MAX(global_sequence) AS lastSequence FROM bindings GROUP BY source ORDER BY source`,
     )
     .all(
       THREAD_EXTERNAL_CONTENT_AGGREGATE,
       threadId,
-      THREAD_EXTERNAL_CONTENT_EVENT_NAMES.ingested,
       before,
+      THREAD_EXTERNAL_CONTENT_EVENT_NAMES.ingested,
+      THREAD_EXTERNAL_CONTENT_EVENT_NAMES.connectorHistoryRetained,
     );
   const sources: ConnectorHistorySource[] = [];
   for (const row of rows) {
@@ -412,6 +488,8 @@ export function connectorHistoryAdmitsProvider(
 
 export function createConnectorHistoryPolicy(options: {
   readonly connection: SqliteConnection;
+  readonly journal?: Pick<Journal, "append" | "headSequence">;
+  readonly actor?: EventActor;
   readonly readAncestor: (threadId: string) => HistoryAncestor | undefined;
   readonly readDestination: (
     providerInstanceId: string,
@@ -419,13 +497,17 @@ export function createConnectorHistoryPolicy(options: {
   readonly access: Pick<ConnectorAccessStore, "providerModeForHistory" | "historyPolicyRevision">;
   readonly approvals: Pick<ExtensionToolApprovalService, "requestConnectorHistory">;
 }): ConnectorHistoryPolicy {
-  const read = (roots: ReadonlyArray<HistorySlice>, destination: string) => {
+  const collect = (roots: ReadonlyArray<HistorySlice>) => {
     const seen = new Map<string, number>();
     const history: Array<readonly [string, ReadonlyArray<ConnectorHistorySource>]> = [];
-    let asks = false;
     const pending = [...roots];
     for (let slice = pending.pop(); slice !== undefined; slice = pending.pop()) {
       const { threadId } = slice;
+      if (slice.captured !== undefined) {
+        if (slice.captured === "unverified") return undefined;
+        history.push([threadId, slice.captured]);
+        continue;
+      }
       const before = historyEnd(options.connection, slice);
       if (before === undefined) return undefined;
       // A merge back can lead to a fork that inherited older turns from this
@@ -439,11 +521,6 @@ export function createConnectorHistoryPolicy(options: {
       if (sources === undefined || merges === undefined || sideChats === undefined)
         return undefined;
       history.push([threadId, sources]);
-      for (const { binding } of sources) {
-        const mode = options.access.providerModeForHistory(binding, destination);
-        if (mode === "off") return undefined;
-        if (mode === "ask") asks = true;
-      }
       for (const merge of merges) pending.push(merge);
       for (const snapshot of sideChats) pending.push(snapshot);
       const ancestor = options.readAncestor(threadId);
@@ -464,9 +541,66 @@ export function createConnectorHistoryPolicy(options: {
         before: Math.min(before - 1, created ?? before),
       });
     }
+    return history;
+  };
+  const read = (roots: ReadonlyArray<HistorySlice>, destination: string) => {
+    const history = collect(roots);
+    if (history === undefined) return undefined;
+    let asks = false;
+    for (const [, sources] of history) {
+      for (const { binding } of sources) {
+        const mode = options.access.providerModeForHistory(binding, destination);
+        if (mode === "off") return undefined;
+        if (mode === "ask") asks = true;
+      }
+    }
     return { history, asks };
   };
+  const journal = options.journal;
   return {
+    ...(journal === undefined ? {} : { before: () => journal.headSequence() + 1 }),
+    capture: (threadId) =>
+      collect([{ threadId }])?.flatMap(([, sources]) => sources) ?? "unverified",
+    retain: (threadId, sources) => {
+      const history = collect(sources);
+      const bindings =
+        history === undefined
+          ? ["unverified-connector"]
+          : [
+              ...new Set(history.flatMap(([, retained]) => retained.map(({ binding }) => binding))),
+            ].sort();
+      if (bindings.length === 0) return true;
+      if (journal === undefined || options.actor === undefined) return false;
+      try {
+        const aggregateId = Schema.decodeUnknownSync(AggregateId)(threadId);
+        journal.append({
+          aggregate: { aggregateType: THREAD_EXTERNAL_CONTENT_AGGREGATE, aggregateId },
+          expectedVersion: decodeAggregateVersion(
+            readAggregateVersion(
+              options.connection,
+              THREAD_EXTERNAL_CONTENT_AGGREGATE,
+              aggregateId,
+            ),
+          ),
+          events: [
+            {
+              eventName: Schema.decodeUnknownSync(EventName)(
+                THREAD_EXTERNAL_CONTENT_EVENT_NAMES.connectorHistoryRetained,
+              ),
+              eventId: Schema.decodeUnknownSync(EventId)(randomUUID()),
+              correlationId: Schema.decodeUnknownSync(CorrelationId)(randomUUID()),
+              eventVersion: 1,
+              actor: options.actor,
+              occurredAt: decodeUtcTimestamp(new Date().toISOString()),
+              payload: { threadId: aggregateId, bindings },
+            },
+          ],
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
     allows: (threadId, providerInstanceId, scope) =>
       read([{ ...scope, threadId }], providerInstanceId)?.asks === false,
     request: async (transfer) => {

@@ -945,6 +945,7 @@ export function wireChat(deps: ChatDependencies) {
         codeThreadMentionDirectory,
       ],
       sidecars: sideChatSidecars,
+      captureConnectorHistory: deps.connectorHistory.capture,
       sideChatThreads: createChatSideChatThreadFactory({
         execute: (command) => chatService.execute(command),
         // A thread Chat refuses to open — missing, deleting, or deleted — is

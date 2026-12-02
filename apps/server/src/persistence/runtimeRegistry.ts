@@ -339,6 +339,7 @@ import {
   ThreadRetentionThreadPurged,
   ThreadRetentionWindowSet,
   ContentClearedPayload,
+  ConnectorHistoryRetainedPayload,
   ContentIngestedPayload,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
   THREAD_STANDING_ANSWER_RECORDED,
@@ -1110,6 +1111,11 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(THREAD_RETENTION_EVENT_NAMES.threadPurged, 1, ThreadRetentionThreadPurged)
     .register(THREAD_EXTERNAL_CONTENT_EVENT_NAMES.ingested, 1, ContentIngestedPayload)
     .register(THREAD_EXTERNAL_CONTENT_EVENT_NAMES.cleared, 1, ContentClearedPayload)
+    .register(
+      THREAD_EXTERNAL_CONTENT_EVENT_NAMES.connectorHistoryRetained,
+      1,
+      ConnectorHistoryRetainedPayload,
+    )
     .register(THREAD_STANDING_ANSWER_RECORDED, 1, ThreadStandingAnswerRecorded)
     .register(SIBLING_THREAD_EVENT_NAMES.observed, 1, SiblingThreadObserved)
     .register(SIBLING_THREAD_EVENT_NAMES.observedRemote, 1, SiblingThreadObservedRemote)

@@ -15638,7 +15638,11 @@ destination provider account. Off is the initial choice. The host records
 the binding behind each managed connector result before a model receives
 it. Before sending text, summaries or context to another provider, the host
 checks the conversation's bindings, including history through the selected
-turn of a branch, fork, or Code merge-back. A Side Chat checks the source
+turn of a branch, fork, or Code merge-back. A thread mention checks the
+destination before sharing its source snapshot across provider accounts.
+The receiving thread retains the snapshot's connector binding digests for
+later handoffs, even when the source changes or its outside-content warning
+is cleared. A Side Chat checks the source
 snapshot before sharing it across provider accounts. It identifies the
 source account from the transcript's recorded answers, and retains the
 source receipt for later handoffs. A continued session can refer to its

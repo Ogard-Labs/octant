@@ -32,15 +32,17 @@ export const ContentOrigin = Schema.Literals([
 ]);
 export type ContentOrigin = typeof ContentOrigin.Type;
 
+const managedConnectorSource = Schema.Union([
+  Schema.Literal("unverified-connector"),
+  Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
+]);
+
 export const ContentProvenance = Schema.Struct({
   origin: ContentOrigin,
   sourceLabel: opaqueLabel,
   /** Host-attested catalog connection. Older MCP ingestions have no binding proof. */
   connectorSource: Schema.optional(
-    Schema.Union([
-      Schema.Literals(["unmanaged-mcp", "unverified-connector"]),
-      Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
-    ]),
+    Schema.Union([Schema.Literal("unmanaged-mcp"), managedConnectorSource]),
   ),
 });
 export type ContentProvenance = typeof ContentProvenance.Type;
@@ -60,7 +62,14 @@ export const THREAD_EXTERNAL_CONTENT_AGGREGATE = "thread-external-content";
 export const THREAD_EXTERNAL_CONTENT_EVENT_NAMES = {
   ingested: "thread.external-content-ingested@1",
   cleared: "thread.external-content-cleared@1",
+  connectorHistoryRetained: "thread.connector-history-retained@1",
 } as const;
+
+/** A copied transcript's connector bindings survive source changes and warning clears. */
+export const ConnectorHistoryRetainedPayload = Schema.Struct({
+  threadId: AggregateId,
+  bindings: Schema.NonEmptyArray(managedConnectorSource),
+});
 
 export const ContentIngestedPayload = Schema.Struct({
   threadId: AggregateId,

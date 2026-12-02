@@ -1618,15 +1618,11 @@ export function wireWork(deps: WorkDependencies) {
         () => threadMentionService,
         threadOutsideContentMarks,
       ),
-      resolveThreadMentionContext: async ({ threadMentionIds, readerThreadId, windowId }) => {
+      resolveThreadMentionContext: async (input) => {
         const resolved = await threadMentionContextResolver(
           () => threadMentionService,
           threadOutsideContentMarks,
-        )({
-          threadMentionIds,
-          readerThreadId,
-          windowId,
-        });
+        )(input);
         return resolved.map((mention) => ({
           kind: "user-message" as const,
           text: mention.kind === "resolved" ? mention.text : THREAD_MENTION_UNREADABLE_CONTEXT,

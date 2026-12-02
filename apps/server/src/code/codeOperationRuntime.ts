@@ -24,7 +24,9 @@ import type {
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
+  CONNECTOR_MENTION_RETENTION_REFUSAL,
   prepareConnectorHistoryHandoff,
+  retainMentionedConnectorHistory,
   type ConnectorHistoryHandoffSource,
   type ConnectorHistoryHandoffTarget,
   type ConnectorHistoryPolicy,
@@ -4130,6 +4132,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       windowId: connectorTransferSignal === undefined ? undefined : input.windowId,
       ...(connectorTransferSignal === undefined ? {} : { signal: connectorTransferSignal }),
       ...(input.admissionCurrent === undefined ? {} : { current: input.admissionCurrent }),
+      ...(input.mentionedConnectorSources === undefined
+        ? {}
+        : { mentioned: input.mentionedConnectorSources }),
     };
     // Pick merge-back context before planning the handoff so a switch and
     // pending merges can be covered by the same destination decision.
@@ -4712,6 +4717,18 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     ) {
       await serverTools?.close?.().catch(() => undefined);
       return refuseRevokedAdmission();
+    }
+    if (
+      !runtimeTurn &&
+      !retainMentionedConnectorHistory(
+        this.#options.connectorHistory,
+        String(input.thread.id),
+        input.mentionedConnectorSources ?? [],
+      )
+    ) {
+      await serverTools?.close?.().catch(() => undefined);
+      await input.extensionTools?.close?.().catch(() => undefined);
+      return failStart(CONNECTOR_MENTION_RETENTION_REFUSAL);
     }
     // Feedback stays pending through every preparation refusal. Consuming it
     // here does not yield between the final admission check and owning the turn;

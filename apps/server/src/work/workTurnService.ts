@@ -13,7 +13,10 @@ import { THREAD_MOVING_REFUSAL } from "../hub/threadMoveHolds";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
+  CONNECTOR_MENTION_RETENTION_REFUSAL,
   prepareConnectorHistoryHandoff,
+  retainMentionedConnectorHistory,
+  type ConnectorHistoryHandoffSource,
   type ConnectorHistoryPolicy,
 } from "../extensions/connectorHistoryHandoff";
 import type { AccountSessionCarrier } from "../providers/accountSessionCarry";
@@ -696,6 +699,7 @@ export interface WorkTurnServiceDependencies {
     /** The thread whose turn names the mentions; a marked mention marks it. */
     readonly readerThreadId: string;
     readonly windowId: WindowId;
+    readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
   }) => Promise<ReadonlyArray<ProviderContextBlock>>;
   /**
    * Resolves the `@file` mentions a Work turn names against the bound Project
@@ -2101,6 +2105,13 @@ export class WorkTurnService {
           ? latest.handoff.previousProviderInstanceId
           : latest?.authority.providerInstanceId;
       const destination = String(command.authority.providerInstanceId);
+      const mentioned: ConnectorHistoryHandoffSource[] = [];
+      const threadMentionContext = await this.#threadMentionContributions(
+        command.threadId,
+        command.threadMentionIds,
+        authenticatedWindowId,
+        (source) => mentioned.push(source),
+      );
       const signal = options?.connectorTransferSignal;
       const current = options?.admissionCurrent;
       const connectorHistoryCurrent = await prepareConnectorHistoryHandoff(
@@ -2115,6 +2126,7 @@ export class WorkTurnService {
               : undefined,
           ...(signal === undefined ? {} : { signal }),
           ...(current === undefined ? {} : { current }),
+          mentioned,
         },
         [{ threadId: String(command.threadId), previousProviderInstanceId: earlierProvider }],
       );
@@ -2505,11 +2517,7 @@ export class WorkTurnService {
           command.sideChatReturns,
           authenticatedWindowId,
         )),
-        ...(await this.#threadMentionContributions(
-          command.threadId,
-          command.threadMentionIds,
-          authenticatedWindowId,
-        )),
+        ...threadMentionContext,
         ...(await this.#fileMentionContributions(
           command.fileMentionPaths,
           authenticatedWindowId,
@@ -2831,6 +2839,7 @@ export class WorkTurnService {
         attachments: attachmentInputs,
         ...(preparedFeedback === undefined ? {} : { preparedProductFeedback: preparedFeedback }),
         contextPlan: planned,
+        mentioned,
         sessionHolds,
         agentMessageIds: agentMessages.map((message) => message.messageId),
         ...(options?.runtimeTurn === true ? { runtimeTurn: true as const } : {}),
@@ -3327,6 +3336,7 @@ export class WorkTurnService {
     readonly attachments: ReadonlyArray<ProviderAttachmentInput>;
     readonly preparedProductFeedback?: PreparedProductFeedbackTurn;
     readonly contextPlan: Extract<WorkTurnContextPlan, { readonly kind: "ok" }>;
+    readonly mentioned: ReadonlyArray<ConnectorHistoryHandoffSource>;
     /**
      * Planned blocks a continued session already holds. They stay in the plan,
      * so the context meter, a requested compaction and the plan's own fit see
@@ -3415,8 +3425,40 @@ export class WorkTurnService {
             displayLabel: input.thread?.title ?? "Work task",
             signal: input.signal,
           });
-    const admissionRevoked = input.admissionCurrent?.() === false;
-    if (input.signal.aborted || published?.snapshot.next.plan.blocked || admissionRevoked) {
+    const providerContext = (published?.context ?? finalPlan.context).filter(
+      (block) => !input.sessionHolds.has(block),
+    );
+    let refusal: WorkTurnFailure | undefined;
+    if (input.admissionCurrent?.() === false) {
+      refusal = { category: "unauthorized", message: "Work turn admission is no longer current." };
+    } else if (published?.snapshot.next.plan.blocked) {
+      refusal = {
+        category: "invalid",
+        message:
+          "The Work request exceeds the selected model's context budget. Remove context or start a new task.",
+      };
+    } else if (
+      input.preparedProductFeedback?.context !== undefined &&
+      !providerContext.some((block) => block.text === input.preparedProductFeedback?.context)
+    ) {
+      refusal = {
+        category: "invalid",
+        message:
+          "Selected product notes could not fit this Work turn. Review the pending notes before sending again.",
+      };
+    } else if (
+      !input.signal.aborted &&
+      input.runtimeTurn !== true &&
+      !retainMentionedConnectorHistory(
+        this.#connectorHistory,
+        String(input.command.threadId),
+        input.mentioned,
+        published?.snapshot.next ?? { manifest: finalPlan.manifest },
+      )
+    ) {
+      refusal = { category: "unavailable", message: CONNECTOR_MENTION_RETENTION_REFUSAL };
+    }
+    if (input.signal.aborted || refusal !== undefined) {
       observation?.finish();
       await Effect.runPromise(
         Effect.promise(async () => {
@@ -3426,36 +3468,7 @@ export class WorkTurnService {
           Effect.catchCause(() => Effect.logWarning("Prepared Work tool cleanup failed.")),
         ),
       );
-      if (!input.signal.aborted)
-        this.#refuseTurn(input.command, {
-          category: admissionRevoked ? "unauthorized" : "invalid",
-          message: admissionRevoked
-            ? "Work turn admission is no longer current."
-            : "The Work request exceeds the selected model's context budget. Remove context or start a new task.",
-        });
-      return;
-    }
-    const providerContext = (published?.context ?? finalPlan.context).filter(
-      (block) => !input.sessionHolds.has(block),
-    );
-    if (
-      input.preparedProductFeedback?.context !== undefined &&
-      !providerContext.some((block) => block.text === input.preparedProductFeedback?.context)
-    ) {
-      observation?.finish();
-      await Effect.runPromise(
-        Effect.promise(async () => {
-          await appManagedTools?.close?.();
-        }).pipe(
-          Effect.timeout("2 seconds"),
-          Effect.catchCause(() => Effect.logWarning("Prepared Work feedback tool cleanup failed.")),
-        ),
-      );
-      this.#refuseTurn(input.command, {
-        category: "invalid",
-        message:
-          "Selected product notes could not fit this Work turn. Review the pending notes before sending again.",
-      });
+      if (!input.signal.aborted && refusal !== undefined) this.#refuseTurn(input.command, refusal);
       return;
     }
     const harnessScope: NativeHarnessTurnScope | undefined =
@@ -4335,6 +4348,7 @@ export class WorkTurnService {
     readerThreadId: WorkThreadId,
     threadMentionIds: ReadonlyArray<MentionableThreadId> | undefined,
     windowId: WindowId,
+    observeConnectorSource: (source: ConnectorHistoryHandoffSource) => void,
   ): Promise<ReadonlyArray<WorkTurnContextContribution>> {
     if (threadMentionIds === undefined || threadMentionIds.length === 0) return [];
     const unreadable = (): ReadonlyArray<WorkTurnContextContribution> =>
@@ -4353,6 +4367,7 @@ export class WorkTurnService {
         threadMentionIds,
         readerThreadId: String(readerThreadId),
         windowId,
+        observeConnectorSource,
       });
       return blocks.map((block, index) => ({
         text: block.text,

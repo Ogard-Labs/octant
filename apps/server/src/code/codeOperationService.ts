@@ -5,6 +5,7 @@ import {
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import type { EventActor, ProviderDriverKind } from "@octant/contracts";
 import type { CodeOperationEventAuthor } from "./codeOperationEventStore";
+import type { ConnectorHistoryHandoffSource } from "../extensions/connectorHistoryHandoff";
 import {
   attachedFilesMessage,
   partitionAttachedFiles,
@@ -1199,6 +1200,7 @@ export interface CodeOperationTurnPort {
      * of the message the journal keeps and no later turn replays it.
      */
     readonly context?: ReadonlyArray<ProviderContextBlock>;
+    readonly mentionedConnectorSources?: ReadonlyArray<ConnectorHistoryHandoffSource>;
     /**
      * Which of the context blocks are Octant's instructions and skills, so the
      * window of a runtime that reports no categories can count them.
@@ -1711,6 +1713,7 @@ export interface CodeOperationServiceOptions {
     /** The thread whose turn names the mentions; a marked mention marks it. */
     readonly readerThreadId: string;
     readonly windowId: WindowId;
+    readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
   }) => Promise<ReadonlyArray<CodeThreadMentionContext>>;
   /**
    * Resolves the `@file` mentions a Code turn names.
@@ -7439,11 +7442,17 @@ export class CodeOperationService {
         );
       }
     }
+    const mentionedConnectorSources: ConnectorHistoryHandoffSource[] = [];
     const context = [
       ...skillContext,
       ...profileContext.blocks,
       ...sideChatReturnContext,
-      ...(await this.#resolveThreadMentions(thread.id, command.threadMentionIds, windowId)),
+      ...(await this.#resolveThreadMentions(
+        thread.id,
+        command.threadMentionIds,
+        windowId,
+        (source) => mentionedConnectorSources.push(source),
+      )),
       ...(await this.#resolveFileMentions(command.fileMentionPaths, windowId, thread)),
       ...(issueContext === undefined
         ? []
@@ -7685,6 +7694,7 @@ export class CodeOperationService {
       ...(rootIdentity === undefined ? {} : { rootIdentity }),
       prompt,
       ...(context.length === 0 ? {} : { context }),
+      ...(mentionedConnectorSources.length === 0 ? {} : { mentionedConnectorSources }),
       ...(sentContext.instructions.length === 0 && sentContext.skills.length === 0
         ? {}
         : { sentContext }),
@@ -7959,6 +7969,7 @@ export class CodeOperationService {
     readerThreadId: CodeThreadId,
     threadMentionIds: ReadonlyArray<MentionableThreadId> | undefined,
     windowId: WindowId,
+    observeConnectorSource: (source: ConnectorHistoryHandoffSource) => void,
   ): Promise<ReadonlyArray<ProviderContextBlock>> {
     if (threadMentionIds === undefined || threadMentionIds.length === 0) return [];
     const unreadable = () =>
@@ -7973,6 +7984,7 @@ export class CodeOperationService {
         threadMentionIds,
         readerThreadId: String(readerThreadId),
         windowId,
+        observeConnectorSource,
       });
     } catch {
       // A resolver that throws proves nothing about any one mention, so every

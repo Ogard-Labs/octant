@@ -1364,6 +1364,8 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const connectorHistory = createConnectorHistoryPolicy({
       connection: persistence.connection,
+      journal: persistence.journal,
+      actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
       access: connectorAccess,
       approvals: extensionToolApprovalService,
       readAncestor: (threadId) =>
