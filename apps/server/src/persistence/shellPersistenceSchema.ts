@@ -5,9 +5,11 @@ import {
   EnvironmentPresentationReplaced,
   ShellSettings,
   ShellSettingsReplaced,
+  SidebarRowLayout,
   WindowWorkspace,
   WorkspaceLayoutReplaced,
 } from "@octant/contracts";
+import { copySidebarRowLayout, sidebarRowLayoutHasField } from "@octant/domain";
 import { Schema, SchemaGetter } from "effect";
 
 const upcast = <S extends Schema.Top>(target: S, decode: (value: unknown) => unknown) =>
@@ -56,6 +58,10 @@ export const decodePersistedEnvironmentPresentationReplaced = Schema.decodeUnkno
   { onExcessProperty: "error" },
 );
 
+const decodeLegacySidebarRowLayout = Schema.decodeUnknownSync(SidebarRowLayout, {
+  onExcessProperty: "error",
+});
+
 function upcastPersistedShellSettingsEvent(value: unknown): unknown {
   if (!isRecord(value) || !("settings" in value)) return value;
   return { ...value, settings: upcastPersistedShellSettings(value.settings) };
@@ -95,6 +101,13 @@ function upcastPersistedShellSettings(value: unknown): unknown {
         };
   return {
     ...withSidebarBackground,
+    ...("sidebarRowLayouts" in withSidebarBackground
+      ? {
+          sidebarRowLayouts: upcastPersistedSidebarRowLayouts(
+            withSidebarBackground.sidebarRowLayouts,
+          ),
+        }
+      : {}),
     openInApplications:
       "openInApplications" in withSidebarBackground
         ? withSidebarBackground.openInApplications
@@ -115,6 +128,34 @@ function upcastPersistedShellSettings(value: unknown): unknown {
     // Open or closed is renderer state. Stored floating, pinned, or hidden
     // presentation is dropped before decode rather than restored as a panel.
     environmentPresentationByMode: DEFAULT_ENVIRONMENT_PRESENTATION_BY_MODE,
+  };
+}
+
+/**
+ * Older settings stores and journaled `shell.settings-replaced` events could
+ * persist Activity-only project identity fields (`project-icon`, `project-name`)
+ * inside the Projects sidebar row layout before the live contract forbade them.
+ * Strip those fields (and any spacers orphaned by their removal) on persisted
+ * reads and replay while keeping strict validation for malformed layouts and
+ * for new commands.
+ */
+function upcastPersistedSidebarRowLayouts(value: unknown): unknown {
+  if (!isRecord(value) || !("projects" in value)) return value;
+  let projects: SidebarRowLayout;
+  try {
+    projects = decodeLegacySidebarRowLayout(value.projects);
+  } catch {
+    return value;
+  }
+  if (
+    !sidebarRowLayoutHasField(projects, "project-icon") &&
+    !sidebarRowLayoutHasField(projects, "project-name")
+  ) {
+    return value;
+  }
+  return {
+    ...value,
+    projects: copySidebarRowLayout(projects, "projects"),
   };
 }
 

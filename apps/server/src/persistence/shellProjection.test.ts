@@ -1122,6 +1122,205 @@ describe("ShellProjection", () => {
     connection.close();
   });
 
+  it("strips Activity-only project identity fields from persisted Projects row layouts during replay and projection reads", () => {
+    const connection = openConnection();
+    const runtime = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection,
+      registry: runtime.events,
+      projections: runtime.projections,
+      clock: () => now,
+    });
+    const projection = runtime.projections.get("shell");
+    if (projection === undefined) throw new Error("shell projection must be registered");
+
+    const activityLayout = {
+      lines: {
+        top: [
+          { kind: "field", field: "project-icon" },
+          { kind: "field", field: "title", display: "one-line" },
+          { kind: "spacer" },
+          { kind: "field", field: "time-and-status" },
+        ],
+        middle: [
+          { kind: "field", field: "project-name" },
+          { kind: "spacer" },
+          { kind: "field", field: "provider" },
+        ],
+        bottom: [],
+      },
+      rowHeight: "fit",
+    } as const;
+    const legacyRowLayoutSettings = {
+      ...settings,
+      sidebarRowLayouts: {
+        projects: {
+          lines: {
+            top: [
+              { kind: "field", field: "project-icon" },
+              { kind: "field", field: "title", display: "one-line" },
+              { kind: "spacer" },
+              { kind: "field", field: "time-and-status" },
+            ],
+            middle: [
+              { kind: "field", field: "branch", display: "icon-and-name" },
+              { kind: "spacer" },
+              { kind: "field", field: "project-name" },
+            ],
+            bottom: [{ kind: "field", field: "live-step" }],
+          },
+          rowHeight: "uniform",
+        },
+        activity: activityLayout,
+      },
+    };
+    const expectedProjectsLayout = {
+      lines: {
+        top: [
+          { kind: "field", field: "title", display: "one-line" },
+          { kind: "spacer" },
+          { kind: "field", field: "time-and-status" },
+        ],
+        middle: [{ kind: "field", field: "branch", display: "icon-and-name" }],
+        bottom: [{ kind: "field", field: "live-step" }],
+      },
+      rowHeight: "uniform",
+    };
+
+    expect(() => decodeShellSettings(legacyRowLayoutSettings)).toThrow();
+
+    const firstPayload = { settings: legacyRowLayoutSettings };
+    insertJournalEvent(
+      connection,
+      envelope({
+        aggregateVersion: 1,
+        eventName: "shell.settings-replaced",
+        payload: firstPayload,
+      }),
+    );
+
+    const replayed = journal.replay({ afterSequence: 0, limit: 100 } as never);
+    expect(replayed).toMatchObject([
+      {
+        payload: {
+          settings: {
+            sidebarRowLayouts: {
+              projects: expectedProjectsLayout,
+              activity: activityLayout,
+            },
+          },
+        },
+      },
+    ]);
+
+    rebuildProjection({ connection, journal, projection, clock: () => now });
+    expect(readShellSettings(connection)).toEqual({
+      settings: {
+        ...settings,
+        sidebarRowLayouts: {
+          projects: expectedProjectsLayout,
+          activity: activityLayout,
+        },
+      },
+      aggregateVersion: 1,
+    });
+    expect(connection.prepare("SELECT payload_json FROM event_journal").get()).toEqual({
+      payload_json: JSON.stringify(firstPayload),
+    });
+
+    // A later event that replaces the layout still replays cleanly past the older event.
+    insertJournalEvent(connection, {
+      ...envelope({
+        aggregateVersion: 2,
+        eventName: "shell.settings-replaced",
+        payload: { settings },
+      }),
+      eventId: "00000000-0000-4000-8000-000000000198" as EventEnvelope["eventId"],
+      globalSequence: 2 as EventEnvelope["globalSequence"],
+    });
+    rebuildProjection({ connection, journal, projection, clock: () => now });
+    expect(readShellSettings(connection)).toEqual({
+      settings,
+      aggregateVersion: 2,
+    });
+
+    // Reading an un-rebuilt projection row with project identity fields and an orphaned spacer
+    // upcasts cleanly without rewriting the row.
+    const rowWithOrphanedSpacer = {
+      ...settings,
+      sidebarRowLayouts: {
+        projects: {
+          lines: {
+            top: [{ kind: "field", field: "title", display: "one-line" }],
+            middle: [
+              { kind: "field", field: "project-icon" },
+              { kind: "spacer" },
+              { kind: "field", field: "provider" },
+            ],
+            bottom: [{ kind: "field", field: "project-name" }, { kind: "spacer" }],
+          },
+          rowHeight: "fit",
+        },
+        activity: activityLayout,
+      },
+    };
+    connection
+      .prepare("UPDATE shell_settings_projection SET settings_json = ?")
+      .run(JSON.stringify(rowWithOrphanedSpacer));
+
+    expect(readShellSettings(connection)?.settings.sidebarRowLayouts).toEqual({
+      projects: {
+        lines: {
+          top: [{ kind: "field", field: "title", display: "one-line" }],
+          middle: [{ kind: "spacer" }, { kind: "field", field: "provider" }],
+          bottom: [],
+        },
+        rowHeight: "fit",
+      },
+      activity: activityLayout,
+    });
+    expect(
+      connection
+        .prepare("SELECT settings_json FROM shell_settings_projection WHERE projection_key = ?")
+        .get("shell-settings"),
+    ).toEqual({ settings_json: JSON.stringify(rowWithOrphanedSpacer) });
+
+    // Corrupted persisted Projects layouts still fail strict decoding instead of being masked.
+    for (const corruptProjects of [
+      {
+        lines: {
+          top: [{ kind: "field", field: "project-icon" }],
+          middle: [],
+          bottom: [],
+        },
+        rowHeight: "fit",
+      },
+      {
+        lines: {
+          top: [
+            { kind: "field", field: "title", display: "one-line" },
+            { kind: "field", field: "project-icon", unexpected: true },
+          ],
+          middle: [],
+          bottom: [],
+        },
+        rowHeight: "fit",
+      },
+    ]) {
+      connection.prepare("UPDATE shell_settings_projection SET settings_json = ?").run(
+        JSON.stringify({
+          ...settings,
+          sidebarRowLayouts: {
+            projects: corruptProjects,
+            activity: activityLayout,
+          },
+        }),
+      );
+      expect(() => readShellSettings(connection)).toThrow();
+    }
+    connection.close();
+  });
+
   it("upcasts unsupported persisted tab kinds while replaying the journal", () => {
     const connection = openConnection();
     const runtime = createPhase1RuntimeRegistries();

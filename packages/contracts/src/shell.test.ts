@@ -17,6 +17,7 @@ import {
   decodeReplyDetailReading,
   decodeShellSettings,
   decodeShellSettingsReplaced,
+  decodeShellSettingsReplacement,
   decodeWindowWorkspace,
   decodeWorkspaceContextKey,
   decodeWorkspaceLayoutReplaced,
@@ -1732,33 +1733,53 @@ describe("Strict-only messaging and Browser wait limits", () => {
   });
 
   it("rejects Activity-only project identity fields inside the Projects sidebar row layout", () => {
+    const activity = {
+      lines: {
+        top: [
+          { kind: "field", field: "project-icon" },
+          { kind: "field", field: "title", display: "one-line" },
+        ],
+        middle: [{ kind: "field", field: "project-name" }],
+        bottom: [],
+      },
+      rowHeight: "fit",
+    } as const;
+
     for (const field of ["project-icon", "project-name"] as const) {
-      expect(() =>
-        decodeShellSettings({
+      for (const line of ["top", "middle", "bottom"] as const) {
+        const candidate = {
           ...settings,
           sidebarRowLayouts: {
             projects: {
               lines: {
-                top: [
-                  { kind: "field", field: "title", display: "one-line" },
-                  { kind: "field", field },
-                ],
-                middle: [],
-                bottom: [],
+                top:
+                  line === "top"
+                    ? [
+                        { kind: "field", field: "title", display: "one-line" },
+                        { kind: "field", field },
+                      ]
+                    : [{ kind: "field", field: "title", display: "one-line" }],
+                middle: line === "middle" ? [{ kind: "field", field }] : [],
+                bottom: line === "bottom" ? [{ kind: "field", field }] : [],
               },
               rowHeight: "fit",
             },
-            activity: {
-              lines: {
-                top: [{ kind: "field", field: "title", display: "one-line" }],
-                middle: [],
-                bottom: [],
-              },
-              rowHeight: "fit",
-            },
+            activity,
           },
-        }),
-      ).toThrow();
+        };
+        expect(() => decodeShellSettings(candidate)).toThrow();
+        expect(() =>
+          decodeShellSettingsReplacement({ expectedVersion: 1, settings: candidate }),
+        ).toThrow();
+        expect(() =>
+          decodeShellCommand({
+            kind: "replace-settings",
+            windowId: ids.window,
+            expectedVersion: 1,
+            settings: candidate,
+          }),
+        ).toThrow();
+      }
     }
   });
 });
