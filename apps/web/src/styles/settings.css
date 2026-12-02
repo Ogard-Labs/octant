@@ -3632,6 +3632,25 @@ html[data-octant-increased-contrast="true"]
   padding: 0 var(--oct-space-4) var(--oct-space-3);
 }
 
+/* Inline row notices, release/channel notes, and disclosures inside an open
+   Settings card share the rows' 16px horizontal inset and 12px block rhythm
+   instead of colliding with the card's corners or touching its edge. */
+:is(.settings-view, .first-run) .settings-card-section--open > .setgroup > .callout--row {
+  align-items: center;
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+
+.settings-view .settings-card-section--open > .setgroup > .app-update__offer-notes {
+  margin: 0;
+  max-width: none;
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+
+.settings-view .settings-card-section--open > .setgroup > .app-update__disclosure {
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+
 /* A label that carries actions on its own line pads the same way. */
 .settings-view .settings-card-section.settings-card-section--open > :is(legend, summary) {
   padding: 0 0 var(--oct-space-3);
