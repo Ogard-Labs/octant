@@ -28,8 +28,8 @@ interface ModelLease {
   readonly disposeWhenUnused: boolean;
   readonly model: monaco.editor.ITextModel;
   controlledUpdateDepth: number;
-  lastKnownValue?: string;
-  lastKnownVersionId?: number;
+  lastKnownValue?: string | undefined;
+  lastKnownVersionId?: number | undefined;
   references: number;
 }
 
@@ -98,7 +98,7 @@ export const mount: MonacoAdapterRuntime["mount"] = (element, options) => {
     if (lease.controlledUpdateDepth === 0) {
       const value = lease.model.getValue(undefined, true);
       lease.lastKnownValue = value;
-      lease.lastKnownVersionId = lease.model.getAlternativeVersionId();
+      lease.lastKnownVersionId = modelVersionId(lease.model);
       options.onChange(value);
     }
   });
@@ -747,9 +747,21 @@ function releaseModelLease(key: string, lease: ModelLease): void {
   if (lease.disposeWhenUnused) lease.model.dispose();
 }
 
+function modelVersionId(model: monaco.editor.ITextModel): number | undefined {
+  return typeof model.getAlternativeVersionId === "function"
+    ? model.getAlternativeVersionId()
+    : undefined;
+}
+
 function setControlledValue(lease: ModelLease, value: string): void {
-  const versionId = lease.model.getAlternativeVersionId();
-  if (lease.lastKnownVersionId === versionId && lease.lastKnownValue === value) return;
+  const versionId = modelVersionId(lease.model);
+  if (
+    versionId !== undefined &&
+    lease.lastKnownVersionId === versionId &&
+    lease.lastKnownValue === value
+  ) {
+    return;
+  }
   if (lease.model.getValue(undefined, true) === value) {
     lease.lastKnownValue = value;
     lease.lastKnownVersionId = versionId;
@@ -759,7 +771,7 @@ function setControlledValue(lease: ModelLease, value: string): void {
   try {
     lease.model.setValue(value);
     lease.lastKnownValue = value;
-    lease.lastKnownVersionId = lease.model.getAlternativeVersionId();
+    lease.lastKnownVersionId = modelVersionId(lease.model);
   } finally {
     lease.controlledUpdateDepth -= 1;
   }

@@ -249,16 +249,21 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-inline-start: var(--oct-space-1);
+  max-width: 0;
+  margin-inline-start: 0;
   opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
+  overflow: hidden;
+  transition:
+    max-width var(--oct-motion-fast) var(--oct-ease-standard),
+    opacity var(--oct-motion-fast) var(--oct-ease-standard),
+    margin-inline-start var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
 .sidebar-row-layout-chip:hover .sidebar-row-layout-chip__actions,
 .sidebar-row-layout-chip:focus-within .sidebar-row-layout-chip__actions {
+  max-width: 124px;
+  margin-inline-start: var(--oct-space-1);
   opacity: 1;
-  pointer-events: auto;
 }
 
 .sidebar-row-layout-note {

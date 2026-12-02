@@ -1102,8 +1102,7 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   transform-origin: center;
 }
 
-.app-backdrop__flowing[data-engine="webgl"]
-  :is(.app-backdrop__flowing-fallback, .app-backdrop__flowing-grain) {
+.app-backdrop__flowing[data-engine="webgl"] .app-backdrop__flowing-fallback {
   display: none;
 }
 

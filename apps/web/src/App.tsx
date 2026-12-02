@@ -7466,6 +7466,13 @@ function LaunchedShell(
       ? (project.extraFolders ?? []).map((folder) => folder.canonicalRoot)
       : NO_PROJECT_EXTRA_FOLDERS;
   }, [projectController.projects, activeProjectId]);
+  const benchmarkAdviceValue = useMemo(
+    () => ({
+      client: launchedClients.benchmarksClient,
+      projects: projectController.allProjects,
+    }),
+    [launchedClients.benchmarksClient, projectController.allProjects],
+  );
 
   if (controller.status === "loading") {
     return (
@@ -11139,14 +11146,6 @@ function LaunchedShell(
         excludedSessions={visibleComputerUseSessions}
       />
     </>
-  );
-
-  const benchmarkAdviceValue = useMemo(
-    () => ({
-      client: launchedClients.benchmarksClient,
-      projects: projectController.allProjects,
-    }),
-    [launchedClients.benchmarksClient, projectController.allProjects],
   );
 
   return (

@@ -39,9 +39,10 @@ export function HostNoticeToasts(props: {
         if (inflight !== undefined) return inflight;
         const pending = props.host.status();
         inflight = pending;
-        void pending.finally(() => {
+        const clear = () => {
           if (inflight === pending) inflight = undefined;
-        });
+        };
+        void pending.then(clear, clear);
         return pending;
       },
     };

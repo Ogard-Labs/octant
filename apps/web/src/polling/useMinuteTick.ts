@@ -4,13 +4,17 @@ import { scheduleVisibleInterval } from "./documentVisibility";
 const MINUTE_MS = 60_000;
 
 const listeners = new Set<() => void>();
-let currentTick = new Date();
+let currentTick: Date | undefined;
 let stopClock: (() => void) | undefined;
 
 function subscribeMinuteTick(listener: () => void): () => void {
   listeners.add(listener);
   if (stopClock === undefined) {
-    currentTick = new Date();
+    const next = new Date();
+    if (currentTick === undefined || Math.abs(next.getTime() - currentTick.getTime()) >= 1_000) {
+      currentTick = next;
+      for (const notify of listeners) notify();
+    }
     stopClock = scheduleVisibleInterval(() => {
       currentTick = new Date();
       for (const notify of listeners) notify();
@@ -18,14 +22,18 @@ function subscribeMinuteTick(listener: () => void): () => void {
   }
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0 && stopClock !== undefined) {
-      stopClock();
-      stopClock = undefined;
+    if (listeners.size === 0) {
+      if (stopClock !== undefined) {
+        stopClock();
+        stopClock = undefined;
+      }
+      currentTick = undefined;
     }
   };
 }
 
 function getMinuteTickSnapshot(): Date {
+  currentTick ??= new Date();
   return currentTick;
 }
 

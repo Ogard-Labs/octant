@@ -137,15 +137,15 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
 
   useEffect(() => setResult(props.result), [props.result]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    return () => {
       if (resizeTimer.current !== undefined) {
         clearTimeout(resizeTimer.current);
         resizeTimer.current = undefined;
       }
-    },
-    [],
-  );
+      pendingResize.current = undefined;
+    };
+  }, [result.terminalId]);
 
   useEffect(() => {
     let active = true;
@@ -444,7 +444,14 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const enqueueResize = (columns: number, rows: number) => {
     const terminalId = latestTerminalId.current;
     const key = `${String(terminalId)}:${String(columns)}x${String(rows)}`;
-    if (lastResized.current === key) return;
+    if (lastResized.current === key) {
+      if (resizeTimer.current !== undefined) {
+        clearTimeout(resizeTimer.current);
+        resizeTimer.current = undefined;
+      }
+      pendingResize.current = undefined;
+      return;
+    }
     pendingResize.current = { terminalId, columns, rows };
     if (resizeTimer.current !== undefined) clearTimeout(resizeTimer.current);
     resizeTimer.current = setTimeout(() => {

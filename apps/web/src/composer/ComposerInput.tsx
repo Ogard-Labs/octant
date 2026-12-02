@@ -586,11 +586,12 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     const findInlineRef = useRef(inlineChips?.find);
     findInlineRef.current = inlineChips?.find;
 
-    // Native DOM listeners (beforeinput, change) run outside React's synthetic
-    // event batching, so they flush synchronously to stay ahead of an immediate
-    // Enter key; React's own `onInput` already commits discretely before the
-    // next event and skips `flushSync` so `onChange` and `tick` share one render.
-    const report = (root: ComposerInputElement, typed = true, sync = true) => {
+    // React re-renders a controlled text field synchronously after each change,
+    // so its caller's state is current before the next key arrives; the prompt
+    // reports its changes the same way, or an Enter right after typing would
+    // send the draft as it was before. Batching `tick` inside the same
+    // `flushSync` keeps `onChange` and the local version update in one commit.
+    const report = (root: ComposerInputElement, typed = true, withTick = false) => {
       // Only the person's own edits come through here: typing, paste, cut, undo,
       // and dictation. A value a caller writes does not, and undoing back to one
       // is not typing it. A quote's words are not the person's, so a draft that
@@ -603,11 +604,10 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       } else {
         composerTextReplaced(scopeRef.current, modelRef.current);
       }
-      if (sync) {
-        flushSync(() => onChangeRef.current?.({ target: root, currentTarget: root }));
-      } else {
+      flushSync(() => {
         onChangeRef.current?.({ target: root, currentTarget: root });
-      }
+        if (withTick) tick();
+      });
     };
 
     const nextKey = useCallback(() => {
@@ -694,7 +694,6 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         readonly typing: boolean;
         readonly resultQuotes: ReadonlyArray<ResultQuotePlace>;
         readonly pastedQuotes?: ReadonlyArray<string>;
-        readonly sync?: boolean;
       },
     ) => {
       const root = rootRef.current;
@@ -725,8 +724,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       lastSelectionRef.current = { start: caret, end: caret };
       remember({ value: next, caret, typed: true, resultQuotes }, options.typing);
       reportedRef.current = next;
-      report(root, true, options.sync ?? true);
-      tick();
+      report(root, true, true);
     };
 
     const replaceSelection = (
@@ -1178,7 +1176,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     );
     const commitDomInput = (
       root: ComposerInputElement,
-      options: { readonly deleteHeld?: boolean; readonly sync: boolean },
+      options: { readonly deleteHeld?: boolean; readonly tickIfUnchanged?: boolean },
     ) => {
       const read = serialize(root);
       const next =
@@ -1189,7 +1187,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
           : read;
       const caret = Math.min(readSelection(root)?.start ?? next.length, next.length);
       if (next === modelRef.current && next === reportedRef.current) {
-        if (options.sync) tick();
+        if (options.tickIfUnchanged) tick();
         return;
       }
       const chipsChanged =
@@ -1202,13 +1200,13 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         const start = offsetOf(root, node, 0);
         return [{ ...chip.result, start, end: start + chip.text.length }];
       });
-      emit(next, caret, { typing: !chipsChanged, resultQuotes, sync: options.sync });
+      emit(next, caret, { typing: !chipsChanged, resultQuotes });
     };
     const commitCompositionRef = useRef((root: ComposerInputElement) => {
-      commitDomInput(root, { sync: true });
+      commitDomInput(root, { tickIfUnchanged: true });
     });
     commitCompositionRef.current = (root: ComposerInputElement) => {
-      commitDomInput(root, { sync: true });
+      commitDomInput(root, { tickIfUnchanged: true });
     };
 
     const element = createElement(TAG_NAME, {
@@ -1371,7 +1369,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         const deleteHeld =
           event.nativeEvent instanceof InputEvent &&
           event.nativeEvent.inputType.startsWith("delete");
-        commitDomInput(root, { deleteHeld, sync: false });
+        commitDomInput(root, { deleteHeld });
       },
     });
 

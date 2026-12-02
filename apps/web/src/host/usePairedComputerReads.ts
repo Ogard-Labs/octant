@@ -41,6 +41,7 @@ export function usePairedComputerReads(input: {
   const onRefreshStarted = useRef(input.onRefreshStarted);
   onRefreshStarted.current = input.onRefreshStarted;
   const [items, setItems] = useState<ReadonlyArray<FederatedReadItem>>([]);
+  const lastItemsRef = useRef<ReadonlyArray<FederatedReadItem>>(items);
   useEffect(() => {
     if (transports === undefined || cache === undefined) return;
     let running = false;
@@ -75,13 +76,11 @@ export function usePairedComputerReads(input: {
         });
         if (!stopped) {
           const next = mergeAllHostsReadModels(cache.list()).items;
-          let changed = false;
-          setItems((current) => {
-            if (samePollingData(current, next)) return current;
-            changed = true;
-            return next;
-          });
-          if (changed) onChange?.();
+          if (!samePollingData(lastItemsRef.current, next)) {
+            lastItemsRef.current = next;
+            setItems(next);
+            onChange?.();
+          }
         }
       } finally {
         running = false;
