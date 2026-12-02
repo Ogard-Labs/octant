@@ -1,5 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { lazy, Suspense, useEffect, useMemo, useState, useRef } from "react";
+import { lazy, memo, Suspense, useEffect, useMemo, useState, useRef } from "react";
 import type { GitHistoryClient } from "@octant/client-runtime/git-history-client";
 import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
 import type { GitHistoryDetail } from "@octant/contracts/git-history";
@@ -214,19 +214,25 @@ export function WhitespaceToggle(props: {
   );
 }
 
-function CommitFileDiff(props: { readonly file: ParsedDiffFile; readonly initiallyOpen: boolean }) {
+const CommitFileDiff = memo(function CommitFileDiff(props: {
+  readonly file: ParsedDiffFile;
+  readonly initiallyOpen: boolean;
+}) {
   const [open, setOpen] = useState(props.initiallyOpen);
-  const lineCount = props.file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0);
-  let remaining = 2000;
-  const visible: ParsedDiffFile = {
-    ...props.file,
-    hunks: props.file.hunks.flatMap((hunk) => {
-      if (remaining === 0) return [];
-      const lines = hunk.lines.slice(0, remaining);
-      remaining -= lines.length;
-      return [{ ...hunk, lines }];
-    }),
-  };
+  const { lineCount, visibleFiles } = useMemo(() => {
+    const count = props.file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0);
+    let remaining = 2000;
+    const visible: ParsedDiffFile = {
+      ...props.file,
+      hunks: props.file.hunks.flatMap((hunk) => {
+        if (remaining === 0) return [];
+        const lines = hunk.lines.slice(0, remaining);
+        remaining -= lines.length;
+        return [{ ...hunk, lines }];
+      }),
+    };
+    return { lineCount: count, visibleFiles: [visible] as const };
+  }, [props.file]);
   return (
     <OctantCollapsible
       onToggle={(event) => setOpen(event.currentTarget.open)}
@@ -244,7 +250,7 @@ function CommitFileDiff(props: { readonly file: ParsedDiffFile; readonly initial
     >
       {open ? (
         <>
-          <UnifiedDiffList files={[visible]} />
+          <UnifiedDiffList files={visibleFiles} />
           {lineCount > 2000 ? (
             <p className="git-history__notice">
               Showing the first 2,000 diff lines. Use Side by side to inspect the full available
@@ -255,4 +261,4 @@ function CommitFileDiff(props: { readonly file: ParsedDiffFile; readonly initial
       ) : null}
     </OctantCollapsible>
   );
-}
+});

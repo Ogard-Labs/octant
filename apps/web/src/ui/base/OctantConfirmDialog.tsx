@@ -33,10 +33,7 @@ export function OctantConfirmDialog(props: {
       initialFocus={cancel}
       {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
       onClose={() => {
-        if (!props.pending) {
-          props.onCancel();
-          queueMicrotask(() => props.restoreFocus?.current?.focus());
-        }
+        if (!props.pending) props.onCancel();
       }}
     >
       <h2 className="octant-confirmation__title" id={titleId}>

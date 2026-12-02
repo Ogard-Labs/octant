@@ -16,6 +16,7 @@ export function useReplyDetailShortcut(onCycle: () => boolean): void {
   latest.current = onCycle;
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || event.isComposing) return;
       if (matchKeybinding(keybindings, event, isApplePlatform()) !== "reply-detail-cycle") return;
       if (latest.current()) event.preventDefault();
     }

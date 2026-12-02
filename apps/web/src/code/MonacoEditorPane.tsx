@@ -152,6 +152,7 @@ export interface MonacoEditorPaneProps {
 
 export interface CodeEditorDraftStore {
   readonly error?: () => string | undefined;
+  readonly subscribeError?: (listener: (error: string | undefined) => void) => () => void;
   readonly clear: (key: string) => void;
   readonly read: (key: string) => string | undefined;
   readonly write: (key: string, value: string) => void;
@@ -236,6 +237,19 @@ function AvailableEditor(
   const savingRef = useRef(false);
   const editorSave = useRef<(() => Promise<void>) | undefined>(undefined);
   const [message, setMessage] = useState<string>();
+  useEffect(() => {
+    let shownError: string | undefined;
+    return props.draftStore?.subscribeError?.((next) => {
+      if (next !== undefined) {
+        shownError = next;
+        setMessage(next);
+      } else if (shownError !== undefined) {
+        const clearing = shownError;
+        shownError = undefined;
+        setMessage((current) => (current === clearing ? undefined : current));
+      }
+    });
+  }, [props.draftStore]);
   const [comparison, setComparison] = useState<{
     readonly text: string;
     readonly metadata: CodeFileMetadata;

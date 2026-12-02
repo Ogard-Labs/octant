@@ -325,7 +325,18 @@ export function runFlowingField(
     return mixFlowingPalettes(fromPalette, toPalette, t);
   };
 
+  let appliedPalette: FlowingPalette | undefined;
   const applyPalette = (palette: FlowingPalette) => {
+    if (
+      appliedPalette !== undefined &&
+      appliedPalette.deep === palette.deep &&
+      appliedPalette.mid === palette.mid &&
+      appliedPalette.light === palette.light &&
+      appliedPalette.glow === palette.glow
+    ) {
+      return;
+    }
+    appliedPalette = palette;
     applyFlowingPaletteCss(root, palette);
   };
 
@@ -344,7 +355,9 @@ export function runFlowingField(
     painter?.draw(fieldTime(now), palette);
   };
 
-  const running = () => (animated || mixing) && visible && !document.hidden;
+  // In CSS fallback mode, keyframes drive the drift without a 30 Hz JS loop;
+  // JS only ticks while interpolating between palettes after a theme change.
+  const running = () => ((engine === "webgl" && animated) || mixing) && visible && !document.hidden;
 
   const tick = (now: number) => {
     frame = undefined;
@@ -367,7 +380,7 @@ export function runFlowingField(
     if (running()) schedule();
   };
 
-  const readTheme = () => {
+  const readTheme = (): boolean => {
     const next = deriveFlowingPalette(readAccentHex(root), themeMode());
     if (
       next.deep === toPalette.deep &&
@@ -375,20 +388,21 @@ export function runFlowingField(
       next.light === toPalette.light &&
       next.glow === toPalette.glow
     ) {
-      return;
+      return false;
     }
     fromPalette = currentPalette(performance.now());
     toPalette = next;
     mixStarted = performance.now();
     mixing = true;
     wake();
+    return true;
   };
 
   fit();
   applyPalette(toPalette);
   lastDrawn = performance.now();
   draw(lastDrawn);
-  if (animated) schedule();
+  if (running()) schedule();
 
   const visibility = () => {
     if (!document.hidden) wake();
@@ -416,7 +430,7 @@ export function runFlowingField(
     typeof MutationObserver === "undefined"
       ? undefined
       : new MutationObserver(() => {
-          readTheme();
+          if (!readTheme()) return;
           if (!running()) draw(performance.now());
         });
   themeObserver?.observe(document.documentElement, {

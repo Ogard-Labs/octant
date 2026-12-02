@@ -1,7 +1,41 @@
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { scheduleVisibleInterval } from "./documentVisibility";
 
 const MINUTE_MS = 60_000;
+
+const listeners = new Set<() => void>();
+let currentTick: Date | undefined;
+let stopClock: (() => void) | undefined;
+
+function subscribeMinuteTick(listener: () => void): () => void {
+  listeners.add(listener);
+  if (stopClock === undefined) {
+    const next = new Date();
+    if (currentTick === undefined || Math.abs(next.getTime() - currentTick.getTime()) >= 1_000) {
+      currentTick = next;
+      for (const notify of listeners) notify();
+    }
+    stopClock = scheduleVisibleInterval(() => {
+      currentTick = new Date();
+      for (const notify of listeners) notify();
+    }, MINUTE_MS);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      if (stopClock !== undefined) {
+        stopClock();
+        stopClock = undefined;
+      }
+      currentTick = undefined;
+    }
+  };
+}
+
+function getMinuteTickSnapshot(): Date {
+  currentTick ??= new Date();
+  return currentTick;
+}
 
 /**
  * The current time, refreshed once a minute while the document is visible.
@@ -13,9 +47,7 @@ const MINUTE_MS = 60_000;
  * see. Hidden documents do not tick; they catch up when they return.
  */
 export function useMinuteTick(): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => scheduleVisibleInterval(() => setNow(new Date()), MINUTE_MS), []);
-  return now;
+  return useSyncExternalStore(subscribeMinuteTick, getMinuteTickSnapshot, getMinuteTickSnapshot);
 }
 
 /**

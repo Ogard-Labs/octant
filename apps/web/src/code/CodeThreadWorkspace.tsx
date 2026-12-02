@@ -710,29 +710,57 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     const activeView = view;
     if (update === undefined || activeView === undefined) return;
     let disposed = false;
-    const sync = () => {
+    let frame: number | undefined;
+    let lastBounds:
+      | { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+      | undefined;
+    const syncNow = () => {
+      frame = undefined;
       if (disposed) return;
       const composer = textareaRef.current?.closest<HTMLElement>(".thread-composer");
       if (composer === undefined || composer === null) return;
-      const rect = composer.getBoundingClientRect();
-      void update(boundsInsideViewport(rect, window.innerWidth, window.innerHeight)).catch(
-        () => undefined,
+      const bounds = boundsInsideViewport(
+        composer.getBoundingClientRect(),
+        window.innerWidth,
+        window.innerHeight,
       );
+      if (
+        lastBounds !== undefined &&
+        lastBounds.x === bounds.x &&
+        lastBounds.y === bounds.y &&
+        lastBounds.width === bounds.width &&
+        lastBounds.height === bounds.height
+      ) {
+        return;
+      }
+      lastBounds = bounds;
+      void update(bounds).catch(() => undefined);
     };
-    const resize = new ResizeObserver(sync);
-    const scroll = () => sync();
+    const scheduleSync = () => {
+      if (disposed || frame !== undefined) return;
+      frame = requestAnimationFrame(syncNow);
+    };
+    const onScroll = (event: Event) => {
+      const composer = textareaRef.current?.closest<HTMLElement>(".thread-composer");
+      if (composer === undefined || composer === null) return;
+      // Only scroll containers enclosing the composer can move its viewport bounds.
+      if (event.target instanceof Node && !event.target.contains(composer)) return;
+      scheduleSync();
+    };
+    const resize = new ResizeObserver(scheduleSync);
     const composer = textareaRef.current?.closest<HTMLElement>(".thread-composer");
     if (composer !== undefined && composer !== null) {
       observeComposerPlacement(composer, resize);
     }
-    window.addEventListener("resize", sync);
-    window.addEventListener("scroll", scroll, true);
-    sync();
+    window.addEventListener("resize", scheduleSync);
+    window.addEventListener("scroll", onScroll, true);
+    syncNow();
     return () => {
       disposed = true;
+      if (frame !== undefined) cancelAnimationFrame(frame);
       resize.disconnect();
-      window.removeEventListener("resize", sync);
-      window.removeEventListener("scroll", scroll, true);
+      window.removeEventListener("resize", scheduleSync);
+      window.removeEventListener("scroll", onScroll, true);
       const cancel = props.cancelApproval;
       if (cancel !== undefined) void cancel().catch(() => undefined);
     };

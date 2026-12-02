@@ -1110,8 +1110,12 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   display: none;
 }
 
-.app-backdrop__flowing[data-engine="css"][data-animated="true"] .app-backdrop__flowing-fallback {
-  animation: octant-flowing-drift var(--oct-motion-flowing) ease-in-out infinite alternate;
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-octant-reduced-motion="true"])
+    .app-backdrop__flowing[data-engine="css"][data-animated="true"]
+    .app-backdrop__flowing-fallback {
+    animation: octant-flowing-drift var(--oct-motion-flowing) ease-in-out infinite alternate;
+  }
 }
 
 .app-backdrop__flowing-grain {
@@ -1133,21 +1137,12 @@ html[data-octant-reduced-motion="true"]
   .app-backdrop__flowing-fallback {
   animation: none;
 }
-
 @keyframes octant-flowing-drift {
   from {
-    background-position:
-      12% 8%,
-      40% 42%,
-      28% 22%,
-      0% 0%;
+    transform: translate3d(-4%, -3%, 0) scale(1.22);
   }
   to {
-    background-position:
-      78% 72%,
-      62% 58%,
-      48% 44%,
-      0% 0%;
+    transform: translate3d(4%, 3%, 0) scale(1.22);
   }
 }
 

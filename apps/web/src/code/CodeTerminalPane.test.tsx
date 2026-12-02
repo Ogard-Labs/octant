@@ -133,6 +133,31 @@ describe("CodeTerminalPane", () => {
     );
   });
 
+  it("cancels a pending resize when the terminal returns to its last sent dimensions", async () => {
+    const client = codeClient({ evidence: "ready\n" });
+    const runtime = xtermRuntime();
+    render(
+      <CodeTerminalPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        loadRuntime={runtime.loadRuntime}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+
+    await waitFor(() => expect(runtime.options?.output).toBe("ready\n"));
+    runtime.options?.onResize(120, 40);
+    await waitFor(() => expect(client.executeOperation).toHaveBeenCalledTimes(1));
+
+    // Resize away and back within the debounce window: the stale 100x30 resize must not fire.
+    runtime.options?.onResize(100, 30);
+    runtime.options?.onResize(120, 40);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(client.executeOperation).toHaveBeenCalledTimes(1);
+  });
+
   it("makes Plan replay read-only and shows truncation and exit evidence", async () => {
     const client = codeClient({ evidence: "older output" });
     const runtime = xtermRuntime();

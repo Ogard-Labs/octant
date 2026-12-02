@@ -1,4 +1,5 @@
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { samePollingData } from "../polling/samePollingData";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { HostRestartRecovery } from "@octant/contracts/host-control";
 import {
@@ -54,7 +55,11 @@ export function useHostRestartNotice(
     const read = () => {
       client.status().then(
         (status) => {
-          if (!cancelled) setRecovery(status.restartRecovery);
+          if (!cancelled) {
+            setRecovery((current) =>
+              samePollingData(current, status.restartRecovery) ? current : status.restartRecovery,
+            );
+          }
         },
         () => undefined,
       );

@@ -11,6 +11,7 @@ import { pairedComputerReadItems } from "@octant/client-runtime/paired-computer-
 import { createPendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import { useEffect, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { samePollingData } from "../polling/samePollingData";
 
 /** Often enough that a thread started elsewhere shows up while the person looks, rarely enough for a paired session. */
 const REFRESH_MS = 15_000;
@@ -40,6 +41,7 @@ export function usePairedComputerReads(input: {
   const onRefreshStarted = useRef(input.onRefreshStarted);
   onRefreshStarted.current = input.onRefreshStarted;
   const [items, setItems] = useState<ReadonlyArray<FederatedReadItem>>([]);
+  const lastItemsRef = useRef<ReadonlyArray<FederatedReadItem>>(items);
   useEffect(() => {
     if (transports === undefined || cache === undefined) return;
     let running = false;
@@ -73,8 +75,12 @@ export function usePairedComputerReads(input: {
           },
         });
         if (!stopped) {
-          setItems(mergeAllHostsReadModels(cache.list()).items);
-          onChange?.();
+          const next = mergeAllHostsReadModels(cache.list()).items;
+          if (!samePollingData(lastItemsRef.current, next)) {
+            lastItemsRef.current = next;
+            setItems(next);
+            onChange?.();
+          }
         }
       } finally {
         running = false;

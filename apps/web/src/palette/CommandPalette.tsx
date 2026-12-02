@@ -75,8 +75,6 @@ export function CommandPalette() {
   const apple = isApplePlatform();
   const inputRef = useRef<HTMLInputElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-  const keyboardNavRef = useRef(false);
-  const lastPointerRef = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const available = commands.length > 0;
@@ -84,6 +82,7 @@ export function CommandPalette() {
   useEffect(() => {
     if (!available) return;
     function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || event.isComposing) return;
       if (!isCommandPaletteEvent(event, keybindings)) return;
       event.preventDefault();
       if (open) {
@@ -154,6 +153,11 @@ export function CommandPalette() {
     onActivate: (index) => run(results[index]),
   });
   const active = listbox.activeIndex;
+  const activeCommandIdRef = useRef<string | undefined>(undefined);
+  const previousResultsRef = useRef(results);
+  const lastPointerPositionRef = useRef<
+    { readonly x: number; readonly y: number; readonly target: EventTarget } | undefined
+  >(undefined);
   const statusMessage =
     results.length === 0
       ? "No matching command."
@@ -162,8 +166,35 @@ export function CommandPalette() {
   const resetActiveIndexRef = useRef(listbox.setActiveIndex);
   resetActiveIndexRef.current = listbox.setActiveIndex;
   useEffect(() => {
-    if (open) resetActiveIndexRef.current(0);
+    if (open) {
+      activeCommandIdRef.current = undefined;
+      lastPointerPositionRef.current = undefined;
+      resetActiveIndexRef.current(0);
+    }
   }, [open]);
+
+  // Preserve the user's highlighted command when async Needs you items prepend
+  // above it after the palette has already opened.
+  useEffect(() => {
+    if (!open) {
+      previousResultsRef.current = results;
+      activeCommandIdRef.current = undefined;
+      return;
+    }
+    const resultsChanged = previousResultsRef.current !== results;
+    previousResultsRef.current = results;
+    if (resultsChanged) {
+      const previousId = activeCommandIdRef.current;
+      if (previousId !== undefined) {
+        const movedIndex = indexOfCommand.get(previousId);
+        if (movedIndex !== undefined && movedIndex !== active) {
+          resetActiveIndexRef.current(movedIndex);
+          return;
+        }
+      }
+    }
+    activeCommandIdRef.current = results[active]?.id;
+  }, [active, indexOfCommand, open, results]);
 
   return (
     <OctantDialogPresence>
@@ -186,20 +217,11 @@ export function CommandPalette() {
               controlsId={RESULTS_ID}
               expanded={results.length > 0}
               onChange={(event) => {
+                activeCommandIdRef.current = undefined;
                 setQuery(event.target.value);
                 listbox.setActiveIndex(0);
               }}
-              onKeyDown={(event) => {
-                if (
-                  event.key === "ArrowDown" ||
-                  event.key === "ArrowUp" ||
-                  event.key === "Home" ||
-                  event.key === "End"
-                ) {
-                  keyboardNavRef.current = true;
-                }
-                listbox.handleKeyDown(event);
-              }}
+              onKeyDown={(event) => listbox.handleKeyDown(event)}
               placeholder="Search commands"
               ref={inputRef}
               value={query}
@@ -247,17 +269,22 @@ export function CommandPalette() {
                       key={command.id}
                       onClick={() => run(command)}
                       onMouseMove={(event) => {
-                        const prev = lastPointerRef.current;
+                        const previous = lastPointerPositionRef.current;
                         if (
-                          keyboardNavRef.current &&
-                          prev !== undefined &&
-                          prev.x === event.clientX &&
-                          prev.y === event.clientY
+                          previous !== undefined &&
+                          previous.x === event.clientX &&
+                          previous.y === event.clientY &&
+                          (event.clientX !== 0 ||
+                            event.clientY !== 0 ||
+                            event.currentTarget === previous.target)
                         ) {
                           return;
                         }
-                        lastPointerRef.current = { x: event.clientX, y: event.clientY };
-                        keyboardNavRef.current = false;
+                        lastPointerPositionRef.current = {
+                          x: event.clientX,
+                          y: event.clientY,
+                          target: event.currentTarget,
+                        };
                         listbox.setActiveIndex(index);
                       }}
                       selected={index === active}

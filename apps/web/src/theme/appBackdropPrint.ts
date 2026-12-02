@@ -346,12 +346,12 @@ export function runMovingPrint(
 
   // The ink and accent only move when the theme rewrites the root element,
   // which the observer below reports, so they are read then, not per frame.
-  const readTheme = () => {
+  const readTheme = (): boolean => {
     const style = getComputedStyle(canvas);
-    ink = parseColor(style.color) ?? [128, 128, 128];
-    accent = parseColor(style.getPropertyValue("--octant-accent").trim()) ?? ink;
-    const dark = isDarkPage(ink);
-    page =
+    const nextInk = parseColor(style.color) ?? [128, 128, 128];
+    const nextAccent = parseColor(style.getPropertyValue("--octant-accent").trim()) ?? nextInk;
+    const dark = isDarkPage(nextInk);
+    const nextPage =
       source.scene === "ridges"
         ? dark
           ? RIDGES_DARK_PAGE
@@ -359,6 +359,18 @@ export function runMovingPrint(
         : dark
           ? DARK_PAGE
           : LIGHT_PAGE;
+    const changed =
+      nextInk[0] !== ink[0] ||
+      nextInk[1] !== ink[1] ||
+      nextInk[2] !== ink[2] ||
+      nextAccent[0] !== accent[0] ||
+      nextAccent[1] !== accent[1] ||
+      nextAccent[2] !== accent[2] ||
+      nextPage !== page;
+    ink = nextInk;
+    accent = nextAccent;
+    page = nextPage;
+    return changed;
   };
 
   const fit = () => {
@@ -549,7 +561,7 @@ export function runMovingPrint(
   // A scene keeps drifting and a wave runs at twice its pace; a picture has
   // nothing to move between waves, so it rests until the next click.
   const scheduleNext = () => {
-    if (!begun || document.hidden || !onScreen) return;
+    if (!animated || !begun || document.hidden || !onScreen) return;
     const waving = ripples.length > 0;
     if (!waving && picture !== undefined) return;
     schedule(waving ? WAVE_FRAME_MS : IDLE_FRAME_MS);
@@ -595,12 +607,21 @@ export function runMovingPrint(
     window.addEventListener("pointerdown", wave, { passive: true });
     document.addEventListener("visibilitychange", visibility);
   }
+  let refitFrame: number | undefined;
   const refit = () => {
-    if (!begun) return;
+    if (!begun || stopped) return;
     fit();
     draw(performance.now());
   };
-  const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(refit);
+  const scheduleRefit = () => {
+    if (!begun || stopped || refitFrame !== undefined) return;
+    refitFrame = requestAnimationFrame(() => {
+      refitFrame = undefined;
+      refit();
+    });
+  };
+  const observer =
+    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleRefit);
   observer?.observe(canvas);
   const screenObserver =
     typeof IntersectionObserver === "undefined"
@@ -613,14 +634,14 @@ export function runMovingPrint(
           else halt();
         });
   screenObserver?.observe(canvas);
-  const stopPixelRatio = watchDisplayPixelRatio(refit);
+  const stopPixelRatio = watchDisplayPixelRatio(scheduleRefit);
   // The ink and accent are copied into pixels, so a theme switch redraws.
   const themeObserver =
     typeof MutationObserver === "undefined"
       ? undefined
       : new MutationObserver(() => {
-          if (!begun) return;
-          readTheme();
+          if (!begun || stopped) return;
+          if (!readTheme()) return;
           draw(performance.now());
         });
   themeObserver?.observe(document.documentElement, {
@@ -630,6 +651,7 @@ export function runMovingPrint(
   return () => {
     stopped = true;
     halt();
+    if (refitFrame !== undefined) cancelAnimationFrame(refitFrame);
     if (idle !== undefined) {
       if (hasIdle) window.cancelIdleCallback(idle);
       else window.clearTimeout(idle);

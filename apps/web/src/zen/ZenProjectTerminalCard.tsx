@@ -9,7 +9,11 @@ import type {
 import { MoreHorizontal } from "../ui/icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { withoutTerminalQueries } from "../code/terminalQueries";
-import { XtermTerminalAdapter, type XtermAdapterRuntime } from "../code/XtermTerminalAdapter";
+import {
+  XtermTerminalAdapter,
+  type TerminalOutputSink,
+  type XtermAdapterRuntime,
+} from "../code/XtermTerminalAdapter";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -68,7 +72,9 @@ export interface ZenProjectTerminalCardProps {
 export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
   const { client, projectId, terminalId, live } = props;
   const [terminal, setTerminal] = useState<ProjectTerminalView>();
-  const [output, setOutput] = useState("");
+  const [initialOutput, setInitialOutput] = useState("");
+  const outputRef = useRef("");
+  const outputSinkRef = useRef<TerminalOutputSink | undefined>(undefined);
   const [failure, setFailure] = useState<string>();
   const [endedByRestart, setEndedByRestart] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -104,7 +110,9 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
       // On return the terminal is drawn again from this text before the
       // attach answers, so a question answered while live would be answered
       // twice. Out of its slot the card draws nothing in the meantime.
-      setOutput(withoutTerminalQueries);
+      const scrubbed = withoutTerminalQueries(outputRef.current);
+      outputRef.current = scrubbed;
+      setInitialOutput(scrubbed);
       return;
     }
     const controller = new AbortController();
@@ -154,11 +162,20 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
             latestProps.current.startedHere === true && attachedTo.current !== String(terminalId);
           attachedTo.current = String(terminalId);
           const text = read?.text ?? "";
-          setOutput(answersStart ? text : withoutTerminalQueries(text));
+          const opening = answersStart ? text : withoutTerminalQueries(text);
+          outputRef.current = opening;
+          if (outputSinkRef.current !== undefined) outputSinkRef.current.replace(opening);
+          else setInitialOutput(opening);
           if (answersStart) latestProps.current.onStartDrawn?.();
           first = false;
         } else if (read !== undefined && read.text.length > 0) {
-          setOutput((current) => (read.replace ? read.text : `${current}${read.text}`));
+          outputRef.current = read.replace ? read.text : `${outputRef.current}${read.text}`;
+          if (outputSinkRef.current !== undefined) {
+            if (read.replace) outputSinkRef.current.replace(read.text);
+            else outputSinkRef.current.append(read.text);
+          } else {
+            setInitialOutput(outputRef.current);
+          }
         }
         if (read !== undefined) cursor.current = read.characters;
         setTerminal(result.terminal);
@@ -334,8 +351,11 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
         interactive={running}
         {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
         onData={write}
+        onOutputSink={(sink) => {
+          outputSinkRef.current = sink;
+        }}
         onResize={resize}
-        output={output}
+        output={initialOutput}
       />
     </section>
   );

@@ -799,8 +799,13 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
           onDragOver={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            setDragOverZone(line);
-            setDropTarget({ line, index, edge: chipDropEdge(event) });
+            const edge = chipDropEdge(event);
+            setDragOverZone((current) => (current === line ? current : line));
+            setDropTarget((current) =>
+              current?.line === line && current.index === index && current.edge === edge
+                ? current
+                : { line, index, edge },
+            );
           }}
           onDragStart={(event) => handleDragStart({ zone: line, index }, event)}
           onDrop={(event) => handleDropOnChip(line, index, event)}
@@ -889,8 +894,13 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
         onDragOver={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          setDragOverZone(line);
-          setDropTarget({ line, index, edge: chipDropEdge(event) });
+          const edge = chipDropEdge(event);
+          setDragOverZone((current) => (current === line ? current : line));
+          setDropTarget((current) =>
+            current?.line === line && current.index === index && current.edge === edge
+              ? current
+              : { line, index, edge },
+          );
         }}
         onDragStart={(event) => handleDragStart({ zone: line, index }, event)}
         onDrop={(event) => handleDropOnChip(line, index, event)}

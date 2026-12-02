@@ -24,6 +24,12 @@ describe("Markdown", () => {
     expect(split).toBe(whole);
   });
 
+  it("keeps block splitting active when a bracketed colon line lives inside fenced code", () => {
+    const doc =
+      "First paragraph.\n\n```ts\ninterface Dict {\n  [key: string]: unknown;\n}\n```\n\nSecond paragraph.";
+    expect(settledMarkdownBlocks(doc)).toHaveLength(3);
+  });
+
   it("splits settled paragraphs so only the trailing block parses again", () => {
     expect(settledMarkdownBlocks("One.\n\nTwo.\n\nThr")).toEqual(["One.\n", "Two.\n", "Thr"]);
   });

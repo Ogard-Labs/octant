@@ -176,6 +176,7 @@ import type { ProjectViewFilterKit } from "./ProjectViewFilterMenuItems";
 import type { ProjectActionsMenuProps } from "./ProjectActionsMenuItems";
 import {
   lazy,
+  memo,
   Suspense,
   useContext,
   useEffect,
@@ -185,6 +186,8 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+
+const EMPTY_LINEAGE_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
 
 type ThreadGroupId = "recents" | "all" | "unfiled";
 
@@ -1094,7 +1097,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                       counted={arrangement === "status"}
                       groups={activity.groups}
                       mode={activityMode}
-                      lineageThreads={everyListedThread ?? []}
+                      lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
                       onSelectThread={props.onSelectThread!}
                       searching={searching}
                     />
@@ -1218,7 +1221,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                       actions={props.threadActions ?? {}}
                       counted
                       groups={[{ id: "working", label: "Working", threads: activity.working }]}
-                      lineageThreads={everyListedThread ?? []}
+                      lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
                       mode={activityMode}
                       onSelectThread={onSelectThread}
                       searching={searching}
@@ -1764,6 +1767,10 @@ function ActivityThreadList(props: {
     setFoldedStatusGroups(next);
     writeFoldedStatusGroups(next, mode);
   }
+  const openThreadSet = useMemo(
+    () => (props.openThreadIds === undefined ? undefined : new Set(props.openThreadIds)),
+    [props.openThreadIds],
+  );
   if (props.groups.length === 0) {
     // A first run read a lone "No threads in this mode." in small type at the
     // top of an otherwise blank sidebar: it said what was missing but not what
@@ -1826,15 +1833,11 @@ function ActivityThreadList(props: {
                 <ActivityThreadButton
                   {...(group.id === "pinned" ? { inPinnedGroup: true } : {})}
                   actions={props.actions}
-                  {...(props.activeThreadId === undefined
-                    ? {}
-                    : { activeThreadId: props.activeThreadId })}
+                  isOpen={openThreadSet?.has(thread.navigationId) === true}
                   key={thread.navigationId}
                   lineageThreads={props.lineageThreads}
                   onSelectThread={props.onSelectThread}
-                  {...(props.openThreadIds === undefined
-                    ? {}
-                    : { openThreadIds: props.openThreadIds })}
+                  selected={props.activeThreadId === thread.navigationId}
                   thread={thread}
                 />
               ))}
@@ -1846,13 +1849,13 @@ function ActivityThreadList(props: {
   );
 }
 
-function ActivityThreadButton(props: {
+const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   /** The row sits in the Pinned group, so dragging it out unpins it. */
   readonly inPinnedGroup?: boolean;
+  readonly isOpen: boolean;
   readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
   readonly actions: ThreadRowActions;
-  readonly activeThreadId?: string;
-  readonly openThreadIds?: ReadonlyArray<string>;
+  readonly selected: boolean;
   readonly onSelectThread: (threadId: string) => void;
   readonly thread: SidebarActivityThread;
 }) {
@@ -1866,7 +1869,7 @@ function ActivityThreadButton(props: {
   const drag = useContext(SidebarThreadDragContext);
   const rowId = props.thread.navigationId;
   const parentTitle = lineageParentTitle(props.thread, props.lineageThreads);
-  const selected = props.activeThreadId === props.thread.navigationId;
+  const selected = props.selected;
   const showsProject =
     rowLayout === undefined
       ? shows.project
@@ -1940,9 +1943,7 @@ function ActivityThreadButton(props: {
   // Needs you by, not the Status mark: a person who hides that mark still
   // finds the thread under Needs you and can still answer it there.
   const pendingRequests = useContext(SidebarPendingRequestsContext);
-  const onScreen =
-    pendingRequests?.shows(rowId) ??
-    (selected || props.openThreadIds?.some((candidate) => candidate === rowId) === true);
+  const onScreen = pendingRequests?.shows(rowId) ?? (selected || props.isOpen);
   const answersHere = props.thread.activity === "attention" && !onScreen;
   const listWaiting = pendingRequests?.listWaiting;
   const waitingThreadId = props.thread.threadId;
@@ -2091,7 +2092,7 @@ function ActivityThreadButton(props: {
       />
     </div>
   );
-}
+});
 
 function CodeProjectViewSwitcher(props: {
   readonly onCreate: () => void;

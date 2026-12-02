@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { filesClosePromptSnapshot, subscribeFilesClosePrompt } from "./filesCloseGuard";
 import { UnsavedFileDialog } from "./UnsavedFileDialog";
 
@@ -9,12 +10,15 @@ import { UnsavedFileDialog } from "./UnsavedFileDialog";
  */
 export function FilesClosePrompt() {
   const prompt = useSyncExternalStore(subscribeFilesClosePrompt, filesClosePromptSnapshot);
-  if (prompt === undefined) return null;
   return (
-    <UnsavedFileDialog
-      {...(prompt.failure === undefined ? {} : { failure: prompt.failure })}
-      name={prompt.name}
-      onChoose={prompt.answer}
-    />
+    <OctantDialogPresence>
+      {prompt === undefined ? null : (
+        <UnsavedFileDialog
+          {...(prompt.failure === undefined ? {} : { failure: prompt.failure })}
+          name={prompt.name}
+          onChoose={prompt.answer}
+        />
+      )}
+    </OctantDialogPresence>
   );
 }

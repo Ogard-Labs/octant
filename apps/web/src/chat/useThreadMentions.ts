@@ -131,7 +131,7 @@ export function useThreadMentions(options: ThreadMentionsOptions): ThreadMention
     }
     const controller = new AbortController();
     setBusy(true);
-    void (async () => {
+    const run = async () => {
       try {
         const hits =
           readerThreadId === undefined
@@ -145,8 +145,18 @@ export function useThreadMentions(options: ThreadMentionsOptions): ThreadMention
       } finally {
         if (!controller.signal.aborted && mounted.current) setBusy(false);
       }
-    })();
-    return () => controller.abort();
+    };
+    // Open `#` immediately; debounce subsequent query typing so rapid strokes
+    // do not fire a server search on every letter.
+    if (query.length === 0) {
+      void run();
+      return () => controller.abort();
+    }
+    const timer = setTimeout(() => void run(), 120);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [client, newRequestId, query, readerThreadId]);
 
   // Pull requests and issues come from other services; their search loads

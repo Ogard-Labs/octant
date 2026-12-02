@@ -551,6 +551,7 @@ export function SettingsView(props: SettingsViewProps) {
   }, []);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
       if (event.key.toLowerCase() !== "f" || event.shiftKey || event.altKey) return;
       if (!event.metaKey && !event.ctrlKey) return;
       // The keybindings editor is Monaco, which owns Find inside its own text.

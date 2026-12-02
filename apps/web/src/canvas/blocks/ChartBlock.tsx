@@ -435,7 +435,7 @@ function CartesianChart({
             const curve = smoothPath(coords);
             const first = coords[0];
             const last = coords[coords.length - 1];
-            const fillId = `${gradientId}-${series}`;
+            const fillId = `${gradientId}-${String(item.index)}`;
             // A lone line or area fades a wash of its own colour to the floor,
             // which reads as volume; several overlapping washes would muddy.
             const washed = block.chartType === "area" || visible.length === 1;

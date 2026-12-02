@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import type { WorkspaceSurfaceDragState } from "./useWorkspaceTabDrag";
 import type { WorkspaceSurfaceDropDestination } from "./workspaceTabDragGeometry";
 
@@ -40,27 +41,30 @@ export function WorkspaceDragStatus(props: { readonly drag: WorkspaceSurfaceDrag
           : destination.kind === "edge"
             ? `Split ${destination.edge} and open ${props.drag.source.title}.`
             : `Open ${props.drag.source.title} in this pane.`;
+  const preview = (
+    <div
+      aria-hidden="true"
+      className="workspace-drag-preview"
+      style={
+        {
+          "--workspace-drag-preview-left": `${props.drag.point.x + 12}px`,
+          "--workspace-drag-preview-top": `${props.drag.point.y + 12}px`,
+        } as CSSProperties
+      }
+    >
+      {/* Over the sidebar the dragged row says what letting go does. */}
+      {destination?.kind === "sidebar" ? (
+        <strong className="workspace-drag-preview__action">{destination.label}</strong>
+      ) : null}
+      {props.drag.source.title}
+    </div>
+  );
   return (
     <>
       <div aria-live="polite" className="sr-only" role="status">
         {message}
       </div>
-      <div
-        aria-hidden="true"
-        className="workspace-drag-preview"
-        style={
-          {
-            "--workspace-drag-preview-left": `${props.drag.point.x + 12}px`,
-            "--workspace-drag-preview-top": `${props.drag.point.y + 12}px`,
-          } as CSSProperties
-        }
-      >
-        {/* Over the sidebar the dragged row says what letting go does. */}
-        {destination?.kind === "sidebar" ? (
-          <strong className="workspace-drag-preview__action">{destination.label}</strong>
-        ) : null}
-        {props.drag.source.title}
-      </div>
+      {typeof document !== "undefined" ? createPortal(preview, document.body) : preview}
     </>
   );
 }

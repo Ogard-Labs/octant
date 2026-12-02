@@ -1,5 +1,5 @@
 import { matchKeybinding } from "@octant/domain";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 
@@ -10,13 +10,16 @@ import { isApplePlatform } from "../platform";
  */
 export function useSidebarToggleShortcut(onToggle: () => void): void {
   const { keybindings } = useKeybindings();
+  const latest = useRef(onToggle);
+  latest.current = onToggle;
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || event.isComposing) return;
       if (matchKeybinding(keybindings, event, isApplePlatform()) !== "toggle-sidebar") return;
       event.preventDefault();
-      onToggle();
+      latest.current();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [keybindings, onToggle]);
+  }, [keybindings]);
 }

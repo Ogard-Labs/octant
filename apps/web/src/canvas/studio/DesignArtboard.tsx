@@ -6,7 +6,6 @@ import {
   useState,
   type MouseEvent,
   type PointerEvent,
-  type WheelEvent,
 } from "react";
 import type {
   CanvasDesignBlock,
@@ -414,19 +413,31 @@ export function DesignArtboard({
     setIsPanningDrag(false);
   };
 
-  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
-    if (event.ctrlKey || event.metaKey) {
-      event.preventDefault();
-      const delta = event.deltaY < 0 ? 0.1 : -0.1;
-      const next = Math.min(3, Math.max(0.15, Math.round((zoom + delta) * 100) / 100));
-      onZoomChange(next);
-      return;
-    }
-    onPanChange({
-      x: pan.x - event.deltaX,
-      y: pan.y - event.deltaY,
-    });
-  };
+  const wheelStateRef = useRef({ zoom, pan, onZoomChange, onPanChange });
+  wheelStateRef.current = { zoom, pan, onZoomChange, onPanChange };
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (viewport === null) return;
+    // Register wheel non-passively so pinch/Ctrl-wheel zoom can prevent browser
+    // page zoom cleanly instead of being ignored inside React's passive handler.
+    const onWheel = (event: globalThis.WheelEvent) => {
+      const current = wheelStateRef.current;
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        const delta = event.deltaY < 0 ? 0.1 : -0.1;
+        const next = Math.min(3, Math.max(0.15, Math.round((current.zoom + delta) * 100) / 100));
+        current.onZoomChange(next);
+        return;
+      }
+      current.onPanChange({
+        x: current.pan.x - event.deltaX,
+        y: current.pan.y - event.deltaY,
+      });
+    };
+    viewport.addEventListener("wheel", onWheel, { passive: false });
+    return () => viewport.removeEventListener("wheel", onWheel);
+  }, []);
 
   return (
     <div
@@ -439,7 +450,6 @@ export function DesignArtboard({
       onPointerDown={handleViewportPointerDown}
       onPointerMove={handleViewportPointerMove}
       onPointerUp={handleViewportPointerUp}
-      onWheel={handleWheel}
       ref={viewportRef}
     >
       <div

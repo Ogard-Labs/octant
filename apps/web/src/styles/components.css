@@ -592,37 +592,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       [data-octant-reduced-transparency="true"],
       [data-octant-increased-contrast="true"],
       [data-octant-reduced-motion="true"]
-    ):has(.octant-sheet__popup)
+    ):is([data-octant-native-host="true"], :has(.octant-sheet__popup))
     .shell-frame
     > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
     transition:
       opacity var(--oct-motion-fast) var(--oct-ease-motion),
       filter var(--oct-motion-fast) var(--oct-ease-motion);
-  }
-}
-
-html[data-octant-native-host="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .shell-frame
-  > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
-  transition:
-    opacity var(--oct-motion-fast) var(--oct-ease-motion),
-    filter var(--oct-motion-fast) var(--oct-ease-motion);
-}
-
-html[data-octant-reduced-motion="true"]
-  .shell-frame
-  > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
-  transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html[data-octant-native-host="true"]
-    .shell-frame
-    > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
-    transition: none;
   }
 }
 

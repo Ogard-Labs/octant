@@ -589,8 +589,9 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     // React re-renders a controlled text field synchronously after each change,
     // so its caller's state is current before the next key arrives; the prompt
     // reports its changes the same way, or an Enter right after typing would
-    // send the draft as it was before.
-    const report = (root: ComposerInputElement, typed = true) => {
+    // send the draft as it was before. Batching `tick` inside the same
+    // `flushSync` keeps `onChange` and the local version update in one commit.
+    const report = (root: ComposerInputElement, typed = true, withTick = false) => {
       // Only the person's own edits come through here: typing, paste, cut, undo,
       // and dictation. A value a caller writes does not, and undoing back to one
       // is not typing it. A quote's words are not the person's, so a draft that
@@ -603,7 +604,10 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       } else {
         composerTextReplaced(scopeRef.current, modelRef.current);
       }
-      flushSync(() => onChangeRef.current?.({ target: root, currentTarget: root }));
+      flushSync(() => {
+        onChangeRef.current?.({ target: root, currentTarget: root });
+        if (withTick) tick();
+      });
     };
 
     const nextKey = useCallback(() => {
@@ -720,8 +724,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       lastSelectionRef.current = { start: caret, end: caret };
       remember({ value: next, caret, typed: true, resultQuotes }, options.typing);
       reportedRef.current = next;
-      report(root);
-      tick();
+      report(root, true, true);
     };
 
     const replaceSelection = (
@@ -1067,7 +1070,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       };
       const onCompositionEnd = () => {
         composingRef.current = false;
-        tick();
+        commitCompositionRef.current(root);
       };
       root.addEventListener("beforeinput", onBeforeInput);
       root.addEventListener("focus", onFocusIn);
@@ -1171,6 +1174,41 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         key.startsWith("aria-") && typeof attribute === "boolean" ? String(attribute) : attribute,
       ]),
     );
+    const commitDomInput = (
+      root: ComposerInputElement,
+      options: { readonly deleteHeld?: boolean; readonly tickIfUnchanged?: boolean },
+    ) => {
+      const read = serialize(root);
+      const next =
+        options.deleteHeld === true &&
+        read.endsWith("\n") &&
+        lineBreaks(read) > lineBreaks(modelRef.current)
+          ? read.slice(0, -1)
+          : read;
+      const caret = Math.min(readSelection(root)?.start ?? next.length, next.length);
+      if (next === modelRef.current && next === reportedRef.current) {
+        if (options.tickIfUnchanged) tick();
+        return;
+      }
+      const chipsChanged =
+        chipsOf(next, findInlineRef.current).length !==
+        chipsOf(modelRef.current, findInlineRef.current).length;
+      // Browser edits leave the surviving chips in the DOM. Read their actual
+      // positions so deleting one of two identical excerpts keeps the right source.
+      const resultQuotes = chipHosts.flatMap(({ chip, node }) => {
+        if (chip.kind !== "quote" || chip.result === undefined || !root.contains(node)) return [];
+        const start = offsetOf(root, node, 0);
+        return [{ ...chip.result, start, end: start + chip.text.length }];
+      });
+      emit(next, caret, { typing: !chipsChanged, resultQuotes });
+    };
+    const commitCompositionRef = useRef((root: ComposerInputElement) => {
+      commitDomInput(root, { tickIfUnchanged: true });
+    });
+    commitCompositionRef.current = (root: ComposerInputElement) => {
+      commitDomInput(root, { tickIfUnchanged: true });
+    };
+
     const element = createElement(TAG_NAME, {
       ...ariaAttributes,
       ref: attach,
@@ -1318,30 +1356,20 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       // Through React's own `onInput`, so the caller's state update lands
       // before the next key event, as it does for a text field's `onChange`.
       onInput: (event: FormEvent<ComposerInputElement>) => {
+        if (
+          composingRef.current ||
+          (event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing)
+        ) {
+          return;
+        }
         const root = rootRef.current;
         if (root === null) return;
-        const read = serialize(root);
         // Deleting the text after a chip leaves a line break that holds the
         // line open. A deletion adds no line, so it is no part of the prompt.
-        const held =
+        const deleteHeld =
           event.nativeEvent instanceof InputEvent &&
-          event.nativeEvent.inputType.startsWith("delete") &&
-          read.endsWith("\n") &&
-          lineBreaks(read) > lineBreaks(modelRef.current);
-        const next = held ? read.slice(0, -1) : read;
-        const caret = Math.min(readSelection(root)?.start ?? next.length, next.length);
-        if (next === modelRef.current && next === reportedRef.current) return;
-        const chipsChanged =
-          chipsOf(next, findInlineRef.current).length !==
-          chipsOf(modelRef.current, findInlineRef.current).length;
-        // Browser edits leave the surviving chips in the DOM. Read their actual
-        // positions so deleting one of two identical excerpts keeps the right source.
-        const resultQuotes = chipHosts.flatMap(({ chip, node }) => {
-          if (chip.kind !== "quote" || chip.result === undefined || !root.contains(node)) return [];
-          const start = offsetOf(root, node, 0);
-          return [{ ...chip.result, start, end: start + chip.text.length }];
-        });
-        emit(next, caret, { typing: !chipsChanged, resultQuotes });
+          event.nativeEvent.inputType.startsWith("delete");
+        commitDomInput(root, { deleteHeld });
       },
     });
 

@@ -13,7 +13,7 @@ import {
   Play,
   type IconComponent,
 } from "../../ui/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantMenu } from "../../ui/base/OctantMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
@@ -417,6 +417,7 @@ function PlanGantt({
   readonly actions: PlanTaskActions;
   readonly block: CanvasPlanBlock;
 }) {
+  const markerId = `gantt-arrow-${useId()}`;
   const layout = layoutCanvasPlanGantt(block);
   const titles = taskTitles(block);
   const byId = new Map(block.tasks.map((task) => [String(task.taskId), task]));
@@ -439,7 +440,7 @@ function PlanGantt({
             <defs>
               <marker
                 className="canvas-plan__gantt-arrowhead"
-                id={`gantt-arrow-${String(block.blockId)}`}
+                id={markerId}
                 markerHeight={6}
                 markerWidth={6}
                 orient="auto"
@@ -484,7 +485,7 @@ function PlanGantt({
               <polyline
                 className="canvas-plan__gantt-link"
                 key={`${link.from}-${link.to}`}
-                markerEnd={`url(#gantt-arrow-${String(block.blockId)})`}
+                markerEnd={`url(#${markerId})`}
                 points={link.points.map((point) => `${point.x},${point.y}`).join(" ")}
               />
             ))}

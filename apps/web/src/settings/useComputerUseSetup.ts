@@ -3,6 +3,7 @@ import {
   decodeComputerUseStatus,
   type ComputerUseStatus,
 } from "@octant/contracts/computer-use-plugin";
+import { samePollingData } from "../polling/samePollingData";
 import type { OctantHostBridge } from "../shell/hostBridge";
 export type ComputerBridge = Pick<
   OctantHostBridge,
@@ -20,21 +21,30 @@ export function useComputerUseSetup(bridge: ComputerBridge | undefined, enabled:
   const mounted = useRef(false);
   const revision = useRef(0);
   const inFlight = useRef(false);
+  const pollInFlight = useRef(false);
   useEffect(() => {
     mounted.current = true;
     let active = true;
     setStatus(undefined);
     const read = async () => {
-      if (!active || inFlight.current || document.visibilityState === "hidden") return;
+      if (
+        !active ||
+        inFlight.current ||
+        pollInFlight.current ||
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
       if (bridge?.getComputerUseStatus === undefined) {
         setError("Computer use requires the Octant desktop app on an Apple Silicon Mac.");
         return;
       }
+      pollInFlight.current = true;
       const request = ++revision.current;
       try {
         const next = decodeComputerUseStatus(await bridge.getComputerUseStatus());
         if (active && request === revision.current) {
-          setStatus(next);
+          setStatus((current) => (samePollingData(current, next) ? current : next));
           setError(undefined);
         }
       } catch {
@@ -42,6 +52,8 @@ export function useComputerUseSetup(bridge: ComputerBridge | undefined, enabled:
           setStatus(undefined);
           setError("Computer use status is unavailable. Try rechecking.");
         }
+      } finally {
+        pollInFlight.current = false;
       }
     };
     void read();

@@ -588,23 +588,28 @@ export function runAsciiField(
 
   const running = () => animated && !stopped && onScreen && document.visibilityState !== "hidden";
 
+  const syncInk = (): boolean => {
+    if (surface === undefined) return false;
+    const ink = readInk();
+    if (ink === surface.ink) return false;
+    // A flip between a dark and a pale page changes how far the column calms.
+    const flipped =
+      isDarkPage(parseColor(ink) ?? [255, 255, 255]) !==
+      isDarkPage(parseColor(surface.ink) ?? [255, 255, 255]);
+    if (flipped) build();
+    else {
+      surface.ink = ink;
+      paintLayer(surface, surface.layer, ink);
+    }
+    return true;
+  };
+
   const frame = () => {
     timer = undefined;
     if (!running()) return;
     frames += 1;
     if (surface !== undefined && frames % INK_CHECK_FRAMES === 0) {
-      const ink = readInk();
-      if (ink !== surface.ink) {
-        // A flip between a dark and a pale page changes how far the column calms.
-        const flipped =
-          isDarkPage(parseColor(ink) ?? [255, 255, 255]) !==
-          isDarkPage(parseColor(surface.ink) ?? [255, 255, 255]);
-        if (flipped) build();
-        else {
-          surface.ink = ink;
-          paintLayer(surface, surface.layer, ink);
-        }
-      }
+      syncInk();
     }
     draw((performance.now() - started) / 1000);
     timer = setTimeout(frame, rings.length > 0 ? RING_FRAME_MS : FRAME_MS);
@@ -695,6 +700,22 @@ export function runAsciiField(
   resizeObserver?.observe(canvas);
   const stopPixelRatio = watchDisplayPixelRatio(resize);
 
+  // In Still mode no animation timer polls ink, so a light/dark theme switch
+  // must redraw immediately rather than leaving characters in the old ink.
+  const themeObserver =
+    typeof MutationObserver === "undefined"
+      ? undefined
+      : new MutationObserver(() => {
+          if (stopped || surface === undefined) return;
+          if (!syncInk()) return;
+          if (!animated) draw(0);
+          else if (running()) draw((performance.now() - started) / 1000);
+        });
+  themeObserver?.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["style", "class", "data-octant-theme-mode"],
+  });
+
   // Setup waits for idle time, so the first paint of the page is not delayed.
   const begin = () => {
     idle = undefined;
@@ -726,6 +747,7 @@ export function runAsciiField(
     window.removeEventListener("click", onClick, { capture: true });
     observer?.disconnect();
     resizeObserver?.disconnect();
+    themeObserver?.disconnect();
     stopPixelRatio();
     delete canvas.dataset["ready"];
   };

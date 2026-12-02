@@ -1682,7 +1682,7 @@ function LaunchedShell(
       if (!(target instanceof Element)) return;
       if (
         target.closest(
-          ".shell-frame > .sidebar, [role='menu'], [role='dialog'], [role='listbox'], [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
+          ".shell-frame > .sidebar, [role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox'], .octant-popover__popup, .octant-dialog__viewport, .octant-dialog__backdrop, [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
         ) !== null
       ) {
         return;
@@ -2346,17 +2346,40 @@ function LaunchedShell(
       pendingRequests.refresh();
     });
   };
-  const needsYouSource =
-    pendingRequestClient === undefined
-      ? undefined
-      : {
-          requests: pendingRequests.requests,
-          refresh: pendingRequests.refresh,
-          onOpenThread: openCommandThread,
-          onAnswerApproval: answerNeedsYouApproval,
-          onAnswerDecision: answerNeedsYouDecision,
-          onOpenSubagentRequest: openSubagentRequest,
-        };
+  const needsYouHandlersRef = useRef({
+    onOpenThread: openCommandThread,
+    onAnswerApproval: answerNeedsYouApproval,
+    onAnswerDecision: answerNeedsYouDecision,
+    onOpenSubagentRequest: openSubagentRequest,
+  });
+  needsYouHandlersRef.current = {
+    onOpenThread: openCommandThread,
+    onAnswerApproval: answerNeedsYouApproval,
+    onAnswerDecision: answerNeedsYouDecision,
+    onOpenSubagentRequest: openSubagentRequest,
+  };
+  const needsYouSource = useMemo(
+    () =>
+      pendingRequestClient === undefined
+        ? undefined
+        : {
+            requests: pendingRequests.requests,
+            refresh: pendingRequests.refresh,
+            onOpenThread: (target: Parameters<typeof openCommandThread>[0]) =>
+              needsYouHandlersRef.current.onOpenThread(target),
+            onAnswerApproval: (
+              request: Parameters<typeof answerNeedsYouApproval>[0],
+              decision: Parameters<typeof answerNeedsYouApproval>[1],
+            ) => needsYouHandlersRef.current.onAnswerApproval(request, decision),
+            onAnswerDecision: (
+              request: Parameters<typeof answerNeedsYouDecision>[0],
+              option: Parameters<typeof answerNeedsYouDecision>[1],
+            ) => needsYouHandlersRef.current.onAnswerDecision(request, option),
+            onOpenSubagentRequest: (request: Parameters<typeof openSubagentRequest>[0]) =>
+              needsYouHandlersRef.current.onOpenSubagentRequest(request),
+          },
+    [pendingRequestClient, pendingRequests.refresh, pendingRequests.requests],
+  );
   const [updateReadyNotice, dismissUpdateReadyNotice] = useAppUpdateReadyNotice(
     props.hostBridge?.subscribeAppUpdateState,
   );
@@ -7451,6 +7474,13 @@ function LaunchedShell(
       ? (project.extraFolders ?? []).map((folder) => folder.canonicalRoot)
       : NO_PROJECT_EXTRA_FOLDERS;
   }, [projectController.projects, activeProjectId]);
+  const benchmarkAdviceValue = useMemo(
+    () => ({
+      client: launchedClients.benchmarksClient,
+      projects: projectController.allProjects,
+    }),
+    [launchedClients.benchmarksClient, projectController.allProjects],
+  );
 
   if (controller.status === "loading") {
     return (
@@ -10889,96 +10919,103 @@ function LaunchedShell(
           />
         </ShellFrame>
       </AddRepositoryToComputerContext.Provider>
-      <Suspense fallback={null}>
-        <PrepareToShutDownHost
-          hostBridge={props.hostBridge}
-          onOpenHubSettings={() => void controller.openSettings({ section: "remote-access" })}
-        />
-      </Suspense>
-      <OctantDialogPresence>
-        <FilesClosePrompt />
-      </OctantDialogPresence>
-      {hostFederationTransports === undefined ||
-      !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (
+      <LazyPartBoundary what="host shutdown preparation">
         <Suspense fallback={null}>
-          <RepositoryBootstrapHost
-            allProjects={projectController.allProjects}
-            hosts={hosts}
-            onCompleted={(selection) => {
-              handleSelectCreateHost(selection.hostId);
-              setPairedProject(selection);
-              closeWorkspaceReaders();
-              void controller.openDraftThread("code");
-            }}
-            onReady={setOpenBootstrap}
-            sourceBootstrapPort={launchedClients.accessActivityPort}
-            transports={hostFederationTransports}
+          <PrepareToShutDownHost
+            hostBridge={props.hostBridge}
+            onOpenHubSettings={() => void controller.openSettings({ section: "remote-access" })}
           />
         </Suspense>
-      )}
-      <Suspense fallback={null}>
-        <OctantDialogPresence>
-          {moveRequest === undefined ? null : (
-            // The one Move to Project dialog lives above the shell frame so it
-            // stays mounted and reachable wherever the asking surface is —
-            // including when the sidebar that used to host it is hidden.
-            <MoveThreadToProjectDialog
-              busy={
-                moveRequest.busy === true ||
-                (moveRequest.mode === "code" &&
-                  codeController.navigation.some(
-                    (thread) =>
-                      String(thread.threadId) === moveRequest.threadId &&
-                      (thread.executing === true || thread.awaitingInput === true),
-                  ))
-              }
-              currentProjectId={moveRequest.projectId}
-              mode={moveRequest.mode}
-              onClose={() => setMoveRequest(undefined)}
-              {...(() => {
-                const moveProvider = providerController.instances.find(
-                  (instance) => String(instance.id) === moveRequest.providerInstanceId,
-                );
-                const moveModel =
-                  moveProvider === undefined || moveRequest.modelId === undefined
-                    ? undefined
-                    : providerController.observedByInstance
-                        .get(moveProvider.id)
-                        ?.models.find((listed) => String(listed.id) === moveRequest.modelId);
-                return {
-                  ...(moveProvider === undefined ? {} : { threadProvider: moveProvider }),
-                  ...(moveModel === undefined ? {} : { threadModel: moveModel }),
-                  ...(moveRequest.workingFolderId === undefined
-                    ? {}
-                    : { threadWorkingFolderId: moveRequest.workingFolderId }),
-                  ...(moveRequest.checkoutKind === undefined
-                    ? {}
-                    : { threadCheckoutKind: moveRequest.checkoutKind }),
-                  ...(moveRequest.checkoutAvailability === undefined
-                    ? {}
-                    : { threadCheckoutAvailability: moveRequest.checkoutAvailability }),
-                };
-              })()}
-              onMove={async (projectId: string, when?: "after-turn" | "stop-now") =>
-                moveRequest.mode === "code"
-                  ? actions.moveCodeThread(
-                      decodeCodeThreadId(moveRequest.threadId),
-                      decodeProjectId(projectId),
-                      { when },
-                    )
-                  : actions.tryWorkRestCommand(moveRequest.threadId, (expectedVersion) => ({
-                      kind: "move-work-thread",
-                      threadId: decodeWorkThreadId(moveRequest.threadId),
-                      expectedVersion,
-                      projectId: decodeProjectId(projectId),
-                    }))
-              }
-              projects={projectController.allProjects}
-              threadTitle={moveRequest.title}
+      </LazyPartBoundary>
+      <FilesClosePrompt />
+      {hostFederationTransports === undefined ||
+      !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (
+        <LazyPartBoundary what="repository bootstrap">
+          <Suspense fallback={null}>
+            <RepositoryBootstrapHost
+              allProjects={projectController.allProjects}
+              hosts={hosts}
+              onCompleted={(selection) => {
+                handleSelectCreateHost(selection.hostId);
+                setPairedProject(selection);
+                closeWorkspaceReaders();
+                void controller.openDraftThread("code");
+              }}
+              onReady={setOpenBootstrap}
+              sourceBootstrapPort={launchedClients.accessActivityPort}
+              transports={hostFederationTransports}
             />
-          )}
-        </OctantDialogPresence>
-      </Suspense>
+          </Suspense>
+        </LazyPartBoundary>
+      )}
+      <OctantDialogPresence>
+        {moveRequest === undefined ? null : (
+          // The one Move to Project dialog lives above the shell frame so it
+          // stays mounted and reachable wherever the asking surface is —
+          // including when the sidebar that used to host it is hidden.
+          <DockModuleBoundary
+            onClose={() => setMoveRequest(undefined)}
+            resetKey={`${moveRequest.mode}:${moveRequest.threadId}`}
+          >
+            <Suspense fallback={null}>
+              <MoveThreadToProjectDialog
+                busy={
+                  moveRequest.busy === true ||
+                  (moveRequest.mode === "code" &&
+                    codeController.navigation.some(
+                      (thread) =>
+                        String(thread.threadId) === moveRequest.threadId &&
+                        (thread.executing === true || thread.awaitingInput === true),
+                    ))
+                }
+                currentProjectId={moveRequest.projectId}
+                mode={moveRequest.mode}
+                onClose={() => setMoveRequest(undefined)}
+                {...(() => {
+                  const moveProvider = providerController.instances.find(
+                    (instance) => String(instance.id) === moveRequest.providerInstanceId,
+                  );
+                  const moveModel =
+                    moveProvider === undefined || moveRequest.modelId === undefined
+                      ? undefined
+                      : providerController.observedByInstance
+                          .get(moveProvider.id)
+                          ?.models.find((listed) => String(listed.id) === moveRequest.modelId);
+                  return {
+                    ...(moveProvider === undefined ? {} : { threadProvider: moveProvider }),
+                    ...(moveModel === undefined ? {} : { threadModel: moveModel }),
+                    ...(moveRequest.workingFolderId === undefined
+                      ? {}
+                      : { threadWorkingFolderId: moveRequest.workingFolderId }),
+                    ...(moveRequest.checkoutKind === undefined
+                      ? {}
+                      : { threadCheckoutKind: moveRequest.checkoutKind }),
+                    ...(moveRequest.checkoutAvailability === undefined
+                      ? {}
+                      : { threadCheckoutAvailability: moveRequest.checkoutAvailability }),
+                  };
+                })()}
+                onMove={async (projectId: string, when?: "after-turn" | "stop-now") =>
+                  moveRequest.mode === "code"
+                    ? actions.moveCodeThread(
+                        decodeCodeThreadId(moveRequest.threadId),
+                        decodeProjectId(projectId),
+                        { when },
+                      )
+                    : actions.tryWorkRestCommand(moveRequest.threadId, (expectedVersion) => ({
+                        kind: "move-work-thread",
+                        threadId: decodeWorkThreadId(moveRequest.threadId),
+                        expectedVersion,
+                        projectId: decodeProjectId(projectId),
+                      }))
+                }
+                projects={projectController.allProjects}
+                threadTitle={moveRequest.title}
+              />
+            </Suspense>
+          </DockModuleBoundary>
+        )}
+      </OctantDialogPresence>
       {(() => {
         const coordinator = codeController.bootstrap?.threads.find(
           (thread) => String(thread.id) === String(coordinatorBoundsThreadId),
@@ -11009,7 +11046,10 @@ function LaunchedShell(
           )
           .map((candidate) => ({ id: candidate.id, title: candidate.title }));
         return (
-          <DockModuleBoundary onClose={() => setCoordinatorBoundsThreadId(undefined)}>
+          <DockModuleBoundary
+            onClose={() => setCoordinatorBoundsThreadId(undefined)}
+            resetKey={String(coordinator.id)}
+          >
             <Suspense fallback={null}>
               <CoordinatorBoundsDialog
                 bounds={coordinator.coordinatorBounds}
@@ -11057,18 +11097,25 @@ function LaunchedShell(
           </DockModuleBoundary>
         );
       })()}
+    </ZenContainer>
+  );
+
+  const rootNotices = (
+    <>
       <div className="toast-stack">
-        <Suspense fallback={null}>
-          <LazyHostNoticeToasts
-            changeRevision={machineChanges.changeNotices}
-            host={launchedClients.hostControlClient}
-            onOpenHost={() => void controller.openSettings({ section: "host" })}
-            onOpenThread={openCommandThread}
-            onReview={() => void controller.openSettings({ section: "remote-access" })}
-            port={launchedClients.accessActivityPort}
-            restartThreads={restartNoticeThreads}
-          />
-        </Suspense>
+        <LazyPartBoundary what="host notices">
+          <Suspense fallback={null}>
+            <LazyHostNoticeToasts
+              changeRevision={machineChanges.changeNotices}
+              host={launchedClients.hostControlClient}
+              onOpenHost={() => void controller.openSettings({ section: "host" })}
+              onOpenThread={openCommandThread}
+              onReview={() => void controller.openSettings({ section: "remote-access" })}
+              port={launchedClients.accessActivityPort}
+              restartThreads={restartNoticeThreads}
+            />
+          </Suspense>
+        </LazyPartBoundary>
         {updateReadyNotice ? (
           <OctantToast
             action={{
@@ -11114,7 +11161,7 @@ function LaunchedShell(
         client={computerUseClient}
         excludedSessions={visibleComputerUseSessions}
       />
-    </ZenContainer>
+    </>
   );
 
   return (
@@ -11195,6 +11242,8 @@ function LaunchedShell(
                                   )}
                                 </OctantDialog>
                               )}
+                            </OctantDialogPresence>
+                            <OctantDialogPresence>
                               {todoQuickAddOpen ? (
                                 <Suspense fallback={null}>
                                   <TodoQuickAddDialog
@@ -11210,58 +11259,70 @@ function LaunchedShell(
                                   />
                                 </Suspense>
                               ) : null}
+                            </OctantDialogPresence>
+                            <OctantDialogPresence>
                               {projectActionRun === undefined ? null : (
-                                <Suspense
-                                  fallback={<SurfaceLoading label="Opening Project action" />}
+                                <DockModuleBoundary
+                                  onClose={() => setProjectActionRun(undefined)}
+                                  resetKey={`${projectActionRun.open ? "open" : "closed"}:${JSON.stringify(projectActionRun.target)}`}
                                 >
-                                  <ProjectActionRunDialog
-                                    key={JSON.stringify(projectActionRun.target)}
-                                    client={projectTerminalClient}
-                                    target={projectActionRun.target}
-                                    storageKey={`octant.action-run:${props.launch.serverUrl}:${props.launch.windowId}:${JSON.stringify(projectActionRun.target)}`}
-                                    open={projectActionRun.open}
-                                    onClose={() =>
-                                      setProjectActionRun((current) =>
-                                        current === undefined
-                                          ? undefined
-                                          : { ...current, open: false },
+                                  <Suspense
+                                    fallback={<SurfaceLoading label="Opening Project action" />}
+                                  >
+                                    <ProjectActionRunDialog
+                                      key={JSON.stringify(projectActionRun.target)}
+                                      client={projectTerminalClient}
+                                      target={projectActionRun.target}
+                                      storageKey={`octant.action-run:${props.launch.serverUrl}:${props.launch.windowId}:${JSON.stringify(projectActionRun.target)}`}
+                                      open={projectActionRun.open}
+                                      onClose={() =>
+                                        setProjectActionRun((current) =>
+                                          current === undefined
+                                            ? undefined
+                                            : { ...current, open: false },
+                                        )
+                                      }
+                                      {...(zen.enabled &&
+                                      !serverCodeProjects.workProjects.some(
+                                        (project) =>
+                                          project.projectId === projectActionRun.target.projectId,
                                       )
-                                    }
-                                    {...(zen.enabled &&
-                                    !serverCodeProjects.workProjects.some(
-                                      (project) =>
-                                        project.projectId === projectActionRun.target.projectId,
-                                    )
-                                      ? {
-                                          onOpenTerminal: (
-                                            terminalId: ReturnType<typeof decodeCodeTerminalId>,
-                                          ) => {
-                                            void (async () => {
-                                              if (!zen.active) await zen.enterZen();
-                                              await zen.pinProjectTerminal({
-                                                projectId: projectActionRun.target.projectId,
-                                                terminalId,
-                                              });
-                                            })();
-                                          },
-                                        }
-                                      : {})}
-                                  />
-                                </Suspense>
+                                        ? {
+                                            onOpenTerminal: (
+                                              terminalId: ReturnType<typeof decodeCodeTerminalId>,
+                                            ) => {
+                                              void (async () => {
+                                                if (!zen.active) await zen.enterZen();
+                                                await zen.pinProjectTerminal({
+                                                  projectId: projectActionRun.target.projectId,
+                                                  terminalId,
+                                                });
+                                              })();
+                                            },
+                                          }
+                                        : {})}
+                                    />
+                                  </Suspense>
+                                </DockModuleBoundary>
                               )}
                             </OctantDialogPresence>
 
                             <OctantDialogPresence>
                               {preparationTarget === undefined ? null : (
-                                <Suspense fallback={null}>
-                                  <WorktreePreparationDialog
-                                    key={JSON.stringify(preparationTarget)}
-                                    client={projectTerminalClient}
-                                    runs={agentRunClient}
-                                    target={preparationTarget}
-                                    onClose={() => setPreparationTarget(undefined)}
-                                  />
-                                </Suspense>
+                                <DockModuleBoundary
+                                  onClose={() => setPreparationTarget(undefined)}
+                                  resetKey={JSON.stringify(preparationTarget)}
+                                >
+                                  <Suspense fallback={null}>
+                                    <WorktreePreparationDialog
+                                      key={JSON.stringify(preparationTarget)}
+                                      client={projectTerminalClient}
+                                      runs={agentRunClient}
+                                      target={preparationTarget}
+                                      onClose={() => setPreparationTarget(undefined)}
+                                    />
+                                  </Suspense>
+                                </DockModuleBoundary>
                               )}
                             </OctantDialogPresence>
                             {actionsProject === undefined ? null : (
@@ -11417,17 +11478,15 @@ function LaunchedShell(
                                                                         value={paneDockTools}
                                                                       >
                                                                         <BenchmarkAdviceContext.Provider
-                                                                          value={{
-                                                                            client:
-                                                                              launchedClients.benchmarksClient,
-                                                                            projects:
-                                                                              projectController.allProjects,
-                                                                          }}
+                                                                          value={
+                                                                            benchmarkAdviceValue
+                                                                          }
                                                                         >
                                                                           <TerminalShellContext.Provider
                                                                             value={terminalShell}
                                                                           >
                                                                             {shell}
+                                                                            {rootNotices}
                                                                           </TerminalShellContext.Provider>
                                                                         </BenchmarkAdviceContext.Provider>
                                                                       </PaneDockToolsContext.Provider>

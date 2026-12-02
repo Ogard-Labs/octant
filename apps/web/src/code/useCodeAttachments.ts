@@ -197,6 +197,9 @@ export function useCodeAttachments(input: {
             // A large picture is scaled down first, so the limits below are on
             // what is sent, not on what the screen happened to capture.
             const file = await fitAttachmentImage(chosen);
+            if (!mounted.current || String(activeThread.current ?? "") !== String(threadId)) {
+              break;
+            }
             if (file.size > MAX_CODE_ATTACHMENT_BYTES) {
               refusal = `${file.name || "The file"} is too large to attach.`;
               setMessage(refusal);
@@ -213,6 +216,13 @@ export function useCodeAttachments(input: {
             }
             reserved.current.set(slot, file.size);
             const entry = await stageFile(file, threadId);
+            if (!mounted.current || String(activeThread.current ?? "") !== String(threadId)) {
+              forget(entry.previewUrl);
+              void client
+                .discardAttachment(threadId, entry.reference.attachmentId)
+                .catch(() => undefined);
+              break;
+            }
             apply((list) => [...list, entry]);
             attached = true;
             setMessage(undefined);
@@ -222,15 +232,17 @@ export function useCodeAttachments(input: {
           }
         }
       } catch {
-        refusal = "The file could not be attached.";
-        setMessage(refusal);
+        if (mounted.current && String(activeThread.current ?? "") === String(threadId)) {
+          refusal = "The file could not be attached.";
+          setMessage(refusal);
+        }
       } finally {
         inFlight.current = Math.max(0, inFlight.current - 1);
-        setBusy(inFlight.current > 0);
+        if (mounted.current) setBusy(inFlight.current > 0);
       }
       return attached ? undefined : refusal;
     },
-    [apply, stageFile, threadId],
+    [apply, client, forget, stageFile, threadId],
   );
 
   const remove = useCallback(

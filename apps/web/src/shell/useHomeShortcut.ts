@@ -16,6 +16,7 @@ export function useHomeShortcut(onHome: () => void): void {
   latest.current = onHome;
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || event.isComposing) return;
       if (matchKeybinding(keybindings, event, isApplePlatform()) !== "home") return;
       event.preventDefault();
       latest.current();

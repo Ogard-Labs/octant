@@ -54,7 +54,7 @@ export function GeneratedImageBlock({
     return () => {
       current = false;
     };
-  }, [block, runtime]);
+  }, [block.blockId, runtime]);
   return (
     <figure className="canvas-block__image">
       {drawn.kind === "drawn" ? (

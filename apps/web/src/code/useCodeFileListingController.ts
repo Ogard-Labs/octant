@@ -48,6 +48,11 @@ export interface CodeFileListingControllerOptions {
    * one of the changed paths.
    */
   readonly onFilesChanged?: (notice: CodeFileChangeNotice) => void;
+  /**
+   * Decides whether a file-change notice should trigger a full listing reload.
+   * Defaults to reloading on every notice.
+   */
+  readonly shouldReloadOnChange?: (notice: CodeFileChangeNotice) => boolean;
 }
 
 /**
@@ -154,6 +159,8 @@ export function useCodeFileListingController(
   const watchTarget = options.watch === true;
   const onFilesChanged = useRef(options.onFilesChanged);
   onFilesChanged.current = options.onFilesChanged;
+  const shouldReloadOnChange = useRef(options.shouldReloadOnChange);
+  shouldReloadOnChange.current = options.shouldReloadOnChange;
   const reload = useRef(load);
   reload.current = load;
 
@@ -165,7 +172,9 @@ export function useCodeFileListingController(
     ...(options.watchFolder === undefined ? {} : { folder: options.watchFolder }),
     onChanged: (notice) => {
       onFilesChanged.current?.(notice);
-      void reload.current();
+      if (shouldReloadOnChange.current === undefined || shouldReloadOnChange.current(notice)) {
+        void reload.current();
+      }
     },
   });
 

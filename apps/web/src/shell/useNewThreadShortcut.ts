@@ -16,6 +16,7 @@ export function useNewThreadShortcut(onNewThread: () => void): void {
   latest.current = onNewThread;
   useEffect(() => {
     function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || event.isComposing) return;
       if (matchKeybinding(keybindings, event, isApplePlatform()) !== "new-thread") return;
       event.preventDefault();
       latest.current();

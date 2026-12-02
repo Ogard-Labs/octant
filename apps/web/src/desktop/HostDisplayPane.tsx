@@ -60,7 +60,9 @@ export function HostDisplayPane({
   const down = useRef<
     (Point & { geometry: string; button: number; pointerId: number }) | undefined
   >(undefined);
+  const flushScrollRef = useRef<(() => void) | undefined>(undefined);
   const close = useCallback(() => {
+    flushScrollRef.current = undefined;
     const viewId = active.current;
     active.current = undefined;
     controlling.current = false;
@@ -135,6 +137,7 @@ export function HostDisplayPane({
   const changeControl = async () => {
     if (!view) return;
     setPending(true);
+    flushScrollRef.current?.();
     controlling.current = false;
     down.current = undefined;
     lastClick.current = undefined;
@@ -191,23 +194,67 @@ export function HostDisplayPane({
   useEffect(() => {
     const element = image.current;
     if (!element || !control) return;
+    let pendingScroll: { x: number; y: number; deltaX: number; deltaY: number } | undefined;
+    let cooldownTimer: ReturnType<typeof setTimeout> | undefined;
+    const clamp = (n: number) => Math.max(-10000, Math.min(10000, Math.round(n)));
+    const dispatchScroll = (queued: { x: number; y: number; deltaX: number; deltaY: number }) => {
+      send({
+        kind: "scroll",
+        x: queued.x,
+        y: queued.y,
+        deltaX: clamp(queued.deltaX),
+        deltaY: clamp(queued.deltaY),
+      });
+    };
+    const flushScroll = () => {
+      if (cooldownTimer !== undefined) {
+        clearTimeout(cooldownTimer);
+        cooldownTimer = undefined;
+      }
+      const queued = pendingScroll;
+      pendingScroll = undefined;
+      if (queued !== undefined && controlling.current) dispatchScroll(queued);
+    };
+    flushScrollRef.current = flushScroll;
+    const startCooldown = () => {
+      cooldownTimer = setTimeout(() => {
+        cooldownTimer = undefined;
+        const queued = pendingScroll;
+        pendingScroll = undefined;
+        if (queued !== undefined && controlling.current) {
+          dispatchScroll(queued);
+          startCooldown();
+        }
+      }, 80);
+    };
     const wheel = (e: WheelEvent) => {
       // Chromium also delivers trackpad pinch-to-zoom as Ctrl-wheel.
       if (!controlling.current || e.ctrlKey) return;
       const box = element.getBoundingClientRect();
       if (box.width <= 0 || box.height <= 0) return;
       e.preventDefault();
-      const clamp = (n: number) => Math.max(-10000, Math.min(10000, Math.round(n)));
-      send({
-        kind: "scroll",
-        x: Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)),
-        y: Math.min(1, Math.max(0, (e.clientY - box.top) / box.height)),
-        deltaX: clamp(e.deltaX),
-        deltaY: clamp(e.deltaY),
-      });
+      const x = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+      const y = Math.min(1, Math.max(0, (e.clientY - box.top) / box.height));
+      if (cooldownTimer === undefined) {
+        dispatchScroll({ x, y, deltaX: e.deltaX, deltaY: e.deltaY });
+        startCooldown();
+        return;
+      }
+      if (pendingScroll === undefined) {
+        pendingScroll = { x, y, deltaX: e.deltaX, deltaY: e.deltaY };
+      } else {
+        pendingScroll.x = x;
+        pendingScroll.y = y;
+        pendingScroll.deltaX += e.deltaX;
+        pendingScroll.deltaY += e.deltaY;
+      }
     };
     element.addEventListener("wheel", wheel, { passive: false });
-    return () => element.removeEventListener("wheel", wheel);
+    return () => {
+      flushScrollRef.current = undefined;
+      if (cooldownTimer !== undefined) clearTimeout(cooldownTimer);
+      element.removeEventListener("wheel", wheel);
+    };
   }, [control, send]);
   function point(e: PointerEvent<HTMLImageElement>): Point {
     const box = e.currentTarget.getBoundingClientRect();

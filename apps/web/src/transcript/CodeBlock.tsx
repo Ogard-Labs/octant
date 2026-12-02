@@ -24,7 +24,7 @@ const COPY_RECEIPT_MS = 1600;
 export function CodeBlock(props: CodeBlockProps) {
   const [state, setState] = useState<CopyState>("idle");
   const colors = useEditorColorProjection();
-  const colorized = useColorizedLines(props.code, props.language, colors);
+  const display = useColorizedLines(props.code, props.language, colors);
 
   useEffect(() => {
     if (state === "idle") return;
@@ -65,11 +65,11 @@ export function CodeBlock(props: CodeBlockProps) {
       </div>
       <pre className="code-block__pre">
         <code>
-          {colorized === undefined ? (
+          {display === undefined ? (
             props.code
           ) : (
             <>
-              {colorized.lines.map((line, lineIndex) => (
+              {display.lines.map((line, lineIndex) => (
                 <span key={lineIndex}>
                   {lineIndex === 0 ? null : "\n"}
                   {line.map((run, runIndex) => (
@@ -79,7 +79,7 @@ export function CodeBlock(props: CodeBlockProps) {
                   ))}
                 </span>
               ))}
-              {colorized.suffix}
+              {display.tail.length > 0 ? display.tail : null}
             </>
           )}
         </code>
@@ -91,6 +91,51 @@ export function CodeBlock(props: CodeBlockProps) {
 interface ColoredRun {
   readonly className: string;
   readonly text: string;
+}
+
+interface ColorizedDisplay {
+  readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>;
+  /** Plain text appended after the last highlighted prefix while streaming. */
+  readonly tail: string;
+}
+
+const MAX_COLORIZED_CACHE = 128;
+const STREAM_COLORIZE_DELAY_MS = 150;
+const colorizedCacheByTheme = new WeakMap<
+  EditorColorProjection,
+  Map<string, ReadonlyArray<ReadonlyArray<ColoredRun>>>
+>();
+
+function readColorizedCache(
+  colors: EditorColorProjection,
+  key: string,
+): ReadonlyArray<ReadonlyArray<ColoredRun>> | undefined {
+  const bucket = colorizedCacheByTheme.get(colors);
+  const hit = bucket?.get(key);
+  if (bucket !== undefined && hit !== undefined) {
+    bucket.delete(key);
+    bucket.set(key, hit);
+  }
+  return hit;
+}
+
+function writeColorizedCache(
+  colors: EditorColorProjection,
+  key: string,
+  lines: ReadonlyArray<ReadonlyArray<ColoredRun>>,
+): void {
+  let bucket = colorizedCacheByTheme.get(colors);
+  if (bucket === undefined) {
+    bucket = new Map();
+    colorizedCacheByTheme.set(colors, bucket);
+  }
+  bucket.delete(key);
+  bucket.set(key, lines);
+  while (bucket.size > MAX_COLORIZED_CACHE) {
+    const oldest = bucket.keys().next().value;
+    if (oldest === undefined) break;
+    bucket.delete(oldest);
+  }
 }
 
 /**
@@ -109,28 +154,42 @@ function useColorizedLines(
   code: string,
   language: string | undefined,
   colors: EditorColorProjection,
-):
-  | { readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>; readonly suffix: string }
-  | undefined {
+): ColorizedDisplay | undefined {
+  const cacheKey = language === undefined || code.length === 0 ? undefined : `${language}\0${code}`;
+  const cached = cacheKey === undefined ? undefined : readColorizedCache(colors, cacheKey);
   const [colored, setColored] = useState<{
     readonly code: string;
+    readonly colors: EditorColorProjection;
     readonly language: string;
     readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>;
   }>();
   const hasPrefixRef = useRef(false);
   hasPrefixRef.current =
-    colored !== undefined && colored.language === language && code.startsWith(colored.code);
+    colored !== undefined &&
+    colored.language === language &&
+    colored.colors === colors &&
+    code.startsWith(colored.code);
 
   useEffect(() => {
-    if (language === undefined || code.length === 0) return undefined;
+    if (language === undefined || code.length === 0 || cacheKey === undefined) return undefined;
+    const hit = readColorizedCache(colors, cacheKey);
+    if (hit !== undefined) {
+      setColored((current) =>
+        current?.code === code && current.language === language && current.colors === colors
+          ? current
+          : { code, colors, language, lines: hit },
+      );
+      return undefined;
+    }
     let current = true;
     const run = () => {
       void import("../code/monacoRuntime")
         .then((runtime) => runtime.colorizeCode(code, language, colors))
         .then((html) => {
-          if (current && html !== undefined) {
-            setColored({ code, language, lines: coloredLines(html) });
-          }
+          if (!current || html === undefined) return;
+          const lines = coloredLines(html);
+          writeColorizedCache(colors, cacheKey, lines);
+          setColored({ code, colors, language, lines });
         })
         .catch(() => undefined);
     };
@@ -140,16 +199,23 @@ function useColorizedLines(
         current = false;
       };
     }
-    const timer = setTimeout(run, 120);
+    const timer = setTimeout(run, STREAM_COLORIZE_DELAY_MS);
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [code, language, colors]);
-  if (colored === undefined || colored.language !== language) return undefined;
-  if (colored.code === code) return { lines: colored.lines, suffix: "" };
-  if (code.startsWith(colored.code)) {
-    return { lines: colored.lines, suffix: code.slice(colored.code.length) };
+  }, [cacheKey, code, language, colors]);
+
+  if (cached !== undefined) {
+    return { lines: cached, tail: "" };
+  }
+  if (
+    colored !== undefined &&
+    colored.language === language &&
+    colored.colors === colors &&
+    (colored.code === code || code.startsWith(colored.code))
+  ) {
+    return { lines: colored.lines, tail: code.slice(colored.code.length) };
   }
   return undefined;
 }

@@ -1,4 +1,5 @@
 .sidebar-row-layout-dialog {
+  --octant-dialog-width: 680px;
   width: min(680px, calc(100vw - var(--oct-space-8)));
   max-height: min(86vh, 780px);
   display: flex;

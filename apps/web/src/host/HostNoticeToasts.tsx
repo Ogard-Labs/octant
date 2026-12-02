@@ -11,10 +11,17 @@ import { useHostRestartNotice, type HostRestartStatusSource } from "./useHostRes
 
 const TRANSIENT_NOTICE_MS = 10_000;
 
+type HostNoticeStatus = Awaited<ReturnType<HostMemoryStatusSource["status"]>> &
+  Awaited<ReturnType<HostRestartStatusSource["status"]>>;
+
+interface HostNoticeStatusSource {
+  status(): Promise<HostNoticeStatus>;
+}
+
 /** Host notices mount together after the shell's first render. */
 export function HostNoticeToasts(props: {
   readonly port: AccessActivityPort;
-  readonly host: HostMemoryStatusSource & HostRestartStatusSource;
+  readonly host: HostNoticeStatusSource;
   readonly changeRevision: number;
   readonly onReview: () => void;
   readonly restartThreads: ReadonlyArray<RestartNoticeThread>;
@@ -23,8 +30,25 @@ export function HostNoticeToasts(props: {
 }) {
   const client = useMemo(() => createAccessActivityClient(props.port), [props.port]);
   const { notices, act } = useChangeNotices(client, props.changeRevision);
-  const [restart, dismissRestart] = useHostRestartNotice(props.host, props.restartThreads);
-  const [memory, dismissMemory] = useHostMemoryNotice(props.host);
+  // Both notice hooks poll `host.status()` on the same 60 s cadence; share one
+  // in-flight promise so the host is asked once per tick instead of twice.
+  const sharedHost = useMemo<HostNoticeStatusSource>(() => {
+    let inflight: Promise<HostNoticeStatus> | undefined;
+    return {
+      status: () => {
+        if (inflight !== undefined) return inflight;
+        const pending = props.host.status();
+        inflight = pending;
+        const clear = () => {
+          if (inflight === pending) inflight = undefined;
+        };
+        void pending.then(clear, clear);
+        return pending;
+      },
+    };
+  }, [props.host]);
+  const [restart, dismissRestart] = useHostRestartNotice(sharedHost, props.restartThreads);
+  const [memory, dismissMemory] = useHostMemoryNotice(sharedHost);
   const newest = notices[0];
   const restartThread = restart?.open;
   return (

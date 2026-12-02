@@ -4,28 +4,148 @@ export interface EditorDraftStore {
   readonly write: (key: string, value: string) => void;
   readonly clear: (key: string) => void;
   readonly error?: () => string | undefined;
+  readonly subscribeError?: (listener: (error: string | undefined) => void) => () => void;
 }
+
+type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+interface PendingDraft {
+  readonly value: string;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  readonly flush: () => void;
+}
+
+const DEFAULT_EDITOR_DRAFT_DEBOUNCE_MS = 250;
+
+// Pending debounced writes are indexed by `(storage, fullKey)` so independent
+// stores for the same scope (e.g. editor and workspace replace) observe
+// uncommitted edits synchronously and a clear from one store cancels pending
+// writes from another. Global page-lifecycle listeners stay installed only
+// while at least one write is pending, preventing per-mount listener leaks.
+const pendingByStorage = new WeakMap<DraftStorage, Map<string, PendingDraft>>();
+const activeFlushers = new Set<() => void>();
+let flushListenersInstalled = false;
+
+function flushAllPending(): void {
+  for (const flush of [...activeFlushers]) flush();
+}
+
+function onDocumentVisibilityChange(): void {
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    flushAllPending();
+  }
+}
+
+function syncGlobalFlushListeners(): void {
+  if (typeof window === "undefined") return;
+  if (activeFlushers.size > 0 && !flushListenersInstalled) {
+    flushListenersInstalled = true;
+    window.addEventListener("pagehide", flushAllPending);
+    window.addEventListener("beforeunload", flushAllPending);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onDocumentVisibilityChange);
+    }
+  } else if (activeFlushers.size === 0 && flushListenersInstalled) {
+    flushListenersInstalled = false;
+    window.removeEventListener("pagehide", flushAllPending);
+    window.removeEventListener("beforeunload", flushAllPending);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onDocumentVisibilityChange);
+    }
+  }
+}
+
+function pendingMapFor(target: DraftStorage): Map<string, PendingDraft> {
+  let map = pendingByStorage.get(target);
+  if (map === undefined) {
+    map = new Map();
+    pendingByStorage.set(target, map);
+  }
+  return map;
+}
+
+function cancelPending(target: DraftStorage | undefined, storageKey: string): void {
+  if (target === undefined) return;
+  const map = pendingByStorage.get(target);
+  const existing = map?.get(storageKey);
+  if (existing === undefined) return;
+  if (existing.timer !== undefined) {
+    clearTimeout(existing.timer);
+    existing.timer = undefined;
+  }
+  activeFlushers.delete(existing.flush);
+  map?.delete(storageKey);
+  syncGlobalFlushListeners();
+}
+
 export function createEditorDraftStore(
   scope: string,
-  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+  storage?: DraftStorage,
+  options?: { readonly persistDebounceMs?: number },
 ): EditorDraftStore {
   const memory = new Map<string, string>();
   const unpersisted = new Set<string>();
+  const errorListeners = new Set<(error: string | undefined) => void>();
   let failure: string | undefined;
+  let lastNotifiedError: string | undefined;
   const prefix = `octant.editor-drafts.v1:${encodeURIComponent(scope)}:`;
   const keyFor = (key: string) => prefix + encodeURIComponent(key);
-  const backing = () => {
+  const currentError = (): string | undefined =>
+    unpersisted.size > 0
+      ? "Your edits are held in this window only. Save before closing it."
+      : failure;
+  const notifyError = (): void => {
+    const next = currentError();
+    if (next === lastNotifiedError) return;
+    lastNotifiedError = next;
+    for (const listener of [...errorListeners]) listener(next);
+  };
+  const backing = (): DraftStorage | undefined => {
     try {
       return storage ?? globalThis.localStorage;
     } catch {
       return undefined;
     }
   };
+  const isLiveBrowserStorage = () => {
+    try {
+      return storage === undefined && globalThis.localStorage !== undefined;
+    } catch {
+      return false;
+    }
+  };
+  const debounceMs =
+    options?.persistDebounceMs ??
+    (isLiveBrowserStorage() && import.meta.env.MODE !== "test"
+      ? DEFAULT_EDITOR_DRAFT_DEBOUNCE_MS
+      : 0);
+
+  const persistKey = (key: string, value: string, target: DraftStorage | undefined): void => {
+    try {
+      if (target === undefined) throw new Error("unavailable");
+      target.setItem(keyFor(key), value);
+      unpersisted.delete(key);
+      failure = undefined;
+    } catch {
+      unpersisted.add(key);
+      failure = "Your edits are held in this window only. Save before closing it.";
+    }
+    notifyError();
+  };
+
   return {
     read(key: string): string | undefined {
+      const target = backing();
+      const storageKey = keyFor(key);
+      const pending =
+        target === undefined ? undefined : pendingByStorage.get(target)?.get(storageKey);
+      if (pending !== undefined) {
+        memory.set(key, pending.value);
+        return pending.value;
+      }
       if (unpersisted.has(key)) return memory.get(key);
       try {
-        const value = backing()?.getItem(keyFor(key));
+        const value = target?.getItem(storageKey);
         if (value !== null && value !== undefined) {
           memory.set(key, value);
           return value;
@@ -33,35 +153,59 @@ export function createEditorDraftStore(
         memory.delete(key);
       } catch {
         failure = "Draft recovery is unavailable on this device.";
+        notifyError();
       }
       return memory.get(key);
     },
     write(key: string, value: string): void {
       memory.set(key, value);
-      try {
-        const target = backing();
-        if (target === undefined) throw new Error("unavailable");
-        target.setItem(keyFor(key), value);
-        unpersisted.delete(key);
-        failure = undefined;
-      } catch {
-        unpersisted.add(key);
-        failure = "Your edits are held in this window only. Save before closing it.";
+      const target = backing();
+      const storageKey = keyFor(key);
+      cancelPending(target, storageKey);
+      if (debounceMs > 0 && target !== undefined) {
+        const map = pendingMapFor(target);
+        const entry: PendingDraft = {
+          value,
+          timer: undefined,
+          flush: () => {
+            if (entry.timer !== undefined) {
+              clearTimeout(entry.timer);
+              entry.timer = undefined;
+            }
+            activeFlushers.delete(entry.flush);
+            if (map.get(storageKey) === entry) map.delete(storageKey);
+            syncGlobalFlushListeners();
+            persistKey(key, value, target);
+          },
+        };
+        map.set(storageKey, entry);
+        activeFlushers.add(entry.flush);
+        syncGlobalFlushListeners();
+        entry.timer = setTimeout(entry.flush, debounceMs);
+        return;
       }
+      persistKey(key, value, target);
     },
     clear(key: string): void {
+      const target = backing();
+      const storageKey = keyFor(key);
+      cancelPending(target, storageKey);
       memory.delete(key);
       unpersisted.delete(key);
       try {
-        backing()?.removeItem(keyFor(key));
+        target?.removeItem(storageKey);
         failure = undefined;
       } catch {
         failure = "The recovery copy could not be removed. It may return after restart.";
       }
+      notifyError();
     },
-    error: () =>
-      unpersisted.size > 0
-        ? "Your edits are held in this window only. Save before closing it."
-        : failure,
+    error: currentError,
+    subscribeError(listener) {
+      errorListeners.add(listener);
+      return () => {
+        errorListeners.delete(listener);
+      };
+    },
   };
 }

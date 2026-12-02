@@ -43,6 +43,19 @@ export function PreviewTextEditor(props: {
     () => createEditorDraftStore(String(props.target.hostId)),
     [props.target.hostId],
   );
+  useEffect(() => {
+    let shownError: string | undefined;
+    return store.subscribeError?.((next) => {
+      if (next !== undefined) {
+        shownError = next;
+        setNotice(next);
+      } else if (shownError !== undefined) {
+        const clearing = shownError;
+        shownError = undefined;
+        setNotice((current) => (current === clearing ? undefined : current));
+      }
+    });
+  }, [store]);
   const key = `${props.target.projectId}:${source?.fileKey ?? props.target.opaqueRef}`;
   const markdown = /\.(md|markdown|mdx)$/i.test(props.target.displayName);
   const language = markdown ? "markdown" : languageForName(props.target.displayName);

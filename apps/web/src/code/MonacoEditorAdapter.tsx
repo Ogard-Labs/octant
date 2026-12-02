@@ -229,8 +229,8 @@ export function MonacoEditorAdapter(props: MonacoEditorAdapterProps) {
   const outlineGeneration = useRef(0);
   useEffect(() => {
     outlineGeneration.current += 1;
-    setOutline(undefined);
-    setOutlineBusy(false);
+    setOutline((current) => (current === undefined ? current : undefined));
+    setOutlineBusy((current) => (current ? false : current));
     return () => {
       outlineGeneration.current += 1;
     };

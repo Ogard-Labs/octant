@@ -44,14 +44,30 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     if (interactive) options.onData(value);
   });
   const resize = terminal.onResize(({ cols, rows }) => options.onResize(cols, rows));
+  let fitFrame: number | undefined;
+  let disposed = false;
+  const fitNow = () => {
+    fitFrame = undefined;
+    if (disposed) return;
+    if (element.clientWidth <= 0 || element.clientHeight <= 0) return;
+    fit.fit();
+  };
+  const scheduleFit = () => {
+    if (disposed || fitFrame !== undefined) return;
+    if (typeof requestAnimationFrame === "function") {
+      fitFrame = requestAnimationFrame(fitNow);
+    } else {
+      fitNow();
+    }
+  };
   const observer =
     typeof ResizeObserver === "undefined"
       ? undefined
       : new ResizeObserver(() => {
-          fit.fit();
+          scheduleFit();
         });
   observer?.observe(element);
-  fit.fit();
+  if (element.clientWidth > 0 && element.clientHeight > 0) fit.fit();
   const plateWatch = followPlate(element, () => {
     terminal.options.theme = terminalTheme(element, colors);
   });
@@ -71,6 +87,10 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       terminal.clear();
     },
     dispose: () => {
+      disposed = true;
+      if (fitFrame !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(fitFrame);
+      }
       observer?.disconnect();
       plateWatch.disconnect();
       data.dispose();
@@ -103,7 +123,10 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       }
       output = nextOutput;
     },
-    setTypography: (next) => applyTerminalTypography(terminal, element, next),
+    setTypography: (next) => {
+      applyTerminalTypography(terminal, element, next);
+      scheduleFit();
+    },
     // Assigning a new theme makes the engine repaint every cell in place, so
     // the scrollback keeps its text and takes the new colours.
     setColors: (next) => {
@@ -146,6 +169,7 @@ function grantWaitingGpuClaims(): void {
       claim.renderer = attachGpuRenderer(claim.terminal, () => {
         claim.renderer = undefined;
         claim.refused = true;
+        grantWaitingGpuClaims();
       });
       if (claim.renderer === undefined) claim.refused = true;
     }
