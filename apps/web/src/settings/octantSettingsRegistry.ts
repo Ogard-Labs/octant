@@ -1792,6 +1792,19 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "shared memory sync computers owner paired erasure",
         },
         {
+          id: settingId("person-memory-sync-computer"),
+          label: "Computers enrolled in memory sync",
+          scope: "host",
+          keywords: "shared memory paired computers enrolled replicas remove revoke",
+        },
+        {
+          id: settingId("person-memory-sync-enroll"),
+          label: "Choose computers for memory sync",
+          scope: "host",
+          keywords:
+            "allow another computer approve join owner enable enrollment where shared memory is kept",
+        },
+        {
           id: settingId("past-thread-search"),
           label: "Search past threads",
           scope: "host",

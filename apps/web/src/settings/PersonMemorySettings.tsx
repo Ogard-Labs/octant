@@ -204,7 +204,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
           <PersonMemorySyncSettings
             sync={sync}
             busy={busy}
-            focused={props.focusedSetting === "person-memory-sync"}
+            focusedSetting={props.focusedSetting}
             send={send}
           />
         )}
@@ -481,12 +481,12 @@ function displayedEntries(view: PersonMemoryView) {
 function PersonMemorySyncSettings({
   sync,
   busy,
-  focused,
+  focusedSetting,
   send,
 }: {
   readonly sync: PersonMemorySyncView;
   readonly busy: boolean;
-  readonly focused: boolean;
+  readonly focusedSetting: string | undefined;
   readonly send: (command: SyncChange) => Promise<boolean>;
 }) {
   const [selected, setSelected] = useState("");
@@ -536,7 +536,7 @@ function PersonMemorySyncSettings({
               : ""}
           </span>
         }
-        focused={focused}
+        focused={focusedSetting === "person-memory-sync"}
         label="Shared memory"
         scope="host"
         settingId="person-memory-sync"
@@ -554,8 +554,14 @@ function PersonMemorySyncSettings({
         )}
       </SettingRow>
       {primary
-        ? sync.enrolledComputers.map(({ id, name }) => (
-            <SettingRow key={id} label={name} scope="host" settingId="person-memory-sync-computer">
+        ? sync.enrolledComputers.map(({ id, name }, index) => (
+            <SettingRow
+              focused={focusedSetting === "person-memory-sync-computer" && index === 0}
+              key={id}
+              label={name}
+              scope="host"
+              settingId={`person-memory-sync-computer-${id}`}
+            >
               {sync.canConfigure === false ? null : (
                 <OctantButton
                   disabled={busy}
@@ -579,6 +585,7 @@ function PersonMemorySyncSettings({
       {(off || primary) && sync.canConfigure !== false ? (
         <SettingRow
           description="Approve only your own computers to share eligible redacted notes over a direct private connection."
+          focused={focusedSetting === "person-memory-sync-enroll"}
           more={
             choices.length === 0
               ? "Pair another computer through Computers to select it here."

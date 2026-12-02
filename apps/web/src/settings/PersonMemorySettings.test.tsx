@@ -158,6 +158,47 @@ describe("PersonMemorySettings", () => {
     );
   });
 
+  it("focuses the enrollment picker and enrolled computers from their Settings links", async () => {
+    const laptop = { id: "cc000000-0000-4000-8000-000000000004", name: "Laptop" };
+    const studio = { id: "cc000000-0000-4000-8000-000000000005", name: "Studio" };
+    const desktop = { id: "cc000000-0000-4000-8000-000000000006", name: "Desktop" };
+    const { client } = fakeClient(
+      view({
+        sync: {
+          role: "primary",
+          availableComputers: [laptop, studio, desktop],
+          enrolledComputers: [laptop, studio],
+          entries: [],
+          revision: 1,
+          pending: false,
+          pendingErasure: false,
+          lastErasureRevision: 0,
+          atCapacity: false,
+          pendingComputers: [],
+          unconfirmedComputers: [],
+        },
+      }),
+    );
+    const page = render(
+      <PersonMemorySettings
+        client={client}
+        focusedSetting="person-memory-sync-enroll"
+        projectNames={projectNames}
+      />,
+    );
+    expect(await screen.findByRole("combobox", { name: "Computer to allow" })).toHaveFocus();
+
+    page.rerender(
+      <PersonMemorySettings
+        client={client}
+        focusedSetting="person-memory-sync-computer"
+        projectNames={projectNames}
+      />,
+    );
+    const row = screen.getByRole("group", { name: "Laptop setting" });
+    expect(within(row).getByRole("button", { name: "Remove" })).toHaveFocus();
+  });
+
   it("says memory lives on the host where no client reaches it", () => {
     render(<PersonMemorySettings client={undefined} projectNames={projectNames} />);
     expect(screen.getByText("Memory is shown on the computer running Octant only.")).toBeVisible();
