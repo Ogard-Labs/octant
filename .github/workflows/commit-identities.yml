@@ -1,0 +1,60 @@
+name: Commit identities
+
+# GitHub credits a commit to whichever account holds its author's address, and
+# a squash merge copies every author on a pull request onto `main` as a
+# co-author, where the Contributors list keeps them. This required check
+# refuses a pull request whose commits name a placeholder address (`x@x`,
+# `*.invalid`, `example.com`) as author, committer, or co-author, before a
+# merge credits a stranger. Real addresses pass, even when the account holding
+# one did not write the change. scripts/check-commit-identities.ts holds the
+# rule and the incident behind it.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  # A required check must also report in the merge queue, or the queue waits
+  # on a result that never arrives.
+  merge_group:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: commit-identities-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Commit identities
+    # Skipped on a draft, which cannot merge. Marking it ready runs the check.
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      # The script imports nothing, so the one file is all the job needs.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/check-commit-identities.ts
+          sparse-checkout-cone-mode: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Refuse placeholder author, committer, and co-author addresses
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          fields='{sha, author: .commit.author, committer: .commit.committer, message: .commit.message}'
+          if [ "$EVENT" = merge_group ]; then
+            # The queue holds the squash commits that will land on `main`,
+            # carrying the co-author trailers GitHub wrote, so this reads
+            # exactly what the Contributors list will count.
+            gh api --paginate "repos/$REPO/compare/$QUEUE_BASE...$QUEUE_HEAD" --jq ".commits[] | $fields"
+          else
+            gh api --paginate "repos/$REPO/pulls/$NUMBER/commits" --jq ".[] | $fields"
+          fi | bun scripts/check-commit-identities.ts

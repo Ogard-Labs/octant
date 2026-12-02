@@ -345,6 +345,14 @@ satisfy it. Ordinary issues do not acquire a blanket human-signoff gate.
   November 2026, 45 of 100 recent pull requests carried no session trailer and
   could not be traced, and a local agent working from a handoff kept an
   archived session's trailer on new commits.)
+- Commit under a real address. A squash merge copies every author on a pull
+  request onto `main` as a co-author, and GitHub lists whatever account holds
+  that address among the repository's Contributors, where only rewriting
+  `main` removes it. The required "Commit identities" check refuses a pull
+  request whose commits name a placeholder address (`x@x`, `*.invalid`,
+  `example.com`, `user@host.local`) as author, committer, or co-author. (In
+  November 2026 a cloud session committed as `x <x@x>`, and two merges
+  credited an unrelated account.)
 - Before creating a branch or pull request, inspect open and recently closed
   pull requests (by title and changed files, not only branch name) and branch
   ancestry for the same task or user-visible outcome. If an existing pull
