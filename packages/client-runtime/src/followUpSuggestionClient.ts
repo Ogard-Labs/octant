@@ -29,15 +29,19 @@ export interface FollowUpSuggestionClient {
     signal?: AbortSignal,
   ): Promise<NativeHarnessFollowUpActivationResult>;
   /**
-   * Dismisses the set a reply offered, so no surface offers it again.
+   * Dismisses the set a reply offered — or skips one suggestion in it — so no
+   * surface offers it again.
    * `not-offered`: a newer reply replaced the set, or the host predates
    * dismissing and answers as it would for a suggestion it does not know.
+   * `already-activated`: an activation is in flight or already settled on the
+   * host, so the caller should drop any optimistic hide and refresh from host
+   * state.
    */
   dismiss(
     threadId: string,
     dismissal: DismissThreadFollowUps,
     signal?: AbortSignal,
-  ): Promise<"dismissed" | "not-offered">;
+  ): Promise<"dismissed" | "not-offered" | "already-activated">;
   /** Which thread each started follow-up came from, for the threads this window may read. */
   lineage(signal?: AbortSignal): Promise<FollowUpThreadLineage>;
 }
@@ -114,6 +118,14 @@ export function createFollowUpSuggestionClient(
         decodeHostAnswer(FollowUpDismissalResult)(body);
         return "dismissed";
       } catch {
+        if (
+          typeof body === "object" &&
+          body !== null &&
+          (body as { kind?: unknown }).kind === "follow-up-refused" &&
+          (body as { reason?: unknown }).reason === "already-activated"
+        ) {
+          return "already-activated";
+        }
         return "not-offered";
       }
     },

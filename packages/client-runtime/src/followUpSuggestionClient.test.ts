@@ -46,6 +46,16 @@ describe("follow-up suggestion client: dismissing a set", () => {
     ).resolves.toBe("not-offered");
   });
 
+  it("distinguishes an in-flight or settled activation refusal from an obsolete set", async () => {
+    await expect(
+      clientAnswering(409, {
+        kind: "follow-up-refused",
+        reason: "already-activated",
+        message: "The follow-up was refused: already-activated.",
+      }).dismiss(threadId, { turnId } as never),
+    ).resolves.toBe("already-activated");
+  });
+
   it("still fails when the window may not act on the thread", async () => {
     await expect(
       clientAnswering(403, { error: "Not allowed." }).dismiss(threadId, { turnId } as never),

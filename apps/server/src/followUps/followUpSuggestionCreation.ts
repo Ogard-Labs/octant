@@ -10,6 +10,7 @@ import {
   type HostId,
   type NativeHarnessFollowUpCreation,
   type NativeHarnessFollowUpSuggestion,
+  type NativeHarnessFollowUpTarget,
   type Project,
   type ProjectId,
   type ThreadFollowUpSuggestions,
@@ -71,8 +72,9 @@ export interface FollowUpCreationDependencies {
  * Creates the thread a confirmed follow-up names through the same creation
  * command the composer would send, on the window that confirmed it, so the
  * thread lands with ordinary authority and shows up everywhere a thread
- * does. The follow-up's prompt is not sent: it is standalone by contract, and
- * the person sends it from the new thread after reading it. A new thread
+ * does. This function only creates the thread; activation decides whether to
+ * send its standalone prompt on the suggesting model or leave it in the new
+ * thread's composer. A new thread
  * runs on the model that suggested it, so a harness thread's follow-up stays
  * on the harness and a Claude or Codex thread's stays on that runtime; a Code
  * thread starts approval-gated, because Full access is remembered per thread
@@ -312,14 +314,18 @@ function refused(message: string): FollowUpCreationOutcome {
 /**
  * What activating a suggestion would create on this thread, decided by the
  * host rather than the model: a new thread lands in the same mode and
- * Project, and only a Code thread in a Project can take a worktree.
+ * Project, and only a Code thread in a Project can take a worktree. An
+ * explicit `target` override lets the person choose to run any suggestion in
+ * the current thread ("Do it here") or in a new thread.
  */
 export function previewFollowUpCreation(
   view: ThreadFollowUpSuggestions,
   suggestion: NativeHarnessFollowUpSuggestion,
+  targetOverride?: NativeHarnessFollowUpTarget,
 ): NativeHarnessFollowUpCreation | undefined {
-  if (suggestion.target === "same-thread") return { kind: "same-thread", threadId: view.threadId };
-  if (suggestion.target === "new-thread") {
+  const target = targetOverride ?? suggestion.target;
+  if (target === "same-thread") return { kind: "same-thread", threadId: view.threadId };
+  if (target === "new-thread") {
     return {
       kind: "new-thread",
       mode: view.mode,
