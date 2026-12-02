@@ -627,8 +627,8 @@ function PersonMemorySyncSettings({
             pending={busy}
             title="Turn off memory sync?"
           >
-            This clears the shared copy and unpublished sync entries on this computer. Pending
-            erasures stay queued here until you reconnect to the same memory computer.
+            This clears the shared copy and unpublished sync entries on this computer. Turn sync
+            back on with the original pairing to send any queued erasures.
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>

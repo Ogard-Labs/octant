@@ -45,6 +45,7 @@ type Configure = Extract<PersonMemoryCommand, { kind: "configure-person-memory-s
 export interface PersonMemorySyncNetwork {
   readonly computers: () => ReadonlyArray<PersonMemorySyncComputer>;
   readonly ownKey: () => string | undefined;
+  readonly enrollmentRevoked: (computer: PersonMemorySyncComputer) => boolean;
   readonly request: (
     computer: PersonMemorySyncComputer,
     request: PersonMemorySyncRequest,
@@ -188,11 +189,23 @@ export class PersonMemorySynchronization {
     this.#unconfirmed = [];
   }
 
+  #clearRevokedDeferredErasure(actor?: EventActor): void {
+    const { deferred, ...state } = this.#state;
+    if (
+      state.configuration.role === "off" &&
+      deferred !== undefined &&
+      this.#network?.enrollmentRevoked(deferred.primary) === true
+    ) {
+      this.#persist({ ...state, pending: noPending }, undefined, actor);
+    }
+  }
+
   configure(command: Configure, actor?: EventActor): boolean {
     const network = this.#network;
+    if (network === undefined) return false;
+    this.#clearRevokedDeferredErasure(actor);
     const previous = this.#state;
     const current = previous.configuration;
-    if (network === undefined) return false;
     if (command.role === "off") {
       if (command.computers.length !== 0) return false;
       if (current.role !== "off") this.#turnOff(true, actor);
@@ -607,7 +620,11 @@ export class PersonMemorySynchronization {
   }
 
   async tick(): Promise<void> {
-    if (this.#closed || !this.enabled || this.#network === undefined) return;
+    if (this.#closed || this.#network === undefined) return;
+    if (!this.enabled) {
+      this.#clearRevokedDeferredErasure();
+      return;
+    }
     if (this.ownKey() === undefined) {
       this.#turnOff(false);
       return;

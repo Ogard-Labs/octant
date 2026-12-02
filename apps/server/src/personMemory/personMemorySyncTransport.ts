@@ -64,6 +64,17 @@ export function createPersonMemorySyncTransport(input: {
           return target === undefined ? [] : [target.computer];
         }),
       ownKey: () => input.identity().signing.hostKeyFingerprint,
+      enrollmentRevoked: (computer) => {
+        // A member can lack a private address while its enrolled identity is still current.
+        const target = input.senders.target(computer.id);
+        if (target.status === "refused") {
+          return target.kind === "hub-revoked" || target.kind === "not-in-roster";
+        }
+        return (
+          target.member.role === "guest" ||
+          !sameMemoryComputer(computerFor(target.member), computer)
+        );
+      },
       request: async (computer, request, signal) => {
         const target = currentTarget(computer.id);
         if (target === undefined) return undefined;

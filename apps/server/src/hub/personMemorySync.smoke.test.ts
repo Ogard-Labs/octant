@@ -5,6 +5,7 @@ import {
   decodeMentionableThreadId,
   decodeUtcTimestamp,
   decodeProviderInstanceId,
+  type RosterMember,
 } from "@octant/contracts";
 import {
   PERSON_MEMORY_SYNC_AGGREGATE,
@@ -12,9 +13,11 @@ import {
   decodePersonMemoryCommand,
   type PersonMemorySyncView,
 } from "@octant/contracts/person-memory";
+import { hubRosterSigningPayload } from "@octant/domain";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PersonMemoryStore } from "../personMemory/personMemoryStore";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";
+import { createRosterSigningKeyStore } from "./rosterSigningKey";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -324,6 +327,8 @@ describe("person memory between paired computers", () => {
     setRole(replica.store, "off");
     const restarted = b.startPersonMemory().store;
     expect(sync(restarted)).toMatchObject({ role: "off", pendingErasure: true, entries: [] });
+    await restarted.synchronization.tick();
+    expect(sync(restarted).pendingErasure).toBe(true);
     network.heal(a.address, b.address);
     await restarted.synchronization.tick();
     expect(block(primary.store)).toContain(preference);
@@ -331,5 +336,101 @@ describe("person memory between paired computers", () => {
     await restarted.synchronization.tick();
     expect(block(primary.store)).toBeUndefined();
     expect(journalText(b)).not.toContain(preference);
+  });
+
+  it("retires a queued erasure while sync is off after the pairing is revoked", async () => {
+    const { a, b, replica, desktop } = await pair();
+    setRole(replica.store, "replica", [desktop.id]);
+    replica.store.change(
+      decodePersonMemoryCommand({ kind: "forget-person-memory", confirmed: true }),
+    );
+    setRole(replica.store, "off");
+    learn(replica.store, outputFormat);
+    expect(sync(replica.store).pendingErasure).toBe(true);
+
+    expect(
+      await a.hub.removeMember({ memberId: b.hostId }, { kind: "local-window" }),
+    ).toMatchObject({ status: "removed" });
+    await replica.store.synchronization.tick();
+    expect(a.requests).not.toContain(`POST ${PERSON_MEMORY_SYNC_PATH}`);
+
+    const restarted = b.startPersonMemory().store;
+    expect(sync(restarted)).toMatchObject({ role: "off", pendingErasure: false });
+    expect(restarted.view().entries).toEqual([expect.objectContaining({ content: outputFormat })]);
+    setRole(restarted, "primary");
+  });
+
+  it("keeps a queued erasure when its computer loses its address and retires it when the pin changes", async () => {
+    const { a, b, replica, desktop } = await pair();
+    setRole(replica.store, "replica", [desktop.id]);
+    replica.store.change(
+      decodePersonMemoryCommand({ kind: "forget-person-memory", confirmed: true }),
+    );
+    setRole(replica.store, "off");
+    const signer = createRosterSigningKeyStore(a.directory).signer();
+    const updateDesktop = (change: Partial<RosterMember>) => {
+      const held = b.spoke.status();
+      if (held.membership !== "member") throw new Error("expected a paired computer");
+      const roster = {
+        ...held.roster.roster,
+        sequence: held.roster.roster.sequence + 1,
+        members: held.roster.roster.members.map((member) =>
+          String(member.memberId) === desktop.id ? { ...member, ...change } : member,
+        ),
+      };
+      expect(
+        b.spoke.receiveRoster({
+          roster,
+          signedBy: held.roster.signedBy,
+          signature: signer.sign(hubRosterSigningPayload(roster)),
+        }),
+      ).toMatchObject({ status: "accepted" });
+    };
+
+    updateDesktop({ addresses: [], privateNames: [] });
+    await replica.store.synchronization.tick();
+    expect(sync(replica.store)).toMatchObject({ availableComputers: [], pendingErasure: true });
+
+    updateDesktop({ listenerPin: "a".repeat(64) });
+    await replica.store.synchronization.tick();
+    expect(sync(replica.store)).toMatchObject({ role: "off", pendingErasure: false });
+    expect(a.requests).not.toContain(`POST ${PERSON_MEMORY_SYNC_PATH}`);
+  });
+
+  it("lets a replica enroll with a replacement computer without transferring the queued erasure", async () => {
+    const { network, a, b, primary, replica, laptop, desktop } = await pair();
+    learn(primary.store, preference);
+    setRole(primary.store, "primary", [laptop.id]);
+    setRole(replica.store, "replica", [desktop.id]);
+    replica.store.change(
+      decodePersonMemoryCommand({ kind: "forget-person-memory", confirmed: true }),
+    );
+    setRole(replica.store, "off");
+    const restarted = b.startPersonMemory().store;
+    expect(sync(restarted)).toMatchObject({ role: "off", pendingErasure: true });
+
+    expect(
+      await a.hub.removeMember({ memberId: b.hostId }, { kind: "local-window" }),
+    ).toMatchObject({ status: "removed" });
+    const replacement = await startHubTestHost({
+      name: desktop.name,
+      address: "100.64.2.3",
+      network,
+      cleanups,
+    });
+    replacement.hub.enable({ kind: "local-window" });
+    await join(replacement, b);
+    const nextPrimary = replacement.startPersonMemory().store;
+    learn(nextPrimary, outputFormat);
+    setRole(nextPrimary, "primary", [laptop.id]);
+
+    setRole(restarted, "replica", [replacement.hostId]);
+    expect(sync(restarted).pendingErasure).toBe(false);
+    await restarted.synchronization.tick();
+    await restarted.synchronization.tick();
+    expect(block(restarted)).toContain(outputFormat);
+    expect(sync(nextPrimary)).toMatchObject({ lastErasureRevision: 0 });
+    expect(block(primary.store)).toContain(preference);
+    expect(a.requests).not.toContain(`POST ${PERSON_MEMORY_SYNC_PATH}`);
   });
 });

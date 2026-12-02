@@ -2627,8 +2627,10 @@ default and can be shared among the person's own computers.
   Roster membership and ordinary remote-device sessions grant no sync authority.
   A revoked grant or changed peer key requires fresh enrollment. Turning sync
   off stops exchange and erases this computer's shared copy and unpublished sync
-  entries. If an erasure is queued, its content-free request stays here until
-  the person rejoins the same memory computer or the grant is revoked.
+  entries. A queued, content-free erasure stays tied to its original pairing
+  and can be delivered when the person rejoins it. A confirmed revocation or
+  replacement clears that pending request locally. Fresh enrollment starts
+  with an empty queue.
 - **Shared entries.** The existing typed-authorship, redaction, protected-path,
   Project exclusion, and Leave no trace rules decide what the sending computer
   can contribute. Each accepted entry has its kind, redacted text and
