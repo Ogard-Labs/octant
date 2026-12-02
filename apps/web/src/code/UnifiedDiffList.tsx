@@ -13,8 +13,11 @@ import type { DiffHunk, ParsedDiffFile } from "./unifiedDiff";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export interface UnifiedDiffListProps {
+  readonly canDiscardFile?: (file: ParsedDiffFile) => boolean;
+  readonly discarding?: boolean;
   readonly files: ReadonlyArray<ParsedDiffFile>;
   readonly getScrollElement?: () => HTMLElement | null;
+  readonly onDiscardFile?: (path: string) => void;
   readonly onOpenFile?: (path: string) => void;
   readonly onReadProviderFile?: (path: string) => void;
   readonly onSelectLine?: (input: {
@@ -241,6 +244,9 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
             binaryVirtualIndex: undefined,
             topSpacerHeight: 0,
             bottomSpacerHeight: 0,
+            canDiscardFile: props.canDiscardFile,
+            discarding: props.discarding,
+            onDiscardFile: props.onDiscardFile,
             onOpenFile: props.onOpenFile,
             onReadProviderFile: props.onReadProviderFile,
             onSelectLine: props.onSelectLine,
@@ -301,6 +307,9 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
                 binaryVirtualIndex: range.firstBodyIndex,
                 topSpacerHeight: 0,
                 bottomSpacerHeight: 0,
+                canDiscardFile: props.canDiscardFile,
+                discarding: props.discarding,
+                onDiscardFile: props.onDiscardFile,
                 onOpenFile: props.onOpenFile,
                 onReadProviderFile: props.onReadProviderFile,
                 onSelectLine: props.onSelectLine,
@@ -347,6 +356,9 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
               binaryVirtualIndex: undefined,
               topSpacerHeight: innerTopSpacer,
               bottomSpacerHeight: innerBottomSpacer,
+              canDiscardFile: props.canDiscardFile,
+              discarding: props.discarding,
+              onDiscardFile: props.onDiscardFile,
               onOpenFile: props.onOpenFile,
               onReadProviderFile: props.onReadProviderFile,
               onSelectLine: props.onSelectLine,
@@ -488,6 +500,9 @@ function renderFileSection(input: {
   readonly binaryVirtualIndex: number | undefined;
   readonly topSpacerHeight: number;
   readonly bottomSpacerHeight: number;
+  readonly canDiscardFile: UnifiedDiffListProps["canDiscardFile"];
+  readonly discarding: UnifiedDiffListProps["discarding"];
+  readonly onDiscardFile: UnifiedDiffListProps["onDiscardFile"];
   readonly onOpenFile: UnifiedDiffListProps["onOpenFile"];
   readonly onReadProviderFile: UnifiedDiffListProps["onReadProviderFile"];
   readonly onSelectLine: UnifiedDiffListProps["onSelectLine"];
@@ -551,6 +566,18 @@ function renderFileSection(input: {
             variant="ghost"
           >
             Open
+          </OctantButton>
+        )}
+        {input.onDiscardFile === undefined || input.canDiscardFile?.(file) !== true ? null : (
+          <OctantButton
+            aria-label={`Discard changes to ${file.path}`}
+            disabled={input.discarding === true}
+            onClick={() => input.onDiscardFile?.(file.path)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Discard
           </OctantButton>
         )}
       </header>

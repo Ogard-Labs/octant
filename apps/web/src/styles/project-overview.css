@@ -390,9 +390,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row p {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* A switch is a plain on or off, so on is the page's ink, not the accent. */

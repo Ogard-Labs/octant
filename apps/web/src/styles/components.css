@@ -429,7 +429,8 @@ html[data-octant-increased-contrast="true"]
     .approval-row,
     .provider-question-card,
     .callout.composer-notice,
-    .thread-column > .callout
+    .thread-column > .callout,
+    .octant-chip
   ) {
   border: 1px solid var(--octant-border-strong);
 }
@@ -1045,7 +1046,7 @@ html[data-octant-increased-contrast="true"] .folder-picker {
 
 /* Narrow and high-contrast keep the control visible: hover is not a route
    there, and fading the only keyboard path would make the menu mouse-only. */
-@media (max-width: 680px) {
+@media (max-width: 680px), (hover: none) {
   .turn-action-menu__more {
     opacity: 1;
     pointer-events: auto;
@@ -1665,8 +1666,23 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
    browser drew, so each engine's thumb pseudo-element has to be named — they
    cannot be combined into one selector list, because an engine drops the whole
    rule when it does not recognise a selector in it. */
+.octant-slider {
+  block-size: 24px;
+  background: transparent;
+}
+.octant-slider::-webkit-slider-runnable-track {
+  block-size: 4px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--octant-divider-strong);
+}
+.octant-slider::-moz-range-track {
+  block-size: 4px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--octant-divider-strong);
+}
 .octant-slider::-webkit-slider-thumb {
   appearance: none;
+  margin-top: -5px;
   inline-size: 14px;
   block-size: 14px;
   border-radius: 50%;
@@ -1687,6 +1703,40 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 .octant-slider:active::-moz-range-thumb {
   cursor: grabbing;
+}
+@media (pointer: coarse) {
+  .octant-slider {
+    block-size: 44px;
+  }
+}
+@media (forced-colors: active) {
+  .octant-checkbox {
+    border: 1px solid ButtonText;
+    background: Field;
+  }
+  .octant-checkbox:checked {
+    border-color: Highlight;
+    background: Highlight;
+  }
+  .octant-checkbox::after {
+    border-color: HighlightText;
+  }
+  .octant-slider::-webkit-slider-runnable-track {
+    border: 1px solid ButtonText;
+    background: Field;
+  }
+  .octant-slider::-moz-range-track {
+    border: 1px solid ButtonText;
+    background: Field;
+  }
+  .octant-slider::-webkit-slider-thumb {
+    background: Highlight;
+    border-color: Canvas;
+  }
+  .octant-slider::-moz-range-thumb {
+    background: Highlight;
+    border-color: Canvas;
+  }
 }
 
 /* Time and copy share a reserved row so revealing them never moves a message. */

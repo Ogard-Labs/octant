@@ -821,6 +821,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "sync-member-*": "sync-members",
   "linear-account-*": "linear-connection",
   "linear-project-*": "linear-projects",
+  "computer-use-remembered-apps-*": "computer-use-remembered-apps",
+  "browser-agent-downloads-*": "browser-agent-downloads",
 };
 
 /** The typography rows `ThemeAppearanceEditor` builds from a surface and a field. */

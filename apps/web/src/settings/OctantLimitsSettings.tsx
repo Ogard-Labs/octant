@@ -68,6 +68,7 @@ interface LimitRow {
   readonly description: string;
   /** What else a person may need before changing it, behind the row's More. */
   readonly more?: string;
+  readonly suffix?: string;
   readonly defaultValue: number;
   readonly max: number;
 }
@@ -202,6 +203,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "pull-request-watch-days",
           label: "Days a pull-request watch lasts",
           description: "A watch ends this many days after it began.",
+          suffix: "days",
           defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
           max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_DAYS_SETTING,
         },
@@ -226,6 +228,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           description:
             "Under Strict, how long an agent's Browser may wait for a page to show something.",
           more: "Outside Strict there is no wait limit. A Claude Code thread still ends any one tool call after eleven minutes.",
+          suffix: "min",
           defaultValue: DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
           max: MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING,
         },
@@ -236,6 +239,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           description:
             "How many hours late a follow-up still runs when this computer was asleep or its thread was busy.",
           more: "A follow-up later than that is recorded as missed.",
+          suffix: "hr",
           defaultValue: DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
           max: MAX_FOLLOW_UP_LATENESS_LIMIT_HOURS_SETTING,
         },
@@ -246,6 +250,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           description:
             "How long Run this command once stays available after Skills & Extensions shows a Claude Code or Codex command.",
           more: "A secret held for the command is deleted when the time runs out.",
+          suffix: "min",
           defaultValue: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
           max: MAX_TOOLING_COMMAND_CONFIRM_MINUTES_SETTING,
         },
@@ -255,6 +260,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           label: "Longest wait for an agent, in seconds",
           description:
             "How long a thread may wait for an agent in one call before it hears the agent is still working.",
+          suffix: "s",
           defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
           max: MAX_CHILD_RUN_WAIT_LIMIT_SECONDS_SETTING,
         },
@@ -291,10 +297,12 @@ export function OctantLimitsSettings(props: {
                 settingId={row.id}
               >
                 <OctantNumberStepper
+                  field
                   label={row.label}
                   max={row.max}
                   min={1}
                   onChange={(value) => props.onSettingsChange(limitPatch(row.key, value))}
+                  {...(row.suffix === undefined ? {} : { suffix: row.suffix })}
                   value={props.settings[row.key]}
                 />
               </SettingRow>

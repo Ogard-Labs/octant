@@ -1691,11 +1691,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
             }
             ListHeaderComponent={
               <View style={styles.listEnds}>
-                {connectionStatus.kind === "waiting-to-retry" || chat.reconnecting ? (
-                  <Text style={styles.connectionStatus}>{RECONNECTING_COPY}</Text>
-                ) : connectionStatus.kind === "offline" ? (
-                  <Text style={styles.connectionStatus}>Waiting for the network.</Text>
-                ) : null}
                 {/* Above the full Browser view too: handing a page back there
                   answers no prompt, so its Continue has to be in reach. */}
                 {!offlineDemo &&
@@ -1799,6 +1794,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {/* Everything at the foot rides on the keyboard together. */}
         <KeyboardRoom leaves={insets.bottom}>
           <View style={styles.composerColumn}>
+            {connectionStatus.kind === "waiting-to-retry" || chat.reconnecting ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={styles.connectionStatus}
+                testID="mobile-thread-connection-status"
+              >
+                {RECONNECTING_COPY}
+              </Text>
+            ) : connectionStatus.kind === "offline" ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={styles.connectionStatus}
+                testID="mobile-thread-connection-status"
+              >
+                Waiting for the network.
+              </Text>
+            ) : null}
             {pendingAttachments.length > 0 ? (
               <View style={styles.pendingWrap} testID="mobile-thread-pending-attachments">
                 {pendingAttachments.map((attachment) => (

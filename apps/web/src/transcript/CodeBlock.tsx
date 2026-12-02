@@ -1,5 +1,5 @@
 import { Check, Copy } from "../ui/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EditorColorProjection } from "@octant/theme/editor-colors";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -24,7 +24,7 @@ const COPY_RECEIPT_MS = 1600;
 export function CodeBlock(props: CodeBlockProps) {
   const [state, setState] = useState<CopyState>("idle");
   const colors = useEditorColorProjection();
-  const lines = useColorizedLines(props.code, props.language, colors);
+  const colorized = useColorizedLines(props.code, props.language, colors);
 
   useEffect(() => {
     if (state === "idle") return;
@@ -39,7 +39,9 @@ export function CodeBlock(props: CodeBlockProps) {
           <span className="code-block__language">{props.language}</span>
         )}
         <OctantButton
-          aria-label="Copy code"
+          aria-label={
+            state === "copied" ? "Copied" : state === "refused" ? "Not copied" : "Copy code"
+          }
           className="code-block__copy"
           onClick={() => {
             void copyToClipboard(props.code).then((copied) =>
@@ -57,12 +59,17 @@ export function CodeBlock(props: CodeBlockProps) {
           )}
           <span>{copyLabel(state)}</span>
         </OctantButton>
+        <span className="sr-only" role="status">
+          {state === "copied" ? "Code copied" : state === "refused" ? "Could not copy code" : ""}
+        </span>
       </div>
       <pre className="code-block__pre">
         <code>
-          {lines === undefined
-            ? props.code
-            : lines.map((line, lineIndex) => (
+          {colorized === undefined ? (
+            props.code
+          ) : (
+            <>
+              {colorized.lines.map((line, lineIndex) => (
                 <span key={lineIndex}>
                   {lineIndex === 0 ? null : "\n"}
                   {line.map((run, runIndex) => (
@@ -72,6 +79,9 @@ export function CodeBlock(props: CodeBlockProps) {
                   ))}
                 </span>
               ))}
+              {colorized.suffix}
+            </>
+          )}
         </code>
       </pre>
     </div>
@@ -90,32 +100,58 @@ interface ColoredRun {
  * fence with no language, one the editor does not know, or an engine that
  * fails to load stays plain. Monaco's HTML is read back as text and its colour
  * classes alone, so nothing a reply wrote is ever parsed as markup.
+ *
+ * While a code block is actively streaming, the last colored prefix stays
+ * painted with the uncolored trailing delta appended after it and re-colorizes
+ * on a brief debounce so each streaming tick never flashes plain text.
  */
 function useColorizedLines(
   code: string,
   language: string | undefined,
   colors: EditorColorProjection,
-): ReadonlyArray<ReadonlyArray<ColoredRun>> | undefined {
+):
+  | { readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>; readonly suffix: string }
+  | undefined {
   const [colored, setColored] = useState<{
     readonly code: string;
+    readonly language: string;
     readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>;
   }>();
+  const hasPrefixRef = useRef(false);
+  hasPrefixRef.current =
+    colored !== undefined && colored.language === language && code.startsWith(colored.code);
+
   useEffect(() => {
     if (language === undefined || code.length === 0) return undefined;
     let current = true;
-    void import("../code/monacoRuntime")
-      .then((runtime) => runtime.colorizeCode(code, language, colors))
-      .then((html) => {
-        if (current && html !== undefined) setColored({ code, lines: coloredLines(html) });
-      })
-      .catch(() => undefined);
+    const run = () => {
+      void import("../code/monacoRuntime")
+        .then((runtime) => runtime.colorizeCode(code, language, colors))
+        .then((html) => {
+          if (current && html !== undefined) {
+            setColored({ code, language, lines: coloredLines(html) });
+          }
+        })
+        .catch(() => undefined);
+    };
+    if (!hasPrefixRef.current) {
+      run();
+      return () => {
+        current = false;
+      };
+    }
+    const timer = setTimeout(run, 120);
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [code, language, colors]);
-  // A newer code string draws plain until its own colours arrive, never with
-  // an older string's runs.
-  return colored?.code === code ? colored.lines : undefined;
+  if (colored === undefined || colored.language !== language) return undefined;
+  if (colored.code === code) return { lines: colored.lines, suffix: "" };
+  if (code.startsWith(colored.code)) {
+    return { lines: colored.lines, suffix: code.slice(colored.code.length) };
+  }
+  return undefined;
 }
 
 /** Monaco's colorized HTML as lines of runs: its `<br>` ends a line, a `mtkN` span is a run. */

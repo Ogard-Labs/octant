@@ -230,8 +230,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 0.9rem;
-  height: 0.9rem;
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-inline-end: -0.15rem;
   padding: 0;
   border: 0;
   border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
@@ -272,6 +275,34 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.artifact-card--media {
+  gap: 0.35rem;
+  padding: 0.625rem;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+}
+
+.artifact-card--media .artifact-card__body {
+  padding: 0;
+}
+
+.artifact-card--media .artifact-card__header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.artifact-card--media .artifact-card__kind {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.artifact-card--media > .artifact-tags {
+  margin: 0;
 }
 
 .artifact-card__export {

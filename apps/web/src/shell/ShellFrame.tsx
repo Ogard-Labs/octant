@@ -40,6 +40,8 @@ export interface ShellFrameProps {
   readonly splitPrimaryMinimum?: number | undefined;
   readonly sidebar: ReactNode;
   readonly sidebarCollapsed?: boolean;
+  /** True while the narrow-viewport sidebar overlay drawer covers the workspace. */
+  readonly sidebarDrawerOpen?: boolean;
   /** A collapsed sidebar stays as its icon rail rather than leaving nothing. */
   readonly sidebarRail?: boolean;
   /** The icon rail stands beside the open sidebar, in its own column. */
@@ -392,6 +394,7 @@ export function ShellFrame(props: ShellFrameProps) {
                 props.wideContextOpen ? " workspace-layer--wide-context-open" : ""
               }${props.bottomPanelOpen ? " workspace-layer--bottom-panel-open" : ""}`}
               data-dock-tile-columns={props.dockTileColumns === 2 ? "2" : undefined}
+              inert={props.sidebarDrawerOpen === true || undefined}
               ref={workspaceLayerRef}
             >
               {props.workspace}

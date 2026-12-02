@@ -23,36 +23,37 @@ export function AgentsCenterGraph(props: {
     <div
       aria-busy={props.refreshing === true}
       aria-label="Agent run graph"
-      className="agents-center-graph"
+      className="agents-center-graph__scroll"
       role="region"
-      style={{ width: layout.width, height: layout.height }}
     >
-      <svg
-        aria-hidden="true"
-        className="agents-center-graph__edges"
-        height={layout.height}
-        width={layout.width}
-      >
-        {layout.edges.map((edge) => (
-          <path
-            d={`M ${String(edge.x1)} ${String(edge.y1)} C ${String(edge.x1)} ${String(edge.y1 + 24)}, ${String(edge.x2)} ${String(edge.y2 - 24)}, ${String(edge.x2)} ${String(edge.y2)}`}
-            fill="none"
-            key={`${edge.fromId}->${edge.toId}`}
-            stroke="currentColor"
-            strokeWidth="1.25"
+      <div className="agents-center-graph" style={{ width: layout.width, height: layout.height }}>
+        <svg
+          aria-hidden="true"
+          className="agents-center-graph__edges"
+          height={layout.height}
+          width={layout.width}
+        >
+          {layout.edges.map((edge) => (
+            <path
+              d={`M ${String(edge.x1)} ${String(edge.y1)} C ${String(edge.x1)} ${String(edge.y1 + 24)}, ${String(edge.x2)} ${String(edge.y2 - 24)}, ${String(edge.x2)} ${String(edge.y2)}`}
+              fill="none"
+              key={`${edge.fromId}->${edge.toId}`}
+              stroke="currentColor"
+              strokeWidth="1.25"
+            />
+          ))}
+        </svg>
+        {layout.boxes.map((box) => (
+          <GraphCard
+            box={box}
+            key={box.id}
+            {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
+            onSelect={props.onSelect}
+            providerLabels={props.providerLabels}
+            {...(props.selectedId === undefined ? {} : { selectedId: props.selectedId })}
           />
         ))}
-      </svg>
-      {layout.boxes.map((box) => (
-        <GraphCard
-          box={box}
-          key={box.id}
-          {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
-          onSelect={props.onSelect}
-          providerLabels={props.providerLabels}
-          {...(props.selectedId === undefined ? {} : { selectedId: props.selectedId })}
-        />
-      ))}
+      </div>
     </div>
   );
 }

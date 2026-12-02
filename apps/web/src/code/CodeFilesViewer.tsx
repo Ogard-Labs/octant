@@ -102,28 +102,35 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   const refreshActive = useRef<(() => void) | undefined>(undefined);
   const [changes, observeChanges] = useCheckoutChanges(props.controller.client, props.view);
 
-  const open = useCallback((path: CodeRelativePath, keep: boolean, fromTree = false) => {
-    setFiles((current) => {
-      const existing = current.find((file) => file.path === path);
-      if (existing !== undefined) {
-        return keep && existing.preview
-          ? current.map((file) => (file === existing ? { path, preview: false } : file))
-          : current;
-      }
-      if (keep) return [...current, { path, preview: false }];
-      const previewAt = current.findIndex((file) => file.preview);
-      return previewAt < 0
-        ? [...current, { path, preview: true }]
-        : current.map((file, index) => (index === previewAt ? { path, preview: true } : file));
-    });
-    setActive(path);
-    setActiveHost(undefined);
-    setCiteNotice(undefined);
-    // In a pane too narrow for both, the tree gives way to the file just chosen.
-    if (!fromTree) return;
+  const closeTreeIfNarrow = useCallback(() => {
     const width = root.current?.getBoundingClientRect().width ?? 0;
     if (width > 0 && width < NARROW_PANE_PX) setTreeOpen(false);
   }, []);
+
+  const open = useCallback(
+    (path: CodeRelativePath, keep: boolean, fromTree = false) => {
+      setFiles((current) => {
+        const existing = current.find((file) => file.path === path);
+        if (existing !== undefined) {
+          return keep && existing.preview
+            ? current.map((file) => (file === existing ? { path, preview: false } : file))
+            : current;
+        }
+        if (keep) return [...current, { path, preview: false }];
+        const previewAt = current.findIndex((file) => file.preview);
+        return previewAt < 0
+          ? [...current, { path, preview: true }]
+          : current.map((file, index) => (index === previewAt ? { path, preview: true } : file));
+      });
+      setActive(path);
+      setActiveHost(undefined);
+      setCiteNotice(undefined);
+      // In a pane too narrow for both, the tree gives way to the file just chosen.
+      if (!fromTree) return;
+      closeTreeIfNarrow();
+    },
+    [closeTreeIfNarrow],
+  );
 
   const filesRef = useRef(files);
   filesRef.current = files;
@@ -294,6 +301,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
             onSelect={() => {
               setActive(file.path);
               setActiveHost(undefined);
+              closeTreeIfNarrow();
             }}
             preview={file.preview}
             roving={file.path === rovingTab}
@@ -309,7 +317,10 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
               key={id}
               label={pathBasename(tab.answer.path)}
               onClose={() => closeHost(tab.answer.path)}
-              onSelect={() => setActiveHost(tab.answer.path)}
+              onSelect={() => {
+                setActiveHost(tab.answer.path);
+                closeTreeIfNarrow();
+              }}
               roving={id === rovingTab}
               selected={id === selectedTab}
               title={tab.answer.path}

@@ -873,6 +873,15 @@ render a late result under the new period. A refresh keeps the previous reading
 visible. Resumable imports continue in bounded batches; read errors and hard
 limits remain visibly partial.
 
+**Provider limits** pools a provider's accounts across this computer and
+directly paired computers that share their readings with this window. The
+**Environments** menu chooses which computers to show. Each limit window has
+one segment for each reporting account, labeled with its computer. The same
+sign-in on two computers counts twice because Octant does not match account
+identities across computers. A disconnected computer keeps its last reading
+marked **Stale** while the view is open. A missing reading is **Unavailable**.
+Refused access clears the computer's reading.
+
 The page reads like a calm dashboard (maintainer decision, 2026-11-26).
 History leads with the total and provider list beside a daily chart. Each
 provider row adds a second line with its share of the selected measure and the

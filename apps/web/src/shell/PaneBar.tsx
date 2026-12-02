@@ -1,6 +1,6 @@
-import type { KeyboardEventHandler, ReactNode } from "react";
+import { useState, type KeyboardEventHandler, type ReactNode } from "react";
 import { Info } from "../ui/icons";
-import { OctantIconButton } from "../ui/base/OctantButton";
+import { OctantPopover } from "../ui/base/OctantPopover";
 
 /**
  * A pane's one toolbar row: a 36px bar on the 12px inset with a hairline under
@@ -34,11 +34,23 @@ export function PaneBar(props: {
   );
 }
 
-/** Explanation that does not need a paragraph: an info icon whose tooltip carries it. */
+/** Explanation that does not need a paragraph: an info icon whose popover and tooltip carry it. */
 export function InfoTip(props: { readonly text: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <OctantIconButton className="info-tip" label={props.text} size="icon-sm">
-      <Info aria-hidden="true" size={14} />
-    </OctantIconButton>
+    <OctantPopover
+      onOpenChange={setOpen}
+      open={open}
+      openOnHover
+      title="Information"
+      trigger={<Info aria-hidden="true" size={14} />}
+      triggerClassName="info-tip"
+      triggerLabel={props.text}
+      triggerVariant="ghost-icon"
+    >
+      <p className="m-0 max-w-[16rem] text-(--oct-text-detail) leading-snug text-popover-foreground">
+        {props.text}
+      </p>
+    </OctantPopover>
   );
 }

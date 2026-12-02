@@ -92,6 +92,10 @@
 .remote-pairing__fact-value--monospace {
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .remote-pairing__comparison {

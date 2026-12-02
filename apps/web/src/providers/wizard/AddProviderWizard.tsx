@@ -100,6 +100,8 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const [googleCloudMissing, setGoogleCloudMissing] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const binaryInput = useRef<HTMLInputElement>(null);
+  const latestMessage = useRef(props.message);
+  latestMessage.current = props.message;
 
   const cards = useMemo(
     () =>
@@ -156,7 +158,10 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       if (!props.credentialManagementAvailable) {
         return `${providerName} needs an API key, and this browser cannot store one. Choose another sign-in or add it in the Octant desktop app.`;
       }
-      if (isAcpAgentKind(type) && (credentialInput.current?.value ?? "") === "") {
+      if (
+        (isAcpAgentKind(type) || type === "claude") &&
+        (credentialInput.current?.value.trim() ?? "") === ""
+      ) {
         return `${choice.label} is required.`;
       }
     }
@@ -248,7 +253,9 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
     void operation
       .then((ok) => {
         if (!ok) {
-          setProblem(props.message ?? "Octant could not add this provider. Nothing was changed.");
+          setProblem(
+            latestMessage.current ?? "Octant could not add this provider. Nothing was changed.",
+          );
           return;
         }
         if (credentialInput.current !== null) credentialInput.current.value = "";

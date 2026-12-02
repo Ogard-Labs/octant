@@ -1,3 +1,4 @@
+import path from "node:path";
 import { dialog, Notification, screen, type BrowserWindow } from "electron";
 import {
   MAX_BROWSER_CHOSEN_FILES,
@@ -104,7 +105,7 @@ export function nightlyPageMenu(popup: MenuPopup): NightlyPageMenu {
     items,
     positioningItem,
     answer: (id) => {
-      if (!/^\d{1,3}$/.test(id)) return undefined;
+      if (!/^\d{1,4}$/.test(id)) return undefined;
       const index = Number(id);
       return popup.options[index]?.disabled === false ? { kind: "select", index } : undefined;
     },
@@ -142,11 +143,11 @@ export function nightlyChosenFiles(
     paths.length === 0 ||
     paths.length > (multiple ? MAX_BROWSER_CHOSEN_FILES : 1) ||
     paths.some(
-      (path) =>
-        !path.startsWith("/") ||
-        path.length > MAX_BROWSER_CHOSEN_PATH ||
-        path.includes("\0") ||
-        !path.isWellFormed(),
+      (entry) =>
+        !(path.posix.isAbsolute(entry) || path.win32.isAbsolute(entry)) ||
+        entry.length > MAX_BROWSER_CHOSEN_PATH ||
+        entry.includes("\0") ||
+        !entry.isWellFormed(),
     ) ||
     new TextEncoder().encode(JSON.stringify(paths)).byteLength > MAX_ANSWER_BYTES
   )

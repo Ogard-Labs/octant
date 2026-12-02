@@ -29,11 +29,13 @@ function terminals() {
     status: running ? ("running" as const) : ("interrupted" as const),
     canRerun: true,
     transcript: {
-      // Both shells' markers: POSIX framed, PowerShell and Command Prompt plain text.
+      // ConPTY can print the next prompt without a newline after the frame.
       chunks: [
         marker === ""
           ? ""
-          : `ok\u001b]777;octant=${marker};exit=0\u0007octant=${marker};exit=0\r\n`,
+          : launchedShell?.toLowerCase().endsWith("powershell.exe") === true
+            ? `okoctant=${marker};exit=0;end`
+            : `ok\u001b]777;octant=${marker};exit=0\u0007octant=${marker};exit=0\r\n`,
       ],
       byteLength: 2,
       truncated: false,
@@ -60,7 +62,10 @@ function terminals() {
       return snapshot();
     }),
     write: vi.fn((_id: string, data: string) => {
-      marker = /octant=(oo\w+)/.exec(data)?.[1] ?? "";
+      const encoded = /FromBase64String\('([A-Za-z0-9+/=]+)'\)/.exec(data)?.[1];
+      const command =
+        encoded === undefined ? data : Buffer.from(encoded, "base64").toString("utf8");
+      marker = /octant=(oo\w+)/.exec(command)?.[1] ?? "";
     }),
     terminate: vi.fn(async () => {
       running = false;

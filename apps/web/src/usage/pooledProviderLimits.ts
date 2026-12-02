@@ -1,4 +1,6 @@
 import { overageAllowsContinuedUse } from "@octant/domain/provider-availability-policy";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import type { ProviderLimitAccount } from "@octant/client-runtime/paired-provider-usage-limits";
 import type {
   ProviderInstance,
   ProviderRateLimitWindow,
@@ -15,7 +17,7 @@ import type {
 export type PooledSegment =
   | {
       readonly kind: "reading";
-      readonly providerInstanceId: string;
+      readonly accountKey: string;
       readonly account: string;
       /** Unrounded; a surface rounds it where it shows it. */
       readonly remainingPercent?: number;
@@ -31,10 +33,11 @@ export type PooledSegment =
       readonly awaitingUpdate: boolean;
       /** The reading is the last one before a refresh failed. */
       readonly stale: boolean;
+      readonly disconnected: boolean;
     }
   | {
       readonly kind: "missing";
-      readonly providerInstanceId: string;
+      readonly accountKey: string;
       readonly account: string;
     };
 
@@ -48,8 +51,8 @@ export interface PooledWindow {
 }
 
 export interface PooledProvider {
-  readonly driverKind: string;
-  readonly accounts: ReadonlyArray<ProviderInstance>;
+  readonly driverKind: ProviderInstance["driverKind"];
+  readonly accounts: ReadonlyArray<ProviderLimitAccount>;
   readonly windows: ReadonlyArray<PooledWindow>;
 }
 
@@ -143,11 +146,8 @@ const ONE_SERVICE_KINDS: ReadonlySet<string> = new Set([
  * on an account endpoint) stays in as a No reading segment; dropping it made
  * a provider with one reporting account lose its pooled row.
  */
-const poolable = (entry: ProviderUsageLimitsEntry | undefined): boolean =>
-  entry !== undefined &&
-  (entry.status !== "unavailable" ||
-    entry.reason === "unsupported" ||
-    entry.reason === "not-ready");
+const poolable = (entry: ProviderUsageLimitsEntry): boolean =>
+  entry.status !== "unavailable" || entry.reason === "unsupported" || entry.reason === "not-ready";
 
 const readingOf = (
   entry: ProviderUsageLimitsEntry | undefined,
@@ -172,23 +172,19 @@ const readingOf = (
  * its closing row.
  */
 export function poolProviderLimits(input: {
-  readonly entries: ReadonlyArray<ProviderUsageLimitsEntry>;
-  readonly instances: ReadonlyArray<ProviderInstance>;
+  readonly accounts: ReadonlyArray<ProviderLimitAccount>;
   readonly now: number;
   /** The last refresh request itself failed, so every reading is a kept one. */
   readonly refreshFailed?: boolean;
 }): ReadonlyArray<PooledProvider> {
-  const byId = new Map(input.entries.map((entry) => [String(entry.providerInstanceId), entry]));
-  const groups = new Map<string, ProviderInstance[]>();
-  for (const instance of input.instances) {
-    const kind = String(instance.driverKind);
-    if (!ONE_SERVICE_KINDS.has(kind) || !poolable(byId.get(String(instance.id)))) continue;
-    groups.set(kind, [...(groups.get(kind) ?? []), instance]);
+  const groups = new Map<ProviderInstance["driverKind"], ProviderLimitAccount[]>();
+  for (const account of input.accounts) {
+    const kind = account.driverKind;
+    if (!ONE_SERVICE_KINDS.has(kind) || !poolable(account.entry)) continue;
+    groups.set(kind, [...(groups.get(kind) ?? []), account]);
   }
   return [...groups.entries()].map(([driverKind, accounts]) => {
-    const readings = new Map(
-      accounts.map((account) => [String(account.id), readingOf(byId.get(String(account.id)))]),
-    );
+    const readings = new Map(accounts.map((account) => [account.key, readingOf(account.entry)]));
     const windowNames: string[] = [];
     for (const reading of readings.values()) {
       for (const window of reading === undefined ? [] : windowReadings(reading.limits)) {
@@ -197,13 +193,13 @@ export function poolProviderLimits(input: {
     }
     const windows = windowNames.map((window): PooledWindow => {
       const segments = accounts.map((account): PooledSegment => {
-        const reading = readings.get(String(account.id));
+        const reading = readings.get(account.key);
         const found = reading === undefined ? undefined : windowReadings(reading.limits);
         const match = found?.find((candidate) => candidate.window === window);
         if (reading === undefined || match === undefined) {
           return {
             kind: "missing",
-            providerInstanceId: String(account.id),
+            accountKey: account.key,
             account: account.displayName,
           };
         }
@@ -214,7 +210,7 @@ export function poolProviderLimits(input: {
         // share it reported and the segment says the account is spent.
         return {
           kind: "reading",
-          providerInstanceId: String(account.id),
+          accountKey: account.key,
           account: account.displayName,
           ...(match.remainingPercent === undefined || expired
             ? {}
@@ -223,7 +219,11 @@ export function poolProviderLimits(input: {
           observedAt: match.observedAt,
           ...(match.resetsAt === undefined || expired ? {} : { resetsAt: match.resetsAt }),
           awaitingUpdate: expired,
-          stale: reading.stale || input.refreshFailed === true,
+          stale:
+            reading.stale ||
+            account.stale ||
+            (String(account.hostId) === String(LOCAL_HOST_ID) && input.refreshFailed === true),
+          disconnected: account.stale,
         };
       });
       const ordered = [...segments].sort((a, b) => resetRank(a) - resetRank(b));
@@ -232,7 +232,7 @@ export function poolProviderLimits(input: {
           segment,
         ): segment is Extract<PooledSegment, { kind: "reading" }> & {
           readonly resetsAt: string;
-        } => segment.kind === "reading" && segment.resetsAt !== undefined,
+        } => segment.kind === "reading" && !segment.disconnected && segment.resetsAt !== undefined,
       );
       return {
         window,

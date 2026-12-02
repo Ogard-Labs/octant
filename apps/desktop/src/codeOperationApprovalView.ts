@@ -150,6 +150,7 @@ export interface CodeOperationApprovalViewOptions<TWindow> {
 }
 
 interface PendingApproval<TWindow> {
+  readonly sequence: number;
   readonly window: TWindow;
   readonly windowId: string;
   readonly windowCapability: string;
@@ -244,6 +245,7 @@ export function createCodeOperationApprovalViewController<TWindow>(
   const pendingByWindow = new Map<string, PendingApproval<TWindow>>();
   const anchorByWindow = new Map<string, CodeOperationApprovalAnchor>();
   const queuedByWindow = new Map<string, Array<PendingApproval<TWindow>>>();
+  let nextSequence = 1;
   // Windows whose renderer reports a dialog, sheet, palette, or menu above the
   // composer. A native view always paints above the renderer, so the approval
   // leaves the window until the overlay closes, as Browser surfaces do.
@@ -272,8 +274,12 @@ export function createCodeOperationApprovalViewController<TWindow>(
   const showQueueCount = (windowId: string) => {
     const active = pendingByWindow.get(windowId);
     if (active === undefined) return;
+    const queued = queuedByWindow.get(windowId) ?? [];
+    const ordered = [active, ...queued].sort((left, right) => left.sequence - right.sequence);
+    const position = ordered.indexOf(active) + 1;
     active.view?.webContents.send(CODE_OPERATION_APPROVAL_VIEW_CHANNELS.queue, {
       count: pendingCount(windowId),
+      position,
     });
     // The queue nav needs room the single-request bounds do not have.
     place(active);
@@ -339,13 +345,13 @@ export function createCodeOperationApprovalViewController<TWindow>(
       return;
     }
     const initialBounds =
-      pending.anchor === undefined
-        ? options.host.fallbackBounds?.(pending.window, pendingCount(pending.windowId))
+      (pending.anchor === undefined
+        ? undefined
         : options.host.boundsForAnchor(
             pending.window,
             pending.anchor,
             pendingCount(pending.windowId),
-          );
+          )) ?? options.host.fallbackBounds?.(pending.window, pendingCount(pending.windowId));
     if (initialBounds === undefined) {
       pending.beginInFlight = false;
       return;
@@ -380,13 +386,13 @@ export function createCodeOperationApprovalViewController<TWindow>(
         return;
       }
       const bounds =
-        pending.anchor === undefined
-          ? options.host.fallbackBounds?.(pending.window, pendingCount(pending.windowId))
+        (pending.anchor === undefined
+          ? undefined
           : options.host.boundsForAnchor(
               pending.window,
               pending.anchor,
               pendingCount(pending.windowId),
-            );
+            )) ?? options.host.fallbackBounds?.(pending.window, pendingCount(pending.windowId));
       if (bounds === undefined) return;
       const viewToken = token();
       const view = options.host.createView(viewToken);
@@ -452,6 +458,7 @@ export function createCodeOperationApprovalViewController<TWindow>(
           active === undefined ? anchorWaitMs : expiryMs,
         );
         const next: PendingApproval<TWindow> = {
+          sequence: nextSequence++,
           window: input.window,
           windowId: input.windowId,
           windowCapability: input.windowCapability,
@@ -697,12 +704,21 @@ export function codeApprovalBoundsForAnchor(
   }
   const width = Math.min(560, Math.max(320, Math.floor(bounds.width)), content.width - 24);
   const maxHeight = pendingCount > 1 ? 260 : 216;
-  const height = Math.min(maxHeight, Math.max(180, Math.floor(bounds.y - 44)));
-  if (width < 320 || height < 180) return undefined;
+  if (width < 320) return undefined;
   const x = Math.min(Math.max(12, Math.floor(bounds.x)), content.width - width - 12);
-  const y = Math.floor(bounds.y - height - 8);
-  if (y < 36) return undefined;
-  return { x, y, width, height };
+  const aboveAvailable = Math.floor(bounds.y - 44);
+  if (aboveAvailable >= 180) {
+    const height = Math.min(maxHeight, aboveAvailable);
+    const y = Math.floor(bounds.y - height - 8);
+    if (y >= 36) return { x, y, width, height };
+  }
+  const belowTop = Math.floor(bounds.y + bounds.height + 8);
+  const belowAvailable = Math.floor(content.height - belowTop - 12);
+  if (belowAvailable >= 180) {
+    const height = Math.min(maxHeight, belowAvailable);
+    return { x, y: belowTop, width, height };
+  }
+  return undefined;
 }
 
 export function codeApprovalFallbackBounds(

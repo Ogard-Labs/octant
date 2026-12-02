@@ -29,11 +29,16 @@ export function ThreadListNotices() {
           paddingHorizontal: space.md,
           marginBottom: space.md,
         },
+        retryButton: {
+          minHeight: 44,
+          justifyContent: "center",
+          alignSelf: "flex-start",
+          paddingHorizontal: space.md,
+        },
         retry: {
           color: colors.accent,
           fontSize: typography.detail.fontSize,
           fontWeight: "500",
-          paddingHorizontal: space.md,
         },
       }),
     [colors],
@@ -68,7 +73,10 @@ export function ThreadListNotices() {
                 : `${label}: ${failure.message}`}
             </Text>
             <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
               onPress={() => void refresh()}
+              style={styles.retryButton}
               testID={`mobile-inbox-retry-${failure.hostId}`}
             >
               <Text style={styles.retry}>Retry</Text>

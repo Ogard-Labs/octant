@@ -162,7 +162,9 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".provider-history__token-bar",
   ".provider-history__share",
   ".provider-limits__pace",
-  // A slider's thumb, a scrollbar's thumb, and a sheet's grabber.
+  // A slider's track and thumb, a scrollbar's thumb, and a sheet's grabber.
+  ".octant-slider::-webkit-slider-runnable-track",
+  ".octant-slider::-moz-range-track",
   ".octant-slider::-webkit-slider-thumb",
   ".octant-slider::-moz-range-thumb",
   ".canvas-mockup__slider-knob",

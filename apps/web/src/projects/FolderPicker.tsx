@@ -66,6 +66,7 @@ export function FolderPicker(props: FolderPickerProps) {
   const [searching, setSearching] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [initializeGit, setInitializeGit] = useState(true);
+  const [folderTrail, setFolderTrail] = useState<ReadonlyArray<FolderCandidate>>([]);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mounted = useRef(true);
   const parentCandidateIdRef = useRef<string | undefined>(undefined);
@@ -130,6 +131,7 @@ export function FolderPicker(props: FolderPickerProps) {
   function navigateInto(candidate: FolderCandidate) {
     clearSearchTimer();
     setSearchInput("");
+    setFolderTrail((current) => [...current, candidate]);
     void load(candidate.candidateId);
   }
 
@@ -164,8 +166,14 @@ export function FolderPicker(props: FolderPickerProps) {
   function navigateToBreadcrumb(candidateId: FolderCandidateId) {
     clearSearchTimer();
     setSearchInput("");
+    setFolderTrail((current) => {
+      const index = current.findIndex((entry) => String(entry.candidateId) === String(candidateId));
+      return index === -1 ? [] : current.slice(0, index + 1);
+    });
     void load(candidateId);
   }
+
+  const currentFolder = folderTrail.at(-1);
 
   function requestClose() {
     if (selecting) return;
@@ -351,10 +359,20 @@ export function FolderPicker(props: FolderPickerProps) {
           disabled={selecting}
           onClick={requestClose}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Cancel
         </OctantButton>
+        {status === "ready" && currentFolder !== undefined && currentFolder.isSelectable ? (
+          <OctantButton
+            disabled={selecting}
+            onClick={() => void selectCandidate(currentFolder)}
+            type="button"
+            variant="solid"
+          >
+            Select this folder
+          </OctantButton>
+        ) : null}
       </div>
     </OctantDialog>
   );

@@ -932,6 +932,7 @@ Input rides the workbench control channel with actor attribution. Agent device t
 - An input of unknown delivery is reported interrupted, and an off-screen point is refused, never clamped.
 - Only an explicit screenshot sends a screen image to the model.
 - `octant_terminal` follows the level: Plan refuses it, Full access runs it, below that each command asks, showing the whole command; one too long to show whole is refused. Work gets it too, as one shell per thread in its folder at the thread's level, never offered to a routine's run; on macOS and Linux it is confined at that level below Full access even outside Strict, and on Windows, which has no Octant sandbox, it runs unconfined outside Strict with every command and input asking below Full access and no answer remembered (maintainer decision, 2026-11-26). The shell outlives the turn that started it, under Strict too, and ends when the agent stops it, or as soon as the thread is archived, its folder changes or its ceiling narrows (Plan, a narrower level, Strict, or a scope or policy no longer current). `run` waits up to 30 seconds; a command still running then is left running and `run` returns its output so far with `commandCompleted: false`, in every terminal the tool drives; while it runs a new `run` is refused as busy, until it ends, is stopped, or, after the agent sent it Ctrl-C through `write`, its shell is back in the foreground with no completion; the next `read` after it ends reports its exit code, and after such an interrupt says it ended with the code unknown (maintainer decisions, 2026-11-17 and 2026-11-26). Code intelligence and GitHub reads stay Code-only, because both are bound to a Code checkout and its delivery repository, and no Work Project repository link will be built (maintainer decision, 2026-11-26).
+- PowerShell reports a clean return as success and preserves the final native exit code when an earlier cmdlet wrote an error. The shell keeps `$LASTEXITCODE` for later input.
 - Checks on a real emulator and a real Mac are maintainer checks still owed.
 
 Not built yet:
@@ -2744,12 +2745,11 @@ Plan limits that a provider reports only from an account endpoint are read with 
 - The host reads the credential only for an enabled instance, sends it nowhere else, and never writes, copies or stores it.
 - A missing allowance reads as unavailable, never 0% used.
 - A hub reads a spoke's plan-limit readings only under the spoke's Usage hub grant item, off by default and checked on every read; a standby standing in may not read them (maintainer decision, 2026-11-26).
-- Limits pools a provider's accounts on this computer as one bar per window with a segment per account, never an averaged share, pooling only accounts of one service (maintainer decision, 2026-11-26).
+- Limits pools one service's accounts by window across this computer and directly paired computers, with a segment per account (maintainer decisions, 2026-11-26 and 2026-12-01). See [Settings: Usage](settings.md#usage) for filtering and stale readings.
 
 Not built yet:
 
 - The hub's merged view of its spokes' readings, and the history totals the Usage item covers: the spoke's read is built, the hub side is not.
-- Pooling accounts across paired computers: it waits on the cross-host read.
 
 Status: Partly built. Detail: [Architecture: Security and authority](../architecture.md#security-and-authority) and [Settings: Models, providers, and skills](settings.md#models-providers-and-skills).
 

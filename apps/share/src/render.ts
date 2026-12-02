@@ -384,7 +384,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
         block.series.flatMap((series) =>
           series.points.map((point) => [
             e(series.label),
-            scalar(point.x, block.format),
+            scalar(point.x),
             scalar(point.y, block.format),
           ]),
         ),
@@ -707,7 +707,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
     case "spreadsheet": {
       const sheets = block.sheets
         .map((sheet) => {
-          const head = `<thead><tr>${sheet.columns.map((column) => `<th>${e(column.label)}</th>`).join("")}</tr></thead>`;
+          const head = `<thead><tr>${sheet.columns.map((column) => `<th scope="col">${e(column.label)}</th>`).join("")}</tr></thead>`;
           const rows = sheet.rows
             .map(
               (row) =>
@@ -728,7 +728,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
                   .join("")}</tr>`,
             )
             .join("");
-          return `${heading(3, sheet.name)}<table>${head}<tbody>${rows}</tbody></table>`;
+          return `${heading(3, sheet.name)}<div class="table-scroll"><table>${head}<tbody>${rows}</tbody></table></div>`;
         })
         .join("");
       return `${block.title === undefined ? "" : heading(2, block.title)}${sheets}`;

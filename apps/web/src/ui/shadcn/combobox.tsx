@@ -1,5 +1,6 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import type { ComponentProps } from "react";
+import { fieldPaint } from "./field-paint";
 import { menuRow } from "./menu-row";
 import { cn } from "./utils";
 
@@ -13,7 +14,8 @@ export function ComboboxInputGroup({
   return (
     <ComboboxPrimitive.InputGroup
       className={cn(
-        "relative flex h-[round(2rem,2px)] w-full min-w-0 items-center rounded-md border border-input bg-transparent shadow-xs outline-none window-no-drag",
+        fieldPaint,
+        "relative flex h-[round(2rem,2px)] w-full min-w-0 items-center outline-none window-no-drag",
         className,
       )}
       data-slot="combobox-input-group"

@@ -30,6 +30,8 @@ import {
   type CanvasCommentMark,
 } from "./canvasTools";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -333,6 +335,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
   const [replyBodies, setReplyBodies] = useState<ReadonlyMap<string, string>>(new Map());
   const [message, setMessage] = useState<string>();
   const [working, setWorking] = useState(false);
+  const [deletingThread, setDeletingThread] = useState<CanvasCommentThread>();
   const choices = useMemo(() => canvasCommentAnchorChoices(props.definition), [props.definition]);
   const [anchorId, setAnchorId] = useState<string>();
   const [filter, setFilter] = useState<CommentFilter>("open");
@@ -662,19 +665,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                   )}
                   <OctantButton
                     disabled={working}
-                    onClick={() =>
-                      void dispatch(
-                        (expectedSequence) => ({
-                          kind: "canvas-comment-delete",
-                          canvasId: props.canvasId,
-                          commentId: thread.comment.commentId,
-                          deletedBy: props.author,
-                          expectedSequence,
-                          issuedAt: now(),
-                        }),
-                        () => undefined,
-                      )
-                    }
+                    onClick={() => setDeletingThread(thread)}
                     size="sm"
                     type="button"
                     variant="ghost"
@@ -761,6 +752,34 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           {message}
         </OctantAlert>
       )}
+      <OctantDialogPresence>
+        {deletingThread !== undefined ? (
+          <OctantConfirmDialog
+            cancelLabel="Keep comment"
+            confirmLabel="Delete comment"
+            destructive
+            onCancel={() => setDeletingThread(undefined)}
+            onConfirm={() => {
+              const target = deletingThread;
+              setDeletingThread(undefined);
+              void dispatch(
+                (expectedSequence) => ({
+                  kind: "canvas-comment-delete",
+                  canvasId: props.canvasId,
+                  commentId: target.comment.commentId,
+                  deletedBy: props.author,
+                  expectedSequence,
+                  issuedAt: now(),
+                }),
+                () => undefined,
+              );
+            }}
+            title="Delete comment thread?"
+          >
+            Deleting removes this comment thread and its replies from the Canvas.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
     </section>
   );
 }

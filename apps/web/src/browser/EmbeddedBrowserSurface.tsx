@@ -84,7 +84,6 @@ export function EmbeddedBrowserSurface(props: {
       presentationId = undefined;
       currentPresentation.current = undefined;
       displayed.current = 0;
-      setFrame(undefined);
       setEditor(undefined);
       void execute({ kind: "detach", presentationId: previous }).catch(() => {});
     };

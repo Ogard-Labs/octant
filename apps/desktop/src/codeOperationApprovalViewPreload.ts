@@ -13,24 +13,42 @@ function element(id: string): HTMLElement | undefined {
 
 let challenge: ApprovalChallengeView | undefined;
 
-function send(decision: "approve" | "cancel" | "next" | "previous"): void {
-  if (token === undefined || challenge === undefined) return;
+function setDecisionButtonsDisabled(disabled: boolean): void {
   const approve = element("approve");
   const cancel = element("cancel");
-  if (approve instanceof HTMLButtonElement) approve.disabled = true;
-  if (cancel instanceof HTMLButtonElement) cancel.disabled = true;
-  void ipcRenderer.invoke(CODE_OPERATION_APPROVAL_VIEW_CHANNELS.decision, {
-    token,
-    challengeId: challenge.challengeId,
-    decision,
-  });
+  if (approve instanceof HTMLButtonElement) approve.disabled = disabled;
+  if (cancel instanceof HTMLButtonElement) cancel.disabled = disabled;
+}
+
+function send(decision: "approve" | "cancel" | "next" | "previous"): void {
+  if (token === undefined || challenge === undefined) return;
+  const sentChallengeId = challenge.challengeId;
+  setDecisionButtonsDisabled(true);
+  void ipcRenderer
+    .invoke(CODE_OPERATION_APPROVAL_VIEW_CHANNELS.decision, {
+      token,
+      challengeId: sentChallengeId,
+      decision,
+    })
+    .then(
+      (result: unknown) => {
+        if (challenge?.challengeId !== sentChallengeId) return;
+        if (decision === "next" || decision === "previous" || result === undefined) {
+          setDecisionButtonsDisabled(false);
+        }
+      },
+      () => {
+        if (challenge?.challengeId === sentChallengeId) {
+          setDecisionButtonsDisabled(false);
+        }
+      },
+    );
 }
 
 function render(next: ApprovalChallengeView): void {
   const firstChallenge = challenge === undefined;
   challenge = next;
-  const approve = element("approve");
-  if (approve instanceof HTMLButtonElement) approve.disabled = false;
+  setDecisionButtonsDisabled(false);
   const message = element("message");
   const detail = element("detail");
   const identity = element("identity");
@@ -83,8 +101,21 @@ ipcRenderer.on(CODE_OPERATION_APPROVAL_VIEW_CHANNELS.queue, (_event, value: unkn
     return;
   const queue = element("queue");
   const count = element("queue-count");
+  const position =
+    "position" in value &&
+    typeof value.position === "number" &&
+    Number.isInteger(value.position) &&
+    value.position >= 1 &&
+    value.position <= value.count
+      ? value.position
+      : undefined;
   if (queue !== undefined) queue.hidden = value.count < 2;
-  if (count !== undefined) count.textContent = `${value.count} pending approvals`;
+  if (count !== undefined) {
+    count.textContent =
+      position === undefined
+        ? `${value.count} pending approvals`
+        : `${position} of ${value.count} pending approvals`;
+  }
 });
 
 window.addEventListener("DOMContentLoaded", () => {

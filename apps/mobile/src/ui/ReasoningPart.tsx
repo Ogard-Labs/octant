@@ -90,6 +90,7 @@ export function ReasoningPart(props: ReasoningPartProps) {
           accessibilityLabel={MOBILE_COPY.thinking}
           accessibilityRole="button"
           accessibilityState={{ expanded }}
+          hitSlop={6}
           onPress={() => setExpanded((value) => !value)}
           style={styles.header}
           testID="mobile-reasoning-toggle"

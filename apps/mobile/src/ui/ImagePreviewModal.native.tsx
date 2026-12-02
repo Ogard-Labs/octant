@@ -16,6 +16,7 @@ import { space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { IconButton } from "./IconButton";
 import type { ImagePreviewModalProps } from "./ImagePreviewModal";
+import { useReduceMotion } from "./useReduceMotion";
 
 /**
  * Full-screen native image preview with pinch-to-zoom, pan while zoomed, and
@@ -26,6 +27,7 @@ export function ImagePreviewModal(props: ImagePreviewModalProps) {
   const { width, height } = useWindowDimensions();
   const imageWidth = Math.max(200, width - space.lg);
   const imageHeight = Math.max(200, height - 140);
+  const reduceMotion = useReduceMotion();
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -69,8 +71,8 @@ export function ImagePreviewModal(props: ImagePreviewModalProps) {
       .onEnd(() => {
         savedScale.value = scale.value;
         if (scale.value <= 1.01) {
-          translateX.value = withSpring(0);
-          translateY.value = withSpring(0);
+          translateX.value = reduceMotion ? 0 : withSpring(0);
+          translateY.value = reduceMotion ? 0 : withSpring(0);
           savedTranslateX.value = 0;
           savedTranslateY.value = 0;
         } else {
@@ -98,11 +100,11 @@ export function ImagePreviewModal(props: ImagePreviewModalProps) {
       .numberOfTaps(2)
       .onEnd(() => {
         const next = scale.value > 1.2 ? 1 : 2.5;
-        scale.value = withSpring(next);
+        scale.value = reduceMotion ? next : withSpring(next);
         savedScale.value = next;
         if (next === 1) {
-          translateX.value = withSpring(0);
-          translateY.value = withSpring(0);
+          translateX.value = reduceMotion ? 0 : withSpring(0);
+          translateY.value = reduceMotion ? 0 : withSpring(0);
           savedTranslateX.value = 0;
           savedTranslateY.value = 0;
         }
@@ -112,6 +114,7 @@ export function ImagePreviewModal(props: ImagePreviewModalProps) {
   }, [
     imageHeight,
     imageWidth,
+    reduceMotion,
     savedScale,
     savedTranslateX,
     savedTranslateY,
@@ -119,7 +122,6 @@ export function ImagePreviewModal(props: ImagePreviewModalProps) {
     translateX,
     translateY,
   ]);
-
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: translateX.value },
@@ -173,7 +175,7 @@ export function ImagePreviewModal(props: ImagePreviewModalProps) {
 
   return (
     <Modal
-      animationType="fade"
+      animationType={reduceMotion ? "none" : "fade"}
       onRequestClose={props.onClose}
       presentationStyle="fullScreen"
       visible={props.visible}

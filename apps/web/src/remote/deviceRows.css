@@ -105,3 +105,14 @@ html[data-octant-increased-contrast="true"] .device-rows {
   display: grid;
   gap: var(--oct-space-3);
 }
+
+.remote-paired-devices__ticket {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.remote-paired-devices__ticket > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}

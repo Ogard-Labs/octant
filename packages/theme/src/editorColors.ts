@@ -44,7 +44,7 @@ export const INCREASED_CONTRAST_TEXT: Readonly<
   Record<"light" | "dark", Pick<EditorColorProjection, "foreground" | "mutedForeground">>
 > = {
   light: { foreground: "#0e0f11", mutedForeground: "#565656" },
-  dark: { foreground: "#ffffff", mutedForeground: "#a5a4a0" },
+  dark: { foreground: "#ffffff", mutedForeground: "#c2c2c7" },
 };
 
 export function resolveEditorColorProjection(

@@ -498,6 +498,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const tilesNode = (
     <DockTiles
       focusedTabId={activeTabId}
+      {...(tiles?.narrow === true ? { hideClose: true } : {})}
       layout={
         strip
           ? (split.toolLayout ?? { columns: [] })

@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useDismissOnOutsidePointer } from "../lib/useDismissOnOutsidePointer";
 import { MoreHorizontal, PanelLeftOpen, SquarePen } from "../ui/icons";
 import type { OctantHostBridge, ResolvedSidebarMaterial } from "./hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -170,14 +171,21 @@ function NarrowOverflow(props: {
   const [open, setOpen] = useState(false);
   const recoverZen = props.onRecoverZen;
   const disclosureId = useId();
+  const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const disclosure = useRef<HTMLDivElement>(null);
+  const hasActions = recoverZen !== undefined || props.dockAvailable;
 
   // Every action here is conditional, so the menu focuses whichever one is
   // actually first rather than a named action that may not have rendered.
   useEffect(() => {
     if (open) disclosure.current?.querySelector("button")?.focus();
   }, [open]);
+
+  const dismiss = useCallback(() => setOpen(false), []);
+  useDismissOnOutsidePointer(open && hasActions, dismiss, container);
+
+  if (!hasActions) return null;
 
   function close(): void {
     setOpen(false);
@@ -190,7 +198,7 @@ function NarrowOverflow(props: {
   }
 
   return (
-    <div className="window-chrome__overflow window-no-drag">
+    <div className="window-chrome__overflow window-no-drag" ref={container}>
       <IconButton
         aria-controls={disclosureId}
         aria-expanded={open}

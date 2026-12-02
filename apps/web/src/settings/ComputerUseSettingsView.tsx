@@ -23,6 +23,7 @@ const NO_PROJECT_NAMES: ReadonlyMap<string, string> = new Map();
 export function ComputerUseSettingsView(props: {
   readonly settings: ComputerUseSettings;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean> | boolean | void;
+  readonly focusedSetting?: string | undefined;
   readonly rememberedApps?: ReadonlyArray<RememberedComputerUseApp>;
   readonly rememberedDesktopFiles?: ReadonlyArray<RememberedDesktopFileTransfer>;
   readonly projectNames?: ReadonlyMap<string, string>;
@@ -81,6 +82,7 @@ export function ComputerUseSettingsView(props: {
       >
         <div className="setgroup">
           <SettingRow
+            focused={props.focusedSetting === "computer-use-enabled"}
             settingId="computer-use-enabled"
             label="Computer use"
             description={`Allow threads to request access to applications on ${computer}.`}
@@ -110,6 +112,7 @@ export function ComputerUseSettingsView(props: {
       >
         <div className="setgroup">
           <SettingRow
+            focused={props.focusedSetting === "computer-use-version"}
             settingId="computer-use-version"
             label="Installed driver"
             description="Octant bundles and manages its own copy of CuaDriver."
@@ -120,6 +123,7 @@ export function ComputerUseSettingsView(props: {
             </span>
           </SettingRow>
           <SettingRow
+            focused={props.focusedSetting === "computer-use-automatic-updates"}
             settingId="computer-use-automatic-updates"
             label="Automatic updates"
             description="Check daily and upgrade after computer-use threads finish."
@@ -142,6 +146,7 @@ export function ComputerUseSettingsView(props: {
             />
           </SettingRow>
           <SettingRow
+            focused={props.focusedSetting === "computer-use-update-check"}
             settingId="computer-use-update-check"
             label="Update check"
             description="Checks again without waiting for the daily check."
@@ -187,16 +192,21 @@ export function ComputerUseSettingsView(props: {
           <SettingsState kind="empty">No remembered applications.</SettingsState>
         ) : (
           <div className="setgroup">
-            {rememberedApps.map((entry) => {
+            {rememberedApps.map((entry, index) => {
               const key = `${String(entry.projectId)}\0${entry.appId}`;
               const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
               return (
                 <SettingRow
                   description={`Threads in ${projectName} below Full access can use ${entry.appId} without asking.`}
+                  focused={index === 0 && props.focusedSetting === "computer-use-remembered-apps"}
                   key={key}
                   label={`${entry.appId} · ${projectName}`}
                   scope="host"
-                  settingId="computer-use-remembered-apps"
+                  settingId={
+                    index === 0
+                      ? "computer-use-remembered-apps"
+                      : `computer-use-remembered-apps-${index}`
+                  }
                 >
                   <OctantButton
                     disabled={forgettingKey === key}
@@ -230,16 +240,23 @@ export function ComputerUseSettingsView(props: {
           <SettingsState kind="empty">No remembered desktop files.</SettingsState>
         ) : (
           <div className="setgroup">
-            {rememberedDesktopFiles.map((entry) => {
+            {rememberedDesktopFiles.map((entry, index) => {
               const key = `desktop-files\0${String(entry.projectId)}`;
               const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
               return (
                 <SettingRow
                   description={`Agents in ${projectName} below Full access send files into their desktops on this computer without asking.`}
+                  focused={
+                    index === 0 && props.focusedSetting === "computer-use-remembered-desktop-files"
+                  }
                   key={key}
                   label={projectName}
                   scope="host"
-                  settingId="computer-use-remembered-desktop-files"
+                  settingId={
+                    index === 0
+                      ? "computer-use-remembered-desktop-files"
+                      : `computer-use-remembered-desktop-files-${index}`
+                  }
                 >
                   <OctantButton
                     disabled={forgettingKey === key}

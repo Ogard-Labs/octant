@@ -198,7 +198,7 @@ describe("KeybindingSettings", () => {
   it("names the action that will not run when two share a chord", () => {
     renderSettings(memoryStore('{"code-file-search":"Mod+K"}'));
 
-    expect(screen.getByRole("note")).toHaveTextContent(/Shares .* with another action/);
+    expect(screen.getByRole("note")).toHaveTextContent(/Shares .* with Open the command palette/);
   });
 
   it("shows no warning when a Review-page key shares a chord with a global action", () => {
@@ -232,6 +232,10 @@ describe("KeybindingSettings", () => {
     const { hook } = renderSettings(store);
 
     await user.click(screen.getByRole("button", { name: "Reset all to defaults" }));
+    const confirmDialog = await screen.findByRole("dialog", {
+      name: "Reset all keybindings to defaults?",
+    });
+    await user.click(within(confirmDialog).getByRole("button", { name: "Reset all" }));
 
     expect(hook.result.current.document).toBe("");
   });

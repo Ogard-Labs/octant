@@ -75,11 +75,19 @@ describe("paired devices in a browser the host's own person paired", () => {
     expect(host.renameDevice).toHaveBeenCalledWith(device.deviceId, "Work phone");
 
     await user.click(within(row).getByRole("button", { name: "Revoke Phone" }));
+    expect(host.revokeDevice).not.toHaveBeenCalled();
+    const revokeDialog = await screen.findByRole("dialog", { name: "Revoke Phone?" });
+    await user.click(within(revokeDialog).getByRole("button", { name: "Revoke device" }));
     expect(host.revokeDevice).toHaveBeenCalledWith(device.deviceId);
 
     await user.click(screen.getByRole("button", { name: "Revoke all devices" }));
     expect(host.revokeAllDevices).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Revoke all, this browser included" }));
+    const revokeAllDialog = await screen.findByRole("dialog", {
+      name: "Revoke every paired device?",
+    });
+    await user.click(
+      within(revokeAllDialog).getByRole("button", { name: "Revoke all, this browser included" }),
+    );
     expect(host.revokeAllDevices).toHaveBeenCalledTimes(1);
   });
 

@@ -53,4 +53,12 @@ describe("following how focus last moved", () => {
     press("ArrowDown", field);
     expect(document.documentElement.dataset.octantInput).toBe("keyboard");
   });
+
+  it("switches to keyboard on PageUp, F6, and ContextMenu keys", () => {
+    for (const key of ["PageUp", "F6", "ContextMenu"]) {
+      window.dispatchEvent(new Event("pointerdown"));
+      press(key);
+      expect(document.documentElement.dataset.octantInput).toBe("keyboard");
+    }
+  });
 });

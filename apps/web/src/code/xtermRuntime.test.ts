@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   attachCustomKeyEventHandler: vi.fn(),
+  clear: vi.fn(),
   dataDispose: vi.fn(),
   fit: vi.fn(),
   loadAddon: vi.fn(),
   onData: vi.fn(() => ({ dispose: vi.fn() })),
   onResize: vi.fn(() => ({ dispose: vi.fn() })),
   open: vi.fn(),
+  paste: vi.fn(),
   reset: vi.fn(),
   resizeDispose: vi.fn(),
   terminalDispose: vi.fn(),
@@ -37,6 +39,7 @@ vi.mock("@xterm/xterm", () => ({
   Terminal: mocks.terminal.mockImplementation(function TerminalMock() {
     return {
       attachCustomKeyEventHandler: mocks.attachCustomKeyEventHandler,
+      clear: mocks.clear,
       dispose: mocks.terminalDispose,
       focus: mocks.terminalFocus,
       loadAddon: mocks.loadAddon,
@@ -44,6 +47,7 @@ vi.mock("@xterm/xterm", () => ({
       onResize: vi.fn(() => ({ dispose: mocks.resizeDispose })),
       open: mocks.open,
       options: mocks.terminalOptions,
+      paste: mocks.paste,
       reset: mocks.reset,
       write: mocks.write,
     };
@@ -434,6 +438,32 @@ describe("Xterm runtime", () => {
     session.setOutput("replacement\n");
     expect(mocks.reset).toHaveBeenCalledTimes(3);
     expect(mocks.write).toHaveBeenLastCalledWith("replacement\n");
+
+    session.dispose();
+  });
+
+  it("clears output via terminal.clear without resetting modes and routes paste through terminal.paste only while interactive", () => {
+    const session = mount(document.createElement("div"), {
+      interactive: true,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "hello\n",
+    });
+    mocks.clear.mockClear();
+    mocks.paste.mockClear();
+    mocks.reset.mockClear();
+
+    session.clear?.();
+    expect(mocks.clear).toHaveBeenCalledOnce();
+    expect(mocks.reset).not.toHaveBeenCalled();
+
+    session.paste?.("line 1\nline 2");
+    expect(mocks.paste).toHaveBeenCalledWith("line 1\nline 2");
+
+    session.setInteractive(false);
+    mocks.paste.mockClear();
+    session.paste?.("blocked");
+    expect(mocks.paste).not.toHaveBeenCalled();
 
     session.dispose();
   });

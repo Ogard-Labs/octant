@@ -12,6 +12,7 @@ import {
   useSandboxRestrictionsSnapshot,
 } from "../code/useSandboxRestrictionsSnapshot";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantFieldError } from "../ui/base/OctantField";
@@ -535,8 +536,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   </span>
                 </SettingRow>
               </div>
-              <details>
-                <summary>Advanced protections and limitations</summary>
+              <OctantCollapsible summary="Advanced protections and limitations">
                 {snapshot.limitations.map((limitation) => (
                   <p className="oct-meta" key={limitation}>
                     {limitation}
@@ -568,7 +568,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   Browser actions, external connectors and remote provider calls use their separate
                   permissions.
                 </p>
-              </details>
+              </OctantCollapsible>
               {problem === undefined ? null : <OctantFieldError>{problem}</OctantFieldError>}
               <div className="settings-view__actions">
                 <OctantButton
@@ -581,7 +581,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                 </OctantButton>
                 <OctantButton
                   disabled={busy || snapshot.source === "legacy"}
-                  variant="outline"
+                  variant="secondary"
                   onClick={() => void change({ kind: "inherit-policy", scope: snapshot.scope })}
                 >
                   Use inherited policy
@@ -633,7 +633,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                           </OctantButton>
                           <OctantButton
                             disabled={busy}
-                            variant="outline"
+                            variant="secondary"
                             onClick={() =>
                               void change({
                                 kind: "grant-denial",
