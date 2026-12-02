@@ -182,7 +182,12 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
         )}
 
         <div className="first-run__button-row">
-          <OctantButton onClick={props.onOpenProviderSettings} ref={ref} type="button">
+          <OctantButton
+            onClick={props.onOpenProviderSettings}
+            ref={ref}
+            type="button"
+            variant="secondary"
+          >
             Set up a provider
           </OctantButton>
           <OctantButton

@@ -84,6 +84,7 @@ export function RemotePairingView(props: RemotePairingViewProps) {
       return (
         <RemotePairingConfirm
           hostHello={pairing.screen.hostHello}
+          onCancel={pairing.reset}
           onPair={pairing.confirmPairing}
         />
       );
@@ -199,6 +200,7 @@ interface RemotePairingConfirmProps {
     readonly hostKeyFingerprint: string;
     readonly remoteOrigin: string;
   };
+  readonly onCancel: () => void;
   readonly onPair: (deviceLabel: string) => void;
 }
 
@@ -236,9 +238,19 @@ function RemotePairingConfirm(props: RemotePairingConfirmProps) {
           onChange={(event) => setDeviceLabel(event.target.value)}
           value={deviceLabel}
         />
-        <OctantButton className="remote-pairing__button" type="submit" variant="default">
-          Pair this browser
-        </OctantButton>
+        <div className="remote-pairing__actions">
+          <OctantButton
+            className="remote-pairing__button"
+            onClick={props.onCancel}
+            type="button"
+            variant="secondary"
+          >
+            Cancel
+          </OctantButton>
+          <OctantButton className="remote-pairing__button" type="submit" variant="default">
+            Pair this browser
+          </OctantButton>
+        </div>
       </form>
     </section>
   );

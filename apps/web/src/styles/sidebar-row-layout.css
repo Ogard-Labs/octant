@@ -265,6 +265,14 @@
   opacity: 1;
 }
 
+@media (hover: none), (pointer: coarse) {
+  .sidebar-row-layout-chip__actions {
+    max-width: 124px;
+    margin-inline-start: var(--oct-space-1);
+    opacity: 1;
+  }
+}
+
 .sidebar-row-layout-note {
   margin: 0;
   color: var(--oct-meta);
