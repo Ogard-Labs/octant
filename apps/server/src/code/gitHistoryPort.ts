@@ -19,6 +19,7 @@ import {
   gitShimExtraRules,
   type GitSeatbeltPortOptions,
 } from "../process/gitSeatbeltLaunch";
+import { runWindowsLocalGit } from "../process/windowsLocalGit";
 
 const unavailable: GitHistoryResult = {
   status: "unavailable",
@@ -63,7 +64,9 @@ export class GitHistoryPort {
       if (
         !isAbsolute(canonicalRoot) ||
         signal?.aborted ||
-        (this.#elsewhere === undefined && (await gitHistoryMetadata(canonicalRoot)) === undefined)
+        (this.#elsewhere === undefined &&
+          this.#sandbox.windowsGit === undefined &&
+          (await gitHistoryMetadata(canonicalRoot)) === undefined)
       )
         return unavailable;
       if (query.kind === "commit")
@@ -82,10 +85,9 @@ export class GitHistoryPort {
     signal?: AbortSignal,
   ): Promise<GitHistoryResult> {
     const run = (args: ReadonlyArray<string>) => this.#run(root, args, signal);
-    const [headResult, branchResult, shallowResult, refsResult] = await Promise.all([
-      run(["rev-parse", "--verify", "HEAD"]),
+    const [revision, branchResult, refsResult] = await Promise.all([
+      this.#headAndShallow(run),
       run(["symbolic-ref", "--quiet", "--short", "HEAD"]),
-      run(["rev-parse", "--is-shallow-repository"]),
       run([
         "for-each-ref",
         "--count=257",
@@ -95,8 +97,8 @@ export class GitHistoryPort {
         "refs/tags/",
       ]),
     ]);
-    if (!shallowResult.ok || !refsResult.ok) return unavailable;
-    const head = headResult.ok && OID.test(headResult.text.trim()) ? headResult.text.trim() : null;
+    if (revision === undefined || !refsResult.ok) return unavailable;
+    const { head, shallow } = revision;
     const refs: GitHistoryRef[] = [];
     for (const line of refsResult.text.trim().split("\n")) {
       if (line === "") continue;
@@ -120,7 +122,7 @@ export class GitHistoryPort {
       checkoutId: query.checkoutId,
       head,
       branch: branchResult.ok ? branchResult.text.trim() : null,
-      shallow: shallowResult.text.trim() === "true",
+      shallow,
       refsTruncated: refs.length > 127,
       refs: refs.slice(0, 256),
     };
@@ -188,20 +190,19 @@ export class GitHistoryPort {
     signal?: AbortSignal,
   ): Promise<GitHistoryResult> {
     const run = (args: ReadonlyArray<string>) => this.#run(root, args, signal);
-    const [headResult, branchResult, shallowResult] = await Promise.all([
-      run(["rev-parse", "--verify", "HEAD"]),
+    const [revision, branchResult] = await Promise.all([
+      this.#headAndShallow(run),
       run(["symbolic-ref", "--quiet", "--short", "HEAD"]),
-      run(["rev-parse", "--is-shallow-repository"]),
     ]);
-    if (!shallowResult.ok) return unavailable;
-    const head = headResult.ok && OID.test(headResult.text.trim()) ? headResult.text.trim() : null;
+    if (revision === undefined) return unavailable;
+    const { head, shallow } = revision;
     const base = {
       status: "history" as const,
       threadId: query.threadId,
       checkoutId: query.checkoutId,
       head,
       branch: branchResult.ok ? branchResult.text.trim() : null,
-      shallow: shallowResult.text.trim() === "true",
+      shallow,
       refsTruncated: false,
       refs: [],
       nextCursor: null,
@@ -252,6 +253,33 @@ export class GitHistoryPort {
       };
     }
     return { ...base, commits: [] };
+  }
+
+  async #headAndShallow(
+    run: (args: ReadonlyArray<string>) => Promise<{ readonly ok: boolean; readonly text: string }>,
+  ): Promise<{ readonly head: string | null; readonly shallow: boolean } | undefined> {
+    if (this.#elsewhere === undefined && this.#sandbox.platform === "win32") {
+      const result = await run([
+        "rev-parse",
+        "--is-shallow-repository",
+        "--verify",
+        "--quiet",
+        "HEAD",
+      ]);
+      const [shallow, head = "", ...extra] = result.text.trim().split(/\r?\n/);
+      if ((shallow !== "true" && shallow !== "false") || extra.length !== 0) return undefined;
+      // Git prints the shallow flag before it tries to resolve HEAD. An
+      // unborn branch prints only that flag and returns non-zero.
+      if (result.ok ? !OID.test(head) : head !== "") return undefined;
+      return { head: result.ok ? head : null, shallow: shallow === "true" };
+    }
+    const [head, shallow] = await Promise.all([
+      run(["rev-parse", "--verify", "HEAD"]),
+      run(["rev-parse", "--is-shallow-repository"]),
+    ]);
+    if (!shallow.ok) return undefined;
+    const oid = head.text.trim();
+    return { head: head.ok && OID.test(oid) ? oid : null, shallow: shallow.text.trim() === "true" };
   }
 
   async #commit(
@@ -332,6 +360,19 @@ export class GitHistoryPort {
         signal,
         acceptTruncated,
       );
+    }
+    if (this.#sandbox.windowsGit !== undefined) {
+      const timeout = AbortSignal.timeout(10_000);
+      const result = await runWindowsLocalGit({
+        ...this.#sandbox.windowsGit,
+        args: ["-C", root, "-c", "core.quotePath=false", ...args],
+        signal: signal === undefined ? timeout : AbortSignal.any([timeout, signal]),
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      return {
+        ok: result.exitCode === 0 || (acceptTruncated && result.truncated),
+        text: result.stdout,
+      };
     }
     const metadata = await gitHistoryMetadata(root);
     if (metadata === undefined) return { ok: false, text: "" };

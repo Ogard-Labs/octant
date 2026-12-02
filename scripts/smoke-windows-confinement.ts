@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -98,6 +99,39 @@ const accessDenied = (result: { readonly stderr: string }) =>
   /Access is denied/iu.test(result.stderr);
 
 try {
+  const pointer = join(granted, ".git");
+  const pointerText = "gitdir: C:/fixture/worktrees/branch\r\n";
+  writeFileSync(pointer, pointerText);
+  const pointerRead = (path: string) =>
+    spawnSync(launcherPath, ["--read-git-pointer", path], {
+      encoding: "utf8",
+      timeout: 10_000,
+      windowsHide: true,
+    });
+  const opened = pointerRead(pointer);
+  check(
+    "reads bounded Git pointer bytes from a held file",
+    opened.status === 0 && opened.stdout === pointerText,
+    opened,
+  );
+  const pointerAlias = join(root, "pointer-alias");
+  symlinkSync(granted, pointerAlias, "junction");
+  const redirected = pointerRead(join(pointerAlias, ".git"));
+  check(
+    "refuses a Git pointer beneath a junction",
+    redirected.status === 125 && redirected.stdout === "",
+    redirected,
+  );
+  writeFileSync(pointer, "x".repeat(4097));
+  const oversized = pointerRead(pointer);
+  check(
+    "refuses an oversized Git pointer before returning bytes",
+    oversized.status === 125 && oversized.stdout === "",
+    oversized,
+  );
+  rmSync(pointerAlias);
+  rmSync(pointer);
+
   const exit = run(cmd, shell("exit 7"));
   check("relays the command's exit code", exit.status === 7, exit);
 

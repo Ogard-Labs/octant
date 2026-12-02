@@ -18,6 +18,7 @@ import { MAX_CODE_GIT_HUNK_PATCH_BYTES, type ProviderExecutionPolicy } from "@oc
  */
 const MAX_SWITCH_MANIFEST_BYTES = 512 * 1024;
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
+import { runWindowsLocalGit } from "../process/windowsLocalGit";
 import {
   createGitSeatbeltConfinement,
   gitLinkedWorktreeMetadataRules,
@@ -1705,6 +1706,18 @@ export class GitMutationPort {
           signal,
           stdin,
         );
+      }
+      if (this.#confinement.windowsGit !== undefined) {
+        return runWindowsLocalGit({
+          ...this.#confinement.windowsGit,
+          args,
+          signal,
+          maxBuffer: 1024 * 1024,
+          writable: executionPolicy !== "plan",
+          current: () => withinDeadline() && beforeLaunch?.() !== false,
+          ...(environment === undefined ? {} : { environment }),
+          ...(stdin === undefined ? {} : { stdin }),
+        });
       }
       const launch = prepareGitSeatbeltLaunch({
         confinement:

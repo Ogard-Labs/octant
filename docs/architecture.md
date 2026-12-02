@@ -2794,7 +2794,8 @@ eligible files. An explicit Git checkout worker or threshold setting takes
 precedence. Local Windows commits use a command-local Git setting to skip
 the automatic maintenance child. Local Windows checkout observations read the
 patch and line totals in one Git invocation. Separate reads handle whitespace
-filtering and output that exceeds the combined command's buffer. When starting
+filtering and output that exceeds the combined command's buffer. Local history
+reads the head and shallow-repository state in one Git invocation. When starting
 from remote, the host fetches and resolves the base branch's tracked upstream branch even
 when its remote branch name differs from local, falling back to
 `<remote>/<branch>`. Operations use checkout-relative targets, symlink and
@@ -19579,6 +19580,15 @@ approval-gated` command that undoes it. The terminal shows no one-time
   metadata is off by default and requested per launch (`writable`), only by a
   mutation launch whose policy in force is not Plan: the rules are appended
   last and would otherwise outrank the launch's own read-only posture.
+  On Windows the packaged Git launch uses the bound checkout, installed Git
+  runtime and private temporary directory as its AppContainer grants. It has no
+  network. Observation and history keep the checkout read-only and admit one
+  process. The launcher reads a linked worktree's three metadata pointers from
+  held Windows handles that refuse junctions and other reparse points. The host
+  grants the reciprocal administration directory and its common `.git` only
+  after this proof. The user's Git configuration is excluded by giving each
+  launch its own empty global configuration. Pre-ACL leases live in host
+  storage and are recovered on host startup and after each launch.
   Observation stays read-only for every caller; mergeability runs
   `merge-tree --write-tree` against a quarantined object directory that reads
   the real objects through an alternate. A launch names every directory it
@@ -24935,7 +24945,9 @@ with the thread's folders as its writable roots and every protected store
 denied (see [Codex's own sandbox](#codexs-own-sandbox-on-windows) below). The
 packaged AppContainer and kill-on-close Job Object launcher
 (`octant-windows-confine.exe`), with durable pre-ACL lease recovery, now
-confines only Codex catalog reads under Strict. Hosted Windows CI covers the
+confines only Codex catalog reads under Strict. The host's local Git
+operations use its [checkout-scoped Git launch](#security-and-authority)
+outside the Windows Strict agent boundary. Hosted Windows CI covers the
 launcher, ACL/profile recovery, and native Codex smoke; Gate 5 real
 standard-user Windows 11 desktop verification remains pending before promoting
 the status to Built. This reframes the earlier proposal to keep the sandbox at
