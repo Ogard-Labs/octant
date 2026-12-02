@@ -54,25 +54,42 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const generationRef = useRef(0);
+  const inFlightTokenRef = useRef<number | undefined>(undefined);
 
-  const reload = useCallback(async () => {
-    if (client === undefined || goalId === undefined) return;
-    const token = ++generationRef.current;
-    try {
-      const next = await client.read(threadId);
-      if (token !== generationRef.current) return;
-      setProjection(next);
-      setNotice((current) => (current === READ_ERROR_NOTICE ? undefined : current));
-    } catch {
-      if (token !== generationRef.current) return;
-      setNotice(READ_ERROR_NOTICE);
-    }
-  }, [client, goalId, threadId]);
+  const reload = useCallback(
+    async (options?: { readonly skipIfInFlight?: boolean }) => {
+      if (client === undefined || goalId === undefined) return;
+      if (
+        options?.skipIfInFlight === true &&
+        inFlightTokenRef.current !== undefined &&
+        inFlightTokenRef.current === generationRef.current
+      ) {
+        return;
+      }
+      const token = ++generationRef.current;
+      inFlightTokenRef.current = token;
+      try {
+        const next = await client.read(threadId);
+        if (token !== generationRef.current) return;
+        setProjection(next);
+        setNotice((current) => (current === READ_ERROR_NOTICE ? undefined : current));
+      } catch {
+        if (token !== generationRef.current) return;
+        setNotice(READ_ERROR_NOTICE);
+      } finally {
+        if (inFlightTokenRef.current === token) {
+          inFlightTokenRef.current = undefined;
+        }
+      }
+    },
+    [client, goalId, threadId],
+  );
 
   useEffect(() => {
     void reload();
     return () => {
       generationRef.current += 1;
+      inFlightTokenRef.current = undefined;
     };
   }, [goalVersion, reload]);
 
@@ -86,7 +103,7 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
   useEffect(() => {
     if (!refreshing) return;
     return scheduleVisibleInterval(() => {
-      void reload();
+      void reload({ skipIfInFlight: true });
     }, GOAL_LOOP_REFRESH_INTERVAL_MS);
   }, [refreshing, reload]);
 
@@ -95,6 +112,7 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
   const run = async (command: Parameters<GoalLoopClient["execute"]>[0]) => {
     setBusy(true);
     const token = ++generationRef.current;
+    inFlightTokenRef.current = token;
     try {
       const result = await client.execute(command);
       if (token !== generationRef.current) return;
@@ -111,6 +129,9 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
       if (token !== generationRef.current) return;
       setNotice(error instanceof Error ? error.message : "The loop command failed.");
     } finally {
+      if (inFlightTokenRef.current === token) {
+        inFlightTokenRef.current = undefined;
+      }
       setBusy(false);
     }
   };

@@ -212,6 +212,107 @@ describe("watching a loop work on its own", () => {
     expect(read).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps a slow in-flight poll read instead of discarding it on the next interval tick", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let resolveSlowRead: ((value: unknown) => void) | undefined;
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ loop: { ...runningLoop, roundsRun: 4, version: 5 }, rounds: [] })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSlowRead = resolve;
+          }),
+      )
+      .mockResolvedValue({ loop: { ...runningLoop, roundsRun: 7, version: 8 }, rounds: [] });
+    const execute = vi.fn(async () => ({
+      kind: "goal-loop",
+      loop: { ...runningLoop, status: "paused", roundsRun: 7, version: 9 },
+      rounds: [],
+    }));
+    const loopClient = client({
+      read: read as unknown as GoalLoopClient["read"],
+      execute: execute as unknown as GoalLoopClient["execute"],
+    });
+
+    render(<GoalLoopPanel client={loopClient} goal={goal} threadId={threadId} />);
+    expect(await screen.findByText("4 rounds")).toBeVisible();
+
+    // First polling tick starts a slow read.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GOAL_LOOP_REFRESH_INTERVAL_MS + 100);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(resolveSlowRead).toBeDefined();
+
+    // Further polling ticks arrive before the slow read settles: they must not
+    // start overlapping reads or supersede the in-flight read.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GOAL_LOOP_REFRESH_INTERVAL_MS * 2);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+
+    // When the slow read finally resolves, its state updates the panel.
+    await act(async () => {
+      resolveSlowRead?.({ loop: { ...runningLoop, roundsRun: 6, version: 7 }, rounds: [] });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByText("6 rounds")).toBeVisible());
+
+    // After the slow read finishes, subsequent polling ticks resume normally.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GOAL_LOOP_REFRESH_INTERVAL_MS + 100);
+    });
+    await waitFor(() => expect(screen.getByText("7 rounds")).toBeVisible());
+    expect(read).toHaveBeenCalledTimes(3);
+
+    // Pause uses the refreshed aggregate version rather than the stale initial version.
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    expect(execute).toHaveBeenCalledWith({
+      kind: "pause-goal-loop",
+      threadId,
+      expectedVersion: 8,
+    });
+  });
+
+  it("still discards a slow read from a previous thread when the panel switches threads", async () => {
+    const otherThreadId = "00000000-0000-4000-8000-000000000499";
+    const otherGoal = {
+      ...goal,
+      id: "00000000-0000-4000-8000-000000000498",
+      threadId: otherThreadId,
+    } as unknown as ThreadGoal;
+    let resolveOldRead: ((value: unknown) => void) | undefined;
+    const read = vi.fn((requestedThreadId: string) => {
+      if (requestedThreadId === threadId) {
+        return new Promise((resolve) => {
+          resolveOldRead = resolve;
+        });
+      }
+      return Promise.resolve({
+        loop: { ...runningLoop, threadId: otherThreadId, roundsRun: 2, version: 3 },
+        rounds: [],
+      });
+    });
+    const loopClient = client({ read: read as unknown as GoalLoopClient["read"] });
+
+    const { rerender } = render(
+      <GoalLoopPanel client={loopClient} goal={goal} threadId={threadId} />,
+    );
+    await waitFor(() => expect(resolveOldRead).toBeDefined());
+
+    rerender(<GoalLoopPanel client={loopClient} goal={otherGoal} threadId={otherThreadId} />);
+    expect(await screen.findByText("2 rounds")).toBeVisible();
+
+    await act(async () => {
+      resolveOldRead?.({ loop: { ...runningLoop, roundsRun: 99, version: 99 }, rounds: [] });
+      await Promise.resolve();
+    });
+    expect(screen.getByText("2 rounds")).toBeVisible();
+    expect(screen.queryByText("99 rounds")).toBeNull();
+  });
+
   it("reloads automatically after a stale-version refusal so the person can immediately act on the latest state", async () => {
     const read = vi
       .fn()

@@ -5255,10 +5255,9 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 
 .canvas-print-frame {
   position: fixed;
-  left: -9999px;
-  top: 0;
-  width: 1024px;
-  height: 768px;
+  inset: 0;
+  width: 0;
+  height: 0;
   border: 0;
   opacity: 0;
   pointer-events: none;
