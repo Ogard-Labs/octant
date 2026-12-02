@@ -4503,3 +4503,153 @@ its status are in
 - Sign-in dialects: `apps/server/src/providers/directEndpointSubscriptionOAuth.test.ts`,
   `chatGptPlanProfile.test.ts`, `packages/domain/src/subscriptionOAuthCatalog.test.ts`,
   and `packages/provider-sdk/src/subscriptionOAuthConformance.test.ts`.
+
+## Managed runtime tool transport
+
+Managed runtime tool transport uses the provider SDK's existing tool-request
+and tool-answer contract. The adapter's in-process server exposes only the
+current app-authored catalogue; external provider tool-server configuration
+stays disabled. Code browser sessions can request an inline approval without
+raising thread access. The grant is bound to the exact browser context and
+owner, and browser-service policy is checked again before effects. Answering
+the prompt with "always allow" journals the origin into shell settings, so a
+new browsing context for that origin opens without asking — in Code, in Work,
+and for later sessions — until the person forgets it under Settings; rebinding
+an existing context to a different model or authority still asks, because the
+remembered grant covers the page, not who drives it. The remembered set grows
+only through that approval answer: `replace-settings` may remove an origin but
+rejects additions, so a client cannot grant itself origins the prompt never
+showed. A remembered origin covers Private pages only; a page in a Project or
+Personal Browser profile asks for each origin and remembers the pair (origin,
+profile), never one without the other
+([Browser profiles](browser-profiles.md#the-agent-on-a-signed-in-page)).
+A Private page needs no site approval at any level and may navigate across
+origins, this computer and its network included (maintainer decision,
+2026-11-17; before, only at Full access); a profile page keeps its site
+approval at every level, which the person can remember or widen to "Allow all
+sites in this profile" ([the Full access rule](../architecture.md#security-and-authority)). A
+remembered origin therefore matters only on a profile page now. Built: the
+agent tool and the person's Browser open a Private page with the any-site
+entry in its allowlist, which the browser service admits alone and never
+beside a stored profile
+([Browser for agents](browser-agent-tool.md#refusal-and-expiry-recovery)).
+Plan admits only the Browser operations that read the page already open in
+the thread's own Browser (`audit` among them) and `stop`, and refuses every
+other one as `plan-mode-read-only`, a recording included, from one table of
+operations; a recording already running when Plan begins is stopped and
+discarded ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode)).
+Downloads in the agent's Browser
+are blocked on every page unless the person turns on "Let agents download
+files" in Settings (a shell setting a local window or a device the host's own person paired writes by maintainer decision, 2026-11-12; off by
+default below Full access and on by default at Full access). Then a download
+an agent action starts is held in a private
+temporary folder of the host, never the workspace, and saved only by the
+agent's `download-save` as a new file in `downloads/` of the thread's
+workspace. At Full access the save does not ask; below it the save asks the
+person, and "Always allow" is remembered per site, folder and profile
+(maintainer decision, 2026-11-12): the remembered entry records the stored
+Browser profile the page was in, and covers a later transfer only on a page
+in that same profile, so an answer given on a Private page does not cover the
+same site signed in under a profile. The path checks hold at
+every level. A symbolic link is refused at every level, programs, installers
+and scripts only below Full access, and a terminal grant and Plan cannot save;
+a paired device saves as a local window does (maintainer decision, 2026-11-12; not
+built yet: today a paired device cannot save)
+([Browser for agents: Download](browser-agent-tool.md#download)). A
+download the person starts in the Browser pane saves to the Downloads folder
+at every level. Ordinary uploads do not ask at Full access; below it they ask
+and "Always allow" is remembered per site, folder and profile, as for a
+save. The size and held-file caps are
+Settings defaults, not constants (maintainer request, 2026-11-12), and so is
+the count of files one upload may send, five by default. Work and Code ask on
+the same Browser approval card and read the remembered answer through one
+function, so "Always allow" exists in both. An answer given on a Private page
+covers Private pages alone; an answer remembered before the page was recorded
+was given for the site and folder on any page and keeps covering that until
+the person forgets it (maintainer decision, 2026-11-13). At Full access a download is not
+held for a second call: it is saved into `downloads/` as the action that
+started it answers, with the size cap, the link checks and the journal record
+unchanged (maintainer decision, 2026-11-13). An unanswered ask waits for its
+answer and never expires into a refusal. Not yet checked: the person's own
+download has not been run in a packaged window. A local person may separately review a
+fixed-content routine upload manifest from one approved Project folder, binding
+caller/model/authority, profile/site, exact files, quota and expiry. It grants no
+account access or downloads; revocation and expiry close affected contexts, and
+restart restores none. The [upload specification](browser-agent-tool.md#recurring-upload-manifests)
+owns its file, quota and per-operation rules.
+
+Tool definitions carry the agent's usage guidance alongside their argument
+schemas. App-owned tools are capability families: one tool per object —
+`octant_browser`, `octant_computer`, `octant_threads` and `octant_terminal` in
+Work and Code, in Code `octant_apple`, `octant_android`, `octant_pull_request`,
+and `octant_github`, and for Zen's assistant `octant_zen` — with its actions in
+an `operation` enum. The always-visible tool prefix stays small and
+cache-stable, so a family's description says only what an agent must know
+before its first call, and its `help` operation returns the full usage on
+demand. The managed tool set answers help from the family's own static text
+(`withToolFamilyHelp`) and only for a family the turn offers; help never
+reaches the family's executor, so every other action passes the same server
+policy before any effect. A family whose grant or capability is off is
+omitted rather than advertised and refused: Browser when the provider has no
+verified tool transport, the thread's tool constraints exclude it, or a Code
+host lends no browser; Apple or Android when the host has no toolchain to
+lend; the threads tool's `board` operation and the side-task tool's `board`
+target outside the designated planner thread. A family whose operations differ
+by turn lists only the ones this turn may use in its enum, and its `help`
+covers only those: `octant_threads` drops `send`, `acknowledge`, and
+`receipts` in Plan and in Work. Browser shares one definition across modes.
+
+Omission is decided per session where the runtime keeps its own tool list,
+because a tool list sits at the start of a provider's cached prompt and any
+change to it re-bills the whole conversation:
+
+- **Claude Code** lists a tool from the first turn that offers it until the
+  session ends. A tool a later turn adds reconnects the in-process server
+  (removed, then added again), because Claude Code ignored a replacement
+  server under the same name and kept the tools it first listed (2.1.211
+  against a local stand-in endpoint). A listed tool the turn does not offer
+  stays listed and is refused before it runs, by the permission callback and
+  the pre-tool hook with "This Octant tool is not available in this turn",
+  and by the server itself if a call still arrives. A turn that offers no
+  tools leaves the server connected. A new session lists only what its first
+  turn offers.
+- **Codex** takes its tools in `thread/start.dynamicTools`, which
+  `thread/resume` does not accept, so a Codex thread keeps the tools it
+  started with; one not offered in a later turn is refused by the host's tool
+  policy, and one first offered later does not reach that thread. The driver
+  records definition fingerprints with the starting names. New or changed
+  definitions require the person's explicit fresh-session text handoff choice;
+  the host never pretends a resume changed Codex's fixed catalogue.
+
+Each mode offers only its admitted tools, so every runtime receives the same
+definitions without a separate global tool installation or prompt catalogue,
+through the transport its adapter verified:
+
+| Runtime                             | App-managed tool transport                                                                                                                                                                                                                          |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code                         | The Agent SDK's in-process MCP server `octant`, owned by the provider connection                                                                                                                                                                    |
+| Codex                               | App-server `thread/start.dynamicTools`                                                                                                                                                                                                              |
+| OpenCode                            | A connection-private loopback MCP endpoint, registered through OpenCode's own server API                                                                                                                                                            |
+| ACP runtimes                        | An HTTP MCP bridge when the runtime advertises and accepts it; ACP client file and terminal capabilities are separate                                                                                                                               |
+| Pi                                  | Octant's own Pi extension, calling a token-authenticated loopback bridge                                                                                                                                                                            |
+| Native harness and direct endpoints | Definitions in the request, for models with verified tool support                                                                                                                                                                                   |
+| Typed CLI in a thread terminal      | Browser only, on a loopback MCP endpoint per grant, reached through `octant mcp`; the person adds that command to their CLI, and Octant writes no provider configuration. The macOS app ships the command too ([detail](terminal-browser-grant.md)) |
+
+No transport edits a person's provider MCP, hook, or global configuration;
+OpenCode's per-launch posture stays in its connection-private configuration.
+A connection binds its catalogue before its prompt and accepts only the
+expected in-process server and tool names, and a catalogue change cannot
+overlap a running tool turn. Late, duplicate, or cancelled tool answers are
+refused, and cancellation reaches the executor even while it waits for
+approval. A missing, malformed, or oversized Browser capture is refused.
+The local-server adapter binds its private tool endpoint to one connection's
+session and exact offered catalogue, and reports app tools only with a process
+receipt attesting that external MCP, plugins, and skills cannot enter the
+runtime; see [Provider runtimes](#local-server-provider-adapter).
+At Full access a runtime whose inherited configuration cannot prove that
+exclusivity is still offered Octant's tools, labelled as mixed; below Full
+access the rule is unchanged (maintainer request, 2026-11-12). The level
+read is the one the turn runs at, for a thread's own turns and for a child
+agent session, a routine's own Browser target and a saved flow (maintainer
+decision, 2026-11-13); detail is in
+[Provider runtimes](#local-server-provider-adapter).

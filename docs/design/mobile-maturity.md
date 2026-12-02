@@ -964,3 +964,71 @@ Prose alone needs no new test. Each slice carries the verification in its row;
 physical-device passes, live delivery, and store outcomes are named maintainer
 gates and are never replaced by a green repository suite, a successful EAS
 build, or a processed upload.
+
+## Phone app and offline demo
+
+**Mobile (`apps/mobile`).** An Expo iOS/Android remote-control client. Threads
+are host-owned; the phone stores only device keys, a host registry, and session
+material. It uses the same contracts and client runtime as the browser. The
+phone creates Chat, Work, and Code threads, reads their transcripts, and sends
+follow-up turns under each thread's own authority (`start-work-thread-turn`
+with the thread's binding; `start-provider-turn` on the thread's checkout).
+Approvals, folder binding, file edits, and shell remain host-only and the
+composer says so. A person may attach a camera photo, a library image, or a
+file from the system document picker to a thread, through that mode's own
+attachment route and only for media the thread's model takes; the host removes
+image metadata from every paired upload
+([Mobile maturity: capture](#capture)). Native startup supplies WebCrypto for the shared pairing and
+request-proof clients; keys persist in platform secure storage. Native remote
+fetch sends the proof-bound session cookie explicitly and disables the shared
+cookie jar to prevent duplicate or stale cookies. Browser cookie ownership is
+unchanged, and native remote requests refuse redirects.
+
+The public offline demo is available from the unpaired entry screen before the
+normal vault and live-session tree. A startup host-catalogue read preserves the
+usual vault route for already paired phones. Demo hosts, keys, preferences and
+interactions stay in memory and use only the existing mock transport; recording,
+file capture, pairing, owner recovery and native settings are not offered.
+Deep-link capture and live transport ownership do not mount in that branch.
+Leaving the demo discards its sample state and returns to the explicit connection
+choice. This is review preparation, not evidence of native or store acceptance.
+
+Its background shares the desktop's three Gradient pictures and
+Pixelate/Dither/ASCII print effect (Settings › Background), drawn once
+through a GL shader that uses the same ordered threshold and the same glyph
+table. The phone keeps its own effect choice on the device; it never follows
+the desktop's.
+
+Internal TestFlight distributes this same client and grants the phone no new
+authority. The bundle is `app.octant.mobile` (installed name Octant) at source
+version `0.1.0`; EAS Build signs and archives it, with build numbers from EAS
+remote version state, and the `production` EAS profile means store
+distribution, never a public release or App Review submission. The manually
+dispatched `Mobile (TestFlight)` workflow builds only from `main` in the
+protected `mobile-testflight` environment and uploads only when its `submit`
+input is set. EAS Submit assigns processed iOS builds to the Octant Internal
+group. Pull requests get no release credential. GitHub holds only the
+revocable Expo token; Apple certificates, profiles, and the App Store Connect
+key stay in EAS's credential service. Every build enables one optional Apple
+capability, App Groups, for the share extension's own group
+`group.app.octant.mobile.share`. The App ID enables no other (push, associated
+domains, Sign in with Apple, iCloud) until the
+maintainer builds with phone push on (`OCTANT_MOBILE_PUSH=1`, which adds push,
+Live Activities, the non-secret status App Group `group.app.octant.mobile.status`,
+the keyless notification service extension, and the Agent Activity widget and
+Live Activity extension — with no Keychain sharing), testers are
+maintainer-controlled App Store Connect users, and external groups, public
+links, and store listing stay closed until
+[public store distribution](#phase-e-public-store-distribution),
+a track in scope for the first preview, opens with a separate maintainer action for
+submission. A build counts only after the
+device pass in the [TestFlight runbook](../mobile-testflight.md), not when EAS or
+Apple finishes processing it. Internal Android builds carry the same client
+under the same rules: the manually dispatched `Mobile (Android internal)`
+workflow builds a signed APK from `main` in its own protected
+`mobile-android-internal` environment, EAS holds the keystore, the public log
+names no install link, and testers are maintainer-chosen
+([Android runbook](../mobile-android-internal.md)). Push notifications, capture and
+voice input, and store distribution extend this client under
+[Mobile maturity](), which grants the phone no
+authority beyond what the host grants.

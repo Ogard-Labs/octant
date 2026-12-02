@@ -5344,3 +5344,264 @@ browser's own command).
   press quits directly. Choosing Quit with the pointer skips the second-press
   guard, not the unsaved-edits check. A menu accelerator cannot tell a held key from a tap, so a
   double press stands in for hold-to-quit.
+
+## Renderer startup and read budgets
+
+The packaged desktop has a fixed, one-file launch bootstrap that imports only
+launch-role admission. The host-owning main, Canvas prototype host, terminal
+launcher, and Nightly client are separate fixed one-file runtimes and load only
+after that role is selected; Stable does not ship the Nightly client, and
+packaging refuses undeclared desktop JavaScript chunks. Canvas role admission
+awaits its runtime load and pre-ready storage, scheme and Chromium-switch setup;
+the runtime then schedules page startup after Electron ready without holding
+entry evaluation open. The containment smoke exercises that same role-selecting
+entry and separate runtime. After host admission,
+Electron preconnects the renderer's loopback origin before constructing its
+`BrowserWindow`. Menu-bar activity and fleet refresh then run beside window
+preparation instead of delaying first paint; host readiness, bridge projection,
+and window-authority registration remain required before renderer navigation.
+
+The renderer defers code and styles used only by workspaces such as Browser
+and Canvas until they open. Shared shell controls keep their styles in the
+initial load. The command palette uses the Settings page labels from the shell.
+Settings loads the full registry of controls and search terms when it opens.
+
+The renderer's first load has a byte budget, recorded in
+`scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
+in CI. The budget counts the static graph Vite loads for `index.html`: the main
+entry is at most 1,609,737 B (1,572 KiB), the initial CSS at most 664,354 B
+(649 KiB), and the initial JavaScript and CSS at most 1,157,156 B after gzip
+level 6. A change that grows any measure past its budget fails. A change that
+shrinks one lowers the recorded budget. Raising a budget is a maintainer
+decision; the editable composer prompt that holds inline `@model` chips raised
+it once (maintainer decision, 2026-11-23), its picker and chip loading on first
+use. Before the workspace tree-shaking re-baseline, the maintainer also
+approved an increase for video offer schemas that the window decodes for
+Needs you (2026-11-22); the window now decodes an offer's envelope only, and a
+kind's payload schema loads with its card, which lowered the gzip budget by the
+1,991 B measured. The question card docked above the composer, with its
+1-9 number keys, raised it again (maintainer decision, 2026-11-24), React 19.3.1, which the
+phone's React Native needs and the workspace shares, raised it by its own size
+(maintainer decision, 2026-11-25), and the
+Settled thread state raised it by 1,592 B of main entry, 187 B of CSS and 358 B
+gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The budgets are exact bytes with no margin for measurement noise, because the same
+source measures identically on macOS and Linux with Bun 1.4.4.
+
+The window build marks every `Schema` call pure and treats every workspace
+package's `src` as free of import-time side effects, so the package barrels do
+not pull whole files into a load that needs only one export; this re-baseline
+(measured 2026-11-23) cut initial gzip by about 108 KiB, while more of the
+remaining startup code now lands in the main entry. The rule applies to the
+renderer build only — server and desktop bundles read `package.json` — and it
+is a contract on the packages: a package module the window imports must not
+run work at import time. Entry scripts that do, such as the CLI's, stay out of
+the window's graph.
+
+The sandbox restrictions notice and Settings share one poll per client and
+scope while the document is visible. A successful change publishes the host's
+snapshot immediately. An older in-flight read cannot replace it. The last
+subscriber stops polling and cancels any outstanding read.
+
+Chat navigation shares one in-flight read between timer and Machine invalidations,
+with one pending follow-up for notices received during that read. Hidden windows
+hold invalidations until visible. Reads have a ten-second deadline and are
+cancelled when their controller is replaced or unmounted; failure keeps the last
+authoritative facts. This bounds snapshot decoding as well as transport work
+without delaying transcript frames or dropping the final navigation refresh.
+
+## Human file editing
+
+**Human file editing.** Work previews of ordinary UTF-8 text and Markdown use
+the shared embedded editor and a Project-confined source read/save route for
+a local window or a paired device (maintainer decision, 2026-11-12; not built yet:
+today the route is local-window only). Full source, physical identity and revision are checked
+independently of preview chunks; no agent or remote write authority is added.
+Draft recovery remains on the client. Code keeps its authoritative file-helper
+save path. [Workspace: File editing](#file-editing) owns
+source restrictions, recovery, conflict comparison, reviewed workspace
+replacements and selection-to-agent proposals.
+
+## Renderer
+
+**Renderer (`apps/web`).** One React application served to the desktop window
+and to authenticated remote browsers alike. It talks to the server through
+`@octant/client-runtime` and never holds authority of its own. In development
+Vite serves it with hot reload; in a packaged build the server serves the
+built assets. A paired browser mounts the remote shell rather than the desktop
+workspace: the same Chat, Work, and Code thread workspaces, driven by the
+ordinary product clients over `createRemoteProductFetch`, which carries each
+request on the device session and never presents a window capability. The
+desktop's window-bound sidebar, dock, and Settings are not served remotely;
+a Code thread there opens its Files beside the thread instead, where a device
+the host's own person paired at Full edits and saves as a window does and any
+other session reads
+([Workspace: Files in a paired browser](#files-in-a-paired-browser)).
+
+## Local client context
+
+**Local client context.** Shared product state is host-owned; window bounds,
+panes, focus, scroll, and unsaved drafts stay client-context state. The local
+trust class is "holds a secret only the host's OS user can read", not "is on
+loopback". Loopback plus an admitted
+Origin says nothing about who is calling: another OS user on the same machine,
+an `ssh -L` forward, a proxy that rewrites `Host`, or a local service account
+all arrive that way, and a forged `Origin` header costs a non-browser caller
+nothing. The secret is the desktop bridge secret, which the host owner projects
+into the owner-only runtime directory. Electron windows and every CLI command
+(`octant agent`, `octant agent mcp`, `octant listener`, pairing, `octant web`) present it on the
+`/api/desktop/*` routes. A browser gets a session only through a one-time
+launch token: the launcher (`octant web`, `octant web --dev`, or the desktop's
+"Open in browser" action) mints it through `/api/desktop/launch-sessions` with
+the bridge secret and opens a URL carrying it in the fragment. `octant web`
+sends the secret only to the host that this OS user's owner-only host receipt
+names (same address and instance), never to an endpoint that merely answers
+`/health`, because another OS user can bind the port while the real host is
+stopped. The token is
+single-use, expires after five minutes, and is bound to the renderer origin it
+was minted for, which must be one this listener serves (below). The renderer
+strips it from the address bar with a history replace before it exchanges it at
+`/api/shell/launch-session`; an exchange from any other origin, or with no
+Origin, is refused and burns the token. `/api/shell/local-session` never mints
+authority: it only refreshes a capability the tab already holds (so a reload
+keeps its session) and answers 401 otherwise. Typing the host address by hand,
+reopening a tab after the host restarted, or opening a copied tab therefore
+shows "Open Octant from the desktop app or run `octant web`" instead of the
+app. Electron, ordinary browsers, and Vite still read the same Machine-owned
+Projects, threads, settings, and journal; a Vite renderer qualifies only when
+the host was started with its origin in `OCTANT_WEB_URL` (the desktop dev loop
+and `octant web --dev` set it for the host they start), and `octant web --dev`
+mints its token for that origin. The context id scopes window-local presentation
+and guards against accidental cross-window commands, but it is not a separate
+Machine or durable authentication epoch. The packaged renderer additionally
+proves its native renderer identity for desktop-only integration. When the host
+instance changes, Electron re-registers every live Project window, replaces the
+main-process authority and renderer identity, and publishes the new capability
+so the renderer rebuilds its clients before snapshot recovery. The loopback
+transport still validates the actual Host header, rejects non-loopback origins,
+and removes process-local registration when its owning client closes. The
+listener admits only its own loopback origin (under any loopback name), the
+packaged renderer, and the development renderer origin named by
+`OCTANT_WEB_URL`; a page on any other loopback port is refused before dispatch
+and gets no CORS grant, because agents start local dev servers whose pages the
+person opens in an ordinary browser. The listener never reflects a non-loopback
+web origin into local authority. One residual window remains: the launcher
+hands the token URL to the system browser as a process argument, which another
+OS user can read for the moment that process runs, and the token is valid until
+the browser exchanges it. The renderer holds the matching
+line before its first request: a launch address that is plain HTTP to a
+non-loopback host is refused with an explanation and never used.
+Requests that send the window capability set
+`redirect: "error"` so a later hop cannot carry the header to an address the
+parser never judged.
+
+## Desktop menu bar
+
+The menu bar is the closed-window fleet roster; the Inbox is the in-window list.
+It prioritizes Open Octant, New task, and three compact sections: **Needs you**,
+**Working**, and **Done since you looked**, at most six rows each. Empty
+sections disappear. A row names the thread title, its mode, and its Project,
+and choosing it opens and focuses that thread in the main window, opening the
+window first when none is open. Local host contains status, browser access,
+applicable lifecycle controls, and redacted diagnostics; Quit Octant retains
+the existing active-work confirmation. The text beside the glyph is `!` while
+the host itself needs attention (provider readiness, a lost host), otherwise the
+count of threads that need the person. The status line and the diagnostics say
+why in plain words ("A provider needs setup (Settings › Providers)", "A provider
+stopped during a task", "The host did not answer"), from a category the host's
+health answer carries; that answer is unauthenticated, so it never names a
+provider. A provider whose check is still running raises nothing.
+
+The roster comes from the host, not from open windows, so it stays current with
+every window closed. The shell registers its own local-window authority for the
+menu bar with the desktop bridge secret it already holds, replaces it when the
+host instance changes, and revokes it when the menu bar goes; it reads exactly
+what any local window could. It polls `GET /api/fleet-activity` with the host
+probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
+`activitySource`:
+
+- **Needs you** is the pending-requests read
+  ([pending requests across modes](../architecture.md#security-and-authority)): a Work request or
+  any turn decision is `journal`; a Code approval or question, or a Chat
+  question, is `session`, the live provider session parked on it. Code reach is
+  per bound window and the menu bar's own window binds no Code Project, so its
+  Code rows are the requests and decisions each local window with a persisted
+  Code binding could answer, read once per distinct binding since what a window
+  can answer depends only on what it binds; a Code Project no local window
+  binds stays out. A
+  waiting subagent, the agent's own approval, and a Work agent's own question
+  are read the same way. The
+  menu bar's window binds no Project, so its Work and Code rows for them are the
+  waits that each saved local window with a Work or Code Project binding could
+  open, whether or not that window is open now; a window bound to no Project
+  adds none. A Chat thread's own approval is listed for any local window. Each parent is one needs-you
+  row whose `activitySource` is `session`, and like every fleet row it carries
+  the thread title, mode, Project name, state, and time, never the request
+  text, the child's task, or its role. A thread that is both waiting and
+  running is listed once, as needs you.
+- **Working** is each mode's own navigation run state, the journaled fold the
+  sidebar and board already use, so it is `journal`.
+- **Done since you looked** is the one state the host cannot know, because only
+  the shell knows when the person last opened a thread. A thread that leaves the
+  host's list between two successful reads finished; it stays done until the
+  thread is opened in a window or from the menu bar, or runs again. A focused
+  window showing the thread when it finishes never makes it done. A failed or
+  truncated read changes nothing, so a lost host cannot fake a finish. Done rows
+  live in memory and start empty with each app or host instance.
+- `screen` is reserved for an agent CLI seen only in a terminal pane. The
+  contract refuses it for needs you, it never becomes done, it never counts
+  toward the menu-bar number, and its row reads "seen in terminal". No current
+  producer emits it: Octant does not scrape a PTY or screen for agent state.
+
+Each row's tooltip names its source ("read from the journal", "read from the
+live session"). The menu bar raises no notifications; banners and the dock badge
+stay with the renderer's attention signals. The dock badge counts the threads
+that need the person (as the Inbox does), never a finished turn. Windows report only which thread
+they show, which clears that thread's done row and tells the shell the window
+can open a thread it is asked for. The read is answered to a local window or
+a paired device, like pending requests (maintainer decision, 2026-11-12; not built
+yet: today both are local-window only). Titles never enter the public health response or redacted
+diagnostics. Separately managed hosts retain their existing lifecycle
+restrictions. Nothing here writes provider MCP or hook configuration.
+
+Chromium's developer tools (View › Toggle Developer Tools and Reload, and their
+shortcut) stay in development builds and in packaged Preview and candidate
+builds, and are hidden in a packaged stable release, decided by the build's
+version (maintainer decision, 2026-11-06). Octant Nightly hides them whenever
+it is packaged.
+
+View leads with **Show or hide the sidebar**, **Show or hide the terminal** and
+**Show or hide Environment**, then zoom and Full Screen (maintainer request,
+2026-11-29; until then View held only zoom and Full Screen). Each sends one
+fixed command id to the focused window, which runs its own action: the sidebar
+chord's, and the Terminal and Environment tool buttons of the focused pane, so
+the menu reaches nothing a window could not already do. Only the sidebar has a
+chord, and the menu shows the one the window reports from Settings ›
+Keybindings (`Mod+\` by default); the terminal and Environment have none, so
+their items carry none. The menu shows the chord without registering it, so
+only the window's own listener runs it and the action never runs twice: on
+Windows and Linux a registered menu accelerator can fire beside the page's
+listener.
+
+## Desktop context menus
+
+Trusted top-level desktop windows may contribute a bounded native context menu
+through the preload bridge: at most 160 entries, four submenu levels, and labels
+up to 256 characters. Contributions contain presentation and opaque action IDs;
+they cannot supply Electron roles, callbacks, paths, URLs, or native commands.
+The shell returns the selected ID to the same window, which invokes its existing
+renderer action and ordinary server authority checks. Dismissed, refused, closed,
+or navigated windows select no action. Each window owns at most one contributed
+native popup. Embedded Nightly page editing menus use the same native presenter,
+with a separate main-only protocol and fixed Stable page editing commands. Their
+host-issued menu identity captures an already focused standard field's
+incarnation; current source, presentation, layout and native lease are checked
+after metadata waits. Source retirement cancels the owned popup without closing
+the Nightly window. No page labels, selection text or clipboard contents cross
+that protocol. Keyboard invocation binds its paired user gesture to a host-issued
+pending identity; main-only activation uses the current field's verified native
+caret and actual viewport. Cleanup releases cannot activate it, and pending IDs
+never reach the renderer. The supported subset and remaining clipboard acceptance
+are owned by [Nightly's page editing menu rules](nightly-app.md#standard-page-editing-menus).
+
+The desktop's own text editing menu uses Chromium's edit flags and
+fixed native roles; embedded browser frames cannot contribute workspace menus.

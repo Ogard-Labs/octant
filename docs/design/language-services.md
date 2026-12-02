@@ -2552,3 +2552,107 @@ Documentation only: formatter, path and decision checks, and `git diff
 implementation evidence. Slice 2 repeats it as a test.
 
 For reviewed rename and quick fixes, the host takes a bounded confined source listing and retains file metadata revisions before asking the server. A returned target absent from that snapshot, replaced or changed while the request was in flight is refused; the preview never treats post-response bytes as the original baseline. This metadata scan reads no file content. Existing listing depth/entry bounds apply. Quick-fix context uses current pull diagnostics when the server advertises that path, otherwise its current pushed diagnostics.
+
+## Code language services
+
+**Language services.** Code editor language services and, later, a debugger
+run as confined children the server launches per checkout, under the
+[Language services]() design accepted on 2026-10-26.
+The desktop app and the headless artifact carry the bundled server's binary for
+their target with its license notice, signed with the app on macOS
+([packaging rules](#packaging-rules)).
+Its seam and companion are built: the `language-server` component kind, the
+pure launch policy, the read and document contracts, the remote-approvable
+`code.language.read` action, and the server's confined, receipted,
+crash-limited language servers behind `POST /api/code/language/documents` and
+`POST /api/code/language/read`. Besides the bundled TypeScript server, a
+person can add a `static` server from a local folder holding an
+`octant-language-server.json` package document: it installs through the
+extension package store untrusted and disabled, its review names the binary,
+its digest, its languages, and its class, and it serves only once trusted and
+switched on, verified against that digest at every start. The Monaco editor
+calls those routes through the Code client: it shows the server's diagnostics
+as markers and opens a definition in another file through the ordinary
+file-open path, locally and from a paired device. Explicit checkout references
+consume the already-initialized server's actual capability and acknowledged
+current draft, return bounded snapshot locations, and reuse that file-open path;
+these reads never start or retarget a server. Unsupported or unknown support
+stays explicit, with no save, new agent tool or write authority
+([references rules](#explicit-checkout-references)). A Settings › Code switch,
+stored in the journaled Code settings, turns the bundled server off, and the
+host then answers `turned-off`. A person can also add a `repo-tooling` server,
+which runs the repository's own tooling: it starts only after the person at a
+local window approves it for a checkout or the Code Project (a journaled
+`shell-commands` approval through
+`POST /api/code/language/approvals`, which a device the host's own person
+paired also answers and is journaled for; maintainer decision, 2026-11-12),
+with no approval at Full access, read from the level the turn runs at
+([the Full access rule](../architecture.md#security-and-authority); built), never in Plan or for any other
+device session,
+may then write the checkout and run programs as a terminal does, and reaches
+the network through its own `proxied` egress proxy under the Project's rules,
+audited like a harness command's launch
+([Repository tooling](#repository-tooling)).
+A Code Project's switch, "Use the Project's own toolchain" (`ownToolchain`,
+off by default, journaled as `project.code-own-toolchain-changed@1`), runs
+that Project's TypeScript server from the checkout's own install instead, as
+a `repo-tooling` server under the same approval, Plan refusal, start rule,
+and confinement (maintainer request, 2026-11-12;
+[rules](#user-added-servers)). A local window or a
+paired device sets the switch (maintainer decision, 2026-11-12; not built
+yet: today it is set only from a window on this host).
+Agents read the same servers through one read-only app-managed tool,
+`octant_code` (`code-language` in the closed catalog), whose `diagnostics`,
+`definition`, and `references` operations are allowed in Plan and ask nothing.
+It is offered on a Code turn whose provider carries Octant's tools only when a
+server an agent may start (`static` and effective, or `repo-tooling` at Full
+access, so the Settings switch is honoured) covers a file a bounded scan finds
+in the turn's checkout or extra folders, or an approved server that runs
+repository tooling is already running there for a turn outside Plan. It reads
+the saved file, never an editor's draft, returns at most 200 references, starts
+a `repo-tooling` server with no approval at Full access, and below Full access
+never starts one and reads through one only while it is already approved and
+running, outside Plan, marking that answer as outside content
+(maintainer request, 2026-11-12)
+([agent read rules](#agent-read-rules)).
+The debugger's seam and session host are built: the `debug-adapter`
+component kind (Code only, quarantined like any executable component), the
+`octant-debug-adapter.json` package document, which installs from a local
+folder untrusted and disabled with a review of its binary, digest, runtimes,
+and `launch` body, the pure start policy, the configuration schema, and the
+mapping from a repository launch file to proposals. A person at a local
+window confirms a configuration (a journaled `shell-commands` approval for one
+configuration digest and adapter package state) and starts it; the adapter and
+the program run in one capsule confined as a terminal, on the session's own
+`proxied` egress under the thread's rules below Full access, and the session
+ends at once when the thread, its posture, its checkout, the confirmation, or
+the Project goes. An agent starts, controls, reads and stops a debug session
+through one plugin-shaped app-managed tool, `octant_debug` (`code-debug` and
+`code-debug-evaluate` in the closed catalog): unasked at Full access,
+approval-gated below it, and refused in Plan (maintainer decision,
+2026-11-12). Below Full access the gate is one answer in the thread per
+session, on a card that shows the configuration (program, arguments, working
+directory, and the names of its environment variables, never their values),
+so no confirmation on record is needed first, and that answer covers every
+expression the agent evaluates in the session, after the thread has read
+outside content too (maintainer decision, 2026-11-13). The tool starts only a
+configuration the Project already holds, is offered only outside Plan where a
+debug adapter is effective, and returns bounded, redacted results marked as
+outside content
+([Agent debug tool rules](#agent-debug-tool-rules)).
+The agent may also attach to a process that already runs, by process id or
+by loopback port, at Full access only: an attached process cannot be put in
+the session's capsule, so below Full access attach is refused, not asked
+(maintainer decision, 2026-11-13; not built yet: today the tool offers no
+attach;
+[Attach to a running process](#attach-to-a-running-process)).
+A device the host's own person paired drives a session as a local window does,
+and every other device session stays refused (maintainer decisions, 2026-11-12
+and 2026-11-13; built on the server). Nothing a session
+shows is journaled. The Code dock's Run and debug tool calls them: it lists
+and confirms configurations, starts a session with the window's gutter
+breakpoints (configuration saved locally per endpoint/window/thread/checkout,
+revalidated before use; no session state is restored), and shows the stack,
+variables, and a debug console, deciding no refusal itself
+([Debugger session rules](#debugger-session-rules),
+[Debugger panel rules](#debugger-panel-rules)).

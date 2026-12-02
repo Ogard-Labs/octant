@@ -890,3 +890,50 @@ agent-origin or credential use on the SSO site. Cookies do not renew the grant.
 MFA, CAPTCHA, passkeys and unsupported forms remain manual. See the
 [credential boundary](../architecture.md#linked-secret-stores) for custody,
 cancellation, observation exclusion and the site's ability to reflect inputs.
+
+## Native browser broker and favicons
+
+The Browser runtime broker owns its acquired surface subscriptions and loopback
+listener even when listening fails. Failed startup and ordinary close share one
+idempotent completion. Cleanup attempts both subscription removals, surface
+shutdown, and HTTP shutdown in that order even if an earlier stage throws;
+held HTTP connections are closed and listener completion is awaited. Failures
+remain explicit, including startup and cleanup errors together. This reuses the
+desktop's existing quit deadline rather than adding a separate watchdog.
+
+A Browser page's favicon is the one image the desktop host fetches for the
+person's tab strip. On the page's `page-favicon-updated` the host takes the first
+http(s) icon address and fetches it once, through the page's own session (so it
+follows the profile and network rules the page already has, without the page's
+cookies), only from a site the context admits for the page itself. A redirect is
+refused, not followed: only the declared address is checked against the admitted
+sites, and an admitted site must not be able to send the host on to an address
+the page is kept from, such as one on this computer or its network. One fetch
+runs per tab; a newer declaration ends the older fetch, and a page that rewrites
+its icon address in a loop starts at most one fetch a second. The fetch has
+a 5 second timeout and a 64 KB cap, accepts only PNG, ICO, JPEG, GIF, WebP and SVG
+by sniffing the bytes (the declared type and the address are not trusted), and
+keeps the result as a `data:` URL in memory for the tab, refetched only when the
+icon address changes. Any failure leaves no icon, which the renderer draws as
+the globe. The icon is never written to disk, its address is never logged, and
+it rides only the person's own reads: the preview read (the `faviconDataUrl`
+of the Browser observation, at most 90,000 characters, validated by the server
+before it is kept) and, for every tab of a context rather than only the front
+one, the desktop's own tab-icons IPC. The strip's read is narrower than the
+observation's: the preload and the in-memory Recent list keep only the raster
+types (PNG, ICO, JPEG, GIF, WebP) under the same 90,000-character bound — a
+page's SVG markup never becomes a tab-strip or Recent image. That read is
+person-only in the same way as the preview picture — the window and thread
+must own the context, a context an agent owns answers nobody, and no owner of
+agent kind ever reads any context's images — and it answers as a delta against
+the icon revisions the window already holds, so an unchanged icon never crosses
+the bridge twice and a tab the read no longer lists is forgotten. It is a
+memory read only: it never wakes a hibernated context, never fetches an icon
+to answer, and a row it returns for a sleeping tab carries the retained icon
+marked `sleeping` so the strip draws it dimmed. Today that mark has no reader:
+only execution-owned contexts hibernate, and they have no window to own them,
+so the read refuses them before the sleeping rows are reached — the flag is
+contract-ready for an authorized person presentation of an agent's context
+rather than evidence such a read exists. A top-level navigation, including one
+inside the same site, clears the old icon until the new document declares its
+own. None of it is ever part of an agent's tool result.
