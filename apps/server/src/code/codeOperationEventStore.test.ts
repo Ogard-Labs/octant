@@ -1716,6 +1716,51 @@ describe("CodeOperationEventStore", () => {
     ).toEqual({ status: "snapshot-required", reason: "identity-mismatch" });
     fixture.connection.close();
   });
+
+  it("resumes mid-stream replay directly from the anchor cursor without reading earlier rows", () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    for (let cursor = 0; cursor < 6; cursor += 1) {
+      store.append({
+        threadId,
+        operationId,
+        expectedCursor: cursor,
+        event: stateEvent(cursor === 5 ? "completed" : "running"),
+      });
+    }
+    const spy = vi.spyOn(fixture.journal, "replayAggregate");
+
+    expect(store.replay({ threadId, operationId, afterCursor: 4, limit: 2 })).toMatchObject({
+      status: "ok",
+      frames: [{ cursor: 5 }, { cursor: 6 }],
+      nextCursor: 6,
+    });
+    expect(spy.mock.calls.map(([cursor]) => cursor)).toEqual([
+      {
+        aggregateType: "code-operation",
+        aggregateId: String(operationId),
+        afterVersion: 3,
+        limit: 3,
+      },
+    ]);
+
+    expect(store.replay({ threadId, operationId, afterCursor: 6, limit: 10 })).toEqual({
+      status: "ok",
+      frames: [],
+      nextCursor: 6,
+    });
+    expect(store.replay({ threadId, operationId, afterCursor: 7, limit: 10 })).toEqual({
+      status: "snapshot-required",
+      reason: "cursor-ahead",
+    });
+    expect(
+      store.replay({ threadId: otherThreadId, operationId, afterCursor: 6, limit: 10 }),
+    ).toEqual({
+      status: "snapshot-required",
+      reason: "identity-mismatch",
+    });
+    fixture.connection.close();
+  });
 });
 
 describe("CodeOperationEventStore conversation window", () => {

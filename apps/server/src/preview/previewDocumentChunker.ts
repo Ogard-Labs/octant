@@ -31,6 +31,8 @@ export interface ProduceDocumentChunksInput {
   readonly chunkId: PreviewChunkId;
   readonly sourceVersion: PreviewSourceVersion;
   readonly budget: DocumentChunkBudget;
+  /** Pre-verified parsed document from a caller that already checked `sourceVersion`. */
+  readonly parsed?: ParsedDocument;
 }
 
 export interface ParsedDocument {
@@ -125,21 +127,24 @@ export function computeDocumentBounds(bytes: Uint8Array): PreviewContentBounds {
  * missing or malformed file yields no chunks.
  */
 export function* produceDocumentChunks(input: ProduceDocumentChunksInput): Generator<PreviewChunk> {
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(input.filePath);
-  } catch {
-    return;
+  let parsed: ParsedDocument | undefined = input.parsed;
+  if (parsed === undefined) {
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(input.filePath);
+    } catch {
+      return;
+    }
+
+    const current = computePreviewSourceVersionFromBytes(bytes);
+    if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
+
+    parsed = parseDocument(bytes, {
+      maxBlocks: input.budget.maxBlocks,
+      maxBlockTextBytes: input.budget.maxBlockTextBytes,
+    });
+    if (parsed === undefined) return;
   }
-
-  const current = computePreviewSourceVersionFromBytes(bytes);
-  if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
-
-  const parsed = parseDocument(bytes, {
-    maxBlocks: input.budget.maxBlocks,
-    maxBlockTextBytes: input.budget.maxBlockTextBytes,
-  });
-  if (parsed === undefined) return;
 
   const renderCap = input.budget.maxRenderBytes;
   let renderedBytes = 0;

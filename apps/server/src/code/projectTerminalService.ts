@@ -344,6 +344,7 @@ export class ProjectTerminalService {
       cancelled: boolean;
     }
   >();
+  #deviceStandingTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: ProjectTerminalServiceOptions) {
     this.#options = options;
@@ -351,7 +352,18 @@ export class ProjectTerminalService {
     decodeActorId(actor.actorId);
     this.#actor = actor;
     if (options.personPairedDevice !== undefined) {
-      setInterval(() => void this.#endRevokedDeviceTerminals(), DEVICE_STANDING_CHECK_MS).unref?.();
+      this.#deviceStandingTimer = setInterval(
+        () => void this.#endRevokedDeviceTerminals().catch(() => undefined),
+        DEVICE_STANDING_CHECK_MS,
+      );
+      this.#deviceStandingTimer.unref?.();
+    }
+  }
+
+  close(): void {
+    if (this.#deviceStandingTimer !== undefined) {
+      clearInterval(this.#deviceStandingTimer);
+      this.#deviceStandingTimer = undefined;
     }
   }
 

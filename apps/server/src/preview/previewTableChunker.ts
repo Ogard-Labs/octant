@@ -31,6 +31,11 @@ export interface TableChunkBudget {
   readonly maxRenderBytes?: number;
 }
 
+export interface ParsedTable {
+  readonly rows: string[][];
+  readonly truncated: boolean;
+}
+
 export interface ProduceTableChunksInput {
   readonly filePath: string;
   readonly targetId: PreviewTargetId;
@@ -38,6 +43,8 @@ export interface ProduceTableChunksInput {
   readonly sourceVersion: PreviewSourceVersion;
   readonly delimiter: PreviewDelimiter;
   readonly budget: TableChunkBudget;
+  /** Pre-verified parsed table from a caller that already checked `sourceVersion`. */
+  readonly parsed?: ParsedTable;
 }
 
 /**
@@ -186,22 +193,26 @@ export function computeTableBounds(
  * stale content hash. A missing file also yields no chunks.
  */
 export function* produceTableChunks(input: ProduceTableChunksInput): Generator<PreviewChunk> {
-  let bytes: Buffer;
-  let content: string;
-  try {
-    bytes = readFileSync(input.filePath);
-    content = bytes.toString("utf-8");
-  } catch {
-    return;
+  let parsed = input.parsed;
+  if (parsed === undefined) {
+    let bytes: Buffer;
+    let content: string;
+    try {
+      bytes = readFileSync(input.filePath);
+      content = bytes.toString("utf-8");
+    } catch {
+      return;
+    }
+
+    const current = computePreviewSourceVersionFromBytes(bytes);
+    if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
+
+    parsed = parseTable(content, input.delimiter, {
+      maxRows: input.budget.maxRows,
+      maxColumns: input.budget.maxColumns,
+    });
   }
-
-  const current = computePreviewSourceVersionFromBytes(bytes);
-  if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
-
-  const { rows, truncated } = parseTable(content, input.delimiter, {
-    maxRows: input.budget.maxRows,
-    maxColumns: input.budget.maxColumns,
-  });
+  const { rows, truncated } = parsed;
 
   const renderCap = input.budget.maxRenderBytes;
   let renderedBytes = 0;

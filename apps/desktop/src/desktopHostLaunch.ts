@@ -139,6 +139,85 @@ export function createDesktopHostLaunch(options: {
 }
 export type DesktopHostLaunch = ReturnType<typeof createDesktopHostLaunch>;
 
+/**
+ * Starts independent local brokers concurrently, waits for every startup
+ * promise to settle before returning or throwing, and registers every broker
+ * that started so rollback closes them all without late-acquisition leaks.
+ */
+export async function startDesktopHostBrokers<
+  TBrowser extends ClosingResource,
+  TComputer extends ClosingResource,
+  TSimulator extends ClosingResource,
+  TAvd extends ClosingResource,
+>(
+  launch: DesktopHostLaunch,
+  options: {
+    readonly startBrowserBroker: () => Promise<TBrowser>;
+    readonly startComputerBroker: () => Promise<TComputer>;
+    readonly startSimulatorBroker?: (() => Promise<TSimulator>) | undefined;
+    readonly startAvdBroker: () => Promise<TAvd>;
+  },
+): Promise<{
+  readonly browserBroker: TBrowser;
+  readonly computerBroker: TComputer;
+  readonly simulatorBroker: TSimulator | undefined;
+  readonly avdBroker: TAvd;
+}> {
+  const [browserResult, computerResult, simulatorResult, avdResult] = await Promise.allSettled([
+    options.startBrowserBroker(),
+    options.startComputerBroker(),
+    options.startSimulatorBroker === undefined
+      ? Promise.resolve(undefined)
+      : options.startSimulatorBroker(),
+    options.startAvdBroker(),
+  ]);
+  const acquired: DesktopHostLaunchResources = {
+    ...(browserResult.status === "fulfilled" ? { browserBroker: browserResult.value } : {}),
+    ...(computerResult.status === "fulfilled" ? { computerBroker: computerResult.value } : {}),
+    ...(simulatorResult.status === "fulfilled" && simulatorResult.value !== undefined
+      ? { simulatorBroker: simulatorResult.value }
+      : {}),
+    ...(avdResult.status === "fulfilled" ? { avdBroker: avdResult.value } : {}),
+  };
+  const firstFailure = [browserResult, computerResult, simulatorResult, avdResult].find(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
+  );
+  if (Object.keys(acquired).length > 0) {
+    try {
+      launch.acquired(acquired);
+    } catch (acquireError) {
+      // If close() already began while brokers were starting, launch.acquired
+      // threw before recording them; close every fulfilled broker directly.
+      if (launch.state !== "acquiring") {
+        await Promise.allSettled(
+          [
+            acquired.browserBroker,
+            acquired.computerBroker,
+            acquired.simulatorBroker,
+            acquired.avdBroker,
+          ].map((broker) => broker?.close()),
+        );
+      }
+      throw firstFailure === undefined ? acquireError : firstFailure.reason;
+    }
+  }
+  if (firstFailure !== undefined) throw firstFailure.reason;
+  if (
+    browserResult.status !== "fulfilled" ||
+    computerResult.status !== "fulfilled" ||
+    simulatorResult.status !== "fulfilled" ||
+    avdResult.status !== "fulfilled"
+  ) {
+    throw new Error("Octant could not start its local desktop brokers.");
+  }
+  return {
+    browserBroker: browserResult.value,
+    computerBroker: computerResult.value,
+    simulatorBroker: simulatorResult.value,
+    avdBroker: avdResult.value,
+  };
+}
+
 /** Credential setup and synchronous spawn diagnostics never cross the desktop UI boundary. */
 export async function startDesktopHostServer<
   TBroker extends ClosingResource,

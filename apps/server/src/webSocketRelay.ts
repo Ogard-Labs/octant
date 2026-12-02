@@ -126,7 +126,9 @@ export class WebSocketEndpoint implements WebSocketPeer {
   readonly #role: "server" | "client";
   readonly #maxMessageBytes: number;
   #events: WebSocketPeerEvents | undefined;
-  #pending: Buffer = Buffer.alloc(0);
+  #pendingChunks: Buffer[] = [];
+  #pendingHeadOffset = 0;
+  #pendingBytes = 0;
   #fragments: Buffer[] = [];
   #fragmentBytes = 0;
   #fragmentText = false;
@@ -195,14 +197,17 @@ export class WebSocketEndpoint implements WebSocketPeer {
   #finish(code: number, reason: string): void {
     if (this.#ended) return;
     this.#ended = true;
-    this.#pending = Buffer.alloc(0);
+    this.#pendingChunks = [];
+    this.#pendingHeadOffset = 0;
+    this.#pendingBytes = 0;
     this.#fragments = [];
     this.#events?.closed(code, reason);
   }
 
   #receive(chunk: Buffer): void {
-    if (this.#ended) return;
-    this.#pending = this.#pending.byteLength === 0 ? chunk : Buffer.concat([this.#pending, chunk]);
+    if (this.#ended || chunk.byteLength === 0) return;
+    this.#pendingChunks.push(chunk);
+    this.#pendingBytes += chunk.byteLength;
     while (!this.#ended) {
       const frame = this.#nextFrame();
       if (frame === undefined) return;
@@ -210,12 +215,56 @@ export class WebSocketEndpoint implements WebSocketPeer {
     }
   }
 
+  #peekByte(index: number): number {
+    let remaining = index + this.#pendingHeadOffset;
+    for (const chunk of this.#pendingChunks) {
+      if (remaining < chunk.byteLength) return chunk[remaining] ?? 0;
+      remaining -= chunk.byteLength;
+    }
+    return 0;
+  }
+
+  #peekUInt16BE(index: number): number {
+    return ((this.#peekByte(index) << 8) | this.#peekByte(index + 1)) >>> 0;
+  }
+
+  #peekUInt32BE(index: number): number {
+    return (
+      ((this.#peekByte(index) << 24) |
+        (this.#peekByte(index + 1) << 16) |
+        (this.#peekByte(index + 2) << 8) |
+        this.#peekByte(index + 3)) >>>
+      0
+    );
+  }
+
+  #consume(byteCount: number, target?: Buffer): void {
+    let left = byteCount;
+    let written = 0;
+    while (left > 0) {
+      const head = this.#pendingChunks[0];
+      if (head === undefined) break;
+      const available = head.byteLength - this.#pendingHeadOffset;
+      const take = Math.min(available, left);
+      if (target !== undefined) {
+        head.copy(target, written, this.#pendingHeadOffset, this.#pendingHeadOffset + take);
+        written += take;
+      }
+      this.#pendingHeadOffset += take;
+      this.#pendingBytes -= take;
+      left -= take;
+      if (this.#pendingHeadOffset >= head.byteLength) {
+        this.#pendingChunks.shift();
+        this.#pendingHeadOffset = 0;
+      }
+    }
+  }
+
   /** The next whole frame, or nothing while it is still arriving or the connection failed. */
   #nextFrame(): { opcode: number; fin: boolean; payload: Buffer } | undefined {
-    const buffer = this.#pending;
-    if (buffer.byteLength < 2) return undefined;
-    const first = buffer[0] ?? 0;
-    const second = buffer[1] ?? 0;
+    if (this.#pendingBytes < 2) return undefined;
+    const first = this.#peekByte(0);
+    const second = this.#peekByte(1);
     const fin = (first & 0x80) !== 0;
     const opcode = first & 0x0f;
     const masked = (second & 0x80) !== 0;
@@ -226,13 +275,13 @@ export class WebSocketEndpoint implements WebSocketPeer {
     let length = second & 0x7f;
     let offset = 2;
     if (length === 126) {
-      if (buffer.byteLength < 4) return undefined;
-      length = buffer.readUInt16BE(2);
+      if (this.#pendingBytes < 4) return undefined;
+      length = this.#peekUInt16BE(2);
       offset = 4;
     } else if (length === 127) {
-      if (buffer.byteLength < 10) return undefined;
-      const high = buffer.readUInt32BE(2);
-      length = high === 0 ? buffer.readUInt32BE(6) : Number.POSITIVE_INFINITY;
+      if (this.#pendingBytes < 10) return undefined;
+      const high = this.#peekUInt32BE(2);
+      length = high === 0 ? this.#peekUInt32BE(6) : Number.POSITIVE_INFINITY;
       offset = 10;
     }
     if (opcode >= OPCODE.close) {
@@ -246,15 +295,23 @@ export class WebSocketEndpoint implements WebSocketPeer {
     }
     const maskBytes = masked ? 4 : 0;
     const end = offset + maskBytes + length;
-    if (buffer.byteLength < end) return undefined;
-    const payload = Buffer.from(buffer.subarray(offset + maskBytes, end));
-    if (masked) {
-      const mask = buffer.subarray(offset, offset + 4);
+    if (this.#pendingBytes < end) return undefined;
+    const mask = masked
+      ? [
+          this.#peekByte(offset),
+          this.#peekByte(offset + 1),
+          this.#peekByte(offset + 2),
+          this.#peekByte(offset + 3),
+        ]
+      : undefined;
+    this.#consume(offset + maskBytes);
+    const payload = Buffer.allocUnsafe(length);
+    this.#consume(length, payload);
+    if (mask !== undefined) {
       for (let index = 0; index < payload.byteLength; index += 1) {
         payload[index] = (payload[index] ?? 0) ^ (mask[index % 4] ?? 0);
       }
     }
-    this.#pending = buffer.subarray(end);
     return { opcode, fin, payload };
   }
 

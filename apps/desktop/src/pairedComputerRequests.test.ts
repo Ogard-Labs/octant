@@ -101,6 +101,16 @@ describe("a window's request to a paired computer", () => {
     expect(answer).toMatchObject({ status: "answered", body });
   });
 
+  it("allows reading active work from a paired computer", async () => {
+    const { answer, sent } = await ask({
+      origin: ORIGIN,
+      method: "GET",
+      path: "/api/active-work",
+    });
+    expect(sent.mock.calls[0]?.[0]).toBe(ORIGIN + "/api/active-work");
+    expect(answer).toMatchObject({ status: "answered", httpStatus: 200 });
+  });
+
   it("goes only to a listed origin, matched exactly", async () => {
     for (const origin of [
       OTHER_ORIGIN,
@@ -375,6 +385,7 @@ describe("a window's request to a paired computer", () => {
         "POST /api/providers/commands",
         "POST /api/host-control/update",
         "GET /api/pending-requests",
+        "GET /api/active-work",
         "POST /api/extensions/tool-approvals",
         "POST /api/hub/guest",
       ],

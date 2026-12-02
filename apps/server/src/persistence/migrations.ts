@@ -3001,6 +3001,16 @@ CREATE INDEX validation_evidence_authority_idx
     ) WHERE aggregate_type = 'hub-threads-read'
       AND event_name = 'hub-and-spokes.threads-read@1';`,
   },
+  {
+    version: 119,
+    name: "index_chat_attachments_and_citations_by_thread_turn",
+    sql: `
+      CREATE INDEX IF NOT EXISTS chat_attachment_projection_thread_turn_idx
+        ON chat_attachment_projection(thread_id, turn_id);
+      CREATE INDEX IF NOT EXISTS chat_citation_projection_thread_turn_idx
+        ON chat_citation_projection(thread_id, turn_id);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

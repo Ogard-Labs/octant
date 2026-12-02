@@ -36,14 +36,24 @@ interface Subscriber {
   closed: boolean;
 }
 
+export type MachineChangeWaitOutcome = "changed" | "capacity" | "closed" | "aborted";
+
+interface InternalWaiter {
+  readonly topic: MachineChangeTopic;
+  readonly resolve: (outcome: MachineChangeWaitOutcome) => void;
+}
+
 const DEFAULT_MAX_FRAMES = 256;
 const MAX_SUBSCRIBERS = 32;
 const MAX_PENDING_FRAMES = 32;
+/** Bounded fallback when internal waits cannot claim one of the shared feed slots. */
+export const MACHINE_CHANGE_CAPACITY_FALLBACK_MS = 250;
 
 /** One bounded process-local invalidation feed shared by every product mode. */
 export class MachineChangeFeed {
   readonly #frames: MachineChangeFrame[] = [];
   readonly #subscribers = new Set<Subscriber>();
+  readonly #waiters = new Set<InternalWaiter>();
   readonly #maxFrames: number;
   readonly #epoch: string;
   #nextSequence = 1;
@@ -63,10 +73,44 @@ export class MachineChangeFeed {
     return this.#epoch;
   }
 
+  /**
+   * Waits for one committed invalidation on `topic` and reports why the wait
+   * ended so internal stream loops can back off on saturation instead of
+   * treating capacity rejection as a fresh change.
+   */
+  waitForOutcome(
+    topic: MachineChangeTopic,
+    signal: AbortSignal,
+  ): Promise<MachineChangeWaitOutcome> {
+    if (this.#closed) return Promise.resolve("closed");
+    if (signal.aborted) return Promise.resolve("aborted");
+    if (this.#subscribers.size + this.#waiters.size >= MAX_SUBSCRIBERS) {
+      return Promise.resolve("capacity");
+    }
+    return new Promise<MachineChangeWaitOutcome>((resolve) => {
+      let settled = false;
+      const finish = (outcome: MachineChangeWaitOutcome) => {
+        if (settled) return;
+        settled = true;
+        this.#waiters.delete(waiter);
+        signal.removeEventListener("abort", onAbort);
+        resolve(outcome);
+      };
+      const onAbort = () => finish("aborted");
+      const waiter: InternalWaiter = { topic, resolve: finish };
+      this.#waiters.add(waiter);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
   async waitFor(topic: MachineChangeTopic, signal: AbortSignal): Promise<void> {
-    const afterSequence = this.head();
-    for await (const frame of this.subscribe({ afterSequence, epoch: this.#epoch, signal })) {
-      if (frame.kind === "snapshot-required" || frame.topics.includes(topic)) return;
+    const outcome = await this.waitForOutcome(topic, signal);
+    if (outcome === "capacity") {
+      await waitBoundedFallback(MACHINE_CHANGE_CAPACITY_FALLBACK_MS, signal);
+      return;
+    }
+    if (outcome === "closed") {
+      throw new Error("Machine change feed is closed.");
     }
   }
 
@@ -78,8 +122,14 @@ export class MachineChangeFeed {
     }>;
   }): void {
     const topics = new Set<MachineChangeTopic>();
+    let wakeChatWaiters = false;
     for (const event of input.events) {
       for (const topic of topicsForEvent(event)) topics.add(topic);
+      if (isChatStreamDeltaEvent(event)) {
+        // Streaming text/tool/citation chunks wake held Chat thread streams
+        // without broadcasting a sidebar navigation invalidation to every window.
+        wakeChatWaiters = true;
+      }
       if (this.#auxiliaryDurableListsChanged(event)) {
         topics.add("browser-captures");
         topics.add("thread-follow-ups");
@@ -95,6 +145,9 @@ export class MachineChangeFeed {
       }
     }
     this.publish([...topics]);
+    if (wakeChatWaiters && !topics.has("chat-navigation")) {
+      this.#wakeWaiters(["chat-navigation"]);
+    }
   }
 
   /**
@@ -167,6 +220,14 @@ export class MachineChangeFeed {
       }
       subscriber.resolve?.();
     }
+    if (frame.kind === "changed") this.#wakeWaiters(frame.topics);
+  }
+
+  #wakeWaiters(topics: ReadonlyArray<MachineChangeTopic>): void {
+    if (this.#waiters.size === 0 || topics.length === 0) return;
+    for (const waiter of [...this.#waiters]) {
+      if (topics.includes(waiter.topic)) waiter.resolve("changed");
+    }
   }
 
   /**
@@ -189,7 +250,7 @@ export class MachineChangeFeed {
       yield this.#snapshotRequired();
       return;
     }
-    if (this.#subscribers.size >= MAX_SUBSCRIBERS) {
+    if (this.#subscribers.size + this.#waiters.size >= MAX_SUBSCRIBERS) {
       yield this.#snapshotRequired();
       return;
     }
@@ -233,6 +294,9 @@ export class MachineChangeFeed {
 
   close(): void {
     this.#closed = true;
+    for (const waiter of [...this.#waiters]) {
+      waiter.resolve("closed");
+    }
     for (const subscriber of this.#subscribers) {
       subscriber.queue.length = 0;
       subscriber.queue.push(this.#snapshotRequired());
@@ -353,7 +417,9 @@ function topicsForEvent(event: {
     return ["chat-navigation", "work-navigation", "code-navigation"];
   if (aggregateType === "pending-question-deferral" || aggregateType === "decision-review")
     return ["chat-navigation", "work-navigation", "code-navigation"];
-  if (aggregateType.startsWith("chat-")) return ["chat-navigation"];
+  if (aggregateType.startsWith("chat-")) {
+    return isChatStreamDeltaEvent(event) ? [] : ["chat-navigation"];
+  }
   // A compaction of a Chat session ends on the thread's context ledger, and
   // its outcome rides the thread's held stream, which wakes on Chat changes.
   if (aggregateType === "context-ledger") {
@@ -414,6 +480,37 @@ function compactionOutcomeSubjectType(event: {
   if (typeof subject !== "object" || subject === null) return undefined;
   const aggregateType = Reflect.get(subject, "aggregateType");
   return typeof aggregateType === "string" ? aggregateType : undefined;
+}
+
+const CHAT_STREAM_DELTA_EVENT_NAMES = new Set([
+  "chat.attempt-response-appended@1",
+  "chat.attempt-tool-step@1",
+  "chat.citation-recorded@1",
+]);
+
+function isChatStreamDeltaEvent(event: {
+  readonly aggregateType: string;
+  readonly eventName?: string;
+}): boolean {
+  return (
+    event.aggregateType.startsWith("chat-") &&
+    event.eventName !== undefined &&
+    CHAT_STREAM_DELTA_EVENT_NAMES.has(event.eventName)
+  );
+}
+
+function waitBoundedFallback(milliseconds: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, milliseconds);
+    timer.unref?.();
+    signal.addEventListener("abort", finish, { once: true });
+  });
 }
 
 function codeOperationEventKind(payload: unknown): string | undefined {

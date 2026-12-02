@@ -30,6 +30,10 @@ import {
   type AttachmentPictureSize,
 } from "./image/attachmentPicture";
 import { ChatServiceError, type ChatService } from "./chat/chatService";
+import {
+  MACHINE_CHANGE_CAPACITY_FALLBACK_MS,
+  type MachineChangeWaitOutcome,
+} from "./machineChangeFeed";
 import { isLoopbackHostname } from "./shellRoutes";
 import { eventActorForPrincipal } from "./principalEventActor";
 import {
@@ -71,7 +75,7 @@ export interface ChatRouteDependencies {
    * cursor after the next commit instead of closing at once; without it the
    * stream is a bounded replay.
    */
-  readonly waitForThreadChange?: (signal: AbortSignal) => Promise<void>;
+  readonly waitForThreadChange?: (signal: AbortSignal) => Promise<void | MachineChangeWaitOutcome>;
   /** How long an idle events stream is held open before it closes. */
   readonly idleWaitMs?: number;
 }
@@ -533,8 +537,13 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        const bytes = await dependencies.service.readAttachment(threadId, attachmentId);
-        const metadata = findAttachmentMetadata(dependencies.service.read(threadId), attachmentId);
+        const { bytes, metadata } =
+          typeof dependencies.service.readAttachmentWithMetadata === "function"
+            ? await dependencies.service.readAttachmentWithMetadata(threadId, attachmentId)
+            : {
+                bytes: await dependencies.service.readAttachment(threadId, attachmentId),
+                metadata: findAttachmentMetadata(dependencies.service.read(threadId), attachmentId),
+              };
         return new Response(Buffer.from(bytes), {
           status: 200,
           headers: {
@@ -584,8 +593,13 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         // The attachment's own read: the thread must be one that can be read
         // and own a finalized attachment of this name, and the stored bytes
         // must match its record.
-        const bytes = await dependencies.service.readAttachment(threadId, attachmentId);
-        const metadata = findAttachmentMetadata(dependencies.service.read(threadId), attachmentId);
+        const { bytes, metadata } =
+          typeof dependencies.service.readAttachmentWithMetadata === "function"
+            ? await dependencies.service.readAttachmentWithMetadata(threadId, attachmentId)
+            : {
+                bytes: await dependencies.service.readAttachment(threadId, attachmentId),
+                metadata: findAttachmentMetadata(dependencies.service.read(threadId), attachmentId),
+              };
         return attachmentPictureResponse(
           metadata === undefined
             ? undefined
@@ -802,7 +816,7 @@ function ndjsonStreamResponse(
       signal: AbortSignal,
     ) => AsyncIterable<ChatEventFrame, number>;
     readonly afterSequence: number;
-    readonly waitForChange?: (signal: AbortSignal) => Promise<void>;
+    readonly waitForChange?: (signal: AbortSignal) => Promise<void | MachineChangeWaitOutcome>;
     readonly idleWaitMs: number;
   },
   requestSignal: AbortSignal,
@@ -884,7 +898,7 @@ function ndjsonStreamResponse(
  * on an unavailable feed.
  */
 function armChangeWait(
-  waitForChange: (signal: AbortSignal) => Promise<void>,
+  waitForChange: (signal: AbortSignal) => Promise<void | MachineChangeWaitOutcome>,
   signal: AbortSignal,
 ): {
   readonly within: (idleWaitMs: number) => Promise<boolean>;
@@ -893,9 +907,9 @@ function armChangeWait(
   const waitAbort = new AbortController();
   const onAbort = () => waitAbort.abort();
   signal.addEventListener("abort", onAbort, { once: true });
-  const changed = waitForChange(waitAbort.signal).then(
-    () => !signal.aborted,
-    () => false,
+  const outcomePromise = waitForChange(waitAbort.signal).then(
+    (outcome): MachineChangeWaitOutcome => outcome ?? (signal.aborted ? "aborted" : "changed"),
+    (): MachineChangeWaitOutcome => "closed",
   );
   const release = () => {
     signal.removeEventListener("abort", onAbort);
@@ -905,16 +919,38 @@ function armChangeWait(
     release,
     within: async (idleWaitMs) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
+      let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
       try {
         if (signal.aborted) return false;
-        return await Promise.race([
-          changed,
-          new Promise<boolean>((resolve) => {
-            timer = setTimeout(() => resolve(false), idleWaitMs);
+        const result = await Promise.race<MachineChangeWaitOutcome | "timeout">([
+          outcomePromise,
+          new Promise<"timeout">((resolve) => {
+            timer = setTimeout(() => resolve("timeout"), idleWaitMs);
           }),
         ]);
+        if (result === "changed") return !signal.aborted;
+        if (result === "capacity") {
+          // Wait a bounded fallback instead of replaying in a tight loop when
+          // the shared feed is saturated; if the idle bound expires first, close.
+          const delay = Math.min(idleWaitMs, MACHINE_CHANGE_CAPACITY_FALLBACK_MS);
+          if (delay <= 0 || signal.aborted) return false;
+          const slept = await new Promise<boolean>((resolve) => {
+            const onStop = () => {
+              if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+              resolve(false);
+            };
+            signal.addEventListener("abort", onStop, { once: true });
+            fallbackTimer = setTimeout(() => {
+              signal.removeEventListener("abort", onStop);
+              resolve(!signal.aborted);
+            }, delay);
+          });
+          return slept && delay < idleWaitMs;
+        }
+        return false;
       } finally {
         if (timer !== undefined) clearTimeout(timer);
+        if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
         release();
       }
     },

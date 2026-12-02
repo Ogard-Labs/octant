@@ -483,6 +483,38 @@ function deviceIsActive(
 }
 
 export function wireRemote(deps: RemoteDependencies) {
+  let backgroundClosed = false;
+  const backgroundIntervals: Array<ReturnType<typeof setInterval>> = [];
+  const backgroundTimeouts: Array<ReturnType<typeof setTimeout>> = [];
+  const scheduleBackgroundInterval = (callback: () => void, ms: number): void => {
+    const handle = setInterval(() => {
+      if (backgroundClosed) return;
+      try {
+        callback();
+      } catch {
+        // Ignore background tick errors during or after host shutdown.
+      }
+    }, ms);
+    handle.unref?.();
+    backgroundIntervals.push(handle);
+  };
+  const scheduleBackgroundTimeout = (callback: () => void, ms: number): void => {
+    const handle = setTimeout(() => {
+      if (backgroundClosed) return;
+      try {
+        callback();
+      } catch {
+        // Ignore startup check errors during or after host shutdown.
+      }
+    }, ms);
+    handle.unref?.();
+    backgroundTimeouts.push(handle);
+  };
+  const stopBackgroundTimers = (): void => {
+    backgroundClosed = true;
+    for (const handle of backgroundIntervals.splice(0)) clearInterval(handle);
+    for (const handle of backgroundTimeouts.splice(0)) clearTimeout(handle);
+  };
   const {
     browserUploadPermissions,
     browserDownloadPermissions,
@@ -694,7 +726,7 @@ export function wireRemote(deps: RemoteDependencies) {
   } catch {
     console.warn("Octant could not record that a past run's port forwards ended.");
   }
-  setInterval(() => remotePortForwards.sweep(), 60_000).unref();
+  scheduleBackgroundInterval(() => remotePortForwards.sweep(), 60_000);
   // The public entrance is made with the hub services below; the gateway's pause
   // hook reaches it through this slot, since the gateway can be made first.
   let publicEntranceBound: PublicEntranceService | undefined;
@@ -1128,7 +1160,7 @@ export function wireRemote(deps: RemoteDependencies) {
     }),
     now: Date.now,
   });
-  setInterval(() => memberLoad.sample(), 30_000).unref();
+  scheduleBackgroundInterval(() => memberLoad.sample(), 30_000);
   const spokeLinkService = new SpokeLinkService({
     state: hubStateStore,
     identity: resolveHubIdentity,
@@ -1184,7 +1216,10 @@ export function wireRemote(deps: RemoteDependencies) {
     // Bound below, once the webhook receipt exists; a step-down before then has nothing queued.
     handBackPublic: (link) => handBackPublic(link),
   });
-  setInterval(() => void failoverService.tick().catch(() => undefined), FAILOVER_LOOK_MS).unref();
+  scheduleBackgroundInterval(
+    () => void failoverService.tick().catch(() => undefined),
+    FAILOVER_LOOK_MS,
+  );
   // The wake service is off until the person turns it on in the hub's window; its
   // looks do nothing while it is off. A spoke reports only if its hub grant ticks Wake.
   const wakeService = new WakeService({
@@ -1195,7 +1230,7 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
-  setInterval(() => void wakeService.tick().catch(() => undefined), WAKE_LOOK_MS).unref();
+  scheduleBackgroundInterval(() => void wakeService.tick().catch(() => undefined), WAKE_LOOK_MS);
   const spokeWakeService = new SpokeWakeService({
     state: hubStateStore,
     identity: resolveHubIdentity,
@@ -1213,7 +1248,10 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
-  setInterval(() => void spokeWakeService.tick().catch(() => undefined), WAKE_REPORT_MS).unref();
+  scheduleBackgroundInterval(
+    () => void spokeWakeService.tick().catch(() => undefined),
+    WAKE_REPORT_MS,
+  );
   // The push sender is off until the person turns it on in the hub's window. A
   // spoke whose hub grant ticks Push hands checked v2 messages to the hub; the
   // hub re-checks every free-text field and sends directly to Apple and Google
@@ -1230,7 +1268,7 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
-  setInterval(() => void pushService.tick().catch(() => undefined), PUSH_LOOK_MS).unref();
+  scheduleBackgroundInterval(() => void pushService.tick().catch(() => undefined), PUSH_LOOK_MS);
   const spokePushService = new SpokePushService({
     state: hubStateStore,
     identity: resolveHubIdentity,
@@ -1331,7 +1369,10 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
-  setInterval(() => void spokeSignInService.tick().catch(() => undefined), SIGN_IN_LOOK_MS).unref();
+  scheduleBackgroundInterval(
+    () => void spokeSignInService.tick().catch(() => undefined),
+    SIGN_IN_LOOK_MS,
+  );
   // The Tailscale certificate the private listener serves is also the one the
   // public entrance serves a front on another machine; it stays in memory only.
   const listenerCertificateSink = createListenerCertificateSink(privateListenerController);
@@ -1375,8 +1416,8 @@ export function wireRemote(deps: RemoteDependencies) {
   // The listener serves the certificate from memory only, so a host that just
   // started asks once soon, after the listener had time to come up.
   const checkCertificate = () => void tailscaleCertificate.renewIfDue().catch(() => undefined);
-  setInterval(checkCertificate, CERTIFICATE_CHECK_MS).unref();
-  setTimeout(checkCertificate, STARTUP_CERTIFICATE_CHECK_MS).unref();
+  scheduleBackgroundInterval(checkCertificate, CERTIFICATE_CHECK_MS);
+  scheduleBackgroundTimeout(checkCertificate, STARTUP_CERTIFICATE_CHECK_MS);
   // One unlock service answers both the owner route's challenges and a paired
   // client's merge, so a challenge issued there is the one the merge consumes.
   const ownerUnlock = new OwnerUnlockService({
@@ -1619,18 +1660,24 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
   });
   publicEntranceSlot.bindRelays({ hub: hubRelay, spoke: spokeRelay });
-  setInterval(() => void spokeRelay.look().catch(() => undefined), WEBHOOK_LOOK_MS).unref();
-  setInterval(() => void spokeVisitors.look().catch(() => undefined), WEBHOOK_LOOK_MS).unref();
-  setInterval(() => void hubWebhooks.tick().catch(() => undefined), WEBHOOK_LOOK_MS).unref();
+  scheduleBackgroundInterval(() => void spokeRelay.look().catch(() => undefined), WEBHOOK_LOOK_MS);
+  scheduleBackgroundInterval(
+    () => void spokeVisitors.look().catch(() => undefined),
+    WEBHOOK_LOOK_MS,
+  );
+  scheduleBackgroundInterval(() => void hubWebhooks.tick().catch(() => undefined), WEBHOOK_LOOK_MS);
   // A standby the hub took out of the order keeps no copy of a spoke's sealed
   // secrets or grants; the spokes can no longer reach it to withdraw them.
-  setInterval(() => {
+  scheduleBackgroundInterval(() => {
     if (holdsPublicCopies({ hubEnabled: hubService.status().enabled, state: hubStateStore.load() }))
       return;
     hubWebhooks.forgetCopies();
     hubVisitors.forgetCopies();
-  }, WEBHOOK_LOOK_MS).unref();
-  setInterval(() => void spokeWebhooks.look().catch(() => undefined), WEBHOOK_LOOK_MS).unref();
+  }, WEBHOOK_LOOK_MS);
+  scheduleBackgroundInterval(
+    () => void spokeWebhooks.look().catch(() => undefined),
+    WEBHOOK_LOOK_MS,
+  );
   // Asked at most once a minute: the entrance looks every few seconds.
   let tailnetAddress: { readonly at: number; readonly address: string | undefined } | undefined;
   const publicEntrance = new PublicEntranceService({
@@ -1701,8 +1748,8 @@ export function wireRemote(deps: RemoteDependencies) {
       })
       .catch(() => undefined);
   };
-  setInterval(reconcilePublicEntrance, PUBLIC_ENTRANCE_LOOK_MS).unref();
-  setTimeout(reconcilePublicEntrance, 0).unref();
+  scheduleBackgroundInterval(reconcilePublicEntrance, PUBLIC_ENTRANCE_LOOK_MS);
+  scheduleBackgroundTimeout(reconcilePublicEntrance, 0);
   const hubAdministrationRoutes = createHubAdministrationRouteHandler({
     // Read at each request: the delegation state is opened below.
     delegationAccepting: {
@@ -1905,7 +1952,7 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   // A result arrives without anyone asking for it: the host reads each open
   // delegation now and then. With none sent, a pass reads nothing.
-  setInterval(() => void delegatingSpoke.trackOpen().catch(() => undefined), 5_000).unref();
+  scheduleBackgroundInterval(() => void delegatingSpoke.trackOpen().catch(() => undefined), 5_000);
   // A person stopping the parent thread's turn asks each target to stop the
   // children that thread started there, a Work parent's and a Code parent's.
   onWorkTurnCancelled((threadId) => {
@@ -2799,10 +2846,10 @@ export function wireRemote(deps: RemoteDependencies) {
   // A continued handover's report waits here until its source confirms the
   // erase, so a source that was offline still lets go of its frozen copy.
   void handoverExchange.deliverPendingReports().catch(() => undefined);
-  setInterval(
+  scheduleBackgroundInterval(
     () => void handoverExchange.deliverPendingReports().catch(() => undefined),
     HANDOVER_REPORT_RETRY_MS,
-  ).unref();
+  );
   const ownerApprovals = createOwnerApprovalHost({
     hostMemberId: String(hubService.hubMemberId()),
     pending: () => [
@@ -2942,7 +2989,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   agentAccessService.reconcileExpired();
-  setInterval(() => agentAccessService.reconcileExpired(), 60 * 60 * 1_000).unref();
+  scheduleBackgroundInterval(() => agentAccessService.reconcileExpired(), 60 * 60 * 1_000);
   const agentSessionDependencies: AgentSessionDependencies = {
     service: agentAccessService,
     dispatch: authenticatedProductDispatch,
@@ -3779,6 +3826,7 @@ export function wireRemote(deps: RemoteDependencies) {
     publicEntrance,
     remoteHost,
     secretStoresRoutes,
+    stopBackgroundTimers,
     threadRetention,
   };
 }

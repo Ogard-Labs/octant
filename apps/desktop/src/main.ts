@@ -58,6 +58,7 @@ import {
 } from "./desktopPeerStatus";
 import {
   createDesktopHostLaunch,
+  startDesktopHostBrokers,
   startDesktopHostServer,
   type DesktopHostLaunch,
 } from "./desktopHostLaunch";
@@ -1659,6 +1660,7 @@ let stableWindowId: string | undefined;
 let stableWindowCapability: string | undefined;
 let activeServerUrl: string | undefined;
 let hostTray: Tray | undefined;
+let lastHostTraySignature: string | undefined;
 let hostStatusPoll: ReturnType<typeof setInterval> | undefined;
 const pendingCodeDeepLinks: CodeDeepLink[] = [];
 let quitPrepared = false;
@@ -2290,12 +2292,6 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       createView: ({ partition, webPreferences }) =>
         popupViewOf(new WebContentsView({ webPreferences: { partition, ...webPreferences } })),
     });
-    const nextBrowserRuntimeBroker = await startBrowserRuntimeBroker(
-      surfaceHost,
-      profileStore,
-      appIsQuitting,
-    );
-    launch.acquired({ browserBroker: nextBrowserRuntimeBroker });
     const deviceHelperPath = resolveDesktopNativeHelperPath(
       {
         packaged: app.isPackaged,
@@ -2329,8 +2325,6 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       isWindowAvailable: (windowId) => desktopWindows.hasWindowId(windowId),
     });
     launch.acquired({ computerService: nextComputerService });
-    const nextComputerBroker = await startComputerUseBroker(nextComputerService);
-    launch.acquired({ computerBroker: nextComputerBroker });
     const nextManagedToolService = createManagedToolService({
       bundledToolsDirectory: resolveManagedToolsDirectory({
         packaged: app.isPackaged,
@@ -2361,13 +2355,23 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
         : undefined;
     if (nextSimulatorHelpers !== undefined)
       launch.acquired({ simulatorHelpers: nextSimulatorHelpers });
-    const nextDeviceBroker =
-      nextSimulatorHelpers === undefined
-        ? undefined
-        : await startSimulatorDeviceBroker(nextSimulatorHelpers);
-    if (nextDeviceBroker !== undefined) launch.acquired({ simulatorBroker: nextDeviceBroker });
-    const nextServeAvdBroker = await startServeAvdBroker(nextManagedToolService);
-    launch.acquired({ avdBroker: nextServeAvdBroker });
+    // Start independent local HTTP brokers concurrently so cold launch pays
+    // the slowest broker rather than the sum of all four, waiting for all
+    // broker startups to settle before any rollback begins.
+    const {
+      browserBroker: nextBrowserRuntimeBroker,
+      computerBroker: nextComputerBroker,
+      simulatorBroker: nextDeviceBroker,
+      avdBroker: nextServeAvdBroker,
+    } = await startDesktopHostBrokers(launch, {
+      startBrowserBroker: () => startBrowserRuntimeBroker(surfaceHost, profileStore, appIsQuitting),
+      startComputerBroker: () => startComputerUseBroker(nextComputerService),
+      startSimulatorBroker:
+        nextSimulatorHelpers === undefined
+          ? undefined
+          : () => startSimulatorDeviceBroker(nextSimulatorHelpers),
+      startAvdBroker: () => startServeAvdBroker(nextManagedToolService),
+    });
     const { broker, server: child } = await startDesktopHostServer(launch, {
       startBroker: startDesktopCredentialBroker,
       startServer: (broker) => {
@@ -3585,11 +3589,16 @@ function updateHostTray(): void {
         : { submenu: item.submenu.map(toTemplate) }),
     };
   };
+  const toolTip = `Octant — ${hostStatusLabel()}`;
+  const title =
+    process.platform === "darwin" ? menuBarTitle(snapshot, fleet, shutdownProgress) : undefined;
+  const signature = JSON.stringify({ items, toolTip, title });
+  if (signature === lastHostTraySignature) return;
+  lastHostTraySignature = signature;
   const template = items.map(toTemplate);
   hostTray.setContextMenu(Menu.buildFromTemplate(template));
-  hostTray.setToolTip(`Octant — ${hostStatusLabel()}`);
-  if (process.platform === "darwin")
-    hostTray.setTitle(menuBarTitle(snapshot, fleet, shutdownProgress));
+  hostTray.setToolTip(toolTip);
+  if (title !== undefined) hostTray.setTitle(title);
 }
 
 function ensureHostTray(): void {
@@ -3637,6 +3646,7 @@ function destroyHostTray(): void {
   }
   hostTray?.destroy();
   hostTray = undefined;
+  lastHostTraySignature = undefined;
   menuBarFleet.clear();
   void menuBarFleetReader.revoke();
 }
@@ -4177,14 +4187,32 @@ function installIpcHandlers(): void {
       openDefaultApplication: previewHandoffExecutor.openExternal,
     });
   });
-  ipcMain.handle(IPC_CHANNELS.listOpenInApplications, () =>
-    detectOpenInApplications({
+  let openInApplicationsCache:
+    | {
+        readonly at: number;
+        readonly pathEnv: string | undefined;
+        readonly apps: ReturnType<typeof detectOpenInApplications>;
+      }
+    | undefined;
+  ipcMain.handle(IPC_CHANNELS.listOpenInApplications, () => {
+    const now = Date.now();
+    const pathEnv = process.env.PATH;
+    if (
+      openInApplicationsCache !== undefined &&
+      openInApplicationsCache.pathEnv === pathEnv &&
+      now - openInApplicationsCache.at < 5_000
+    ) {
+      return openInApplicationsCache.apps;
+    }
+    const apps = detectOpenInApplications({
       exists: existsSync,
       homeDirectory: homedir(),
       platform: process.platform,
-      ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),
-    }),
-  );
+      ...(pathEnv === undefined ? {} : { pathEnv }),
+    });
+    openInApplicationsCache = { at: now, pathEnv, apps };
+    return apps;
+  });
   ipcMain.handle(IPC_CHANNELS.openCodeCheckoutInApplication, async (event, request: unknown) => {
     const context = ownedWindowContext(event);
     if (activeServerUrl === undefined) {
@@ -5219,6 +5247,8 @@ function showRemoteServerPage(page: { readonly name: string; readonly pageOrigin
   const window = new BrowserWindow({
     width: 1280,
     height: 860,
+    show: false,
+    backgroundColor: "#141416",
     title: page.name,
     webPreferences: {
       partition,
@@ -5226,6 +5256,9 @@ function showRemoteServerPage(page: { readonly name: string; readonly pageOrigin
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+  window.once("ready-to-show", () => {
+    if (!window.isDestroyed()) window.show();
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (pageNavigation(url, currentOrigin()) === "external") void shell.openExternal(url);
@@ -5237,9 +5270,42 @@ function showRemoteServerPage(page: { readonly name: string; readonly pageOrigin
     event.preventDefault();
     if (decision === "external") void shell.openExternal(url);
   });
-  window.on("closed", () => remoteServerPageWindows.delete(page.name));
+  window.on("closed", () => {
+    remoteServerPageWindows.delete(page.name);
+    remoteServerPageOrigins.delete(page.name);
+  });
   remoteServerPageWindows.set(page.name, window);
   void window.loadURL(`${page.pageOrigin}/`);
+}
+
+let cachedRendererNavigationPolicy:
+  | {
+      readonly developmentUrl: string | undefined;
+      readonly packagedRendererPath: string;
+      readonly policy: ReturnType<typeof createRendererNavigationPolicy>;
+    }
+  | undefined;
+let cachedPackagedRendererPolicy:
+  | {
+      readonly packagedRendererPath: string;
+      readonly policy: ReturnType<typeof createRendererNavigationPolicy>;
+    }
+  | undefined;
+
+function currentRendererNavigationPolicy(): ReturnType<typeof createRendererNavigationPolicy> {
+  const options = rendererNavigationPolicyOptions();
+  if (
+    cachedRendererNavigationPolicy === undefined ||
+    cachedRendererNavigationPolicy.developmentUrl !== options.developmentUrl ||
+    cachedRendererNavigationPolicy.packagedRendererPath !== options.packagedRendererPath
+  ) {
+    cachedRendererNavigationPolicy = {
+      developmentUrl: options.developmentUrl,
+      packagedRendererPath: options.packagedRendererPath,
+      policy: createRendererNavigationPolicy(options),
+    };
+  }
+  return cachedRendererNavigationPolicy.policy;
 }
 
 function ownedWindowContext(
@@ -5247,11 +5313,7 @@ function ownedWindowContext(
 ): Readonly<DesktopWindowContext & { readonly window: BrowserWindow }> {
   const window = BrowserWindow.fromWebContents(event.sender);
   const context = desktopWindows.resolve(window);
-  if (
-    !createRendererNavigationPolicy(rendererNavigationPolicyOptions()).allows(
-      event.senderFrame?.url ?? "",
-    )
-  ) {
+  if (!currentRendererNavigationPolicy().allows(event.senderFrame?.url ?? "")) {
     throw new Error("Octant rejected an IPC request from an untrusted renderer origin.");
   }
   return context;
@@ -5275,9 +5337,17 @@ function ownedTopLevelWindowContext(
 }
 
 function isPackagedRendererUrl(value: string): boolean {
-  return createRendererNavigationPolicy({
-    packagedRendererPath: resolve(repositoryRoot(), "apps/web/dist/index.html"),
-  }).allows(value);
+  const packagedRendererPath = resolve(repositoryRoot(), "apps/web/dist/index.html");
+  if (
+    cachedPackagedRendererPolicy === undefined ||
+    cachedPackagedRendererPolicy.packagedRendererPath !== packagedRendererPath
+  ) {
+    cachedPackagedRendererPolicy = {
+      packagedRendererPath,
+      policy: createRendererNavigationPolicy({ packagedRendererPath }),
+    };
+  }
+  return cachedPackagedRendererPolicy.policy.allows(value);
 }
 
 function rendererNavigationPolicyOptions() {
@@ -6101,10 +6171,12 @@ function startDesktopInstance(): void {
     return;
   }
   app.setAsDefaultProtocolClient(applicationIdentity.scheme);
+  let windowRequestedBeforeReady = false;
   app.on("open-url", (event, url) => {
     event.preventDefault();
     acceptCodeDeepLink(url);
-    requestActiveWindow();
+    if (app.isReady()) void requestActiveWindow();
+    else windowRequestedBeforeReady = true;
   });
   app.on("second-instance", (_event, commandLine, _directory, data) => {
     // A concurrent Nightly launch joins this owner without opening its shell.
@@ -6118,7 +6190,8 @@ function startDesktopInstance(): void {
       return;
     for (const argument of commandLine)
       if (argument.startsWith(`${applicationIdentity.scheme}://`)) acceptCodeDeepLink(argument);
-    requestActiveWindow();
+    if (app.isReady()) void requestActiveWindow();
+    else windowRequestedBeforeReady = true;
   });
   for (const argument of process.argv)
     if (argument.startsWith(`${applicationIdentity.scheme}://`)) acceptCodeDeepLink(argument);
@@ -6144,11 +6217,13 @@ function startDesktopInstance(): void {
       if (launch?.kind === "host-only" && launch.backgroundService) {
         keepHostAfterWindowClose = true;
       } else if (!withoutWindow && process.platform !== "darwin") {
-        try {
-          rememberBackgroundHost(await backgroundHost().read());
-        } catch (error) {
-          logQuitProblem(`Octant could not read its startup setting: ${String(error)}`);
-        }
+        // Querying systemd/Windows startup settings can invoke an external tool;
+        // do not block first-window creation waiting on it.
+        void backgroundHost()
+          .read()
+          .then(rememberBackgroundHost, (error) => {
+            logQuitProblem(`Octant could not read its startup setting: ${String(error)}`);
+          });
       }
       if (withoutWindow) {
         // The background service's host has no Nightly client to wait for: it
@@ -6211,7 +6286,7 @@ function startDesktopInstance(): void {
       // macOS can emit activate during the initial launch. Once the host is
       // ready, a Dock reopen is an explicit request for a window.
       app.on("activate", requestActiveWindow);
-      if (!withoutWindow) await requestActiveWindow();
+      if (!withoutWindow || windowRequestedBeforeReady) await requestActiveWindow();
     })
     .catch(handleFatalStartup);
 }

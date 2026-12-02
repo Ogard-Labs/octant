@@ -35,6 +35,7 @@ import { grabWindowFrame } from "./windowFrameGrab";
 import { applyWindowMaterial, windowGlass } from "./windowGlass";
 import {
   createWindowPresentationController,
+  glassSafeAtStart,
   INITIAL_SIDEBAR_MATERIAL_PREFERENCE,
   nativeMaterialSupported,
   observeThermalPerformance,
@@ -328,7 +329,7 @@ export function installNightlyClientSurfaces(options: {
     sidebarVibrancyMode: "off" as const,
     compositionSupported: nativeMaterialSupported(platform, systemRelease()),
     nativeGlassAvailable: windowGlass(writeDiagnostic).available,
-    performanceSafe: false,
+    performanceSafe: glassSafeAtStart(platform, powerMonitor),
   });
 
   return {

@@ -123,6 +123,7 @@ export async function startBrowserRuntimeBroker(
   const server = createServer((incoming, outgoing) => {
     void handleIncoming(incoming, brokerUrl, token, host, events, profiles, outgoing).then(
       async (response) => {
+        armSweepIfNeeded();
         if (outgoing.destroyed) return;
         const headers: Record<string, string> = {};
         response.headers.forEach((value, name) => (headers[name] = value));
@@ -138,10 +139,31 @@ export async function startBrowserRuntimeBroker(
   });
   let closing: Promise<void> | undefined;
   let sweep: ReturnType<typeof setInterval> | undefined;
+  const stopSweep = () => {
+    if (sweep !== undefined) {
+      clearInterval(sweep);
+      sweep = undefined;
+    }
+  };
+  const armSweepIfNeeded = () => {
+    if (closing !== undefined || sweep !== undefined) return;
+    if (host.persistentOwner?.retainsProcess() !== true) return;
+    sweep = setInterval(() => {
+      const owner = host.persistentOwner;
+      if (owner === undefined || !owner.retainsProcess()) {
+        stopSweep();
+        return;
+      }
+      void owner.sweep().finally(() => {
+        if (!owner.retainsProcess()) stopSweep();
+      });
+    }, 1000);
+    sweep.unref();
+  };
   const close = () => {
     closing ??= Promise.resolve().then(async () => {
       const failures: Array<unknown> = [];
-      if (sweep !== undefined) clearInterval(sweep);
+      stopSweep();
       for (const unsubscribe of [
         removeGoneListener,
         removePersonInputListener,
@@ -188,10 +210,7 @@ export async function startBrowserRuntimeBroker(
     if (address === null || typeof address === "string")
       throw new Error("Octant Browser runtime broker is unavailable.");
     brokerUrl = `http://127.0.0.1:${address.port}/`;
-    sweep = setInterval(() => {
-      void host.persistentOwner?.sweep();
-    }, 1000);
-    sweep.unref();
+    armSweepIfNeeded();
   } catch (error) {
     try {
       await close();
@@ -207,8 +226,18 @@ export async function startBrowserRuntimeBroker(
     url: brokerUrl,
     token,
     close,
-    fetchForTest: (request: Request, peerAddress = "127.0.0.1") =>
-      handleBrokerRequest(request, peerAddress, token, host, events, profiles),
+    fetchForTest: async (request: Request, peerAddress = "127.0.0.1") => {
+      const response = await handleBrokerRequest(
+        request,
+        peerAddress,
+        token,
+        host,
+        events,
+        profiles,
+      );
+      armSweepIfNeeded();
+      return response;
+    },
   });
 }
 

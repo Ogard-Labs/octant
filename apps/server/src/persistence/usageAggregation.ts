@@ -23,19 +23,40 @@ export interface UsageDimensionTotals {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
+const MAX_CACHED_TIMEZONE_FORMATTERS = 32;
+const dateFormattersByTimeZone = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormatterFor(timeZone: string): Intl.DateTimeFormat {
+  let formatter = dateFormattersByTimeZone.get(timeZone);
+  if (formatter !== undefined) return formatter;
+  formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  if (dateFormattersByTimeZone.size >= MAX_CACHED_TIMEZONE_FORMATTERS) {
+    const oldest = dateFormattersByTimeZone.keys().next();
+    if (!oldest.done) dateFormattersByTimeZone.delete(oldest.value);
+  }
+  dateFormattersByTimeZone.set(timeZone, formatter);
+  return formatter;
+}
 
 function dateParts(
   timestamp: string,
   timeZone: string,
 ): { year: string; month: string; day: string } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date(timestamp));
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return { year: values.year!, month: values.month!, day: values.day! };
+  const parts = dateFormatterFor(timeZone).formatToParts(new Date(timestamp));
+  let year = "";
+  let month = "";
+  let day = "";
+  for (const part of parts) {
+    if (part.type === "year") year = part.value;
+    else if (part.type === "month") month = part.value;
+    else if (part.type === "day") day = part.value;
+  }
+  return { year, month, day };
 }
 
 function startOfDay(timestamp: string, timeZone: string): string {

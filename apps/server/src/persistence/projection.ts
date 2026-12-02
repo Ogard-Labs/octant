@@ -281,12 +281,70 @@ export function rebuildProjections(
   if (input.projections.length === 0) return [];
   let activeProjection = input.projections[0] as Projection;
   try {
-    return input.connection.transaction(() =>
-      input.projections.map((projection) => {
+    return input.connection.transaction(() => {
+      const batchSize = normalizeBatchSize(input.batchSize);
+      const statements = checkpointStatements(input.connection);
+      const journalHead = input.journal.headSequence();
+
+      for (const projection of input.projections) {
         activeProjection = projection;
-        return rebuildProjectionInTransaction({ ...input, projection });
-      }),
-    )();
+        projection.reset(input.connection);
+        statements.remove.run(projection.name);
+      }
+
+      // Single-pass fan-out across all target projections: decoding the journal
+      // once instead of once per projection turns a 47-pass rebuild into 1 pass.
+      const allScoped = input.projections.every(
+        (projection) => projection.aggregateTypes !== undefined,
+      );
+      const applyEvent = (event: EventEnvelope) => {
+        for (const projection of input.projections) {
+          if (
+            projection.aggregateTypes !== undefined &&
+            !projection.aggregateTypes.includes(event.aggregateType)
+          ) {
+            continue;
+          }
+          activeProjection = projection;
+          applyProjection(input.connection, projection, event);
+        }
+      };
+
+      if (journalHead > 0) {
+        if (allScoped) {
+          const aggregateTypes = [
+            ...new Set(input.projections.flatMap((projection) => projection.aggregateTypes ?? [])),
+          ];
+          for (const event of replayAggregateTypesInOrder(input.journal, aggregateTypes)) {
+            if (event.globalSequence > journalHead) break;
+            applyEvent(event);
+          }
+        } else {
+          let lastSequence = 0;
+          while (lastSequence < journalHead) {
+            const events = input.journal
+              .replay(replayCursor(lastSequence, batchSize))
+              .filter((event) => event.globalSequence <= journalHead);
+            if (events.length === 0) break;
+            for (const event of events) {
+              applyEvent(event);
+              lastSequence = event.globalSequence;
+            }
+          }
+        }
+      }
+
+      const updatedAt = input.clock();
+      const deleteQuarantine = input.connection.prepare(
+        "DELETE FROM event_quarantine WHERE projection_name = ?",
+      );
+      return input.projections.map((projection) => {
+        activeProjection = projection;
+        statements.upsert.run(projection.name, journalHead, updatedAt);
+        deleteQuarantine.run(projection.name);
+        return checkpoint(projection.name, journalHead, updatedAt);
+      });
+    })();
   } catch (error) {
     const activeInput = { ...input, projection: activeProjection };
     if (error instanceof ReplayEventInvalid) {
@@ -297,39 +355,6 @@ export function rebuildProjections(
     }
     throwStorageFailure(activeProjection.name, "rebuild", error);
   }
-}
-
-function rebuildProjectionInTransaction(input: ReplayInput): ProjectionCheckpoint {
-  const batchSize = normalizeBatchSize(input.batchSize);
-  const statements = checkpointStatements(input.connection);
-  const journalHead = input.journal.headSequence();
-
-  input.projection.reset(input.connection);
-  statements.remove.run(input.projection.name);
-  let lastSequence = 0;
-
-  while (lastSequence < journalHead) {
-    const events = input.journal
-      .replay(replayCursor(lastSequence, batchSize))
-      .filter((event) => event.globalSequence <= journalHead);
-    if (events.length === 0) break;
-    for (const event of events) {
-      applyProjection(input.connection, input.projection, event);
-      lastSequence = event.globalSequence;
-    }
-  }
-
-  // One checkpoint write for the whole rebuild: the enclosing transaction rolls
-  // back atomically on failure, so per-event checkpoints were unobservable.
-  const updatedAt = input.clock();
-  statements.upsert.run(input.projection.name, lastSequence, updatedAt);
-  const rebuilt = checkpoint(input.projection.name, lastSequence, updatedAt);
-  if (rebuilt.lastSequence === journalHead) {
-    input.connection
-      .prepare("DELETE FROM event_quarantine WHERE projection_name = ?")
-      .run(input.projection.name);
-  }
-  return rebuilt;
 }
 
 function replayValidPrefixOneAtATime(

@@ -287,6 +287,7 @@ import { ProjectionApplicationFailed } from "../persistence/projection";
 import {
   CHAT_SETTINGS_AGGREGATE_ID,
   readAggregateVersion,
+  readChatAttempt,
   readThreadWorkState,
   purgeThreadContent,
   writeChatContent,
@@ -2151,6 +2152,13 @@ export class ChatService {
     threadId: ChatThreadId,
     attachmentId: ChatAttachmentId,
   ): Promise<Uint8Array> {
+    return (await this.readAttachmentWithMetadata(threadId, attachmentId)).bytes;
+  }
+
+  async readAttachmentWithMetadata(
+    threadId: ChatThreadId,
+    attachmentId: ChatAttachmentId,
+  ): Promise<{ readonly bytes: Uint8Array; readonly metadata: ChatAttachment }> {
     this.#assertReadableThread(threadId);
     const row = this.#persistence.connection
       .prepare("SELECT attachment_json FROM chat_attachment_projection WHERE attachment_id = ?")
@@ -2168,7 +2176,7 @@ export class ChatService {
         message: "Chat attachment is not available.",
       });
     }
-    return this.#attachmentStore.read({
+    const bytes = await this.#attachmentStore.read({
       chatThreadId: threadId,
       chatAttachmentId: attachmentId,
       displayName: metadata.displayName,
@@ -2176,6 +2184,7 @@ export class ChatService {
       hash: metadata.digest,
       finalizedAt: metadata.createdAt,
     });
+    return { bytes, metadata };
   }
 
   async discardAttachment(
@@ -5137,14 +5146,30 @@ export class ChatService {
     timer.unref?.();
   }
 
+  #readAttemptForTurn(
+    threadId: ChatThreadId,
+    turnId: string,
+    attemptId: string,
+  ): ChatAttempt | undefined {
+    const attempt = readChatAttempt(this.#persistence.connection, attemptId);
+    if (
+      attempt === undefined ||
+      String(attempt.threadId) !== String(threadId) ||
+      String(attempt.turnId) !== turnId
+    ) {
+      return undefined;
+    }
+    return attempt;
+  }
+
   async #interruptTurn(
     command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "interrupt-chat-turn" }>,
   ): Promise<ChatCommandResult> {
     const thread = this.#requireActiveThread(command.threadId);
-    const view = this.#requireThreadView(command.threadId);
-    const turn = view.turns.find((candidate) => String(candidate.id) === String(command.turnId));
-    const attempt = turn?.attempts.find(
-      (candidate) => String(candidate.id) === String(command.attemptId),
+    const attempt = this.#readAttemptForTurn(
+      thread.id,
+      String(command.turnId),
+      String(command.attemptId),
     );
     if (attempt === undefined) {
       throw new ChatServiceError({
@@ -5187,10 +5212,10 @@ export class ChatService {
     command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "force-stop-chat-turn" }>,
   ): Promise<ChatCommandResult> {
     const thread = this.#requireActiveThread(command.threadId);
-    const view = this.#requireThreadView(command.threadId);
-    const turn = view.turns.find((candidate) => String(candidate.id) === String(command.turnId));
-    const attempt = turn?.attempts.find(
-      (candidate) => String(candidate.id) === String(command.attemptId),
+    const attempt = this.#readAttemptForTurn(
+      thread.id,
+      String(command.turnId),
+      String(command.attemptId),
     );
     if (attempt === undefined) {
       throw new ChatServiceError({ category: "invalid", message: "Chat attempt was not found." });
@@ -5223,10 +5248,7 @@ export class ChatService {
         message: "The runtime process could not be killed.",
       });
     }
-    const current = this.#persistence
-      .readChatThreadView(thread.id)
-      ?.turns.flatMap((candidate) => candidate.attempts)
-      .find((candidate) => String(candidate.id) === attemptId);
+    const current = this.#readAttemptForTurn(thread.id, String(command.turnId), attemptId);
     if (
       current !== undefined &&
       (current.outcome === "queued" || current.outcome === "streaming")
@@ -5284,10 +5306,10 @@ export class ChatService {
       });
     const thread = this.#requireActiveThread(command.threadId);
     this.#assertExpectedThreadVersion(thread, command.expectedVersion);
-    const view = this.#requireThreadView(command.threadId);
-    const turn = view.turns.find((candidate) => String(candidate.id) === String(command.turnId));
-    const attempt = turn?.attempts.find(
-      (candidate) => String(candidate.id) === String(command.attemptId),
+    const attempt = this.#readAttemptForTurn(
+      thread.id,
+      String(command.turnId),
+      String(command.attemptId),
     );
     const question = attempt === undefined ? undefined : openQuestion(attempt);
     if (

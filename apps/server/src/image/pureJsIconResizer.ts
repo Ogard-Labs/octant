@@ -1,14 +1,257 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import { Worker } from "node:worker_threads";
 import { PNG } from "pngjs";
 import { GifReader } from "omggif";
-import { decode as decodeJpeg } from "jpeg-js";
+import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
 import { resampleRgbaYielding, type RgbaImage } from "./resampleRgba";
 import { carryPngColour } from "./pngOpacity";
 import type { IconSetResizer } from "./iconSetRenderer";
 
 /** No icon is larger than this, so a source bigger than it is prescaled once. */
 const LARGEST_ICON_PIXELS = 1024;
+/** Idle lifetime before terminating the shared image codec worker thread. */
+const IMAGE_WORKER_IDLE_MS = 15_000;
+
+interface ImageWorkerRequest {
+  readonly id: number;
+  readonly op: "decode" | "encode-png" | "encode-jpeg";
+  readonly buffer: ArrayBuffer;
+  readonly mime?: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly quality?: number;
+}
+
+interface ImageWorkerResponse {
+  readonly id: number;
+  readonly ok: boolean;
+  readonly buffer?: ArrayBuffer;
+  readonly width?: number;
+  readonly height?: number;
+}
+
+const IMAGE_CODEC_WORKER_SOURCE = `
+const { parentPort, workerData } = require("node:worker_threads");
+const { createRequire } = require("node:module");
+const req = createRequire(workerData.baseUrl);
+const { PNG } = req("pngjs");
+const { GifReader } = req("omggif");
+const { decode: decodeJpeg, encode: encodeJpeg } = req("jpeg-js");
+
+parentPort.on("message", (request) => {
+  try {
+    const input = new Uint8Array(request.buffer);
+    if (request.op === "decode") {
+      if (request.mime === "image/png") {
+        const png = PNG.sync.read(Buffer.from(input.buffer, input.byteOffset, input.byteLength));
+        const out = new Uint8Array(png.data);
+        parentPort.postMessage(
+          { id: request.id, ok: true, width: png.width, height: png.height, buffer: out.buffer },
+          [out.buffer],
+        );
+        return;
+      }
+      if (request.mime === "image/jpeg") {
+        const jpeg = decodeJpeg(input, {
+          useTArray: true,
+          formatAsRGBA: true,
+          maxMemoryUsageInMB: 1024,
+        });
+        const out = new Uint8Array(jpeg.data);
+        parentPort.postMessage(
+          { id: request.id, ok: true, width: jpeg.width, height: jpeg.height, buffer: out.buffer },
+          [out.buffer],
+        );
+        return;
+      }
+      if (request.mime === "image/gif") {
+        const reader = new GifReader(Buffer.from(input.buffer, input.byteOffset, input.byteLength));
+        const out = new Uint8Array(reader.width * reader.height * 4);
+        reader.decodeAndBlitFrameRGBA(0, out);
+        parentPort.postMessage(
+          { id: request.id, ok: true, width: reader.width, height: reader.height, buffer: out.buffer },
+          [out.buffer],
+        );
+        return;
+      }
+      parentPort.postMessage({ id: request.id, ok: false });
+      return;
+    }
+    if (request.op === "encode-png") {
+      const png = new PNG({ width: request.width, height: request.height });
+      png.data = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+      const out = new Uint8Array(PNG.sync.write(png));
+      parentPort.postMessage({ id: request.id, ok: true, buffer: out.buffer }, [out.buffer]);
+      return;
+    }
+    if (request.op === "encode-jpeg") {
+      const jpeg = encodeJpeg(
+        {
+          data: Buffer.from(input.buffer, input.byteOffset, input.byteLength),
+          width: request.width,
+          height: request.height,
+        },
+        request.quality,
+      );
+      const out = new Uint8Array(jpeg.data);
+      parentPort.postMessage({ id: request.id, ok: true, buffer: out.buffer }, [out.buffer]);
+      return;
+    }
+    parentPort.postMessage({ id: request.id, ok: false });
+  } catch {
+    parentPort.postMessage({ id: request.id, ok: false });
+  }
+});
+`;
+
+class ImageCodecWorkerPool {
+  #worker: Worker | undefined;
+  #idleTimer: ReturnType<typeof setTimeout> | undefined;
+  #nextId = 1;
+  #disabled = false;
+  readonly #pending = new Map<
+    number,
+    {
+      readonly resolve: (response: ImageWorkerResponse) => void;
+      readonly reject: (error: unknown) => void;
+    }
+  >();
+
+  run(request: Omit<ImageWorkerRequest, "id">): Promise<ImageWorkerResponse> | undefined {
+    if (this.#disabled) return undefined;
+    const worker = this.#ensureWorker();
+    if (worker === undefined) return undefined;
+    if (this.#idleTimer !== undefined) {
+      clearTimeout(this.#idleTimer);
+      this.#idleTimer = undefined;
+    }
+    const id = this.#nextId++;
+    return new Promise<ImageWorkerResponse>((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject });
+      try {
+        worker.postMessage({ ...request, id }, [request.buffer]);
+      } catch (error) {
+        this.#pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  #ensureWorker(): Worker | undefined {
+    if (this.#worker !== undefined) return this.#worker;
+    try {
+      const worker = new Worker(IMAGE_CODEC_WORKER_SOURCE, {
+        eval: true,
+        workerData: { baseUrl: import.meta.url },
+      });
+      worker.unref();
+      worker.on("message", (message: ImageWorkerResponse) => {
+        const waiter = this.#pending.get(message.id);
+        if (waiter !== undefined) {
+          this.#pending.delete(message.id);
+          waiter.resolve(message);
+        }
+        this.#armIdle();
+      });
+      const failAll = (error: unknown) => {
+        if (this.#worker === worker) this.#worker = undefined;
+        if (this.#idleTimer !== undefined) {
+          clearTimeout(this.#idleTimer);
+          this.#idleTimer = undefined;
+        }
+        const entries = [...this.#pending.values()];
+        this.#pending.clear();
+        for (const entry of entries) entry.reject(error);
+      };
+      worker.on("error", (error) => {
+        this.#disabled = true;
+        failAll(error);
+      });
+      worker.on("exit", (code) => {
+        if (code !== 0) failAll(new Error(`Image codec worker exited with code ${code}`));
+        else if (this.#worker === worker) this.#worker = undefined;
+      });
+      this.#worker = worker;
+      return worker;
+    } catch {
+      this.#disabled = true;
+      return undefined;
+    }
+  }
+
+  #armIdle(): void {
+    if (this.#pending.size > 0 || this.#worker === undefined) return;
+    if (this.#idleTimer !== undefined) clearTimeout(this.#idleTimer);
+    this.#idleTimer = setTimeout(() => {
+      this.#idleTimer = undefined;
+      if (this.#pending.size > 0 || this.#worker === undefined) return;
+      const worker = this.#worker;
+      this.#worker = undefined;
+      void worker.terminate().catch(() => undefined);
+    }, IMAGE_WORKER_IDLE_MS);
+    this.#idleTimer.unref?.();
+  }
+}
+
+const imageCodecWorker = new ImageCodecWorkerPool();
+
+function copyToTransferableBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
+export async function encodeRgbaAsPng(image: RgbaImage): Promise<Uint8Array> {
+  const offloaded = imageCodecWorker.run({
+    op: "encode-png",
+    buffer: copyToTransferableBuffer(
+      new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength),
+    ),
+    width: image.width,
+    height: image.height,
+  });
+  if (offloaded !== undefined) {
+    try {
+      const result = await offloaded;
+      if (result.ok && result.buffer !== undefined) return new Uint8Array(result.buffer);
+    } catch {
+      // Fall back to inline encoding below.
+    }
+  }
+  const png = new PNG({ width: image.width, height: image.height });
+  png.data = Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength);
+  return new Uint8Array(PNG.sync.write(png));
+}
+
+export async function encodeRgbaAsJpeg(image: RgbaImage, quality: number): Promise<Uint8Array> {
+  const offloaded = imageCodecWorker.run({
+    op: "encode-jpeg",
+    buffer: copyToTransferableBuffer(
+      new Uint8Array(image.data.buffer, image.data.byteOffset, image.data.byteLength),
+    ),
+    width: image.width,
+    height: image.height,
+    quality,
+  });
+  if (offloaded !== undefined) {
+    try {
+      const result = await offloaded;
+      if (result.ok && result.buffer !== undefined) return new Uint8Array(result.buffer);
+    } catch {
+      // Fall back to inline encoding below.
+    }
+  }
+  const jpeg = encodeJpeg(
+    {
+      data: Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength),
+      width: image.width,
+      height: image.height,
+    },
+    quality,
+  );
+  return new Uint8Array(jpeg.data);
+}
 
 /**
  * The resizer hosts without `sips` use: pure JavaScript decoders (pngjs for
@@ -50,9 +293,8 @@ export function pureJsIconResizer(input: {
       const image = await scaled();
       if (image === undefined) return undefined;
       const resized = await resampleRgbaYielding(image, pixels, pixels);
-      const png = new PNG({ width: pixels, height: pixels });
-      png.data = Buffer.from(resized.buffer, resized.byteOffset, resized.byteLength);
-      return carryPngColour(input.bytes, new Uint8Array(PNG.sync.write(png)));
+      const encoded = await encodeRgbaAsPng({ width: pixels, height: pixels, data: resized });
+      return carryPngColour(input.bytes, encoded);
     },
   };
 }
@@ -74,12 +316,51 @@ async function shrinkOversize(image: RgbaImage): Promise<RgbaImage> {
 /**
  * The source's straight-alpha RGBA raster, or undefined where its bytes are
  * not a readable PNG, JPEG, WebP or GIF — the four formats a generated or
- * attached image can hold.
+ * attached image can hold. Synchronous JS codecs run in a pooled worker thread
+ * so large photo decodes do not block the host event loop.
  */
 export async function decodeIconSource(
   bytes: Uint8Array,
   mime: string,
 ): Promise<RgbaImage | undefined> {
+  if (mime === "image/webp") {
+    const image = await decodeWebp(bytes);
+    return image === undefined
+      ? undefined
+      : { width: image.width, height: image.height, data: image.data };
+  }
+  if (mime === "image/png" || mime === "image/jpeg" || mime === "image/gif") {
+    const offloaded = imageCodecWorker.run({
+      op: "decode",
+      mime,
+      buffer: copyToTransferableBuffer(bytes),
+    });
+    if (offloaded !== undefined) {
+      try {
+        const result = await offloaded;
+        if (!result.ok) return undefined;
+        if (
+          result.buffer !== undefined &&
+          result.width !== undefined &&
+          result.height !== undefined
+        ) {
+          return {
+            width: result.width,
+            height: result.height,
+            data: new Uint8Array(result.buffer),
+          };
+        }
+        return undefined;
+      } catch {
+        // Fall through to inline decode when worker threads cannot run.
+      }
+    }
+    return decodeIconSourceInline(bytes, mime);
+  }
+  return undefined;
+}
+
+function decodeIconSourceInline(bytes: Uint8Array, mime: string): RgbaImage | undefined {
   try {
     if (mime === "image/png") {
       const png = PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
@@ -94,12 +375,6 @@ export async function decodeIconSource(
         maxMemoryUsageInMB: 1024,
       });
       return { width: jpeg.width, height: jpeg.height, data: jpeg.data };
-    }
-    if (mime === "image/webp") {
-      const image = await decodeWebp(bytes);
-      return image === undefined
-        ? undefined
-        : { width: image.width, height: image.height, data: image.data };
     }
     if (mime === "image/gif") {
       // Only the first frame is the icon source, as `sips` reads it.

@@ -766,7 +766,12 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         }
       }
     });
-    yield* Effect.addFinalizer(() => Effect.sync(unsubscribeProjectTerminalAuthority));
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        projectTerminals?.close();
+        unsubscribeProjectTerminalAuthority();
+      }),
+    );
     // Language services: confined language servers started on demand for a
     // Code checkout (docs/design/language-services.md). The bundled
     // TypeScript server is on by default, Settings › Code turns it off, and

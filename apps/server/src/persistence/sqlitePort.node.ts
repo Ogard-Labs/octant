@@ -23,6 +23,8 @@ export function openNodeSqlite(
       PRAGMA synchronous = NORMAL;
       PRAGMA journal_size_limit = 67108864;
       PRAGMA mmap_size = 268435456;
+      PRAGMA cache_size = -64000;
+      PRAGMA temp_store = MEMORY;
       PRAGMA busy_timeout = 5000;
     `);
   } catch (error) {
@@ -47,6 +49,7 @@ export function openNodeSqlite(
 
 export function openNodeSqliteReadOnly(path: string): ReadOnlySqliteConnection {
   const database = new Database(path, { readonly: true, fileMustExist: true });
+  database.exec("PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;");
   return {
     all: (sql) => database.prepare(sql).all(),
     exec: (sql) => database.exec(sql),

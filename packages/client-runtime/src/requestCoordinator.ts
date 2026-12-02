@@ -236,6 +236,7 @@ function isLongLivedRead(url: URL): boolean {
   return (
     url.pathname === "/api/code/terminals/live" ||
     url.pathname.endsWith("/events") ||
+    url.pathname.endsWith("/stream") ||
     url.pathname.includes("/stream/") ||
     url.pathname.endsWith("/changes") ||
     url.pathname.endsWith("/watch")

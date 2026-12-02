@@ -40,6 +40,8 @@ export interface ProduceWorkbookChunksInput {
   readonly chunkId: PreviewChunkId;
   readonly sourceVersion: PreviewSourceVersion;
   readonly budget: WorkbookChunkBudget;
+  /** Pre-verified parsed workbook from a caller that already checked `sourceVersion`. */
+  readonly parsed?: ParsedWorkbook;
 }
 
 export interface WorkbookWorksheet {
@@ -309,22 +311,25 @@ export function computeWorkbookBounds(bytes: Uint8Array): PreviewContentBounds {
  * malformed file yields no chunks.
  */
 export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Generator<PreviewChunk> {
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(input.filePath);
-  } catch {
-    return;
+  let parsed: ParsedWorkbook | undefined = input.parsed;
+  if (parsed === undefined) {
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(input.filePath);
+    } catch {
+      return;
+    }
+
+    const current = computePreviewSourceVersionFromBytes(bytes);
+    if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
+
+    parsed = parseWorkbook(bytes, {
+      maxRows: input.budget.maxRows,
+      maxColumns: input.budget.maxColumns,
+      maxWorksheets: input.budget.maxWorksheets,
+    });
+    if (parsed === undefined) return;
   }
-
-  const current = computePreviewSourceVersionFromBytes(bytes);
-  if (!samePreviewSourceVersion(current, input.sourceVersion)) return;
-
-  const parsed = parseWorkbook(bytes, {
-    maxRows: input.budget.maxRows,
-    maxColumns: input.budget.maxColumns,
-    maxWorksheets: input.budget.maxWorksheets,
-  });
-  if (parsed === undefined) return;
 
   const renderCap = input.budget.maxRenderBytes;
   let renderedBytes = 0;

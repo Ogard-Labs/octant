@@ -1190,4 +1190,56 @@ describe("Journal", () => {
     expect(afterTwo).toMatchObject({ compatible: false, issue: { globalSequence: 3 } });
     connection.close();
   });
+
+  it("skips projections whose aggregate types do not match and restores in-memory state when a transaction rolls back", () => {
+    const connection = openMigratedConnection();
+    const observed: Array<string> = [];
+    const seenOther: Array<string> = [];
+    const registry = new EventRegistry().register("fixture.recorded", 1, fixturePayload);
+    const projections = new ProjectionRegistry()
+      .register(new AggregateHeadsProjection())
+      .register({
+        name: "memory-fixture",
+        dependencies: ["aggregate-heads"],
+        aggregateTypes: ["fixture"],
+        holdsStateInMemory: true,
+        reset: () => {
+          observed.length = 0;
+        },
+        apply: (_connection, event) => {
+          observed.push(event.eventId);
+        },
+      })
+      .register({
+        name: "other-only",
+        dependencies: ["aggregate-heads"],
+        aggregateTypes: ["other-aggregate"],
+        reset: () => {
+          seenOther.length = 0;
+        },
+        apply: (_connection, event) => {
+          seenOther.push(event.eventId);
+        },
+      });
+    const journal = new Journal({
+      connection,
+      registry,
+      projections,
+      clock: () => "2026-07-13T10:00:00.000Z",
+    });
+    journal.append(appendRequest([pendingEvent(ids.event1)]));
+    expect(observed).toEqual([ids.event1]);
+    expect(seenOther).toEqual([]);
+
+    expect(() =>
+      journal.transaction(() => {
+        journal.append(appendRequest([pendingEvent(ids.event2)], 1));
+        expect(observed).toEqual([ids.event1, ids.event2]);
+        throw new Error("rollback");
+      }),
+    ).toThrow("rollback");
+
+    expect(observed).toEqual([ids.event1]);
+    connection.close();
+  });
 });

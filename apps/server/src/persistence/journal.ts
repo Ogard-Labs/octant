@@ -31,6 +31,7 @@ import {
   ProjectionRegistry,
   recordQuarantine,
 } from "./projection";
+import { replayAggregateTypesInOrder } from "./journalHydration";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 import { threadIdHeldByAnotherMode, threadModeOfAggregateType } from "./threadIdentity";
 
@@ -128,6 +129,9 @@ export class Journal {
   readonly #committedListeners = new Set<(append: CommittedAppend) => void>();
   /** Appends inside `transaction`, published only once the whole unit commits. */
   #heldAppends: Array<CommittedAppend> | undefined;
+  /** In-memory projections mutated inside the outermost open transaction, rehydrated on rollback. */
+  #touchedInMemory: Set<Projection> | undefined;
+  readonly #batchCheckpointStatements = new Map<string, SqliteStatement>();
   readonly #hasActorJson: boolean;
   readonly #selectHead: SqliteStatement;
   readonly #insertEvent: SqliteStatement;
@@ -466,6 +470,10 @@ export class Journal {
     const prepared = request.events.map(prepareEvent);
     const duplicateInputId = findDuplicate(prepared.map(({ pending }) => pending.eventId));
 
+    const ownsRollbackScope = this.#touchedInMemory === undefined;
+    const touchedInMemory = this.#touchedInMemory ?? new Set<Projection>();
+    if (ownsRollbackScope) this.#touchedInMemory = touchedInMemory;
+
     let committed: CommittedAppend;
     try {
       committed = this.#connection.transaction(() => {
@@ -613,7 +621,9 @@ export class Journal {
         }
         for (const event of events) {
           for (const projection of authoritative) {
+            if (!projectionMatchesEvent(projection, event)) continue;
             try {
+              if (projection.holdsStateInMemory === true) touchedInMemory.add(projection);
               projection.apply(this.#connection, event);
             } catch (error) {
               if (isSqliteStorageFailure(error)) throw error;
@@ -624,17 +634,13 @@ export class Journal {
               });
             }
           }
-          this.#applyDerivedViews(derived, held, event);
+          this.#applyDerivedViews(derived, held, event, touchedInMemory);
         }
-        // One checkpoint row per projection per append, not per event: the
-        // whole append commits or rolls back together, so the intermediate
-        // sequences were never observable, and a streamed turn appends one
-        // event per text delta across ~24 projections.
-        const checkpointAt = this.#clock();
-        for (const projection of projections) {
-          if (held.has(projection.name)) continue;
-          this.#upsertCheckpoint.run(projection.name, lastEvent.globalSequence, checkpointAt);
-        }
+        // One checkpoint update per append, not per event or per projection:
+        // the whole append commits or rolls back together, so intermediate
+        // sequences are never observable and a single batched UPDATE avoids
+        // ~47 statement executions on every streamed text delta.
+        this.#advanceCheckpoints(projections, held, lastEvent.globalSequence, this.#clock());
 
         return {
           events,
@@ -644,6 +650,9 @@ export class Journal {
         };
       })();
     } catch (error) {
+      if (ownsRollbackScope && touchedInMemory.size > 0) {
+        this.#rehydrateInMemoryProjections(touchedInMemory);
+      }
       if (
         error instanceof ConcurrencyConflict ||
         error instanceof DuplicateEventIdentity ||
@@ -697,6 +706,8 @@ export class Journal {
         }
       }
       throw new JournalWriteFailed({ operation: "append" });
+    } finally {
+      if (ownsRollbackScope) this.#touchedInMemory = undefined;
     }
 
     if (this.#heldAppends === undefined) this.#publish(committed);
@@ -714,15 +725,19 @@ export class Journal {
     derived: ReadonlyArray<Projection>,
     held: Set<string>,
     event: EventEnvelope,
+    touchedInMemory: Set<Projection>,
   ): void {
     for (;;) {
-      const live = derived.filter((projection) => !held.has(projection.name));
+      const live = derived.filter(
+        (projection) => !held.has(projection.name) && projectionMatchesEvent(projection, event),
+      );
       if (live.length === 0) return;
       let applying: Projection | undefined;
       this.#connection.exec("SAVEPOINT octant_derived_views");
       try {
         for (const projection of live) {
           applying = projection;
+          if (projection.holdsStateInMemory === true) touchedInMemory.add(projection);
           projection.apply(this.#connection, event);
         }
         this.#connection.exec("RELEASE octant_derived_views");
@@ -754,6 +769,68 @@ export class Journal {
     }
   }
 
+  #advanceCheckpoints(
+    projections: ReadonlyArray<Projection>,
+    held: ReadonlySet<string>,
+    lastSequence: number,
+    checkpointAt: string,
+  ): void {
+    const names: string[] = [];
+    for (const projection of projections) {
+      if (!held.has(projection.name)) names.push(projection.name);
+    }
+    if (names.length === 0) return;
+    if (names.length === 1) {
+      const single = names[0];
+      if (single !== undefined) this.#upsertCheckpoint.run(single, lastSequence, checkpointAt);
+      return;
+    }
+    const cacheKey = String(names.length);
+    let batchUpdate = this.#batchCheckpointStatements.get(cacheKey);
+    if (batchUpdate === undefined) {
+      const placeholders = names.map(() => "?").join(", ");
+      batchUpdate = this.#connection.prepare(
+        `UPDATE projection_checkpoints SET last_sequence = ?, updated_at = ? WHERE projection_name IN (${placeholders})`,
+      );
+      this.#batchCheckpointStatements.set(cacheKey, batchUpdate);
+    }
+    const result = batchUpdate.run(lastSequence, checkpointAt, ...names);
+    if (result.changes < names.length) {
+      for (const name of names) {
+        this.#upsertCheckpoint.run(name, lastSequence, checkpointAt);
+      }
+    }
+  }
+
+  #rehydrateInMemoryProjections(projections: ReadonlySet<Projection>): void {
+    const head = this.headSequence();
+    for (const projection of projections) {
+      try {
+        projection.reset(this.#connection);
+        if (head === 0) continue;
+        if (projection.aggregateTypes !== undefined) {
+          for (const event of replayAggregateTypesInOrder(this, projection.aggregateTypes)) {
+            if (event.globalSequence > head) break;
+            projection.apply(this.#connection, event);
+          }
+          continue;
+        }
+        let afterSequence = 0;
+        while (afterSequence < head) {
+          const batch = this.replay(decodeReplayCursor({ afterSequence, limit: 1_000 }));
+          if (batch.length === 0) break;
+          for (const event of batch) {
+            if (event.globalSequence > head) break;
+            projection.apply(this.#connection, event);
+            afterSequence = event.globalSequence;
+          }
+        }
+      } catch {
+        // Best-effort rollback recovery; storage errors propagate from the caller.
+      }
+    }
+  }
+
   /**
    * Runs `body` as one unit: every append inside it, to any aggregate, commits
    * or rolls back together, and none is published until all of them have
@@ -763,12 +840,18 @@ export class Journal {
   transaction<A>(body: () => A): A {
     if (this.#heldAppends !== undefined) return body();
     const held: Array<CommittedAppend> = [];
+    const touched = new Set<Projection>();
     this.#heldAppends = held;
+    this.#touchedInMemory = touched;
     let result: A;
     try {
       result = this.#connection.transaction(body)();
+    } catch (error) {
+      if (touched.size > 0) this.#rehydrateInMemoryProjections(touched);
+      throw error;
     } finally {
       this.#heldAppends = undefined;
+      this.#touchedInMemory = undefined;
     }
     for (const committed of held) this.#publish(committed);
     return result;
@@ -1339,12 +1422,18 @@ function replayEventInvalid(
   });
 }
 
+function projectionMatchesEvent(projection: Projection, event: EventEnvelope): boolean {
+  return (
+    projection.aggregateTypes === undefined ||
+    projection.aggregateTypes.includes(event.aggregateType)
+  );
+}
+
 function serializeJsonPayload(payload: unknown, eventName: string, eventVersion: number): string {
   try {
     if (!isJsonValue(payload)) throw new Error("not JSON");
     const encoded = JSON.stringify(payload);
     if (encoded === undefined) throw new Error("not JSON");
-    JSON.parse(encoded);
     return encoded;
   } catch {
     throw new EventPayloadInvalid({ eventName, eventVersion });

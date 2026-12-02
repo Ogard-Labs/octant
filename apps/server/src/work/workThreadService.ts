@@ -227,6 +227,7 @@ export interface WorkThreadServiceDependencies {
   readonly projection: WorkThreadProjection;
   readonly turnProjection: {
     readonly listForThread: (threadId: WorkThreadId) => ReadonlyArray<WorkTurnState>;
+    readonly latestForThread?: (threadId: WorkThreadId) => WorkTurnState | undefined;
     /** Takes a fork's carried turns once they are journaled; absent, a fork is refused. */
     readonly apply?: (event: WorkTurnAccepted | WorkTurnUpdated) => void;
     /** Takes what the person sent into a carried turn while it ran. */
@@ -683,6 +684,12 @@ export class WorkThreadService {
     }
   }
 
+  #latestTurn(threadId: WorkThreadId): WorkTurnState | undefined {
+    return this.#turnProjection.latestForThread !== undefined
+      ? this.#turnProjection.latestForThread(threadId)
+      : this.#turnProjection.listForThread(threadId).at(-1);
+  }
+
   /**
    * What a navigation row says the thread waits on. A turn stopped on a usage
    * limit waits on the provider, so a row whose only wait is that turn says
@@ -693,7 +700,7 @@ export class WorkThreadService {
     thread: WorkThread,
     activity: WorkThreadRuntimeActivity,
   ): Pick<WorkThreadNavigationRuntime, "awaitingInput" | "awaitingKind" | "limited"> {
-    const turn = this.#turnProjection.listForThread(thread.id).at(-1);
+    const turn = this.#latestTurn(thread.id);
     const stop = currentUsageLimitStop(
       thread,
       turn === undefined
@@ -1416,7 +1423,7 @@ export class WorkThreadService {
         if (current.lifecycle !== "active") {
           throw this.#failure("invalid", "Only an active Work thread can resume at reset.");
         }
-        const turn = this.#turnProjection.listForThread(command.threadId).at(-1);
+        const turn = this.#latestTurn(command.threadId);
         if (turn === undefined || String(turn.turnId) !== String(command.turnId)) {
           throw this.#failure(
             "invalid",
@@ -1667,9 +1674,7 @@ export class WorkThreadService {
       // A provider change while the latest turn is parked on its account's
       // usage limit releases that stop; see `parkedStopReleased`.
       const limitParked =
-        command.kind === "change-work-thread-provider"
-          ? this.#turnProjection.listForThread(current.id).at(-1)
-          : undefined;
+        command.kind === "change-work-thread-provider" ? this.#latestTurn(current.id) : undefined;
       const releasedStopId =
         limitParked?.status === "waiting" && limitParked.failure?.usageLimit !== undefined
           ? String(limitParked.turnId)
@@ -2384,7 +2389,7 @@ export class WorkThreadService {
     const current = this.#projection.read(threadId);
     const handoff = current?.usageLimitHandoff;
     if (current === undefined || handoff === undefined || current.lifecycle !== "active") return;
-    const turn = this.#turnProjection.listForThread(threadId).at(-1);
+    const turn = this.#latestTurn(threadId);
     const limitStopId =
       turn !== undefined && turn.status !== "running" && turn.failure?.usageLimit !== undefined
         ? String(turn.turnId)
@@ -2508,7 +2513,7 @@ export class WorkThreadService {
   #usageResetUntil(
     command: Extract<WorkThreadCommand, { readonly kind: "snooze-work-thread-at-usage-reset" }>,
   ): UtcTimestamp {
-    const turn = this.#turnProjection.listForThread(command.threadId).at(-1);
+    const turn = this.#latestTurn(command.threadId);
     if (turn === undefined || turn.status !== "waiting" || turn.failure?.usageLimit === undefined) {
       throw this.#failure("invalid", "The thread has no usage-limited stop to hide until.");
     }
