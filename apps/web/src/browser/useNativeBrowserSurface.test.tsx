@@ -1,5 +1,8 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import {
   NATIVE_SURFACE_RESIZE_GUARD_PX,
   rectClearOfResizeGuard,
@@ -8,18 +11,20 @@ import {
   useNativeBrowserSurface,
 } from "./useNativeBrowserSurface";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import { OctantPopover } from "../ui/base/OctantPopover";
+import { OctantToast } from "../ui/base/OctantToast";
 
 class NoopObserver {
   observe(): void {}
   disconnect(): void {}
 }
 
-function Surface(props: { readonly bridge: OctantHostBridge }) {
+function Surface(props: { readonly bridge: OctantHostBridge; readonly overlaySelector?: string }) {
   const surface = useNativeBrowserSurface({
     contextId: "60000000-0000-4000-8000-000000000001",
     enabled: true,
     hostBridge: props.bridge,
-    overlaySelector: "[data-overlay]",
+    overlaySelector: props.overlaySelector ?? "[data-overlay]",
     threadId: "10000000-0000-4000-8000-000000000001",
   });
   return <div ref={surface.mount} />;
@@ -136,6 +141,105 @@ describe("a native browser surface", () => {
 
     finishDetach();
     await waitFor(() => expect(order).toEqual(["attach", "detach:start", "detach:end", "attach"]));
+  });
+
+  it("attaches with an empty toast stack, detaches while a toast is shown, and attaches again after dismissal", async () => {
+    const { bridge } = setup();
+    function ShellWithToasts(props: { readonly showToast: boolean }) {
+      return (
+        <>
+          <Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />
+          <div className="toast-stack">
+            {props.showToast ? (
+              <OctantToast
+                detail="Press Q again to quit."
+                onDismiss={() => undefined}
+                title="Quit Octant?"
+              />
+            ) : null}
+          </div>
+        </>
+      );
+    }
+
+    const { rerender } = render(<ShellWithToasts showToast={false} />);
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+    expect(bridge.detachBrowserSurface).not.toHaveBeenCalled();
+
+    rerender(<ShellWithToasts showToast />);
+    await frame();
+    await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    rerender(<ShellWithToasts showToast={false} />);
+    await frame();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
+  });
+
+  it("ignores a closed keepMounted popover, detaches while it is open, and attaches again when it closes", async () => {
+    const user = userEvent.setup();
+    const { bridge } = setup();
+    function ShellWithKeepMountedPopover() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />
+          <OctantPopover
+            keepMounted
+            onOpenChange={setOpen}
+            open={open}
+            title="Workspace options"
+            trigger="Options"
+            triggerLabel="Workspace options"
+          >
+            <p>Kept form state</p>
+          </OctantPopover>
+        </>
+      );
+    }
+
+    render(<ShellWithKeepMountedPopover />);
+    expect(document.querySelector('[data-slot="popover-content"]')).not.toBeNull();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+    expect(bridge.detachBrowserSurface).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Workspace options" }));
+    await frame();
+    await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    await user.keyboard("{Escape}");
+    await frame();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
+  });
+
+  it.each([
+    "popover-content",
+    "combobox-content",
+    "select-content",
+    "dropdown-menu-content",
+    "context-menu-content",
+  ])("ignores a hidden %s popup positioner and detaches once it becomes visible", async (slot) => {
+    const { bridge } = setup();
+    const positioner = document.createElement("div");
+    positioner.hidden = true;
+    const popup = document.createElement("div");
+    popup.setAttribute("data-slot", slot);
+    positioner.append(popup);
+    document.body.append(positioner);
+    try {
+      render(<Surface bridge={bridge} overlaySelector={RENDERER_OVERLAY_SELECTOR} />);
+      await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+      expect(bridge.detachBrowserSurface).not.toHaveBeenCalled();
+
+      positioner.hidden = false;
+      await frame();
+      await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+
+      positioner.hidden = true;
+      await frame();
+      await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
+    } finally {
+      positioner.remove();
+    }
   });
 });
 

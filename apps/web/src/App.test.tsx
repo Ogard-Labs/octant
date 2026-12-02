@@ -45,6 +45,7 @@ import {
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { OctantHostBridge } from "./shell/hostBridge";
 import { App } from "./App";
+import { RENDERER_OVERLAY_SELECTOR } from "./browser/rendererOverlaySelector";
 import { clearInteractionMarks, readInteractionMarks } from "./polling/interactionTrace";
 import {
   filesClosePromptSnapshot,
@@ -9247,5 +9248,57 @@ describe("App", () => {
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();
+  });
+
+  it("reports no open renderer overlay after launch until a toast appears and clears it on dismiss", async () => {
+    const user = userEvent.setup();
+    let triggerQuitHint: (() => void) | undefined;
+    const setRendererOverlayOpen = vi.fn(async (_open: boolean) => undefined);
+    const hostBridge: OctantHostBridge = {
+      ...credentialHostOperations(),
+      close: vi.fn(),
+      maximizeOrRestore: vi.fn(),
+      minimize: vi.fn(),
+      projectWindowCapability: "C".repeat(43),
+      resetBounds: vi.fn(),
+      selectProjectRoot: vi.fn(),
+      setRendererOverlayOpen,
+      setSidebarMaterialPreference: vi.fn(async () => undefined),
+      subscribeQuitShortcutHint: (listener) => {
+        triggerQuitHint = listener;
+        return () => {
+          triggerQuitHint = undefined;
+        };
+      },
+      subscribeResolvedMaterial: () => () => undefined,
+    };
+
+    render(
+      <App
+        hostBridge={hostBridge}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        shellClient={client(bootstrap())}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" }),
+    ).toBeVisible();
+    expect(document.querySelector(".toast-stack")).not.toBeNull();
+    expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).toBeNull();
+    expect(setRendererOverlayOpen).not.toHaveBeenCalledWith(true);
+
+    act(() => {
+      triggerQuitHint?.();
+    });
+
+    expect(await screen.findByText("Quit Octant?")).toBeVisible();
+    expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).not.toBeNull();
+    await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(true));
+
+    await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
+    await waitFor(() => expect(screen.queryByText("Quit Octant?")).toBeNull());
+    expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).toBeNull();
+    await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(false));
   });
 });
