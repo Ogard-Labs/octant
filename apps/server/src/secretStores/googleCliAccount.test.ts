@@ -322,7 +322,7 @@ describe("person-selected Google command-line account through actual host routes
           ).toBeGreaterThan(writeDeny);
           expect(profile).not.toContain(seatbeltAllowRule("file-write*", resource));
         } else {
-          const { args } = buildBubblewrapLaunch(input, { bwrapPath: "/bin/true" });
+          const { args } = buildBubblewrapLaunch(input, { bwrapPath: process.execPath });
           expect(args.join("\n")).toContain(`--tmpfs\n${root}`);
           expect(args.join("\n")).toContain(`--ro-bind\n${resource}\n${resource}`);
           expect(args.join("\n")).toContain(
@@ -351,7 +351,7 @@ describe("person-selected Google command-line account through actual host routes
           expect(profile).not.toContain(seatbeltAllowRule("file-read*", resource));
         } else {
           expect(withoutAccount.additionalDenyReadPaths).toContain(root);
-          const { args } = buildBubblewrapLaunch(withoutAccount, { bwrapPath: "/bin/true" });
+          const { args } = buildBubblewrapLaunch(withoutAccount, { bwrapPath: process.execPath });
           expect(args.join("\n")).not.toContain(`--ro-bind\n${resource}\n${resource}`);
           expect(args.join("\n")).not.toContain(`--bind\n${root}\n${root}`);
         }

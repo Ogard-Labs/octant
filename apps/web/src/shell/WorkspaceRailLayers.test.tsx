@@ -1,6 +1,7 @@
 import type { AutomationClient } from "@octant/client-runtime";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { cloneElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { FIRST_PARTY_PLUGINS_EFFECTIVE } from "./contributionRegistry";
@@ -446,7 +447,7 @@ describe("WorkspaceRailLayers", () => {
       expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
 
       effective.set("board", false);
-      rerender(<>{app}</>);
+      rerender(cloneElement(app));
       await waitFor(() =>
         expect(screen.queryByRole("region", { name: "Thread board" })).not.toBeInTheDocument(),
       );

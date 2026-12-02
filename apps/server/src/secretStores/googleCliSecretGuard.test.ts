@@ -71,7 +71,7 @@ describe("Google command tokens use the host-wide credential guard", () => {
         expect(denial).toBeGreaterThan(profile.indexOf(seatbeltAllowRule("file-read*", p.data)));
         expect(denial).toBeGreaterThan(profile.indexOf(seatbeltAllowRule("file-write*", p.data)));
       } else {
-        const { args } = buildBubblewrapLaunch(input, { bwrapPath: "/bin/true" });
+        const { args } = buildBubblewrapLaunch(input, { bwrapPath: process.execPath });
         expect(args.join("\n")).toContain(`--tmpfs\n${p.root}`);
         expect(args.join("\n")).not.toContain(`--ro-bind\n${p.resource}\n${p.resource}`);
       }

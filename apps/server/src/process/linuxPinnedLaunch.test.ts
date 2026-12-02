@@ -31,9 +31,9 @@ it("carries an admitted folder identity to the native launch boundary after repl
   const launch = pinPreparedLinuxLaunch(
     {
       command: "/bin/sh",
-      args: ["--ro-bind", realpathSync(project), project, "--", "/bin/true"],
+      args: ["--ro-bind", realpathSync(project), project, "--", process.execPath],
     },
-    "/bin/true",
+    process.execPath,
     [{ path: project, identity: `${admitted.dev}:${admitted.ino}` }],
   );
 

@@ -950,6 +950,8 @@ function planCommandPrograms(
       if (candidate === gitBehindShim) gitBehindShim = undefined;
       continue;
     }
+    // The launch's Git link must avoid traversing the confined Xcode selector in /var/db.
+    if (candidate === gitBehindShim) gitBehindShim = resolved;
     programs.add(candidate);
     programs.add(resolved);
   }

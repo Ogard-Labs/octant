@@ -11,6 +11,7 @@
     },
     "test": {
       "dependsOn": ["transit"],
+      "passThroughEnv": ["TMPDIR", "TZ"],
       "outputs": []
     },
     "typecheck": {
