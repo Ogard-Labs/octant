@@ -4653,3 +4653,73 @@ read is the one the turn runs at, for a thread's own turns and for a child
 agent session, a routine's own Browser target and a saved flow (maintainer
 decision, 2026-11-13); detail is in
 [Provider runtimes](#local-server-provider-adapter).
+
+## Work driver posture
+
+Each provider driver starts a session acquired in Work mode exactly as it
+starts a Code session at the same level, and a Work turn journals `shell` and
+`git` as the level it ran at (`guarded`, `provider-review` for Reviewed, or `full-access`;
+`denied` on a turn accepted before the shared rule was built), with
+`confinement` `unconfined` at Full access. Built per runtime:
+
+- **Claude Code:** the Work session starts with its shell tool, at the
+  thread's level as in Code (Guarded asks per command, Reviewed uses its
+  automatic mode, Full access runs unattended). Its session outlives the
+  turn while background work runs, with live tasks and runtime-started
+  turns as in Code, and an empty Work thread can continue a Claude Code
+  session begun outside Octant in the folder its turns run in
+  ([Provider runtimes](#background-commands-and-runtime-started-turns)).
+  Claude's own plan-then-approve works as in Code: `EnterPlanMode` and,
+  from Plan, `ExitPlanMode` reach the person as level changes, and a Work
+  Plan session starts with Code Plan's read-only tool list and profile
+  ([Provider runtimes](#plan-mode-as-level-changes)).
+- **Codex:** Work threads start and resume with the shell features on and the
+  approval policy and sandbox the level maps to in Code; `command` and
+  `permissions` requests inside the root reach the person at Guarded. A Work
+  thread reads the folder's `AGENTS.md` as Code does (maintainer decision,
+  2026-11-14). An empty Work or Code thread can continue one of the person's
+  own Codex sessions in its folder, and a Code fork continues a copy of
+  Codex's own thread
+  ([Provider runtimes: Codex](#codex)).
+- **OpenCode:** the session rules no longer deny `bash` and `task` in Work;
+  the posture's rules apply as in Code (`task` is to be allowed outside Plan
+  at every level; designed, not built,
+  [Security and authority](../architecture.md#security-and-authority)).
+- **Pi:** the Work session starts with its shell tool.
+- **ACP agents, Mistral Vibe included:** an `execute` request reaches the
+  person at Guarded as in Code, and a Work launch gets the exec and fork a
+  Code launch at that level gets.
+- **Octant Harness:** a Work harness thread has the shell port a Code harness
+  thread has, on the network its level resolves, under the same harness
+  authority.
+- **Host:** a Work thread takes Auto, Ask first, Accept edits, or Full access
+  from Settings › Chat & Work when it is created and switches from its composer
+  (`change-work-thread-access`, journaled on the thread); raising a thread or
+  the Settings default to Full access is open to a local window and to a device the host's own person paired, as in Code (maintainer decision, 2026-11-12). A caller with narrower authority than the thread (a goal-loop round,
+  a routine, a delegated turn) runs the turn at the thread's level clamped to
+  its own (`clampWorkAccess`).
+
+- **Developer tools:** a Work Project's switch
+  (`change-work-project-developer-tools`, journaled as
+  `project.work-developer-tools-changed@1` with who and when on the Project)
+  is set from a local window or a device the host's own person paired (maintainer decision, 2026-11-12). It
+  shows the Project terminal and Project actions, the developer surfaces Work
+  has today; no thread's authority reads it. A server Work Project's separately
+  journaled choice exposes saved actions in Settings and the active
+  header/palette, plus the person's Project terminal in the bound Settings
+  row. Hiding it closes that person's SSH session without changing task or
+  already admitted saved-action authority; [Server Projects](server-projects.md#threads)
+  owns that surface and its lifecycle.
+
+An ACP agent whose shell runs in-process with no protocol request reports
+`unsupported` at Guarded and Reviewed and runs only at Full access, in Work as
+in Code (built: the profile's `shellWithoutRequest`; no shipped profile sets
+it). Octant Shield answers a Work thread's approvals at Auto on
+every runtime that routes them to Octant, as it answers a Code thread's:
+the Octant Harness, Claude Code, Codex, OpenCode, ACP agents, and Pi, judged
+against the Project folder and counted against the Work thread's spend; see
+[Octant Shield](../architecture.md#octant-shield).
+
+A driver that cannot run a Work session at the level in force reports so and
+keeps the narrower behavior; it never runs commands under a weaker guard
+than the level names.

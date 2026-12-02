@@ -565,3 +565,206 @@
   restart rules rather than being lost. Which runtimes steer is the provider
   connection's own answer
   ([Provider runtimes](provider-runtimes.md#approvals-kept-for-the-session-and-steering)).
+
+## Taint inheritance
+
+A fork or Restore from here copies its source's conversation, and a harness
+fork its tool results too, so a thread made from a source marked with
+outside content starts marked. A Code creation with a `forkedFrom` origin
+whose source is marked appends `thread.external-content-ingested@1` on the new
+thread
+(`external-content`, label `code-fork`, content reference
+`code-fork-<source thread>-<fork turn>`) before it journals the thread, so no
+moment exists at which the thread is created and unmarked; a mark that cannot
+be journaled refuses the creation and removes its worktree. The mark and the
+thread commit as one journal unit, so a creation that fails after the mark
+leaves no mark behind: only a person's clear may forget a mark, so a failed
+creation is never undone by a later event. An unmarked source
+makes an unmarked thread. The source's mark is read when the creation is
+checked, as its handoff reports it. A source a person cleared is unmarked, and
+its fork starts unmarked: the clear holds until the next ingestion, and a
+fork brings in nothing the person has not reviewed. A source marked again
+after its clear marks its fork. The new thread's mark is its own. It
+survives replay, a purge of the new thread erases it, and a person clears it
+there like any other.
+
+A Chat branch (`branch-chat-thread`, which Chat's Restore from here also
+sends) copies its source's messages and completed replies, so a branch of a
+marked source starts marked by the same rule: the mark (`external-content`,
+label `chat-branch`, content reference
+`chat-branch-<source thread>-<branch turn>`) and the branch commit as one
+journal unit with the mark first, and a mark that cannot be journaled refuses
+the branch with nothing created. The source's mark is read from its
+outside-content projection when the branch is made; the cleared-source,
+replay, purge, and clear rules above hold unchanged.
+
+A follow-up or side task a model suggested on a marked thread starts marked
+too, in every mode, by the same rule (label `follow-up`, content reference
+`follow-up-<source thread>-<new thread>`). It copies no transcript, but its
+title and prompt are text an agent wrote after reading what marked the source,
+nothing bounds what that text can carry, and a side task sends its prompt as
+the new thread's first message. Starting one is not a review the way a clear
+is. The host's follow-up creator reads the source's mark when it creates the
+thread and hands the mark to the Chat, Work, or Code creation as a host-only
+input no wire command can carry; a source a person cleared passes on nothing.
+
+A thread a person confirms from a Code planner's proposal starts marked when
+the planner thread is marked, by the same rule (label `planner-proposal`,
+content reference `planner-proposal-<planner thread>-<proposal>`). The planner
+agent wrote the proposal's title and intent after reading whatever marked its
+thread, and the intent becomes the new thread's opening prompt; confirming
+reviews the proposed work, not what the planner read. The planner service reads
+the planner thread's mark at the confirm and hands it to the Code creation as
+the same host-only input; a mark that cannot be journaled refuses the confirm,
+creates nothing, and leaves the proposal pending.
+
+A worker thread a coordinator starts begins marked when the coordinator is
+marked, by the same rule (label `coordinator-start`), whether it starts at once
+or from an approved proposal; the detail is in
+[Coordinator threads: outside content](coordinator-threads.md#outside-content).
+
+Fork, branch, follow-up, and planner proposal journal their marks through one
+shared step.
+
+A Work-to-Code promotion starts its linked Code thread unmarked. The proposal
+names a Work Project, not a Work thread: its summary is text the person typed
+into the proposal, its artifact refs are opaque names the host checks for
+leaked authority and never reads into the Code thread, and the linked thread
+takes only that summary, as its title. No agent-written or outside text
+crosses, and there is no source thread whose mark the host could read; marking
+from one would mean trusting a thread id the client names. A promotion that
+comes to carry a Work thread's transcript or text an agent wrote must mark by
+the rule above.
+
+A `#thread` mention or a Side Chat's source brings another thread's
+transcript into a turn, so a source marked with outside content marks the
+thread reading it (labels `thread-mention` and `side-chat`, content reference
+`<label>-<source thread>`). The host reads the source's mark after reading its
+transcript and appends the reader's mark before it hands the framed text to
+the turn, the order the sibling-thread `read` keeps, so the reader's provider
+never sees a marked source's text on an unmarked thread. A mark that cannot be
+recorded withholds the text: a mention is answered as unreadable, which costs
+the mention and not the send, and a Side Chat turn is refused. The reference
+names the source, so mentioning one source again journals nothing new until a
+person clears the reader. The sibling-thread `read` marks its caller on every
+call, whatever the target, because an agent chose to read; a mention or a
+Side Chat is the person's own choice of thread, so an unmarked or cleared
+source passes on nothing, as for a fork. A person-returned Side Chat reply inherits the sidecar’s mark under
+`side-chat-return`, after the exact selected reply and retained receipt are
+revalidated and before ordinary send, queued delivery, retry or resume reads it.
+An unreadable reference or a failed mark refuses admission; an edited excerpt
+never silently becomes trusted plain prose. Chat, Work, and Code mentions share
+one resolver, and a thread that mentions itself is not marked again. A Side
+Chat's state section also carries finished subagents' replies, and a reply
+marks its parent only when it is delivered, which waits while the parent's
+turn runs, so each reply in that section marks the sidecar itself (label
+`subagent-result`, content reference `subagent-result-<run>`) by the same
+order; a reply that cannot mark it refuses the turn.
+
+A Canvas carries the mark of what wrote it. Every Canvas version commits
+through the Canvas event store, and when the thread the Canvas belongs to, or
+the managed child writing it, is marked at that moment, the store first appends
+`canvas.outside-content-carried@1` (aggregate `canvas-outside-content`, one
+event per writer, naming the writer and the first marked version) in the same
+journal unit as the version, so no moment exists at which the Canvas holds that
+text unmarked; a mark that cannot be read or recorded refuses the version
+(a create, revise, board drag, refresh, or adopted version is refused with
+`unavailable` and a message to try again, never reported as a race). This
+covers an agent's create and revise, a child's, a hand-off document, a person's
+edit, and a version taken from another computer, which marks the thread it
+lands in first (`Synced from …`). A version taken from another computer is
+recorded under its own author, an agent whose id is the version's id, and the
+Canvas carries that author whenever the thread it lands in is marked, so a
+person's clear of that thread never makes the synced text the thread's own. A version taken before it recorded its own author is named the same way at host start, from the thread's journaled ingestion of it (`replica-artifact:<canvas>:<version>`), which a clear does not erase. The Canvas tool's `read` and `preview` are how
+another thread's model reaches a Canvas (any Canvas of its Project, by id; a
+Canvas a Chat thread owns outside every Project answers only that thread), so
+both mark the reader (label `canvas`, content reference `canvas-<canvas>`)
+after the Canvas is read and before anything from it is returned, when the
+Canvas records a writer other than the reader or the thread it belongs to is
+marked now; the second rule covers a Canvas written before marks were recorded
+at write time. A reader that cannot be marked is not given the Canvas. Every mode follows this
+rule, Chat included: only a `read` or `preview` that returns content from a
+marked Canvas marks the reader, so `describe`, a create, a revise, and a read
+of a clean Canvas leave the thread unmarked. A child
+is marked under its run, as its other tools are. A writer reading its own
+Canvas passes on nothing. The mark recorded at write time is the Canvas's own:
+a person's clear on the writer reviews what that thread read, not every thread
+that will read the Canvas later, so it leaves the Canvas marked. It survives
+replay, and a purge of the Canvas, or of the thread it belongs to, erases it.
+A Chat Canvas selection carries only its name into planning, never the
+Canvas's text, and a Canvas's mirrored or exported files are files: another
+thread that reads them with its own file tools is not marked, as for any file a
+marked thread writes.
+
+## Tool-call records
+
+A host setting, on by default (Settings › Permissions › Tool-call records,
+`keepToolCallRecords`), keeps a bounded copy of what each Chat and Work tool
+call was given and what it returned, so a person can inspect afterwards what
+an agent ran and got back (maintainer request, 2026-11-12).
+
+- **Where.** A record is thread content in the host database's
+  `thread_tool_call_record_store`, never the journal: no event carries the
+  text, a rebuild does not touch it, and nothing is added to the journaled
+  step. Rationale: Chat journals a turn's whole step list on every tool event,
+  so text kept on the step would be written again by every later event. A
+  record is found by the mode, the thread, the turn (a Chat attempt id or a
+  Work turn's request id) and the tool call id the step already names, so the
+  journal holds no reference of its own.
+- **Bounds.** At most 16 KiB of input and 64 KiB of output a call, each cut at
+  a character boundary and marked `truncated` when the call's text was longer,
+  whether the store or the adapter cut it. A turn keeps records for no more
+  calls than it keeps steps, so none is limited by count at Full access
+  unless a person set a number there. A thread's records hold at most 16 MiB together;
+  past that the thread's oldest records are dropped, so the newest calls stay
+  inspectable. The bounds are fixed: they size stored data.
+- **What is recorded.** A tool Octant runs for a turn (an app-managed tool
+  request: Octant's own tools on every provider, and every tool of an Octant
+  Harness turn) is recorded by the host from the request and the result it
+  answered with. A runtime's own tool is recorded from `tool-call-content`
+  runtime events, which carry a call's input or output and exist only for
+  this: Chat and Work hand them to the record, and Code, a helper agent's
+  session, and every other consumer drop them before anything could journal
+  them. Claude reports its own tools this way (a file edit or write keeps the
+  path alone, not what was written, and a tool disabled in Plan reports
+  nothing); Octant's own tools reach Claude as `mcp__octant__` calls and are
+  left to the host's record. Not built yet: Codex, ACP, OpenCode and Pi send
+  no `tool-call-content`, so their own tools keep no record.
+- **Secrets.** Runtime events pass the shared driver boundary's redaction and
+  the store redacts again before it writes, so a known key format or a value
+  the credential broker issued is kept only as the redaction mark. A call
+  whose input names a protected secret file (an absolute or home-rooted path
+  on the list in force) keeps its input and not its output, marked
+  `outputWithheld`: redaction recognises key shapes, not every credential a
+  file can hold. Withholding fails closed: an output is kept only when the
+  call's whole input was judged within the life of the call and named no
+  protected file. An input that was cut before it was judged (the Claude
+  adapter cuts each event's text), arrived while recording was off, named
+  more paths than are judged, or never arrived leaves the output withheld.
+  The verdict is held by the turn's recorder, not the stored row, so a row
+  the thread's byte total drops cannot lose it. This changes what is
+  recorded only; the secret guard refuses or allows the call exactly as
+  before.
+- **Data rights.** Deleting a Chat thread and purging any thread remove its
+  records, and a tool event that arrives during or after either keeps
+  nothing. Retention purges through the same thread purge. A thread export a
+  local window asks for, and so Export my data, carries them as
+  `evidence.toolCalls`, each with its turn. Leave no trace governs person
+  memory, which never reads these records; such a thread keeps its records
+  with its transcript until it is deleted or purged. A Chat branch or a Work
+  fork starts with no records of its source's calls. Turning the setting off
+  stops new records at once, a running turn's included, and leaves the ones
+  already kept.
+- **Reading.** The tool row opens to show the call's input and output, read
+  from the host when the row is opened (`POST /api/threads/tool-call-records`,
+  which checks the caller may read the thread). A local window or a paired
+  device reads and exports them (maintainer decision, 2026-11-12). Not built
+  yet: today only a local window may read or export them; a paired device is
+  refused and its export leaves them out, because what a tool was given and
+  returned is wider than the step a transcript shows it. An Octant Harness
+  turn's runtime announces no tool call of its own, so the host gives each of
+  its calls a row when it takes the request: started while the tool runs,
+  then completed or failed, keyed by the request id its record is kept under,
+  so the row opens the record like any other (maintainer decision,
+  2026-11-13). A runtime that announces its own calls gets no second row for
+  a tool Octant ran for it.

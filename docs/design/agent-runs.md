@@ -1,0 +1,426 @@
+# Managed agent runs
+
+[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+
+## Delegation and managed child runs
+
+A child AgentRun starts only when the thread's agent delegates through
+`octant_agents`, the one child-run tool, offered to an Octant Harness lead and
+to a provider runtime's agent alike. Its operations are `capabilities`,
+`delegate`, `status`, `wait`, `cancel`, and `follow-up`; `wait` with a zero
+timeout reads a finished reply without blocking, and `wait` over several
+`runIds` answers when the first settles (`any`) or every one has (`all`, the
+default), collecting each reply once as its child settles. `delegate` may give
+siblings one `compareGroup` label (at most 64 characters, journaled on the run)
+so the Agents dock shows them side by side; the host groups and never ranks. Either parent harness can
+target either child harness. A provider's own native subagents are not
+`octant_agents` children: they run where
+[Key providers run as themselves](provider-runtimes.md#key-providers)
+says, each shown as a child run of its thread.
+Every child appears in the Agents surface, where the person can watch, stop,
+or resume it, and `cancel` is the agent's way to stop one it started. Only the
+thread's agent starts a child, and the parent-child hierarchy is the only
+subagent surface. Cancelling a child tree goes leaves-up and completes only
+once each process is confirmed stopped; an ambiguous outcome becomes waiting,
+failed, or interrupted, never completed.
+
+Rationale: the harness once offered its own `delegate` tool beside
+`octant_agents`, with different words (`start`, `collect`) for the same
+actions over the same admission, so a Harness lead saw two tools that did
+one job. `octant_agents` was kept because it alone could cancel a child, and
+because its `wait` answers at once for a child that is waiting for a free
+request slot or on a provider limit, where the harness tool blocked until its
+timeout and held the slot the child needed. What the harness tool had that
+`octant_agents` lacks, a `wait` over several children at once, is a wait per
+child in turn. A journal that names the retired tool still replays: its name
+stays readable in turn records and approvals
+(`NATIVE_HARNESS_RETIRED_TOOL_NAMES`). The host's AgentRun routes read and control
+existing runs but create none. Reads, the Agents center list, acknowledgements,
+and cancellation are authorized per window: the window's own workspace must
+currently hold the parent thread on the matching Project, so the center lists
+only the runs of threads the window has open. Admission (`admitAgentRunControlRequest`) prepares the child's workspace
+on the server: Chat a research-only virtual workspace, Work the current
+confined Project root and binding revision, and Code an isolated managed
+worktree that is confirmed before admission. No client supplies a path, a
+receipt, or a claimed `verified` flag. Admission, restart, and replay refuse
+stale, expired, foreign-thread, foreign-Project, parent-checkout, unavailable,
+or wider-than-parent grants. Whether the agent may delegate is one host
+setting, on by default; a stored Ask from the retired "only when I start them"
+choice reads as off.
+
+Each Code child allocation is keyed by its parent and delegation request. Two
+sibling requests receive distinct managed worktrees; only the same request can
+reuse its verified receipt. The host checks the actual Git worktree inventory
+and records the starting commit. Committed revision is the default source.
+The person can instead open the parent task's **Worktrees → Child source**,
+capture **Current edits snapshot**, inspect the included paths, then explicitly
+select it for children prepared from that task. Capturing alone does not enable
+it. Selecting **Committed revision** clears the selection. Existing children
+never change when this selection or the parent's files change.
+
+A current-edits source reuses Git checkpoints, with a separate worktree tree and
+index tree, without committing to or changing the parent's branch, files or
+staging. Capture enumerates tracked changes and eligible untracked files,
+including nested untracked files; ignored files are excluded. Protected changes,
+truncated or oversized manifests (over 256 paths), unreadable objects, and an
+unstable capture refuse rather than silently copying a subset. A capture has a
+thirty second bound and is checked against a second capture and observation.
+The selected snapshot is bound to the parent thread, checkout, binding and base
+revision; a stale selection must be replaced or explicitly cleared before a
+child can start.
+
+Each child records its committed base, snapshot identity and included paths in
+its managed receipt and admitted workspace. The parent's child details and the
+child's provider context identify the source. Copying preserves staging in that
+child's independent checkout. The host journals applying and completed copy
+states before admission; an incomplete, failed or interrupted copy refuses
+confirmation and execution. It is never automatically reapplied over a child's
+files, including after a lost reply or restart. Prepare a new child to recover
+an incomplete copy. The checkpoint anchors follow existing checkout retention.
+This source choice transfers files, not model attachments.
+
+Provider-owned child reports are read-only observations through the existing
+`child-agent-activity` SDK event. Chat attempts, Work turn updates, Code operation
+frames, and managed-child conversations retain the normalized facts in their
+existing journals or purgeable content. Identity includes the mode, root thread,
+optional managed parent, provider instance, session, and provider child ID.
+An observation never receives an AgentRun ID, workspace grant, or managed control.
+Missing child model or task metadata stays unknown; the lead model is not a
+substitute. Status is the provider's last report, not proof of a live process.
+Replay is idempotent; conflicting reported identities become unknown, and missing
+or circular child lineage is excluded. Each source retains at most 16 observed
+children and eight history entries per child, with explicit partial/truncated
+history. Parent reads include at most 64 observations. No current in-tree adapter
+advertises native-child observation support: their existing child-disable and
+provenance gates remain in force. SDK fixture coverage does not establish
+real-provider native-child acceptance.
+
+Child result packets retain at most 16 generations, including the current
+generation's availability, immutable execution target and workspace receipt.
+The reported summary is a bounded 4,096-character view of the generation's
+existing result content. Lifecycle blockers come from recorded settlement facts.
+Normalized file-change reports and host-executed tool returns are stored beside
+the generation's reply, atomically with settlement, in the same subject-owned
+content store. Each section retains at most 32 records and 60,000 serialized
+characters; tool output is bounded to 2,048 characters. File paths outside the admitted workspace are omitted and
+make the section truncated. Provider file reports are explicitly unverified;
+host tool returns remain an unknown check outcome even when their output says
+a test passed. No result implies parent delivery, review, merge, or deployment.
+Writable managed Code children capture their isolated workspace before execution
+and after confirmed provider teardown through the host's Git checkpoint port.
+The same path covers Octant Harness and provider harnesses. The private session
+record preserves the original tree and workspace identity across waits and retries
+within one generation; a new follow-up generation starts its own comparison.
+Git captures include tracked and non-ignored untracked files without changing the
+real index, HEAD, or branch. Captures describe observed workspace changes, not proof
+that the child alone authored them.
+
+A settled comparison retains at most 128 paths and 65,536 diff characters, with a
+120,000-character serialized ceiling, in subject-owned content beside the result.
+Comparison captures create no Git refs, so a crash cannot leave pinned source
+content behind. The retained diff remains readable after later edits or Git object
+collection; collection before comparison can make the capture unavailable. A resumed generation
+whose original tree was collected cannot substitute its current midpoint and
+reports review unavailable. Waiting generations can advance their snapshot at the
+next settlement; completed generations keep their original comparison. Failed
+captures invalidate an earlier partial comparison for that same generation.
+Review reads accept only the managed run and generation, check current parent and
+child read authority, and never resolve a client-supplied filesystem path. Summary
+polling carries metadata only. The existing Review surface opens the saved diff
+without checkout mutation or parent-file navigation. Chat, Work, Plan, legacy
+sessions without a baseline, and unavailable captures report review unavailable;
+a parent checkout is never substituted. Reviewing a run measures its branch
+against its confirmed delivery base, remote-tracking ref first; mergeability is
+asked of Git and an unknown answer refused; comparing attempts ranks nothing.
+Merging a run into the checkout is explicit, approval-gated, and journaled,
+uses `--no-ff`, aborts an incomplete merge, and is refused when branch, base,
+or reviewed head changed, the checkout is unreadable, dirty, or on another
+branch, or Git reports conflicts.
+Parent and child scope checks precede reads, streams recheck scope before each
+frame, and a parent purge removes all generations' text and evidence. Nested
+observations retain the authorized root thread and identify their managed parent
+separately. Result reads do not consume or acknowledge delivery.
+
+Settled managed attempts record active milliseconds and the chosen limit through the existing subject-owned result evidence, atomically with lifecycle persistence. Waiting intervals are excluded. The child detail shows its latest recorded attempt and cumulative recorded time, and labels historical, cancelled or lost-startup gaps as unavailable rather than inventing wall-time totals. Existing cumulative Project/thread ceilings remain independent and authoritative.
+
+A managed child takes its parent thread's Strict value when it starts and
+when it resumes (maintainer decision, 2026-11-25; built): a helper of a thread
+outside Strict runs as that thread's own provider does, and a helper of a
+Strict thread keeps every Strict protection; a value that cannot be read is
+Strict. Work and Code share one capability set, so the Work mode ceiling
+equals Code's. Outside Strict a Work parent's grant follows the Work thread's
+level as a Code parent's does (`authorizeAgentRunCreation`): shell, Git and
+network outside Plan, a read-only helper under a Plan parent, and Accept
+edits under a Full access thread that keeps its sandbox, whose helper carries
+a posture and not the sandbox choice. The level read is the lower of the level the Work
+thread's running turn holds and the level the thread stores now, and the
+helper is sandboxed when either keeps the sandbox, as a Code parent is
+clamped: a helper never keeps Full access after the person lowered the thread
+mid-turn. Under Strict a Work parent's helpers
+stay approval-gated with no shell, Git or network. Outside Strict the
+person's answer to a helper's request is kept as the parent's persistence
+setting says, while a reviewer's allow covers that one call; under Strict
+every answer covers one call. A helper's turn has no event budget of its own
+(the fixed 256-event stop is removed). The concurrency, depth and
+unfinished-run caps are unchanged.
+
+A managed child's lifecycle moves from Starting to Running once its workspace
+is verified and its provider session starts, not at completion. One turn,
+from provider acquisition to its terminal event, has a default 120-minute working-time limit, and none by default under a parent thread at Full access (maintainer decision, 2026-11-25, replacing the opt-in of 2026-11-12: a Full access thread's own turn has no such limit). None is one Helper agents setting (`noWorkingTimeLimitAtFullAccess`), on unless the person turns it off, and absent reads as on outside Strict (under Strict an absent value keeps the minute limit, and only the person's explicit choice lifts it): it applies to a child whose thread has Full access when the attempt starts (a Code thread's `executionPolicy` or a Work thread's `access`), never to a child of any other thread, and such an attempt records its working time with no limit. With no limit nothing local ends a child whose provider goes silent after startup: it keeps its capacity slot until it is cancelled or the host restarts, which the setting's description says. The person can choose 1–240 minutes in Helper agents settings before the next attempt; agents cannot change that setting. Retry and Resume each read the current setting and start a fresh timer, never inherit the old attempt's remainder. Provider acquisition and startup each have an independent two-minute readiness bound, so raising the task limit does not enlarge a stuck startup. A turn that reaches its working-time bound
+is recorded as Interrupted and releases its capacity. The bound counts working
+time only: it pauses while the child waits for a person's approval or answer and
+resumes with the remaining time once every pending request is answered, because
+a child cut off with its approval card still open lost its work to the person's
+pace rather than its own. No separate overall wall-time cap exists, by decision: the working
+deadline is the only bound, since a cap that counted a person's wait would
+cut off the work it protects. A waiting child keeps its capacity slot until
+the request is answered, the run is cancelled, or the host restarts.
+
+Managed children retain a private provider-session cursor and a bounded,
+purgeable conversation alongside their journaled lifecycle. A cursor is bound
+to the run, provider, model, workspace, context, and authority. Resume uses that
+same native session only when the provider supports it and the binding still
+matches; it never silently starts a fresh session. Missing or invalid continuity
+requires Retry. Restarted conversation views are marked stale until execution
+reconnects, and a purged subject cannot restore its session or conversation.
+
+Children on either harness use the host's approval and question stores. Each
+prompt identifies its child, provider, and model and is checked against the
+live parent and child authority before and after the answer. A child approval
+permits only that request, never consumes or creates a remembered lead-session
+grant, and cannot approve an opaque provider action in Plan mode. Cancelled or
+expired requests and requests whose transport was lost at restart cannot be
+answered. The composer lists eligible child approvals and questions beside the parent's own request, in a bounded scroll region with keyboard-selectable requests and an Open child action. It reads and answers the same authoritative pending IDs as Agents, names the child, provider/account and recorded target folder, and disables responses on a failed refresh or lost connection. A paired device receives a restricted child-request view with only eligible approvals and questions; parent sessions, turns, tool results, tasks, steering and follow-ups are never included. It may read and answer only requests from a child execution admitted by that device's own turn, approve once or deny; another device's, a local window's and host-owned executions remain unavailable. Admission and explicit Retry/Resume bind the execution to the authenticated scope; reads never transfer ownership, restart loses live ownership, and live parent/child authority is rechecked before the response can run. Settings, launch, pause, steering and remembered grants gain no remote route. The same
+request is a Needs you row naming the parent thread and the child (see
+pending requests across modes); the row has one action, which opens the parent's
+Agents tab on that child, and no way to answer.
+
+Live child steering is optional on a provider connection. Codex uses its
+current-turn steering command; Octant's harness inserts a note after a complete
+tool-results step or response and persists it before acknowledging delivery.
+An ACP agent whose profile steers (Google Antigravity) takes the note as a
+second `session/prompt` on the running turn
+([Provider runtimes](provider-runtimes.md#approvals-kept-for-the-session-and-steering)).
+Only notes retained in the fitted provider request are recorded and acknowledged;
+notes omitted to fit the context limit are refused.
+Unsupported steering is reported as such; a saved note alone is not evidence
+that the running child received it.
+
+Delegation resolves explicit provider/model selections against the parent's
+current eligible catalog, including Project policy and supported reasoning
+values. Every child carries Octant's tools, so a target's model must carry them
+on every runtime (provider-wide support, Verify tools, or `mixed` for a child
+at Full access) before it is advertised or admitted (`modelCanTakeDelegatedWork`).
+Rationale: an ACP agent without negotiated tools, or OpenCode below Full
+access, was advertised and then refused at start with `tools-unsupported`.
+`capabilities` also lists every enabled provider it leaves out, with the first
+reason that excludes it (`not-ready`, `tools-unsupported`, `project-policy`). A provider that can answer counts even when its catalog is
+degraded (a Foundry deployment its models route does not list); a direct
+endpoint model is a target only once its tools are verified. With no explicit target, both harnesses use the same role-to-slot
+mapping and host/Project model slots (Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was). An unconfigured route can inherit the
+authorized parent target; a configured but unavailable or disallowed route does
+not bypass its settings. The selected target and routing decisions remain
+visible. Off, paused, and unauthorized parents cannot start helpers. A parent
+that read outside content can: at Full access delegation is not refused and
+the mark follows into the child; below Full access the person is asked once
+per thread, in every mode, and their yes is journaled for the thread
+(`thread.standing-answer-recorded@1`, erased with the thread), so later
+helpers start unasked and a waiting helper is kept; Plan stays refused
+(maintainer decision, 2026-11-13). The level is the one the turn runs at.
+Built: a Code thread asks in the thread's tool approval; a Chat or Work thread
+asks through the host's single-use approval card on the thread (class
+`agents.delegate`), which every thread's composer shows, ended with the tool
+call that asked; a Work routine run, which nobody can answer, still refuses.
+The reviewer at Auto does not answer in the person's place.
+
+A finished child's result reaches its parent as a queued delivery turn, or,
+while the parent's turn is running on a runtime that steers (Codex, the Octant
+Harness, an ACP agent whose profile steers) and the result fits the runtime's note limit, as a note steered into
+that turn (`steer` with `source: "agent-result"`). The parent is marked as
+having read outside content before either, and its approval gates read the
+mark live, so later tools in the same turn act marked; a Code turn reviewed by
+the provider's own reviewer is never steered, because that reviewer was chosen
+while the thread was unmarked. A steered result settles as delivered with
+detail "Steered into the parent's running turn." and is journaled as
+`agent.result-steered@1` on its own aggregate (the thread, the running turn's
+key, the delivery mark and the framed text), so it never moves the turn's or
+the thread's version. Chat, Work and Code turn reads attach it as
+`steeredResults`, once per run generation, and the transcript shows the
+ordinary child-result card after the turn's reply, labelled "Delivered into the
+running turn"; it shows on the next read, not as a stream frame. The thread
+purge erases it with the thread, as every aggregate whose payload names the
+thread. A crash between the steer and the record leaves the result delivered
+without a card.
+
+A subagent the provider runtime started itself is observed, never managed. Its
+controls are Stop and, for Claude, Background and a message (below). Stop is offered (`control: "stop"`) only while the thread's
+running turn holds a connection that stops one child alone
+(`ProviderConnection.stopChildAgent`: Claude through the SDK's task stop,
+OpenCode by aborting a child session that runs under the turn's own session)
+on that child's provider instance and session. `POST
+/api/agent-runs/observed/stop` checks the window as the summary read does and
+finds the child only among the observations that window may read; Codex
+(an interrupt on a subagent thread is unverified) and ACP (no protocol call)
+report it unsupported. A running Claude subagent also takes Background and a
+message (`steering: ["background", "message"]`, offered only where the
+running turn's connection has `backgroundChildAgent` and
+`messageChildAgent`): `POST /api/agent-runs/observed/background` asks the
+runtime to background the one `Agent` call that started it (the SDK's
+`backgroundTasks(toolUseId)`), so the parent's turn goes on while it runs,
+and `POST /api/agent-runs/observed/message` queues the person's text (at
+most 4,096 characters, eight waiting per subagent), which reaches the
+subagent once as added context on its next tool call's `PreToolUse` hook,
+matched by the hook's `agent_id`, which Claude Code uses as the subagent's
+task id. Both take Stop's checks; a subagent that makes no further tool call
+never reads a queued message.
+
+A provider-started subagent carries what its runtime reports and nothing it
+does not: its model (Claude from the subagent call, Codex from the spawn call,
+OpenCode from the child's first reply; ACP names only an agent profile), a
+final summary of at most 2,048 characters when it completes, and token usage
+(input and output for Codex and OpenCode, a total for Claude, none for ACP).
+The summary is shown to the person only and never added to the parent's
+context, so it changes no outside-content mark. A helper on another hub member follows
+the same rule, and the same answer covers it (maintainer decision, 2026-11-13;
+[Hub and spokes: delegation](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
+
+Parent conversation context is opt-in and fixed at admission. Chat uses its
+admitted conversation; Work and Code expose bounded accepted prompts and
+completed replies with source attribution, provider/model identity, taint, and
+omission metadata. Work/Code selections contain at most 24 blocks of 4,000
+characters, including metadata. Reasoning and tool bodies are excluded. A
+foreign, changing, or incompletely read selection fails closed. A Code or Work
+parent's own running turn is readable: its accepted prompts are selected and its
+unfinished reply is disclosed as omitted. The selection is read before a child
+workspace is allocated, so a refusal names the reason (for example, no readable
+messages yet or a conversation that changed during the read) and leaves no
+worktree behind.
+
+When parent context includes original user attachments, admission captures at
+most eight immutable input references (32 MiB in all), including source mode,
+thread and attachment identity, media type, name, length and digest. These
+references share the purgeable context snapshot; the journal records only the
+input count and preserve/text-only policy. The destination's observed native
+attachment capability and model modality must support every selected input.
+Missing source metadata or unsupported input refuses creation; the caller can
+choose another model or explicitly request text-only context. A waiting pool
+route checks the eventual target before provider startup. Execution re-reads
+exact bytes, verifies their digest and source lifecycle, and refuses the whole
+send if any required input changed, disappeared or was revoked. Restart uses
+the same recorded selection. A native follow-up verifies the selection without
+appending duplicate original inputs to the retained session. A separate input
+receipt distinguishes original user inputs from the coordinator's brief and
+report, both in provider context and the child's conversation view. Deleting
+the parent destroys its manifest together with its derived conversation.
+
+Finished siblings currently owing a result to the same parent can be delivered
+in one ordinary parent turn, capped at 16 members and 32,768 prompt characters.
+Delivery does not wait for every sibling to finish. Each member's identity and
+result generation are validated and journaled on the receiving turn; replay
+settles only those members. Actual fallback provider/model attribution is kept.
+The delivery service serializes work per parent and defers while it is busy.
+A Chat delivery names the parent at its thread aggregate's head version, the
+version Chat admission checks, and a refusal that only says the parent is
+mid-turn or moved on is deferred and retried, never journaled as a failed
+delivery. Delivery runs as the host, under the same per-process host scope a
+[routine](../architecture.md#modes-chat-work-and-code) runs under, never through a window: a
+child's result reaches its parent with no window open, and an open window lends
+it neither identity nor Project binding. Admission still rechecks the parent's
+Project access (an inactive Code Project refuses and the delivery fails), mode,
+and posture as for any turn. A Work delivery waits while Work is turned off,
+since no window stands in for the mode switch, and lands once Work is back on.
+A Work delivery turn is journaled as the host's `system` actor, and any
+approval it raises reaches the Project's local windows, and the person's paired
+devices once built, the way a routine's does. A child that ends without a reply
+(failed, interrupted, or cancelled)
+reports why on the managed `wait` and `status` answers and in the delivered
+outcome line: its journaled reason, redacted with the diagnostics rules and cut
+to 512 characters.
+
+A completed managed child accepts an explicit follow-up through either
+delegation tool or the Agents views. The caller supplies its current version
+and a bounded message; native resume support, saved identity, current authority,
+workspace, capacity, and spend are rechecked. Both tools and the UI revalidate
+the saved provider, model, and reasoning against the parent's current eligible
+catalog, including after asynchronous workspace preflight. Code workspace ownership and the
+saved physical identity are verified asynchronously before a new generation
+starts; current version and exact-window authority are checked again after
+that wait. Execution preparation reserves spend and provider capacity before the
+lifecycle commit, and releases both when the commit or host admission refuses.
+A synchronous admission refusal leaves the completed generation, prior result,
+and follow-up draft unchanged. An accepted execution binds its window before
+provider acquisition. One accepted completed-child follow-up is staged in its
+private session record before the lifecycle commit, bound to that session and
+the next generation; an uncommitted future generation cannot replay it. Recovery
+resumes an unsent message verbatim. A provider failure before sending that message
+interrupts the generation so Resume can recover the accepted input in the saved
+session. The record is marked uncertain before send
+and cleared on confirmed completion; an uncertain delivery refuses automatic
+resending and asks the caller to inspect the retained conversation. This is one
+continuation input, not an editable work queue.
+The child keeps its identity and conversation, while a new result generation gets its own delivery and
+acknowledgement. Legacy delivery marks cover generation 1 only. A cancelled
+child cannot continue, and unsupported continuation never becomes a silent
+fresh start. The prior result must first reach its parent or be explicitly
+collected; a refused follow-up keeps that result available. Status reads do not
+consume replies. Only complete replies that fit the tool response bound are
+consumed, by `wait`. Under Strict a reply `wait` hands back from a child that
+was itself marked marks the parent as having read outside content first, as a
+delivered reply does, because the child may relay what it fetched; a reply from
+an unmarked child leaves the parent unmarked, and a child whose own mark cannot
+be read counts as marked. Outside Strict every reply `wait` hands back marks the
+parent, which adds no ask there. A mark that cannot be recorded keeps the reply
+owed (maintainer request, 2026-11-12, scoped to Strict on 2026-11-22).
+
+Managed Claude children persist the identity written by the adapter in private,
+purgeable child content, bound to the admitted child and saved session. This
+contains no credentials and is removed with parent content or provider removal.
+The existing adapter still verifies the exact identity and native history;
+a saved cursor alone cannot reconstruct missing proof.
+
+Children can form a dependency graph. A run admitted with `dependsOn` (up to
+eight existing sibling runs of the same parent thread) parks as Waiting under
+`waiting-on-dependencies`: it holds no capacity slot, the capacity queue never
+starts it, and a restart leaves it parked. `AgentRunDependencyScheduler` asks
+the orchestration service to settle it on every committed status change, when
+the parent thread's harness session is resumed, and once at boot, through the
+pure `decideAgentRunDependencies`. When every dependency completed, the run
+starts (or joins the capacity queue if no slot is free) and receives each
+dependency's reply as a context block; a reply that is gone fails the start
+closed. A ready run is held instead while its parent's harness session is
+paused or `recovery-required` (the same rule that refuses a new `delegate`
+operation),
+and a restart never starts one on its own: every run already parked when the
+host boots stays parked, even once its dependencies complete, until a person
+resumes it or resumes the parent's session; a person's resume of the run
+itself is refused while the parent's session is held. The same hold keeps a
+child queued for room under the subagent limit or for a free request slot from
+starting while the parent's session is paused; a restart has already
+interrupted such a child, so resuming the session does not restart it.
+Resuming the session lets each held child start, and meanwhile a person's
+Resume of a child waiting on siblings or for room is refused with "resume the
+parent first". The hold lives in the
+orchestration service and is rebuilt the same way at every boot. A dependency that failed or was cancelled fails
+the dependent without running it (`dependency-failed: <id>`); an interrupted
+dependency does not, because a retry can still complete it. A run cannot be
+admitted on a sibling that already failed or was cancelled, and since only
+existing runs can be named, a cycle cannot be expressed.
+
+How many children run at once is the person's setting
+(`AgentRunPolicySettings.concurrency`: per thread and on the host, defaults 4
+and 8, each at most `MAX_AGENT_RUN_CONCURRENCY` = 16), further bounded by
+[local work resource limits](../architecture.md#local-work-resource-limits). Run slots enforce it at
+start: `createInMemoryCapacityPort` counts reservations per thread and per
+host, reads the limits on every reservation, and reports which limit is full;
+the capacity queue skips a waiter whose own thread is full so another thread's
+waiter can take a freed slot, and one whose parent's harness session is paused
+until that session is resumed; a person's resume of such a waiter is refused
+meanwhile, as for a run parked on dependencies. A parent session is
+`recovery-required` only after a restart, and restart reconciliation has already
+interrupted every capacity and provider-slot waiter, so resuming that session
+restarts none of them; only a run parked on dependencies is still held then,
+including one whose dependencies had finished but which found no free slot, since
+it stays parked on its dependencies until a slot frees. A run waiting on dependencies or a slot holds no
+slot, and neither does one waiting for the provider to take another request
+([Provider capacity](../architecture.md#context-and-usage-accounting)). Admission separately caps unfinished children (any active status,
+waiting included) at 16 per parent and 32 per host as the runaway guard.

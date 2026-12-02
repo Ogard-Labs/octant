@@ -1,0 +1,549 @@
+# Thread lifecycle and mode authority
+
+[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+
+## Modes: Chat, Work, and Code
+
+Modes are server-enforced domain policy, not renderer flags. Chat and Work can
+be disabled in settings; Code is always available; disabling a mode never
+deletes its data.
+
+The shell shows two modes, **Work** and **Code**. Work presents the Chat and
+Work domains together: one sidebar lists both kinds of thread and Project, and
+a new-thread composer chooses **Chat** (creates a Chat thread, no folder) or
+**In a folder** (creates a Work thread bound to a Project root). The choice is
+only which create command the composer sends; the active server mode still
+follows the thread or draft on screen, each row opens in its own mode and
+reaches its own kind's commands, and nothing in the renderer can turn a Chat
+into Work or a Work thread into Chat. Settings' Chat and Work switches still
+gate their domains: with one off, the composer offers only the other kind.
+
+| Mode     | Binds to                                                                                                                                                                                                                                     | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                       | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **Work** | One OS-confined main folder, plus any [extra folders](../architecture.md#projects-with-several-folders) the person adds                                                                                                                      | The shared capability set at the thread's [guardrail level](../architecture.md#security-and-authority): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with document adapters (docx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                                                                         |
+| **Code** | One main directory, ideally a repository root, plus any [extra folders](../architecture.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Code › Access; any thread switches mode from its composer. Plan mode is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts, managed worktrees, and the objective delivery target. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
+
+A No-project Chat thread can be filed into a Chat Project from its thread menu
+(**Move to Project…**), picking one or creating it there. The move is the
+server's `move-chat-thread` command: it keeps the thread's kind, history, and
+settings, accepts only an active Chat Project, and adds no filesystem, shell, or
+network authority; the Project's memory applies from the thread's next message.
+A Chat already in a Project offers no move. A tool-extension selection resolved
+while the thread had no Project no longer matches its new scope and is refused
+until it is selected again.
+
+A Work or Code thread can be filed into another Project of its own mode from its
+row menu (**Move to Project…**) or, for Code, from its Environment's Project
+row — both open the same dialog, and the row acts only while another active
+Code Project bound to the same repository folder could take the thread. When
+the thread's turn is still running the
+dialog offers Move after this turn, which queues an intent scoped to that
+thread and that turn and dispatches the move once when it settles (dismissing
+the dialog drops it; a newer turn ending it reports a refusal), or an explicit
+Stop and move now, which interrupts only the turn the window itself started
+and refuses — rather than stopping whichever turn happens to run — when that
+identity is not this window's. The server's `move-work-thread` and
+`move-code-thread` commands keep the thread's kind, history, and guardrail
+level, and add no filesystem reach: the pure `decideThreadMove` policy admits
+only an active Project of the same mode whose bound folder is the thread's
+folder or contains it, and refuses an archived thread, a running turn, a thread
+waiting on the person, the thread's own Project, and any other folder, each with
+a plain reason. A person makes the move; a routine acting as the host is
+refused. A Work thread takes the destination's binding revision and its working
+directory is rewritten to name the same place under the new root, so a
+containing folder changes the confinement root but not where the thread works.
+A Code thread also needs its checkout to stay valid: the destination's checkout
+must be the same repository at the same folder, so a Project that merely
+contains the thread's folder is refused. A checkout of the Project's folder is
+re-derived under the destination and journaled before the thread; a managed
+worktree keeps its own identity. A session grant of Full access is discarded on
+the move. The destination's provider policy still applies to the thread's
+provider and model. Each move is one journaled thread update by the local
+person with its time, and replays like any other thread update.
+
+Stop asks the runtime to end a turn. When the runtime does not end it, a
+provider whose sessions each own a process (reported as the `forceStop`
+capability, Claude today) lets the person **Force stop** the turn ten seconds
+after pressing Stop in Chat, Work or Code. The server commands kill
+that attempt's own runtime process tree and nothing else, journals the attempt
+`cancelled`, and leaves the thread usable and its session resumable. A runtime
+that serves several threads from one process (Codex, OpenCode) reports
+`forceStop` unsupported: the command is refused and the UI never offers it. In
+Chat, its Stop still waits for the runtime to confirm the turn ended before the
+attempt reads `cancelled`; if no confirmation arrives within ten seconds, the
+attempt is recorded `interrupted` with `stop-unconfirmed` ("Stop was not
+confirmed. The provider may still be working."), which frees the
+thread without claiming the work stopped. While a Stop is unanswered the
+composer's Stop reads "Stopping response…" and cannot be pressed again. For a provider that supports it, a
+Stop keeps the attempt running until the runtime really ends it, so a Stop that
+did not take stays visible. A Code Stop waits at most ten seconds
+(`STOP_CONFIRMATION_MS`, shared with Chat) for the runtime to answer its interrupt, then
+answers `interrupted` with "Stop was not confirmed. The provider may still be
+running this turn." The turn stays live and holds its thread until the
+runtime itself reports how it ended: its tool activity meanwhile is still
+journaled (streamed reply text after a Stop is not kept), an approval it asks for is declined rather than put to the person,
+host-run tools under the turn already see it cancelled, and its own completed,
+failed or interrupted event, or its late answer to the interrupt, is the turn's
+one terminal outcome. On a runtime with Force stop the answer adds that Force
+stop can end it. Rationale: recording a shared-process turn interrupted at the
+bound freed the thread under work that was still running, and a late
+completion then landed on a turn that already read as ended. A busy host cannot hold Stop back either: every Chat, Work and Code
+turn hands the event loop back (one `setImmediate`) after 10 ms of processing
+provider events (`PROVIDER_EVENT_SLICE_MS`). Rationale: a provider streaming
+deltas as fast as they could be pulled kept each turn's work on one unbroken
+chain of microtasks, so timers and incoming requests never ran until it
+paused; with the slice, a Stop issued into that flood settled the turn at p95
+22–23 ms (Code) and 54–179 ms (Chat) over three sets of 10 runs. Work
+returns `stop-requested` while its exact request-owned supported runtime is
+still ending. Its force command requires the same request/thread/turn and an already-aborted owned controller. Code's force
+command additionally names the original turn operation, rejects replacement
+operations and requires that Stop already reached that controller. Code's Stop
+names the turn it was pressed for too: a Stop that names a turn no longer current
+is refused and leaves the newer turn running, so a Stop that arrives late cannot
+end a queued message the host sent on. A Stop that names no turn, from a client
+built before the field, still ends the live turn. Neither path
+accepts a PID or kills a shared runtime; the provider owns process verification.
+The normal turn lifecycle records completion/cancellation, preserving queued
+messages and history. A kill failure leaves an explicit recovery error.
+
+**One authority model, two focuses** (maintainer decision, 2026-10-31: "Work
+and Code should essentially be able to do the same, but Work is more for
+non-technical users that do not need issue-tracker/Git tools etc. But for
+technical users it's a way to differentiate working with documents /
+artifacts, local tasks etc. vs coding."). Work and Code differ in what they
+show and which tools a thread starts with, never in what a thread may do:
+
+- **Authority is the level, in both modes.** The
+  [guardrail level](../architecture.md#security-and-authority) in force (Guarded, Reviewed,
+  or Full access) decides who approves a shell command, a write, a
+  Git operation, an SSH connection, a native tool, a subagent, or a routine,
+  and what confines it, identically in Work and Code. Nothing about Work
+  lowers a ceiling: Work threads reach Full access as Code threads do, their writes follow the level rather than always asking, and
+  the [Git and pull requests](../architecture.md#security-and-authority) column of the level
+  table applies to both. The OS confinement for a Work launch is the one a
+  Code launch gets at the same level (the confinement matrix in
+  [Security and authority](../architecture.md#security-and-authority)), and a Work turn records
+  `shell` and `git` at the level it ran with.
+- **Focus is presentation and starting tool set.** Work shows documents,
+  artifacts, local tasks, and its board. It hides developer surfaces (Git
+  panels, pull request and review surfaces, issue-tracker integrations, and
+  the worktree and checkout pickers) until the person turns on **Developer
+  tools** for that Work Project; Code shows them. The switch is a person's,
+  journaled with who and when; an agent, a routine, or an import never sets
+  it, and it changes what a Work Project shows, not what its threads may do.
+  A Work thread can run `git` through its shell with the switch off; the
+  switch decides whether Octant's Git and pull request surfaces appear for
+  it. Work keeps Done by a person; Code keeps the objective delivery target.
+  A Work Project with Developer tools on still marks Done by a person, so
+  work that needs an objective delivery target moves to Code.
+- **Defaults may differ, authority may not.** Work may start with defaults
+  suited to people who are not developers, such as approval prompts that
+  describe a command in plain language before showing it, or a provider's
+  developer-only native tools listed under the Project's Developer tools
+  rather than in the composer. Every such default is presentation: a person
+  reaches the same capability in Work with the same or fewer steps.
+
+## Work, Code, and Chat authority
+
+SSH to the person's own machines goes through the thread's shell, in Work
+and Code alike: a thread runs `ssh`, `scp`, or `rsync` as ordinary commands.
+Octant carries no SSH protocol of its own; the commands use the person's own
+SSH agent, or for a server the person chose it for a key Octant made and
+keeps in the credential broker, and, at Full access, their own configuration. Below Full access a harness command reaches a registered
+server through relays and an agent socket the host opens for that one command,
+and a provider runtime's own commands through a folder and an agent socket
+the host opens for its launch
+([Octant Shield](../architecture.md#octant-shield), servers as built). No mode bans them: in
+Work as in Code they are commands at the thread's level. At Guarded, the
+first connection to each host in a thread asks the person, naming the host,
+even where a remembered approval would cover the command otherwise. Network egress for shell commands follows
+[Network limits](../architecture.md#provider-runtime-network), which ship off: with them on,
+Guarded and Reviewed follow the Project's egress rules, so a host those
+rules do not allow is refused; at Full access the network is open.
+
+Chat's missing filesystem and shell authority is withheld, and by rule, not
+only in today's build: a Chat session is acquired on its per-thread scratch
+directory, and nothing a provider asks for in Chat is anyone's to approve, so
+every approval request is declined at the agent. A provider sandbox that only
+blocks writes is not enough, because reads never escalate. Pi starts with no
+built-in tools. OpenCode and ACP agents launch confined with process exec and
+fork denied and the scratch directory read-only. Claude's gate keeps its reads
+inside the scratch directory, and its shell and edits ask and are declined.
+Codex threads get no execution environment (`environments: []` on the thread
+and on every turn), which removes its shell, `apply_patch`, and `view_image`;
+they also start and resume with the shell, image, plugin, and app features
+off, so a CLI that ignores `environments` still has no shell, and the user's
+own Codex plugins do not load. MCP servers from the user's Codex config run
+outside any environment (a `node_repl` server read another repository with
+none), and no setting turns them all off, so the driver reads the effective
+config and switches each named server off for the thread; a Chat thread whose
+servers cannot be listed does not start. Those are the person's own tool
+servers, so a person may turn them on for Chat with the account's **Run
+Codex as itself** switch (built), or for one thread with its own-setup choice
+(built; see the per-thread switch below).
+Such a Chat thread keeps no environment, shell, or image reads, and its
+servers, plugins, and apps stay as the person's Codex config has them. A server turned on runs with its own reach,
+which Chat's no-filesystem rule does not cover, and the switch says so. Octant-managed tools (research,
+Canvas) are unaffected; they run on the host, not in the provider's
+environment.
+
+## Integrations in Work
+
+Work is not cut off from a person's integrations. Work is for files,
+browsers, and documents, and what separates it from Code is which developer
+surfaces it shows, not the tools a person plugs in. An MCP
+server the person installed and enabled as an Octant plugin is selectable in
+Work and Code exactly as in Chat (see
+[Extensions and skills](../architecture.md#extensions-and-skills)). It runs in Octant's own
+supervised session rather than inside the provider, so today's Work-mode launch
+confinement does not stop it, and every call it answers waits for a person
+unless a remembered approval of that tool in that Project covers it.
+
+## Work-to-Code promotion
+
+Work never silently becomes Code. When coding work is detected in a Work
+thread, the server records a **promotion proposal**: an offer to continue in
+Code's focus, with its checkouts, worktrees, delivery target, and developer
+surfaces. Only explicit user approval creates the linked Code thread. A
+promotion moves focus and tooling, not authority: both threads run under the
+shared guardrail levels, and the new thread takes the level of its own
+Project and scope as any new Code thread does, never a level carried over
+from the Work thread.
+
+## Thread plans
+
+A **thread plan** is the thread's own journaled aggregate of ordered steps, at
+most one live per thread, proposed and approved whole. Approval names the
+exact revision read; rewriting steps mints a new revision and returns the plan
+to proposed. Changing the level, leaving Plan included, never approves a plan.
+Steps become work only after approval: before then the host refuses to start,
+finish, or drop one, and a proposal claims no progress.
+
+## Rewind and fork instead of edit
+
+**Rewind and fork instead of edit (maintainer decision, 2026-11-01).** Chat,
+Work and Code threads do not edit a sent message: editing rewrites what the
+model was told behind its back and leaves a session that still holds the old
+turn. Every message of a thread instead offers **Fork from here** and
+**Rewind to here**. Restoring a marked checkpoint still forks; a thread can
+now also move back in place. Chat's differences are under **Chat** below.
+
+A **checkpoint** is a marked point that copies no thread state, journaled on
+its own aggregate (marked, forgotten, restored). Restoring one forks: Chat
+branches through the marked turn, and Code creates a thread on its own
+worktree at the recorded revision with a fresh delivery branch, leaving the
+origin untouched. A Code checkpoint is refused when the host caught no
+revision. Forgetting retires the marker and leaves it readable.
+
+- **Fork from here** on a reply forks through that reply, and on a person's
+  message through the reply before it; the first message of a thread offers
+  none, because nothing comes before it. A Code fork follows the fork rules
+  above. A Work fork is a new Work thread in the same Project that carries the
+  source's messages and finished replies through that point as text, starts at
+  Ask first with no inherited profile, running turn, or session grant, is
+  marked when its source is, and leaves the source untouched. The carried turns
+  are copied into the fork's own journal in the same unit that creates it,
+  each naming the source turn it came from, so every later read is of the
+  fork's own turns. Original attachment references retain their source identity;
+  bytes are read only for an admitted continuation, as described under
+  **Original inputs in continuations** below. Tool steps and changed-file
+  records stay with the source. Its first turn on a provider that keeps its own session starts a
+  new session with the carried turns as a disclosed text handoff; a host that
+  rebuilds the conversation reads them from the copies.
+- **Rewind to here** on a person's message removes that turn and every later
+  one; on a reply it removes the turns after it. The person chooses
+  conversation, files, or both, and is asked once, in a dialog that reads
+  `preview-code-rewind` first and shows how many turns leave, which files
+  differ from the checkpoint the files would come back from, and whether the
+  provider continues a copy of its own session or a text handoff. A runtime
+  that copies its session at an anchor is promised a copy only when the last
+  kept turn journaled one ([native session anchors](../architecture.md#native-session-anchors)).
+  Nothing changes until they answer.
+- **Files** come back from Octant's own checkpoints: the checkpoint the first
+  removed turn captured before it ran, or, past Plan turns that wrote nothing,
+  the next one a writing turn captured. A writing turn without a capture
+  refuses the files part, as a fork does. The files part is journaled as an
+  ordinary `restore-checkpoint` result under its own operation, so Undo
+  restore offers the way back from it, and it runs first: a restore that does
+  not complete leaves the conversation as it was. A Code thread in a Project on
+  a registered server takes no checkpoints, a Plan thread writes nothing, and
+  Work takes no file checkpoints, so each rewinds the conversation only and
+  says why.
+- **Refusals.** A rewind is refused while a turn of the thread is starting,
+  running, or waiting. Its files part is refused while another thread has a
+  live writing turn on the same checkout root, by the in-place restore check
+  above. A conversation-only rewind touches no file, so another thread's
+  writing turn cannot conflict with it and does not refuse it.
+- **The journal stays authoritative.** Removed turns are never deleted. The
+  rewind's own completed result (`thread-rewound` for Code,
+  `work.thread-rewound@1` for Work) is the record that removes them: every
+  conversation read, the transcript, a fork point, a handoff, the context plan,
+  and export leave out each turn that started at or after the rewind's first
+  removed turn and before the rewind was journaled. Replay folds the same
+  records, so a rebuilt projection removes the same turns, and a turn sent
+  after a rewind is the thread's own again until a later rewind removes it.
+  Readers that place files or a copied session by the order turns ran (fork
+  and rewind file points, the harness session copy) still read removed turns,
+  because a removed turn captured the files the turn before it left. The
+  thread's usage figure counts the turns it holds; the usage ledger, the Usage
+  dashboard, and spend ceilings still count every turn that ran.
+- **Removed turns stop reaching the model.** A session recorded before the
+  rewind still holds them, so it is never resumed as it stands. A provider
+  that reports `sessionRollback` continues a copy of its own session cut back
+  at the last kept turn (`rewind-native-session`): the Octant Harness, whose
+  transcript copy is the one a harness fork makes; Claude Code, whose
+  Agent SDK copies a session through a message (`forkSession` with
+  `upToMessageId`); Codex from `0.143.0`, whose `thread/fork` with `lastTurnId`
+  runs on a short-lived process of its own that closes before the next turn
+  resumes the copy; OpenCode, through its own fork route; and Pi, whose
+  session file is copied through the anchor entry as its own fork copies one.
+  Each cuts at the anchor the kept turn's completion journaled (see
+  [native session anchors](../architecture.md#native-session-anchors)) and leaves the source
+  session and the files alone. Every other provider
+  reports it unsupported in its capability report, and the next turn starts a
+  fresh session with a disclosed text handoff of the kept turns (`rewind`),
+  journaled before the prompt is sent, as a provider switch's is. A provider
+  that reports it still goes back with the handoff when the kept turn has no
+  anchor (a turn journaled before anchors were recorded), the folder or mode
+  changed, or the copy fails.
+  A host that rebuilds the conversation itself each turn rebuilds it from the
+  kept turns. With no turn kept the thread starts again as it did at first,
+  and a fork's first turn carries its source's conversation again.
+- **The composer.** The person's message from the first removed turn returns
+  to the composer for editing, which is how a sent message is changed in Chat,
+  Work and Code.
+- **On the phone.** The Android and iOS client offers Fork from here and
+  Rewind to here on every message of a Chat, Work or Code thread it can open,
+  through the same host routes and commands, and gains no authority from it.
+  A paired device's Code operation is the person's, as a local window's is
+  (maintainer decision, 2026-11-12): a fork, a conversation-only rewind, and a
+  rewind that puts files back are all offered, and the device answers the
+  in-place restore approval the host asks under Ask first and Auto-accept
+  edits. Chat and Work have no files and say so. Nothing is offered while a
+  turn starts, runs or waits, or while the host is stale; the host refuses the
+  same cases itself. The removed message returns to the phone's composer above
+  any draft. Not built yet: today a Code operation from a paired device is
+  gated as an agent's and approvals are taken only at a window on the computer
+  (`/api/desktop/*` never reaches a phone), so the phone offers files only for
+  a Full access Code thread whose preview says files can come back, and
+  otherwise offers the conversation only and says why in the sheet.
+
+  Rationale: the narrower choice keeps the existing boundary. Giving a phone
+  its own way to approve a file restore would be a new approval path for a
+  destructive effect, and the phone cannot know the host's session grants, so
+  it offers files only where the thread's own posture asks nothing and shows
+  the host's refusal as it is when the host disagrees.
+
+- **Chat.** Chat follows these rules with the differences below. It has no
+  files and gains no filesystem or shell authority: the rewind dialog says so
+  and offers the conversation only, with no preview read and no checkpoint
+  restore, and the command (`rewind-chat-thread`) carries only the thread, its
+  expected version and the first turn to remove, so provider, model and
+  Project scope stay the server's.
+  - **Fork from here** is the Chat branch (`branch-chat-thread`, above and
+    below) and keeps its rules: it copies message text and completed replies,
+    never the source's session, and starts a new session with a `branch`
+    handoff when the provider keeps its conversation in one. On a reply it
+    branches through that turn; on a person's message, through the turn before
+    it, so the first message offers none. The reply's own Fork control is the
+    same action.
+  - **Rewind to here** on a person's message removes that turn and every later
+    one; on a reply it removes the turns after it, so the last reply offers
+    none. It is asked once, in the same dialog, and is refused while a
+    response is running, while the thread is compacting, when the thread or its
+    Project is not active, on a stale version, and for a turn that is not part
+    of the active conversation. Nothing changes until the person answers.
+  - **The journal stays authoritative.** The rewind appends one
+    `chat.thread-rewound@1` event, which names the removed turns and carries the
+    thread's next version. The projection marks each removed turn `rewound`;
+    the turn and its attempts stay journaled. `activeChatTurns` leaves a
+    rewound turn out as it does a superseded one, so the transcript, the window
+    and its count of left-out turns, context planning, handoffs, mentions,
+    subagent context, export, search and the message queue read the kept
+    conversation. Replay marks the same turns. A turn sent after a rewind is
+    the thread's own again.
+  - **Old journals with edits.** Chat once edited a sent message by appending a
+    turn that names the one it replaced (`supersedes`). The command is gone and
+    nothing writes that marker, but the field, the fold and the display stay: a
+    journal that holds edits replays and shows the same conversation it always
+    did, and a rewound edit does not bring back the turn it replaced.
+  - **Removed turns stop reaching the model.** Chat does not use
+    `sessionRollback`. A provider that keeps its conversation in a session of
+    its own starts a new session with a disclosed `rewind` handoff of the kept
+    turns, journaled with the attempt before the prompt is sent, and with no
+    turn kept starts as it did at first. A conversation the host holds is
+    rebuilt from the kept turns, a harness session that ran the removed turns
+    is not continued, and a compaction summary that reaches past the kept turns
+    is not reused.
+  - **The composer.** The client already holds the removed message, so the
+    command returns no text: the person's message goes back to the composer
+    above any draft already there once the host has journaled the rewind.
+
+  Rationale: Chat could copy the Work cut of a provider's own session only by
+  trusting a runtime to cut at exactly the kept turn, which no provider has
+  proven without a paid live turn, and its Octant Harness conversation is
+  rebuilt from the journal anyway. The handoff or the rebuild is the path whose
+  content the host chooses and journals, so Chat takes it for every provider
+  and leaves `sessionRollback` to Work and Code.
+
+Rationale: provider-owned runtimes (Claude Code, Codex, OpenCode, ACP agents)
+each have their own way back in a session, and a wrong cut would hand the
+model a turn the person removed while the transcript says it is gone. Octant
+therefore cuts only at an id the runtime itself reported for the end of a
+turn, never at a guessed position: Claude Code's copy ends at the last
+assistant message the kept turn reported, which its SDK copies inclusively
+with fresh ids, leaving the source untouched (maintainer principle,
+2026-11-14: a workflow that works in the provider's own app works in
+Octant). Codex's copy (from `0.143.0`, maintainer decision 2026-11-19) uses
+`thread/fork` with `lastTurnId` set to the kept turn's journaled Codex turn id
+on a short-lived process of its own that closes before the next turn resumes
+the copy, because Codex leaves the copy loaded in the app-server that made it
+and another app-server's resume refuses a loaded thread; older releases, a
+changed folder or mode, a missing anchor, and copy failures keep the text
+handoff. OpenCode's copy ends at the last assistant message the kept turn
+reported, through its own fork route, and Pi's at the last entry it wrote,
+copied into a new session file; both leave the source untouched, and neither
+uses the runtime's own in-place way back (OpenCode's revert also puts files
+back from its own snapshots). ACP agents report no anchor and keep the
+handoff. Rewinding only the
+conversation changes nothing but the thread's own record, so it is gated as a
+read (it runs in Plan and asks for no approval); any rewind that puts files
+back is gated as the in-place restore it performs.
+
+## Thread hierarchy, finish receipts, and Done
+
+Threads form one real hierarchy (Project → thread → linked or child thread).
+Work and Code have server-derived thread boards (Ready / In progress / Waiting /
+Done); Chat has no board. The Agents page's Active work lists what is not Done
+across both and across computers in the boards' own states
+([Workspace: Active work](workspace.md#active-work)). Code lists active
+open and draft pull requests from
+connected Projects in a manually refreshed workspace and joins exact
+thread-owned PR status onto Code board cards. A Code thread is Done only when
+its user-confirmed delivery target is objectively satisfied; ambiguous state
+resolves to Waiting. A person may mark a Code thread Done whatever its
+delivery target says, recorded as the person's override (maintainer request,
+2026-11-12): `mark-code-thread-done` journals `markedDoneAt` on the thread and
+leaves the delivery target as it was confirmed, so a satisfied target and a
+person's mark stay apart in the journal. The board reads the mark as Done
+before any delivery evidence; the mark locks nothing on a Code thread, and
+`reopen-code-thread` clears it. A Work thread is Done
+when a person
+marks it Done (`confirm-work-thread-completion`, naming the thread's current
+title). Marking Work Done needs no confirmation, and Reopen
+(`reopen-work-thread`) undoes it in one click (maintainer request,
+2026-11-12). The mark needs no evidence text, and stale supporting
+evidence, a later rename, or an outstanding child run does not return the card
+to Waiting. Requiring fresh, matching evidence filled boards with Waiting cards
+for work the person had already finished. The host refuses the mark, in Work
+and in Code, from a routine or anything else acting as the host, and no
+provider tool can send it, so an agent cannot mark a thread Done; the same
+callers are refused when they try to reopen a thread a person marked. An optional note sent with the mark is
+kept as the thread's completion evidence; without one the thread carries no
+evidence record.
+
+A Work or Code lead outside Plan may call `octant_report_finished` to say a
+thread is finished with proof built by the host (maintainer decision,
+2026-11-19). The tool is never offered in Chat, in Plan, or to a child run.
+It accepts a summary (at most 1,000 characters) and up to 12 check commands
+(each at most 200 characters). The host runs each named check and any goal
+criterion check once in the thread's checkout or folder under the thread's
+guardrail level (no prompt at Full access, normal approval rules below it),
+marks goal criteria without a check `claimed`, and records the observed diff
+file and line counts (or `unavailable` when no folder exists). If any check
+fails, nothing is recorded as finished and each failed check returns with the
+last 2,000 characters of its output in the same turn so the agent can fix and
+report again; outside Strict Octant adds no retry cap and never starts a new
+turn on its own. When no check fails, the host journals
+`thread.finished-receipt-recorded@1` (`thread-finished-receipt` aggregate).
+The receipt renders as a "Finished, with proof" card at the end of the turn
+and above the last reply on the Review page (whose Send back prefills any
+failed or claimed items), and places a compact "Finished" mark with the proven
+check count on the board card without changing its column and without adding
+Work threads to To review. Any later file-change journal event marks the
+receipt `stale` (ordered strictly by journal sequence) and clears the board
+mark. Marking a Work or Code thread Done while a fresh receipt stands attaches
+that receipt (`completionReceiptId`) as the thread's completion evidence, and
+Reopen clears it. Reporting finished never marks a thread Done.
+
+With **Settle threads when they're done** on (the default), Mark done on a
+Work or Code thread also settles it, the host settles a Work or Code thread
+once the turn that filed its passing finished report completes, and the host
+settles a Code thread once a pull request it delivers merged, read from
+cached evidence only; none of them settles a thread whose side tasks or child
+runs are not done, none marks a thread Done, and Un-settle brings it
+back. Neither of the host's own two settles a thread that holds an open
+follow-up suggestion; dismissing the set, or starting the last one as a thread
+of its own, has the host look again (using one in the thread itself does not),
+while
+Mark done still settles at once (maintainer request, 2026-11-29)
+([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion)).
+
+Each recorded `thread.finished-receipt-recorded@1` receipt also feeds a
+rebuildable projection of replayable run cases (maintainer decision,
+2026-11-19): the thread's initial request, Project (id and latest name), mode
+(`work` or `code`), provider and model that produced the finished report,
+host-built receipt, and observed changed-file count (omitted when diff counts
+were unavailable). The projection keeps at most the newest 200 eligible cases,
+evicting the oldest in FIFO order. Threads marked Leave no trace never produce
+a case — neither when marked before the report nor when marked afterwards — and
+a purged thread's case disappears on rebuild because thread purge deletes
+`thread-finished-receipt` with the thread's other journal aggregates. A
+maintainer-only script (`scripts/replay-run-cases.ts`, invoked explicitly via
+`bun run replay:run-cases` and never run in `bun run test` or CI) replays
+stored cases through the maintainer's own running host and provider account
+(or summarizes stored baselines under `--dry-run`) and reports the share of
+cases whose receipt was all `proven` (at least one item, every item `proven`,
+and not stale).
+
+The Work mark locks the thread on the host until the person reopens it
+(archiving and reactivating the thread clears it too); a lock only in the window let a queued message,
+a routine, or a child's result start a turn anyway. Work turn admission, the
+one path every Work turn takes, refuses a turn on a marked thread before it
+counts as the person re-engaging, whoever sends it: a window or phone, the
+message queue, a usage-limit continuation, a child run's result delivery, a
+goal round, or a routine. The host also refuses a provider or model change
+and a new resume-at-reset opt-in. Each refusal reaches the window and the
+phone through the ordinary refusal of that command. Renaming, archiving,
+putting away and cancelling a scheduled resume stay open. Nothing owed to the
+thread is dropped silently:
+
+- The message queue holds. It refuses a new message, keeps the messages it
+  already has with the visible `thread-unavailable` hold, and the person
+  resumes or removes them after reopening.
+- A child run's result waits, readable on the run, and is delivered as a turn
+  once the reopen commits.
+- A resume-at-reset that falls due while the mark stands ends as
+  `invalidated` with a note on the thread. Held until the thread is reopened, it would
+  run at a time the person never chose.
+
+Work artifacts belong to the Project, not the thread, so the mark does not
+lock them; changes from the thread happen in turns, which it refuses. A turn
+already running when the mark lands finishes normally.
+
+## Delivery and cloud-account scope
+
+**Delivery (publishing to a user-owned target) is dormant.** The ship service
+and its journaled events exist, but the host wires no target source, no
+artifact observer that saw a build produced, and no issuer of the per-act
+approval bound to the exact target, revision, and build (the host's workspace
+wiring, `apps/server/src/wiring/workspace.ts`, passes an empty target list,
+`observedArtifact` and `approval` that return nothing, and a publish path that
+fails). A ship integration never receives a secret: it names a credential
+reference, and the host hands it a bounded, purpose-scoped handle at use. The renderer shows Delivery only when a thread has an
+enabled target (`hasActionableDelivery`), so it stays absent. It stays absent
+until all three exist; a standing grant never substitutes for the per-act
+approval.
+
+**Machines in the person's own cloud account** (maintainer decision,
+2026-11-14; partly built). A delivery target may also be a machine Octant
+creates in the person's own cloud account, through a credential reference the
+credential broker holds. It appears as a
+[Server Project](server-projects.md#machines-in-the-persons-cloud-account)
+and can be suspended and resumed by the person. A cloud machine target plugin
+does the provider work; every act is the person's, server-enforced and
+journaled, and destroying asks once. Built: the seam and the host lifecycle;
+no target plugin ships. Octant operates no hosted machines of its own; an
+Octant-operated hosted service stays out of scope
+([Current Release Boundary](../architecture.md#current-release-boundary)).

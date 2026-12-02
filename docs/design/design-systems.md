@@ -199,3 +199,26 @@ existing folder, and refuses to replace a file that exists.
 - `apps/web/src/projects/ProjectDesignSystemSection.test.tsx`: list, drawn
   tokens, saves over the opened revision, a stale save keeps the draft,
   create, and swapping the Project's design system.
+
+## Brand kits and design systems
+
+Any Project may hold a **brand kit**: named colour, font, radius, and spacing
+tokens that designs draw with under the Canvas `brand` theme. It lives on the
+Project record as `brandKit`, is set by `change-project-brand-kit`, and is
+journaled as `project.brand-kit-changed@1`; absent means no kit. The domain
+validates every value with the same rule a design's own brand passes
+(`designBrandTokenRefusal`), so nothing a kit holds can end a stylesheet
+declaration or load a resource. A kit carries no filesystem, shell, or provider
+authority, so Chat Projects hold one too. See [Canvas](canvas.md) for how
+it reaches an agent and a frame.
+
+A Work or Code Project's **design system** is a `DESIGN.md` in its folder,
+whose content is read from the file and never stored on the record or
+journaled. Which file speaks for the Project (or none) is the person's choice,
+kept on the record as `designSystem` and journaled as
+`project.design-system-changed@1`; without one, the top-level file does. Every
+Work and Code turn is told to follow it and carries the Project's own file as
+keyed standing context; Canvas designs draw with its tokens, which take the
+place of the brand kit when present, and a Canvas that follows it (Canvas
+schema version 28) draws its typed blocks' colours from it. A local window or a device the host's own person paired lists, reads, creates, or saves one (maintainer decision, 2026-11-12), a save replaces only the revision it was opened at, and no read or
+write follows a link. See [Project design systems]() for this product context and [Repository lessons](../architecture.md#repository-lessons) for reviewed edits to instruction files.

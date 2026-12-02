@@ -5605,3 +5605,335 @@ are owned by [Nightly's page editing menu rules](nightly-app.md#standard-page-ed
 
 The desktop's own text editing menu uses Chromium's edit flags and
 fixed native roles; embedded browser frames cannot contribute workspace menus.
+
+## Default Projects and folders
+
+A Work or Code thread started without a chosen Project lands in the mode's
+**default Project**: the host provisions `<default folder>/Work` or
+`<default folder>/Code` on first use, binds it as an ordinary Project marked
+`origin: "default-folder"`, and reuses it after. The default folder is the
+`defaultFolder` shell setting (`~/Octant` unless changed, always inside the
+user's home, and stored by its real path when chosen; see
+[host reads of a bound root](../architecture.md#security-and-authority)), and artifact files
+mirror under its `Artifacts` subfolder until a mirror setting says otherwise. It sits at the top of home rather than in
+`~/Documents`, which macOS guards with a privacy prompt. Work always offers its
+default Project. Code has one choice, the `requireGitRepository` setting ("Code
+needs a Git repository", on by default). Off, a Code thread may start in a
+folder that is not a repository on a `plain-folder` checkout whose head is
+`none`, and that includes the Code default Project; every Git-backed feature
+reports itself unavailable there rather than inventing a revision. On, both are
+refused.
+
+The default-folder wire value preserves the host's native absolute spelling:
+POSIX paths or Windows drive-absolute paths. Drive-relative paths, UNC/device
+namespaces and NUL bytes are refused. Decoding a path does not admit filesystem
+access: the host still checks its own native absolute form, resolves the actual
+ancestors and enforces the existing inside-home rule. A Windows value received
+on another platform is not reinterpreted as a local folder.
+
+The default folder used to be `~/Documents/Octant`, and threads without a
+Project in Code had a separate `allowDefaultFolderThreads` switch beside the Git
+requirement. A stored folder is kept, so an install that stored
+`~/Documents/Octant` keeps it; only an install that never stored one follows
+the new default. A window saves shell settings whole, filled-in folder
+included, so in practice any install that saved a setting while the old default
+was in effect stored it. Default Projects already bound under the old folder
+stay ordinary Projects with their threads, and a changed folder creates a new
+default Project beside them. Settings, journal events, and update commands that
+still carry `allowDefaultFolderThreads` decode, and the switch is dropped: the
+Git requirement each install stored is the one choice it keeps. The host only
+ever stored that switch on with Git not required, so on-and-on never existed;
+an install that had Git off and the switch off now also offers the Code
+default Project, which is the one combination the single choice cannot keep.
+
+Code task creation accepts a plain-folder checkout when the server admits it under
+Code settings. The renderer preserves its proposed branch as delivery intent without
+claiming a checked-out branch; detached Git checkouts remain refused. Git-dependent
+actions continue to report unavailable for plain folders.
+
+## Project scaffolds and colour
+
+A **project scaffold** is a curated catalog entry with a pinned generator, run
+as an ordinary approval-gated Code operation. A moving version fails to
+decode. The host composes the command line from the catalog record and one
+directory name; an entry adds no flag, path, or shell fragment. The directory
+is one segment with no separators, traversal, leading dot, or leading `-`, and
+an existing name refuses the run. Plan refuses a scaffold. It runs confined
+with network allowed, caches in a private directory, installs no
+dependencies, and is never reported created unless it exits cleanly.
+
+Every Project, in any mode, may carry one optional **colour**: a theme palette
+role (red, orange, yellow, green, teal, blue, purple, or pink) the person picks
+as the Project's identity. It lives on the Project record and is journaled as
+`project.color-changed@1`, so every client sees the same colour. Absent means no
+colour was picked and reads as a neutral mark; older Projects and events replay
+without it. `change-project-color` carries the role, or `null` to clear it, and
+follows the same rules as a rename: an archived Project refuses it, and a change
+that would leave the colour as it is journals nothing. The colour grants no
+authority and carries no status.
+
+## Projects with several folders
+
+A Work or Code Project has one **main folder** (its bound root) and any
+number of **extra folders** the person adds, up to 16 (maintainer decision,
+2026-10-31). An extra folder gets the same access as the main folder at each
+thread's [guardrail level](../architecture.md#security-and-authority). New tasks may choose an approved working folder; Code checkouts and Git remain bound to their own checkout. Built.
+
+- **Adding and removing.** Only a person adds or removes one, from the
+  Project page's folders card. Add folder… opens the native folder picker on
+  desktop (the host folder browser elsewhere), which issues the same
+  single-use binding receipt a Project's creation or relink consumes, so the
+  path is the folder's real path and an agent, a routine, or an import never
+  supplies one. `add-project-extra-folder` and `remove-project-extra-folder`
+  journal `project.extra-folder-added@1` (the folder, who added it, and
+  when) and `project.extra-folder-removed@1` (the folder, who removed it,
+  and when), each with the whole Project after the change, so replay rebuilds
+  the list. A Project journaled before the field existed replays with none.
+- **Task working folder.** At creation, the person chooses a server-issued
+  folder identity from the current Project and an optional relative subdirectory.
+  The identity binds the Project's main binding revision and the extra folder's
+  journaled addition revision; remove/re-add produces a new identity even if the
+  path and timestamp match. A request supplies no arbitrary absolute root.
+  The provider, terminal default, saved actions and new Work artifacts use this
+  choice. The composer and Environment show it. The choice is immutable for that
+  task, including its subdirectory; a different choice starts a new task. Existing
+  threads without an identity retain their main-folder/checkout interpretation and
+  their existing relative-directory control. This avoids resuming a retained native
+  session against a different root. Missing, removed, relinked or replaced working
+  folders refuse rather than redirect output. A running turn checks its selected
+  identity and physical directory until settlement and cancels on revocation.
+  An extra working folder is shared, including for a child worktree. Code Git,
+  PRs, changed-file receipts and Review still describe that thread's primary
+  checkout only; the UI states that limit.
+- **What can be a folder.** The home folder is an extra folder only once the
+  person confirms its warning (under
+  [Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority);
+  built): the add command answers a home folder with
+  `project-extra-folder-needs-confirmation`, the warning, and a fresh
+  single-use receipt for the same folder, window and Project type in place of
+  the spent one, and only a resend with `confirmHomeFolder` spends it. Under
+  the Project's Strict the home folder is refused without the warning,
+  confirmed or not. The confirmed home folder may hold the main folder and the other extra folders;
+  its credential folders stay denied for every confined launch, because the
+  secret guard's denials follow every folder grant. Relinking the main folder
+  inside it is refused until it is removed. The domain policy refuses any
+  folder above home, a system folder (`/`, `/System`, `/Library`, `/usr`,
+  `/etc`, `/private`, `/Volumes` itself and their peers) or a folder inside
+  a system-owned tree, a credential folder in home (`.ssh`, `.aws`,
+  `.azure`, `.gnupg`, `.kube`, `.docker`, `.password-store`,
+  `.config/gcloud`, `.config/gh`, `Library/Keychains`), anything inside or
+  containing one of those, the main folder, a folder inside or around the
+  main folder or another extra folder, and a seventeenth. Relinking the main
+  folder onto or around an extra folder is refused until that folder is
+  removed. A Chat Project has no folders.
+- **What the folders grant.** Every place that confines a thread treats
+  main and extra folders as the Project: the OS profiles give each extra
+  folder exactly the main folder's rule at that level (Seatbelt reads, and
+  writes or a trailing write denial; Bubblewrap a writable or read-only
+  bind), Claude's sandbox lists them in its read and write allow lists and
+  its `additionalDirectories`, Codex's wrapped profile and its approval
+  scope include them, OpenCode's session rules allow reaching them as a
+  folder of the session rather than an outside directory, ACP and Pi
+  profiles bind them, and the Octant Harness file tools accept an absolute
+  path in one, and Octant Shield's fast rules allow reads and edits in one
+  as in the main folder (its command rules keep to the main folder). Plan
+  reads them and writes none, as it does the main folder.
+  Full access stays unwrapped. The deny rules for secrets and the
+  `DEFAULT_DENY_READ_PATHS` refusal of ancestor roots apply to extra folders
+  unchanged. A folder missing on disk at launch is left out of the profile
+  rather than failing it. The lease or connection a runtime reuses is keyed
+  by its folders, and a change applies from the next turn. A Codex thread
+  that resumes after its folders changed first closes the idle lease of the
+  same root and mode that still holds it, as after a posture change.
+- **What the agent is told.** The runtime only sees its working directory,
+  so each Work and Code turn carries an instruction naming the extra folders
+  by absolute path and saying that commands, Git and checkouts start in the
+  main folder.
+- **Code.** A Code Project's main folder may be a Git repository or a plain
+  folder containing Git repositories (even when requiring a Git repository on
+  creation, a plain folder holding at least one discovered repository binds; an
+  empty plain folder without repositories is still refused when that check is
+  on). Repository discovery inspects the main folder, each granted extra folder,
+  and up to two levels beneath them without following symbolic links, skipping
+  hidden folders, dependency directories, and nested linked worktrees, capped at
+  16 repositories (`truncated: true` when more exist); committed submodules
+  (`HEAD:.gitmodules`) are listed under their parent repository without becoming
+  standalone repositories, and `.code-workspace` files offer outside folders
+  through the same single-use extra-folder picker receipt (never granting them
+  automatically; outside folders failing `extraFolderRefusal` are refused).
+  Multi-repository Code threads work both on current checkouts and in linked
+  worktree sets, carrying optional `linkedCheckouts` (up to 15) alongside their
+  primary checkout; single-repository Projects emit no `linkedCheckouts` field,
+  use the unchanged single-repo worktree path and receipt directory, and show no
+  repository picker. Each thread reaches its primary checkout and current
+  `linkedCheckouts` for Git observation, diff, stage, unstage, discard, commit,
+  push, branch switching, and pull-request operations (one repository at a time
+  via a repository picker in Diff and Git/PR, and grouped by repository in a
+  turn's changed-files card), while child runs, workers, automations, and Canvas
+  images remain primary-only and revoking an extra folder revokes root
+  resolution for repositories inside it.
+  Starting a managed worktree thread with `repositories` creates a linked
+  worktree set under one shared thread folder inside the confirmed managed
+  worktree root (one linked worktree per chosen repository on the same branch
+  name so relative sibling paths such as `../lib` keep working), without ever
+  binding the shared thread folder itself as a write root. Before creating any
+  worktree, the host checks branch-name collisions across every chosen
+  repository and issues one managed-root grant per repository. Worktree-set and
+  member receipts live in their own `managed-worktree-set-receipts` directory so
+  single-repository receipts and purge checks stay strictly isolated; any
+  creation failure rolls back already-created members in reverse order, and
+  per-thread roots resolve only while every member receipt is `ready`. For a
+  worktree-set thread, the turn's bound root is the primary repository's linked
+  worktree and its extra bound roots are the other members' linked worktrees
+  in place of their original repository folders (plus any unlinked extra
+  folders), so the original checkouts of chosen repositories are never writable
+  by the confined turn and only host Git launches receive each member's common
+  `.git` after verifying the reciprocal linked-worktree proof. Once every member
+  is `ready`, the host runs non-recursive `git submodule update --init` with
+  hooks (`core.hooksPath=/dev/null`) and `file` transport
+  (`protocol.file.allow=never`) disabled; an initialization failure leaves the
+  thread usable and surfaces a **Try again** action alongside the checkout's
+  submodule listing (state and commit pointer diff; committing and pushing
+  inside submodules stay deferred).
+  Archiving or removing a worktree set is all-or-nothing across every member
+  (locking member receipts in receipt order; every member must be clean,
+  delivered on archive, and idle, or nothing is removed). Any worktree holding
+  an initialized submodule is never force-removed: archive, cleanup, and Remove
+  refuse and name the submodule so unpushed submodule commits survive.
+  Confirmed thread erase still deletes the set's member worktrees, shared folder,
+  and verified linked-worktree Git admin directories (submodule commits
+  included) after warning explicitly that initialized submodule commits will be
+  deleted. In v1, restorable/automatic cleanup refuses worktree sets (and
+  submodules), file rewind on a worktree set covers the conversation only, and
+  forking or moving a worktree-set thread to another computer is refused with a
+  clear explanation; Settings › Code › Worktrees lists archived worktree sets
+  alongside single-repository worktrees.
+  Language services, debug sessions and repository tests also
+  cover an extra folder: a file there is named by its absolute path, and the
+  root authority places it in one of the Project's current extra folders (and
+  refuses any other absolute path) after resolving the checkout, so a window,
+  thread or checkout the main authority refuses reaches no extra folder. A
+  language server or debug adapter for such a file runs with the folder as its
+  own bound root, in a server keyed by the folder; the folder has no file
+  watch, and a debug session's breakpoints and stack frames belong to the
+  folder its program runs in, so one session never spans two folders. Test
+  discovery also reads each existing extra folder's `package.json` and
+  `.octant/tests.json`, with ids of their own and the folder's absolute path
+  as the working directory; a run starts there, with that folder as its root
+  for artifacts, and the sandbox binds the folder as it binds the checkout. Octant's own shell port
+  for the harness starts in the main folder but reads and writes each extra
+  folder as it does the main one, and the ACP client file and terminal tools
+  accept an absolute path or working directory inside an extra folder and
+  bind every Project folder for the command they launch; a path outside all
+  of them is refused. The editor and the Files explorer open, read and save
+  a file in an extra folder under the same checkout authority and the same
+  confinement as the checkout's own: the request names the file by absolute
+  path, the root authority places it in one of the Project's current extra
+  folders after resolving the checkout, and the folder is then the file's
+  root. The explorer lists each extra folder as its own tree beneath the
+  checkout's, labelled with the folder's last component. The explorer watches
+  the checkout and all sixteen eligible extra folders over one shared authenticated
+  stream per thread/window authority. Duplicate views share that stream; the host
+  shares an OS watcher for the same physical root. Each notice identifies its root
+  and names paths relative to it. The host rechecks the current binding and folder
+  membership before registration and delivery; removal or relink ends the stream.
+  Reconnection and truncated notices reconcile every visible tree. Language services
+  watch extra roots too and reconcile open documents after a dropped watch.
+  Requests may name only the checkout or an exact current extra root; a child path
+  is refused. A save there is
+  journaled like any other save of the thread.
+- **Terminals and Project actions.** A Project terminal starts in the main
+  folder unless the person picks an extra folder. A saved action previews its
+  host-resolved task working folder when selected, otherwise the active checkout
+  in a Code thread. Work task actions and new terminals use their task folder;
+  Project-level actions without a task use the main folder. The action's directory is relative to that
+  folder. Explicit picks accept only the main folder or an extra folder the
+  Project record lists, compared as the exact path. See the Project actions
+  rule under [Security and authority](../architecture.md#security-and-authority). Every Project terminal
+  binds all of the Project's folders that exist like the main folder, so the
+  shell can move between them; the pick only chooses where it starts. The
+  header's action buttons offer the pick
+  once a Project has an extra folder. A Code thread's terminal binds every
+  Project folder that exists as a Project terminal does, and its start command
+  may name an extra folder to start in, compared as the exact path the Project
+  lists; the host refuses any other, and a folder missing on disk is left out
+  of the binding. The Terminal tab's menu offers **Restart in** each extra
+  folder (a Project with none shows no pick, and Plan shows none). The pick
+  opens a confirmation naming the destination and explaining that restart stops
+  the shell and every command running in it. Only an explicit confirmation stops
+  it; Cancel preserves it, and New terminal offers a separate shell when available.
+  This terminal-only choice does not change the task's recorded working folder.
+  The first terminal a task opens starts in its recorded working directory.
+- **Work files.** A path relative to the main folder is always the main
+  folder's; a file in an extra folder is named by its absolute path, and the
+  host honours an absolute path only inside one of the Project's current
+  extra folders, never anywhere else. The Work Files listing walks the main
+  folder and then each extra folder under the same confinement and bounds,
+  names an extra folder's entries by absolute path, and opens one through a
+  preview token that resolves to that folder. The Work overview's folder
+  list adds each extra folder's top level after the main folder's, sharing
+  the item limit and naming each by its last component, so it carries no
+  host path. A turn's record of the files that changed while it ran watches
+  every folder the same way, so a file written in an extra folder lists as
+  Work's own. An artifact the host creates for a Work thread takes a name with
+  no path and is placed in the folder that thread works in: its working
+  directory relative to its selected approved root, read from the thread by
+  the host and never from the create request. Without a thread it goes to the
+  main folder. The artifact's record retains its folder identity and relative
+  destination, so revise, rename, conversion, export and preview continue there
+  after replay; a later thread change cannot retarget it. Removing/re-adding or
+  relinking that root refuses these operations without a fallback. Legacy records
+  without an identity retain their main-folder interpretation.
+- **`@file` picker and Code search.** A mention is the main folder's relative
+  path or the absolute path of a file inside one of the Project's current
+  extra folders; the host reads an absolute path only there and reports any
+  other as out of root. The picker lists each existing extra folder with the
+  main folder under the same confinement and root identity checks, and the
+  Code picker offers those files by absolute path. Code search walks the
+  checkout and then each extra folder under the shared budgets, and a match
+  there carries its folder; choosing it opens the file in the editor by the
+  folder's path joined to the match's.
+
+## Zen assistant tool
+
+Zen's assistant arranges the Zen space in front of its window through one
+family, `octant_zen`, offered only to the Chat thread bound as that space's
+assistant on that window ([Workspace]()); no other thread,
+and no other window's space, is reachable through it.
+
+- **Operations.** `get-space` returns the space's version, its dimming and
+  element opacity, and each element's id, kind, title, geometry, stacking, and
+  whether it is minimized, and nothing of what a note, checklist, or pinned
+  thread says. `search-threads` finds threads this window can open, and
+  `pin-thread` pins one as a card. `create-widget` adds an empty Notes,
+  Checklist, or Timer widget, the only kinds the assistant creates.
+  `place-element` moves, resizes, focuses, minimizes, restores, or removes an
+  element, and `update-appearance` changes dimming and element opacity. `help`
+  returns the full usage without touching the space.
+- **Recipes.** Nothing creates a recipe widget: the tool has no operation that
+  proposes one, and the host refuses a caller that tries to place one. A
+  recipe card a space saved before stays readable: it shows, moves, minimizes,
+  and can be removed, and its record still replays from the journal.
+  Rationale: a placed recipe only listed its primitive names and static field
+  values, so the preview and confirm pipeline protected nothing a person could
+  use (maintainer decision, 2026-11-30).
+- **Versions.** Every change names the version it applies to
+  (`expectedVersion`) and returns the new one. A change against an out-of-date
+  version changes nothing and comes back as a `conflict` carrying the space's
+  current version, so a model reads the space again and retries rather than
+  failing blind. `get-space` is how a model learns the version and element ids
+  before its first change.
+- **Authority.** The host decides every call against the window's own space and
+  the assistant binding; input naming a window or space is refused. A timer
+  runs at most eight hours (25 minutes by default).
+  A successful result is journaled as outside content under `octant_zen`; the
+  seven tools it replaced were journaled under their own `octant_zen_*` names,
+  which still read.
+- **Plugin switch.** Zen is a bundled first-party plugin (`zen`, a `ui-surface`
+  component allowed in every mode) that is on by default. While it is off, the
+  host refuses every `/api/zen` route, including the background routes, with a
+  typed `plugin-disabled` result, offers no `octant_zen` tool to any thread, and
+  the renderer cannot open Zen. Switching it off deletes nothing: layouts,
+  backgrounds, focus zones, and events stay on disk and reappear when it is
+  turned back on. The built-in background catalog stays in the host because app
+  backdrops use it too.

@@ -1897,3 +1897,136 @@ thread's authority, level or Done.
   next message is off, Tab offers neither. A start screen's composer asks "Ask anything…" in every mode, because a
   first-time person has not started a conversation to reply to. Neither
   changes while a response runs, and accessible input labels remain stable.
+
+## Agent task display
+
+Providers that report their own task plans (Claude, Codex, ACP, OpenCode) emit
+`task-progress` runtime events, and the host journals them. Claude's plan
+comes from its task tools (`TaskCreate`, `TaskUpdate`, `TaskList`, `TaskGet`),
+which Claude Code uses by default, or from its older `TodoWrite` checklist
+where the runtime still offers it. The driver offers both in every posture,
+Plan included, and lets them run unasked, because they change only Claude's
+own session state (no file, shell, network, or person). A `TodoWrite` call
+restates the whole list, and a task id follows a list position, so the panel
+keeps Claude's latest order and wording. A task tool call changes one task,
+so the driver keeps the session's list, applies each call's result (the
+runtime assigns ids and returns them only there), and restates the whole list
+after each; a resumed session's first turn opens with the list Claude stored
+for it (maintainer decision, 2026-11-14;
+[Provider runtimes](provider-runtimes.md#claude-code) owns the detail).
+
+`task-progress` adds or updates one task. Because every one of these providers
+restates its whole plan, each restatement ends with a `task-list` event naming
+the ids the plan now holds, in order (at most 64, the per-turn task cap). Each
+surface keeps only those tasks, in that order, so a step the provider drops
+leaves the panel, a moved step moves, and an empty list clears it. `task-list`
+belongs to the `taskProgress` capability: a driver that reports it supported
+may send either kind. Code journals it as its own operation event; Chat and
+Work fold it into the list they already journal whole. A journal written before
+`task-list` existed holds only `task-progress` and replays exactly as it did,
+dropped steps included.
+
+An Octant Harness lead keeps its list with Octant's own `todo-write` tool, and
+the Harness loop reports it the same way: when the runner answers a
+`todo-write` call without error, the loop emits one `task-progress` per item
+(pending, in progress, done as completed) and a closing `task-list`, keeping a
+row's id by its place in the list as Claude's mapper does. A refused call
+replaced nothing, so it reports nothing. The list stays on the harness
+session too, as the Task list below describes.
+
+Settings reports task progress supported for a Harness endpoint instance
+(OpenAI-compatible, Anthropic-compatible, Azure AI Foundry, Bedrock, Ollama,
+or an outside Harness endpoint) once one of its models has passed Verify
+tools, because only such a model is offered `todo-write`; before that it
+reports the driver's own answer. The host adds this when it reports the
+instance (`hostedProviderCapabilities`, applied to the registry snapshot and
+the probe result), so the runtime-integration facts list task progress too.
+The driver's own probe still reports `taskProgress` unsupported. Rationale:
+provider-sdk conformance holds a driver that claims an event-backed
+capability to emitting that event in every scripted turn, and a Harness
+endpoint's scripted turns call no tool. Claiming it in the driver would mean
+scripting `todo-write` into every endpoint fixture or loosening that check
+for every provider, while the reported card answers what a person needs to
+know.
+
+Each thread surface shows the agent's restated plan as a live "N of M tasks
+completed" panel while any task is open or the turn is still writing: Code from its journaled
+operation events, Chat from `ChatAttempt.tasks` carried on
+`chat.attempt-updated@1`, and Work from `WorkTurnState.tasks` journaled on
+`work.turn-updated@1` with a live `turn-tasks` stream frame. The panel is a
+projection of journaled state, never a renderer-owned plan; per-step detail
+stays in the transcript's activity rows.
+
+## Tool calls in Chat and Work
+
+Every mode shows a turn's tool calls as the same compact group in the
+transcript (see [DESIGN.md](../../DESIGN.md) Transcript). Code replays them from
+its journaled `tool-activity` events. Chat and Work record exactly the same
+step per tool call and nothing more: the provider's tool call id, the tool
+name, a state (`started`, `running`, `completed`, `failed`), and an optional
+progress or result message of at most 2048 bytes, redacted before it is kept.
+The step carries no tool input and no tool output, except the `published` page
+a call put outside this host (its `https` address and title, and the host's
+own snapshot of the file it sent; today only a Claude artifact), which Code's
+`tool-activity` and its conversation steps carry too and the transcript shows
+as a link card beside the drawn snapshot. A call's input and output are kept
+apart from the step, as [Tool-call records](../architecture.md#tool-call-records) describes. A
+turn keeps its steps in arrival order up to the tool-step limit and sets a
+truncated flag when it called more; the calls past the limit still run and
+have no row.
+
+- **The tool-step limit is a setting** (maintainer decision, 2026-11-13).
+  Settings › Limits › Tool steps holds two numbers (and, beside them, the count of turns a runtime may start by itself inside a held turn; [Provider runtimes](provider-runtimes.md)): **Tool steps kept
+  per turn** (`toolStepsPerTurn`, 1 to 4,096, default 64) for a turn below
+  Full access, and **Tool steps kept per turn at Full access**
+  (`fullAccessToolStepsPerTurn`, 0 to 4,096, default 0). At Full access 0 is
+  off: every call is kept, and the spend ceiling is what bounds the turn; a
+  person may set a number there too. The level read is the level the turn
+  runs at, so a Work turn a caller's ceiling holds below a Full access
+  thread's level keeps the lower level's limit. Chat has no Full access. The
+  host reads the setting when a turn starts. Spend ceilings and every other
+  hard line are unchanged. Rationale: a count of rows protects nothing a
+  person cannot get back, so it is a default; the bytes it used to cost are
+  gone with the next rule. A turn's event budget follows the same setting
+  (maintainer decision, 2026-11-14, replacing the fixed 4,096-event stop of
+  2026-11-13): the budget is 64 discrete runtime events (streamed text does
+  not count) for each tool step the turn's limit keeps, so the default 64
+  steps give the 4,096 events a turn had, and a limit that is off (Full
+  access at 0, the default there) gives none. The budget stops a Work or
+  Code turn only under Strict (maintainer decision, 2026-11-25): outside
+  Strict the turn keeps running past it and nothing is journaled for it. A
+  Chat turn still stops at it. The spend ceiling, the stalled-turn limit, the streamed-output budget
+  and Stop still bound it. Code reads the same two numbers by the level its
+  turn runs at. No ceiling ends a turn the person did not choose to bound.
+  Memory stays bounded without the count: the answered-request ids a runner
+  keeps to refuse a repeat, and the tool names Code carries to a call's
+  outcome, forget their oldest settled entries past 4,096
+  (`AnsweredRequests` in `apps/server/src/providers/turnBudget.ts`).
+- **A step is journaled and streamed as a change.** Chat journals each tool
+  event as `chat.attempt-tool-step@1`, carrying the one step that changed
+  (none when the list only became truncated) and the attempt's `updatedAt`;
+  the projection puts it on the attempt by its tool call id, and every whole
+  `chat.attempt-updated@1` journaled afterwards carries the list. The frame
+  goes to a subscriber that asks with `toolSteps=1`; any other subscriber
+  receives the whole attempt read back from the projection, as for an
+  appended delta. Work journals the list once, with the settled
+  `work.turn-updated@1`, and its live feed sends a `turn-tool-step` frame for
+  the one step that changed; a view that joins late or falls behind reads the
+  whole list from the transcript snapshot. The `turn-tools` frame, which
+  restated the list, is no longer sent and stays in the contract so a client
+  still reads a host that sends it. A live frame carries a published page's
+  link but not its snapshot (up to 256 KiB); the snapshot arrives with the
+  settled turn. A settled Work turn too heavy for one stream frame (160 KiB,
+  which thousands of steps reach) is replaced on the wire by
+  `snapshot-required`, so the view reads the transcript instead of refusing
+  the same frame at every reconnect. Rationale: each tool event used to
+  restate the whole list, in Chat's journal and in Work's live frame, so the
+  bytes grew with the square of the limit.
+
+Chat carries the steps as `ChatAttempt.toolSteps`; Work carries them as
+`WorkTurnState.toolSteps`. They live on the
+attempt or turn record, so they are thread content and purging the thread
+removes them with it. Both fields are optional, so a turn saved before they existed
+still decodes, and the group draws nothing for a turn that called no tool. This
+changes rendering and recording only; Chat's and Work's authority, and Work's
+shell posture, are unchanged.
