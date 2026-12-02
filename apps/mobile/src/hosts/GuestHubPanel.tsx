@@ -15,6 +15,7 @@ import { PairingCodeScanner } from "./PairingCodeScanner";
 import type { MobileHostRegistry } from "./HostRegistry";
 import {
   finishGuestJoin,
+  withAbortSignal,
   type GuestHubState,
   type GuestHubStore,
   type GuestSpokeRefusal,
@@ -43,6 +44,7 @@ type GuestPhase =
       readonly hubName: string;
       readonly comparisonCode: string;
       readonly finish: () => ReturnType<Parameters<typeof finishGuestJoin>[0]["finish"]>;
+      readonly attempt: AbortController;
       readonly unlock?: UnlockKeyIdentity;
       readonly notice?: string;
     }
@@ -77,12 +79,22 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
   const deviceLabel = props.deviceLabel ?? `${MOBILE_PRODUCT_NAME} Mobile`;
   const onJoinedRef = useRef(onJoined);
   onJoinedRef.current = onJoined;
-  const checking = useRef(false);
+  const activeCheck = useRef<AbortController | undefined>(undefined);
   const lifetime = useRef(new AbortController());
+  const resetAttempt = useCallback(() => {
+    lifetime.current.abort();
+    activeCheck.current = undefined;
+    const next = new AbortController();
+    lifetime.current = next;
+    return next;
+  }, []);
   useEffect(() => {
     const current = new AbortController();
     lifetime.current = current;
-    return () => current.abort();
+    return () => {
+      lifetime.current.abort();
+      activeCheck.current = undefined;
+    };
   }, []);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
@@ -151,7 +163,8 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
   );
 
   const begin = async (hubCode: string) => {
-    const signal = lifetime.current.signal;
+    const attempt = resetAttempt();
+    const signal = attempt.signal;
     setPhase({ kind: "working" });
     let unlock: UnlockKeyIdentity | undefined;
     if (asOwner && unlockKey !== undefined) {
@@ -173,7 +186,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
       const started = await joinHubAsGuest({
         code: hubCode,
         deviceLabel,
-        transport: mobilePinnedListenerTransport,
+        transport: withAbortSignal(mobilePinnedListenerTransport, signal),
         webBuildVersion: mobileBuildVersion(),
         deviceKeyStore,
         ...(unlock === undefined ? {} : { ownerUnlockPublicKey: unlock.publicKey }),
@@ -188,6 +201,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
         hubName: started.hubName,
         comparisonCode: started.comparisonCode,
         finish: started.finish,
+        attempt,
         ...(unlock === undefined ? {} : { unlock }),
       });
     } catch {
@@ -197,9 +211,10 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
 
   const check = useCallback(
     async (current: Extract<GuestPhase, { kind: "comparing" }>) => {
-      if (checking.current) return;
-      checking.current = true;
-      const signal = lifetime.current.signal;
+      const attempt = current.attempt;
+      const signal = attempt.signal;
+      if (signal.aborted || activeCheck.current === attempt) return;
+      activeCheck.current = attempt;
       try {
         const outcome = await finishGuestJoin({
           finish: current.finish,
@@ -210,8 +225,9 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
           deviceKeyStore,
           registry,
           removeHost,
+          signal,
         });
-        if (signal.aborted) return;
+        if (signal.aborted || outcome.status === "canceled") return;
         if (outcome.status === "waiting") {
           const { notice: _cleared, ...base } = current;
           setPhase({ ...base });
@@ -235,7 +251,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
           });
         }
       } finally {
-        if (!signal.aborted) checking.current = false;
+        if (activeCheck.current === attempt) activeCheck.current = undefined;
       }
     },
     [deviceKeyStore, deviceLabel, guestHubStore, registry, removeHost],
@@ -325,9 +341,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
           <Pressable
             accessibilityRole="button"
             onPress={() => {
-              lifetime.current.abort();
-              lifetime.current = new AbortController();
-              checking.current = false;
+              resetAttempt();
               setPhase({ kind: "idle" });
             }}
             style={styles.link}

@@ -2,11 +2,32 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RemoteDeviceKeyStore } from "@octant/client-runtime";
+import {
+  NO_LISTENER_PIN,
+  type HubMemberId,
+  type RosterMember,
+  type SignedHubRoster,
+} from "@octant/contracts";
+import { decodeStableHostId } from "@octant/contracts/remote-access";
+import {
+  createGuestSigner,
+  type GuestHubRecord,
+  type GuestJoinFinish,
+  type RemoteDeviceKeyStore,
+  type RemotePairingApproval,
+} from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { fonts } from "../../design-system/tokens";
-import type { MobileHostRegistry } from "./HostRegistry";
-import type { GuestHubStore } from "./hubGuestFlow";
+import {
+  createInMemoryMobileHostRegistryStorage,
+  createMobileHostRegistry,
+  type MobileHostRegistry,
+} from "./HostRegistry";
+import {
+  createGuestHubStore,
+  type finishGuestJoin as finishGuestJoinFn,
+  type GuestHubStore,
+} from "./hubGuestFlow";
 import type { PhoneUnlockKey } from "./ownerUnlockKey";
 import { GuestHubPanel, type GuestHubPanelProps } from "./GuestHubPanel";
 
@@ -24,6 +45,7 @@ const harness = vi.hoisted(() => {
     },
     joinHubAsGuest: vi.fn(),
     finishGuestJoin: vi.fn(),
+    realFinishGuestJoin: undefined as typeof finishGuestJoinFn | undefined,
   };
 });
 
@@ -50,10 +72,14 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   joinHubAsGuest: (...args: unknown[]) => harness.joinHubAsGuest(...args),
 }));
-vi.mock("./hubGuestFlow", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./hubGuestFlow")>()),
-  finishGuestJoin: (...args: unknown[]) => harness.finishGuestJoin(...args),
-}));
+vi.mock("./hubGuestFlow", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./hubGuestFlow")>();
+  harness.realFinishGuestJoin = actual.finishGuestJoin;
+  return {
+    ...actual,
+    finishGuestJoin: (...args: unknown[]) => harness.finishGuestJoin(...args),
+  };
+});
 vi.mock("./PairingCodeScanner", () => ({ PairingCodeScanner: () => null }));
 vi.mock("../session/mobileBuildVersion", () => ({ mobileBuildVersion: () => "0.1.0" }));
 vi.mock("../../design-system", async () => ({
@@ -277,5 +303,258 @@ describe("GuestHubPanel", () => {
     expect(fp instanceof HTMLElement ? window.getComputedStyle(fp).fontFamily : "").toContain(
       fonts.mono,
     );
+  });
+
+  async function hubFixture(suffix: string, name: string, ip: string) {
+    const hubMemberId = `00000000-0000-4000-8000-${suffix.padStart(12, "0")}` as HubMemberId;
+    const guestMemberId =
+      `00000000-0000-4000-8000-${`${suffix}9`.padStart(12, "0")}` as HubMemberId;
+    const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+      "sign",
+      "verify",
+    ]);
+    const signer = await createGuestSigner({ memberId: String(guestMemberId), keyPair });
+    const members: ReadonlyArray<RosterMember> = [
+      {
+        memberId: hubMemberId,
+        name,
+        role: "hub",
+        identityKeyFingerprint: suffix.repeat(64).slice(0, 64),
+        listenerPin: "b".repeat(64),
+        privateNames: [],
+        addresses: [ip],
+        listenerPort: 8443,
+        owner: false,
+      },
+      {
+        memberId: guestMemberId,
+        name: "Phone",
+        role: "guest",
+        identityKeyFingerprint: "9".repeat(64),
+        listenerPin: NO_LISTENER_PIN,
+        privateNames: [],
+        addresses: [],
+        owner: false,
+      },
+    ];
+    const roster: SignedHubRoster = {
+      roster: { sequence: 2, members, standbyOrder: [], failoverAfterSeconds: 300 },
+      signedBy: { kind: "hub", memberId: hubMemberId },
+      signature: "signature",
+    };
+    const origin = `https://${ip}:8443`;
+    const record: GuestHubRecord = {
+      hub: {
+        memberId: String(hubMemberId),
+        name,
+        origin,
+        pin: `sha256-HUB-${suffix}`,
+        rosterSigningPublicKey: "key",
+      },
+      selfMemberId: String(guestMemberId),
+      deviceKeyId: `paired-key-${suffix}`,
+      roster,
+    };
+    const approval: RemotePairingApproval = {
+      ticketId: `ticket-${suffix}`,
+      hostId: decodeStableHostId(String(hubMemberId)),
+      deviceId: `11111111-1111-4111-8111-${suffix.padStart(12, "0")}`,
+      credentialGeneration: 1,
+      deviceKeyId: `paired-key-${suffix}`,
+      origin,
+      hostKeyFingerprint: suffix.repeat(64).slice(0, 64),
+      listenerTrust: { current: { kind: "pinned", pin: `sha256-HUB-${suffix}` } },
+    };
+    return { hubMemberId, record, signer, approval };
+  }
+
+  function delegateToRealFinishGuestJoin() {
+    harness.finishGuestJoin.mockImplementation((input: Parameters<typeof finishGuestJoinFn>[0]) => {
+      const real = harness.realFinishGuestJoin;
+      if (real === undefined) throw new Error("missing real finishGuestJoin");
+      return real(input);
+    });
+  }
+
+  it("does not persist a canceled in-flight join or overwrite a replacement join when the canceled check resolves later", async () => {
+    const oldHub = await hubFixture("1", "Old Hub", "100.101.102.103");
+    const newHub = await hubFixture("2", "New Hub", "100.101.102.204");
+    vi.useFakeTimers();
+    delegateToRealFinishGuestJoin();
+
+    let resolveOldFinish: ((value: GuestJoinFinish) => void) | undefined;
+    const oldFinishPromise = new Promise<GuestJoinFinish>((resolve) => {
+      resolveOldFinish = resolve;
+    });
+    const registry = createMobileHostRegistry(createInMemoryMobileHostRegistryStorage());
+    const guestHubStore = createGuestHubStore(createInMemoryMobileHostRegistryStorage());
+    const onJoined = vi.fn();
+    const { host } = mountPanel({ registry, guestHubStore, onJoined });
+
+    harness.joinHubAsGuest.mockResolvedValueOnce({
+      status: "awaiting-approval",
+      hubName: "Old Hub",
+      comparisonCode: "111-222",
+      finish: () => oldFinishPromise,
+    });
+    await typeCode(host, "octant-join-old");
+    await press(host, "mobile-guest-hub-start");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(find(host, "mobile-guest-hub-comparing")).not.toBeNull();
+
+    // Advance into the polling check so finishGuestJoin is awaiting oldFinishPromise.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(harness.finishGuestJoin).toHaveBeenCalledTimes(1);
+
+    // Cancel while the first join check is still in flight.
+    await press(host, "mobile-guest-hub-cancel");
+    expect(find(host, "mobile-guest-hub-code")).not.toBeNull();
+
+    // Start and complete a replacement join to New Hub.
+    harness.joinHubAsGuest.mockResolvedValueOnce({
+      status: "awaiting-approval",
+      hubName: "New Hub",
+      comparisonCode: "333-444",
+      finish: async () => ({
+        status: "joined",
+        record: newHub.record,
+        signer: newHub.signer,
+        approval: newHub.approval,
+      }),
+    });
+    await typeCode(host, "octant-join-new");
+    await press(host, "mobile-guest-hub-start");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+
+    expect(find(host, "mobile-guest-hub-joined")).not.toBeNull();
+    expect(onJoined).toHaveBeenCalledTimes(1);
+    expect((await guestHubStore.load())?.record.hub.name).toBe("New Hub");
+
+    // Now the slow canceled join's network promise finally resolves.
+    await act(async () => {
+      resolveOldFinish?.({
+        status: "joined",
+        record: oldHub.record,
+        signer: oldHub.signer,
+        approval: oldHub.approval,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect((await guestHubStore.load())?.record.hub.name).toBe("New Hub");
+    const listed = await registry.list();
+    expect(listed.kind === "ok" && listed.hosts.map((entry) => entry.label)).toEqual(["New Hub"]);
+    expect(onJoined).toHaveBeenCalledTimes(1);
+    expect(find(host, "mobile-guest-hub-joined")).not.toBeNull();
+  });
+
+  it("does not let a canceled in-flight check clear the active check guard of a replacement join", async () => {
+    const oldHub = await hubFixture("1", "Old Hub", "100.101.102.103");
+    const newHub = await hubFixture("2", "New Hub", "100.101.102.204");
+    vi.useFakeTimers();
+    delegateToRealFinishGuestJoin();
+
+    let resolveOldFinish: ((value: GuestJoinFinish) => void) | undefined;
+    const oldFinishPromise = new Promise<GuestJoinFinish>((resolve) => {
+      resolveOldFinish = resolve;
+    });
+    let resolveNewFinish: ((value: GuestJoinFinish) => void) | undefined;
+    const newFinishPromise = new Promise<GuestJoinFinish>((resolve) => {
+      resolveNewFinish = resolve;
+    });
+
+    const registry = createMobileHostRegistry(createInMemoryMobileHostRegistryStorage());
+    const guestHubStore = createGuestHubStore(createInMemoryMobileHostRegistryStorage());
+    const onJoined = vi.fn();
+    const { host } = mountPanel({ registry, guestHubStore, onJoined });
+
+    // Start Old Hub join and kick off its polling check.
+    harness.joinHubAsGuest.mockResolvedValueOnce({
+      status: "awaiting-approval",
+      hubName: "Old Hub",
+      comparisonCode: "111-222",
+      finish: () => oldFinishPromise,
+    });
+    await typeCode(host, "octant-join-old");
+    await press(host, "mobile-guest-hub-start");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(harness.finishGuestJoin).toHaveBeenCalledTimes(1);
+
+    // Cancel and start New Hub join, then kick off its polling check (still pending).
+    await press(host, "mobile-guest-hub-cancel");
+    harness.joinHubAsGuest.mockResolvedValueOnce({
+      status: "awaiting-approval",
+      hubName: "New Hub",
+      comparisonCode: "333-444",
+      finish: () => newFinishPromise,
+    });
+    await typeCode(host, "octant-join-new");
+    await press(host, "mobile-guest-hub-start");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(harness.finishGuestJoin).toHaveBeenCalledTimes(2);
+
+    // Resolve the canceled Old Hub check while New Hub check is still in flight.
+    await act(async () => {
+      resolveOldFinish?.({
+        status: "joined",
+        record: oldHub.record,
+        signer: oldHub.signer,
+        approval: oldHub.approval,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(await guestHubStore.load()).toBeUndefined();
+    expect(await registry.list()).toEqual({ kind: "ok", hosts: [] });
+
+    // Re-arm the polling effect while New Hub check is still in flight: a second concurrent check must not start.
+    await act(async () => {
+      harness.appState.emit("background");
+      harness.appState.emit("active");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(harness.finishGuestJoin).toHaveBeenCalledTimes(2);
+
+    // Now finish New Hub join cleanly.
+    await act(async () => {
+      resolveNewFinish?.({
+        status: "joined",
+        record: newHub.record,
+        signer: newHub.signer,
+        approval: newHub.approval,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect((await guestHubStore.load())?.record.hub.name).toBe("New Hub");
+    const listed = await registry.list();
+    expect(listed.kind === "ok" && listed.hosts.map((entry) => entry.label)).toEqual(["New Hub"]);
+    expect(onJoined).toHaveBeenCalledTimes(1);
   });
 });

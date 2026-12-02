@@ -549,4 +549,135 @@ describe("a phone that joined a hub as a guest", () => {
     });
     expect(declined).toEqual({ status: "refused", kind: "hub-declined" });
   });
+
+  it("writes nothing to the host registry or guest hub store and admits no spokes when aborted while finish is in flight", async () => {
+    const world = await setup({ "100.101.102.104": "admit" });
+    const store = createGuestHubStore(createInMemoryMobileHostRegistryStorage());
+    const controller = new AbortController();
+    let resolveFinish:
+      | ((value: {
+          readonly status: "joined";
+          readonly record: GuestHubRecord;
+          readonly signer: typeof world.signer;
+          readonly approval: RemotePairingApproval;
+        }) => void)
+      | undefined;
+    const finishPromise = new Promise<{
+      readonly status: "joined";
+      readonly record: GuestHubRecord;
+      readonly signer: typeof world.signer;
+      readonly approval: RemotePairingApproval;
+    }>((resolve) => {
+      resolveFinish = resolve;
+    });
+
+    const pending = finishGuestJoin({
+      ...world,
+      finish: () => finishPromise,
+      deviceLabel: "Phone",
+      store,
+      signal: controller.signal,
+    });
+
+    controller.abort();
+    resolveFinish?.({
+      status: "joined",
+      record: recordWith(laptop),
+      signer: world.signer,
+      approval: hubApproval,
+    });
+
+    const outcome = await pending;
+    expect(outcome).toEqual({ status: "canceled" });
+    expect(await world.registry.list()).toEqual({ kind: "ok", hosts: [] });
+    expect(await store.load()).toBeUndefined();
+    expect(world.contacted).toEqual([]);
+    expect(world.deviceKeyStore.copyKey).not.toHaveBeenCalled();
+  });
+
+  it("aborts in-flight spoke admission and writes nothing to the host registry or guest hub store when canceled mid-admission", async () => {
+    const world = await setup({});
+    const store = createGuestHubStore(createInMemoryMobileHostRegistryStorage());
+    const controller = new AbortController();
+    const contacted: string[] = [];
+    let observedSignal: AbortSignal | null | undefined;
+    let markFetchStarted: (() => void) | undefined;
+    const fetchStarted = new Promise<void>((resolve) => {
+      markFetchStarted = resolve;
+    });
+    let resolveFetch: ((response: Response) => void) | undefined;
+    const deferredResponse = new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    });
+    const transport: PinnedListenerTransportPort = ({ origin }) => ({
+      status: "available",
+      fetch: async (_input, init) => {
+        contacted.push(origin);
+        observedSignal = init?.signal;
+        markFetchStarted?.();
+        return deferredResponse;
+      },
+    });
+
+    const pending = finishGuestJoin({
+      ...world,
+      transport,
+      finish: async () => ({
+        status: "joined",
+        record: recordWith(laptop, studio),
+        signer: world.signer,
+        approval: hubApproval,
+      }),
+      deviceLabel: "Phone",
+      store,
+      signal: controller.signal,
+    });
+
+    await fetchStarted;
+    expect(observedSignal).toBeDefined();
+    expect(observedSignal?.aborted).toBe(false);
+
+    controller.abort();
+    expect(observedSignal?.aborted).toBe(true);
+
+    resolveFetch?.(
+      Response.json({ spokeMemberId: String(id("2")), deviceId: DEVICE_ID }, { status: 201 }),
+    );
+
+    const outcome = await pending;
+    expect(outcome).toEqual({ status: "canceled" });
+    expect(contacted).toEqual(["https://100.101.102.104:8443"]);
+    expect(await world.registry.list()).toEqual({ kind: "ok", hosts: [] });
+    expect(await store.load()).toBeUndefined();
+    expect(world.deviceKeyStore.copyKey).not.toHaveBeenCalled();
+  });
+
+  it("stops before saving the guest hub state when aborted during persistence", async () => {
+    const world = await setup({ "100.101.102.104": "admit" });
+    const store = createGuestHubStore(createInMemoryMobileHostRegistryStorage());
+    const controller = new AbortController();
+
+    const outcome = await finishGuestJoin({
+      ...world,
+      registry: {
+        upsert: async (entry) => {
+          controller.abort();
+          return world.registry.upsert(entry);
+        },
+      },
+      finish: async () => ({
+        status: "joined",
+        record: recordWith(laptop),
+        signer: world.signer,
+        approval: hubApproval,
+      }),
+      deviceLabel: "Phone",
+      store,
+      signal: controller.signal,
+    });
+
+    expect(outcome).toEqual({ status: "canceled" });
+    expect(await store.load()).toBeUndefined();
+    expect(world.deviceKeyStore.copyKey).not.toHaveBeenCalled();
+  });
 });
