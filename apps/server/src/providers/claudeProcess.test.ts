@@ -129,6 +129,15 @@ function waitForExit(process: SpawnedProcess): Promise<void> {
   });
 }
 
+async function stopFixture(
+  child: SpawnedProcess,
+  signal: NodeJS.Signals = "SIGTERM",
+): Promise<void> {
+  const exited = waitForExit(child);
+  child.kill(signal);
+  await exited;
+}
+
 async function failureOf<A>(effect: Effect.Effect<A, ProviderFailure, never>) {
   const either = await Effect.runPromise(Effect.result(effect));
   expect(Result.isFailure(either)).toBe(true);
@@ -145,7 +154,7 @@ function makePort(
     confinement: passthroughConfinement,
     probeOutputBytes: 256,
     runtimeStderrBytes: 64,
-    shutdownTimeoutMs: 50,
+    shutdownTimeoutMs: 2_000,
     ...overrides,
   });
 }
@@ -484,7 +493,7 @@ describe("Claude runtime confinement", () => {
     };
   }
 
-  it("binds a Plan turn's checkout to a read-only launch that may reach its provider", () => {
+  it("binds a Plan turn's checkout to a read-only launch that may reach its provider", async () => {
     const target = fixture();
     const confinement = recordingConfinement();
 
@@ -498,7 +507,7 @@ describe("Claude runtime confinement", () => {
       env: target.environment,
       signal: new AbortController().signal,
     });
-    child.kill("SIGTERM");
+    await stopFixture(child);
 
     const launch = confinement.prepared[0];
     if (launch === undefined) throw new Error("Expected the Plan launch to be confined.");
@@ -651,8 +660,7 @@ describe("Claude runtime confinement", () => {
         input: { networkEgress: { kind: "proxied", endpoint } },
       });
     } finally {
-      child.kill("SIGTERM");
-      await waitForExit(child);
+      await stopFixture(child);
     }
   });
 
@@ -732,7 +740,7 @@ describe("Claude runtime confinement", () => {
     expect(readdirSync(ambient)).toEqual([]);
   });
 
-  it("grants a subscription Plan launch its Keychain sign-in read on macOS and an API-key launch nothing", () => {
+  it("grants a subscription Plan launch its Keychain sign-in read on macOS and an API-key launch nothing", async () => {
     const target = fixture();
     const confinement = recordingConfinement();
 
@@ -750,7 +758,7 @@ describe("Claude runtime confinement", () => {
         env: environment,
         signal: new AbortController().signal,
       });
-      child.kill("SIGTERM");
+      await stopFixture(child);
     }
 
     expect(confinement.prepared).toHaveLength(2);
@@ -777,7 +785,7 @@ describe("Claude runtime confinement", () => {
     expect(apiKey?.allowProcessExec).toBe(false);
   });
 
-  it("grants the shell and its programs only to a Plan launch that offers the Bash tool", () => {
+  it("grants the shell and its programs only to a Plan launch that offers the Bash tool", async () => {
     const target = fixture();
     const confinement = recordingConfinement();
     for (const runsCommands of [false, true]) {
@@ -795,7 +803,7 @@ describe("Claude runtime confinement", () => {
         env: { ...target.environment, ANTHROPIC_API_KEY: "sk-test-not-a-real-key" },
         signal: new AbortController().signal,
       });
-      child.kill("SIGTERM");
+      await stopFixture(child);
     }
     const [withoutShell, withShell] = confinement.prepared;
     // Chat, Work and the readiness probes run Plan with no shell, so their
@@ -814,7 +822,7 @@ describe("Claude runtime confinement", () => {
 
   it.runIf(process.platform === "linux")(
     "runs a Linux Plan launch's commands through a nested capsule program it cannot rewrite",
-    () => {
+    async () => {
       const target = fixture();
       const confinement = recordingConfinement();
       for (const nests of [false, true]) {
@@ -828,7 +836,7 @@ describe("Claude runtime confinement", () => {
           env: { ...target.environment, ANTHROPIC_API_KEY: "sk-test-not-a-real-key" },
           signal: new AbortController().signal,
         });
-        child.kill("SIGTERM");
+        await stopFixture(child);
       }
       const [cannotNest, nested] = confinement.prepared;
       // A host that cannot nest a capsule offers no shell: the runtime keeps
@@ -969,7 +977,7 @@ describe("Claude runtime confinement", () => {
     expect(pids(target.root)).toEqual([]);
   });
 
-  it("lets a Plan turn write only the runtime's session folder and its own session's transcript", () => {
+  it("lets a Plan turn write only the runtime's session folder and its own session's transcript", async () => {
     const target = fixture();
     // A folder of the test's own. This used to be made inside the person's
     // real `~/.claude-accounts`, which a test has no business touching.
@@ -992,7 +1000,7 @@ describe("Claude runtime confinement", () => {
       },
       signal: new AbortController().signal,
     });
-    child.kill("SIGTERM");
+    await stopFixture(child);
 
     const launch = confinement.prepared[0];
     if (launch === undefined) throw new Error("Expected the Plan launch to be confined.");
@@ -1022,13 +1030,13 @@ describe("Claude runtime confinement", () => {
   });
 
   /** The rules a Plan launch is prepared with for a home with no account folder named. */
-  function planRulesForHome(
+  async function planRulesForHome(
     home: string,
     extraEnvironment: Record<string, string> = {},
-  ): {
+  ): Promise<{
     readonly rules: ReadonlyArray<string>;
     readonly readRoots: ReadonlyArray<string>;
-  } {
+  }> {
     const target = fixture();
     const { CLAUDE_CONFIG_DIR: _unset, ...environment } = target.environment;
     const confinement = recordingConfinement();
@@ -1042,7 +1050,7 @@ describe("Claude runtime confinement", () => {
       env: { ...environment, HOME: home, ...extraEnvironment },
       signal: new AbortController().signal,
     });
-    child.kill("SIGTERM");
+    await stopFixture(child);
     const launch = confinement.prepared[0];
     if (launch === undefined) throw new Error("Expected the Plan launch to be confined.");
     return { rules: launch.extraRules ?? [], readRoots: launch.readRoots ?? [] };
@@ -1050,12 +1058,12 @@ describe("Claude runtime confinement", () => {
 
   it.runIf(process.platform === "darwin")(
     "lets a Plan turn read the default account's global configuration file by literal path",
-    () => {
+    async () => {
       const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-home-")));
       directories.push(home);
       writeFileSync(join(home, ".claude.json"), "{}");
 
-      const { rules, readRoots } = planRulesForHome(home);
+      const { rules, readRoots } = await planRulesForHome(home);
 
       // Refused, the runtime retries the read for about six seconds, longer
       // than the sign-in probe waits. Only that file, never a subtree.
@@ -1067,7 +1075,7 @@ describe("Claude runtime confinement", () => {
 
   it.runIf(process.platform === "darwin")(
     "grants no global configuration file that is a link, to a folder or to a file",
-    () => {
+    async () => {
       const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-home-")));
       const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-elsewhere-")));
       directories.push(home, elsewhere);
@@ -1076,7 +1084,7 @@ describe("Claude runtime confinement", () => {
         rmSync(join(home, ".claude.json"), { force: true });
         symlinkSync(target, join(home, ".claude.json"));
 
-        const { rules, readRoots } = planRulesForHome(home);
+        const { rules, readRoots } = await planRulesForHome(home);
 
         expect(rules.some((rule) => rule.includes(elsewhere))).toBe(false);
         expect(rules.some((rule) => rule.includes(".claude.json"))).toBe(false);
@@ -1087,18 +1095,18 @@ describe("Claude runtime confinement", () => {
 
   it.runIf(process.platform === "darwin")(
     "treats an empty account folder setting as none for the global configuration file",
-    () => {
+    async () => {
       const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-home-")));
       directories.push(home);
       writeFileSync(join(home, ".claude.json"), "{}");
 
-      const { rules } = planRulesForHome(home, { CLAUDE_CONFIG_DIR: "" });
+      const { rules } = await planRulesForHome(home, { CLAUDE_CONFIG_DIR: "" });
 
       expect(rules).toContain(seatbeltAllowLiteralReadRule(join(home, ".claude.json")));
     },
   );
 
-  it("grants no global configuration file when the account names its folder", () => {
+  it("grants no global configuration file when the account names its folder", async () => {
     const target = fixture();
     const confinement = recordingConfinement();
 
@@ -1112,7 +1120,7 @@ describe("Claude runtime confinement", () => {
       env: target.environment,
       signal: new AbortController().signal,
     });
-    child.kill("SIGTERM");
+    await stopFixture(child);
 
     const launch = confinement.prepared[0];
     if (launch === undefined) throw new Error("Expected the Plan launch to be confined.");
@@ -1120,7 +1128,7 @@ describe("Claude runtime confinement", () => {
     expect((launch.extraRules ?? []).some((rule) => rule.includes(".claude.json"))).toBe(false);
   });
 
-  it("grants a Plan turn no transcript when its arguments name no session", () => {
+  it("grants a Plan turn no transcript when its arguments name no session", async () => {
     const target = fixture();
     const configDirectory = realpathSync(target.environment.CLAUDE_CONFIG_DIR ?? "");
     const confinement = recordingConfinement();
@@ -1136,7 +1144,7 @@ describe("Claude runtime confinement", () => {
         env: { ...target.environment, ANTHROPIC_API_KEY: "sk-test-not-a-real-key" },
         signal: new AbortController().signal,
       });
-      child.kill("SIGTERM");
+      await stopFixture(child);
     }
 
     for (const launch of confinement.prepared) {
@@ -1144,7 +1152,7 @@ describe("Claude runtime confinement", () => {
     }
   });
 
-  it("lets a subscription Plan turn rewrite its login file only where the login is a file", () => {
+  it("lets a subscription Plan turn rewrite its login file only where the login is a file", async () => {
     const target = fixture();
     const configDirectory = realpathSync(target.environment.CLAUDE_CONFIG_DIR ?? "");
     const secureStorage = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-secure-")));
@@ -1166,7 +1174,7 @@ describe("Claude runtime confinement", () => {
         env: environment,
         signal: new AbortController().signal,
       });
-      child.kill("SIGTERM");
+      await stopFixture(child);
     }
 
     const [subscription, named, apiKey] = confinement.prepared.map(
@@ -1211,7 +1219,7 @@ describe("Claude runtime confinement", () => {
     expect(pids(target.root)).toEqual([]);
   });
 
-  it("leaves a posture that still writes on the runtime's own sandbox", () => {
+  it("leaves a posture that still writes on the runtime's own sandbox", async () => {
     const target = fixture();
     const confinement = recordingConfinement();
 
@@ -1226,7 +1234,7 @@ describe("Claude runtime confinement", () => {
         env: target.environment,
         signal: new AbortController().signal,
       });
-      child.kill("SIGTERM");
+      await stopFixture(child);
     }
 
     expect(confinement.prepared).toEqual([]);
@@ -1487,7 +1495,7 @@ describe("Claude runtime confinement", () => {
     },
   );
 
-  it("opens AWS profile paths and narrows protected files to provider sign-ins in Plan outside Strict, while Strict keeps them closed", () => {
+  it("opens AWS profile paths and narrows protected files to provider sign-ins in Plan outside Strict, while Strict keeps them closed", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-claude-plan-aws-")));
     const fakeHome = join(root, "home");
     const checkout = join(root, "checkout");
@@ -1542,7 +1550,7 @@ describe("Claude runtime confinement", () => {
         env,
         signal: new AbortController().signal,
       });
-      child.kill("SIGKILL");
+      await stopFixture(child, "SIGKILL");
     }
 
     expect(captured[0]?.protectedFiles).toBe("provider-sign-ins");
