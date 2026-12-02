@@ -4,6 +4,7 @@ export interface EditorDraftStore {
   readonly write: (key: string, value: string) => void;
   readonly clear: (key: string) => void;
   readonly error?: () => string | undefined;
+  readonly subscribeError?: (listener: (error: string | undefined) => void) => () => void;
 }
 
 type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -84,9 +85,21 @@ export function createEditorDraftStore(
 ): EditorDraftStore {
   const memory = new Map<string, string>();
   const unpersisted = new Set<string>();
+  const errorListeners = new Set<(error: string | undefined) => void>();
   let failure: string | undefined;
+  let lastNotifiedError: string | undefined;
   const prefix = `octant.editor-drafts.v1:${encodeURIComponent(scope)}:`;
   const keyFor = (key: string) => prefix + encodeURIComponent(key);
+  const currentError = (): string | undefined =>
+    unpersisted.size > 0
+      ? "Your edits are held in this window only. Save before closing it."
+      : failure;
+  const notifyError = (): void => {
+    const next = currentError();
+    if (next === lastNotifiedError) return;
+    lastNotifiedError = next;
+    for (const listener of [...errorListeners]) listener(next);
+  };
   const backing = (): DraftStorage | undefined => {
     try {
       return storage ?? globalThis.localStorage;
@@ -117,6 +130,7 @@ export function createEditorDraftStore(
       unpersisted.add(key);
       failure = "Your edits are held in this window only. Save before closing it.";
     }
+    notifyError();
   };
 
   return {
@@ -139,6 +153,7 @@ export function createEditorDraftStore(
         memory.delete(key);
       } catch {
         failure = "Draft recovery is unavailable on this device.";
+        notifyError();
       }
       return memory.get(key);
     },
@@ -183,10 +198,14 @@ export function createEditorDraftStore(
       } catch {
         failure = "The recovery copy could not be removed. It may return after restart.";
       }
+      notifyError();
     },
-    error: () =>
-      unpersisted.size > 0
-        ? "Your edits are held in this window only. Save before closing it."
-        : failure,
+    error: currentError,
+    subscribeError(listener) {
+      errorListeners.add(listener);
+      return () => {
+        errorListeners.delete(listener);
+      };
+    },
   };
 }

@@ -114,4 +114,38 @@ describe("editor recovery", () => {
     expect(editorStore.read("src/app.ts")).toBeUndefined();
     expect(values.size).toBe(0);
   });
+
+  it("notifies subscribers when a debounced write fails asynchronously and when it recovers", () => {
+    vi.useFakeTimers();
+    const values = new Map<string, string>();
+    let rejectWrites = true;
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (rejectWrites) throw Error("quota");
+        values.set(key, value);
+      },
+      removeItem: (key: string) => {
+        values.delete(key);
+      },
+    };
+    const store = createEditorDraftStore("host-a", storage, { persistDebounceMs: 250 });
+    const seen: Array<string | undefined> = [];
+    const unsubscribe = store.subscribeError?.((next) => seen.push(next));
+
+    store.write("src/app.ts", "unsaved edit");
+    expect(store.error?.()).toBeUndefined();
+    expect(seen).toEqual([]);
+
+    vi.advanceTimersByTime(250);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain("Save before closing");
+
+    rejectWrites = false;
+    store.write("src/app.ts", "saved edit");
+    vi.advanceTimersByTime(250);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toBeUndefined();
+    unsubscribe?.();
+  });
 });
