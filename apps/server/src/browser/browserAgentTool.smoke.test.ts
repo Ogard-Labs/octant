@@ -865,10 +865,12 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
       if (contextId === undefined) throw new Error("No browser context");
       resolve();
       const signal = AbortSignal.timeout(10_000);
-      // Peek at the live page without taking another tool snapshot that would replace the refs.
+      // Read the destination from the tab without taking a screenshot during navigation
+      // or replacing the refs with another tool snapshot.
       await vi.waitFor(
         async () => {
-          expect((await runtime.peek(contextId, signal)).url).toBe(`${origin}/moved`);
+          const tab = await runtime.act(contextId, { kind: "tab-list" }, signal);
+          expect(tab).toMatchObject({ url: `${origin}/moved`, title: "Moved" });
         },
         { timeout: 10_000, interval: 100 },
       );
