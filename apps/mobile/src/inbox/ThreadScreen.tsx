@@ -430,9 +430,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     const timer = setInterval(() => {
       if (inFlight || AppState.currentState !== "active") return;
       inFlight = true;
-      void refresh({ quiet: true, transcriptOnly: true }).finally(() => {
+      const done = () => {
         inFlight = false;
-      });
+      };
+      void refresh({ quiet: true, transcriptOnly: true }).then(done, done);
     }, MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS);
     return () => clearInterval(timer);
   }, [codeRereads, mode, refresh, workTurnLive]);
@@ -449,9 +450,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     const timer = setInterval(() => {
       if (inFlight || AppState.currentState !== "active") return;
       inFlight = true;
-      void noticeCodeTurn().finally(() => {
+      const done = () => {
         inFlight = false;
-      });
+      };
+      void noticeCodeTurn().then(done, done);
     }, MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS);
     return () => clearInterval(timer);
   }, [codeLooksForNewTurn, noticeCodeTurn]);

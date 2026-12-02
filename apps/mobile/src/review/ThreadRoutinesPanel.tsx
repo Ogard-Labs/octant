@@ -36,13 +36,17 @@ export function ThreadRoutinesPanel(props: {
   }>();
   useEffect(() => {
     let disposed = false;
+    let generation = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const isActive = () =>
       AppState?.currentState === undefined || AppState.currentState === "active";
     const load = async () => {
       if (disposed || !isActive()) return;
+      const run = ++generation;
+      clearTimeout(timer);
+      timer = undefined;
       const result = await loadMobileThreadRoutines(transport, { threadId, mode, projectId });
-      if (!disposed) {
+      if (!disposed && run === generation) {
         switch (result.status) {
           // A list cut short still says what it read; it is true, if not whole.
           case "loaded":
@@ -72,16 +76,15 @@ export function ThreadRoutinesPanel(props: {
     const subscription =
       typeof AppState?.addEventListener === "function"
         ? AppState.addEventListener("change", (next) => {
-            if (next === "active") {
-              clearTimeout(timer);
-              void load();
-            } else {
-              clearTimeout(timer);
-            }
+            generation += 1;
+            clearTimeout(timer);
+            timer = undefined;
+            if (next === "active") void load();
           })
         : undefined;
     return () => {
       disposed = true;
+      generation += 1;
       clearTimeout(timer);
       subscription?.remove();
     };

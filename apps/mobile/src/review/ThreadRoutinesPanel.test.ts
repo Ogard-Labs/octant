@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AppState } from "react-native";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +19,7 @@ const roots: Root[] = [];
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   while (roots.length > 0) {
     const root = roots.pop();
     act(() => root?.unmount());
@@ -123,5 +125,89 @@ describe("the Scheduled panel on the phone", () => {
     const [first, second] = await showPolls([list, () => new Response("{}", { status: 403 })]);
     expect(first).toContain("Demo: Workspace Summary");
     expect(second).toBe("");
+  });
+
+  it("keeps foreground wakes on a single polling chain and ignores superseded reads", async () => {
+    vi.useFakeTimers();
+    const listeners = new Set<(state: string) => void>();
+    vi.spyOn(AppState, "addEventListener").mockImplementation(((_event, listener) => {
+      listeners.add(listener as (state: string) => void);
+      return {
+        remove: () => {
+          listeners.delete(listener as (state: string) => void);
+        },
+      };
+    }) as typeof AppState.addEventListener);
+
+    const pendingResponses: Array<(response: Response) => void> = [];
+    let fetchCount = 0;
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: (async () => {
+        fetchCount += 1;
+        if (fetchCount <= 2) {
+          return new Promise<Response>((resolve) => {
+            pendingResponses.push(resolve);
+          });
+        }
+        return Response.json({
+          kind: "automation-list",
+          items: [{ ...routine(false), displayName: "Fresh Routine" }],
+        });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(ThreadRoutinesPanel, {
+            transport,
+            threadId: THREAD,
+            mode: "work",
+            projectId: PROJECT,
+          }),
+        ),
+      );
+    });
+    expect(fetchCount).toBe(1);
+
+    for (const listener of listeners) listener("background");
+    for (const listener of listeners) listener("active");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetchCount).toBe(2);
+
+    await act(async () => {
+      pendingResponses[1]?.(
+        Response.json({
+          kind: "automation-list",
+          items: [{ ...routine(false), displayName: "Fresh Routine" }],
+        }),
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      pendingResponses[0]?.(
+        Response.json({
+          kind: "automation-list",
+          items: [{ ...routine(false), displayName: "Stale Routine" }],
+        }),
+      );
+      await Promise.resolve();
+    });
+    expect(host.textContent).toContain("Fresh Routine");
+    expect(host.textContent).not.toContain("Stale Routine");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(fetchCount).toBe(3);
   });
 });

@@ -95,14 +95,18 @@ export function CoordinatorProposalsPanel(props: {
   );
   useEffect(() => {
     let disposed = false;
+    let generation = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const isActive = () =>
       AppState?.currentState === undefined || AppState.currentState === "active";
     const read = async () => {
       if (disposed || !isActive()) return;
+      const run = ++generation;
+      clearTimeout(timer);
+      timer = undefined;
       try {
         const entries = await loadMobileCoordinatorProposals(transport, { id, projectId });
-        if (!disposed) {
+        if (!disposed && run === generation) {
           setProposals((previous) =>
             previous?.threadId === threadId && samePolledValue(previous.entries, entries)
               ? previous
@@ -112,22 +116,23 @@ export function CoordinatorProposalsPanel(props: {
       } catch {
         // A failed read keeps the last one; the next poll tries again.
       }
-      if (!disposed && isActive()) timer = setTimeout(() => void read(), 10_000);
+      if (!disposed && run === generation && isActive()) {
+        timer = setTimeout(() => void read(), 10_000);
+      }
     };
     void read();
     const subscription =
       typeof AppState?.addEventListener === "function"
         ? AppState.addEventListener("change", (next) => {
-            if (next === "active") {
-              clearTimeout(timer);
-              void read();
-            } else {
-              clearTimeout(timer);
-            }
+            generation += 1;
+            clearTimeout(timer);
+            timer = undefined;
+            if (next === "active") void read();
           })
         : undefined;
     return () => {
       disposed = true;
+      generation += 1;
       clearTimeout(timer);
       subscription?.remove();
     };
