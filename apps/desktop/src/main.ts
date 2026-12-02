@@ -58,6 +58,7 @@ import {
 } from "./desktopPeerStatus";
 import {
   createDesktopHostLaunch,
+  startDesktopHostBrokers,
   startDesktopHostServer,
   type DesktopHostLaunch,
 } from "./desktopHostLaunch";
@@ -2355,30 +2356,22 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
     if (nextSimulatorHelpers !== undefined)
       launch.acquired({ simulatorHelpers: nextSimulatorHelpers });
     // Start independent local HTTP brokers concurrently so cold launch pays
-    // the slowest broker rather than the sum of all four.
-    const [nextBrowserRuntimeBroker, nextComputerBroker, nextDeviceBroker, nextServeAvdBroker] =
-      await Promise.all([
-        startBrowserRuntimeBroker(surfaceHost, profileStore, appIsQuitting).then(
-          (browserBroker) => {
-            launch.acquired({ browserBroker });
-            return browserBroker;
-          },
-        ),
-        startComputerUseBroker(nextComputerService).then((computerBroker) => {
-          launch.acquired({ computerBroker });
-          return computerBroker;
-        }),
+    // the slowest broker rather than the sum of all four, waiting for all
+    // broker startups to settle before any rollback begins.
+    const {
+      browserBroker: nextBrowserRuntimeBroker,
+      computerBroker: nextComputerBroker,
+      simulatorBroker: nextDeviceBroker,
+      avdBroker: nextServeAvdBroker,
+    } = await startDesktopHostBrokers(launch, {
+      startBrowserBroker: () => startBrowserRuntimeBroker(surfaceHost, profileStore, appIsQuitting),
+      startComputerBroker: () => startComputerUseBroker(nextComputerService),
+      startSimulatorBroker:
         nextSimulatorHelpers === undefined
-          ? Promise.resolve(undefined)
-          : startSimulatorDeviceBroker(nextSimulatorHelpers).then((simulatorBroker) => {
-              launch.acquired({ simulatorBroker });
-              return simulatorBroker;
-            }),
-        startServeAvdBroker(nextManagedToolService).then((avdBroker) => {
-          launch.acquired({ avdBroker });
-          return avdBroker;
-        }),
-      ]);
+          ? undefined
+          : () => startSimulatorDeviceBroker(nextSimulatorHelpers),
+      startAvdBroker: () => startServeAvdBroker(nextManagedToolService),
+    });
     const { broker, server: child } = await startDesktopHostServer(launch, {
       startBroker: startDesktopCredentialBroker,
       startServer: (broker) => {

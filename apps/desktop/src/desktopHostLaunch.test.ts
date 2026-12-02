@@ -2,7 +2,11 @@ import { createServer } from "node:http";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { createDesktopHostLaunch, startDesktopHostServer } from "./desktopHostLaunch";
+import {
+  createDesktopHostLaunch,
+  startDesktopHostBrokers,
+  startDesktopHostServer,
+} from "./desktopHostLaunch";
 import { shutdownManagedServer } from "./serverProcess";
 
 function child() {
@@ -195,5 +199,64 @@ describe("desktop-owned launch cleanup", () => {
       }
       if (listener.listening) await new Promise<void>((resolve) => listener.close(() => resolve()));
     }
+  });
+
+  it("waits for slower sibling brokers to settle before failing and rolls back every broker that started", async () => {
+    const launch = createDesktopHostLaunch({ shutdownServer: async () => undefined });
+    const browserBroker = { close: vi.fn(async () => undefined) };
+    const avdBroker = { close: vi.fn(async () => undefined) };
+    let resolveSlowAvd: ((broker: { readonly close: () => Promise<void> }) => void) | undefined;
+    let settled = false;
+
+    const starting = startDesktopHostBrokers(launch, {
+      startBrowserBroker: async () => browserBroker,
+      startComputerBroker: async () => {
+        throw new Error("computer broker failed to bind");
+      },
+      startAvdBroker: () =>
+        new Promise<{ readonly close: () => Promise<void> }>((resolve) => {
+          resolveSlowAvd = resolve;
+        }),
+    }).catch((error: unknown) => {
+      settled = true;
+      return error;
+    });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    resolveSlowAvd?.(avdBroker);
+    const failure = await starting;
+    expect(String(failure)).toContain("computer broker failed to bind");
+
+    await expect(launch.close()).resolves.toEqual({ status: "closed" });
+    expect(browserBroker.close).toHaveBeenCalledOnce();
+    expect(avdBroker.close).toHaveBeenCalledOnce();
+  });
+
+  it("closes brokers directly if the launch began closing while brokers were still starting", async () => {
+    const launch = createDesktopHostLaunch({ shutdownServer: async () => undefined });
+    const browserBroker = { close: vi.fn(async () => undefined) };
+    const computerBroker = { close: vi.fn(async () => undefined) };
+    const avdBroker = { close: vi.fn(async () => undefined) };
+    let releaseBrowser: ((broker: { readonly close: () => Promise<void> }) => void) | undefined;
+
+    const starting = startDesktopHostBrokers(launch, {
+      startBrowserBroker: () =>
+        new Promise<{ readonly close: () => Promise<void> }>((resolve) => {
+          releaseBrowser = resolve;
+        }),
+      startComputerBroker: async () => computerBroker,
+      startAvdBroker: async () => avdBroker,
+    }).catch((error: unknown) => error);
+
+    await expect(launch.close()).resolves.toEqual({ status: "closed" });
+    releaseBrowser?.(browserBroker);
+    const failure = await starting;
+    expect(String(failure)).toContain("closing");
+    expect(browserBroker.close).toHaveBeenCalledOnce();
+    expect(computerBroker.close).toHaveBeenCalledOnce();
+    expect(avdBroker.close).toHaveBeenCalledOnce();
   });
 });
