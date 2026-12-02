@@ -282,7 +282,10 @@ import {
   ConnectorAccessStore,
   type ConnectorAccessTarget,
 } from "../extensions/connectorAccessStore";
-import { createConnectorHistoryPolicy } from "../extensions/connectorHistoryHandoff";
+import {
+  connectorHistoryAncestor,
+  createConnectorHistoryPolicy,
+} from "../extensions/connectorHistoryHandoff";
 import { ExtensionToolGrantStore } from "../extensions/extensionToolGrantStore";
 import {
   readExtensionRecord,
@@ -1363,14 +1366,15 @@ export function wireProviders(deps: ProvidersDependencies) {
       connection: persistence.connection,
       access: connectorAccess,
       approvals: extensionToolApprovalService,
-      readAncestor: (threadId) => {
-        const chat = persistence.readChatThread(decodeChatThreadId(threadId));
-        const ancestor =
-          chat === undefined
-            ? persistence.readCodeThread(decodeCodeThreadId(threadId))?.forkedFrom?.threadId
-            : chat.branchedFrom?.threadId;
-        return ancestor === undefined ? undefined : String(ancestor);
-      },
+      readAncestor: (threadId) =>
+        connectorHistoryAncestor(
+          {
+            chat: (id) => persistence.readChatThread(id),
+            code: (id) => persistence.readCodeThread(id),
+            work: (id) => workThreadProjection.read(id),
+          },
+          threadId,
+        ),
       readDestination: (providerInstanceId) => {
         const provider = persistence.readProviderInstance(
           decodeProviderInstanceId(providerInstanceId),

@@ -2,7 +2,12 @@ import {
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
   THREAD_EXTERNAL_CONTENT_EVENT_NAMES,
 } from "@octant/contracts/content-provenance";
-import type { WindowId } from "@octant/contracts";
+import {
+  decodeChatThreadId,
+  decodeCodeThreadId,
+  decodeWorkThreadId,
+  type WindowId,
+} from "@octant/contracts";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { ConnectorAccessStore } from "./connectorAccessStore";
 import type { ExtensionToolApprovalService } from "./extensionToolApprovalService";
@@ -33,6 +38,29 @@ export type RequestConnectorHistoryHandoff = (
 export interface ConnectorHistoryPolicy {
   readonly allows: ConnectorHistoryAccess;
   readonly request?: RequestConnectorHistoryHandoff;
+}
+
+interface ConnectorHistoryThreadReaders {
+  readonly chat: (
+    id: ReturnType<typeof decodeChatThreadId>,
+  ) => { readonly branchedFrom?: { readonly threadId: string } | undefined } | undefined;
+  readonly code: (
+    id: ReturnType<typeof decodeCodeThreadId>,
+  ) => { readonly forkedFrom?: { readonly threadId: string } | undefined } | undefined;
+  readonly work: (
+    id: ReturnType<typeof decodeWorkThreadId>,
+  ) => { readonly forkedFrom?: { readonly threadId: string } | undefined } | undefined;
+}
+
+export function connectorHistoryAncestor(
+  readers: ConnectorHistoryThreadReaders,
+  threadId: string,
+): string | undefined {
+  const chat = readers.chat(decodeChatThreadId(threadId));
+  if (chat !== undefined) return chat.branchedFrom?.threadId;
+  const code = readers.code(decodeCodeThreadId(threadId));
+  if (code !== undefined) return code.forkedFrom?.threadId;
+  return readers.work(decodeWorkThreadId(threadId))?.forkedFrom?.threadId;
 }
 
 /** Keep the same authorization guard through planning, native-session copy and send. */

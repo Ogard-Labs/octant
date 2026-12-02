@@ -50,6 +50,7 @@ import { ExtensionToolApprovalService } from "./extensionToolApprovalService";
 import { ConnectorAccessStore } from "./connectorAccessStore";
 import {
   connectorHistoryAdmitsProvider,
+  connectorHistoryAncestor,
   createConnectorHistoryPolicy,
   prepareConnectorHistoryHandoff,
 } from "./connectorHistoryHandoff";
@@ -719,6 +720,54 @@ describe("a connector with a saved access choice", () => {
     expect(host.approvals.list(atWindow)).toEqual([]);
     await expect(waiting).resolves.toBeUndefined();
     await expect(handoff()).resolves.toBeUndefined();
+  });
+
+  it("holds a Work handoff with connector data inherited across two forks", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => "sha256:" + "a".repeat(64),
+    });
+    const parents = new Map([
+      [threadTwo, threadOne],
+      [threadThree, threadTwo],
+    ]);
+    const policy = createConnectorHistoryPolicy({
+      connection: host.connection,
+      access: host.connectorAccess,
+      approvals: host.approvals,
+      readAncestor: (threadId) =>
+        connectorHistoryAncestor(
+          {
+            chat: () => undefined,
+            code: () => undefined,
+            work: (id) => {
+              const parent = parents.get(String(id));
+              return parent === undefined ? undefined : { forkedFrom: { threadId: parent } };
+            },
+          },
+          threadId,
+        ),
+      readDestination: (id) =>
+        id === historyProvider ? { label: "Destination", revision: "1" } : undefined,
+    });
+    await host.setAccess("allow");
+    await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
+    const handoff = () =>
+      prepareConnectorHistoryHandoff(
+        policy,
+        {
+          threadId: threadThree,
+          projectId: projectA,
+          providerInstanceId: historyProvider,
+          windowId,
+        },
+        [threadThree, threadTwo].map((threadId) => ({
+          threadId,
+          previousProviderInstanceId: otherHistoryProvider,
+        })),
+      );
+    await expect(handoff()).resolves.toBeUndefined();
+    await host.setDestination("allow");
+    expect((await handoff())?.()).toBe(true);
   });
 
   it.each([
