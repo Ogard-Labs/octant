@@ -389,6 +389,39 @@ exit 2
     expect(reading.buckets.map((bucket) => bucket.id)).toEqual(["gemini-5h", "3p-5h"]);
     expect(reading.buckets[0]?.remainingFraction).toBeCloseTo(0.82, 6);
     expect(reading.buckets[1]?.resetsAt).toBeUndefined();
+
+    // A stalled subprocess that ignores SIGTERM is escalated to SIGKILL instead of leaking.
+    const pidFile = join(root, "stalled.pid");
+    const stalledAgy = join(root, "stalled-agy");
+    writeFileSync(
+      stalledAgy,
+      `#!/bin/sh
+trap '' TERM
+echo $$ > ${JSON.stringify(pidFile)}
+while true; do sleep 1; done
+`,
+      { encoding: "utf8" },
+    );
+    chmodSync(stalledAgy, 0o700);
+    await expect(
+      runAntigravityUsageCommand({
+        binaryPath: stalledAgy,
+        timeoutMs: 150,
+      }),
+    ).rejects.toThrow(/timed out/i);
+    const pid = Number(readFileSync(pidFile, "utf8").trim());
+    expect(Number.isInteger(pid) && pid > 0).toBe(true);
+    let alive = true;
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      try {
+        process.kill(pid, 0);
+      } catch {
+        alive = false;
+        break;
+      }
+    }
+    expect(alive).toBe(false);
   });
 
   it("queries agy usage --json directly for personal sign-in, falls back to passive snapshots, and rejects api-key", async () => {

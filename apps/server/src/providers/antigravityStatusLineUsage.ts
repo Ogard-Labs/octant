@@ -330,7 +330,7 @@ export function parseAntigravityUsageCommandPayload(
 
   const buckets = [...bucketsById.keys()]
     .sort(compareBucketIds)
-    .map((id) => bucketsById.get(id)!)
+    .map((id) => bucketsById.get(id))
     .filter((bucket): bucket is AntigravityQuotaBucket => bucket !== undefined);
   if (buckets.length === 0) return undefined;
   const planTier = sanitizedPlanTier(command.data.plan_tier ?? parsed.plan_tier);
@@ -373,21 +373,33 @@ export function runAntigravityUsageCommand(options: {
     const chunks: Buffer[] = [];
     let totalBytes = 0;
     let settled = false;
+    let exited = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const clearKillTimer = () => {
+      exited = true;
+      if (killTimer !== undefined) {
+        clearTimeout(killTimer);
+        killTimer = undefined;
+      }
+    };
 
     const cleanup = () => {
       clearTimeout(timeoutTimer);
-      if (killTimer !== undefined) clearTimeout(killTimer);
       options.signal?.removeEventListener("abort", onAbort);
     };
 
     const terminateChild = () => {
+      if (exited) return;
       try {
         child.kill("SIGTERM");
       } catch {
         // Ignore already-exited child.
       }
+      if (killTimer !== undefined) return;
       killTimer = setTimeout(() => {
+        killTimer = undefined;
+        if (exited) return;
         try {
           child.kill("SIGKILL");
         } catch {
@@ -396,6 +408,8 @@ export function runAntigravityUsageCommand(options: {
       }, 500);
       killTimer.unref?.();
     };
+
+    child.once("exit", clearKillTimer);
 
     const fail = (message: string) => {
       if (settled) return;
@@ -430,10 +444,12 @@ export function runAntigravityUsageCommand(options: {
     child.stderr?.resume();
 
     child.on("error", () => {
+      clearKillTimer();
       fail("Could not launch `agy usage --json`.");
     });
 
     child.on("close", (code) => {
+      clearKillTimer();
       if (settled) return;
       settled = true;
       cleanup();
