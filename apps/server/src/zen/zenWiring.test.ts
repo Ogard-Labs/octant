@@ -23,7 +23,10 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function createHarness(initialNavigatorSettings: NavigatorAssistantSettings) {
+function createHarness(
+  initialNavigatorSettings: NavigatorAssistantSettings,
+  options?: { readonly beforeChangeProvider?: () => Promise<void> },
+) {
   const dir = mkdtempSync(join(tmpdir(), "octant-zen-wiring-"));
   tempDirs.push(dir);
   const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
@@ -60,9 +63,17 @@ function createHarness(initialNavigatorSettings: NavigatorAssistantSettings) {
         return { kind: "thread-created", thread: created };
       }
       if (command["kind"] === "change-chat-provider") {
+        if (options?.beforeChangeProvider !== undefined) {
+          await options.beforeChangeProvider();
+        }
         const id = String(command["threadId"]);
         const existing = threads.get(id);
         if (existing === undefined) throw new Error("Missing chat thread");
+        if (existing.version !== command["expectedVersion"]) {
+          throw new Error(
+            `stale expectedVersion ${String(command["expectedVersion"])} (current ${String(existing.version)})`,
+          );
+        }
         const updated: ChatThread = {
           ...existing,
           providerInstanceId: command["providerInstanceId"] as ChatThread["providerInstanceId"],
@@ -162,7 +173,10 @@ function createHarness(initialNavigatorSettings: NavigatorAssistantSettings) {
     persistence,
     githubExtensionSnapshot: { read: () => undefined },
     siblingThreadsService: {},
-    windowAuthorityStore: { listWindowIds: () => [windowId] },
+    windowAuthorityStore: {
+      listWindowIds: () => [windowId],
+      authenticateAuthority: () => ({ windowId }),
+    },
     isPairedDeviceScope: () => false,
     isRestrictedDeviceScope: () => false,
     machineChangeFeed: { publish: () => {} },
@@ -254,5 +268,50 @@ describe("Zen Navigator wiring", () => {
       providerId: String(harness.providerB),
       modelId: "model-b",
     });
+  });
+
+  it("coordinates concurrent Zen assistant binding and Navigator panel opening without stale version errors", async () => {
+    let releaseProbe: (() => void) | undefined;
+    const probePending = new Promise<void>((resolve) => {
+      releaseProbe = resolve;
+    });
+    const harness = createHarness(
+      {
+        defaultProvider: {
+          providerInstanceId: decodeProviderInstanceId("00000000-0000-4000-8000-000000000902"),
+          modelId: decodeProviderModelId("model-a"),
+        },
+      },
+      {
+        beforeChangeProvider: async () => {
+          await probePending;
+        },
+      },
+    );
+
+    const zenOpen = harness.wiring.zenService.ensureAssistant(harness.windowId);
+    const panelOpen = harness.wiring.navigatorAssistantRoutes(
+      new Request("http://127.0.0.1/api/navigator-assistant/commands", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-octant-window-capability": "C".repeat(43),
+        },
+        body: JSON.stringify({ kind: "open-conversation" }),
+      }),
+    );
+    releaseProbe?.();
+
+    const [zenSnapshot, panelResponse] = await Promise.all([zenOpen, panelOpen]);
+
+    expect(zenSnapshot.provider).toMatchObject({
+      providerInstanceId: harness.providerA,
+      modelId: "model-a",
+      toolCapability: "supported",
+    });
+    expect(panelResponse?.status).toBe(200);
+    expect(
+      harness.chatCommands.filter((command) => command["kind"] === "change-chat-provider"),
+    ).toHaveLength(1);
   });
 });

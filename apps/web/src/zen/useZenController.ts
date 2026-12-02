@@ -140,10 +140,12 @@ export function useZenController(options: UseZenControllerOptions) {
   const [threadEntries, setThreadEntries] = useState<ReadonlyArray<ZenThreadCatalogEntry>>([]);
   const [threadQuery, setThreadQuery] = useState("");
   const [panelBusy, setPanelBusy] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  const activePanelOperations = useRef(0);
+  const [assistantOpen, setAssistantOpenState] = useState(false);
   const [assistant, setAssistant] = useState<ZenAssistantSnapshot | null>(null);
   const ensuredNavigatorKey = useRef<string | undefined>(undefined);
   const assistantEnsureGeneration = useRef(0);
+  const releaseAssistantEnsureBusy = useRef<(() => void) | undefined>(undefined);
   const navigatorState = options.navigatorAssistantState;
   const navigatorReadyKey =
     navigatorState?.kind === "ready"
@@ -698,6 +700,43 @@ export function useZenController(options: UseZenControllerOptions) {
     [client, space],
   );
 
+  /**
+   * Track overlapping panel and space operations with an idempotent release
+   * guard so invalidating an in-flight assistant ensure releases only its own
+   * busy hold without leaving panelBusy stuck or clearing another command.
+   */
+  const beginPanelOperation = useCallback((): (() => void) => {
+    let released = false;
+    activePanelOperations.current += 1;
+    if (mounted.current) setPanelBusy(true);
+    return () => {
+      if (released) return;
+      released = true;
+      activePanelOperations.current = Math.max(0, activePanelOperations.current - 1);
+      if (mounted.current && activePanelOperations.current === 0) {
+        setPanelBusy(false);
+      }
+    };
+  }, []);
+
+  const invalidateAssistantEnsure = useCallback(() => {
+    ++assistantEnsureGeneration.current;
+    const release = releaseAssistantEnsureBusy.current;
+    releaseAssistantEnsureBusy.current = undefined;
+    release?.();
+  }, []);
+
+  const setAssistantOpen = useCallback(
+    (next: boolean) => {
+      setAssistantOpenState(next);
+      if (!next) {
+        ensuredNavigatorKey.current = undefined;
+        invalidateAssistantEnsure();
+      }
+    },
+    [invalidateAssistantEnsure],
+  );
+
   const refreshThreads = useCallback(
     async (query = "") => {
       if (client === undefined) {
@@ -705,7 +744,7 @@ export function useZenController(options: UseZenControllerOptions) {
         return;
       }
       setThreadQuery(query);
-      setPanelBusy(true);
+      const releaseBusy = beginPanelOperation();
       try {
         const result = await client.searchThreads(query);
         if (mounted.current) setThreadEntries(result.entries);
@@ -714,10 +753,10 @@ export function useZenController(options: UseZenControllerOptions) {
           setMessage(error instanceof Error ? error.message : "Zen thread search failed.");
         }
       } finally {
-        if (mounted.current) setPanelBusy(false);
+        releaseBusy();
       }
     },
-    [client],
+    [beginPanelOperation, client],
   );
 
   const openThreads = useCallback(
@@ -726,13 +765,13 @@ export function useZenController(options: UseZenControllerOptions) {
       setThreadPickerOpen(true);
       await refreshThreads(query);
     },
-    [refreshThreads],
+    [refreshThreads, setAssistantOpen],
   );
 
   const pinThread = useCallback(
     async (catalogRef: ZenThreadCatalogRef) => {
       if (client === undefined || space === null) return;
-      setPanelBusy(true);
+      const releaseBusy = beginPanelOperation();
       try {
         const result = await client.pinThread({
           catalogRef,
@@ -758,16 +797,16 @@ export function useZenController(options: UseZenControllerOptions) {
           setMessage(error instanceof Error ? error.message : "That thread could not be pinned.");
         }
       } finally {
-        if (mounted.current) setPanelBusy(false);
+        releaseBusy();
       }
     },
-    [client, space],
+    [beginPanelOperation, client, space],
   );
 
   const continueThread = useCallback(
     async (catalogRef: ZenThreadCatalogRef): Promise<ZenThreadContinuationTarget | undefined> => {
       if (client === undefined) return undefined;
-      setPanelBusy(true);
+      const releaseBusy = beginPanelOperation();
       try {
         return await client.continueThread(catalogRef);
       } catch (error) {
@@ -776,18 +815,20 @@ export function useZenController(options: UseZenControllerOptions) {
         }
         return undefined;
       } finally {
-        if (mounted.current) setPanelBusy(false);
+        releaseBusy();
       }
     },
-    [client],
+    [beginPanelOperation, client],
   );
 
   const runEnsureAssistant = useCallback(
     async (readyKey: string | undefined) => {
       if (client === undefined) return;
-      const generation = ++assistantEnsureGeneration.current;
+      const releaseBusy = beginPanelOperation();
+      invalidateAssistantEnsure();
+      const generation = assistantEnsureGeneration.current;
+      releaseAssistantEnsureBusy.current = releaseBusy;
       if (readyKey !== undefined) ensuredNavigatorKey.current = readyKey;
-      setPanelBusy(true);
       try {
         const snapshot = await client.ensureAssistant();
         if (!mounted.current || assistantEnsureGeneration.current !== generation) return;
@@ -804,12 +845,13 @@ export function useZenController(options: UseZenControllerOptions) {
         if (ensuredNavigatorKey.current === readyKey) ensuredNavigatorKey.current = undefined;
         setMessage(error instanceof Error ? error.message : "Navigator is unavailable.");
       } finally {
-        if (mounted.current && assistantEnsureGeneration.current === generation) {
-          setPanelBusy(false);
+        if (releaseAssistantEnsureBusy.current === releaseBusy) {
+          releaseAssistantEnsureBusy.current = undefined;
         }
+        releaseBusy();
       }
     },
-    [client],
+    [beginPanelOperation, client, invalidateAssistantEnsure],
   );
 
   const openAssistant = useCallback(async () => {
@@ -824,32 +866,46 @@ export function useZenController(options: UseZenControllerOptions) {
     // the effect below binds as soon as Navigator becomes ready.
     if (navigatorState !== undefined && navigatorReadyKey === undefined) {
       ensuredNavigatorKey.current = undefined;
-      ++assistantEnsureGeneration.current;
+      invalidateAssistantEnsure();
       setAssistant(null);
       return;
     }
     await runEnsureAssistant(navigatorReadyKey);
-  }, [client, navigatorReadyKey, navigatorState, runEnsureAssistant]);
+  }, [
+    client,
+    invalidateAssistantEnsure,
+    navigatorReadyKey,
+    navigatorState,
+    runEnsureAssistant,
+    setAssistantOpen,
+  ]);
 
   // Retry ensureAssistant automatically whenever Zen's Navigator panel is open
   // and Navigator transitions to ready or switches to a different model.
   useEffect(() => {
     if (!assistantOpen) {
       ensuredNavigatorKey.current = undefined;
-      ++assistantEnsureGeneration.current;
+      invalidateAssistantEnsure();
       return;
     }
     if (client === undefined || navigatorState === undefined) return;
     if (navigatorReadyKey === undefined) {
       ensuredNavigatorKey.current = undefined;
-      ++assistantEnsureGeneration.current;
+      invalidateAssistantEnsure();
       setAssistant(null);
       return;
     }
     if (ensuredNavigatorKey.current === navigatorReadyKey) return;
     setAssistant(null);
     void runEnsureAssistant(navigatorReadyKey);
-  }, [assistantOpen, client, navigatorReadyKey, navigatorState, runEnsureAssistant]);
+  }, [
+    assistantOpen,
+    client,
+    invalidateAssistantEnsure,
+    navigatorReadyKey,
+    navigatorState,
+    runEnsureAssistant,
+  ]);
 
   /**
    * Re-read what is Zen's about the assistant surface.
@@ -918,7 +974,7 @@ export function useZenController(options: UseZenControllerOptions) {
       readonly title?: string;
     }) => {
       if (client === undefined || space === null) return;
-      setPanelBusy(true);
+      const releaseBusy = beginPanelOperation();
       try {
         const result = await client.pinTerminal({
           threadId: request.threadId,
@@ -937,10 +993,10 @@ export function useZenController(options: UseZenControllerOptions) {
           setMessage(error instanceof Error ? error.message : "That terminal could not be pinned.");
         }
       } finally {
-        if (mounted.current) setPanelBusy(false);
+        releaseBusy();
       }
     },
-    [client, space],
+    [beginPanelOperation, client, space],
   );
 
   /**
@@ -960,7 +1016,7 @@ export function useZenController(options: UseZenControllerOptions) {
       // render: a caller that has just entered Zen pins before React re-renders.
       const current = presentationSpace.current ?? space;
       if (client === undefined || current === null) return false;
-      setPanelBusy(true);
+      const releaseBusy = beginPanelOperation();
       try {
         const result = await client.pinProjectTerminal({
           projectId: request.projectId,
@@ -1002,10 +1058,10 @@ export function useZenController(options: UseZenControllerOptions) {
         }
         return pinned === true;
       } finally {
-        if (mounted.current) setPanelBusy(false);
+        releaseBusy();
       }
     },
-    [client, space],
+    [beginPanelOperation, client, space],
   );
 
   /**
@@ -1018,7 +1074,7 @@ export function useZenController(options: UseZenControllerOptions) {
   const pinCanvas = useCallback(
     async (request: { readonly canvasId: CanvasId; readonly title?: string }) => {
       if (client === undefined || space === null) return;
-      setPanelBusy(true);
+      const releaseBusy = beginPanelOperation();
       try {
         const result = await client.pinCanvas({
           canvasId: request.canvasId,
@@ -1035,10 +1091,10 @@ export function useZenController(options: UseZenControllerOptions) {
           setMessage(error instanceof Error ? error.message : "That canvas could not be pinned.");
         }
       } finally {
-        if (mounted.current) setPanelBusy(false);
+        releaseBusy();
       }
     },
-    [client, space],
+    [beginPanelOperation, client, space],
   );
 
   /**
@@ -1060,7 +1116,7 @@ export function useZenController(options: UseZenControllerOptions) {
       readonly collapsed?: boolean;
     }) => {
       if (!enabled || client === undefined || space === null) return;
-      setPanelBusy(true);
+      const releaseBusy = beginPanelOperation();
       try {
         const result = await client.dockResearch({
           thread: request.thread,
@@ -1081,10 +1137,10 @@ export function useZenController(options: UseZenControllerOptions) {
           );
         }
       } finally {
-        if (mounted.current) setPanelBusy(false);
+        releaseBusy();
       }
     },
-    [client, enabled, space],
+    [beginPanelOperation, client, enabled, space],
   );
 
   /**
@@ -1097,7 +1153,7 @@ export function useZenController(options: UseZenControllerOptions) {
   const runSpaceCommand = useCallback(
     async (command: ZenFocusZoneCommand, failure: string) => {
       if (client === undefined) return;
-      setPanelBusy(true);
+      const releaseBusy = beginPanelOperation();
       try {
         const result = await client.space(command);
         if (!mounted.current) return;
@@ -1108,10 +1164,10 @@ export function useZenController(options: UseZenControllerOptions) {
       } catch (error) {
         if (mounted.current) setMessage(error instanceof Error ? error.message : failure);
       } finally {
-        if (mounted.current) setPanelBusy(false);
+        releaseBusy();
       }
     },
-    [client],
+    [beginPanelOperation, client],
   );
 
   const addSpace = useCallback(
@@ -1195,7 +1251,7 @@ export function useZenController(options: UseZenControllerOptions) {
   const addTimer = useCallback(
     async (durationMs: number) => {
       if (client === undefined || space === null) return;
-      setPanelBusy(true);
+      const releaseBusy = beginPanelOperation();
       try {
         const result = await client.command({
           command: "create-timer",
@@ -1216,10 +1272,10 @@ export function useZenController(options: UseZenControllerOptions) {
           setMessage(error instanceof Error ? error.message : "Timer creation failed.");
         }
       } finally {
-        if (mounted.current) setPanelBusy(false);
+        releaseBusy();
       }
     },
-    [client, refreshTimers, space],
+    [beginPanelOperation, client, refreshTimers, space],
   );
 
   const timerAction = useCallback(

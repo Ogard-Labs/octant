@@ -147,6 +147,18 @@ export class NavigatorAssistantService {
    * duplicate into a reported failure.
    */
   readonly #creating = new Map<string, Promise<ChatThreadId>>();
+  /**
+   * Serializes the full open-and-pin sequence on this host.
+   *
+   * Zen's assistant binding and NavigatorPanel's mount effect both invoke
+   * `open-conversation` concurrently when Zen opens Navigator. Deduplicating
+   * creation alone lets both callers read the same thread version before
+   * `#pinConfiguredModel` finishes its async provider probe, so the second
+   * `change-chat-provider` fails with a stale `expectedVersion`. Serializing
+   * open-and-pin makes each caller re-read the settled thread (and apply any
+   * newer configured model against the updated version).
+   */
+  #openTail: Promise<void> = Promise.resolve();
 
   constructor(dependencies: NavigatorAssistantServiceDependencies) {
     this.#deps = dependencies;
@@ -225,10 +237,21 @@ export class NavigatorAssistantService {
    * than on each send.
    */
   async #openForSurface(windowId: WindowId): Promise<NavigatorAssistantCommandResult> {
-    const defaultProvider = this.#requireDefaultProvider();
-    const conversation = await this.#ensureConversation();
-    await this.#pinConfiguredModel(conversation, defaultProvider);
-    return { kind: "conversation-opened", snapshot: this.snapshot(windowId) };
+    return await this.#serializeOpen(async () => {
+      const defaultProvider = this.#requireDefaultProvider();
+      const conversation = await this.#ensureConversation();
+      await this.#pinConfiguredModel(conversation, defaultProvider);
+      return { kind: "conversation-opened", snapshot: this.snapshot(windowId) };
+    });
+  }
+
+  async #serializeOpen<T>(operation: () => Promise<T>): Promise<T> {
+    const run = this.#openTail.then(operation, operation);
+    this.#openTail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return await run;
   }
 
   #requireDefaultProvider(): NavigatorAssistantModelRef {

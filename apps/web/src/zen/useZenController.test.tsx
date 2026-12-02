@@ -1621,4 +1621,165 @@ describe("useZenController focus zone", () => {
       expect(result.current.assistant?.provider?.modelId).toBe("model-b");
     });
   });
+
+  it("clears panelBusy when Navigator is closed while ensureAssistant is pending and still ignores stale results", async () => {
+    const providerA = "00000000-0000-4000-8000-000000000901";
+    const staleSnapshot = {
+      status: "ready" as const,
+      binding: {
+        threadId: "00000000-0000-4000-8000-000000000950" as never,
+        providerId: providerA,
+        modelId: "model-a",
+      },
+      provider: {
+        providerInstanceId: providerA as never,
+        providerLabel: "Provider A",
+        modelId: "model-a" as never,
+        modelLabel: "Model A",
+        readiness: "ready" as const,
+        toolCapability: "supported" as const,
+      },
+      transcript: [],
+      manualControls: ["threads", "widgets", "add", "placement", "appearance"] as const,
+    };
+    let resolveEnsure: ((snapshot: typeof staleSnapshot) => void) | undefined;
+    const ensureAssistant = vi.fn(
+      () =>
+        new Promise<typeof staleSnapshot>((resolve) => {
+          resolveEnsure = resolve;
+        }),
+    );
+    const bootstrap = vi.fn(async () => ({
+      space: makeSpace({ active: true }),
+      focusZone: twoSpaceZone(spaceId),
+      windowId,
+    }));
+    const client = createClient({ bootstrap, ensureAssistant });
+    const { result } = renderHook(() => useZenController({ client, windowId }));
+
+    await act(async () => {
+      await result.current.enterZen();
+    });
+    const bootstrapCallsBeforeOpen = bootstrap.mock.calls.length;
+
+    let openPromise: Promise<void> | undefined;
+    act(() => {
+      openPromise = result.current.openAssistant();
+    });
+    await waitFor(() => {
+      expect(result.current.assistantOpen).toBe(true);
+      expect(result.current.panelBusy).toBe(true);
+    });
+
+    // Closing Navigator invalidates the pending ensure and releases its busy hold
+    // so space controls are not stuck disabled.
+    act(() => {
+      result.current.setAssistantOpen(false);
+    });
+    await waitFor(() => {
+      expect(result.current.assistantOpen).toBe(false);
+      expect(result.current.panelBusy).toBe(false);
+    });
+
+    // When the invalidated request settles, stale results are still ignored and
+    // panelBusy remains clear.
+    await act(async () => {
+      resolveEnsure?.(staleSnapshot);
+      await openPromise;
+    });
+    expect(result.current.assistant).toBeNull();
+    expect(result.current.panelBusy).toBe(false);
+    expect(bootstrap).toHaveBeenCalledTimes(bootstrapCallsBeforeOpen);
+  });
+
+  it("releases an invalidated assistant ensure without prematurely clearing another pending space mutation", async () => {
+    const providerA = "00000000-0000-4000-8000-000000000901";
+    const staleSnapshot = {
+      status: "ready" as const,
+      binding: {
+        threadId: "00000000-0000-4000-8000-000000000950" as never,
+        providerId: providerA,
+        modelId: "model-a",
+      },
+      provider: {
+        providerInstanceId: providerA as never,
+        providerLabel: "Provider A",
+        modelId: "model-a" as never,
+        modelLabel: "Model A",
+        readiness: "ready" as const,
+        toolCapability: "supported" as const,
+      },
+      transcript: [],
+      manualControls: ["threads", "widgets", "add", "placement", "appearance"] as const,
+    };
+    let resolveEnsure: ((snapshot: typeof staleSnapshot) => void) | undefined;
+    const ensureAssistant = vi.fn(
+      () =>
+        new Promise<typeof staleSnapshot>((resolve) => {
+          resolveEnsure = resolve;
+        }),
+    );
+    let resolveSpace: ((result: ZenFocusZoneResult) => void) | undefined;
+    const spaceCommand = vi.fn(
+      () =>
+        new Promise<ZenFocusZoneResult>((resolve) => {
+          resolveSpace = resolve;
+        }),
+    );
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({
+        space: makeSpace({ active: true }),
+        focusZone: twoSpaceZone(spaceId),
+        windowId,
+      })),
+      ensureAssistant,
+      space: spaceCommand,
+    });
+    const { result } = renderHook(() => useZenController({ client, windowId }));
+
+    await act(async () => {
+      await result.current.enterZen();
+    });
+
+    let openPromise: Promise<void> | undefined;
+    let spacePromise: Promise<void> | undefined;
+    act(() => {
+      openPromise = result.current.openAssistant();
+      spacePromise = result.current.addSpace("Design");
+    });
+    await waitFor(() => {
+      expect(result.current.assistantOpen).toBe(true);
+      expect(result.current.panelBusy).toBe(true);
+    });
+
+    // Closing Navigator releases only its own hold; the in-flight space mutation
+    // keeps panelBusy true until it completes.
+    act(() => {
+      result.current.setAssistantOpen(false);
+    });
+    await waitFor(() => {
+      expect(result.current.assistantOpen).toBe(false);
+    });
+    expect(result.current.panelBusy).toBe(true);
+
+    // Resolving the invalidated ensure while the space mutation is still pending
+    // must not clear panelBusy either.
+    await act(async () => {
+      resolveEnsure?.(staleSnapshot);
+      await openPromise;
+    });
+    expect(result.current.assistant).toBeNull();
+    expect(result.current.panelBusy).toBe(true);
+
+    // Once the space mutation settles, panelBusy clears.
+    await act(async () => {
+      resolveSpace?.({
+        result: "focus-zone-updated",
+        zone: twoSpaceZone(second),
+        space: makeSpace({ spaceId: second, active: true }),
+      });
+      await spacePromise;
+    });
+    expect(result.current.panelBusy).toBe(false);
+  });
 });

@@ -30,6 +30,10 @@ const otherModel = decodeNavigatorAssistantModelRef({
   providerInstanceId: "9e000000-0000-4000-8000-0000000000b2",
   modelId: "model-b",
 });
+const newerModel = decodeNavigatorAssistantModelRef({
+  providerInstanceId: "9e000000-0000-4000-8000-0000000000b3",
+  modelId: "model-c",
+});
 
 /** In-memory stand-in for the journaled binding, with the same adopt-the-winner rule. */
 function bindingStore(initial?: ChatThreadId): NavigatorAssistantBindingStore {
@@ -72,6 +76,7 @@ function chatRecorder(options?: {
   readonly startOn?: NavigatorAssistantModelRef;
   readonly refuseSelect?: boolean;
   readonly lifecycle?: string;
+  readonly beforeSelectModel?: () => Promise<void>;
 }): ChatRecorder {
   const start = options?.startOn ?? otherModel;
   const recorder: ChatRecorder = {
@@ -94,14 +99,22 @@ function chatRecorder(options?: {
         recorder.thread !== undefined && String(recorder.thread.threadId) === String(threadId)
           ? recorder.thread
           : undefined,
-      selectModel: async ({ providerInstanceId, modelId }) => {
+      selectModel: async ({ expectedVersion, providerInstanceId, modelId }) => {
+        if (options?.beforeSelectModel !== undefined) {
+          await options.beforeSelectModel();
+        }
         if (options?.refuseSelect === true) throw new Error("provider unavailable");
+        const current = recorder.thread;
+        if (current === undefined) return;
+        if (current.version !== expectedVersion) {
+          throw new Error(
+            `stale expectedVersion ${String(expectedVersion)} (current ${String(current.version)})`,
+          );
+        }
         recorder.selected.push({
           providerInstanceId: String(providerInstanceId),
           modelId: String(modelId),
         });
-        const current = recorder.thread;
-        if (current === undefined) return;
         recorder.thread = {
           ...current,
           version: (current.version + 1) as NavigatorAssistantThreadFacts["version"],
@@ -115,14 +128,17 @@ function chatRecorder(options?: {
 }
 
 function service(input: {
-  readonly settings: NavigatorAssistantSettings;
+  readonly settings: NavigatorAssistantSettings | (() => NavigatorAssistantSettings);
   readonly chat: NavigatorAssistantChatPort;
   readonly bindings?: NavigatorAssistantBindingStore;
   readonly imageFacts?: { readonly imageInput?: ImageInputCapability };
 }): NavigatorAssistantService {
+  const { settings } = input;
+  const readSettings: () => NavigatorAssistantSettings =
+    typeof settings === "function" ? settings : () => settings;
   return new NavigatorAssistantService({
     localHostId: LOCAL_HOST_ID,
-    readSettings: () => input.settings,
+    readSettings,
     bindings: input.bindings ?? bindingStore(),
     chat: input.chat,
     modelFacts: () =>
@@ -334,6 +350,111 @@ describe("NavigatorAssistantService", () => {
     // Never shown as ready on a model the user did not configure.
     expect(refusal).toBeInstanceOf(NavigatorAssistantServiceError);
     expect((refusal as NavigatorAssistantServiceError).category).toBe("unavailable");
+  });
+
+  it("coordinates concurrent open-conversation calls when pinning the configured model awaits a provider probe", async () => {
+    let releaseProbe: (() => void) | undefined;
+    const probePending = new Promise<void>((resolve) => {
+      releaseProbe = resolve;
+    });
+    const chat = chatRecorder({
+      beforeSelectModel: async () => {
+        await probePending;
+      },
+    });
+    const navigatorAssistant = service({
+      settings: { defaultProvider: configured },
+      chat: chat.port,
+    });
+
+    const first = navigatorAssistant.execute(windowId, { kind: "open-conversation" });
+    const second = navigatorAssistant.execute(windowId, { kind: "open-conversation" });
+    releaseProbe?.();
+
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+
+    expect(firstResult.kind).toBe("conversation-opened");
+    expect(secondResult.kind).toBe("conversation-opened");
+    expect(firstResult.snapshot.threadId).toBe(createdThreadId);
+    expect(secondResult.snapshot.threadId).toBe(createdThreadId);
+    expect(chat.created).toHaveLength(1);
+    expect(chat.selected).toEqual([
+      { providerInstanceId: String(configured.providerInstanceId), modelId: "model-a" },
+    ]);
+  });
+
+  it("pins a newer configured model cleanly when settings change while an open is in flight", async () => {
+    let currentSettings: NavigatorAssistantSettings = { defaultProvider: configured };
+    let selectCalls = 0;
+    let enteredFirstProbe: (() => void) | undefined;
+    const firstProbeEntered = new Promise<void>((resolve) => {
+      enteredFirstProbe = resolve;
+    });
+    let releaseFirstProbe: (() => void) | undefined;
+    const firstProbeGate = new Promise<void>((resolve) => {
+      releaseFirstProbe = resolve;
+    });
+    const chat = chatRecorder({
+      beforeSelectModel: async () => {
+        selectCalls += 1;
+        if (selectCalls === 1) {
+          enteredFirstProbe?.();
+          await firstProbeGate;
+        }
+      },
+    });
+    const navigatorAssistant = service({
+      settings: () => currentSettings,
+      chat: chat.port,
+    });
+
+    const first = navigatorAssistant.execute(windowId, { kind: "open-conversation" });
+    await firstProbeEntered;
+
+    // While the first pin is still probing, settings move to a newer model and
+    // a second open arrives; it must wait for the first pin and apply the newer
+    // model against the updated thread version.
+    currentSettings = { defaultProvider: newerModel };
+    const second = navigatorAssistant.execute(windowId, { kind: "open-conversation" });
+    releaseFirstProbe?.();
+
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+
+    expect(firstResult.kind).toBe("conversation-opened");
+    expect(secondResult.kind).toBe("conversation-opened");
+    expect(chat.selected).toEqual([
+      { providerInstanceId: String(configured.providerInstanceId), modelId: "model-a" },
+      { providerInstanceId: String(newerModel.providerInstanceId), modelId: "model-c" },
+    ]);
+    expect(chat.thread?.modelId).toBe(newerModel.modelId);
+  });
+
+  it("clears a failed open attempt so subsequent opens still pin the configured model", async () => {
+    let failNext = true;
+    const chat = chatRecorder({
+      beforeSelectModel: async () => {
+        if (failNext) {
+          failNext = false;
+          throw new Error("transient provider probe failure");
+        }
+      },
+    });
+    const navigatorAssistant = service({
+      settings: { defaultProvider: configured },
+      chat: chat.port,
+    });
+
+    const first = navigatorAssistant
+      .execute(windowId, { kind: "open-conversation" })
+      .catch((error: unknown) => error);
+    const second = navigatorAssistant.execute(windowId, { kind: "open-conversation" });
+
+    const [firstOutcome, secondOutcome] = await Promise.all([first, second]);
+
+    expect(firstOutcome).toBeInstanceOf(NavigatorAssistantServiceError);
+    expect((firstOutcome as NavigatorAssistantServiceError).category).toBe("unavailable");
+    expect(secondOutcome.kind).toBe("conversation-opened");
+    expect(chat.thread?.modelId).toBe(configured.modelId);
   });
 
   it("reports the configured model's image capability honestly", () => {
