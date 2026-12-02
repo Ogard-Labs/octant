@@ -156,7 +156,7 @@ export async function fetchMobileProviderCatalog(
   });
   if (!response.ok) {
     throw new MobileInboxFailure(
-      response.status === 403 ? "rejected" : "unavailable",
+      response.status === 401 || response.status === 403 ? "rejected" : "unavailable",
       "Could not load host-advertised models.",
     );
   }

@@ -2745,12 +2745,11 @@ Plan limits that a provider reports only from an account endpoint are read with 
 - The host reads the credential only for an enabled instance, sends it nowhere else, and never writes, copies or stores it.
 - A missing allowance reads as unavailable, never 0% used.
 - A hub reads a spoke's plan-limit readings only under the spoke's Usage hub grant item, off by default and checked on every read; a standby standing in may not read them (maintainer decision, 2026-11-26).
-- Limits pools a provider's accounts on this computer as one bar per window with a segment per account, never an averaged share, pooling only accounts of one service (maintainer decision, 2026-11-26).
+- Limits pools one service's accounts by window across this computer and directly paired computers, with a segment per account (maintainer decisions, 2026-11-26 and 2026-12-01). See [Settings: Usage](settings.md#usage) for filtering and stale readings.
 
 Not built yet:
 
 - The hub's merged view of its spokes' readings, and the history totals the Usage item covers: the spoke's read is built, the hub side is not.
-- Pooling accounts across paired computers: it waits on the cross-host read.
 
 Status: Partly built. Detail: [Architecture: Security and authority](../architecture.md#security-and-authority) and [Settings: Models, providers, and skills](settings.md#models-providers-and-skills).
 
