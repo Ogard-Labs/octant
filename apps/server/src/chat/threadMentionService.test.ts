@@ -657,6 +657,7 @@ describe("ThreadMentionService Side Chat source", () => {
     expect(resolved.source.truncated).toBe(true);
     expect(chat.readTranscript).toHaveBeenCalledWith(windowId, chatThreadId, {
       maxEntries: MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_ENTRIES,
+      observeAnswerProvider: expect.any(Function),
       observeVersion: expect.any(Function),
     });
   });
@@ -1394,12 +1395,14 @@ describe("createWorkThreadMentionDirectory", () => {
   });
 
   it("quotes an answered Work exchange and never an unfinished turn's partial output", async () => {
+    const observeAnswerProvider = vi.fn();
     const work = createWorkThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       transcript: async () => ({
         turns: [
           {
             status: "completed",
+            authority: { providerInstanceId },
             transcript: [
               { role: "user" as const, text: "draft the launch brief" },
               { role: "assistant" as const, text: "Drafted it.", status: "completed" },
@@ -1423,7 +1426,9 @@ describe("createWorkThreadMentionDirectory", () => {
     const transcript = await work.readTranscript(
       windowId,
       decodeMentionableThreadId(String(openable)),
+      { observeAnswerProvider },
     );
+    expect(observeAnswerProvider).toHaveBeenCalledExactlyOnceWith(providerInstanceId);
 
     expect(transcript).toEqual([
       { role: "user", text: "draft the launch brief", occurredAt: "2026-08-14T10:00:00.000Z" },
@@ -1535,6 +1540,7 @@ describe("createCodeThreadMentionDirectory", () => {
   });
 
   it("quotes an answered Code exchange and never an unfinished turn's partial output", async () => {
+    const observeAnswerProvider = vi.fn();
     const conversation = vi.fn(
       async (_window: unknown, _thread: unknown, afterCursor: number, _limit: number) =>
         afterCursor === 0
@@ -1542,6 +1548,7 @@ describe("createCodeThreadMentionDirectory", () => {
               turns: [
                 {
                   operationId,
+                  providerInstanceId,
                   prompt: { contentId: "p1" },
                   assistant: [{ contentId: "a1" }, { contentId: "a2" }],
                   status: "completed",
@@ -1583,7 +1590,9 @@ describe("createCodeThreadMentionDirectory", () => {
     const transcript = await code.readTranscript(
       windowId,
       decodeMentionableThreadId(String(openable)),
+      { observeAnswerProvider },
     );
+    expect(observeAnswerProvider).toHaveBeenCalledExactlyOnceWith(providerInstanceId);
 
     expect(transcript).toEqual([
       { role: "user", text: "why is the picker empty?", occurredAt: "2026-08-14T10:00:00.000Z" },

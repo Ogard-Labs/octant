@@ -14620,6 +14620,140 @@ describe("handing a Chat conversation to a new provider session", () => {
     expect(contextOf(2)).not.toContain(SIDE_CHAT_SOURCE_UNCHANGED_CONTEXT);
   });
 
+  it("applies the source's connector sharing to Side Chat and later handoffs", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "side-chat-sharing-"));
+    const sidecars = new SideChatSidecarStore(directory);
+    const windowId = decodeWindowId("84000000-0000-4000-8000-000000000099");
+    const binding = `sha256:${"a".repeat(64)}`;
+    let destinationMode: "off" | "ask" | "allow" = "off";
+    let mentions: ThreadMentionService;
+    const requestConnectorHistory = vi.fn(async () => true);
+    const fixture = openMoving({
+      nativeConversationFor: ownsConversation,
+      connectorHistory: {
+        allows: (...args) => policy.allows(...args),
+        request: (transfer) => policy.request?.(transfer) ?? Promise.resolve(undefined),
+      },
+      resolveSideChatSourceContext: (input) =>
+        resolveSideChatSourceContext(
+          {
+            findSidecar: (id) => sidecars.findBySidecarThread(decodeChatThreadId(id)),
+            resolveSource: (window, id) => mentions.resolveSideChatSource(window, id),
+            readState: async () => ({}),
+            marks: {
+              isMarked: (id) =>
+                readThreadExternalContentTaint(fixture.persistence.connection, id)
+                  .externalContentIngested,
+              record: (ingestion) => fixture.ingestions.record(ingestion),
+            },
+            uuid: () => crypto.randomUUID(),
+            clock: () => now,
+          },
+          { ...input, readToolNames: [] },
+        ),
+    });
+    const openPolicy = () =>
+      createConnectorHistoryPolicy({
+        connection: fixture.persistence.connection,
+        access: {
+          providerModeForHistory: (source) => (source === binding ? destinationMode : "off"),
+          historyPolicyRevision: () => 1,
+        },
+        approvals: { requestConnectorHistory },
+        readAncestor: () => undefined,
+        readDestination: () => ({ label: "Destination", revision: "1" }),
+      });
+    const policy = openPolicy();
+    const { service, fakeDriver } = fixture;
+    mentions = new ThreadMentionService({
+      sidecars,
+      sideChatThreads: createChatSideChatThreadFactory({
+        execute: (command) => service.execute(command),
+        read: (id) => fixture.persistence.readChatThreadView(id),
+      }),
+      directories: [
+        createChatThreadMentionDirectory({
+          bootstrap: () => service.bootstrap(),
+          read: (id) => service.read(id),
+        }),
+      ],
+      clock: () => now,
+      uuid: () => crypto.randomUUID(),
+    });
+    try {
+      await sidecars.hydrate();
+      const sourceId = await answeredThread(fixture);
+      const ingest = (connectorSource: string) =>
+        fixture.ingestions.record({
+          threadId: sourceId,
+          provenance: { origin: "tool-result", sourceLabel: "mcp-tool", connectorSource },
+          contentReference: crypto.randomUUID(),
+          correlationId: crypto.randomUUID(),
+          authorized: true,
+        });
+      expect(ingest(binding)).toMatchObject({ kind: "recorded" });
+      const opened = await mentions.execute(
+        { kind: "open-side-chat", requestId: crypto.randomUUID(), sourceThreadId: sourceId },
+        { windowId },
+      );
+      if (opened.kind !== "side-chat-opened") throw new Error("Expected a Side Chat");
+      const sidecarId = opened.sidecar.sidecarThreadId;
+      const send = (prompt: string) =>
+        service.execute(
+          {
+            kind: "send-chat-turn",
+            threadId: sidecarId,
+            expectedVersion: service.read(sidecarId).thread.version,
+            prompt,
+          },
+          { windowId, typedByPerson: true },
+        );
+      await moveTo(fixture, sidecarId, otherNative);
+      await expect(send("Can this provider open the source?")).rejects.toThrow(
+        "no permission to receive",
+      );
+      expect(fakeDriver.sentTurns).toHaveLength(1);
+      await moveTo(fixture, sidecarId, native);
+      await send("Same-provider question");
+      expect(JSON.stringify(fakeDriver.sentTurns.at(-1)?.context)).toContain("Remember the walrus");
+      expect(requestConnectorHistory).not.toHaveBeenCalled();
+      // Merely selecting the destination in the source does not give that
+      // provider a copy of its transcript.
+      await moveTo(fixture, sourceId, otherNative);
+      await moveTo(fixture, sidecarId, otherNative);
+      await expect(send("Can the new provider see this?")).rejects.toThrow(
+        "no permission to receive",
+      );
+      expect(fakeDriver.sentTurns).toHaveLength(2);
+
+      destinationMode = "ask";
+      await send("Share this transcript once");
+      expect(requestConnectorHistory).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(fakeDriver.sentTurns.at(-1)?.context)).toContain("Remember the walrus");
+      await send("Can you still see it?");
+      expect(requestConnectorHistory).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(fakeDriver.sentTurns.at(-1)?.context)).toContain(
+        SIDE_CHAT_SOURCE_UNCHANGED_CONTEXT,
+      );
+
+      const reopened = openPolicy();
+      expect(reopened.allows(sidecarId, hosted)).toBe(false);
+      destinationMode = "off";
+      await moveTo(fixture, sourceId, native);
+      await sendFollowUp(fixture, sourceId, "New source context");
+      await expect(send("Can you see the new source context?")).rejects.toThrow(
+        "no permission to receive",
+      );
+      expect(fakeDriver.sentTurns).toHaveLength(5);
+      destinationMode = "allow";
+      expect(ingest("unverified-connector")).toMatchObject({ kind: "recorded" });
+      expect(reopened.allows(sidecarId, hosted)).toBe(true);
+      expect(reopened.allows(sourceId, hosted)).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   describe("a handoff turn that may never have reached the new session", () => {
     const stopsAtSecond = (outcome: "interrupted" | "failed" | "limited") => (turnIndex: number) =>
       turnIndex === 1 ? outcome : "completed";

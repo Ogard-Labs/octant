@@ -345,6 +345,58 @@ function deliveredMerges(
   return merges;
 }
 
+/** Read the first journaled use of each source snapshot, including recovered attempts. */
+function deliveredSideChatSources(
+  connection: SqliteConnection,
+  threadId: string,
+  before: number,
+): ReadonlyArray<HistorySlice> | undefined {
+  const rows = connection
+    .prepare(`
+      WITH receipts AS (
+        SELECT global_sequence AS sequence, json_extract(attempt.value, '$.sideChatSourceReceipt') AS receipt
+        FROM event_journal, json_each(payload_json, '$.turn.attempts') AS attempt
+        WHERE aggregate_type = 'chat-thread' AND aggregate_id = ? AND global_sequence < ?
+          AND event_name = 'chat.turn-created@1'
+        UNION ALL
+        SELECT global_sequence, json_extract(payload_json, '$.attempt.sideChatSourceReceipt')
+        FROM event_journal WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?
+          AND global_sequence < ? AND event_name = 'chat.attempt-updated@1'
+      ), snapshots AS (
+        SELECT json_extract(receipt, '$.sourceThreadId') AS source,
+          json_extract(receipt, '$.sourceMode') AS mode, MIN(sequence) AS sequence
+        FROM receipts WHERE receipt IS NOT NULL
+        GROUP BY source, mode, json_extract(receipt, '$.contextDigest')
+      ), sources AS (
+        SELECT source, mode, MAX(sequence) AS sequence FROM snapshots GROUP BY source, mode
+      )
+      SELECT source, sequence, EXISTS (
+        SELECT 1 FROM event_journal
+        WHERE aggregate_type = sources.mode || '-thread' AND aggregate_id = sources.source
+          AND aggregate_version = 1 AND global_sequence < sources.sequence
+      ) AS readable FROM sources ORDER BY source, mode
+    `)
+    .all(threadId, before, threadId, before);
+  const sources: HistorySlice[] = [];
+  for (const row of rows) {
+    const sequence = journalSequence(row);
+    if (
+      sequence === undefined ||
+      typeof row !== "object" ||
+      row === null ||
+      !("source" in row) ||
+      typeof row.source !== "string" ||
+      !("readable" in row) ||
+      row.readable !== 1
+    )
+      return undefined;
+    // Attempt updates and an "unchanged" notice repeat the same receipt.
+    // Later connector use belongs to a newer snapshot, if one is carried.
+    sources.push({ threadId: row.source, before: sequence });
+  }
+  return sources;
+}
+
 export function connectorHistoryAdmitsProvider(
   connection: SqliteConnection,
   threadId: string,
@@ -383,7 +435,9 @@ export function createConnectorHistoryPolicy(options: {
       seen.set(key, before);
       const sources = readConnectorHistory(options.connection, threadId, before);
       const merges = deliveredMerges(options.connection, slice, before);
-      if (sources === undefined || merges === undefined) return undefined;
+      const sideChats = deliveredSideChatSources(options.connection, threadId, before);
+      if (sources === undefined || merges === undefined || sideChats === undefined)
+        return undefined;
       history.push([threadId, sources]);
       for (const { binding } of sources) {
         const mode = options.access.providerModeForHistory(binding, destination);
@@ -391,6 +445,7 @@ export function createConnectorHistoryPolicy(options: {
         if (mode === "ask") asks = true;
       }
       for (const merge of merges) pending.push(merge);
+      for (const snapshot of sideChats) pending.push(snapshot);
       const ancestor = options.readAncestor(threadId);
       if (ancestor === undefined) continue;
       const through = inheritedPoint(options.connection, slice, ancestor);

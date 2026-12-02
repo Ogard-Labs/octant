@@ -2442,6 +2442,7 @@ Status: Partly built. Detail: [Architecture: Security and authority, Project bro
 A Side Chat may read its source thread's transcript, state and files but never inherits the source's Work or Code execution authority.
 
 - It gains only list, search and read file tools, re-checked per call; results are recorded as external content, and it has no write, shell, Git, network or `#thread` tool.
+- A source snapshot carries its connector destination permissions into Side Chat and later provider handoffs. An unchanged snapshot already held by the session can stay there.
 
 Status: Built. Detail: [Architecture: Security and authority, Side Chat reads](../architecture.md#security-and-authority).
 

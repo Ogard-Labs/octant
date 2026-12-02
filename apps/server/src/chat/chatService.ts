@@ -11,6 +11,7 @@ import type { ConversationInputTransfer } from "../attachments/conversationInput
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
   prepareConnectorHistoryHandoff,
+  type ConnectorHistoryHandoffSource,
   type ConnectorHistoryPolicy,
 } from "../extensions/connectorHistoryHandoff";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
@@ -1069,6 +1070,7 @@ export type SideChatSourceContext =
       /** Framed, bounded, read-only transcript of the source thread. */
       readonly text: string;
       readonly receipt?: SideChatSourceReceipt;
+      readonly transcriptProviderInstanceId?: ProviderInstanceId;
     }
   | { readonly kind: "unreadable" };
 
@@ -5568,23 +5570,54 @@ export class ChatService {
     );
     let toolsPrepared = false;
     try {
+      const sideChatSourceRead = await this.#resolveSideChatSource(
+        thread,
+        executionContext,
+        (tools?.definitions ?? [])
+          .map((definition) => definition.name)
+          .filter((name) => SIDE_CHAT_READ_TOOL_NAMES.has(name)),
+      );
+      const sideChatReceipt = sideChatSourceRead?.receipt;
+      const sideChatHistory: ConnectorHistoryHandoffSource[] =
+        sideChatReceipt === undefined
+          ? []
+          : [
+              {
+                threadId: String(sideChatReceipt.sourceThreadId),
+                previousProviderInstanceId: sideChatSourceRead?.transcriptProviderInstanceId,
+              },
+            ];
       const earlierProvider =
         previous?.handoff?.reason === "provider-switch" && previous.outcome !== "completed"
           ? previous.handoff.previousProviderInstanceId
           : previous?.providerInstanceId;
+      const crossesProviders = earlierProvider !== providerInstanceId;
       const signal = executionContext?.connectorTransferSignal;
-      const connectorHistoryCurrent = await prepareConnectorHistoryHandoff(
-        this.#connectorHistory,
+      const prepareHistory = (sources: ReadonlyArray<ConnectorHistoryHandoffSource>) =>
+        prepareConnectorHistoryHandoff(
+          this.#connectorHistory,
+          {
+            threadId: String(thread.id),
+            projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+            providerInstanceId: String(providerInstanceId),
+            windowId:
+              executionContext?.typedByPerson === true ? executionContext.windowId : undefined,
+            ...(signal === undefined ? {} : { signal }),
+          },
+          sources,
+        );
+      let connectorHistoryCurrent = await prepareHistory([
         {
           threadId: String(thread.id),
-          projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
-          providerInstanceId: String(thread.providerInstanceId),
-          windowId:
-            executionContext?.typedByPerson === true ? executionContext.windowId : undefined,
-          ...(signal === undefined ? {} : { signal }),
+          previousProviderInstanceId: earlierProvider,
+          // The current snapshot is checked explicitly. Its new receipt must
+          // not appear as earlier history when the guard is rechecked at launch.
+          ...(sideChatReceipt === undefined
+            ? {}
+            : { before: this.#persistence.journal.headSequence() + 1 }),
         },
-        [{ threadId: String(thread.id), previousProviderInstanceId: earlierProvider }],
-      );
+        ...(crossesProviders ? sideChatHistory : []),
+      ]);
       const assertConnectorHistoryCurrent = () => {
         if (connectorHistoryCurrent?.() !== true)
           throw new ChatServiceError({
@@ -5845,15 +5878,8 @@ export class ChatService {
         probe,
         decodeProviderModelId(thread.modelId),
       );
-      const sideChatSourceRead = await this.#resolveSideChatSource(
-        thread,
-        executionContext,
-        (tools?.definitions ?? [])
-          .map((definition) => definition.name)
-          .filter((name) => SIDE_CHAT_READ_TOOL_NAMES.has(name)),
-      );
       const sideChatSource = sideChatSourceRead?.text;
-      const sideChatSourceContext =
+      let sideChatSourceContext =
         sideChatSource === undefined
           ? undefined
           : this.#sideChatSourceForTurn(thread.id, sideChatSource, {
@@ -5966,12 +5992,21 @@ export class ChatService {
         // and the plan is built again once with it. The fresh session also
         // never saw the sidecar source the continued one held.
         personMemoryText = personMemoryFor(true);
-        context = planWith(
-          sideChatSource !== undefined && sideChatSourceContext !== sideChatSource
-            ? this.#sideChatSourceForTurn(thread.id, sideChatSource, { reusable: false, previous })
-            : sideChatSourceContext,
-        );
+        if (sideChatSource !== undefined && sideChatSourceContext !== sideChatSource)
+          sideChatSourceContext = this.#sideChatSourceForTurn(thread.id, sideChatSource, {
+            reusable: false,
+            previous,
+          });
+        context = planWith(sideChatSourceContext);
       }
+      // A continued session can reuse its copy. A full refresh or rebuild
+      // carries the source again and needs the source's destination check.
+      if (
+        !crossesProviders &&
+        sideChatHistory.length > 0 &&
+        sideChatSourceContext === sideChatSource
+      )
+        connectorHistoryCurrent = await prepareHistory(sideChatHistory);
       // Planning may await provider facts or attachment reads before sharing
       // earlier context with a compactor or the new session.
       assertConnectorHistoryCurrent();
@@ -5984,7 +6019,7 @@ export class ChatService {
         executionThread: thread,
         ...(inputsCurrent === undefined &&
         (this.#connectorHistory === undefined ||
-          String(thread.providerInstanceId) === earlierProvider)
+          (!crossesProviders && sideChatHistory.length === 0))
           ? {}
           : {
               inputsCurrent: () =>
@@ -6245,7 +6280,10 @@ export class ChatService {
       });
     }
     if (source === undefined) return undefined;
-    if (source.kind === "unreadable") {
+    if (
+      source.kind === "unreadable" ||
+      (this.#connectorHistory !== undefined && source.receipt === undefined)
+    ) {
       throw new ChatServiceError({
         category: "unavailable",
         message: SIDE_CHAT_SOURCE_UNREADABLE,
