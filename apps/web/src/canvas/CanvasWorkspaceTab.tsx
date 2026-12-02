@@ -11,9 +11,11 @@ import {
   decodeCanvasBlockId,
   decodeCanvasPlanTaskId,
   decodeCanvasVersionId,
+  type CanvasBlockId,
   type CanvasDefinition,
   type CanvasDesignAssetsOutcome,
   type CanvasPlanTask,
+  type CanvasPlanTaskStatus,
   type CanvasId,
   type CanvasVersion,
   type CanvasVersionId,
@@ -25,7 +27,11 @@ import type {
   CanvasReviseRequest,
   CanvasVersionHistoryEntry,
 } from "@octant/contracts/canvas-revision";
-import type { CanvasCommentCommand, CanvasCommentThread } from "@octant/contracts/canvas-board";
+import type {
+  CanvasCommentCommand,
+  CanvasCommentThread,
+  CanvasDiagramNodePosition,
+} from "@octant/contracts/canvas-board";
 import {
   decodeCanvasContextSelection,
   type CanvasContextSelection,
@@ -128,6 +134,12 @@ const CANVAS_TOOL_DIALOGS = [
 ] as const;
 const CHOICE_MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
 type CanvasToolDialog = (typeof CANVAS_TOOL_DIALOGS)[number];
+
+type CanvasLoadResult =
+  | { readonly kind: "ready"; readonly version: CanvasVersion }
+  | { readonly kind: "failed" }
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "superseded" };
 
 export interface CanvasWorkspaceTabProps {
   readonly client: CanvasClient | undefined;
@@ -267,8 +279,36 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // the user no longer has selected.
   const loadToken = useRef(0);
   const historyToken = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const activeClientRef = useRef(props.client);
+  activeClientRef.current = props.client;
+  const activeCanvasIdRef = useRef(props.tab.canvasId);
+  activeCanvasIdRef.current = props.tab.canvasId;
+  const definitionRef = useRef(definition);
+  definitionRef.current = definition;
   const hasLoadedDefinitionRef = useRef(false);
   hasLoadedDefinitionRef.current = definition !== undefined;
+  const reconcileAcceptedVersion = useCallback(
+    (savedDefinition: CanvasDefinition, versionId: CanvasVersionId, sequence: number) => {
+      hasLoadedDefinitionRef.current = true;
+      definitionRef.current = savedDefinition;
+      pinnedHistoricalVersionRef.current = undefined;
+      selectedVersionIdRef.current = versionId;
+      tipVersionIdRef.current = String(versionId);
+      setDefinition(savedDefinition);
+      setSelectedVersionId(versionId);
+      setExpectedSequence(sequence);
+      setTipVersionId(String(versionId));
+      setMessage("");
+    },
+    [],
+  );
   // True while the newest load is in flight. Compare names a pair from the
   // version on screen, and a selection still loading is about to replace it:
   // clicking Compare within a second of picking a version compared the
@@ -284,8 +324,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const closeCommentsButton = useRef<HTMLButtonElement | null>(null);
 
   const loadCanvas = useCallback(
-    async (versionId?: string): Promise<CanvasVersion | undefined> => {
-      if (props.client === undefined) return undefined;
+    async (versionId?: string): Promise<CanvasLoadResult> => {
+      if (props.client === undefined) return { kind: "superseded" };
       const previousPinned = pinnedHistoricalVersionRef.current;
       pinnedHistoricalVersionRef.current =
         versionId === undefined ||
@@ -305,28 +345,33 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         // so Compare must not stay held for a version that will never arrive.
         // When initial load fails before any definition arrives, replace
         // "Loading canvas…" with an honest failure explanation.
-        if (loadToken.current === current) {
-          pinnedHistoricalVersionRef.current = previousPinned;
-          setLoading(false);
-          if (!hasLoadedDefinitionRef.current) {
-            const detail = error instanceof Error ? error.message.trim() : "";
-            setMessage(
-              detail.length > 0
-                ? `Could not load this canvas: ${detail}`
-                : "Could not load this canvas.",
-            );
-          }
+        if (loadToken.current !== current) return { kind: "superseded" };
+        pinnedHistoricalVersionRef.current = previousPinned;
+        setLoading(false);
+        if (!hasLoadedDefinitionRef.current) {
+          const detail = error instanceof Error ? error.message.trim() : "";
+          setMessage(
+            detail.length > 0
+              ? `Could not load this canvas: ${detail}`
+              : "Could not load this canvas.",
+          );
         }
-        return undefined;
+        return { kind: "failed" };
       }
-      if (loadToken.current !== current) return undefined;
+      if (loadToken.current !== current) return { kind: "superseded" };
       setLoading(false);
       if (outcome.kind === "ready") {
         hasLoadedDefinitionRef.current = true;
+        definitionRef.current = outcome.version.definition;
         setDefinition(outcome.version.definition);
         selectedVersionIdRef.current = outcome.version.versionId;
         setSelectedVersionId(outcome.version.versionId);
         setExpectedSequence(outcome.version.sequence);
+        if (versionId === undefined) {
+          const headVersionId = String(outcome.version.versionId);
+          tipVersionIdRef.current = headVersionId;
+          setTipVersionId(headVersionId);
+        }
         const provenance = outcome.version.definition.provenance;
         // Only the host knows a Canvas's authoritative workspace scope: a
         // Work root or a Code worktree is durable server state, not
@@ -337,7 +382,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           setReviseBase(null);
           setRefreshSkills([]);
           setMessage("");
-          return outcome.version;
+          return { kind: "ready", version: outcome.version };
         }
         setRefreshSkills(outcome.refreshSkills ?? []);
         setReviseBase({
@@ -361,9 +406,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           },
         });
         setMessage("");
-        return outcome.version;
+        return { kind: "ready", version: outcome.version };
       }
       hasLoadedDefinitionRef.current = false;
+      definitionRef.current = undefined;
+      selectedVersionIdRef.current = undefined;
       setDefinition(undefined);
       setSelectedVersionId(undefined);
       setRefreshSkills([]);
@@ -372,7 +419,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           ? outcome.reason
           : "Canvas is not authorized in this workspace.",
       );
-      return undefined;
+      return { kind: "unavailable" };
     },
     [props.client, props.tab.canvasId],
   );
@@ -435,6 +482,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       tipVersionIdRef.current = "";
       pinnedHistoricalVersionRef.current = props.tab.initialVersionId;
       hasLoadedDefinitionRef.current = false;
+      definitionRef.current = undefined;
+      selectedVersionIdRef.current = undefined;
       setLoading(false);
       setDefinition(undefined);
       setSelectedVersionId(undefined);
@@ -442,11 +491,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setMessage("This computer's canvas client is unavailable.");
       return () => {
         alive = false;
+        loadToken.current += 1;
+        historyToken.current += 1;
       };
     }
     tipVersionIdRef.current = "";
     pinnedHistoricalVersionRef.current = props.tab.initialVersionId;
     hasLoadedDefinitionRef.current = false;
+    definitionRef.current = undefined;
+    selectedVersionIdRef.current = undefined;
     setDefinition(undefined);
     setSelectedVersionId(undefined);
     setTipVersionId("");
@@ -454,13 +507,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     setShares(undefined);
     setExportOffers(undefined);
     void loadCanvas(props.tab.initialVersionId).then((loaded) => {
-      if (!alive || loaded === undefined) return;
+      if (!alive || loaded.kind !== "ready") return;
       void loadHistory();
       void loadShares();
       void loadExportOffers();
     });
     return () => {
       alive = false;
+      loadToken.current += 1;
+      historyToken.current += 1;
     };
   }, [
     props.client,
@@ -488,6 +543,50 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   useEffect(() => {
     localCommittedVersionIdsRef.current.clear();
   }, [props.tab.canvasId]);
+
+  const reloadOrReconcileAcceptedVersion = useCallback(
+    async (input: {
+      readonly client: CanvasClient | undefined;
+      readonly canvasId: CanvasId;
+      readonly versionId: CanvasVersionId;
+      readonly sequence: number;
+      readonly savedDefinition: CanvasDefinition | undefined;
+    }) => {
+      if (
+        !mountedRef.current ||
+        activeClientRef.current !== input.client ||
+        String(activeCanvasIdRef.current) !== String(input.canvasId)
+      ) {
+        return;
+      }
+      noteLocalVersionId(String(input.versionId));
+      if (pinnedHistoricalVersionRef.current !== undefined) {
+        await loadHistory();
+        await loadExportOffers();
+        return;
+      }
+      const loaded = await loadCanvas();
+      if (
+        !mountedRef.current ||
+        activeClientRef.current !== input.client ||
+        String(activeCanvasIdRef.current) !== String(input.canvasId)
+      ) {
+        return;
+      }
+      if (loaded.kind === "failed" && input.savedDefinition !== undefined) {
+        // The host already committed this revision, so a transient reload
+        // failure reconciles the accepted version locally instead of letting
+        // history advance tipVersionId ahead of selectedVersionId or forcing a
+        // retry with a stale expectedSequence.
+        reconcileAcceptedVersion(input.savedDefinition, input.versionId, input.sequence);
+      }
+      if (loaded.kind !== "unavailable") {
+        await loadHistory();
+        await loadExportOffers();
+      }
+    },
+    [loadCanvas, loadExportOffers, loadHistory, noteLocalVersionId, reconcileAcceptedVersion],
+  );
 
   const [recentAgentPulse, setRecentAgentPulse] = useState(false);
   const agentPulseTimerRef = useRef<number | undefined>(undefined);
@@ -549,9 +648,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     let alive = true;
     if (pinnedHistoricalVersionRef.current === undefined) {
       void loadCanvas().then((loaded) => {
-        if (!alive || loaded === undefined) return;
-        if (localCommittedVersionIdsRef.current.has(String(loaded.versionId))) return;
-        const checkpointKind = loaded.checkpoint?.kind;
+        if (!alive || loaded.kind !== "ready") return;
+        if (localCommittedVersionIdsRef.current.has(String(loaded.version.versionId))) return;
+        const checkpointKind = loaded.version.checkpoint?.kind;
         if (checkpointKind === "manual-edit" || checkpointKind === "restore-point") return;
         triggerAgentPulse();
       });
@@ -581,9 +680,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (props.client?.revise === undefined) return false;
       const result = await props.client.revise(request);
       if (result.kind !== "accepted") return false;
-      await loadCanvas();
-      await loadHistory();
-      await loadExportOffers();
+      const loaded = await loadCanvas();
+      if (loaded.kind !== "unavailable") {
+        await loadHistory();
+        await loadExportOffers();
+      }
       return true;
     },
     [props.client, loadCanvas, loadExportOffers, loadHistory],
@@ -605,11 +706,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     }
     return {
       onRevise: async (blockId, positions) => {
+        const commitClient = props.client;
+        const commitCanvasId = props.tab.canvasId;
+        const baseDefinition = definitionRef.current;
         const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
         noteLocalVersionId(String(nextVersionId));
         const result = await reviseDiagramLayout({
           kind: "canvas-diagram-layout-revise",
-          canvasId: props.tab.canvasId,
+          canvasId: commitCanvasId,
           versionId: nextVersionId,
           blockId,
           positions,
@@ -619,19 +723,30 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           issuedAt: decodeUtcTimestamp(new Date().toISOString()),
         });
         if (result.kind === "accepted") {
-          await loadCanvas();
-          await loadHistory();
-          await loadExportOffers();
+          await reloadOrReconcileAcceptedVersion({
+            client: commitClient,
+            canvasId: commitCanvasId,
+            versionId: result.versionId,
+            sequence: result.sequence,
+            savedDefinition:
+              baseDefinition === undefined
+                ? undefined
+                : applyDiagramLayoutPositions(baseDefinition, blockId, positions),
+          });
           return { kind: "accepted" };
         }
         if (result.denialCode === "stale-version") {
-          await loadCanvas();
-          await loadHistory();
-          await loadExportOffers();
+          const loaded = await loadCanvas();
+          if (loaded.kind !== "unavailable") {
+            await loadHistory();
+            await loadExportOffers();
+          }
           return {
             kind: "denied",
             message:
-              "The board changed on this computer and was reloaded. Drag again to keep the change.",
+              loaded.kind === "ready"
+                ? "The board changed on this computer and was reloaded. Drag again to keep the change."
+                : "The board changed on this computer, but reloading it failed. Try again.",
           };
         }
         return { kind: "denied", message: result.message };
@@ -642,8 +757,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     loadCanvas,
     loadExportOffers,
     loadHistory,
+    noteLocalVersionId,
     props.client,
     props.tab.canvasId,
+    reloadOrReconcileAcceptedVersion,
     reviseBase,
     selectedVersionId,
     tipVersionId,
@@ -791,11 +908,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     return {
       ...start,
       onSetStatus: async (blockId, taskId, status) => {
+        const commitClient = props.client;
+        const commitCanvasId = props.tab.canvasId;
+        const baseDefinition = definitionRef.current;
         const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
         noteLocalVersionId(String(nextVersionId));
         const result = await revisePlanTask({
           kind: "canvas-plan-task-revise",
-          canvasId: props.tab.canvasId,
+          canvasId: commitCanvasId,
           versionId: nextVersionId,
           blockId: decodeCanvasBlockId(blockId),
           taskId: decodeCanvasPlanTaskId(taskId),
@@ -805,15 +925,31 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           schemaVersion: CANVAS_SCHEMA_VERSION,
           issuedAt: decodeUtcTimestamp(new Date().toISOString()),
         });
-        await loadCanvas();
-        await loadHistory();
-        await loadExportOffers();
-        if (result.kind === "accepted") return { kind: "accepted" };
+        if (result.kind === "accepted") {
+          await reloadOrReconcileAcceptedVersion({
+            client: commitClient,
+            canvasId: commitCanvasId,
+            versionId: result.versionId,
+            sequence: result.sequence,
+            savedDefinition:
+              baseDefinition === undefined
+                ? undefined
+                : applyPlanTaskStatus(baseDefinition, blockId, taskId, status),
+          });
+          return { kind: "accepted" };
+        }
+        const loaded = await loadCanvas();
+        if (loaded.kind !== "unavailable") {
+          await loadHistory();
+          await loadExportOffers();
+        }
         return {
           kind: "denied",
           message:
             result.denialCode === "stale-version"
-              ? "The plan changed on this computer and was reloaded. Set the status again to keep it."
+              ? loaded.kind === "ready"
+                ? "The plan changed on this computer and was reloaded. Set the status again to keep it."
+                : "The plan changed on this computer, but reloading it failed. Try again."
               : result.message,
         };
       },
@@ -823,11 +959,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     loadCanvas,
     loadExportOffers,
     loadHistory,
+    noteLocalVersionId,
     props.client,
     props.onStartPlanTask,
     props.tab.canvasId,
     props.tab.mode,
     props.tab.projectId,
+    reloadOrReconcileAcceptedVersion,
     reviseBase,
     selectedVersionId,
     tipVersionId,
@@ -905,9 +1043,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const reloadIfRefreshRecorded = useCallback(
     async (result: CanvasRefreshResult) => {
       if (result.kind === "accepted" && result.receipt.outcome === "ready") {
-        await loadCanvas();
-        await loadHistory();
-        await loadExportOffers();
+        const loaded = await loadCanvas();
+        if (loaded.kind !== "unavailable") {
+          await loadHistory();
+          await loadExportOffers();
+        }
       }
     },
     [loadCanvas, loadExportOffers, loadHistory],
@@ -958,11 +1098,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (draft === undefined || reviseDocument === undefined) {
         return { kind: "accepted", nextSequence: sequence };
       }
+      const commitClient = props.client;
+      const commitCanvasId = props.tab.canvasId;
       const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
       noteLocalVersionId(String(nextVersionId));
       const result = await reviseDocument({
         kind: "canvas-document-revise",
-        canvasId: props.tab.canvasId,
+        canvasId: commitCanvasId,
         versionId: nextVersionId,
         title: draft.title,
         blocks: draft.blocks,
@@ -973,10 +1115,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         issuedAt: decodeUtcTimestamp(new Date().toISOString()),
       });
       if (result.kind === "accepted") {
-        selectedVersionIdRef.current = nextVersionId;
-        await loadCanvas();
-        await loadHistory();
-        await loadExportOffers();
+        await reloadOrReconcileAcceptedVersion({
+          client: commitClient,
+          canvasId: commitCanvasId,
+          versionId: result.versionId,
+          sequence: result.sequence,
+          savedDefinition: draft,
+        });
         return { kind: "accepted", nextSequence: result.sequence };
       }
       if (result.denialCode === "stale-version") {
@@ -1097,11 +1242,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           issuedAt: decodeUtcTimestamp(new Date().toISOString()),
         });
         if (result.kind === "accepted") {
+          noteLocalVersionId(String(result.versionId));
           setPendingRestore(undefined);
           setVersionsOpen(false);
-          await loadCanvas();
-          await loadHistory();
-          await loadExportOffers();
+          const loaded = await loadCanvas();
+          if (loaded.kind !== "unavailable") {
+            await loadHistory();
+            await loadExportOffers();
+          }
+          if (loaded.kind === "failed") {
+            setHtmlFileMessage("Version restored, but reloading the latest view failed.");
+          }
           return;
         }
         if (result.denialCode === "restore-conflicts" && result.conflicts !== undefined) {
@@ -1127,6 +1278,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       loadCanvas,
       loadExportOffers,
       loadHistory,
+      noteLocalVersionId,
       props.client,
       props.tab.canvasId,
       reviseBase,
@@ -1276,13 +1428,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           base64,
         });
         if (result.kind === "accepted") {
-          await loadCanvas();
-          await loadHistory();
-          await loadExportOffers();
+          noteLocalVersionId(String(result.versionId));
+          const loaded = await loadCanvas();
+          if (loaded.kind !== "unavailable") {
+            await loadHistory();
+            await loadExportOffers();
+          }
           setHtmlFileMessage(
-            result.warnings.length > 0
-              ? `Imported ${file.name} with ${String(result.warnings.length)} note(s): ${result.warnings[0] ?? ""}`
-              : `Imported ${file.name}.`,
+            loaded.kind === "failed"
+              ? `Imported ${file.name}, but reloading the latest view failed.`
+              : result.warnings.length > 0
+                ? `Imported ${file.name} with ${String(result.warnings.length)} note(s): ${result.warnings[0] ?? ""}`
+                : `Imported ${file.name}.`,
           );
         } else {
           setHtmlFileMessage(result.message);
@@ -1293,7 +1450,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         setHtmlFileBusy(false);
       }
     },
-    [expectedSequence, loadCanvas, loadExportOffers, loadHistory, props.client, props.tab.canvasId],
+    [
+      expectedSequence,
+      loadCanvas,
+      loadExportOffers,
+      loadHistory,
+      noteLocalVersionId,
+      props.client,
+      props.tab.canvasId,
+    ],
   );
 
   // One click: the host derives a deck from the version on screen and
@@ -1319,16 +1484,25 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         issuedAt: decodeUtcTimestamp(new Date().toISOString()),
       });
       if (result.kind === "accepted") {
-        await loadCanvas();
-        await loadHistory();
-        await loadExportOffers();
-        setHtmlFileMessage("A deck was added from this Canvas's screens and numbers.");
+        noteLocalVersionId(String(result.versionId));
+        const loaded = await loadCanvas();
+        if (loaded.kind !== "unavailable") {
+          await loadHistory();
+          await loadExportOffers();
+        }
+        setHtmlFileMessage(
+          loaded.kind === "failed"
+            ? "A deck was added, but reloading the latest view failed."
+            : "A deck was added from this Canvas's screens and numbers.",
+        );
       } else {
         setHtmlFileMessage(result.message);
         if (result.denialCode === "stale-version") {
-          await loadCanvas();
-          await loadHistory();
-          await loadExportOffers();
+          const loaded = await loadCanvas();
+          if (loaded.kind !== "unavailable") {
+            await loadHistory();
+            await loadExportOffers();
+          }
         }
       }
     } catch {
@@ -1341,6 +1515,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     loadCanvas,
     loadExportOffers,
     loadHistory,
+    noteLocalVersionId,
     props.client,
     props.tab.canvasId,
     selectedVersionId,
@@ -2599,9 +2774,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 current={definition.designSystem}
                 expectedSequence={expectedSequence}
                 onApplied={async () => {
-                  await loadCanvas();
-                  await loadHistory();
-                  await loadExportOffers();
+                  const loaded = await loadCanvas();
+                  if (loaded.kind !== "unavailable") {
+                    await loadHistory();
+                    await loadExportOffers();
+                  }
                 }}
               />
             )}
@@ -2735,4 +2912,64 @@ function planTaskPrompt(planTitle: string, task: CanvasPlanTask): string {
     `Work on this task from the plan "${planTitle}": ${task.title}`,
     ...(notes === undefined || notes === "" ? [] : [`Done when: ${notes}`]),
   ].join("\n");
+}
+
+function applyDiagramLayoutPositions(
+  definition: CanvasDefinition,
+  blockId: CanvasBlockId,
+  positions: ReadonlyArray<CanvasDiagramNodePosition>,
+): CanvasDefinition {
+  const positionMap = new Map(positions.map((position) => [String(position.nodeId), position]));
+  return {
+    ...definition,
+    blocks: definition.blocks.map((block) => {
+      if (String(block.blockId) !== String(blockId)) return block;
+      if (block.kind === "diagram") {
+        return {
+          ...block,
+          layout: "manual",
+          nodes: block.nodes.map((node) => {
+            const position = positionMap.get(String(node.nodeId));
+            return position === undefined
+              ? node
+              : { ...node, x: position.x, y: position.y, positioned: true };
+          }),
+        };
+      }
+      if (block.kind === "flow") {
+        return {
+          ...block,
+          layout: "manual",
+          screens: block.screens.map((screen) => {
+            const position = positionMap.get(String(screen.screenId));
+            return position === undefined
+              ? screen
+              : { ...screen, x: position.x, y: position.y, positioned: true };
+          }),
+        };
+      }
+      return block;
+    }),
+  };
+}
+
+function applyPlanTaskStatus(
+  definition: CanvasDefinition,
+  blockId: string,
+  taskId: string,
+  status: CanvasPlanTaskStatus,
+): CanvasDefinition {
+  return {
+    ...definition,
+    blocks: definition.blocks.map((block) =>
+      block.kind === "plan" && String(block.blockId) === blockId
+        ? {
+            ...block,
+            tasks: block.tasks.map((task) =>
+              String(task.taskId) === taskId ? { ...task, status } : task,
+            ),
+          }
+        : block,
+    ),
+  };
 }

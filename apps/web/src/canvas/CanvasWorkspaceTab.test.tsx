@@ -3426,4 +3426,320 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       styleEl.remove();
     }
   });
+
+  it("keeps the saved edit active and editable at the new sequence when post-save reload rejects transiently", async () => {
+    const v1Id = decodeCanvasVersionId("00000000-0000-4000-8000-000000000601");
+    const v1Version = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        versionId: v1Id,
+        sequence: 1,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Original Headline</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    let latestVersion = v1Version;
+    const historyEntries = [
+      {
+        versionId: v1Id,
+        sequence: 1,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v1Version.version.createdAt,
+        createdBy: v1Version.version.createdBy,
+        title: v1Version.version.definition.title,
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      },
+    ];
+    let getCallCount = 0;
+    const get = vi.fn<CanvasClient["get"]>(async () => {
+      getCallCount += 1;
+      if (getCallCount === 2) {
+        throw new Error("transient reload failure");
+      }
+      return latestVersion;
+    });
+    const history = vi.fn<CanvasClient["history"]>(async () => ({
+      kind: "ready" as const,
+      history: {
+        canvasId: canvasTab.canvasId,
+        currentVersionId: latestVersion.version.versionId,
+        entries: [...historyEntries],
+      },
+    }));
+    const reviseDocument = vi.fn<NonNullable<CanvasClient["reviseDocument"]>>(async (request) => {
+      const nextSequence = latestVersion.version.sequence + 1;
+      latestVersion = {
+        ...latestVersion,
+        version: {
+          ...latestVersion.version,
+          versionId: request.versionId,
+          sequence: nextSequence,
+          definition: {
+            ...latestVersion.version.definition,
+            title: request.title ?? latestVersion.version.definition.title,
+            blocks: [...request.blocks],
+          },
+        },
+      };
+      historyEntries.unshift({
+        versionId: request.versionId,
+        sequence: nextSequence,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v1Version.version.createdAt,
+        createdBy: v1Version.version.createdBy,
+        title: latestVersion.version.definition.title,
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      });
+      return {
+        kind: "accepted" as const,
+        canvasId: canvasTab.canvasId,
+        versionId: request.versionId,
+        sequence: nextSequence,
+      };
+    });
+    const client = createCanvasClient(v1Version, undefined, {
+      get,
+      history,
+      reviseDocument,
+    });
+
+    const rejections: unknown[] = [];
+    const onProcessRejection = (reason: unknown) => {
+      rejections.push(reason);
+    };
+    const onWindowRejection = (event: PromiseRejectionEvent) => {
+      event.preventDefault();
+      rejections.push(event.reason);
+    };
+    process.on("unhandledRejection", onProcessRejection);
+    window.addEventListener("unhandledrejection", onWindowRejection);
+    try {
+      render(<CanvasWorkspaceTab client={client} tab={canvasTab} />);
+      await screen.findByTestId("design-studio");
+      await waitFor(() => expect(history).toHaveBeenCalledTimes(1));
+
+      // Edit and save: reviseDocument accepts v2 (sequence 2), the post-save
+      // get() rejects transiently, and history() succeeds with v2 as head.
+      fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+      fireEvent.change(screen.getByTestId("design-inspector-text"), {
+        target: { value: "Saved Headline" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      await waitFor(() => {
+        expect(reviseDocument).toHaveBeenCalledTimes(1);
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(history).toHaveBeenCalledTimes(2);
+      });
+      expect(reviseDocument.mock.calls[0]?.[0]?.expectedSequence).toBe(1);
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      // No unhandled rejection, no historical-version downgrade, saved edit
+      // stays on screen, and editing remains enabled at v2.
+      expect(rejections).toEqual([]);
+      expect(screen.queryByTestId("canvas-historical-banner")).toBeNull();
+      expect(screen.queryByTestId("canvas-edit-status")).toBeNull();
+      expect(screen.getByRole("button", { name: "Version history, v2" })).toBeInTheDocument();
+      expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
+        "Saved Headline",
+      );
+      expect(screen.getByTestId("design-studio-layer-list").textContent).not.toContain(
+        "Original Headline",
+      );
+
+      // A subsequent edit must still be permitted and send expectedSequence: 2.
+      fireEvent.change(screen.getByTestId("design-inspector-text"), {
+        target: { value: "Follow-up Headline" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(2));
+      expect(reviseDocument.mock.calls[1]?.[0]?.expectedSequence).toBe(2);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Version history, v3" })).toBeInTheDocument(),
+      );
+      expect(screen.queryByTestId("canvas-historical-banner")).toBeNull();
+      expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
+        "Follow-up Headline",
+      );
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onProcessRejection);
+      window.removeEventListener("unhandledrejection", onWindowRejection);
+    }
+  });
+
+  it("does not overwrite a newer historical version selection when a superseded post-save reload rejects", async () => {
+    const v1Id = decodeCanvasVersionId("00000000-0000-4000-8000-000000000701");
+    const v0Id = decodeCanvasVersionId("00000000-0000-4000-8000-000000000700");
+    const makeDesignVersion = (
+      versionId: typeof v1Id,
+      sequence: number,
+      headline: string,
+      title: string,
+    ) => ({
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        versionId,
+        sequence,
+        definition: {
+          ...canvasFixture,
+          title,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: `<section data-octant-id="root"><h1 data-octant-id="headline">${headline}</h1></section>`,
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    });
+    const v0Version = makeDesignVersion(v0Id, 1, "Archived Headline", "Archived Bento");
+    const v1Version = makeDesignVersion(v1Id, 2, "Current Headline", "Current Bento");
+    let currentHeadId = v1Id;
+    const historyEntries = [
+      {
+        versionId: v1Id,
+        sequence: 2,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v1Version.version.createdAt,
+        createdBy: v1Version.version.createdBy,
+        title: "Current Bento",
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      },
+      {
+        versionId: v0Id,
+        sequence: 1,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v0Version.version.createdAt,
+        createdBy: v0Version.version.createdBy,
+        title: "Archived Bento",
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      },
+    ];
+    let rejectPostSaveGet: ((error: Error) => void) | undefined;
+    let headGetCount = 0;
+    const get = vi.fn<CanvasClient["get"]>((_canvasId, versionId) => {
+      if (versionId === String(v0Id)) return Promise.resolve(v0Version);
+      headGetCount += 1;
+      if (headGetCount === 2) {
+        return new Promise((_resolve, reject) => {
+          rejectPostSaveGet = reject;
+        });
+      }
+      return Promise.resolve(v1Version);
+    });
+    const history = vi.fn<CanvasClient["history"]>(async () => ({
+      kind: "ready" as const,
+      history: {
+        canvasId: canvasTab.canvasId,
+        currentVersionId: currentHeadId,
+        entries: [...historyEntries],
+      },
+    }));
+    const reviseDocument = vi.fn<NonNullable<CanvasClient["reviseDocument"]>>(async (request) => {
+      currentHeadId = request.versionId;
+      historyEntries.unshift({
+        versionId: request.versionId,
+        sequence: 3,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        createdAt: v1Version.version.createdAt,
+        createdBy: v1Version.version.createdBy,
+        title: "Current Bento",
+        providerInstanceId: canvasFixture.provenance.providerInstanceId,
+        modelId: canvasFixture.provenance.modelId,
+      });
+      return {
+        kind: "accepted" as const,
+        canvasId: canvasTab.canvasId,
+        versionId: request.versionId,
+        sequence: 3,
+      };
+    });
+    const client = createCanvasClient(v1Version, undefined, {
+      get,
+      history,
+      reviseDocument,
+    });
+
+    render(<CanvasWorkspaceTab client={client} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+    await waitFor(() => expect(history).toHaveBeenCalledTimes(1));
+
+    // Start saving v3; its post-save head get() stays in flight.
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    fireEvent.change(screen.getByTestId("design-inspector-text"), {
+      target: { value: "Saved v3 Headline" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(rejectPostSaveGet).toBeDefined());
+
+    // While the post-save get() is still pending, pick historical v1 from Version history.
+    await openVersionHistory();
+    fireEvent.click(await screen.findByTestId("canvas-version-1"));
+    await waitFor(() =>
+      expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
+        "Viewing v1 (read-only historical version)",
+      ),
+    );
+    expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
+      "Archived Headline",
+    );
+
+    // Now the superseded post-save get() rejects transiently: it must not
+    // clobber the user's selected historical v1 view.
+    await act(async () => {
+      rejectPostSaveGet?.(new Error("superseded reload failure"));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
+
+    expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
+      "Viewing v1 (read-only historical version)",
+    );
+    expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
+      "Archived Headline",
+    );
+    expect(screen.getByTestId("design-studio-layer-list").textContent).not.toContain(
+      "Saved v3 Headline",
+    );
+  });
 });
