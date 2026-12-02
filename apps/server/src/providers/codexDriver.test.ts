@@ -3817,6 +3817,7 @@ describe("Codex execution authority and approvals", () => {
       expect(thread).not.toHaveProperty("sandbox");
       expect(thread).toMatchObject({
         config: {
+          default_permissions: CODEX_OCTANT_PROFILE,
           permissions: {
             [CODEX_OCTANT_PROFILE]: {
               extends: ":workspace",
@@ -3844,7 +3845,10 @@ describe("Codex execution authority and approvals", () => {
       expect(thread).toMatchObject({
         threadId: "thread-existing",
         permissions: CODEX_OCTANT_PROFILE,
-        config: { permissions: { [CODEX_OCTANT_PROFILE]: { extends: ":workspace" } } },
+        config: {
+          default_permissions: CODEX_OCTANT_PROFILE,
+          permissions: { [CODEX_OCTANT_PROFILE]: { extends: ":workspace" } },
+        },
       });
     });
 
@@ -4146,11 +4150,15 @@ describe("Codex execution authority and approvals", () => {
       acquired.connection.send({ sessionId, prompt: "/review", attachments: [], tools: [] }),
     );
     const review = f.calls.filter(({ method }) => method === "thread/start")[1]?.input as {
-      readonly config: { readonly permissions?: Record<string, CodexPermissionProfile> };
+      readonly config: {
+        readonly default_permissions?: string;
+        readonly permissions?: Record<string, CodexPermissionProfile>;
+      };
     };
     expect(review).toMatchObject({
       approvalPolicy: "never",
       permissions: CODEX_OCTANT_PROFILE,
+      config: { default_permissions: CODEX_OCTANT_PROFILE },
       ephemeral: true,
     });
     expect(review).not.toHaveProperty("sandbox");

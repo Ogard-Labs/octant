@@ -1785,7 +1785,13 @@ run every command unasked (below).
   `config/src/types.rs` holds writable roots, network and temp exclusions
   only), so from 0.169.0, outside Windows, the sandbox runs as a named
   permissions profile instead (`codexNativePermissionProfile`): the thread's
-  `config` defines `permissions.octant-workspace` as `:workspace` with the
+  `config` defines `permissions.octant-workspace` and sets
+  `default_permissions` to `"octant-workspace"` (codex-cli 0.172.0 reloads a
+  thread's `config` overrides on their own during workspace routing at turn
+  time and fails every turn with
+  `failed to load workspace requirements: invalid input parameter` when
+  `[permissions]` is defined without `default_permissions`) as `:workspace`
+  with the
   Project's folders `write`, other providers' sign-ins `deny` (the Provider
   sign-ins group the person has not removed, as the host resolves it at its
   composition boundary and hands the driver as a plain list, less the

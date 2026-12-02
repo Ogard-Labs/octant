@@ -232,6 +232,14 @@ export interface CodexThreadConfig {
   readonly skills?: {
     readonly config: ReadonlyArray<{ readonly path: string; readonly enabled: false }>;
   };
+  /**
+   * The active permissions profile in `config`, paired with `permissions`:
+   * codex-cli 0.172.0 reloads a thread's `config` overrides on their own during
+   * workspace routing at turn time and rejects `[permissions]` without
+   * `default_permissions` (`failed to load workspace requirements: invalid input
+   * parameter`), even when `thread/start` and `turn/start` pass `permissions`.
+   */
+  readonly default_permissions?: string;
   /** Codex's permissions profiles, by name; see {@link codexNativePermissionProfile}. */
   readonly permissions?: Readonly<Record<string, CodexPermissionProfile>>;
   /** Codex's own trust record for a Project folder; see {@link codexProjectTrustConfig}. */
@@ -3097,7 +3105,7 @@ function makeConnection(
       readonly fullAccessSandbox?: boolean;
       readonly strict?: boolean;
       readonly nativeSetup?: ProviderNativeSetup;
-    }): Pick<CodexThreadConfig, "permissions" | "projects"> => {
+    }): Pick<CodexThreadConfig, "default_permissions" | "permissions" | "projects"> => {
       const profile = nativeProfile(input);
       return {
         ...codexProjectTrustConfig({
@@ -3105,7 +3113,12 @@ function makeConnection(
           mode: mode ?? "code",
           executionPolicy: input.executionPolicy,
         }),
-        ...(profile === undefined ? {} : { permissions: { [CODEX_OCTANT_PROFILE]: profile } }),
+        ...(profile === undefined
+          ? {}
+          : {
+              default_permissions: CODEX_OCTANT_PROFILE,
+              permissions: { [CODEX_OCTANT_PROFILE]: profile },
+            }),
       };
     };
     /**
@@ -3259,7 +3272,11 @@ function makeConnection(
             config:
               reviewProfile === undefined
                 ? state.threadConfig
-                : { ...state.threadConfig, permissions: { [CODEX_OCTANT_PROFILE]: reviewProfile } },
+                : {
+                    ...state.threadConfig,
+                    default_permissions: CODEX_OCTANT_PROFILE,
+                    permissions: { [CODEX_OCTANT_PROFILE]: reviewProfile },
+                  },
             ephemeral: true,
           }),
         );
