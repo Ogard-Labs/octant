@@ -1294,6 +1294,8 @@ export function wireWork(deps: WorkDependencies) {
                   return { name: reference.displayName, mediaType: reference.mediaType, bytes };
                 },
                 folder: input.projectRoot,
+                fullAccess: () =>
+                  runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
                 recordExternalContentIngestion: (mark) =>
                   externalContentIngestionStore.record(mark),
                 uuid: randomUUID,

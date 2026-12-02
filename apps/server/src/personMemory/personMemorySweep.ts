@@ -21,6 +21,7 @@ import {
   personMemoryDistillPrompt,
 } from "@octant/domain/person-memory-policy";
 import { redactPrivateKeys, redactSecretShaped } from "@octant/domain/secret-shaped-text-policy";
+import { redactHostSecrets } from "../process/secretRedaction";
 import { redactLabelledCredentials } from "./labelledCredentials";
 import type { PersonMemoryStore } from "./personMemoryStore";
 
@@ -203,7 +204,7 @@ type Settle = "no" | "idle" | "refused";
 export function redactForPersonMemory(text: string): string {
   // A key block goes first and whole: a label's value ends with its line, which
   // would take the block's opening marker and leave its body.
-  return redactSecretShaped(redactLabelledCredentials(redactPrivateKeys(text)));
+  return redactSecretShaped(redactLabelledCredentials(redactHostSecrets(redactPrivateKeys(text))));
 }
 
 /**

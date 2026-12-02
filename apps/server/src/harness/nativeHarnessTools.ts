@@ -43,6 +43,7 @@ import { planRefusesApprovalClass } from "@octant/domain/tool-call-policy";
 import { Schema } from "effect";
 import { admitNativeHarnessTool } from "./nativeHarnessToolAdmission";
 import { runNativeHarnessDiagnostics } from "./nativeHarnessDiagnostics";
+import { redactHostSecrets, redactHostSecretsInValue } from "../process/secretRedaction";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import type { ToolEgressCallConfirmation } from "./nativeHarnessEgressRules";
@@ -315,6 +316,7 @@ export function createNativeHarnessTools(
     execute: async ({ name, inputJson, signal, toolCallId }) => {
       const startedAt = Date.now();
       const outcome = await run({ name, inputJson, signal, toolCallId });
+      const redactedResult = redactHostSecretsInValue(outcome.result);
       const toolName = NATIVE_HARNESS_TOOL_NAMES.find((candidate) => candidate === name);
       if (options.observe !== undefined && toolName !== undefined) {
         let summary: string = toolName;
@@ -324,14 +326,20 @@ export function createNativeHarnessTools(
         } catch {
           // An unparseable input still counts as a call; the name is its summary.
         }
-        const detail = detailFor(toolName, inputJson, outcome.result);
+        const redactedSummary = redactHostSecrets(summary).trim();
+        const boundedSummary = (
+          redactedSummary.length > MAX_TOOL_SUMMARY_LENGTH
+            ? redactedSummary.slice(0, MAX_TOOL_SUMMARY_LENGTH)
+            : redactedSummary
+        ).trim();
+        const detail = detailFor(toolName, inputJson, redactedResult);
+        const redactedDetail = detail === undefined ? undefined : redactHostSecrets(detail);
         options.observe({
-          ...(detail === undefined ? {} : { detail }),
+          ...(redactedDetail === undefined
+            ? {}
+            : { detail: redactedDetail.slice(0, MAX_NATIVE_HARNESS_TOOL_DETAIL) }),
           name: toolName,
-          summary:
-            summary.length > MAX_TOOL_SUMMARY_LENGTH
-              ? summary.slice(0, MAX_TOOL_SUMMARY_LENGTH)
-              : summary,
+          summary: boundedSummary.length > 0 ? boundedSummary : toolName,
           status:
             outcome.isError === true ? (outcome.refused === true ? "refused" : "failed") : "ok",
           durationMs: Math.max(0, Date.now() - startedAt),
@@ -339,7 +347,7 @@ export function createNativeHarnessTools(
         });
       }
       return {
-        result: outcome.result,
+        result: redactedResult,
         ...(outcome.isError === undefined ? {} : { isError: outcome.isError }),
         ...(outcome.images === undefined ? {} : { images: outcome.images }),
         ...(outcome.outsideContent === undefined ? {} : { outsideContent: outcome.outsideContent }),

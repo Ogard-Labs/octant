@@ -1032,7 +1032,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     });
     // Sees images: a thread whose model cannot read images may ask for one
     // to be described, from its own attachments or its own folder.
-    contributeCodeTools(({ thread, folders }) => {
+    contributeCodeTools(({ thread, readThread, folders }) => {
       const describer = imageDescriber;
       if (describer === undefined) return undefined;
       return lookToolForThread({
@@ -1059,6 +1059,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           return { name: reference.displayName, mediaType: reference.mediaType, bytes };
         },
         folder: folders[0],
+        fullAccess: () => readThread()?.executionPolicy === "full-access",
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
         uuid: randomUUID,
       });

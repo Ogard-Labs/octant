@@ -26,6 +26,7 @@ import {
 import { redactForVisitor, visitorLinkSigningPayload } from "@octant/domain";
 import { Schema } from "effect";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
+import { redactHostSecrets } from "../process/secretRedaction";
 import type {
   HubStatePort,
   SpokeVisitorComment,
@@ -476,7 +477,7 @@ export class SpokeVisitorService {
  * last, and only as many of the newest as fit in the projection's bytes.
  */
 function projectionOf(thread: Extract<VisitorThreadRead, { status: "found" }>): VisitorProjection {
-  const title = redactForVisitor(thread.title).slice(0, 256);
+  const title = redactForVisitor(redactHostSecrets(thread.title)).slice(0, 256);
   // The empty projection's own JSON (title, state and the `[]` around the
   // messages) counts, and every message after the first adds its comma.
   let room =
@@ -486,7 +487,7 @@ function projectionOf(thread: Extract<VisitorThreadRead, { status: "found" }>): 
   for (const message of thread.messages.slice(-MAX_MESSAGES).toReversed()) {
     const shown = {
       role: message.role,
-      text: redactForVisitor(message.text).slice(0, MAX_MESSAGE_CHARACTERS),
+      text: redactForVisitor(redactHostSecrets(message.text)).slice(0, MAX_MESSAGE_CHARACTERS),
     };
     room -= Buffer.byteLength(JSON.stringify(shown)) + (kept.length > 0 ? 1 : 0);
     if (room < 0) break;

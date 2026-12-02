@@ -35,6 +35,7 @@ export function childLookTools(input: {
       threadModel: input.threadModel,
       readsImages: input.readsImages,
       folder: host.folder,
+      fullAccess: () => host.executionPolicy === "full-access",
       ...(input.recordExternalContentIngestion === undefined
         ? {}
         : { recordExternalContentIngestion: input.recordExternalContentIngestion }),

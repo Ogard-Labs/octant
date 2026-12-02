@@ -1,4 +1,5 @@
 import { sandboxToolPolicy } from "../process/sandboxRuntimePolicy";
+import { redactHostSecrets } from "../process/secretRedaction";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -231,7 +232,7 @@ async function runScript(
     const run = shellRunOf(result);
     return credentials?.warning === undefined
       ? run
-      : { ...run, output: `${credentials.warning}\n${run.output}` };
+      : { ...run, output: redactHostSecrets(`${credentials.warning}\n${run.output}`) };
   } finally {
     try {
       if (google?.status === "ready") await google.close();
@@ -246,7 +247,7 @@ async function runScript(
 }
 
 function shellRunOf(result: RepositoryTestProcessResult): NativeHarnessShellRun {
-  const output = decodeOutput(result);
+  const output = redactHostSecrets(decodeOutput(result));
   const truncated = result.outputTruncated === true;
   switch (result.termination) {
     case "exited":

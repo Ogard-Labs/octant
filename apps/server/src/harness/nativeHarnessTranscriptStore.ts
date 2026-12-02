@@ -19,6 +19,7 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
+import { redactHostSecrets, redactHostSecretsInJson } from "../process/secretRedaction";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
@@ -26,6 +27,7 @@ const decodeActor = Schema.decodeUnknownSync(EventActor);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const REPLAY_BATCH_SIZE = 1_000;
+const MAX_TRANSCRIPT_TEXT_LENGTH = 1_000_000;
 
 /** A session's conversation as the journal holds it. */
 export interface NativeHarnessTranscript {
@@ -235,26 +237,57 @@ export class JournalNativeHarnessTranscriptStore implements NativeHarnessTranscr
   }
 
   append(sessionId: ProviderSessionId, message: NativeHarnessTranscriptMessage): void {
+    const redactedMessage: NativeHarnessTranscriptMessage = {
+      role: message.role,
+      text: redactHostSecrets(message.text).slice(0, MAX_TRANSCRIPT_TEXT_LENGTH),
+      ...(message.toolCalls === undefined
+        ? {}
+        : {
+            toolCalls: message.toolCalls.map((call) => ({
+              ...call,
+              argumentsJson: redactHostSecretsInJson(
+                call.argumentsJson,
+                MAX_TRANSCRIPT_TEXT_LENGTH,
+              ),
+            })),
+          }),
+      ...(message.toolResults === undefined
+        ? {}
+        : {
+            toolResults: message.toolResults.map((result) => ({
+              ...result,
+              resultJson: redactHostSecretsInJson(result.resultJson, MAX_TRANSCRIPT_TEXT_LENGTH),
+            })),
+          }),
+    };
     this.#append(
       sessionId,
       NATIVE_HARNESS_TRANSCRIPT_EVENT_NAMES.messageAppended,
-      decodeNativeHarnessTranscriptMessageAppended({ sessionId, message }),
+      decodeNativeHarnessTranscriptMessageAppended({ sessionId, message: redactedMessage }),
     );
   }
 
   settle(sessionId: ProviderSessionId, result: NativeHarnessTranscriptToolResult): void {
+    const redactedResult: NativeHarnessTranscriptToolResult = {
+      ...result,
+      resultJson: redactHostSecretsInJson(result.resultJson, MAX_TRANSCRIPT_TEXT_LENGTH),
+    };
     this.#append(
       sessionId,
       NATIVE_HARNESS_TRANSCRIPT_EVENT_NAMES.toolSettled,
-      decodeNativeHarnessTranscriptToolSettled({ sessionId, result }),
+      decodeNativeHarnessTranscriptToolSettled({ sessionId, result: redactedResult }),
     );
   }
 
   compact(sessionId: ProviderSessionId, compaction: NativeHarnessTranscriptCompaction): void {
+    const redactedCompaction: NativeHarnessTranscriptCompaction = {
+      ...compaction,
+      summary: redactHostSecrets(compaction.summary),
+    };
     this.#append(
       sessionId,
       NATIVE_HARNESS_TRANSCRIPT_EVENT_NAMES.compacted,
-      decodeNativeHarnessTranscriptCompacted({ sessionId, ...compaction }),
+      decodeNativeHarnessTranscriptCompacted({ sessionId, ...redactedCompaction }),
     );
   }
 

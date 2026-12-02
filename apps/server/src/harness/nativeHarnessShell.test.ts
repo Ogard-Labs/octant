@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
 import { createNativeHarnessShell } from "./nativeHarnessShell";
 
 const directories: string[] = [];
@@ -88,6 +89,37 @@ describe("native harness shell environment", () => {
       },
       { NO_COLOR: "1", TERM: "dumb" },
     ]);
+  });
+
+  it("redacts known key formats, broker-issued values, and held secrets from shell output", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-harness-redact-"));
+    directories.push(directory);
+    const githubToken = `gh${"p"}_${"r".repeat(32)}`;
+    const issued = `shell-issued-${"s".repeat(12)}`;
+    const held = `shell-held-${"t".repeat(12)}`;
+    noteIssuedSecret(issued);
+    const release = holdSecretValue(held);
+    try {
+      const shell = createNativeHarnessShell({
+        process: {
+          executeShellScript: async () =>
+            ({
+              termination: "exited",
+              exitCode: 0,
+              stdout: Buffer.from(`out ${githubToken} ${issued}`),
+              stderr: Buffer.from(`err ${held}`),
+            }) as never,
+        },
+        scriptDirectory: directory,
+      });
+      const run = await shell.run({ command: "echo test", cwd: directory, timeoutMs: 1_000 });
+      expect(run.output).not.toContain(githubToken);
+      expect(run.output).not.toContain(issued);
+      expect(run.output).not.toContain(held);
+      expect(run.output).toContain("[redacted secret]");
+    } finally {
+      release();
+    }
   });
 });
 

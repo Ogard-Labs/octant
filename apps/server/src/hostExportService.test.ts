@@ -2,7 +2,11 @@ import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import { decodeHostId } from "@octant/contracts/host";
 import { HOST_EXPORT_MAX_PAGE_ITEMS } from "@octant/contracts/host-export";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
-import { decodePersonMemoryEntry } from "@octant/contracts/person-memory";
+import {
+  decodePersonMemoryEntry,
+  PERSON_MEMORY_ENTRY_MAX_CHARACTERS,
+  PERSON_MEMORY_TITLE_MAX_CHARACTERS,
+} from "@octant/contracts/person-memory";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { ThreadPurgeTombstone } from "@octant/contracts/thread-retention";
 import { decodeWindowId } from "@octant/contracts";
@@ -10,6 +14,7 @@ import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contrac
 import {
   assembleHostExportBundle,
   buildThreadExportBundle,
+  encodeHostExportPage,
   pageHostExportSlice,
   transcriptWithCounts,
   type ThreadExportSource,
@@ -26,6 +31,7 @@ import {
 } from "./hostExportService";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
 import { openSqlite } from "./persistence/sqlitePort";
+import { holdSecretValue, noteIssuedSecret } from "./process/secretRedaction";
 
 const now = "2026-08-19T12:00:00.000Z";
 const generatedAt = decodeUtcTimestamp(now);
@@ -137,6 +143,7 @@ function service(
     readonly exportThread?: HostExportServiceOptions["threads"]["exportThread"];
     readonly listIds?: HostExportServiceOptions["threads"]["listIds"];
     readonly projectInstructions?: HostExportServiceOptions["projectInstructions"];
+    readonly personMemoryEntries?: HostExportServiceOptions["personMemory"]["entries"];
     readonly memorySync?: HostExportServiceOptions["personMemory"]["sync"];
   } = {},
 ) {
@@ -189,7 +196,7 @@ function service(
       }),
     },
     personMemory: {
-      entries: () => [MEMORY_ENTRY],
+      entries: overrides.personMemoryEntries ?? (() => [MEMORY_ENTRY]),
       ...(overrides.memorySync === undefined ? {} : { sync: overrides.memorySync }),
     },
     ...(overrides.projectInstructions === undefined
@@ -421,6 +428,212 @@ describe("host export", () => {
     } finally {
       connection.close();
       rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("redacts known key formats, broker-issued values, and held secrets across non-thread export pages", async () => {
+    const fakeKey = `gh${"p"}_${"x".repeat(32)}`;
+    const issued = `host-export-issued-${"a".repeat(12)}`;
+    const held = `host-export-held-${"b".repeat(12)}`;
+    noteIssuedSecret(issued);
+    const release = holdSecretValue(held);
+    try {
+      const directory = mkdtempSync(join(tmpdir(), "octant-host-export-redact-"));
+      const connection = openSqlite(join(directory, "events.sqlite3"));
+      try {
+        applyMigrations(connection, MIGRATIONS, () => now);
+        const live = createLiveHostExportService({
+          hostId,
+          clock: () => now,
+          threads: {
+            exportThread: async () => ({
+              kind: "exported" as const,
+              bundle: bundleFor("chat", THREADS.chat[0]),
+            }),
+          } as never,
+          connection,
+          listWorkThreadIds: () => [],
+          listProjects: () => [
+            {
+              projectId,
+              name: `App ${fakeKey}`,
+              type: "code",
+              lifecycle: "active",
+            },
+          ],
+          readProjectMemory: () => ({
+            projectId,
+            active: [
+              {
+                id: "50000000-0000-4000-8000-000000000001" as never,
+                projectId,
+                kind: "fact",
+                content: `Use ${issued} and ${held}`,
+                provenance: { kind: "user-authored" },
+                author: {
+                  kind: "local-user",
+                  actorId: "00000000-0000-4000-8000-000000000002" as never,
+                },
+                version: 1 as never,
+                createdAt: generatedAt,
+                updatedAt: generatedAt,
+                status: "active",
+              },
+            ],
+            history: [],
+          }),
+          personMemoryEntries: () => [
+            decodePersonMemoryEntry({
+              ...MEMORY_ENTRY,
+              content: `Remember ${fakeKey} and ${held}`,
+              sources: [
+                {
+                  ...MEMORY_ENTRY.sources[0],
+                  title: `Title ${issued}`,
+                },
+              ],
+            }),
+          ],
+          instructions: () => ({
+            yours: `Always use ${fakeKey}`,
+            orchestration: `Coordinate with ${issued}`,
+          }),
+          projectInstructions: () => [{ projectId, instructions: `Project token ${held}` }],
+          listCanvases: () => [
+            {
+              ...THREAD_OWNED_CANVAS,
+              title: `Canvas ${fakeKey}`,
+              definition: {
+                ...THREAD_OWNED_CANVAS.definition,
+                title: `Canvas ${issued}`,
+                blocks: [
+                  {
+                    ...THREAD_OWNED_CANVAS.definition.blocks[0],
+                    text: `Secret body ${held} and ${fakeKey}`,
+                  },
+                ],
+              },
+            },
+          ],
+          readSettings: () => ({ chatEnabled: true, workEnabled: true, themeMode: "dark" }),
+          listProjectIds: () => [String(projectId)],
+        });
+        const collected = [];
+        for await (const page of live.exportPages({ principal: "local-window", windowId })) {
+          collected.push(page);
+        }
+        const assembled = assembleHostExportBundle(collected);
+        expect(assembled.kind).toBe("exported");
+        if (assembled.kind !== "exported") return;
+        const serialized = JSON.stringify(assembled.bundle);
+        expect(serialized).not.toContain(fakeKey);
+        expect(serialized).not.toContain(issued);
+        expect(serialized).not.toContain(held);
+        expect(assembled.bundle.canvases).toHaveLength(1);
+        expect(assembled.bundle.projectMemory).toHaveLength(1);
+        expect(assembled.bundle.personMemory).toHaveLength(1);
+      } finally {
+        connection.close();
+        rmSync(directory, { recursive: true, force: true });
+      }
+    } finally {
+      release();
+    }
+  });
+
+  it("bounds redacted person-memory content and source titles to contract limits for both local and synced entries", async () => {
+    const shortIssued = "tok9x7q2";
+    const shortHeld = "k9#mP2";
+    noteIssuedSecret(shortIssued);
+    const release = holdSecretValue(shortHeld);
+    try {
+      // Near-limit local entry: expanding the short secrets to `[redacted secret]`
+      // overflows the 400-char content and 200-char title caps, and slicing at 400
+      // lands on the space inside `[redacted secret]`.
+      const localEntry = decodePersonMemoryEntry({
+        ...MEMORY_ENTRY,
+        content: `${"a".repeat(389)} ${shortIssued}`,
+        sources: [
+          {
+            ...MEMORY_ENTRY.sources[0],
+            title: `${"t".repeat(190)} ${shortHeld}`,
+          },
+        ],
+      });
+      const localFixture = service({ personMemoryEntries: () => [localEntry] });
+      const localPages = [];
+      for await (const page of localFixture.service.exportPages({
+        principal: "local-window",
+        windowId,
+      })) {
+        expect(encodeHostExportPage(page).kind).toBe("ok");
+        localPages.push(page);
+      }
+      const localAssembled = assembleHostExportBundle(localPages);
+      expect(localAssembled.kind).toBe("exported");
+      if (localAssembled.kind !== "exported") return;
+      const localSerialized = JSON.stringify(localAssembled.bundle);
+      expect(localSerialized).not.toContain(shortIssued);
+      expect(localSerialized).not.toContain(shortHeld);
+      const exportedLocal = localAssembled.bundle.personMemory?.[0];
+      expect(exportedLocal).toBeDefined();
+      expect(exportedLocal?.content.length).toBeLessThanOrEqual(PERSON_MEMORY_ENTRY_MAX_CHARACTERS);
+      expect(exportedLocal?.content).toBe(exportedLocal?.content.trim());
+      if (exportedLocal !== undefined && "sources" in exportedLocal) {
+        expect(exportedLocal.sources[0]?.title.length).toBeLessThanOrEqual(
+          PERSON_MEMORY_TITLE_MAX_CHARACTERS,
+        );
+        expect(exportedLocal.sources[0]?.title).toBe(exportedLocal.sources[0]?.title.trim());
+      } else {
+        expect.unreachable("expected local person-memory entry with sources");
+      }
+
+      // Near-limit synced entry: passes through the exact same redaction and bounding.
+      const syncedEntry = {
+        id: MEMORY_ENTRY.id,
+        kind: MEMORY_ENTRY.kind,
+        content: `${"s".repeat(389)} ${shortHeld}`,
+        updatedAt: MEMORY_ENTRY.updatedAt,
+        revision: 4,
+        computers: ["Desktop", `Host ${shortIssued}`],
+      };
+      const syncedFixture = service({
+        memorySync: () => ({
+          role: "primary",
+          availableComputers: [],
+          enrolledComputers: [],
+          entries: [syncedEntry],
+          revision: 6,
+          pending: false,
+          pendingErasure: false,
+          lastErasureRevision: 4,
+          pendingComputers: [`Laptop ${shortHeld}`],
+          atCapacity: false,
+          unconfirmedComputers: [`Laptop ${shortHeld}`],
+        }),
+      });
+      const syncedPages = [];
+      for await (const page of syncedFixture.service.exportPages({
+        principal: "local-window",
+        windowId,
+      })) {
+        expect(encodeHostExportPage(page).kind).toBe("ok");
+        syncedPages.push(page);
+      }
+      const syncedAssembled = assembleHostExportBundle(syncedPages);
+      expect(syncedAssembled.kind).toBe("exported");
+      if (syncedAssembled.kind !== "exported") return;
+      const syncedSerialized = JSON.stringify(syncedAssembled.bundle);
+      expect(syncedSerialized).not.toContain(shortIssued);
+      expect(syncedSerialized).not.toContain(shortHeld);
+      const exportedSynced = syncedAssembled.bundle.personMemory?.[0];
+      expect(exportedSynced).toBeDefined();
+      expect(exportedSynced?.content.length).toBeLessThanOrEqual(
+        PERSON_MEMORY_ENTRY_MAX_CHARACTERS,
+      );
+      expect(exportedSynced?.content).toBe(exportedSynced?.content.trim());
+    } finally {
+      release();
     }
   });
 });

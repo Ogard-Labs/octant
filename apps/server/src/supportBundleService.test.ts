@@ -12,6 +12,7 @@ import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import { recordDiagnosticsFailureIncident } from "./diagnosticsExportService";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
+import { holdSecretValue, noteIssuedSecret } from "./process/secretRedaction";
 import {
   exportSupportBundle,
   previewSupportBundle,
@@ -490,5 +491,62 @@ describe("previewSupportBundle", () => {
       .prepare("SELECT count(*) AS n FROM event_journal WHERE event_name = ?")
       .get("diagnostics.support-bundle-exported@1") as { n: number };
     expect(recorded.n).toBe(0);
+  });
+});
+
+describe("support bundle host secret redaction", () => {
+  it("redacts key prefixes, broker-issued values, and held secrets from host logs, LSP logs, and crash records", async () => {
+    const base = store();
+    const githubToken = `gh${"p"}_${"y".repeat(32)}`;
+    const issued = `bundle-issued-${"c".repeat(12)}`;
+    const held = `bundle-held-${"d".repeat(12)}`;
+    noteIssuedSecret(issued);
+    const release = holdSecretValue(held);
+    try {
+      const outcome = await exportSupportBundle(
+        { destinationCategory: "chosen-by-person" },
+        sources(base, {
+          readHostLog: async () => [
+            {
+              timestamp: NOW,
+              level: "error",
+              event: "host.error",
+              message: `Failed with ${githubToken} and ${issued} and ${held}`,
+            },
+          ],
+          languageServerDiagnostics: () => ({
+            running: 1,
+            starts: 1,
+            crashes: 0,
+            refusals: [],
+            logs: [
+              {
+                timestamp: NOW,
+                level: "warning",
+                launchClass: "static",
+                message: `LSP saw ${githubToken} and ${held}`,
+              },
+            ],
+          }),
+          readCrashRecords: async () => [
+            {
+              recordedAt: NOW,
+              process: "server",
+              exitReason: `Uncaught error for ${issued}`,
+              lastLines: [`stack line with ${githubToken} and ${held}`],
+            },
+          ],
+        }),
+      );
+      expect(outcome.kind).toBe("exported");
+      if (outcome.kind !== "exported") return;
+      const serialized = outcome.files.map((file) => file.contents).join("\n");
+      expect(serialized).not.toContain(githubToken);
+      expect(serialized).not.toContain(issued);
+      expect(serialized).not.toContain(held);
+      expect(serialized).toContain("[redacted secret]");
+    } finally {
+      release();
+    }
   });
 });
