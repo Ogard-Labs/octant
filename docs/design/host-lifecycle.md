@@ -557,9 +557,10 @@ draining, and queued helpers wait until the drain lifts.
 ## Development loop
 
 Use Node 24 or later with the Bun version pinned in `package.json`. The
-`.node-version` selects Node 24 for local development and CI test jobs. A
-separate CI job runs the web and server unit suites on a pinned Node 26 release
-to catch runtime changes before updating the default.
+`.node-version` selects Node 24 for local development and CI test jobs. The
+compatibility check runs the web and server unit suites across four parallel
+CI shards on a pinned Node 26 release to catch runtime changes before updating
+the default.
 
 ```sh
 bun install --frozen-lockfile
