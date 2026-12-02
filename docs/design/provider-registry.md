@@ -1112,3 +1112,78 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   writes fail closed with a reconnect message until the person reconnects.
   GitHub issue writes use the host's `gh` login only; Octant stores no forge
   token ([Reading GitHub](../architecture.md#modes-chat-work-and-code)).
+
+## Provider sign-in and account usage
+
+- **Host-driven provider sign-in.** A local principal may start a descriptor-driven
+  PKCE or device-code sign-in. The host, not a provider child and not the
+  renderer, owns the loopback redirect, the device poll, and refresh. State and
+  the code verifier are checked, the redirect is one-shot, and an unanswered
+  consent times out. Tokens stay in the credential broker. The journal records
+  the terms acknowledgment (who and when) and the public sign-in state, never
+  an access token, refresh token, authorization code, or verifier. A remote
+  principal cannot acknowledge terms, start the flow, or refresh. Starting a
+  sign-in without a recorded acknowledgment of that descriptor's terms is
+  refused (`terms-required`). A revoked,
+  expired, or reused refresh token is a typed sign-in-again state and drops the
+  stored grant. The API-key path remains available beside that sign-in.
+- **Subscription sign-in dialects.** The host OAuth runner also speaks vendor wire
+  dialects beside the standard PKCE path: OpenRouter exchanges the code for an
+  API key, and the ChatGPT plan dialect registers the host as a user-defined
+  agent. Each keeps the host-driven sign-in rule above, and tokens stay in the
+  credential broker. In the ChatGPT plan dialect, the identity token is
+  validated before a grant is stored, a replaced grant's local material is
+  deleted, and a request the plan route's profile cannot express is refused
+  before send. The wire details are in
+  [Provider runtimes](provider-runtimes.md#subscription-sign-in-dialects).
+- **Account usage endpoints.** Devin, OpenCode Go, and Mistral Vibe report plan windows only from an account endpoint, so the
+  host reads a credential already on this computer and asks that endpoint.
+  Devin: `windsurf_api_key` (and an `https` `api_server_url`, else
+  `server.codeium.com`) from `~/.local/share/devin/credentials.toml`, sent in
+  the body of a Connect `POST` to
+  `SeatManagementService/GetUserStatus`; daily and weekly remaining
+  percentages become windows, and the overage balance is not shown. OpenCode
+  Go: the `opencode-go` key from the `credential` table of OpenCode 2's
+  `opencode*.db` in its data directory (`$XDG_DATA_HOME/opencode`, default
+  `~/.local/share/opencode`), opened read-only with no pragmas, else
+  `auth.json` when no database keeps sign-ins; sent as a bearer token to
+  `GET opencode.ai/zen/go/v1/usage`, whose 5-hour, weekly, and monthly
+  used percentages become windows. Mistral Vibe: the Mistral API key Settings
+  already holds for that instance, sent as a bearer token to
+  `GET api.mistral.ai/v1/billing/budget`; `vibe_budget.usage_percentage`
+  becomes the monthly window, `reset_at` its reset, and `payg_enabled` (or a
+  best-effort `GET /v1/billing/subscription` `vibe_payg_enabled`) a label on
+  that window, not a second bar. A spent included window with pay-as-you-go
+  on stays an available account: remaining capacity shows 0% left and the
+  PAYG label, and automatic calls and coordinator selection keep using it.
+  Pay-as-you-go off at 100% is an account limit until reset. Octant never reads Vibe's Keychain item
+  `ai.mistral.vibe` / `MISTRAL_API_KEY`, never scans `~/.vibe/.env` or a host
+  `MISTRAL_API_KEY`, and never scrapes `admin.mistral.ai`. A missing
+  `vibe_budget`, a zero `initial_budget`, or a key without usage permission
+  (HTTP 403) is plan limits not applying, never 0% used; a missing key or an
+  instance not on API-key authentication is not ready, with the existing Vibe
+  sign-in guidance. The reads run in the host process, only
+  for an enabled instance of that provider. Only a refresh a person asks for
+  waits on the endpoint. Every other caller, the limits service's
+  five-minute schedule and the service-limits read before each Chat turn,
+  gets the last reading at once and starts at most one background read per
+  five minutes, so a turn never waits on the endpoint and frequent turns
+  never multiply the calls. The request sends nothing else and follows no
+  redirect. Octant never writes, copies, or stores the key. It
+  stays out of logs, the journal, snapshots, and errors: every failure carries
+  a fixed message. A missing sign-in reads as not ready, an OpenCode sign-in
+  without Go as plan limits not applying, a refused key as unauthenticated,
+  and a 429 keeps its `Retry-After`. The Devin call is not a published
+  interface; an answer whose shape stops matching fails as a protocol change
+  and keeps the last reading rather than guessing.
+
+## Proposed Claude sign-in
+
+**Proposed, not accepted: Claude sign-in inside Anthropic's terms.** Octant
+would not mint, store, or inject a Claude setup or OAuth token. Claude
+subscription sign-in would stay in Anthropic's own flow, and confined Claude
+launches would sign in from a Claude-owned config directory. Step 0 of the
+remediation plan was measured on 12 Oct 2026, and the maintainer chose the Keychain read
+it found. The rule is still not in force: it needs Anthropic's Commercial
+Terms or an explicit Anthropic exception. Until that is recorded, the rules
+in this document describe the build as it ships.

@@ -725,3 +725,57 @@ Tests beside the implementation in `apps/server/src/replica/`:
   status view under `project.overview.read`); store credentials and device keys live in their own
   credential-store namespaces and never leave the host; and with sync off, no
   store chosen, or Plan mode, no store call is made.
+
+## Replica membership and endpoints
+
+- **Artifact replica membership.** Each replica entry carries a detached
+  Ed25519 signature from the device signing key the writing host holds for its
+  replica instance, in a credential namespace of its own that provider
+  credentials cannot reach — not a paired client's device key. There is no
+  replica key. The entry names that key, and the instance id is derived from
+  it, so a record that fails verification under its own key, names an id
+  that is not its key's, or is not the canonical encoding of its entry with
+  the canonical base64 text of its signature, is not valid and is journaled as
+  unreadable.
+  Membership is derived from the valid records a host holds and the founder it
+  pinned; an entry counts only when its writer is admitted through a chain of
+  signed approvals and acceptances from that founder and the entry sits at or
+  before any cut on it and, when a revocation names the slots its writer read
+  as the subject's own (`kept`), in every such revocation's kept slots, so a
+  slot the revoker did not read as the subject's stays closed to its key. A new computer joins by writing a join request into
+  the store, signed over the time it was written; a request older than a day
+  is not offered for approval. A member in good standing approves it by name,
+  and only the store's own copy of the request can be approved, not a copy a
+  caller hands over. A short matching code, compared on both screens, is a
+  consistency check that the request, the approving computer's key, and the
+  founder are the ones the joining computer means. It is not a secret and not
+  a tamper proof: six digits leave room for someone who can write the store
+  to search offline for a substituted join request that yields the same
+  code. The signatures and the verified approval chain, not the code, make
+  the records authoritative. The joining
+  computer then signs its acceptance of that one approval, which makes the
+  approver its only parent. Revoke writes a signed revocation, and only a
+  computer that brought the revoked one in, directly or through others, can
+  revoke it. A member leaves by signing a left record with its own key, which
+  cuts it just before that record; it then forgets its identity and deletes
+  its device key. Store setup, joining, revoking, and leaving are done by the
+  person at a local window or a paired device (maintainer decision, 2026-11-12;
+  not built yet: today never from a paired phone). Store credentials live in the host credential store — macOS
+  Keychain or freedesktop Secret Service — and are not written into the
+  replica. An S3-compatible store is contacted only over authenticated TLS. A
+  plaintext endpoint is refused, and store credentials are not sent on it.
+  The storage provider can read the synced content: the artifact versions and
+  tombstones are plain files. Settings and the user guide
+  (`octant-site/docs/guide/sync-artifacts.md`) say so before sync is turned on.
+  Opt-in encryption of replicas is not this rule. A replica import appends
+  versions to this journal and adopts nothing else. Membership accepts an
+  entry signed by an admitted instance's device signing key, within its cut
+  and its kept slots, as authentic. It does not delegate host authority between hosts.
+- **Replica store endpoints.** A bucket endpoint must be `https` with no path,
+  query, or user info, and must not be link-local — IPv4 `169.254.0.0/16` or
+  IPv6 `fe80::/10`, literal or IPv4-mapped — where cloud instance metadata
+  answers; the contract refuses it before any request is signed. Loopback and
+  private ranges stay allowed, because a self-hosted bucket server such as
+  MinIO on the same machine or LAN is a legitimate store. A host name is not
+  resolved to check where it points; the endpoint is whatever the person on
+  the host typed, and only that person can set it.

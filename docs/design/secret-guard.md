@@ -1,0 +1,324 @@
+# Secret guard and redaction
+
+[Architecture](../architecture.md#security-and-authority) states the system boundary.
+
+## Secret guard
+
+Below Full access, secret files stay out of every agent's reach by an OS rule;
+at Full access they are guarded softly (maintainer decision, 2026-10-31:
+"softer guard — full access is full access"). Full access stays "no sandbox,
+no prompts": a shell command there can read a protected file. The Google
+Cloud channel is the bounded `gcloud` service-account adapter below. Azure uses
+only the fixed one-use Resource Manager HTTP read described under credential
+cards; general Azure CLI credentials remain unavailable by design.
+
+- **One list, every runtime.** The list is
+  `packages/domain/src/secretGuardPolicy.ts`; the host turns it into rules in
+  `apps/server/src/process/secretGuard.ts`. Below Full access (Ask first, Accept edits, Auto, Plan) it joins every
+  confined launch through the shared builder: the deny-default Seatbelt profile emits
+  it after every grant (Seatbelt applies the last matching rule), so a
+  protected file inside a granted root, such as a home folder opened as a
+  Project, stays denied; the Bubblewrap capsule covers each protected file
+  inside a bound root. At Full access no launch is wrapped (see
+  [Sandbox](../architecture.md#security-and-authority)), so the list is not an OS rule there.
+  The built-in groups, per platform:
+  - **SSH private keys:** files in `~/.ssh` (two levels) named `id_*`,
+    `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.ppk`, or `identity`, and any file
+    that has a `name.pub` companion, found from the folder listing alone.
+    `*.pub`, `config`, and `known_hosts` stay readable, and so does an agent
+    socket in the folder.
+  - **Cloud command-line credentials:** `~/.aws/credentials`,
+    `~/.aws/sso/cache`, `~/.aws/cli/cache`, the credential and token files
+    under `~/.config/gcloud`, and the token caches under `~/.azure`. Each
+    tool's configuration file stays readable.
+  - **Cluster configuration** (`~/.kube/config`), **container registry
+    sign-in** (`~/.docker/config.json`), **package registry tokens**
+    (`~/.npmrc`, `~/.pypirc`, `~/.gem/credentials`, `~/.cargo/credentials`),
+    **Git and network credential files** (`~/.git-credentials`,
+    `~/.config/git/credentials`, `~/.netrc`), and the **forge command-line
+    sign-in** (`~/.config/gh/hosts.yml`). The registry files are protected
+    whole: a token line cannot be told from the rest without reading it.
+  - **Keychains and password vaults:** on macOS every file under
+    `~/Library/Keychains` except the login keychain database and its SQLite
+    companions, and the local vault folders of password managers; on Linux
+    `~/.local/share/keyrings` and the vault folders. The login keychain stays
+    readable because the Security framework opens it in the calling process:
+    `git credential-osxkeychain`, `security`, and a runtime's own Keychain
+    sign-in fail without it, and its items stay encrypted and unlock only
+    through the keychain service. A confined launch gets that exception back
+    for reading only, and only when a granted root already reached the folder.
+  - **Browser cookies and saved logins:** profile cookie, login, and key
+    stores under `~/Library/Application Support` (five levels) and the
+    browser cookie folders on macOS; under `~/.config` and the browser
+    profile folders on Linux. Desktop chat apps are embedded browser
+    profiles, so their cookie files match already; the `Local Storage`
+    folders where Slack (direct and App Store builds) and Discord keep the
+    signed-in session token are listed too, on Linux under `~/.config`.
+    Only named stores are listed, never a whole Application Support or
+    `~/.config` folder, so ordinary app settings stay readable (maintainer
+    decision, 2026-11-13). Stores without a fixed path (a KeePassXC database
+    the person places) are left to the person's own protected paths.
+  - **Octant's own secrets:** the bridge secret, the data directory's
+    `remote` and `integrations` folders, the runtime directory's `*.secret`
+    files, and the `thread-secrets` folder in either. Every confined launch
+    denies that last folder, and Octant's own file tools refuse it at every
+    level, whatever this list keeps ([thread secrets](../architecture.md#thread-secrets)).
+  - **Provider sign-ins:** each provider's stored sign-in file in the home
+    folder, and Octant's managed account homes (`providers/` in the data
+    directory). A runtime may read its own sign-in and no other tool's: a
+    launch names its own account paths, and a sign-in entry at or beneath
+    one is left out, one containing it is denied with the own path
+    re-allowed. A confined launch also counts as its own the read and write
+    roots it was granted by name, except the bound root and the temporary
+    directory. No own path ever reopens a file in another group.
+  - **On Windows** the same groups name the Windows locations (maintainer
+    decision, 2026-11-14): Credential Manager's `Credentials` folders, the
+    DPAPI `Protect` folder and the `Vault` folders under `AppData`, the
+    password managers' vault folders there, browser profile stores under
+    `AppData\Local` and `AppData\Roaming` (six levels) and the Firefox
+    profiles, the Slack and Discord `Local Storage` folders, `gcloud` under
+    `AppData\Roaming`, `_netrc`, the forge sign-in under
+    `AppData\Roaming\GitHub CLI`, and the Copilot sign-in under
+    `AppData\Local`; the home-folder files (`.ssh`, `.aws`, `.kube`,
+    `.docker`, registry tokens, provider sign-ins) keep their names. Windows
+    has no confined launch yet, so the list there is enforced only by
+    Octant's own file tools, Shield and redaction. Those judge only a
+    drive-absolute path, compared whatever its letter case and slash
+    direction, with `..` resolved inside the drive, each name stripped of the
+    trailing dots and spaces and the `:stream` suffix Windows ignores when it
+    opens a file, and under the final path its longest existing prefix
+    resolves to. A share, device (`\\?\`), drive-relative, or driveless
+    rooted path is refused rather than judged, every path is refused when the
+    home folder is not drive-absolute, and a search is refused when its root
+    is at or above any protected location, or inside a pattern entry's folder
+    with levels of it left (a browser profile folder), whether or not the
+    file exists. On macOS and Linux a search rooted inside a pattern entry's
+    folder is checked by walking from the root, and a walk that passes 4,096
+    entries refuses the search rather than answer that nothing was found.
+    An absolute path a person added is a POSIX path and names nothing on
+    Windows; only `~/` additions apply there.
+- **The person can add paths and remove built-ins.** Settings › Permissions
+  › Protected files (`ProtectedFilesService`, `/api/protected-files`) shows
+  each group with the paths it covers on this host and the channel that
+  replaces it. A person adds an absolute or `~/` path and removes it again;
+  removing a built-in group needs an explicit confirm, and the command
+  carries `confirmed: true`, so an unconfirmed removal is not representable.
+  Every change is journaled under the `protected-files` aggregate with the
+  actor; a window on this host or a device the host's own person paired changes the list (maintainer decision, 2026-11-12). The journal holds changes, not the list, so a group a later Octant
+  adds is protected on every host. Changes reach every launch prepared after
+  them.
+- **Linux access-time mediation is an explicitly opted-in production preview.**
+  A compatible custom-kernel host may enroll it with
+  `OCTANT_LINUX_MEDIATION_PREVIEW=1` (maintainer approval, 2026-11-16).
+  Octant never installs a kernel, changes the bootloader or reboots the host.
+  The packaged relay must report the exact UAPI and production coverage bit
+  before a launch can be selected. Missing eligibility, a zero-coverage
+  component or a selected rule outside the proven backend refuses before the
+  workload starts. Stock-kernel Bubblewrap remains the backend for rules it can
+  enforce; it is never presented as late-name, same-filesystem read-only or
+  complete alias mediation.
+- **The original structured policy remains authoritative.** The broker consumes
+  the current read-only roots, protected paths and exact own-account exceptions,
+  indexes actual device/inode identities without opening content, and retains
+  invalid Linux byte names. It permits ordinary Project work, public keys,
+  durable writes, hardlinks, native notifications, installs, builds and tests
+  where the policy permits them. Full access outside Strict and unconfined host
+  changes are unchanged. Replacing an enrolled account path with a symlink does
+  not transfer its exception.
+- **Server-owned file tools do not borrow subprocess coverage.** Native-harness
+  model file calls and ACP client file calls (including OpenCode's ACP stack)
+  execute in the server rather than the enrolled provider process. Their turns
+  therefore refuse same-filesystem read-only grants and selected protected-path
+  or isolated-credential rules that require object-level mediation.
+  Separate-filesystem folder rules remain supported. The refusal names the
+  unsupported rule before any file effect; path checks are never presented as
+  alias-safe kernel enforcement. An active Strict selection also keeps the full
+  protected-file guard on those host-owned reads at Full access. Agent language
+  diagnostics are another host-owned read: when protected-path denial or isolated
+  credentials require object mediation, that tool route refuses before opening
+  the saved file or starting a language server.
+- **Admission follows the effect.** One-use enrollment begins only after
+  `no_new_privs`; inherited proc-memory/pidfd and asynchronous contexts refuse.
+  Blocking broker work happens before native locks. The final LSM checks compare
+  the exact task/context, object, operation and namespace epoch without waiting
+  under a filesystem lock, then consume the decision. Fork, clone and exec
+  inherit no pending scope. Broker loss, timeout, replay, stale epoch, identity
+  change and unprepared restricted routes fail closed.
+- **The covered data and metadata routes form one production unit.** Reads,
+  writes, truncate, mapping/protection, execution, descriptor receipt,
+  process-memory inspection, supported asynchronous fallback, regular-file
+  metadata, link metadata, xattrs, ACLs, mode/owner/time, file attributes,
+  generation/block-size queries, FIEMAP, FIONREAD/FIOQSIZE and seek observations
+  are admitted at their audited entries. Output-changing reads refuse before
+  copyout. Write preparation precedes locks and the comparison immediately
+  precedes the effect. Public file, pipe and socket controls preserve their
+  normal behavior.
+- **Namespace effects use one-use pre-effect identities.** Create, hardlink,
+  unnamed-file link, Unix-socket bind, unlink, rmdir and rename bind the actual
+  parent/source/destination, copied byte names, flags and current epoch. A
+  failed socket bind obtains a fresh UNLINK decision outside the parent lock
+  and removes only its retained created socket. Destructive companion or
+  ancestor changes that would declassify still-existing protected content
+  refuse; unrelated aliases and legitimate namespace changes remain available.
+  Outside mount and namespace mutations advance the epoch so a stale userspace
+  allow cannot cross them.
+- **OverlayFS is admitted at its backing objects.** The audited Linux 6.18 open
+  path admits the current data inode before copy-up and the resolved real inode
+  before backing-file open. Its private metacopy marker lookup is allowed only
+  during the kernel's unconfined mounter-credential override; a direct enrolled
+  caller, any other xattr, an enrolled mounter or a dead broker uses normal
+  admission. Private backing reads and writes refuse, ordinary overlay reads
+  succeed, and denied writes leave lower/upper content unchanged. Other stacked
+  filesystems and unaudited routes fail closed.
+- **Production lifecycle is owned and finite.** At server startup Octant captures
+  the packaged native relay, policy worker and supervisor. A launch copies their
+  hash-addressed images into a private host-owned runtime, writes a one-use
+  private configuration and holds exec until the command's PID/birth receipt is
+  durable. Control descriptors never become command stdio. Stdio is bounded and
+  backpressured; accepted writes are never replayed after uncertainty.
+  Cancellation, deadline or owner-channel loss closes kernel admission before
+  bounded process-group and adopted-descendant cleanup. Unconfirmed identity,
+  pipe retirement or descendant join stays uncertain and blocks replacement
+  admission.
+- **Native proof is the coverage gate.** The pinned networkless Linux 6.18 guest
+  requires the effective policy, same-filesystem read-only, protected and
+  credential paths, late-created names, aliases, held descriptors, mappings,
+  metadata, namespace effects, credential override, OverlayFS, broker loss,
+  lifecycle, packaged supervisor and actual Bun/Node workloads to pass together.
+  The hosted parser rejects missing or partial receipts. The stock modern
+  pre-access experiment remains negative evidence because pending and future
+  reads survive listener loss. Credentialed-provider, signed-package and live
+  eligible-host checks stay explicit maintainer acceptance in OCT-764; they do
+  not weaken or substitute for this implementation gate.
+- **Work goes through the channel instead of the file.** SSH through the
+  agent socket in `SSH_AUTH_SOCK`, a password manager's SSH agent included;
+  Git over HTTPS through the system credential helper, which reaches the
+  keychain through the Security framework; provider, connector, and package
+  keys through the credential broker; cluster access through a `KUBECONFIG`
+  the person keeps outside the list. The AWS command line in Octant's own
+  shell gets a short-lived session from the broker once the person points its
+  key pair at a linked store ([AWS command line](../architecture.md#linked-secret-stores)).
+  The Google Cloud `gcloud` command line in Octant's own shell receives a
+  command-owned access-token file and private configuration from the broker
+  after exact account/scopes consent ([linked secret stores](../architecture.md#linked-secret-stores)).
+  Azure offers only the fixed broker-owned Resource Manager GET through a
+  private one-use credential card; it exports no token to a CLI or file.
+  General Azure CLI credentials remain unavailable. A confined command must not
+  bypass a protected Azure store through another tool.
+  - _Rationale._ AWS first because a session needs nothing on disk: the
+    session's three values go in the command's environment, which the AWS
+    command line and every AWS SDK read before any file. The Google Cloud
+    adapter uses its supported token-file interface and a private config
+    directory to bound each command's resources; it does not assume that
+    Google supports only file input. Azure needs its own consumer-specific
+    contract rather than an invented generic access-token environment variable.
+    The tested `az rest` interface follows same-origin redirects with the bearer;
+    a fixed initial URL therefore does not bound the final authenticated path.
+    The approved Azure HTTP alternative enforces the fixed URL itself and refuses
+    every redirect instead of giving a command a credential lease.
+- **A refused read names its rule and channel.** Octant's own file tools
+  (the Octant Harness's read, write, edit, and grep; the ACP client's file
+  read and write) and Claude Code's file tools, through Octant's tool gate,
+  answer a protected path at every level below Full access, with the group,
+  the path, and the channel to use instead (`protectedFileRefusal`). At Full
+  access Claude reads and writes any file, as it does on its own (maintainer
+  decision, 2026-11-14), and Octant's own file tools read and write any
+  protected path except a provider sign-in, which they refuse the same way
+  at every level (`secretGuardRefusal` with `fullAccess`; maintainer
+  decision, 2026-11-15). The Octant Harness's search across a folder skips
+  the files it would refuse without opening them.
+  Claude Code's Grep, Glob, and LS take no exclusion and, at the postures
+  where the runtime runs outside Octant's profile below Full access
+  (approval-gated and auto-accept-edits), run in its unwrapped process, so a search rooted at or
+  above an existing protected file, or inside a protected folder, is refused
+  whole (`secretGuardSearchRefusal`). The refusal names the resolved search
+  root and protected rule/channel, explicitly says no results were returned,
+  and suggests an ordinary subfolder with no protected entry. It never claims
+  partial results or recommends bypassing the protected entry through another
+  tool. Relative roots and a relative Glob's fixed `..` prefix are resolved
+  against the bound search folder before the same lexical/real-path check.
+  Parent traversals retain both lexical and kernel symlink interpretations;
+  direct file-tool paths are resolved against the bound Project root too.
+  Its own sandbox cannot carry the list,
+  because its `allowRead` takes precedence over `denyRead`. Protected entries
+  are matched in their lexical and resolved forms, so a linked folder's target
+  is refused too. In the Seatbelt profiles each exception follows only its own
+  rule's denial, and the person's added paths are denied last, after a
+  launch's extra rules. A command's refusal is the
+  operating system's `Operation not permitted`; Octant does not rewrite
+  command output.
+- **Secret redaction everywhere.** Known key formats (private key blocks,
+  provider, forge, registry, cloud, and chat-service tokens, JSON web
+  tokens, a URL's password, an `_authToken` value) and every value the
+  credential broker handed out in this host process are redacted
+  (`redactSecrets`) from a runtime's normalized events at the shared driver
+  boundary (`redactProviderRuntimeSecrets`), so tool output, transcripts, the
+  journal, exports, and diagnostics built from them carry the mark instead.
+  Thread exports and the service log pass the same redaction. Tool and
+  approval requests are left as asked, so redaction never changes what an
+  agent does. A key split across two streamed chunks is not caught, and the
+  model still sees what a tool returned to it.
+- **Shield links in.** The Judge, built for every runtime that routes
+  approvals through Octant, sends a command or call that reaches a secret file to the person (`secret-path`) and refuses a command that reads
+  secrets and sends something off the computer (`reads-secrets-then-egress`);
+  see [Octant Shield](../architecture.md#octant-shield). It reads the list in force, the
+  person's additions included (`isProtectedSecretPath`), beside its own
+  secret-path patterns. The Watcher flags every call of Octant's own tools
+  that names a protected path, in a path field or as a word of a shell
+  command, refused or not, as the `secret-path-read` label. At Full access,
+  where Shield judges nothing, an Octant Harness command that sends something
+  off the computer after the thread reached for a secret, or while naming
+  one, is journaled as a `shield-tags.recorded@1` tag
+  (`reads-secrets-then-egress`) under the thread. These never block, because
+  nothing else stands between a shell command and the file there. The Watcher
+  also flags a call of Octant's own shell that prints an environment variable
+  whose name says it holds a secret, as the `secret-env-print` label, at every
+  level: the command hands one to `echo`, `printf`, or `printenv`
+  (`echo $GITHUB_TOKEN`), or its output lists one with a value (`env`,
+  `export -p`).
+  - _Rationale._ The Judge keeps its own patterns beside the list rather than
+    replacing them: they also cover files the list leaves out (`.env`,
+    `.gnupg`, a stray `.pem`), and a built-in group the person removes takes
+    away the OS rule, not Shield's habit of asking, which only ever sends a
+    call to the person. The flag reads a command's text only, so a path the
+    command builds at run time, or a relative path in a tool's arguments, is
+    not seen; it is a record for the person, never what stands between a
+    command and a file. A refused attempt is flagged too, because what the
+    agent reached for is what the person needs to see. A tag that cannot be
+    journaled withholds the command's output, as an unrecorded `ssh` command
+    does; the command itself has already run. A provider runtime's own
+    commands at Full access reach no Octant shell and are not tagged.
+  - _Rationale (printed variables)._ The name decides, never the value: a
+    word of the name is a secret noun (`TOKEN`, `SECRET`, `PASSWORD`, `AUTH`,
+    `API_KEY`, `ACCESS_KEY`, and the like), and a name ending in a word that
+    says where or which secret (`_FILE`, `_PATH`, `_SOCK`, `_ID`) holds none,
+    so `SSH_AUTH_SOCK` and `AWS_ACCESS_KEY_ID` are left alone. A variable
+    handed to another program (`curl -H "Authorization: Bearer $TOKEN"`) is a
+    use, which the Judge weighs, not a print. A `sh -c` body is read as a
+    command of its own, two levels deep; a command is read for its first 64
+    KB and 256 simple commands, so one padded past that is not seen, which
+    leaves the thread as guarded as before. Its output is read for `NAME=value`
+    lines, so a `.env` file a command prints is flagged as well. Only a call
+    with a shell command is read: a file tool's result is the file, which the
+    list covers. The
+    label is a record like `secret-path-read`; it does not feed the Full
+    access egress tag, which still keys on a protected path, so the tag means
+    what it meant.
+- **Measured friction** (macOS 27, below Full access, fake files in a
+  throwaway home): a planted `~/.ssh/id_test` is refused while
+  `~/.ssh/config`, `known_hosts`, and public keys read; `ssh-add -l` lists a
+  key through an agent socket inside `~/.ssh`; `git` commits and runs `ssh`
+  for an SSH remote. Not measured: a push over SSH or HTTPS to a real server,
+  a real publish, and a container pull.
+- **Known gaps.** At Full access a shell command, or any program the agent
+  starts, can read a protected file, and so can Octant's own file tools,
+  which refuse only provider sign-ins there: redaction stands in the way, by
+  decision. On Linux a protected file absent
+  when a confined runtime starts is not covered, because Bubblewrap would
+  have to create a placeholder in the person's home folder first; a file
+  created mid-session is covered from the next launch. Below Full access
+  Claude Code's commands run in Claude Code's own sandbox, which the guard
+  cannot join; the Project-root rule and the approvals hold them, a command
+  that leaves that sandbox asks first, and its file tools are refused by
+  Octant's gate. Linux launches are covered by
+  tests of the covers they build, not yet by a measured run.

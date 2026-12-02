@@ -999,3 +999,50 @@ directory client (decision 1b).
 Prose alone needs no test. Each slice's evidence is its conformance run, its
 permission negatives (remote principal, raw resolve, child environment), the
 secret-absence suite, and, for closure, the real-account smoke named above.
+
+## Organization sign-in and cloud request signing
+
+- **Organization sign-in on a host without the desktop app.** An Azure AI
+  Foundry endpoint that signs in with a directory account and opted in to it
+  (`deviceCodeSignIn`) signs in with a device code from
+  `octant provider sign-in <instance>`
+  ([`providerSignInCommand.ts`](../../packages/cli/src/providerSignInCommand.ts),
+  [`providerDeviceSignInRoutes.ts`](../../apps/server/src/providers/oauth/providerDeviceSignInRoutes.ts)).
+  Its `/api/desktop/provider-sign-in/begin` and `/poll` routes take exactly
+  the caller the provider key routes take (bridge secret, window capability,
+  no `Origin`, loopback). A paired device begins one over its own authenticated
+  session, as it starts any provider sign-in (maintainer decision, 2026-11-12;
+  not built yet: today the private listener never forwards these routes and the
+  browser sign-in route never begins a device code). A code may be shown in a
+  local desktop window as well as in the terminal that asked for it
+  (maintainer request, 2026-11-12; built: the desktop's main process calls
+  the same two routes for its own window, adding the bridge secret). The broker builds the tenant's device
+  authorization URL from its closed issuer host and refuses a verification
+  page off a closed list; the server follows an issued code until the broker
+  settles it, so an interrupted command never leaves a grant without a
+  pointer. An Amazon Bedrock endpoint signs in at its organization's single
+  sign-on portal only this way, with no opt-in, since the portal's device
+  authorization is its one flow; the broker accepts a verification page only
+  on the portal region's device host or the organization's own access portal
+  host. Settings' sign-in route answers a Bedrock instance's status and Sign
+  out only. A paired device signs out as a local window does (maintainer
+  decision, 2026-11-12; not built yet: today the route refuses a remote
+  principal's Sign out before the pointer is read).
+  [Enterprise provider identity]()
+  owns the rules.
+- **Cloud request signing.** The credential broker signs cloud requests
+  itself ([`cloudIam.ts`](../../packages/host-runtime/src/cloudIam.ts),
+  [`sigV4.ts`](../../packages/host-runtime/src/sigV4.ts)): Signature Version 4
+  from the published algorithm with the platform's crypto, never a cloud SDK.
+  A sign request names a credential reference and the request's own fields
+  and nothing else; a digest, a date, or a scope of the caller's own is a
+  malformed request, and a request outside the scope stored at sign-in (one
+  partition, service, host, path prefix, and method from the broker's closed
+  table) is refused before any credential is renewed or signature made. The
+  portal session, its refresh token, the client registration, and the role's
+  secret key never leave the broker; the raw resolve route refuses the grant.
+  A signature answer carries the authorization, the date, and the role's
+  session token, which the cloud requires beside every signature and which
+  signs nothing without the secret key. Removing the endpoint, or changing its
+  region, portal, account, or role, ends the portal session and deletes the
+  grant before the change is journaled.

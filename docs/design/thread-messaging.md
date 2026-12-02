@@ -509,3 +509,30 @@ it creates a worker thread, under the rules in
   the Code `#thread` mention read for the window the turn runs for, judged on
   that window's standing authority like every Project check in a turn's tool
   call (see [Security and authority](../architecture.md#security-and-authority)).
+
+## Side Chat reads
+
+- **Side Chat reads.** A Side Chat may read its source thread's transcript,
+  state, and files; it never inherits the source's Work or Code execution
+  authority. The file tools (`octant_side_chat_list_files`,
+  `octant_side_chat_search_files` for Code, `octant_side_chat_read_file`)
+  are the only tools it gains beyond the Harness advice tools of the parity checklist, and
+  it is never offered a task list, goal, question, or delegation tool. The
+  host tools an ordinary Chat thread is offered are withheld from it too:
+  side tasks, images, Canvas, past threads, Computer, the `#thread`
+  dialogue, and child agents (`withheldFromSideChat`). They once reached
+  every Side Chat only because it shares Chat's tool composition, which put
+  Computer and paid image jobs in a lane that only reads. Before every call the host checks that the
+  sidecar link still exists and that the caller's window can still Open the
+  source, and the call then runs through the same host read the Files panel
+  uses (Code's checkout listing and search; Work's folder listing and
+  confined read), which re-authorizes the window against the source's root. A
+  Code read goes through `CodeService.readFile`, the same checkout authority
+  and confinement sequence without the desktop file helper that the editor's
+  open needs, and Code calls wait briefly while the host is still resolving a
+  `waiting` checkout. Paths are relative and confined; results are bounded and recorded as
+  external content like other app-managed tool results. There is no write,
+  shell, Git, or network tool, and a provider that cannot take app-managed
+  tools gets none and is told the files are unreadable. The `#thread`
+  dialogue tool is refused for a sidecar, in both directions, before anything
+  reaches the target.

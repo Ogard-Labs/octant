@@ -629,3 +629,207 @@ fresh comparison or error bytes; the retired caller is told the checkout may
 have changed and must Refresh. An authorized replay reads that outcome instead
 of applying the same operation again; an uncertain native result stays failed
 rather than being presented as proof that nothing changed.
+
+## Host reads of a bound root
+
+- **Host reads of a bound root.** Every read, listing, and search the host
+  process makes in a Code checkout or Work folder (file reads, search,
+  repository-test discovery, ACP client reads, file mentions, the Files panel,
+  Side Chat reads, Canvas design images) and every Work write runs one confinement
+  sequence: `lstat` the candidate, check a link's target, `realpath`, check the
+  canonical path against the canonical root, then open that canonical path and
+  require the handle's device and inode to be the ones resolution saw. Each
+  step resolves the path afresh and `O_NOFOLLOW` guards only the final
+  component, so an agent that flips an ancestor between a directory and a link
+  to a host folder can make `stat` and the open both reach the host object; a
+  rename loop on Linux read host bytes in roughly one attempt in fifty to one
+  in a hundred on every such surface. The open must therefore itself land on
+  the canonical path. On Linux the kernel's path for the handle
+  (`/proc/self/fd/N`) must equal it. On macOS the open carries `O_NOFOLLOW_ANY`
+  (macOS 11+, so every supported Apple Silicon host), and the kernel refuses a
+  link in any component; a canonical path holds none. Any other platform
+  refuses the open. The identity `stat` itself is read from such an open,
+  because listings report its kind and size without opening the file: a path
+  `stat` after the swap put a host file's size in the Files panel. An entry
+  the host process cannot open is therefore not listed. Canvas refresh opens its source through the same open, so
+  a link anywhere in that path refuses it too. Artifact mirror re-import reads
+  its bundle the same way: the bundle must resolve inside the destination root
+  it was written under, and the open must land on that path, because a plain
+  read followed a mirrored folder swapped for a link to a host folder. Mirror
+  writes and removals, including a thread or Project purge's removal of each
+  Canvas's mirrored files, are held inside the destination root the same way.
+  Creating the folders by path and then checking where they resolved compared
+  a folder with itself, so a mirrored folder swapped for such a link received
+  the bundle and its sidecars, and removing a renamed artifact's stale file or
+  purging a thread's mirrored files deleted the host files of those names. A
+  purge removes each path a mirror receipt names from under that receipt's
+  destination root (the folder destination's stored root, used only while it
+  still resolves to exactly that path, since such a folder can sit inside a
+  checkout where the root itself can be swapped for a link; or the Project's
+  checkout for a repository destination, whose receipt paths already begin
+  with the destination folder); a re-import's recorded bundle path is removed
+  only from under one of those roots. A refused or
+  failed removal leaves that file and the purge goes on, so a planted link
+  cannot make a thread impossible to purge. A mirror write takes Work's
+  confined write: a file being replaced is opened where the open must land on
+  its canonical path, and a new file and any missing folders are created
+  relative to folders held open from the root down, one no-follow name at a
+  time. A removal unlinks the name relative to a folder proved to sit at its
+  canonical path: on Linux under `/proc/self/fd/N` of a proved open; on macOS,
+  which offers Node no descriptor-relative unlink, from a child process whose
+  working directory `/bin/pwd -P` reports at that path. On macOS a folder
+  create that loses a race against such a swap can leave one empty folder in
+  the host folder; no file is written or removed there. A global-folder
+  destination's root is held to its stored path as the export folder's is. The
+  chosen folder is stored by its real path (a folder named through a link, or
+  one not created yet, by where it resolves), and a materialization whose root
+  no longer resolves to exactly that path is refused as an unavailable
+  destination before anything is written or removed. A folder stored earlier
+  by a path that is not its real path, and the host default
+  `<default folder>/Artifacts` under a default folder stored as typed through
+  a link before the default folder was stored by its real path, refuse the
+  same way until a folder is chosen again. The refusal is journaled in the
+  mirror receipt, which records the refusal reason, and the mirror settings
+  read reports it for the Project (see the artifact mirror under
+  [Persistence](../architecture.md#persistence)), because a receipt nothing on screen read left
+  a mirror that stopped writing with nothing shown. The default folder is
+  stored by its real path when it is chosen, and until one is chosen it sits
+  under the home folder's real path, so the host default holds to the same
+  rule. The inside-home check for a mirror, export, or synced replica folder
+  and for the default folder compares real paths on both sides: folders are
+  stored by their real path, so where the home folder is itself a link
+  (some Linux hosts) a home compared as written refused every newly chosen
+  folder, and a link inside home that leads out of it is outside home.
+  Resolving the root afresh
+  for each use let a folder inside a checkout, swapped itself for a link to a
+  host folder, receive every write the confinement above then held inside the
+  link's target. A missing root is created on demand only beneath a folder
+  still at its own real path; a swap between that check and the create can
+  leave one empty folder in the host folder, never a file. Removals and
+  re-import stay anchored on the stored path through the confined operations
+  above. A
+  checkout's `.git` marker is read through the same open; see the confined Git
+  rule for the linked-worktree pointers it leads to. The managed-worktree
+  identity check, the folder browser's repository test, and managed-clone
+  verification never read a marker themselves: Git reads it, and each acts only
+  on an answer it checks again (the gitdir's backlink and an unchanged marker
+  inode, a reported top level equal to the browsed folder, a common directory
+  inside a staging folder Octant created), so a swapped marker yields a refusal
+  rather than host bytes or a grant. A Linux listing enumerates the held directory through
+  `/proc/self/fd/N`; a macOS listing resolves the path once more, so every name
+  it yields is re-resolved and a name present in both the root and the
+  swapped-in folder is the remaining residual there. Hard links are not
+  refused. On Linux a top-level exclusive create that loses the race can leave
+  one empty file at the swapped-in location; it never receives bytes.
+  Work renames and deletes, and the native harness's `write` and `edit`, act
+  the same way. Each runs after its containment check and authority decision,
+  on the canonical path the check returned, and a path `rename`, `unlink`, or
+  `writeFile` resolved the ancestors again: an ancestor swapped for a link to a
+  host folder in that window moved, removed, or wrote the host file of that
+  name from the unsandboxed server. A Work rename stays within its directory
+  and renames relative to that directory proved at its canonical path (on
+  Linux under `/proc/self/fd/N`; on macOS by `mv -h` from a child whose working
+  directory `/bin/pwd -P` reports at that path, refusing first when the new
+  name is an existing folder, which `mv` would move the entry into), and a
+  delete removes the name
+  as a mirror removal does. A harness write or edit takes Work's confined
+  write: an existing file is opened where the open must land on its canonical
+  path, and a new file and any missing folders are created under the existing
+  contained folder held open, one no-follow name at a time, with the mode a
+  plain write gave a new file. A write that cannot be proved is refused and
+  writes nothing; another platform refuses all of them.
+
+## Project actions, hooks, and worktree setup
+
+- **Project actions.** A Work or Code Project keeps up to twelve named
+  actions on its record: a unique name, a one-line command and a relative
+  directory. The person saves the list from the Project overview through the
+  existing versioned Project events; a paired device saves and launches them too
+  (maintainer decision, 2026-11-12; not built yet: today paired devices cannot).
+  Suggestions from package scripts and Makefile targets remain read-only until
+  confirmed. Running first previews the host-resolved folder and branch.
+  A task with a recorded working-folder choice defaults to that approved folder
+  and relative subdirectory; a legacy Code thread defaults to its active checkout.
+  The Project folder and approved extra folders remain explicit choices. A selected extra folder
+  is shared, not a child worktree. A Project-level run uses the Project folder.
+  Changed checkout identities, revisions, bindings, task authority or saved
+  commands refuse stale launch. Plan never starts an action. A task-bound run
+  stops when its task, checkout or execution authority is revoked.
+
+  `start-action` launches a fresh command process under the existing terminal
+  confinement and sanitized environment, not input into a running shell.
+  Server Projects instead resolve actions and task identity on their server
+  and use dedicated, explicitly reviewed SSH runs with no OS confinement;
+  see [Server Projects](server-projects.md#threads). Their remote completion
+  remains uncertain after connection loss or Stop. The
+  request names a saved action and checkout identities, never executable text.
+  Its terminal start is journaled before launch; a repeated request identity,
+  including after host restart, never starts another process. The legacy
+  `run-action` command refuses rather than writing into an existing shell.
+  Output, completion, exit status and cancellation use the terminal lifecycle.
+  The action dialog stays beside the task without entering Zen; **Open terminal**
+  is the explicit handoff to that view. Closing the dialog leaves the run alone;
+  the window retains its run identity in session storage and reattaches on
+  reopening, with host authority checked again. A lost response is unknown,
+  never automatically retried. Preparing a new run is an explicit decision;
+  an interrupted run is never restarted by reopening or restarting the host.
+
+- **Project hooks.** The person configures up to ten named hooks in a local
+  Work or Code Project window. The host journals the setting on the Project.
+  Paired devices can read a thread's results through its usual read authority.
+  A routine, an agent grant, or a window outside the Project cannot change the
+  setting. Chat, server Projects and Plan have no hook execution.
+
+  An enabled after-turn hook uses the settled turn's Work file observation or
+  Code checkout comparison. No recorded file changes means no trigger. The
+  observation describes changes during the turn and can include another
+  writer. Stopping a turn stops its automatic continuation. A manual hook
+  runs from the open thread at the person's local window. A before-commit
+  hook runs inside the serialized Git commit operation, after the staged
+  selection is verified and before Git changes the index or commit. A failed,
+  refused or timed-out blocking check refuses the commit. A reporting check
+  records its result and the commit can proceed if the staged state still
+  matches. Commits issued by a provider or person in a shell do not pass
+  through the Octant commit operation.
+
+  Each command starts in the Work Project's bound folder or the Code thread's
+  checkout. It uses the offline benchmark check shell with a read-only
+  workspace and a private writable temporary home. The runner never receives
+  a request's tool grants, cloud or SSH credentials, or network access. This
+  boundary protects host authority, secrets and the staged state the person
+  reviewed, including at Full access. An unavailable OS confinement backend
+  refuses the command. The journal keeps the redacted first 8 KiB of each
+  result along with its hook, trigger, turn or operation and outcome.
+
+  An after-turn prompt, or a failure configured to ask the agent to fix it,
+  can start a follow-up at the same thread's current level through ordinary
+  admission. Command output is framed as outside content and its taint is
+  recorded before delivery. A chain runs at most two host-started follow-ups
+  per person turn. The limit preserves the person's authority over unattended
+  work and each turn still obeys spend ceilings, Plan and host-started tool
+  restrictions. A refusal or a reached limit is visible with the result.
+  Provider-native hooks remain subject to the runtime's own settings.
+
+- **Worktree setup.** A Code Project may designate one saved action as its
+  optional worktree preparation recipe. The person reviews the command and
+  relative folder before enabling automatic use. Each new managed worktree
+  records the reviewed recipe separately from its Git readiness. The first
+  agent task waits for preparation; child runs use their admitted task access.
+  Plan and tasks without shell/write authority cannot execute setup. A child’s admitted network ceiling remains enforced. Enabling a recipe does not grant wider access.
+  The shared confined process runner owns the recipe's shell, bounded output,
+  ten minute timeout, cancellation and descendant cleanup; an existing task startup ceiling may end automatic child preparation earlier. Its environment is
+  allowlisted; no secret files, arbitrary credentials or parent environment are
+  copied. The recipe folder resolves inside the new checkout. A changed recipe
+  or revoked task authority refuses launch and cancels an active preparation.
+
+  Pending, running, succeeded, failed, cancelled, interrupted, skipped and
+  uncertain cleanup are separate recorded states. Running is journaled before
+  spawn. Retry carries a durable decision identity; replay never starts it again, even after another attempt or host restart. Failure needs an explicit Retry or Skip in **Worktrees → Setup**, beside
+  the task; child checkouts are selectable there. A skipped preparation stays
+  visible. Restart first reconciles owned processes, then exposes interrupted
+  setup without replaying it. Unconfirmed descendant cleanup blocks Retry and
+  Skip. Failed startup reconciliation leaves the host usable and refuses setup
+  launches and Skip until cleanup is confirmed and the host restarts.
+  Output is a bounded host-lifetime tail, not journal content, and is
+  unavailable after restart. The recipe’s ordinary action button opens this same lifecycle for a managed checkout, avoiding an independent second preparation. A new recipe does not retroactively alter an
+  existing worktree's recorded recipe.

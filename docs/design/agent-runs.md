@@ -424,3 +424,74 @@ it stays parked on its dependencies until a slot frees. A run waiting on depende
 slot, and neither does one waiting for the provider to take another request
 ([Provider capacity](../architecture.md#context-and-usage-accounting)). Admission separately caps unfinished children (any active status,
 waiting included) at 16 per parent and 32 per host as the runaway guard.
+
+## Child run authority
+
+- **Subagents.** Child runs receive equal-or-narrower authority, clamped
+  server-side; Code children require a verified isolated worktree receipt.
+  A managed child, whether driven by Octant's harness or a provider harness,
+  receives `octant_canvas` bound to the workspace and Project the host resolved
+  for that run. The model cannot name a path. Create and revise succeed only
+  inside that scope; another Project or an unresolved checkout is refused, and
+  the child run is the author. A Code child's scope is the managed worktree the
+  host allocated for that delegation, found through the same receipt lookup that
+  allocated it and valid only while that receipt is ready and still names the
+  worktree the run was admitted with; a child's worktree is never a journaled
+  thread checkout, so none is required. A provider transport that cannot carry
+  app-managed tools fails the start with a typed reason rather than dropping
+  the tool. A managed child also inherits its parent's other Octant tools,
+  each built again from the child's own run, workspace and level and checked
+  on every call against the parent's live grant, tool constraints and Project,
+  so a child never gets a tool its parent was not offered, never acts under
+  the parent's identity, window or grants, keeps every approval the lead
+  would need, and is offered no tool that asks where nobody can answer.
+  Whatever it starts (a terminal, a debug session, a device, a desktop
+  action) is stopped when its run ends or loses its grant; the tools that act
+  for the thread itself are never inherited
+  ([detail](agent-tools.md#child-runs)). For the key providers the rule is that their native
+  subagents are on ([Key providers run as themselves](../architecture.md#providers)): Octant
+  journals and shows each native child run the provider reports, its tool
+  calls reach the same approval path as the parent's at the parent's level,
+  and a provider whose children would bypass that path gets them only at
+  Full access. Built for Claude Code: a session with subagents on offers its
+  `Agent` tool, journals each subagent as a `child-agent-activity` run from
+  start to finish, sends every call a subagent makes through the same gate
+  at the parent's posture, and marks the thread for a subagent's web read.
+  Built for Codex at every level: with the person's setup on, the
+  app-server is leased without the switches that keep its subagents off
+  (`features.multi_agent`, `features.multi_agent_v2`, `agents.enabled`;
+  memories stay off), each started agent thread is shown as a
+  `child-agent-activity` run from its `collabAgentToolCall`, and a web
+  search on an agent thread marks the parent's thread. A subagent's
+  approval and app-tool requests arrive on its own thread id and are
+  answered through the session that owns it, under that session's level,
+  mode, and Project confinement, within its turn; one heard when no turn of
+  the owner's is running, or still waiting when that turn ends, is refused
+  (an approval declined, a tool call failed), never left waiting. Rationale, read from the codex-cli 0.164.0
+  source: a spawned agent copies its parent turn's approval policy,
+  reviewer, working directory, permission profile, environments, and app
+  tools, and the app-server attaches every new agent thread to each
+  connected client, so the child asks exactly where the parent would and
+  the request reaches Octant. A request sent while no connection of the
+  owner's is listening waits until Codex closes that agent; it is never
+  approved. With the account's setup off, the resolved setup has subagents
+  off unless the thread chose On, the Work or Code Project lists Codex, or
+  a Work or Code thread runs at Full access, and a thread's Off turns them
+  off everywhere; there the app-server is leased with those switches set
+  false, so Codex's own subagents never start. Built for
+  OpenCode: each session its `task` tool delegates to is shown as a child run,
+  and a permission or question request from it reaches the person through the
+  parent's own approval path and is answered in the child's session; its web
+  reads mark the thread. Built for Mistral Vibe in Work and Code outside
+  Plan, at every level there, with the person's setup on: the launch unsets
+  `VIBE_ENABLE_SUBAGENTS`, and with it `VIBE_AGENT_PATHS`,
+  `VIBE_INSTALLED_AGENTS`, and `VIBE_ENABLED_AGENTS`, so a subagent may run
+  as one of the person's own custom or installed agents; Plan and Chat keep
+  `VIBE_ENABLE_SUBAGENTS` `false` and the agent allowlist. A call whose
+  `_meta.child_session_id` names a child is shown as a child run. Read from
+  the 3.0.3 source: Vibe forwards a child's permission request to the
+  parent's `session/request_permission` naming only the child's own history
+  entry, which the parent's updates never announced, so the approval says
+  Vibe names no tool and the thread's level decides it, and a custom agent
+  may approve its own tools as in Vibe itself (maintainer decisions,
+  2026-11-14; [detail](provider-runtimes.md#key-providers)).

@@ -324,3 +324,32 @@ restart with the grant, the on state from the host's answer, switch-off without 
 restart, a refusal, and no switch in Plan or on a terminal the window cannot
 restart), and `apps/web/src/code/TerminalBrowserApprovalPrompt.test.tsx` the
 approval card's wording and scope.
+
+## Terminal Browser grant
+
+- **Terminal Browser grant.** A person may start a Code thread
+  terminal with a Browser grant, so a provider CLI they type there can drive
+  that thread's Browser and nothing else. It is off by default, asked for per
+  terminal, and honored only from the person, at a local window or a paired
+  device: a routine or an agent is refused and no terminal starts (maintainer
+  decision, 2026-11-12; not built yet: today a paired device is refused too). Only an active Code thread has
+  one; Work has no thread terminal, and the Project terminal cannot ask. The host mints a
+  grant bound to one host run, thread, terminal session, and window, holds it in
+  memory only, and starts the terminal with two variables through its brokered
+  credential path: the address of a loopback endpoint of that grant's own
+  (unguessable path, bearer token, `Host` check) and the token. Calls run as the
+  thread through the same Browser tool set a managed turn gets, so the per-action
+  policy, origin approval, taint, and Plan refusal are unchanged, no screenshot is
+  kept as a thread capture, and the desktop bridge secret is never involved.
+  The grant ends when the terminal closes, the person switches it off, the
+  thread is completed, archived, or purged, its window loses authority, or the
+  host stops; a revoked or unknown grant answers every call `unauthorized`. Issue
+  and end are journaled without the token or address. The window switches a
+  terminal on with a restart the person confirms, shows the state the host
+  reports, and shows the first effect on an origin as a request from the
+  terminal, not from the thread's agent. The packaged macOS app ships an
+  `octant` that runs only `octant mcp`, with the app's own executable in Node
+  mode; a granted terminal, and no other, starts with its folder first on
+  `PATH` and may read that folder and the app runtime it starts with, nothing
+  more. Detail is in
+  [Terminal Browser grant]().

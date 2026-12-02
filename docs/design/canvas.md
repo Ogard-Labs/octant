@@ -3035,3 +3035,20 @@ the rendered document passes the same secret-and-path filter every exported
 document does, and one that fails it is refused rather than published. The
 receipt is the gist URL and its id, journaled in `canvas.export@1` like any
 other destination's.
+
+## Canvas design image authority
+
+- **Canvas design images.** A design frame never loads anything itself. The
+  server resolves the images a design declares on every read, through the
+  authorized Canvas read and under the version's mode, Project, and thread: a
+  Chat Project reaches only images generated in its own threads, a Chat
+  thread outside every Project only images generated in that thread, and Work
+  and Code files pass the Work confinement sequence. Only sniffed raster images
+  within the per-image and per-design budgets are returned, the renderer
+  inlines them as `data:` images, and the journal holds references only
+  ([Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md), F5).
+  An image block that draws a generated image resolves through the same read,
+  as one declared image ([Canvas: Image block](#image-block)).
+  A share copies the images its version displays, resolved the same way when
+  the share is made (maintainer decision, 2026-11-22); a snapshot's bytes are
+  kept in the host's managed store under their digest, never in the journal.

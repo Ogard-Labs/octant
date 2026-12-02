@@ -5960,3 +5960,230 @@ reported, never retargeted. Web and phone clients lack the bridge methods, so
 they never offer the entry; other desktop platforms omit them until their
 capture permission model is designed. Capture bytes go to the attachment path
 only, with no telemetry and no copy kept by the shell.
+
+## Project and provider terminals
+
+- **Project terminals.** A person may open a terminal for a Code Project with
+  no thread. It is the person's shell, not an agent's: no provider, tool call,
+  AgentRun, or thread can address it, read its output, or type into it, and
+  nothing it prints enters a prompt. An active Work or Code Project has one;
+  a Work window shows it once the person turns on the Project's **Developer
+  tools**, since a terminal is a developer surface, not authority (the host
+  serves a Work Project's terminal either way, as Work's shell is not the
+  switch's to grant). A server Work Project instead uses the explicit
+  person-operated SSH terminal in its bound Settings row, with Developer
+  tools required throughout its lifetime; its Full remote posture and exact
+  window/registry/binding checks are owned by
+  [Server Projects](server-projects.md#threads). It confers no task
+  authority and a closed SSH session is not proof all remote programs ended.
+  Chat has no root. A local shell runs at the
+  Project's bound root at its current binding revision (the Project's own
+  folder, never a thread's managed worktree) through the same confinement a
+  Code thread's terminal gets, with its own shell state and no credential
+  references. Only the person, at a local window whose workspace holds that
+  Work or Code Project or at a paired device that reaches it, may start, attach to, type into, resize, or stop it. That is the
+  user-initiated terminal the Code policy already lets a local person open in
+  an approval-gated thread without a prompt, so it asks for none and reaches no
+  further than that thread's terminal. A paired device uses it as the local
+  person does (maintainer decision, 2026-11-12). Built: a device that acts as
+  the person ([Paired devices act as the person](../architecture.md#security-and-authority))
+  starts, attaches to, types into, resizes, reads and stops a shell in a
+  local Work or Code Project it reaches. Its start is journaled with the
+  device as actor, and the host ends it as `authority-revoked` once the
+  device that opened it is revoked, signed out or expired, whoever else is
+  showing it: when the revoke commits to the journal, at the next command on
+  the shell, or at a check every 15 seconds. A device going quiet does not
+  end its shell, so a command started from a phone keeps running after the
+  phone locks (maintainer decision, 2026-11-30). _Rationale:_ this replaces
+  the rule that ended a device's shell as `transport-lost` after a minute
+  with no command from it. Ending it a minute after the last attached device
+  went quiet was considered and rejected, because a command started from the
+  phone would still end when the phone locks. A shell left running is never
+  out of reach: the person picks it up or stops it from any of their windows
+  and devices. Worktree setup stays at a window. The host answers a
+  device's saved-action run and its shell in a server Project as it answers a
+  window's, and no phone or paired-browser screen offers either yet. A device the hub's
+  roster introduced is refused: a remote Code terminal is gated as an agent,
+  and a Project terminal has no thread to hold that approval.
+  **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain
+  shell the person opened in a local Project can be continued from another
+  of their windows or devices. The `list-running` command tells a local
+  window that holds the Project, or a device that acts as the person, the
+  Project's running shells, each with where it was opened: the asker itself,
+  a window on the computer, or a paired device by the name the host holds
+  for it. Either may then attach to one, read its bounded recent output,
+  type into it, resize it and stop it. Nobody else is told of a shell or
+  reaches one: a device below Full, a hub member that is not an owner
+  device, and an agent grant are refused as before, and no window or device
+  learns of or reaches a shell of a Project it cannot open. A device session
+  that is no longer current picks nothing up. A saved action's run, a
+  provider program's terminal and a login on a server (a server Project's
+  shell) stay with the window or device that opened them and are named to
+  no other. One of those that a device opened still ends as `transport-lost`
+  after a minute with no command from that device: only the session that
+  opened it reaches it, so without that rule it would run on with nobody
+  able to read it or stop it. A shell shown in several places is the size of
+  whoever typed into it last: a `resize` from a window or device that is
+  only watching is remembered and applied when it types. Every view of a
+  shell answers a program's questions to the terminal by itself (where the
+  cursor is, which terminal this is, a colour, focus). The host sends the
+  shell only the answer of whoever typed last and never counts an answer as
+  typing, so a program gets one answer and a view that only watches does not
+  take the size by answering. A view that draws a shell's past output
+  (picking it up, or a card back in its slot) answers none of the questions
+  in it: they were asked of whoever watched then, and the view drawing them
+  may be the one that typed last. The one exception is the opening of a
+  shell that view just started, which may still be waiting on its answers
+  (fish waits about two seconds to learn which terminal it has); it is
+  answered once. A stop is journaled with whoever
+  stopped the shell as actor, and every other end with whoever opened it.
+  Each client lists the running shells in its terminal tool, with no screen
+  of their own: under This Project in Zen's Add terminal on the desktop, in
+  the paired browser's Project tools, and in the phone's terminal sheet.
+  Closing the phone's sheet or the paired browser's panel stops no shell,
+  one it opened included, so a command started there outlives the view;
+  every view of a shell has Stop terminal, and the shell stays in the list
+  to pick up or stop (maintainer decision, 2026-12-01). A start whose shell
+  opened only after the sheet or panel had gone is still stopped, because
+  the person never saw it. A window's Quick tools panel still stops a shell
+  it started when the panel closes, and a Zen card never stops its shell on
+  close. The shell runs under the posture a new thread
+  in the Project starts with, approval-gated or Full access where a Code
+  Project remembers it (a Work Project's terminal is approval-gated); Plan never applies, because nothing plans in it. Built: outside Strict the terminal runs unconfined, a Work Project's included, read at each start from the task's Strict value for a terminal opened for a Work task, else the Project's (its own default, else its mode's Settings default); a terminal on a Plan checkout stays read-only ([Octant adds no restrictions of its own unless Strict is on](../architecture.md#security-and-authority)). Who is
+  asking, the Project, and the binding revision are checked before every
+  command, and a shell that cannot be picked up answers only the window or
+  device session that opened it. Its lifecycle is journaled on its own
+  `project-terminal` aggregate (`code.project-terminal-started@1`,
+  `code.project-terminal-ended@1`); its output stays in the host's bounded
+  in-memory transcript and is never journaled, because it belongs to no
+  thread's record. Archiving the Project or relinking its root ends every one of
+  its terminals as `authority-revoked` at once, and a command that finds the
+  Project inactive or rebound ends the terminal the same way. A host restart
+  ends a terminal still recorded as running as `host-restarted`, since its
+  process did not survive.
+- **Provider terminals.** A Code thread's `start-terminal`, and a Work task's
+  Project terminal `start` (with its `workThreadId`), may ask for
+  `program: "provider"`. The host then resolves the thread's provider's own
+  command-line program with the account binary, folder and launch environment
+  its turns use at the thread's Strict value, and runs it in place of the
+  interactive shell, in the thread's folder: Claude Code and Codex through
+  their tooling account, and an ACP agent whose profile names `interactiveArgs`
+  (Google Antigravity's `agy`, Gemini CLI's `gemini`, both bare) with the
+  environment `sanitizeAcpEnvironment` builds for its launch, less the guards
+  that only keep the piped ACP stream clean (`PROTOCOL_STREAM_GUARDS`:
+  `NO_COLOR`), on the home a turn of that thread runs on (the person's real
+  home outside Strict where the profile's sessions stay in one place, else
+  its managed home;
+  [Provider runtimes](provider-runtimes.md#the-home-an-acp-agent-runs-on)),
+  with its host sign-in folder's variables, and no API key. A Work task's start journals `program: "provider"` on
+  `code.project-terminal-started@1` (optional; absent is a shell), and a Zen
+  card pinned for it records the same, with the program's name, from the
+  host's answer. A Work task's runs
+  by the same rule below in mode `work`, at the task's own level rather than
+  the Full access a plain Project terminal takes outside Strict. It runs the
+  way the thread's turns do (maintainer decision, 2026-11-21): where a turn
+  runs without Octant's sandbox (`providerHoldsLevelWithoutSandbox`: Work or
+  Code outside Strict, outside Plan, with no kept Full-access sandbox and no
+  chosen sandbox policy), the program starts with no confinement wall and no
+  egress proxy, on the provider's own approvals. Under Strict, or where the
+  thread kept its sandbox or a turn holds a chosen sandbox policy, it starts
+  under the thread terminal's confinement, unwidened: an account folder
+  outside the thread's folders stays unwritable there, so a program that must
+  write it can fail to sign in, and the person opens it outside Strict
+  instead. On Linux the confined shell's `HOME` is its own state folder and an
+  account folder outside the thread's folders is not mounted at all, so a
+  program there starts as on a fresh machine. Windows has no Octant terminal
+  sandbox, so a provider terminal that would start confined is refused there
+  rather than opened unconfined: under Strict, including verified Codex at Full
+  access, whose turns the Windows AppContainer sandbox runs, and for a thread
+  that kept its sandbox, whose turns Windows refuses. The command names no
+  program, path or variable. The host refuses the start, and any write to such a
+  terminal, for every caller but the person (their local window or a device
+  they paired), before any approval is consulted, since keystrokes there
+  reach the provider past Octant's approvals (a Work task's is a Project
+  terminal, which already admits only the person). Plan, a Project on a
+  server, a Browser grant, a Project terminal with no Work task, and a
+  provider with no program are refused. Its output follows
+  the thread terminal's replay path and never enters the conversation,
+  transcript or usage ([Workspace: provider terminal]()).
+
+## Terminal output and shell configuration
+
+- **Terminal output paths.** A Code thread terminal's output reaches a window by
+  two paths with different jobs, so latency and durability do not share one
+  setting. The _record path_ writes what the shell printed to the evidence store
+  and the thread's operation journal, coalesced to at most one write per 50 ms
+  per terminal (the first output after a quiet window is written at once), under
+  the unchanged bounds of 64 KiB per chunk and 8 MiB per transcript. That cadence
+  is what keeps a flooding shell away from the evidence store's global
+  100,000-entry ceiling, past which the write is refused and the shell is closed:
+  about 83 minutes of unbroken flood. It is a property of the record path alone;
+  no reader can move it. The _live path_ is a held, read-only
+  `GET /api/code/terminals/live` stream of newline-delimited frames
+  (`threadId`, `checkoutId`, `terminalId`, and an optional `afterCharacters`),
+  fed from the host's in-memory transcript at one frame (16 ms, first output
+  after a quiet window sent at once) and never written to the journal or the
+  store. A frame carries the text, whether it `replace`s what the window holds,
+  the terminal's absolute character offset (`characters`), and the shell's state.
+  A frame's text is at most 64 KiB of UTF-8, counted in encoded bytes rather
+  than characters, so CJK text and emoji are bounded the same as ASCII. Output
+  longer than that is split across consecutive frames in order, never inside a
+  character or a surrogate pair; each frame's `characters` is the offset its own
+  last character ends at, so a window that drops after any frame resumes
+  exactly there, and only the last frame of a publish carries the shell's state.
+  A publish of more than 64 Ki characters, or a reader that fell more than eight
+  frames behind, is sent the bounded tail of the transcript as a replace, not
+  every step it missed.
+  The journal stays authoritative: reload, export, and a window whose live
+  stream is refused or absent (a host without the route, a restarted host) read
+  it exactly as before, and a window that attaches reads its replay from it
+  first. Live frames and journal entries are cut from the same transcript, with
+  the same redaction and the same hold-back of a credential prefix still
+  arriving, so a window sees the same bytes by either path. A window with no
+  offset starts from the transcript's current tail as a replace; a window that
+  lost the stream resumes from the `characters` of its last frame and is sent
+  only what it missed, or the tail as a replace when the host no longer holds
+  that offset. A window may therefore see output that was never journaled: up
+  to one record window (about 50 ms) of it before the journal catches up, and
+  any the evidence store refused when it closed the shell. The journal is the
+  record; the live path is only how fast a window sees it. A window that also
+  reads the journal names that operation, so the host does not collect its
+  journal as one nobody reads while the window is reading live. Authority is the
+  terminal's own: opening the stream passes the
+  check that reading the terminal's state passes (the window that started the
+  shell, for the thread and checkout it belongs to, an active thread, a Project
+  the window can open, an available checkout), before the stream exists so a
+  refusal is a status. The host proves it again every second the stream stays
+  open and ends the stream when it fails, when the window's capability is
+  revoked (including while the shell is still launching, and without waiting
+  for the reader), when the shell is stopped or exits (the last frame carries
+  the state), or when the client leaves. A terminal holds at most four live
+  streams, and a window sixteen. A paired device's rechecks use the admission of
+  the request that opened the stream, which lasts as long as its connection and
+  its Project stays active. The route is a read, so a paired device
+  reaches it under the read authority of its window and sees only a terminal
+  that window owns. Project terminals are unchanged: their output is never
+  journaled and a window reads it from the host's transcript by offset.
+- **Terminal shell configuration.** On Windows a terminal opens the shell
+  Settings › Code › Terminal shell names, only at Full access (the
+  [Windows sequence](../architecture.md#current-release-boundary), step 3). On macOS a thread or Project terminal is
+  the person's login shell (`-l`), and its read roots add, read-only and only
+  where they exist, the shell's rc and login files, the framework trees they
+  source, and the tool homes PATH points into, each listed in
+  `apps/server/src/code/terminalProcessPort.ts`. The rest of the home stays
+  enumerated as denied and writes stay in the bound root and the shell's own
+  state directory. A file is named wherever a file is enough. A directory is
+  granted only when the tool reads it as a tree: a framework (`~/.oh-my-zsh`,
+  `~/.config/fish`) sources files throughout it, and a version manager's shims
+  resolve to toolchains elsewhere in its home (`~/.local/share/mise`,
+  `~/.asdf`, `~/.pyenv`, `~/.rbenv`, `~/.volta`, `~/.nvm`, `~/.bun`,
+  `~/.rustup`), so naming only the shim directory still breaks every command
+  behind it. No listed directory is where a tool keeps credentials; a home that
+  shares its directory with one is granted by its executable subdirectory
+  (`~/.cargo/bin`, never `~/.cargo`), and credential homes such as `~/.ssh`,
+  `~/.aws`, and `~/.config/gh` are never listed. Homebrew and other prefixes
+  outside the home are already readable. A path a rc sources that is not
+  listed fails at the prompt as a permission error rather than widening the
+  grant; adding one is a change to the list under this rule. On Linux the
+  shell's HOME is its state directory with a minimal rc, so none of this
+  applies there.
