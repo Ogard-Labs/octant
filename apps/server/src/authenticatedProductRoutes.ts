@@ -235,7 +235,19 @@ export function classifyProductAction(request: Request): string | undefined {
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
   if (path.startsWith("/api/preview/")) {
-    return method === "GET" || method === "HEAD" ? "preview.open-authorized" : undefined;
+    // Preview routes all use POST; only read-only preview lifecycle operations
+    // map to `preview.open-authorized`. File writes (`/text`) and host-local
+    // native handoffs (`/handoff`) stay uncatalogued for restricted devices.
+    if (
+      method === "POST" &&
+      (path === "/api/preview/open" ||
+        path === "/api/preview/refresh" ||
+        path === "/api/preview/chunks" ||
+        path === "/api/preview/cancel")
+    ) {
+      return "preview.open-authorized";
+    }
+    return undefined;
   }
   if (path.startsWith("/api/artifacts")) {
     // The library gathers artifacts across every Project on this host, which is

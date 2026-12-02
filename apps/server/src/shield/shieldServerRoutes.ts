@@ -10,7 +10,7 @@ import { Schema } from "effect";
 import { principalActsAsHostPerson } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type {
   ShieldServerPrincipal,
@@ -46,11 +46,7 @@ export interface ShieldServerRouteDependencies {
 }
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-  };
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }
 
 function json(data: unknown, status: number, origin: string | null): Response {
@@ -75,7 +71,10 @@ export function createShieldServerRouteHandler(dependencies: ShieldServerRouteDe
     const url = new URL(request.url);
     if (url.pathname !== ROUTE) return undefined;
     const origin = request.headers.get("origin");
-    if (!isLoopbackHostname(url.hostname)) {
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      (origin !== null && !isAllowedRendererOrigin(origin))
+    ) {
       return failure("Server requests must use loopback.", 400, null);
     }
     if (request.method === "OPTIONS") {

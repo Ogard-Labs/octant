@@ -329,17 +329,40 @@ async function writeAnswer(response: ServerResponse, answer: PublicAnswer): Prom
     return;
   }
   const reader = body.getReader();
+  // A client that goes away mid-stream never drains its side again: its close
+  // wakes a write waiting on drain and cancels the stream, so neither the
+  // reader nor what the handler holds for it is left waiting.
+  let gone = response.destroyed || response.writableEnded;
+  const onClose = () => {
+    gone = true;
+    void reader.cancel().catch(() => undefined);
+  };
+  response.once("close", onClose);
+  const drainedOrGone = () =>
+    new Promise<void>((done) => {
+      if (gone || response.destroyed || response.writableEnded) {
+        done();
+        return;
+      }
+      const finish = () => {
+        response.off("drain", finish);
+        response.off("close", finish);
+        done();
+      };
+      response.on("drain", finish);
+      response.on("close", finish);
+    });
   try {
-    for (;;) {
+    while (!gone) {
       const next = await reader.read();
       if (next.done) break;
-      if (!response.write(next.value)) {
-        await new Promise((resolve) => response.once("drain", resolve));
-      }
+      if (!response.write(next.value) && !gone) await drainedOrGone();
     }
   } catch {
     // The client went away; the handler's stream ends with the request's signal.
   } finally {
+    response.off("close", onClose);
+    if (gone) await reader.cancel().catch(() => undefined);
     response.end();
   }
 }

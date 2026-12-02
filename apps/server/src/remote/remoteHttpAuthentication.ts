@@ -525,6 +525,20 @@ export function createRemoteHttpAuthentication(
     });
   };
 
+  // The hub admitted the relay for one listed device; a challenge, session, or
+  // proxy request for any other device the caller holds is refused inside it,
+  // so an unlisted credential never reaches the host through that device's
+  // tunnel.
+  const assertRelayedDeviceMatches = (transport: RequestTransportFacts, deviceId: string): void => {
+    if (
+      transport.relayedDeviceFingerprint !== undefined &&
+      (transport.relayedDeviceFingerprint.length === 0 ||
+        options.pairedDeviceKeyFingerprint?.(deviceId) !== transport.relayedDeviceFingerprint)
+    ) {
+      throw new RemoteHttpAuthFailure(403, "unauthorized");
+    }
+  };
+
   /**
    * Turn a challenge the device signed over the proxy transcript into a proxy
    * session. It shares the auth budget with product session issuance, because
@@ -541,6 +555,7 @@ export function createRemoteHttpAuthentication(
       if (proxy === undefined) throw new RemoteHttpAuthFailure(503, "unavailable");
       if (options.remoteAccessPaused?.() === true) throw pausedFailure();
       const body = decodeBounded(decodeRemoteSessionRequestV1, await readJsonBody(request));
+      assertRelayedDeviceMatches(transport, String(body.deviceId));
       if (options.remoteAccessPaused?.() === true) throw pausedFailure();
       release = options.admission?.acquire({
         bucket: "auth",
@@ -597,6 +612,7 @@ export function createRemoteHttpAuthentication(
       const facts = requireTransportFacts(transport);
       if (route.id === REMOTE_AUTH_ROUTE_IDS.challenge) {
         const body = decodeBounded(decodeRemoteChallengeRequestV1, await readJsonBody(request));
+        assertRelayedDeviceMatches(transport, String(body.deviceId));
         release = options.admission?.acquire({
           bucket: "auth",
           deviceId: body.deviceId,
@@ -608,6 +624,7 @@ export function createRemoteHttpAuthentication(
         return await handleChallenge(body);
       }
       const body = decodeBounded(decodeRemoteSessionRequestV1, await readJsonBody(request));
+      assertRelayedDeviceMatches(transport, String(body.deviceId));
       release = options.admission?.acquire({
         bucket: "auth",
         deviceId: body.deviceId,
@@ -638,16 +655,7 @@ export function createRemoteHttpAuthentication(
       if (sessionFacts === undefined) {
         throw new RemoteHttpAuthFailure(401, "unauthorized", true);
       }
-      // The hub admitted the relay for one listed device; a session of any
-      // other device the caller holds is refused inside it, so an unlisted
-      // credential never reaches the host through that device's tunnel.
-      if (
-        transport.relayedDeviceFingerprint !== undefined &&
-        options.pairedDeviceKeyFingerprint?.(String(sessionFacts.deviceId)) !==
-          transport.relayedDeviceFingerprint
-      ) {
-        throw new RemoteHttpAuthFailure(403, "unauthorized");
-      }
+      assertRelayedDeviceMatches(transport, String(sessionFacts.deviceId));
       // Checked before anything the request asks is read or done, for every
       // authenticated route, the device's own self-service included.
       if (options.remoteAccessPaused?.() === true) throw pausedFailure();
@@ -823,6 +831,7 @@ export function createRemoteHttpAuthentication(
       const sessionId = readSessionCookie(request.headers, REMOTE_SERVER_PROXY_SESSION_COOKIE);
       const session = proxy.sessions.describe(sessionId);
       if (session === undefined) throw new RemoteHttpAuthFailure(401, "unauthorized", true);
+      assertRelayedDeviceMatches(transport, String(session.deviceId));
       if (options.remoteAccessPaused?.() === true) throw pausedFailure();
       release = proxy.sessions.acquire(session.deviceId);
       if (release === undefined) throw new RemoteHttpAuthFailure(503, "rate-limited");
@@ -1567,13 +1576,12 @@ async function authenticateRequest(
     commandId = commandIdHeader;
   }
 
-  // A relay, an attachment upload and a Files save carry their own route's
-  // budget; every other product body keeps the default one.
+  // A route that declares its own body budget (dev-server relays, attachment
+  // uploads, Files saves, and bounded multi-file bootstrap landing) uses it;
+  // other product routes keep the default 1 MiB ceiling.
   const bodyBudget = relay
     ? (route?.maxBodyBytes ?? 0)
-    : route?.uploadsAttachment === true || route?.savesFile === true
-      ? (route.maxBodyBytes ?? MAX_AUTHENTICATED_BODY_BYTES)
-      : MAX_AUTHENTICATED_BODY_BYTES;
+    : (route?.maxBodyBytes ?? MAX_AUTHENTICATED_BODY_BYTES);
   const body = await readBoundedBody(request, safe ? 0 : bodyBudget, safe ? 400 : 413);
   if (safe && body.byteLength > 0) throw new RemoteHttpAuthFailure(400, "invalid");
   if (!safe && !relay) {

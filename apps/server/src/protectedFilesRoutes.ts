@@ -7,7 +7,7 @@ import { principalActsAsHostPerson } from "./clientPrincipal";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { authenticateRoutePrincipal } from "./principalRouteContext";
 import type { ProtectedFilesService } from "./protectedFilesService";
-import { isLoopbackHostname } from "./shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
 const METHODS = "GET, POST, OPTIONS";
@@ -17,11 +17,7 @@ export const PROTECTED_FILES_PATH = "/api/protected-files";
 export const PROTECTED_FILES_COMMAND_PATH = "/api/protected-files/commands";
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-  };
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }
 
 function json(body: unknown, status: number, origin: string | null): Response {
@@ -50,7 +46,10 @@ export function createProtectedFilesRouteHandler(dependencies: ProtectedFilesRou
       return undefined;
     }
     const origin = request.headers.get("origin");
-    if (!isLoopbackHostname(url.hostname)) {
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      (origin !== null && !isAllowedRendererOrigin(origin))
+    ) {
       return json({ error: "Protected files requests must use loopback." }, 400, null);
     }
     if (request.method === "OPTIONS") {

@@ -67,6 +67,26 @@ export type RemoteFinishWaitTargetRead =
  * route for one watched thread and translates its closed-set answer into
  * `ThreadFinishTargetFacts` without touching any remote title or transcript.
  */
+export const FINISH_WAIT_PICKER_LIMIT = 200;
+export const FINISH_WAIT_MIN_LOCAL_SLOTS = 100;
+
+/**
+ * Merges local and remote finish-wait picker targets within the picker bound,
+ * reserving at least `minLocal` slots for local threads so a large remote host
+ * list can never evict all local threads from the picker.
+ */
+export function mergeFinishWaitTargetCandidates(
+  local: ReadonlyArray<AutomationFinishWaitTargetCandidate>,
+  remote: ReadonlyArray<AutomationFinishWaitTargetCandidate>,
+  limit = FINISH_WAIT_PICKER_LIMIT,
+  minLocal = FINISH_WAIT_MIN_LOCAL_SLOTS,
+): ReadonlyArray<AutomationFinishWaitTargetCandidate> {
+  const reservedLocal = Math.min(local.length, Math.min(limit, minLocal));
+  const remoteBudget = Math.min(remote.length, limit - reservedLocal);
+  const localBudget = Math.min(local.length, limit - remoteBudget);
+  return [...local.slice(0, localBudget), ...remote.slice(0, remoteBudget)];
+}
+
 export async function readRemoteFinishWaitTarget(
   remote: RemoteThreadsPort,
   input: {
@@ -74,6 +94,7 @@ export async function readRemoteFinishWaitTarget(
     readonly threadId: string;
     readonly mode: AutomationMode;
     readonly projectId: string;
+    readonly signal?: AbortSignal;
   },
 ): Promise<RemoteFinishWaitTargetRead> {
   let memberId: HubMemberId;
@@ -91,7 +112,12 @@ export async function readRemoteFinishWaitTarget(
     };
   }
   const member = remote.members().find((entry) => String(entry.memberId) === String(memberId));
-  const fetched = await remote.state(memberId, projectId, threadId);
+  const fetched = await remote.state(
+    memberId,
+    projectId,
+    threadId,
+    input.signal === undefined ? undefined : { signal: input.signal },
+  );
   if (fetched.status === "refused") {
     switch (fetched.kind) {
       case "unsupported":
@@ -186,13 +212,14 @@ export async function listRemoteFinishWaitTargets(remote: RemoteThreadsPort): Pr
         const parsed = parseRemoteSiblingThreadReference(row.reference);
         if (parsed === undefined || String(parsed.memberId) !== String(member.memberId)) continue;
         const mode: "code" | "work" =
-          row.repository !== undefined ||
+          row.mode ??
+          (row.repository !== undefined ||
           row.branch !== undefined ||
           row.ownWorktree === true ||
           row.kind === "coordinator" ||
           row.kind === "worker"
             ? "code"
-            : "work";
+            : "work");
         const status: AutomationFinishWaitTargetCandidate["status"] =
           row.state === "waiting-for-person" ? "waiting" : row.state;
         candidates.push({
@@ -202,7 +229,7 @@ export async function listRemoteFinishWaitTargets(remote: RemoteThreadsPort): Pr
           projectName: row.projectTitle ?? "Project",
           title: row.title,
           status,
-          alreadyTurnFinished: row.state === "idle",
+          alreadyTurnFinished: row.state === "idle" && row.hasCompletedTurn === true,
           alreadyDone: false,
           hostId: String(member.memberId) as HostId,
           memberId: String(member.memberId) as HostId,

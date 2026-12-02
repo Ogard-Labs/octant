@@ -17,7 +17,7 @@ import type {
 } from "@octant/contracts";
 import { classifyRemoteSourceClass, normalizePeerAddress } from "../remoteRequestFacts";
 import type { RequestTransportFacts } from "../server";
-import { acceptWebSocketUpgrade } from "../webSocketRelay";
+import { acceptWebSocketUpgrade, type WebSocketLivenessOptions } from "../webSocketRelay";
 import { webSocketByteStream } from "../relayedConnection";
 import type { HubStatePort, SpokeRelayState } from "./hubStateStore";
 
@@ -49,6 +49,7 @@ export interface SpokeRelayServiceOptions {
   readonly serve: (socket: Duplex, facts: RequestTransportFacts) => boolean;
   readonly record: (change: HubMembershipChangedPayload) => void;
   readonly now?: () => number;
+  readonly liveness?: WebSocketLivenessOptions;
 }
 
 export type RelayAllowOutcome =
@@ -263,6 +264,7 @@ export class SpokeRelayService {
         {
           protocol: undefined,
           open: (client) => {
+            client.enableLiveness?.(this.#options.liveness);
             const { stream, events } = webSocketByteStream(client);
             const fingerprint = input.deviceFingerprint;
             const held = this.#streams.get(fingerprint) ?? new Set<Duplex>();

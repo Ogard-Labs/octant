@@ -560,6 +560,38 @@ export class AutomationCommandService {
         automationId: command.automationId,
       });
     }
+    // A thread-finished wait is armed with host-verified target authority and
+    // baseline facts at creation time; an edit cannot turn another routine into
+    // one, strip its trigger, or mutate its watched target or baseline.
+    if (
+      command.definition.trigger.kind === "thread-finished" ||
+      current.trigger.kind === "thread-finished"
+    ) {
+      if (!actsAsHostPerson(command.principal)) {
+        return failure(
+          "unauthorized",
+          "A thread-finished routine can only be updated from a local window or a device you paired at Full access.",
+          { automationId: command.automationId },
+        );
+      }
+      if (
+        command.definition.trigger.kind !== "thread-finished" ||
+        current.trigger.kind !== "thread-finished"
+      ) {
+        return failure(
+          "invalid",
+          "A routine's thread-finished trigger cannot be added or removed after it is created.",
+          { automationId: command.automationId },
+        );
+      }
+      if (!sameThreadFinishedTrigger(command.definition.trigger, current.trigger)) {
+        return failure(
+          "invalid",
+          "A thread-finished wait cannot be changed after arming; cancel and arm a new wait instead.",
+          { automationId: command.automationId },
+        );
+      }
+    }
     const now = this.#now();
     const lifecycle = current.lifecycle === "paused" ? "paused" : "enabled";
     const updated = validateAutomationDefinition(
@@ -1309,4 +1341,25 @@ function actsAsHostPerson(principal: AutomationClientPrincipal): boolean {
  */
 function personActor(principal: AutomationClientPrincipal): { readonly actor?: EventActor } {
   return principal.kind === "remote-device" ? { actor: eventActorForPrincipal(principal) } : {};
+}
+
+function sameThreadFinishedTrigger(
+  left: Extract<AutomationDefinition["trigger"], { readonly kind: "thread-finished" }>,
+  right: Extract<AutomationDefinition["trigger"], { readonly kind: "thread-finished" }>,
+): boolean {
+  return (
+    String(left.targetThreadId) === String(right.targetThreadId) &&
+    left.targetMode === right.targetMode &&
+    String(left.targetProjectId) === String(right.targetProjectId) &&
+    (left.targetMemberId === undefined) === (right.targetMemberId === undefined) &&
+    (left.targetMemberId === undefined ||
+      String(left.targetMemberId) === String(right.targetMemberId)) &&
+    left.targetMemberName === right.targetMemberName &&
+    left.condition === right.condition &&
+    left.armedAt === right.armedAt &&
+    left.expiresAt === right.expiresAt &&
+    left.baselineTurnId === right.baselineTurnId &&
+    left.baselineTurnAt === right.baselineTurnAt &&
+    left.baselineDone === right.baselineDone
+  );
 }

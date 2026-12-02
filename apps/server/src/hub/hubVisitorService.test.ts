@@ -480,6 +480,130 @@ describe("visitor links on the hub", () => {
     expect(decoder.decode(latest.value)).toContain("Edit 10");
     await reader.cancel();
   });
+
+  it("bogus self-signed requests on one link cannot exhaust nonces for another link or the bound visitor", async () => {
+    const context = world();
+    const linkA = await shareComment(context);
+    const linkB = await shareComment(context);
+    const hub = new HubVisitorService({
+      state: memoryState({ visitorHub: { enabled: true, grants: context.hub.heldGrants() } }),
+      serving: () => true,
+      remoteAccessPaused: () => false,
+      hubMemberId: () => HUB,
+      rosterFingerprintFor: (member) =>
+        String(member) === SPOKE
+          ? publicKeyFingerprint(context.hub.heldGrants()[0]?.signerPublicKey ?? "")
+          : undefined,
+      ask: async (_spoke, req) => context.spoke.fetch(req, HUB),
+      record: () => undefined,
+      now: () => NOW,
+      pollMs: 5,
+      maxNoncesPerLink: 4,
+    });
+
+    const visitorA = browser();
+    const visitorB = browser();
+    expect(
+      (await call(hub, "visitor-open", linkA.linkId, visitorA, { secret: linkA.secret })).status,
+    ).toBe(200);
+    expect(
+      (await call(hub, "visitor-open", linkB.linkId, visitorB, { secret: linkB.secret })).status,
+    ).toBe(200);
+
+    // Flood Link A with wrong-secret opens and unbound comments beyond maxNoncesPerLink.
+    for (let index = 0; index < 8; index += 1) {
+      expect(
+        (
+          await call(hub, "visitor-open", linkA.linkId, browser(), {
+            secret: randomBytes(32).toString("base64url"),
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (await call(hub, "visitor-comments", linkA.linkId, browser(), { text: "spam" })).status,
+      ).toBe(403);
+    }
+
+    // Both Link B's visitor and Link A's real visitor still succeed.
+    expect(
+      (await call(hub, "visitor-comments", linkB.linkId, visitorB, { text: "Hello B" })).status,
+    ).toBe(202);
+    expect(
+      (await call(hub, "visitor-comments", linkA.linkId, visitorA, { text: "Hello A" })).status,
+    ).toBe(202);
+  });
+
+  it("caps rate-limit window entries within a minute instead of growing without bound", async () => {
+    const context = world();
+    const link = await shareComment(context);
+    const hub = new HubVisitorService({
+      state: memoryState({ visitorHub: { enabled: true, grants: context.hub.heldGrants() } }),
+      serving: () => true,
+      remoteAccessPaused: () => false,
+      hubMemberId: () => HUB,
+      rosterFingerprintFor: (member) =>
+        String(member) === SPOKE
+          ? publicKeyFingerprint(context.hub.heldGrants()[0]?.signerPublicKey ?? "")
+          : undefined,
+      ask: async (_spoke, req) => context.spoke.fetch(req, HUB),
+      record: () => undefined,
+      now: () => NOW,
+      maxRateWindows: 2,
+    });
+    const visitor = browser();
+    expect(
+      (await call(hub, "visitor-open", link.linkId, visitor, { secret: link.secret })).status,
+    ).toBe(200);
+    // Second distinct key fills the remaining window slot.
+    expect(
+      (await call(hub, "visitor-comments", link.linkId, browser(), { text: "other" })).status,
+    ).toBe(403);
+    // A third distinct key within the same minute is rate-limited instead of growing the map.
+    expect(
+      (await call(hub, "visitor-comments", link.linkId, browser(), { text: "overflow" })).status,
+    ).toBe(429);
+    // The existing bound visitor's window still works.
+    expect(
+      (await call(hub, "visitor-comments", link.linkId, visitor, { text: "still works" })).status,
+    ).toBe(202);
+  });
+
+  it("releases the visitor stream slot even if polling fails mid-stream", async () => {
+    const context = world();
+    const link = await shareComment(context);
+    let asks = 0;
+    const hub = new HubVisitorService({
+      state: memoryState({ visitorHub: { enabled: true, grants: context.hub.heldGrants() } }),
+      serving: () => true,
+      remoteAccessPaused: () => false,
+      hubMemberId: () => HUB,
+      rosterFingerprintFor: (member) =>
+        String(member) === SPOKE
+          ? publicKeyFingerprint(context.hub.heldGrants()[0]?.signerPublicKey ?? "")
+          : undefined,
+      ask: async (_spoke, req) => {
+        asks += 1;
+        if (asks >= 3) throw new Error("poll boom");
+        return context.spoke.fetch(req, HUB);
+      },
+      record: () => undefined,
+      now: () => NOW,
+      pollMs: 5,
+    });
+    const visitor = browser();
+    expect(
+      (await call(hub, "visitor-open", link.linkId, visitor, { secret: link.secret })).status,
+    ).toBe(200);
+    const stream = await call(hub, "visitor-stream", link.linkId, visitor);
+    expect(stream.status).toBe(200);
+    if (!(stream.body instanceof ReadableStream)) throw new Error("no stream");
+    const reader = stream.body.getReader();
+    await reader.read();
+    // Wait for the next poll to fail and close the stream cleanly.
+    const ended = await reader.read();
+    expect(ended.done).toBe(true);
+    expect(hub.status().streams).toBe(0);
+  });
 });
 
 describe("the viewer page", () => {

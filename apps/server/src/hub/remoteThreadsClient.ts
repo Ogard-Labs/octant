@@ -60,6 +60,7 @@ export interface RemoteThreadsPort {
     memberId: HubMemberId,
     projectId: ProjectId,
     threadId: SiblingThreadId,
+    options?: { readonly signal?: AbortSignal },
   ) => Promise<RemoteThreadsStateResult>;
 }
 
@@ -83,6 +84,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
     path: string,
     body: unknown,
     onTransportFailure: TTransport,
+    signal?: AbortSignal,
   ): Promise<SendOutcome<TTransport>> => {
     const resolved = options.senders.target(String(memberId));
     if (
@@ -108,6 +110,7 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
       body: JSON.stringify(body),
       headers: { [HUB_PEER_KEY_HEADER]: identity.signing.hostPublicKey },
       now: options.now(),
+      ...(signal === undefined ? {} : { signal }),
     });
     if (sent.status === "unreachable") {
       return { status: "refused", kind: onTransportFailure };
@@ -169,12 +172,13 @@ export function createRemoteThreadsClient(options: RemoteThreadsClientOptions): 
         return { status: "refused", kind: "unavailable" };
       }
     },
-    state: async (memberId, projectId, threadId) => {
+    state: async (memberId, projectId, threadId, callOptions) => {
       const sent = await send(
         memberId,
         PEER_THREADS_ROUTES.state,
         { projectId, threadId },
         "unavailable",
+        callOptions?.signal,
       );
       if (sent.status === "refused") return sent;
       try {

@@ -3,7 +3,7 @@ import {
   decodeLinkedThreadPreviewCommandResult,
   decodeLinkedThreadPreviewFailure,
 } from "@octant/contracts";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { authenticateProjectRequest } from "../projectBindingRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { LinkedThreadService } from "./linkedThreadService";
@@ -33,7 +33,7 @@ export function createLinkedThreadRouteHandler(dependencies: LinkedThreadRouteDe
         null,
       );
     }
-    if (origin !== null && !isAllowedOrigin(origin)) {
+    if (origin !== null && !isAllowedRendererOrigin(origin)) {
       return failureResponse(
         { code: "unsupported", message: "Renderer origin is not allowed." },
         400,
@@ -99,19 +99,7 @@ async function readJsonBody(request: Request, limit: number): Promise<unknown> {
 }
 
 function corsHeaders(origin: string | null): HeadersInit {
-  return {
-    "access-control-allow-origin": origin ?? "*",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-  };
-}
-
-function isAllowedOrigin(origin: string): boolean {
-  try {
-    return isLoopbackHostname(new URL(origin).hostname);
-  } catch {
-    return false;
-  }
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }
 
 function jsonResponse(body: unknown, status: number, origin: string | null): Response {

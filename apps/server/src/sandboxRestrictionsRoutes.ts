@@ -3,7 +3,7 @@ import { decodeProjectId } from "@octant/contracts";
 import { principalActsAsHostPerson } from "./clientPrincipal";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { authenticateRoutePrincipal } from "./principalRouteContext";
-import { isLoopbackHostname } from "./shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import type { SandboxRestrictionsService } from "./sandboxRestrictionsService";
 
@@ -21,13 +21,15 @@ export function createSandboxRestrictionsRoutes(dependencies: {
     const origin = request.headers.get("origin");
     const headers = {
       "content-type": "application/json",
-      "access-control-allow-origin": origin ?? "",
-      "access-control-allow-methods": "GET, POST, OPTIONS",
-      "access-control-allow-headers": "content-type, x-octant-window-capability",
+      ...loopbackCorsHeaders(
+        origin,
+        "GET, POST, OPTIONS",
+        "content-type, x-octant-window-capability",
+      ),
     };
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers });
-    if (!isLoopbackHostname(url.hostname))
+    if (!isLoopbackHostname(url.hostname) || (origin !== null && !isAllowedRendererOrigin(origin)))
       return json({ error: "Sandbox settings require this host's loopback connection." }, 400);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     let principal;

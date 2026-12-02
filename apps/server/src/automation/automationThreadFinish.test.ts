@@ -39,6 +39,10 @@ import { AutomationDispatchService } from "./automationDispatchService";
 import { AutomationEventStore, registerAutomationEvents } from "./automationEventStore";
 import { AutomationProjection, hydrateAutomationProjection } from "./automationProjection";
 import { createAutomationRouteHandler } from "./automationRoutes";
+import {
+  listRemoteFinishWaitTargets,
+  mergeFinishWaitTargetCandidates,
+} from "./automationThreadFinishRemote";
 import { AutomationThreadFinishWatcher } from "./automationThreadFinishWatcher";
 import { RoutineProposalService } from "./routineProposalService";
 import { createRoutineProposalTools } from "./routineProposalTools";
@@ -344,6 +348,8 @@ function createHarness(options?: {
     now: () => Date.parse(clockIso),
     uuid,
     proposals: { service: proposals, draft },
+    readFinishWaitTarget: (input) =>
+      targetFacts.get(input.threadId) ?? { kind: "unavailable", reason: "missing" },
     listFinishWaitTargets: () => [
       {
         threadId: TARGET_THREAD,
@@ -1189,5 +1195,317 @@ describe("thread-finished follow-ups and routine waits", () => {
     }).runs;
     expect(autoRuns[0]?.lifecycle).toBe("failed");
     expect(autoRuns[0]?.failure?.reason).toBe("full-access-ineligible");
+  });
+
+  it("enforces host-person authority and baseline stripping on create-automation and holds thread-finished triggers immutable on update-automation", async () => {
+    const h = createHarness({
+      targetFacts: new Map<string, ThreadFinishTargetFacts>([
+        [
+          TARGET_THREAD,
+          presentTarget({
+            working: true,
+            latestCompletedTurn: {
+              turnId: "host-verified-turn-1",
+              completedAt: "2026-11-28T11:50:00.000Z" as UtcTimestamp,
+            },
+          }),
+        ],
+      ]),
+    });
+
+    const threadFinishedTrigger = {
+      kind: "thread-finished" as const,
+      targetThreadId: decodeAutomationThreadId(TARGET_THREAD),
+      targetMode: "code" as const,
+      targetProjectId: TARGET_PROJECT as never,
+      condition: "turn-finished" as const,
+      armedAt: NOW as UtcTimestamp,
+      expiresAt: "2026-11-29T12:00:00.000Z" as UtcTimestamp,
+      baselineTurnId: "spoofed-client-baseline" as never,
+      baselineDone: true,
+    };
+
+    // 1. Direct create-automation with a local thread-finished trigger strips
+    // client-supplied baseline fields and writes the host-verified baseline.
+    const directId = decodeAutomationId(h.uuid());
+    const directCreate = (await h.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "create-automation",
+        automationId: directId,
+        expectedVersion: 0,
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: threadFinishedTrigger,
+        }),
+      },
+    })) as { readonly status: number; readonly body: AutomationCommandResult };
+    expect(directCreate.status).toBe(200);
+    expect(directCreate.body.kind).toBe("automation-created");
+    if (directCreate.body.kind !== "automation-created") return;
+    expect(directCreate.body.automation.trigger).toMatchObject({
+      kind: "thread-finished",
+      baselineTurnId: "host-verified-turn-1",
+    });
+    expect(
+      directCreate.body.automation.trigger.kind === "thread-finished"
+        ? directCreate.body.automation.trigger.baselineDone
+        : true,
+    ).toBeUndefined();
+
+    // 2. Updating a thread-finished routine to alter its trigger or remove it is refused.
+    const saved = directCreate.body.automation;
+    const baseUpdateDraft = automationDefinitionDraftFixture({
+      projectId: PROJECT as never,
+      trigger: saved.trigger,
+    });
+    const mutateTarget = (await h.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "update-automation",
+        automationId: saved.id,
+        expectedVersion: saved.version,
+        definition: {
+          ...baseUpdateDraft,
+          trigger: {
+            ...saved.trigger,
+            condition: "done",
+          },
+        },
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(mutateTarget.body).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "invalid",
+    });
+
+    const removeTrigger = (await h.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "update-automation",
+        automationId: saved.id,
+        expectedVersion: saved.version,
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: { kind: "once", scheduledAt: "2026-12-01T09:00:00.000Z" as UtcTimestamp },
+        }),
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(removeTrigger.body).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "invalid",
+    });
+
+    // 3. Updating a benign field (title) while keeping the exact trigger succeeds for host person.
+    const renameResult = (await h.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "update-automation",
+        automationId: saved.id,
+        expectedVersion: saved.version,
+        definition: {
+          ...baseUpdateDraft,
+          displayName: "Renamed follow-up",
+        },
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(renameResult.body.kind).toBe("automation-updated");
+
+    // 4. Turning an existing scheduled routine into a thread-finished routine is refused.
+    const scheduledId = decodeAutomationId(h.uuid());
+    const createdScheduled = (await h.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "create-automation",
+        automationId: scheduledId,
+        expectedVersion: 0,
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: { kind: "once", scheduledAt: "2026-12-01T09:00:00.000Z" as UtcTimestamp },
+        }),
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(createdScheduled.body.kind).toBe("automation-created");
+    const addTrigger = (await h.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "update-automation",
+        automationId: scheduledId,
+        expectedVersion: 1,
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: threadFinishedTrigger,
+        }),
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(addTrigger.body).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "invalid",
+    });
+
+    // 5. A hub-introduced remote principal cannot create or update a thread-finished routine.
+    const hubHarness = createHarness({
+      principalOverride: remotePrincipal({ admittedBy: "hub-roster" }),
+    });
+    const hubCreate = (await hubHarness.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "create-automation",
+        automationId: decodeAutomationId(hubHarness.uuid()),
+        expectedVersion: 0,
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: threadFinishedTrigger,
+        }),
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(hubCreate.body).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+    });
+
+    const hubScheduledId = decodeAutomationId(hubHarness.uuid());
+    expect(
+      hubHarness.commands.execute(
+        decodeAutomationCommand({
+          kind: "create-automation",
+          automationId: hubScheduledId,
+          expectedVersion: 0,
+          principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+          origin: { kind: "interactive" },
+          definition: automationDefinitionDraftFixture({
+            projectId: PROJECT as never,
+            trigger: { kind: "once", scheduledAt: "2026-12-01T09:00:00.000Z" as UtcTimestamp },
+          }),
+        }),
+      ).kind,
+    ).toBe("automation-created");
+    const hubUpdateAdd = (await hubHarness.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "update-automation",
+        automationId: hubScheduledId,
+        expectedVersion: 1,
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: threadFinishedTrigger,
+        }),
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(hubUpdateAdd.body).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+    });
+
+    const {
+      baselineTurnId: _dropId,
+      baselineDone: _dropDone,
+      ...cleanThreadFinishedTrigger
+    } = threadFinishedTrigger;
+    const hubThreadFinishedId = decodeAutomationId(hubHarness.uuid());
+    const hubThreadFinishedCreated = hubHarness.commands.execute(
+      decodeAutomationCommand({
+        kind: "create-automation",
+        automationId: hubThreadFinishedId,
+        expectedVersion: 0,
+        principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+        origin: { kind: "interactive" },
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: cleanThreadFinishedTrigger,
+        }),
+      }),
+    );
+    expect(hubThreadFinishedCreated.kind).toBe("automation-created");
+    const hubUpdateExisting = (await hubHarness.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "update-automation",
+        automationId: hubThreadFinishedId,
+        expectedVersion: 1,
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          displayName: "Hub rename attempt",
+          trigger: cleanThreadFinishedTrigger,
+        }),
+      },
+    })) as { readonly body: AutomationCommandResult };
+    expect(hubUpdateExisting.body).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+    });
+  });
+
+  it("reserves local finish-wait picker slots and preserves peer mode and hasCompletedTurn accuracy", async () => {
+    const makeCandidate = (index: number, memberId?: string) => ({
+      threadId: `thread-${index}`,
+      mode: "code" as const,
+      projectId: PROJECT as never,
+      projectName: "Project",
+      title: `Thread ${index}`,
+      status: "working" as const,
+      alreadyTurnFinished: false,
+      alreadyDone: false,
+      hostId: (memberId ?? String(LOCAL_HOST_ID)) as never,
+      ...(memberId === undefined ? {} : { memberId: memberId as never, memberName: "Peer" }),
+    });
+    const local = Array.from({ length: 120 }, (_, i) => makeCandidate(i));
+    const remote = Array.from({ length: 250 }, (_, i) => makeCandidate(i, "member-peer"));
+    const merged = mergeFinishWaitTargetCandidates(local, remote);
+    expect(merged).toHaveLength(200);
+    expect(merged.filter((item) => item.memberId === undefined)).toHaveLength(100);
+    expect(merged.filter((item) => item.memberId !== undefined)).toHaveLength(100);
+
+    // When remote has fewer than 100 targets, local fills the remaining capacity up to 200.
+    const mergedSmallRemote = mergeFinishWaitTargetCandidates(local, remote.slice(0, 20));
+    expect(mergedSmallRemote).toHaveLength(140);
+    expect(mergedSmallRemote.filter((item) => item.memberId === undefined)).toHaveLength(120);
+    expect(mergedSmallRemote.filter((item) => item.memberId !== undefined)).toHaveLength(20);
+
+    // Plain-folder (non-Git) Code thread keeps mode="code", and brand-new idle
+    // thread with hasCompletedTurn=false is not falsely marked alreadyTurnFinished.
+    const memberId = "d0000000-0000-4000-8000-000000000009";
+    const listed = await listRemoteFinishWaitTargets({
+      members: () => [{ memberId: memberId as never, name: "Workstation" }],
+      list: async () => ({
+        status: "listed",
+        response: {
+          truncated: false,
+          threads: [
+            {
+              reference:
+                `c0000000-0000-4000-8000-000000000011@${TARGET_PROJECT}@${memberId}` as never,
+              title: "Plain folder Code thread",
+              state: "idle",
+              stateChangedAt: NOW as UtcTimestamp,
+              mode: "code",
+              hasCompletedTurn: false,
+            },
+            {
+              reference:
+                `c0000000-0000-4000-8000-000000000012@${TARGET_PROJECT}@${memberId}` as never,
+              title: "Finished Work thread",
+              state: "idle",
+              stateChangedAt: NOW as UtcTimestamp,
+              mode: "work",
+              hasCompletedTurn: true,
+            },
+          ],
+        },
+      }),
+      read: async () => ({ status: "refused", kind: "unavailable" }),
+      state: async () => ({ status: "refused", kind: "unavailable" }),
+    });
+    expect(listed.targets).toHaveLength(2);
+    expect(listed.targets[0]).toMatchObject({
+      mode: "code",
+      status: "idle",
+      alreadyTurnFinished: false,
+    });
+    expect(listed.targets[1]).toMatchObject({
+      mode: "work",
+      status: "idle",
+      alreadyTurnFinished: true,
+    });
   });
 });

@@ -757,8 +757,9 @@ confirm you`, and a member held locally under Confirm new members shows as
   the Code start form with those Projects alone, never New Project from a
   folder, and none when the item names no Code Project; a Project whose
   default is Full access starts at Ask first, since such a device may lower a
-  thread but never raise one. Not built yet: a Work turn sent into an
-  existing thread, and Chat threads, held to the Act item.
+  thread but never raise one. Work turns in an existing thread (start, rewind,
+  attachments, and Stop) and Chat threads (creates, turns, stops, question
+  answers, moves, settings, and attachments) are held to the Act item as well.
 
   **The hub as one of a member window's computers** (maintainer decision,
   2026-11-21). A spoke's or standby's window also lists the hub, marked
@@ -5012,8 +5013,8 @@ sheets; a real machine and a published listing are maintainer gates.
     Projects its Act item names, holds checkout preparation, remote reads
     and Code turns to it, and the start form offers those Projects alone;
     the smoke prepares, starts, and sends the first turn in a named Project
-    and is refused preparing in another. Not built: a Work turn sent into an
-    existing thread, and Chat threads, held to the Act item. Acceptance: a hub-introduced device starts a Code thread only
+    and is refused preparing in another. Work turns in an existing thread and
+    Chat threads are held to the Act item too. Acceptance: a hub-introduced device starts a Code thread only
     in a Project the Act item names; removing the item refuses the next
     create; from a phone and from a browser, that thread's turn streams, its
     approvals are answered within the Act item, and Stop reaches it.

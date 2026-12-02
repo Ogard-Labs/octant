@@ -8,7 +8,7 @@ import {
 import { principalAccessLevel, principalActsAsHostPerson } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import { AGENT_ACCESS_ORIGIN } from "./agentAccessSession";
 import type { AgentAccessService } from "./agentAccessService";
@@ -58,7 +58,7 @@ export function createAgentGrantRouteHandler(options: AgentGrantRouteOptions): A
       return undefined;
     }
     const origin = request.headers.get("origin");
-    if (!isLoopbackHostname(url.hostname))
+    if (!isLoopbackHostname(url.hostname) || (origin !== null && !isAllowedRendererOrigin(origin)))
       return failure("Agent grant requests must use loopback.", 400, null);
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
@@ -178,11 +178,7 @@ export function createAgentGrantRouteSlot(): {
 }
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-  };
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }
 
 function json(value: unknown, status: number, origin: string | null): Response {

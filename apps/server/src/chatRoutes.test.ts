@@ -4,8 +4,10 @@ import {
   decodeChatThreadId,
   decodeWindowId,
   type ChatEventFrame,
+  type HubGrant,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { MachineChangeFeed } from "./machineChangeFeed";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createChatRouteHandler, imagesCurrentFor } from "./chatRoutes";
@@ -1056,5 +1058,285 @@ describe("a Chat send's image check", () => {
     expect(check.imagesCurrent?.()).toBe(true);
     store.revoke(windowId);
     expect(check.imagesCurrent?.()).toBe(false);
+  });
+});
+
+describe("Chat mutations from a hub-introduced device", () => {
+  it("holds Chat creates, turns, stops, question answers, moves, settings, and attachments to the Act item", async () => {
+    const namedProject = "00000000-0000-4000-8000-000000000811";
+    const otherProject = "00000000-0000-4000-8000-000000000812";
+    const namedThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000813");
+    const otherThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000814");
+    const unprojectedThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000815");
+    const turnId = "00000000-0000-4000-8000-000000000816";
+    const attemptId = "00000000-0000-4000-8000-000000000817";
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000818";
+
+    const execute = vi.fn(async () => ({ kind: "thread-updated", thread: threadFixture }));
+    const uploadAttachment = vi.fn(async () => ({ id: attachmentId }));
+    const discardAttachment = vi.fn(async () => ({ kind: "attachment-updated" }));
+    const read = vi.fn((id: string) => ({
+      thread: {
+        ...threadFixture,
+        id,
+        ...(id === String(namedThreadId)
+          ? { projectId: namedProject }
+          : id === String(otherThreadId)
+            ? { projectId: otherProject }
+            : {}),
+      },
+      turns: [],
+      lastSequence: 0,
+      contents: [],
+      attachments: [],
+      citations: [],
+      workItems: [],
+    }));
+    const grant: { current: HubGrant } = {
+      current: { items: ["roster", "introduce", "act"], actProjects: [namedProject as never] },
+    };
+    const route = routeFixture({ execute, read, uploadAttachment, discardAttachment }, undefined, {
+      hubActScope: () =>
+        hubActScopeFromSpokeLink({
+          status: () => ({ membership: "member", grant: grant.current }) as never,
+        }),
+    });
+    const asRemote = (req: Request, admittedBy: "host-person" | "hub-roster" = "hub-roster") => {
+      bindPrincipalRouteContext(req, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000819" as never,
+          admittedBy,
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return req;
+    };
+    const postCommand = (body: unknown, admittedBy: "host-person" | "hub-roster" = "hub-roster") =>
+      asRemote(
+        request("/api/chat/commands", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        admittedBy,
+      );
+
+    // Allowed inside the named Act Project.
+    expect(
+      (
+        await route(
+          postCommand({ kind: "create-chat-thread", title: "Allowed", projectId: namedProject }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(
+      (
+        await route(
+          postCommand({
+            kind: "send-chat-turn",
+            threadId: namedThreadId,
+            expectedVersion: 2,
+            prompt: "hi",
+          }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(
+      (
+        await route(
+          postCommand({
+            kind: "retry-chat-turn",
+            threadId: namedThreadId,
+            expectedVersion: 2,
+            turnId,
+            attemptId,
+          }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(
+      (
+        await route(
+          postCommand({
+            kind: "resume-chat-turn",
+            threadId: namedThreadId,
+            expectedVersion: 2,
+            turnId,
+            attemptId,
+          }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(
+      (
+        await route(
+          postCommand({
+            kind: "interrupt-chat-turn",
+            threadId: namedThreadId,
+            expectedVersion: 2,
+            turnId,
+            attemptId,
+          }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(
+      (
+        await route(
+          postCommand({
+            kind: "answer-chat-turn-question",
+            threadId: namedThreadId,
+            expectedVersion: 2,
+            turnId,
+            attemptId,
+            requestId: "q1",
+            answer: "yes",
+          }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(execute).toHaveBeenCalledTimes(6);
+
+    // Refused outside the named Act Project or without a Project.
+    const refusedCases: ReadonlyArray<{ readonly body: unknown; readonly verb: string }> = [
+      { body: { kind: "create-chat-thread", title: "No project" }, verb: "start threads" },
+      {
+        body: { kind: "create-chat-thread", title: "Other", projectId: otherProject },
+        verb: "start threads",
+      },
+      {
+        body: { kind: "send-chat-turn", threadId: otherThreadId, expectedVersion: 2, prompt: "hi" },
+        verb: "send turns",
+      },
+      {
+        body: {
+          kind: "send-chat-turn",
+          threadId: unprojectedThreadId,
+          expectedVersion: 2,
+          prompt: "hi",
+        },
+        verb: "send turns",
+      },
+      {
+        body: {
+          kind: "interrupt-chat-turn",
+          threadId: otherThreadId,
+          expectedVersion: 2,
+          turnId,
+          attemptId,
+        },
+        verb: "stop turns",
+      },
+      {
+        body: {
+          kind: "answer-chat-turn-question",
+          threadId: otherThreadId,
+          expectedVersion: 2,
+          turnId,
+          attemptId,
+          requestId: "q1",
+          answer: "yes",
+        },
+        verb: "answer approvals or questions",
+      },
+      {
+        body: {
+          kind: "move-chat-thread",
+          threadId: namedThreadId,
+          expectedVersion: 2,
+          projectId: otherProject,
+        },
+        verb: "send turns",
+      },
+      {
+        body: {
+          kind: "update-chat-settings",
+          expectedVersion: 1,
+          defaultResearchEnabled: false,
+          defaultResearchRouting: "automatic",
+          defaultPersonalityInstructions: "Be calm.",
+        },
+        verb: "send turns",
+      },
+    ];
+    for (const entry of refusedCases) {
+      const response = await route(postCommand(entry.body));
+      expect(response?.status).toBe(403);
+      expect(await response?.json()).toMatchObject({
+        category: "unauthorized",
+        message: expect.stringContaining(entry.verb),
+      });
+    }
+    expect(execute).toHaveBeenCalledTimes(6);
+
+    // Attachment upload & discard follow Act as well.
+    expect(
+      (
+        await route(
+          asRemote(
+            request("/api/chat/attachments", {
+              method: "POST",
+              headers: {
+                "content-type": "text/plain",
+                "x-octant-chat-thread-id": String(otherThreadId),
+                "x-octant-chat-attachment-id": String(attachmentId),
+                "x-octant-chat-display-name": "note.txt",
+              },
+              body: "hello",
+            }),
+          ),
+        )
+      )?.status,
+    ).toBe(403);
+    expect(
+      (
+        await route(
+          asRemote(
+            request(`/api/chat/attachments/${attachmentId}`, {
+              method: "DELETE",
+              headers: { "x-octant-chat-thread-id": String(otherThreadId) },
+            }),
+          ),
+        )
+      )?.status,
+    ).toBe(403);
+    expect(uploadAttachment).not.toHaveBeenCalled();
+    expect(discardAttachment).not.toHaveBeenCalled();
+
+    // Unticking Act refuses even the previously named Project, while host-person still succeeds.
+    grant.current = { items: ["roster", "introduce"], actProjects: [] };
+    expect(
+      (
+        await route(
+          postCommand({
+            kind: "send-chat-turn",
+            threadId: namedThreadId,
+            expectedVersion: 2,
+            prompt: "hi",
+          }),
+        )
+      )?.status,
+    ).toBe(403);
+    expect(
+      (
+        await route(
+          postCommand(
+            {
+              kind: "send-chat-turn",
+              threadId: otherThreadId,
+              expectedVersion: 2,
+              prompt: "hi",
+            },
+            "host-person",
+          ),
+        )
+      )?.status,
+    ).toBe(200);
   });
 });

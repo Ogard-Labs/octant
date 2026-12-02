@@ -109,6 +109,25 @@ describe("relayed devices on their host", () => {
     }
   });
 
+  it("enables liveness on accepted relay tunnels", async () => {
+    const context = host();
+    await context.service.allow("phone", true, window);
+    const opened = context.service.openTunnel({
+      deviceFingerprint: FINGERPRINT,
+      hubAddress: "100.101.102.103",
+    });
+    if (opened.status !== "accepted") throw new Error(opened.kind);
+    let enabled = false;
+    takeWebSocketUpgrade(opened.response)?.open({
+      send: () => undefined,
+      close: () => undefined,
+      enableLiveness: () => {
+        enabled = true;
+      },
+    });
+    expect(enabled).toBe(true);
+  });
+
   it("sends its device list again to a promoted hub that has never had it", async () => {
     const OLD_HUB = "11111111-1111-4111-8111-111111111111";
     const PROMOTED = "22222222-2222-4222-8222-222222222222";

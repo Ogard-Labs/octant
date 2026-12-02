@@ -55,6 +55,7 @@ export interface AutomationThreadFinishWatcherOptions {
     readonly threadId: string;
     readonly mode: AutomationMode;
     readonly projectId: string;
+    readonly signal?: AbortSignal;
   }) => Promise<RemoteFinishWaitPollRead>;
   readonly now: () => UtcTimestamp;
   /** Settings' `followUpLatenessLimitHours`; absent defaults to 24 hours. */
@@ -65,6 +66,12 @@ export interface AutomationThreadFinishWatcherOptions {
   readonly remotePollInitialDelayMs?: number;
   /** Injectable maximum remote poll interval (defaults to 15 minutes). */
   readonly remotePollMaxDelayMs?: number;
+  /**
+   * Consecutive remote `unavailable`/`unsupported` polls required before
+   * committing terminal `unavailable`, preventing a transient roster or
+   * auth glitch from permanently cancelling a live wait (defaults to 3).
+   */
+  readonly remoteUnavailableGracePolls?: number;
 }
 
 export interface ThreadFinishReconcileSummary {
@@ -105,6 +112,8 @@ type EvaluationStepOutcome =
  * stale finishes as `missed`, expiring past `expiresAt`, and marking missing,
  * deleted, moved, or ungranted targets `unavailable` without starting work.
  */
+const DEFAULT_REMOTE_UNAVAILABLE_GRACE_POLLS = 3;
+
 export class AutomationThreadFinishWatcher {
   readonly #store: AutomationThreadFinishWatcherOptions["store"];
   readonly #projection: AutomationProjection;
@@ -116,8 +125,11 @@ export class AutomationThreadFinishWatcher {
   readonly #wake: AutomationThreadFinishWatcherOptions["wake"];
   readonly #remotePollInitialDelayMs: number | undefined;
   readonly #remotePollMaxDelayMs: number | undefined;
+  readonly #remoteUnavailableGracePolls: number;
   readonly #remotePollStates = new Map<string, RemoteFinishWaitPollState>();
+  readonly #remoteUnavailableStreak = new Map<string, number>();
   readonly #inFlightRemote = new Set<string>();
+  readonly #closeController = new AbortController();
   #closed = false;
 
   constructor(options: AutomationThreadFinishWatcherOptions) {
@@ -131,12 +143,18 @@ export class AutomationThreadFinishWatcher {
     this.#wake = options.wake;
     this.#remotePollInitialDelayMs = options.remotePollInitialDelayMs;
     this.#remotePollMaxDelayMs = options.remotePollMaxDelayMs;
+    this.#remoteUnavailableGracePolls = Math.max(
+      1,
+      options.remoteUnavailableGracePolls ?? DEFAULT_REMOTE_UNAVAILABLE_GRACE_POLLS,
+    );
   }
 
-  /** Stops in-flight remote poll completions from writing after host shutdown. */
+  /** Aborts in-flight remote HTTP fetches and stops completions from writing after shutdown. */
   close(): void {
     this.#closed = true;
+    this.#closeController.abort();
     this.#remotePollStates.clear();
+    this.#remoteUnavailableStreak.clear();
   }
 
   /**
@@ -357,6 +375,7 @@ export class AutomationThreadFinishWatcher {
           threadId: String(capturedWait.targetThreadId),
           mode: capturedWait.targetMode,
           projectId: String(capturedWait.targetProjectId),
+          signal: this.#closeController.signal,
         });
       } catch {
         read = {
@@ -377,6 +396,7 @@ export class AutomationThreadFinishWatcher {
         String(wait.waitId) !== String(capturedWait.waitId)
       ) {
         this.#remotePollStates.delete(key);
+        this.#remoteUnavailableStreak.delete(key);
         return { kind: "none" };
       }
       if (read.kind === "not-ready") {
@@ -384,6 +404,7 @@ export class AutomationThreadFinishWatcher {
         if (nowMs >= Date.parse(wait.expiresAt)) {
           const outcome = this.#applyEvaluation(definition, wait, { kind: "offline" });
           this.#remotePollStates.delete(key);
+          this.#remoteUnavailableStreak.delete(key);
           shouldWake = true;
           return outcome;
         }
@@ -399,6 +420,37 @@ export class AutomationThreadFinishWatcher {
         );
         shouldWake = true;
         return { kind: "none" };
+      }
+      if (read.kind === "unavailable" || read.kind === "unsupported") {
+        const nowMs = Date.parse(this.#now());
+        if (nowMs >= Date.parse(wait.expiresAt)) {
+          const outcome = this.#applyEvaluation(definition, wait, { kind: "offline" });
+          this.#remotePollStates.delete(key);
+          this.#remoteUnavailableStreak.delete(key);
+          shouldWake = true;
+          return outcome;
+        }
+        const streak = (this.#remoteUnavailableStreak.get(key) ?? 0) + 1;
+        if (streak < this.#remoteUnavailableGracePolls) {
+          // Hold transient roster, key-sync, or unauthorized lookup glitches
+          // in grace and retry before permanently marking the wait unavailable.
+          this.#remoteUnavailableStreak.set(key, streak);
+          this.#remotePollStates.set(
+            key,
+            nextRemoteFinishWaitPoll({
+              nowMs,
+              observedKey: `unavailable-grace:${read.kind}`,
+              previous: this.#remotePollStates.get(key),
+              initialDelayMs: this.#remotePollInitialDelayMs,
+              maxDelayMs: this.#remotePollMaxDelayMs,
+            }),
+          );
+          shouldWake = true;
+          return { kind: "none" };
+        }
+        this.#remoteUnavailableStreak.delete(key);
+      } else if (read.kind === "present") {
+        this.#remoteUnavailableStreak.delete(key);
       }
       const target = remoteReadToTargetFacts(read);
       const outcome = this.#applyEvaluation(definition, wait, target);
@@ -419,6 +471,7 @@ export class AutomationThreadFinishWatcher {
         shouldWake = true;
       } else {
         this.#remotePollStates.delete(key);
+        this.#remoteUnavailableStreak.delete(key);
         shouldWake = true;
       }
       return outcome;
@@ -607,6 +660,9 @@ export class AutomationThreadFinishWatcher {
     );
     for (const key of this.#remotePollStates.keys()) {
       if (!liveKeys.has(key)) this.#remotePollStates.delete(key);
+    }
+    for (const key of this.#remoteUnavailableStreak.keys()) {
+      if (!liveKeys.has(key)) this.#remoteUnavailableStreak.delete(key);
     }
   }
 }

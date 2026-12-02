@@ -11,7 +11,7 @@ import {
 } from "@octant/contracts";
 import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { ConcurrencyConflict } from "./persistence/journalErrors";
-import { isLoopbackHostname } from "./shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "./shellRoutes";
 import type { SpendCeilingService } from "./spendCeilingService";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -22,11 +22,7 @@ const SNAPSHOT_PATH = "/api/spend-ceilings";
 const COMMAND_PATH = "/api/spend-ceilings/commands";
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": METHODS,
-    "access-control-allow-headers": HEADERS,
-  };
+  return loopbackCorsHeaders(origin, METHODS, HEADERS);
 }
 
 function failure(message: string, status: number, origin: string | null): Response {
@@ -49,7 +45,10 @@ export function createSpendCeilingRouteHandler(dependencies: SpendCeilingRouteDe
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/spend-ceilings")) return undefined;
     const origin = request.headers.get("origin");
-    if (!isLoopbackHostname(url.hostname)) {
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      (origin !== null && !isAllowedRendererOrigin(origin))
+    ) {
       return failure("Spend ceiling requests must use loopback.", 400, null);
     }
     if (request.method === "OPTIONS") {

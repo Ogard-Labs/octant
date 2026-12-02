@@ -8,7 +8,7 @@ import {
 } from "@octant/contracts/pull-request-guide";
 import type { PullRequestReviewTarget, WindowId } from "@octant/contracts";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
-import { isLoopbackHostname } from "../shellRoutes";
+import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { PullRequestGuideRefusal, PullRequestGuideService } from "./pullRequestGuideService";
 
@@ -80,11 +80,7 @@ export interface PullRequestGuideRouteDependencies {
 }
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
-    "access-control-allow-origin": origin ?? "",
-    "access-control-allow-methods": "POST, OPTIONS",
-    "access-control-allow-headers": "content-type, x-octant-window-capability",
-  };
+  return loopbackCorsHeaders(origin, "POST, OPTIONS", "content-type, x-octant-window-capability");
 }
 
 /**
@@ -107,7 +103,10 @@ export function createPullRequestGuideRouteHandler(
         status,
         headers: { "content-type": "application/json", ...corsHeaders(origin) },
       });
-    if (!isLoopbackHostname(url.hostname)) {
+    if (
+      !isLoopbackHostname(url.hostname) ||
+      (origin !== null && !isAllowedRendererOrigin(origin))
+    ) {
       return json({ error: "Pull request guide requests must use loopback." }, 400);
     }
     if (request.method === "OPTIONS") {

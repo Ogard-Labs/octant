@@ -39,6 +39,7 @@ import { eventActorForPrincipal } from "./principalEventActor";
 import {
   authenticateRouteWindowId,
   boundPrincipalIsAgent,
+  boundPrincipalIsHubIntroduced,
   boundPrincipalIsThePerson,
   boundPrincipalIsRestricted,
   authenticateRoutePrincipal,
@@ -46,6 +47,7 @@ import {
   type PrincipalRouteContext,
   retainRouteAdmissionCurrent,
 } from "./principalRouteContext";
+import { hubActRefusal, type HubActAction, type HubActScopePort } from "./hub/hubActScope";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
 const JSON_BODY_LIMIT = 1_048_576;
@@ -78,6 +80,8 @@ export interface ChatRouteDependencies {
   readonly waitForThreadChange?: (signal: AbortSignal) => Promise<void | MachineChangeWaitOutcome>;
   /** How long an idle events stream is held open before it closes. */
   readonly idleWaitMs?: number;
+  /** The member's Act item for its hub, which bounds where a device only the hub introduced may act in Chat. */
+  readonly hubActScope?: () => HubActScopePort | undefined;
 }
 
 /* Bun closes a response that has sent nothing for 10 seconds, so an idle
@@ -90,6 +94,45 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
   const now = dependencies.now ?? Date.now;
   const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
   const attachmentLimit = dependencies.maxAttachmentBodySize ?? MAX_CHAT_ATTACHMENT_BYTES;
+
+  const readChatThreadProjectId = (threadId: ChatThreadId): string | undefined => {
+    try {
+      const projectId = dependencies.service.read(threadId).thread.projectId;
+      return projectId === undefined ? undefined : String(projectId);
+    } catch {
+      return undefined;
+    }
+  };
+
+  const chatCommandHubActRefusal = (
+    command: ReturnType<typeof decodeChatCommand>,
+  ): string | undefined => {
+    const scope = dependencies.hubActScope?.();
+    if (scope === undefined) return undefined;
+    const action: HubActAction =
+      command.kind === "create-chat-thread" || command.kind === "branch-chat-thread"
+        ? "start"
+        : command.kind === "interrupt-chat-turn" || command.kind === "force-stop-chat-turn"
+          ? "stop"
+          : command.kind === "answer-chat-turn-question"
+            ? "answer"
+            : "turn";
+    if (command.kind === "create-chat-thread") {
+      const projectId = command.projectId === undefined ? undefined : String(command.projectId);
+      return hubActRefusal(scope, projectId, action);
+    }
+    if (command.kind === "update-chat-settings") {
+      return hubActRefusal(scope, undefined, action);
+    }
+    const currentRefusal = hubActRefusal(scope, readChatThreadProjectId(command.threadId), action);
+    if (currentRefusal !== undefined) return currentRefusal;
+    if (command.kind === "move-chat-thread") {
+      const targetProjectId =
+        command.projectId === undefined ? undefined : String(command.projectId);
+      return hubActRefusal(scope, targetProjectId, action);
+    }
+    return undefined;
+  };
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/chat/")) return undefined;
@@ -413,6 +456,16 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
+        // A device only the hub introduced creates, steers, stops, or answers
+        // Chat threads only inside a Project the member's Act item names, read
+        // at each request. A thread without a Project or a host-wide setting
+        // names no Project, so it is refused while this host is in a hub.
+        if (boundPrincipalIsHubIntroduced(request)) {
+          const refusal = chatCommandHubActRefusal(command);
+          if (refusal !== undefined) {
+            return failureResponse({ category: "unauthorized", message: refusal }, 403, origin);
+          }
+        }
         // Whether the host may continue an answer by itself after a restart
         // is the person's choice about this computer's unattended work, at a
         // window on it or on a device they paired.
@@ -485,6 +538,26 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
+        if (boundPrincipalIsHubIntroduced(request)) {
+          let attachmentThreadId: ChatThreadId | undefined;
+          try {
+            attachmentThreadId = decodeStrictThreadHeader(
+              request.headers.get("x-octant-chat-thread-id"),
+            );
+          } catch {
+            attachmentThreadId = undefined;
+          }
+          const refusal = hubActRefusal(
+            dependencies.hubActScope?.(),
+            attachmentThreadId === undefined
+              ? undefined
+              : readChatThreadProjectId(attachmentThreadId),
+            "turn",
+          );
+          if (refusal !== undefined) {
+            return failureResponse({ category: "unauthorized", message: refusal }, 403, origin);
+          }
+        }
         const upload = await readAttachmentUpload(request, attachmentLimit);
         if (upload.kind === "too-large") {
           return failureResponse(
@@ -531,6 +604,16 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           );
         }
         if (request.method === "DELETE") {
+          if (boundPrincipalIsHubIntroduced(request)) {
+            const refusal = hubActRefusal(
+              dependencies.hubActScope?.(),
+              readChatThreadProjectId(threadId),
+              "turn",
+            );
+            if (refusal !== undefined) {
+              return failureResponse({ category: "unauthorized", message: refusal }, 403, origin);
+            }
+          }
           return jsonResponse(
             await dependencies.service.discardAttachment(threadId, attachmentId),
             200,
