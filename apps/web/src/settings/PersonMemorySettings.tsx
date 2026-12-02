@@ -578,7 +578,7 @@ function PersonMemorySyncSettings({
         : null}
       {(off || primary) && sync.canConfigure !== false ? (
         <SettingRow
-          description="Only approve computers you own. Eligible redacted memory entries are copied over their direct private connection."
+          description="Approve only your own computers to share eligible redacted notes over a direct private connection."
           more={
             choices.length === 0
               ? "Pair another computer through Computers to select it here."
