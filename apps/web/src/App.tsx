@@ -10938,13 +10938,16 @@ function LaunchedShell(
           </Suspense>
         </LazyPartBoundary>
       )}
-      <DockModuleBoundary onClose={() => setMoveRequest(undefined)}>
-        <Suspense fallback={null}>
-          <OctantDialogPresence>
-            {moveRequest === undefined ? null : (
-              // The one Move to Project dialog lives above the shell frame so it
-              // stays mounted and reachable wherever the asking surface is —
-              // including when the sidebar that used to host it is hidden.
+      <OctantDialogPresence>
+        {moveRequest === undefined ? null : (
+          // The one Move to Project dialog lives above the shell frame so it
+          // stays mounted and reachable wherever the asking surface is —
+          // including when the sidebar that used to host it is hidden.
+          <DockModuleBoundary
+            onClose={() => setMoveRequest(undefined)}
+            resetKey={`${moveRequest.mode}:${moveRequest.threadId}`}
+          >
+            <Suspense fallback={null}>
               <MoveThreadToProjectDialog
                 busy={
                   moveRequest.busy === true ||
@@ -10999,10 +11002,10 @@ function LaunchedShell(
                 projects={projectController.allProjects}
                 threadTitle={moveRequest.title}
               />
-            )}
-          </OctantDialogPresence>
-        </Suspense>
-      </DockModuleBoundary>
+            </Suspense>
+          </DockModuleBoundary>
+        )}
+      </OctantDialogPresence>
       {(() => {
         const coordinator = codeController.bootstrap?.threads.find(
           (thread) => String(thread.id) === String(coordinatorBoundsThreadId),
@@ -11033,7 +11036,10 @@ function LaunchedShell(
           )
           .map((candidate) => ({ id: candidate.id, title: candidate.title }));
         return (
-          <DockModuleBoundary onClose={() => setCoordinatorBoundsThreadId(undefined)}>
+          <DockModuleBoundary
+            onClose={() => setCoordinatorBoundsThreadId(undefined)}
+            resetKey={String(coordinator.id)}
+          >
             <Suspense fallback={null}>
               <CoordinatorBoundsDialog
                 bounds={coordinator.coordinatorBounds}
@@ -11243,13 +11249,8 @@ function LaunchedShell(
                             <OctantDialogPresence>
                               {projectActionRun === undefined ? null : (
                                 <DockModuleBoundary
-                                  onClose={() =>
-                                    setProjectActionRun((current) =>
-                                      current === undefined
-                                        ? undefined
-                                        : { ...current, open: false },
-                                    )
-                                  }
+                                  onClose={() => setProjectActionRun(undefined)}
+                                  resetKey={`${projectActionRun.open ? "open" : "closed"}:${JSON.stringify(projectActionRun.target)}`}
                                 >
                                   <Suspense
                                     fallback={<SurfaceLoading label="Opening Project action" />}
@@ -11294,7 +11295,10 @@ function LaunchedShell(
 
                             <OctantDialogPresence>
                               {preparationTarget === undefined ? null : (
-                                <DockModuleBoundary onClose={() => setPreparationTarget(undefined)}>
+                                <DockModuleBoundary
+                                  onClose={() => setPreparationTarget(undefined)}
+                                  resetKey={JSON.stringify(preparationTarget)}
+                                >
                                   <Suspense fallback={null}>
                                     <WorktreePreparationDialog
                                       key={JSON.stringify(preparationTarget)}
