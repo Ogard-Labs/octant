@@ -23,7 +23,7 @@
 
 .code-line-attribution-popover {
   width: min(320px, calc(100vw - 24px));
-  height: min(232px, 40vh);
+  max-height: min(232px, 40vh);
   overflow: auto;
   padding: var(--oct-space-3);
   font-size: var(--oct-text-xs);
@@ -100,6 +100,10 @@
 }
 
 .code-line-attribution-legend > span[class] {
+  flex: 0 0 auto;
+  max-inline-size: 100%;
   border-inline-start: 2px solid var(--oct-line-origin);
   padding-inline-start: var(--oct-space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
