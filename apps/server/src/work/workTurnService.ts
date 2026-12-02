@@ -2101,18 +2101,6 @@ export class WorkTurnService {
           ? latest.handoff.previousProviderInstanceId
           : latest?.authority.providerInstanceId;
       const destination = String(command.authority.providerInstanceId);
-      const carriedSources =
-        earlierProvider === destination
-          ? []
-          : [
-              ...new Set(
-                this.#projection
-                  .listForThread(command.threadId)
-                  .flatMap((turn) =>
-                    turn.carriedFrom === undefined ? [] : [String(turn.carriedFrom.threadId)],
-                  ),
-              ),
-            ];
       const signal = options?.connectorTransferSignal;
       const current = options?.admissionCurrent;
       const connectorHistoryCurrent = await prepareConnectorHistoryHandoff(
@@ -2128,10 +2116,7 @@ export class WorkTurnService {
           ...(signal === undefined ? {} : { signal }),
           ...(current === undefined ? {} : { current }),
         },
-        [String(command.threadId), ...carriedSources].map((threadId) => ({
-          threadId,
-          previousProviderInstanceId: earlierProvider,
-        })),
+        [{ threadId: String(command.threadId), previousProviderInstanceId: earlierProvider }],
       );
       if (connectorHistoryCurrent?.() !== true)
         throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);

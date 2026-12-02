@@ -14197,22 +14197,84 @@ describe("provider switch handoff", () => {
         );
       }
 
-      async function sendOnSource(fixture: ReturnType<typeof runtimeFixture>, n = 85) {
+      async function sendOnSource(
+        fixture: ReturnType<typeof runtimeFixture>,
+        n = 85,
+        options?: Parameters<typeof fixture.runtime.execute>[2],
+      ) {
         const prompt = storedEvidence(n + 100, "Pick up from the fork.");
         fixture.evidenceValues.set(prompt.contentId, "Pick up from the fork.");
-        return fixture.runtime.execute(windowId, {
-          kind: "start-provider-turn",
-          operationId: operationId(n),
-          threadId,
-          checkoutId,
-          sessionId: sourceSession,
-          prompt,
-        });
+        return fixture.runtime.execute(
+          windowId,
+          {
+            kind: "start-provider-turn",
+            operationId: operationId(n),
+            threadId,
+            checkoutId,
+            sessionId: sourceSession,
+            prompt,
+          },
+          options,
+        );
       }
 
       async function sourceFrames(fixture: ReturnType<typeof runtimeFixture>, n = 85) {
         return fixture.runtime.subscribe(windowId, threadId, operationId(n), 0, 50);
       }
+
+      it("covers a provider switch and pending merge-back with one connector transfer decision", async () => {
+        const drivers = twoHarnesses();
+        const request = vi.fn(async () => () => true);
+        const fixture = runtimeFixture({
+          resolveProviderDriver: drivers.resolveProviderDriver,
+          connectorHistory: { allows: () => false, request },
+        });
+        try {
+          const source = { instance: providerInstance, model: "model-a" };
+          await forkWithReply(fixture, drivers, source, source);
+          expect(
+            await fixture.runtime.mergeForkContext?.(
+              windowId,
+              forkThreadId,
+              String(operationId(90)),
+            ),
+          ).toMatchObject({ status: "merged" });
+          fixture.setThread(onProvider(harnessInstance, "harness-model"));
+          expect(await sendOnSource(fixture)).toMatchObject({
+            state: "failed",
+            failure: { message: expect.stringContaining("no permission to receive") },
+          });
+          expect(drivers.harness.send).not.toHaveBeenCalled();
+          expect(request).not.toHaveBeenCalled();
+          expect(
+            (await sourceFrames(fixture)).some(
+              (frame) => frame.event.kind === "fork-context-delivered",
+            ),
+          ).toBe(false);
+          await sendOnSource(fixture, 86, {
+            typedByPerson: true,
+            connectorTransferSignal: new AbortController().signal,
+          });
+          await vi.waitFor(() => expect(drivers.harness.send).toHaveBeenCalledOnce());
+          expect(request).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+              providerInstanceId: harnessInstance,
+              sources: expect.arrayContaining([
+                expect.objectContaining({ threadId }),
+                expect.objectContaining({
+                  threadId: forkThreadId,
+                  through: { mode: "code", id: operationId(90) },
+                }),
+              ]),
+            }),
+          );
+          const context = vi.mocked(drivers.harness.send).mock.calls[0]?.[0].context;
+          expect(JSON.stringify(context)).toContain("The fork found a cleaner approach.");
+        } finally {
+          await fixture.runtime.close();
+          fixture.close();
+        }
+      });
 
       it("retains merge-back inputs and pending feedback until the exact original screenshot can be delivered", async () => {
         const drivers = twoHarnesses();
@@ -14646,6 +14708,7 @@ function selectThreadConversation(
 }
 
 function runtimeFixture(options: {
+  connectorHistory?: Parameters<typeof createCodeOperationRuntime>[0]["connectorHistory"];
   verifyModelToolsOnFirstUse?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["verifyModelToolsOnFirstUse"];
@@ -15054,6 +15117,9 @@ function runtimeFixture(options: {
       readEvidence: (reference) => evidenceValues.get(reference.contentId),
     });
   const runtime = createCodeOperationRuntime({
+    ...(options.connectorHistory === undefined
+      ? {}
+      : { connectorHistory: options.connectorHistory }),
     ...(options.isRuntimeStartedTurn === undefined
       ? {}
       : { isRuntimeStartedTurn: options.isRuntimeStartedTurn }),

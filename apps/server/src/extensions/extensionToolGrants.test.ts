@@ -4,6 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import {
+  AggregateId,
+  CorrelationId,
+  EventId,
+  EventName,
+  WorkThreadForkOrigin,
+  decodeAggregateVersion,
+  decodeCodeOperationId,
+  decodeCodeThreadId,
   decodeEventActor,
   decodeProviderInstanceId,
   decodeUtcTimestamp,
@@ -19,7 +27,9 @@ import type { ConnectorAccessMode } from "@octant/contracts/extension-events";
 import { EXTENSION_TOOL_GRANT_EVENT_NAMES } from "@octant/contracts/extension-events";
 import type { ExtensionLifecycleEvent } from "@octant/contracts/extension-events";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
+import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CodeOperationEventStore } from "../code/codeOperationEventStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
 import {
@@ -446,6 +456,91 @@ function openHost(
   };
 }
 
+function codeHistoryEvents(host: ReturnType<typeof openHost>) {
+  return new CodeOperationEventStore({
+    journal: host.journal,
+    uuid: randomUUID,
+    clock: () => now,
+    actor: decodeEventActor({ kind: "system", actorId }),
+  });
+}
+
+function settleCodeTurn(events: CodeOperationEventStore, threadId: string) {
+  const operationId = decodeCodeOperationId(randomUUID());
+  events.append({
+    threadId: decodeCodeThreadId(threadId),
+    operationId,
+    expectedCursor: 0,
+    event: { kind: "operation-state", state: "completed" },
+  });
+  return operationId;
+}
+
+function settleWorkTurn(
+  host: ReturnType<typeof openHost>,
+  threadId: string,
+  carriedFrom?: { threadId: string; requestId: string },
+) {
+  const requestId = randomUUID();
+  const turnId = randomUUID();
+  const pending = (name: string, payload: unknown) => ({
+    eventName: Schema.decodeUnknownSync(EventName)(name),
+    eventId: Schema.decodeUnknownSync(EventId)(randomUUID()),
+    correlationId: Schema.decodeUnknownSync(CorrelationId)(requestId),
+    eventVersion: 1,
+    actor: decodeEventActor({ kind: "system", actorId }),
+    occurredAt: decodeUtcTimestamp(now),
+    payload,
+  });
+  host.journal.append({
+    aggregate: {
+      aggregateType: "work-turn",
+      aggregateId: Schema.decodeUnknownSync(AggregateId)(requestId),
+    },
+    expectedVersion: decodeAggregateVersion(0),
+    events: [
+      pending("work.turn-accepted@1", {
+        kind: "turn-accepted",
+        requestId,
+        threadId,
+        turnId,
+        projectId: projectA,
+        authority: {
+          hostId: "local",
+          projectId: projectA,
+          bindingRevisionId: randomUUID(),
+          workingDirectory: ".",
+          confinementPosture: "project-root-confined",
+          providerInstanceId: otherHistoryProvider,
+          modelId: "model",
+        },
+        providerSessionId: randomUUID(),
+        ...(carriedFrom === undefined ? {} : { carriedFrom }),
+        prompt: "Fixture prompt",
+        capabilities: {
+          workspace: "project-backed",
+          confinement: "project-root-confined",
+          shell: "denied",
+          git: "denied",
+          worktree: "denied",
+          pullRequest: "denied",
+          code: "denied",
+        },
+        acceptedAt: now,
+      }),
+      pending("work.turn-updated@1", {
+        kind: "turn-updated",
+        requestId,
+        threadId,
+        turnId,
+        status: "completed",
+        updatedAt: now,
+      }),
+    ],
+  });
+  return requestId;
+}
+
 function effectiveSnapshot(
   threadId: string,
   projectId: string | undefined,
@@ -640,18 +735,22 @@ describe("a connector with a saved access choice", () => {
       connectorBinding: () => "sha256:" + "a".repeat(64),
     });
     let revision = "1";
-    const policy = createConnectorHistoryPolicy({
-      connection: host.connection,
-      access: host.connectorAccess,
-      approvals: host.approvals,
-      readAncestor: (threadId) => (threadId === threadTwo ? threadOne : undefined),
-      readDestination: (id) =>
-        id === historyProvider ? { label: "Destination", revision } : undefined,
-    });
     await host.setAccess("allow");
     const ingest = () =>
       host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
     await ingest();
+    const throughOperationId = settleCodeTurn(codeHistoryEvents(host), threadOne);
+    const policy = createConnectorHistoryPolicy({
+      connection: host.connection,
+      access: host.connectorAccess,
+      approvals: host.approvals,
+      readAncestor: (threadId) =>
+        threadId === threadTwo
+          ? { threadId: threadOne, through: { mode: "code", id: throughOperationId } }
+          : undefined,
+      readDestination: (id) =>
+        id === historyProvider ? { label: "Destination", revision } : undefined,
+    });
     await host.setDestination("ask");
     const target = {
       threadId: threadTwo,
@@ -700,19 +799,21 @@ describe("a connector with a saved access choice", () => {
     ).toBe(true);
     const nextCurrent = await next;
     expect(nextCurrent?.()).toBe(true);
-    expect(
+    const recordResult = (threadId: string) =>
       host.taint.record({
-        threadId: threadOne,
+        threadId,
         provenance: {
           origin: "tool-result",
           sourceLabel: "mcp-tool",
           connectorSource: "sha256:" + "a".repeat(64),
         },
-        contentReference: "new-connector-result",
+        contentReference: `new-connector-result-${threadId}`,
         correlationId: randomUUID(),
         authorized: true,
-      }),
-    ).toMatchObject({ kind: "recorded" });
+      });
+    expect(recordResult(threadOne)).toMatchObject({ kind: "recorded" });
+    expect(nextCurrent?.()).toBe(true);
+    expect(recordResult(threadTwo)).toMatchObject({ kind: "recorded" });
     expect(nextCurrent?.()).toBe(false);
 
     const waiting = handoff();
@@ -722,13 +823,118 @@ describe("a connector with a saved access choice", () => {
     await expect(handoff()).resolves.toBeUndefined();
   });
 
+  it("requires destination permission for connector results delivered from a Code fork", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => "sha256:" + "a".repeat(64),
+    });
+    const events = codeHistoryEvents(host);
+    const parentPoint = settleCodeTurn(events, threadOne);
+    const policy = createConnectorHistoryPolicy({
+      connection: host.connection,
+      access: host.connectorAccess,
+      approvals: host.approvals,
+      readAncestor: (threadId) =>
+        threadId === threadTwo
+          ? { threadId: threadOne, through: { mode: "code", id: parentPoint } }
+          : undefined,
+      readDestination: () => ({ label: "Destination", revision: "1" }),
+    });
+    const allows = () => policy.allows(threadOne, historyProvider);
+    await host.setAccess("allow");
+    await host.unprompted({ threadId: threadTwo, projectId: projectA, fullAccessTurn: true });
+    const throughOperationId = settleCodeTurn(events, threadTwo);
+    expect(allows()).toBe(true);
+    events.append({
+      threadId: decodeCodeThreadId(threadOne),
+      operationId: decodeCodeOperationId(randomUUID()),
+      expectedCursor: 0,
+      event: {
+        kind: "fork-context-delivered",
+        forkThreadId: decodeCodeThreadId(threadTwo),
+        throughOperationId,
+        mergeOperationId: decodeCodeOperationId(randomUUID()),
+        messages: 1,
+        omissions: {
+          earlierMessages: 0,
+          unfinishedReplies: 0,
+          missingBodies: 0,
+          oversizedBodies: 0,
+          emptyBodies: 0,
+          attachments: 0,
+          truncatedMessages: 0,
+          truncatedCharacters: 0,
+          sourceTruncatedMessages: 0,
+        },
+        externalContentIngested: true,
+      },
+    });
+    expect(allows()).toBe(false);
+    await host.setDestination("allow");
+    expect(
+      host.taint.record({
+        threadId: threadTwo,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel: "mcp-tool",
+          connectorSource: "unverified-connector",
+        },
+        contentReference: "later-fork-result",
+        correlationId: randomUUID(),
+        authorized: true,
+      }),
+    ).toMatchObject({ kind: "recorded" });
+    expect(allows()).toBe(true);
+  });
+
+  it("allows a Code fork of a clean turn after a later source turn reads a connector", async () => {
+    const host = openHost(temporaryDirectory(), {
+      connectorBinding: () => "sha256:" + "a".repeat(64),
+    });
+    const throughOperationId = settleCodeTurn(codeHistoryEvents(host), threadOne);
+    await host.setAccess("allow");
+    await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
+    const policy = createConnectorHistoryPolicy({
+      connection: host.connection,
+      access: host.connectorAccess,
+      approvals: host.approvals,
+      readAncestor: (threadId) =>
+        connectorHistoryAncestor(
+          {
+            chat: () => undefined,
+            code: (id) =>
+              String(id) === threadTwo
+                ? { forkedFrom: { threadId: decodeCodeThreadId(threadOne), throughOperationId } }
+                : undefined,
+            work: () => undefined,
+          },
+          threadId,
+        ),
+      readDestination: () => ({ label: "Destination", revision: "1" }),
+    });
+    expect(policy.allows(threadOne, historyProvider)).toBe(false);
+    expect(policy.allows(threadTwo, historyProvider)).toBe(true);
+  });
+
   it("holds a Work handoff with connector data inherited across two forks", async () => {
     const host = openHost(temporaryDirectory(), {
       connectorBinding: () => "sha256:" + "a".repeat(64),
     });
+    const clean = settleWorkTurn(host, threadOne);
+    await host.setAccess("allow");
+    await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
+    const withConnector = settleWorkTurn(host, threadOne);
+    const copiedClean = settleWorkTurn(host, threadTwo, { threadId: threadOne, requestId: clean });
+    const copiedConnector = settleWorkTurn(host, threadTwo, {
+      threadId: threadOne,
+      requestId: withConnector,
+    });
     const parents = new Map([
-      [threadTwo, threadOne],
-      [threadThree, threadTwo],
+      [threadTwo, { threadId: threadOne, throughRequestId: withConnector, carriedTurnCount: 2 }],
+      [
+        threadThree,
+        { threadId: threadTwo, throughRequestId: copiedConnector, carriedTurnCount: 2 },
+      ],
+      [threadFour, { threadId: threadTwo, throughRequestId: copiedClean, carriedTurnCount: 1 }],
     ]);
     const policy = createConnectorHistoryPolicy({
       connection: host.connection,
@@ -741,7 +947,9 @@ describe("a connector with a saved access choice", () => {
             code: () => undefined,
             work: (id) => {
               const parent = parents.get(String(id));
-              return parent === undefined ? undefined : { forkedFrom: { threadId: parent } };
+              return parent === undefined
+                ? undefined
+                : { forkedFrom: Schema.decodeUnknownSync(WorkThreadForkOrigin)(parent) };
             },
           },
           threadId,
@@ -749,8 +957,7 @@ describe("a connector with a saved access choice", () => {
       readDestination: (id) =>
         id === historyProvider ? { label: "Destination", revision: "1" } : undefined,
     });
-    await host.setAccess("allow");
-    await host.unprompted({ threadId: threadOne, projectId: projectA, fullAccessTurn: true });
+    expect(policy.allows(threadFour, historyProvider)).toBe(true);
     const handoff = () =>
       prepareConnectorHistoryHandoff(
         policy,
@@ -760,10 +967,7 @@ describe("a connector with a saved access choice", () => {
           providerInstanceId: historyProvider,
           windowId,
         },
-        [threadThree, threadTwo].map((threadId) => ({
-          threadId,
-          previousProviderInstanceId: otherHistoryProvider,
-        })),
+        [{ threadId: threadThree, previousProviderInstanceId: otherHistoryProvider }],
       );
     await expect(handoff()).resolves.toBeUndefined();
     await host.setDestination("allow");

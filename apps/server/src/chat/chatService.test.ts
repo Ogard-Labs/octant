@@ -182,7 +182,11 @@ import { ChatService, ChatServiceError, type ChatServiceOptions } from "./chatSe
 import { createCheckpointChatPort } from "../checkpoint/threadCheckpointPorts";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
-import { connectorHistoryAdmitsProvider } from "../extensions/connectorHistoryHandoff";
+import {
+  connectorHistoryAdmitsProvider,
+  connectorHistoryAncestor,
+  createConnectorHistoryPolicy,
+} from "../extensions/connectorHistoryHandoff";
 import {
   ExternalContentTaintProjection,
   readThreadExternalContentTaint,
@@ -14053,6 +14057,66 @@ describe("handing a Chat conversation to a new provider session", () => {
     allowed.add(native);
     await sendFollowUp(fixture, threadId);
     expect(fixture.fakeDriver.sentTurns).toHaveLength(3);
+  });
+
+  it("switches a nested Chat branch through a clean inherited turn", async () => {
+    const fixture = openMoving({
+      nativeConversationFor: ownsConversation,
+      connectorHistory: { allows: (...args) => policy.allows(...args) },
+    });
+    const policy = createConnectorHistoryPolicy({
+      connection: fixture.persistence.connection,
+      access: { providerModeForHistory: () => "off", historyPolicyRevision: () => 1 },
+      approvals: { requestConnectorHistory: async () => false },
+      readAncestor: (id) =>
+        connectorHistoryAncestor(
+          {
+            chat: fixture.persistence.readChatThread,
+            code: () => undefined,
+            work: () => undefined,
+          },
+          id,
+        ),
+      readDestination: () => ({ label: "Destination", revision: "1" }),
+    });
+    const sourceId = await answeredThread(fixture);
+    expect(
+      fixture.ingestions.record({
+        threadId: sourceId,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel: "mcp-tool",
+          connectorSource: `sha256:${"a".repeat(64)}`,
+        },
+        contentReference: "fixture-connector-result",
+        correlationId: crypto.randomUUID(),
+        authorized: true,
+      }),
+    ).toMatchObject({ kind: "recorded" });
+    await sendFollowUp(fixture, sourceId, "Follow up on the connector result");
+    const branchAt = async (threadId: ChatThreadId, position: number) => {
+      const view = fixture.service.read(threadId);
+      const turn = view.turns[position];
+      if (turn === undefined) throw new Error("Expected a source turn");
+      const result = await fixture.service.execute({
+        kind: "branch-chat-thread",
+        threadId,
+        turnId: turn.id,
+        expectedVersion: view.thread.version,
+        title: "Branch",
+      });
+      if (result.kind !== "thread-created") throw new Error("Expected a branch");
+      return result.thread.id;
+    };
+    const branchId = await branchAt(sourceId, 1);
+    const cleanId = await branchAt(branchId, 0);
+    await moveTo(fixture, branchId, otherNative);
+    await expect(sendFollowUp(fixture, branchId)).rejects.toThrow("no permission to receive");
+    await moveTo(fixture, cleanId, otherNative);
+    await sendFollowUp(fixture, cleanId);
+    const context = JSON.stringify(fixture.fakeDriver.sentTurns.at(-1)?.context);
+    expect(context).toContain("Remember the walrus");
+    expect(context).not.toContain("Follow up on the connector result");
   });
 
   it("waits for the person's connector transfer answer before sending the handoff", async () => {

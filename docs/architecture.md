@@ -15636,8 +15636,9 @@ out of these events.
 The same detail lets the person choose Allow, Ask, or Off for each
 destination provider account. Off is the initial choice. The host records
 the binding behind each managed connector result before a model receives
-it, then checks the bindings in the conversation and its inherited history
-before sending text, summaries or context to another provider. Allow
+it. Before sending text, summaries or context to another provider, the host
+checks the conversation's bindings, including history through the selected
+turn of a branch, fork, or Code merge-back. Allow
 authorizes future transfers on the same binding. When at least one binding
 requires Ask and all others permit sharing, a message the person sends can
 wait for one approval from a local window or a person-paired device. The

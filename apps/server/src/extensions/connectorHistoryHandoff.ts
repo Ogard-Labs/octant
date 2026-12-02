@@ -6,8 +6,13 @@ import {
   decodeChatThreadId,
   decodeCodeThreadId,
   decodeWorkThreadId,
+  type ChatThreadBranchOrigin,
+  type CodeThreadForkOrigin,
   type WindowId,
+  type WorkThreadForkOrigin,
 } from "@octant/contracts";
+import { activeChatTurns } from "@octant/domain";
+import { CODE_OPERATION_EVENT_RECORDED } from "../code/codeOperationEventStore";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { ConnectorAccessStore } from "./connectorAccessStore";
 import type { ExtensionToolApprovalService } from "./extensionToolApprovalService";
@@ -15,7 +20,35 @@ import type { ExtensionToolApprovalService } from "./extensionToolApprovalServic
 export const CONNECTOR_HISTORY_HANDOFF_REFUSAL =
   "This provider has no permission to receive the conversation's connector data. Review sharing in the connector's settings or start a fresh conversation.";
 
-export type ConnectorHistoryAccess = (threadId: string, providerInstanceId: string) => boolean;
+type HistoryPoint =
+  | { readonly mode: "chat"; readonly id: string; readonly sourceVersion: number }
+  | { readonly mode: "work" | "code"; readonly id: string };
+
+interface HistoryScope {
+  readonly through?: HistoryPoint;
+  readonly before?: number;
+  /** This turn's own merge-back receipts are checked as inputs to the same send. */
+  readonly excludeCodeOperationId?: string;
+}
+
+interface HistorySlice extends HistoryScope {
+  readonly threadId: string;
+}
+
+interface HistoryAncestor extends HistorySlice {
+  readonly through: HistoryPoint;
+  readonly copiedTurnCount?: number;
+}
+
+export interface ConnectorHistoryHandoffSource extends HistorySlice {
+  readonly previousProviderInstanceId: string | undefined;
+}
+
+export type ConnectorHistoryAccess = (
+  threadId: string,
+  providerInstanceId: string,
+  scope?: HistoryScope,
+) => boolean;
 
 export interface ConnectorHistoryHandoffTarget {
   readonly threadId: string;
@@ -28,7 +61,7 @@ export interface ConnectorHistoryHandoffTarget {
 
 type InteractiveConnectorHistoryHandoff = Omit<ConnectorHistoryHandoffTarget, "windowId"> & {
   readonly windowId: WindowId;
-  readonly sourceThreadIds: ReadonlyArray<string>;
+  readonly sources: ReadonlyArray<HistorySlice>;
 };
 
 export type RequestConnectorHistoryHandoff = (
@@ -43,45 +76,51 @@ export interface ConnectorHistoryPolicy {
 interface ConnectorHistoryThreadReaders {
   readonly chat: (
     id: ReturnType<typeof decodeChatThreadId>,
-  ) => { readonly branchedFrom?: { readonly threadId: string } | undefined } | undefined;
+  ) => { readonly branchedFrom?: ChatThreadBranchOrigin | undefined } | undefined;
   readonly code: (
     id: ReturnType<typeof decodeCodeThreadId>,
-  ) => { readonly forkedFrom?: { readonly threadId: string } | undefined } | undefined;
+  ) => { readonly forkedFrom?: CodeThreadForkOrigin | undefined } | undefined;
   readonly work: (
     id: ReturnType<typeof decodeWorkThreadId>,
-  ) => { readonly forkedFrom?: { readonly threadId: string } | undefined } | undefined;
+  ) => { readonly forkedFrom?: WorkThreadForkOrigin | undefined } | undefined;
 }
 
 export function connectorHistoryAncestor(
   readers: ConnectorHistoryThreadReaders,
   threadId: string,
-): string | undefined {
-  const chat = readers.chat(decodeChatThreadId(threadId));
-  if (chat !== undefined) return chat.branchedFrom?.threadId;
-  const code = readers.code(decodeCodeThreadId(threadId));
-  if (code !== undefined) return code.forkedFrom?.threadId;
-  return readers.work(decodeWorkThreadId(threadId))?.forkedFrom?.threadId;
+): HistoryAncestor | undefined {
+  const branch = readers.chat(decodeChatThreadId(threadId))?.branchedFrom;
+  if (branch !== undefined)
+    return {
+      threadId: branch.threadId,
+      through: { mode: "chat", id: branch.turnId, sourceVersion: branch.sourceVersion },
+      copiedTurnCount: branch.carriedTurnCount,
+    };
+  const code = readers.code(decodeCodeThreadId(threadId))?.forkedFrom;
+  if (code !== undefined)
+    return { threadId: code.threadId, through: { mode: "code", id: code.throughOperationId } };
+  const work = readers.work(decodeWorkThreadId(threadId))?.forkedFrom;
+  if (work !== undefined)
+    return { threadId: work.threadId, through: { mode: "work", id: work.throughRequestId } };
+  return undefined;
 }
 
 /** Keep the same authorization guard through planning, native-session copy and send. */
 export async function prepareConnectorHistoryHandoff(
   policy: ConnectorHistoryPolicy | undefined,
   target: ConnectorHistoryHandoffTarget,
-  sources: ReadonlyArray<{
-    readonly threadId: string;
-    readonly previousProviderInstanceId: string | undefined;
-  }>,
+  sources: ReadonlyArray<ConnectorHistoryHandoffSource>,
 ): Promise<(() => boolean) | undefined> {
-  const sourceThreadIds = sources
-    .filter(
-      ({ previousProviderInstanceId }) => previousProviderInstanceId !== target.providerInstanceId,
-    )
-    .map(({ threadId }) => threadId);
+  const transferred = sources.filter(
+    ({ previousProviderInstanceId }) => previousProviderInstanceId !== target.providerInstanceId,
+  );
   const current = () =>
-    sourceThreadIds.every((source) => policy?.allows(source, target.providerInstanceId) !== false);
+    transferred.every(
+      (source) => policy?.allows(source.threadId, target.providerInstanceId, source) !== false,
+    );
   if (current()) return current;
   if (target.windowId === undefined || policy?.request === undefined) return undefined;
-  return policy.request({ ...target, windowId: target.windowId, sourceThreadIds });
+  return policy.request({ ...target, windowId: target.windowId, sources: transferred });
 }
 
 interface ConnectorHistorySource {
@@ -89,10 +128,13 @@ interface ConnectorHistorySource {
   readonly lastSequence: number;
 }
 
+const END_OF_JOURNAL = Number.MAX_SAFE_INTEGER;
+
 /** Clearing the injection-warning mark cannot erase information already copied into history. */
 function readConnectorHistory(
   connection: SqliteConnection,
   threadId: string,
+  before = END_OF_JOURNAL,
 ): ReadonlyArray<ConnectorHistorySource> | undefined {
   const rows = connection
     .prepare(
@@ -100,10 +142,16 @@ function readConnectorHistory(
        MAX(global_sequence) AS lastSequence
      FROM event_journal
      WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+       AND global_sequence < ?
        AND json_extract(payload_json, '$.provenance.sourceLabel') = 'mcp-tool'
      GROUP BY source ORDER BY source`,
     )
-    .all(THREAD_EXTERNAL_CONTENT_AGGREGATE, threadId, THREAD_EXTERNAL_CONTENT_EVENT_NAMES.ingested);
+    .all(
+      THREAD_EXTERNAL_CONTENT_AGGREGATE,
+      threadId,
+      THREAD_EXTERNAL_CONTENT_EVENT_NAMES.ingested,
+      before,
+    );
   const sources: ConnectorHistorySource[] = [];
   for (const row of rows) {
     if (typeof row !== "object" || row === null || !("source" in row)) return undefined;
@@ -118,6 +166,183 @@ function readConnectorHistory(
     sources.push({ binding: row.source, lastSequence: row.lastSequence });
   }
   return sources;
+}
+
+function journalSequence(row: unknown): number | undefined {
+  return typeof row === "object" &&
+    row !== null &&
+    "sequence" in row &&
+    typeof row.sequence === "number"
+    ? row.sequence
+    : undefined;
+}
+
+/** A copied conversation ends at a turn, while connector results have their own aggregate. */
+function historyEnd(connection: SqliteConnection, slice: HistorySlice): number | undefined {
+  const before = slice.before ?? END_OF_JOURNAL;
+  const point = slice.through;
+  if (point === undefined) return before;
+  let row: unknown;
+  switch (point.mode) {
+    case "chat":
+      row = connection
+        .prepare(`
+        SELECT MAX(global_sequence) AS sequence FROM event_journal
+        WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?
+          AND global_sequence < ? AND aggregate_version <= ?
+          AND ((event_name = 'chat.turn-created@1' AND json_extract(payload_json, '$.turn.id') = ?)
+            OR (event_name = 'chat.attempt-updated@1' AND json_extract(payload_json, '$.attempt.turnId') = ?))
+      `)
+        .get(slice.threadId, before, point.sourceVersion, point.id, point.id);
+      break;
+    case "work":
+      row = connection
+        .prepare(`
+        SELECT MAX(global_sequence) AS sequence FROM event_journal
+        WHERE aggregate_type = 'work-turn' AND aggregate_id = ? AND global_sequence < ?
+          AND event_name = 'work.turn-updated@1' AND json_extract(payload_json, '$.threadId') = ?
+          AND json_extract(payload_json, '$.status') IN ('completed', 'cancelled', 'failed')
+      `)
+        .get(point.id, before, slice.threadId);
+      break;
+    case "code":
+      row = connection
+        .prepare(`
+        SELECT MAX(global_sequence) AS sequence FROM event_journal
+        WHERE aggregate_type = 'code-operation' AND aggregate_id = ? AND global_sequence < ?
+          AND event_name = ? AND json_extract(payload_json, '$.threadId') = ?
+          AND (
+            (json_extract(payload_json, '$.event.kind') = 'operation-state'
+              AND json_extract(payload_json, '$.event.state') IN ('completed', 'interrupted', 'failed'))
+            OR (json_extract(payload_json, '$.event.kind') = 'operation-result'
+              AND json_extract(payload_json, '$.event.result.kind') = 'provider-turn-state'
+              AND json_extract(payload_json, '$.event.result.state') IN ('completed', 'interrupted', 'failed'))
+          )
+      `)
+        .get(point.id, before, CODE_OPERATION_EVENT_RECORDED, slice.threadId);
+      break;
+  }
+  const sequence = journalSequence(row);
+  return sequence === undefined ? undefined : sequence + 1;
+}
+
+function copiedChatTurn(
+  connection: SqliteConnection,
+  threadId: string,
+  sourceVersion: number,
+  position: number,
+): string | undefined {
+  const rows = connection
+    .prepare(`
+    SELECT json_extract(payload_json, '$.turn.id') AS id,
+      json_extract(payload_json, '$.turn.supersedes') AS supersedes,
+      EXISTS (
+        SELECT 1 FROM event_journal AS rewind, json_each(rewind.payload_json, '$.removedTurnIds') AS removed
+        WHERE rewind.aggregate_type = 'chat-thread' AND rewind.aggregate_id = turns.aggregate_id
+          AND rewind.event_name = 'chat.thread-rewound@1' AND rewind.aggregate_version <= ?
+          AND removed.value = json_extract(turns.payload_json, '$.turn.id')
+      ) AS rewound
+    FROM event_journal AS turns
+    WHERE aggregate_type = 'chat-thread' AND aggregate_id = ? AND aggregate_version <= ?
+      AND event_name = 'chat.turn-created@1'
+    ORDER BY aggregate_version
+  `)
+    .all(sourceVersion, threadId, sourceVersion) as ReadonlyArray<{
+    readonly id: string;
+    readonly supersedes: string | null;
+    readonly rewound: number;
+  }>;
+  return activeChatTurns(
+    rows.map((row) => ({
+      id: row.id,
+      ...(row.supersedes === null ? {} : { supersedes: row.supersedes }),
+      ...(row.rewound === 0 ? {} : { rewound: true }),
+    })),
+  )[position - 1]?.id;
+}
+
+function inheritedPoint(
+  connection: SqliteConnection,
+  slice: HistorySlice,
+  ancestor: HistoryAncestor,
+): HistoryPoint | undefined {
+  const inherited = ancestor.through;
+  // A fork made from a copied turn can end earlier than its parent's own fork.
+  if (slice.through?.mode === "work" && inherited.mode === "work") {
+    const copy = connection
+      .prepare(`
+      SELECT json_extract(payload_json, '$.carriedFrom.requestId') AS source
+      FROM event_journal WHERE aggregate_type = 'work-turn' AND aggregate_id = ?
+        AND event_name = 'work.turn-accepted@1' AND json_extract(payload_json, '$.threadId') = ?
+        AND json_extract(payload_json, '$.carriedFrom.threadId') = ?
+    `)
+      .get(slice.through.id, slice.threadId, ancestor.threadId);
+    if (
+      typeof copy === "object" &&
+      copy !== null &&
+      "source" in copy &&
+      typeof copy.source === "string"
+    )
+      return { mode: "work", id: copy.source };
+  }
+  if (
+    slice.through?.mode === "chat" &&
+    inherited.mode === "chat" &&
+    ancestor.copiedTurnCount !== undefined
+  ) {
+    // The branch journals its copied prefix first, in the source's visible order.
+    const copy = connection
+      .prepare(`
+      SELECT aggregate_version - 1 AS sequence FROM event_journal
+      WHERE aggregate_type = 'chat-thread' AND aggregate_id = ? AND event_name = 'chat.turn-created@1'
+        AND aggregate_version BETWEEN 2 AND ? AND json_extract(payload_json, '$.turn.id') = ?
+    `)
+      .get(slice.threadId, ancestor.copiedTurnCount + 1, slice.through.id);
+    const position = journalSequence(copy);
+    if (position !== undefined && position < ancestor.copiedTurnCount) {
+      const id = copiedChatTurn(connection, ancestor.threadId, inherited.sourceVersion, position);
+      return id === undefined ? undefined : { ...inherited, id };
+    }
+  }
+  return inherited;
+}
+
+function deliveredMerges(
+  connection: SqliteConnection,
+  slice: HistorySlice,
+  before: number,
+): ReadonlyArray<HistorySlice> | undefined {
+  const rows = connection
+    .prepare(`
+    SELECT global_sequence AS sequence, json_extract(payload_json, '$.event.forkThreadId') AS source,
+      json_extract(payload_json, '$.event.throughOperationId') AS turn
+    FROM event_journal WHERE aggregate_type = 'code-operation' AND event_name = ?
+      AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
+      AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END = 'fork-context-delivered'
+      AND global_sequence < ? AND aggregate_id <> ?
+    ORDER BY global_sequence
+  `)
+    .all(CODE_OPERATION_EVENT_RECORDED, slice.threadId, before, slice.excludeCodeOperationId ?? "");
+  const merges: HistorySlice[] = [];
+  for (const row of rows) {
+    const sequence = journalSequence(row);
+    if (
+      sequence === undefined ||
+      typeof row !== "object" ||
+      row === null ||
+      !("source" in row) ||
+      typeof row.source !== "string" ||
+      !("turn" in row) ||
+      typeof row.turn !== "string"
+    )
+      return undefined;
+    merges.push({
+      threadId: row.source,
+      through: { mode: "code", id: row.turn },
+      before: sequence,
+    });
+  }
+  return merges;
 }
 
 export function connectorHistoryAdmitsProvider(
@@ -135,47 +360,66 @@ export function connectorHistoryAdmitsProvider(
 
 export function createConnectorHistoryPolicy(options: {
   readonly connection: SqliteConnection;
-  readonly readAncestor: (threadId: string) => string | undefined;
+  readonly readAncestor: (threadId: string) => HistoryAncestor | undefined;
   readonly readDestination: (
     providerInstanceId: string,
   ) => { readonly label: string; readonly revision: string } | undefined;
   readonly access: Pick<ConnectorAccessStore, "providerModeForHistory" | "historyPolicyRevision">;
   readonly approvals: Pick<ExtensionToolApprovalService, "requestConnectorHistory">;
 }): ConnectorHistoryPolicy {
-  const read = (roots: ReadonlyArray<string>, destination: string) => {
-    const seen = new Set<string>();
+  const read = (roots: ReadonlyArray<HistorySlice>, destination: string) => {
+    const seen = new Map<string, number>();
     const history: Array<readonly [string, ReadonlyArray<ConnectorHistorySource>]> = [];
     let asks = false;
-    for (const root of roots) {
-      const ancestors = new Set<string>();
-      let threadId: string | undefined = root;
-      while (threadId !== undefined) {
-        if (ancestors.has(threadId)) return undefined;
-        if (seen.has(threadId)) break;
-        if (seen.size >= 64) return undefined;
-        seen.add(threadId);
-        ancestors.add(threadId);
-        const sources = readConnectorHistory(options.connection, threadId);
-        if (sources === undefined) return undefined;
-        history.push([threadId, sources]);
-        for (const { binding } of sources) {
-          const mode = options.access.providerModeForHistory(binding, destination);
-          if (mode === "off") return undefined;
-          if (mode === "ask") asks = true;
-        }
-        threadId = options.readAncestor(threadId);
+    const pending = [...roots];
+    for (let slice = pending.pop(); slice !== undefined; slice = pending.pop()) {
+      const { threadId } = slice;
+      const before = historyEnd(options.connection, slice);
+      if (before === undefined) return undefined;
+      // A merge back can lead to a fork that inherited older turns from this
+      // thread. Both edges go back in the journal, so an already covered prefix is enough.
+      const key = JSON.stringify([threadId, slice.excludeCodeOperationId]);
+      if ((seen.get(key) ?? 0) >= before) continue;
+      seen.set(key, before);
+      const sources = readConnectorHistory(options.connection, threadId, before);
+      const merges = deliveredMerges(options.connection, slice, before);
+      if (sources === undefined || merges === undefined) return undefined;
+      history.push([threadId, sources]);
+      for (const { binding } of sources) {
+        const mode = options.access.providerModeForHistory(binding, destination);
+        if (mode === "off") return undefined;
+        if (mode === "ask") asks = true;
       }
+      for (const merge of merges) pending.push(merge);
+      const ancestor = options.readAncestor(threadId);
+      if (ancestor === undefined) continue;
+      const through = inheritedPoint(options.connection, slice, ancestor);
+      if (through === undefined) return undefined;
+      const created = journalSequence(
+        options.connection
+          .prepare(`
+        SELECT MIN(global_sequence) AS sequence FROM event_journal
+        WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+      `)
+          .get(`${through.mode}-thread`, threadId, `${through.mode}.thread-created@1`),
+      );
+      pending.push({
+        threadId: ancestor.threadId,
+        through,
+        before: Math.min(before - 1, created ?? before),
+      });
     }
     return { history, asks };
   };
   return {
-    allows: (threadId, providerInstanceId) => read([threadId], providerInstanceId)?.asks === false,
+    allows: (threadId, providerInstanceId, scope) =>
+      read([{ ...scope, threadId }], providerInstanceId)?.asks === false,
     request: async (transfer) => {
-      const { providerInstanceId, sourceThreadIds } = transfer;
+      const { providerInstanceId, sources } = transfer;
       const snapshot = () => {
         if (transfer.current?.() === false) return undefined;
         const destination = options.readDestination(providerInstanceId);
-        const contents = read(sourceThreadIds, providerInstanceId);
+        const contents = read(sources, providerInstanceId);
         if (destination === undefined || contents === undefined) return undefined;
         return {
           ...destination,
