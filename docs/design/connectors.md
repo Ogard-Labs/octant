@@ -1,0 +1,1437 @@
+# Connectors and MCP
+
+[Architecture](../architecture.md#extensions-and-skills) states the system boundary.
+
+## Marketplace and MCP session policy
+
+- Marketplace network is on user action: curated catalog search is in-memory;
+  inspect/install fetches the pinned GitHub tree; standalone skill search
+  queries skills.sh and npm with the typed text; Agent Plugins search queries
+  npm with the publisher-adopted `agent-plugin` / `agent-plugins` keywords,
+  validates every candidate at listing time (bounded tarball bytes, canonical
+  root `plugin.json` `$schema`, unsafe-path and link rejection), lists the real
+  identity and digest, and resolves exactly the listed `name@version` from
+  cache. A candidate that fails validation is not listed. Opening Settings does
+  not fetch a catalog.
+- A structured mention cannot install, trust, enable, or elevate anything.
+- A curated workspace preset may name skills, and naming is all it does: the
+  host reports each named skill's state (in use, installed but not enabled,
+  not installed) and installs, trusts or enables nothing.
+- A selected MCP server component reaches Chat, Work, and Code turns through
+  the provider's app-managed tool transport. The host resolves the selection
+  against the thread's own mode scope, connects the supervised session for
+  that scope, offers only the selected tools, and refuses the turn when the
+  provider or model cannot carry Octant's tools. Below Full access the first
+  call to any tool of a server waits for an approval, shown in the open
+  thread; that one answer covers all of that server's tools, bound to the
+  server's signing key, and a Plan turn is still asked for every call
+  (maintainer decision, 2026-11-12; next item). At Full access a tool of a
+  trusted and enabled server runs without asking, on a thread marked by
+  outside content too
+  ([the Full access rule](../architecture.md#security-and-authority); maintainer request,
+  2026-11-12); a Plan turn on such a thread still asks. Built: the Full access
+  rule, and below Full access a server asks once and that answer covers all
+  of its tools (next item). The answer is bound to the server's signing key
+  for a signed package, and for an unsigned one to its version and digest
+  and to the run of updates the host takes from the source the person
+  trusted (next item). Who may answer: a local window or a device the host's
+  own person paired, alike, for any prompt on a thread it may drive, with the
+  same answers, remembering included (maintainer decision, 2026-11-12).
+  Built: such a device answers any prompt whose thread still stands in the
+  Project the prompt recorded, whichever window, device or host turn raised
+  it, and its answer is kept as a local window's is, journaled as the device.
+  The three rules below hold for a local window and for every other device
+  session (a device the hub introduced, an agent grant):
+  - A local window answers its own turns' prompts, and any prompt raised by
+    a host-owned turn or by a paired device's turn on a thread that window
+    may drive (bound to the Project the prompt recorded; no window binding
+    holds a Chat thread, so every local window may drive one while it is
+    still active and in the Chat Project the prompt recorded, or in none).
+  - Such another device session answers only the prompts its own turns raised, approve
+    once or deny, and only while the thread is still active and bound in
+    that Project (a Chat thread: still active and in the same Chat Project,
+    or still in none). It never sees or answers a local window's, another
+    device's, or the host's prompt. `/api/extensions/tool-approvals` is
+    forwarded to paired devices as `extension.tool-call.answer-once`; the
+    approval service, not the route policy, applies these rules.
+  - A prompt raised by a device that is no longer paired (revoked, or past
+    its registration's deadline even before the expiry is reconciled) goes
+    to nobody else and runs out.
+
+  Any number of those approvals may wait across the host (maintainer
+  decision, 2026-11-21; before, a host-wide cap of 32 denied the next call at
+  once): a call waits for its answer before its turn can make another, so
+  the turns running bound how many wait. An unanswered approval does not expire: it waits in Needs you until a
+  person answers it, and a host-run turn with no window (a routine, a goal
+  loop) waits there too instead of being refused (maintainer request,
+  2026-11-12). Built: an approval has no expiry and holds no timer; it is
+  denied only by an answer, its turn stopping, its thread's archive or
+  deletion, or its window's authority being revoked, so a prompt whose device
+  is no longer paired waits until one of those. It waits as the prompt in
+  its thread (`/api/extensions/tool-approvals`), and the pending-requests
+  read (Needs you) lists it to everyone this paragraph lets answer it: the
+  raising window or device, and, for a prompt a turn raised under the host's
+  own scope (a routine's run, a usage-limit resume) or a paired device's
+  turn, every local window that may drive the thread (maintainer decision,
+  2026-11-13). Each new prompt is also told to the paired phones as an
+  approval-needed notification. No MCP tool call runs without a scope: a
+  Chat turn the host sends with no window (a usage-limit retry replaying
+  the turn's selections) runs its tool calls under the host's own scope, so
+  its prompts wait and are listed the same way; before, such a call reached
+  no window and was refused.
+  An MCP
+  server's launch command starts the server, not a shell the model holds, so
+  a stdio server is declared `mcp`, not `shell`, whichever package format
+  carried it. The sandbox grants reads around the file it launches, not around the
+  interpreter a `#!` line names, so a stdio server whose command is a `#!`
+  script is refused before it starts and is never reported ready. A script
+  inside the plugin is refused on any host. On macOS a launcher found on the
+  host path or outside the plugin (`npx` and `npm` measured, which fail at exec
+  under the profile) is refused as well, with the form to declare instead:
+  `node` as the command and a script from a package installed inside the
+  plugin's own folder (`${PLUGIN_ROOT}/node_modules/...`) as an argument; the
+  profile reads that folder and not a global install. `uvx`, and `uv` run
+  as `tool` or `run`, are native binaries that fail under the profile for a
+  different reason (they read `uv` beside them through a Homebrew link), so
+  they are refused by name; the working form is a virtual environment inside the
+  plugin with its `.venv/bin/python` as the command. Extension processes have no Linux confinement, so no other host
+  starts one in the first place.
+
+  A stdio server has no network unless the bundled catalog entry for its
+  reserved `connector-<id>` package lists hosts (`egress` on
+  `ConnectorCatalogEntry`). The host looks the hosts up from the catalog by the
+  folder its own store wrote; a package never names its own, so a third-party
+  or hand-added server never gets any. Seatbelt cannot name a host, so the
+  process is granted one loopback port (`allowLoopbackPorts`) and the host runs
+  a CONNECT-only proxy there for that session (`hostAllowListProxy`): it
+  tunnels port 443 to the listed names (`*.example.com` covers names below
+  example.com, not example.com), refuses plain requests, other ports, and any
+  name that resolves to this computer or a local network, and stops with the
+  process. `HTTPS_PROXY` and `NODE_USE_ENV_PROXY=1` point the server at it.
+  Such a server is `proxied-stdio` for grants: it can carry what a thread has
+  read out in a call's arguments, so on a tainted thread every call asks and the
+  answer is single use, exactly as for a network server. Rationale: the
+  alternatives were a global network grant (any host) or no network (the
+  connector cannot work); a host list the host enforces keeps the confinement
+  and the writes limit while allowing the one service the person connected.
+
+- **MCP HTTP session recovery.** A successful initialize and tool listing is a
+  connection observation, not permanent service or document readiness. An
+  unknown-session HTTP 404, failed network request or unreadable response
+  retires that transport and removes its tools immediately. The existing
+  transport-close path records the component unavailable without guessing a
+  vendor-specific cause. Every Streamable HTTP POST and session cleanup DELETE
+  goes only to the configured address and refuses redirects, so a server cannot
+  forward a request body, configured header, or session id to another address.
+  A normal JSON-RPC application refusal keeps the healthy session. Cleanup is
+  best effort, bounded and idempotent; a late call from the old transport cannot
+  evict a replacement session.
+
+  The failed call is never replayed: a response can disappear after the server
+  committed a write, so its outcome may be unknown. Only a later authoritative
+  task selection/reconciliation may initialize and list a replacement under
+  the current mode, Project, thread, trust and enablement; another explicit
+  invocation is needed to call a tool. Sibling sessions remain independent.
+  Reconnecting the same tool catalog changes no task, transcript, draft or
+  provider session. When a provider fixes tools at session start, the driver
+  compares current definitions with its persisted starting fingerprints before
+  resume. Withdrawing tools keeps the native session and host refusal policy;
+  adding a tool or changing its definition refuses continuation. Chat and Work
+  refuse before accepting the draft. Code parks the recorded, unsent turn and
+  restores the draft. **Continue with updated tools** explicitly sends that
+  draft in a fresh session through the existing bounded, journaled conversation
+  text handoff. The previous native session and full task history remain
+  preserved; hidden reasoning and tool activity do not transfer, and omissions
+  are disclosed. The choice grants no tools or authority, never replays a failed
+  call, and is not made by routine dispatch. Drivers report this through the
+  provider SDK rather than vendor checks in the host. Legacy fixed-tool cursors
+  without definition fingerprints require the same choice before offering a
+  nonempty catalogue.
+
+- **Remembered MCP tool approvals.** Below Full access a server asks once
+  (maintainer decision, 2026-11-12): the first approval of any tool of an MCP
+  or connector server is kept for every tool of that server in that Project,
+  so a server asks once and not once per tool. The approval journals a grant
+  with no tool name and no listing digest
+  (`extension.tool-grant-recorded@1` on the Project's `extension-tool-grant`
+  aggregate): it binds the Project, extension, package, component, and
+  the package version and digest, so it covers every tool the server lists,
+  including one added later under the same digest. The person may narrow the
+  answer to the one tool from the card ("Allow only this tool"), which
+  journals a grant for that tool in place of the server's. A tool's grant
+  binds the Project, extension, package, component, and MCP tool name, the
+  package version and digest, and a SHA-256 of the tool's name, description,
+  and input schema as its server listed them at connect; the provider-facing
+  tool name is not part of it, because that name embeds the thread. A later
+  call in any thread of the Project that a grant covers runs unasked,
+  under the calling turn's own authority and only while the component is
+  effective and selected on that send. Any mismatch asks again, so a changed
+  listing is a new question for a tool's grant, and a package update is a new
+  question for both kinds except under the same-key rule below
+  (`decideExtensionToolGrant` in `@octant/domain`). Both kinds are revoked,
+  listed, and forgotten the same way, and the Plan and outside-content rules
+  below apply to both. The approval view states what an approval covers
+  (`answerCovers`: `server`, `server-on-thread`, or `call`), and the web
+  card's choices and copy follow it: "Allow all tools of this server", "Allow
+  this server in this thread", or "Approve once". The phone's approval card
+  follows the same field with the same three choices and the same sentence
+  on what allowing covers, and offers "Allow only this tool" where the host
+  keeps the answer (maintainer decision, 2026-11-13; built). The card never
+  decides what is kept: for a turn whose answer the host does not keep it
+  receives `call` and shows Allow and Deny. The payloads hold
+  identifiers and digests, never a call's arguments or result. The host
+  compiles that same bounded input schema when the tool is listed; an invalid
+  schema, a schema unsafe for bounded synchronous validation, or a duplicated
+  tool name omits the affected tool. Each call's JSON must satisfy it before an
+  approval is requested, a remembered grant is consulted, credentials are
+  resolved, or the server receives the call. Validation never coerces or
+  rewrites arguments. An advertised draft-07, 2019-09, or 2020-12 dialect
+  selects the matching validator; an absent dialect uses 2020-12, and any
+  unsupported dialect omits the tool. A saved catalog Agent access choice
+  takes precedence over ordinary remembered approvals and the Full access
+  shortcut for that managed component.
+  - A grant grows only through that answer from a person, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12). No route, command,
+    manifest field, structured reference, tool call, model output, or
+    host-owned turn (a routine, a goal loop, a usage-limit resume, a child-run
+    delivery) can create one. A host-owned turn in the Project may use one,
+    but the prompt it raises covers that one call and records nothing, even
+    when a person answers it: nobody chose to send that turn. An answer is
+    kept from the local window whose own turn raised the prompt, and from a
+    device the host's own person paired, which is that person: it lists and
+    answers any prompt whose thread still stands in the recorded Project,
+    whichever window's turn raised it, and its answer is journaled as the
+    device (maintainer decision, 2026-11-16; built). A hub-introduced device's
+    turn may use a grant, and its prompt covers one call and records nothing,
+    whoever answers; that device answers only its own turn's prompts, once.
+  - A package update signed by the same key keeps the package's trust and its
+    remembered tool approvals; a new or missing signing key asks again
+    (maintainer decision, 2026-11-12). Built for a package whose signature the
+    host verifies on install: an update signed by the publisher key pinned
+    for the package keeps the trust and the package's on switch it had, both
+    journaled again after the update's own commit
+    (`outsideDriverUpdateKeepsTrust` in `@octant/domain`), and a remembered
+    approval, for a tool or for a whole server, also covers a version the
+    same verified key signed; a changed tool listing still asks. A new key, a
+    missing signature, a package with no pinned key, and an update that
+    widens what the package may do all ask again. The host verifies a
+    signature on the way in for every package kind that can carry one
+    (maintainer decision, 2026-11-13; built): an Agent Plugin, a Codex
+    plugin, a language server, a debug adapter and a Canvas export target
+    are checked with the provider driver's own check
+    (`readPackagePublisherSignature`: the same `octant-signature.json`, the
+    same Ed25519 message, with no protocol line), against the files as they
+    arrived and the name the source gives the package (the npm package's
+    name, else the plugin's own). A signature that does not verify refuses
+    the package; an unsigned package is still accepted. No author can state
+    a key: a manifest the host builds takes it from the verified signature
+    alone, and an authored manifest that names one is refused as a
+    host-assigned field. The key is pinned at the first trust of a signed
+    version for any kind, a version the pin did not sign (another key, or
+    none) is held for its publisher and loses its trust and its switch until
+    the person trusts the new publisher or forgets the old one, and a key
+    reads as verified only for a retained version and only when it equals
+    the pin (`readVerifiedPublisherKey`). Two packages carry no signature
+    because the host assembles them itself: a standalone skill, whose files
+    it re-roots under `skills/`, and a server the person adds by hand. The
+    signing tool signs any kind when given `--name` and `--version`.
+  - An unsigned package's update keeps the package's trust and its
+    remembered tool approvals when the host took it from the source the
+    person trusted (maintainer decision, 2026-11-13; built). The source is
+    what the host records for every package: its `source` (the folder, the
+    catalog entry, or the package reference) and, for a package fetched from
+    npm, the registry and the package name; the version and the tarball's
+    integrity are not part of it (`sameExtensionSource`). Such an update of a
+    trusted package that may do no more than the reviewed version is
+    journaled as `update-kept-from-source` in the same journal append as its
+    commit, so a stop cannot keep the update without its notice
+    (`unsignedUpdateKeepsApprovals`), and the versions of one unbroken run of
+    such updates share an update line: a whole-server grant, a tool's grant
+    (its listing still compared), and a marked thread's answer given to one
+    version of the run hold for the later ones (`readUpdateLine`). The
+    installed card then shows an **Updated** notice with the previous and the
+    new version, both digests and the date, and **Roll back to v…**, one
+    press that selects the previous version again and journals its trust and
+    the switches it had (`rollback-package` with `restoreTrust`, honoured
+    only for the version the notice names; the previous version's files are
+    the retained copy every update keeps, verified before use). A roll back
+    ends every remembered approval of the package, as any roll back does,
+    so the server asks once more afterwards. It asks again, as before: when
+    the package was not trusted, when the update may do more, when the
+    source differs (every install path derives a package's identity from
+    its source, so a different source is a different package and a new
+    install), and wherever a key exists or existed, where the key rule above
+    decides. The first signed update of a package the person trusted
+    unsigned is such a case (`updateAwaitsPublisherTrust`): no key is pinned,
+    so the key on it is one nobody accepted. That version loses the
+    package's trust and its switch and does not run; the installed card
+    shows the key's fingerprint and says that trusting the source pins it,
+    and **Trust source** is the person's one confirmation, journaled with
+    the pin in the same append. From then on a same-key update keeps trust
+    and approvals, and another key or a removed signature is held for its
+    publisher. It is not lighter than a changed key because a first
+    signature proves nothing about who made it; the unsigned version's
+    approvals do not carry to it, so its server asks once more. An
+    outside provider driver is left out and keeps its per-digest admission.
+    Accepted risk: whoever controls the trusted source, or the path to it,
+    can publish an update that runs under approvals already given. What
+    bounds it: the notice, the one-press roll back, the ask a server still
+    gets once per source and per marked thread, the asks no grant spares
+    (Plan, a tool the catalog marks ask-every-call), the capability check
+    that holds a wider update, and the confined launch
+    ([threat model, AC7](../security/security-architecture-threat-model.md)).
+  - A Plan turn is asked for every call, and the answer covers that call
+    alone. A Chat thread outside a Project remembers a grant for the
+    account (maintainer request, 2026-11-12): the same events with no
+    Project, on one fixed account aggregate
+    (`EXTENSION_TOOL_GRANT_ACCOUNT_AGGREGATE_ID`). Only a thread outside a
+    Project uses an account grant; a Project's thread keeps to its own
+    Project's grants, so an answer given in Chat never spares a prompt where
+    a Project's files and shell are in reach. An answer that asks to be
+    remembered where it cannot be is refused and the call keeps waiting.
+  - Below Full access, on a thread that has taken in outside content, a grant holds for a
+    stdio server, which Octant launches with no network and writes limited to
+    its plugin data (a stdio server a catalog entry gives listed hosts is not
+    one: it asks like a network server). A network (HTTP) server's tool asks once per thread and
+    server after the mark, then runs for the rest of that thread, because its
+    arguments can carry out what the thread has read and one answer says the
+    person accepts that for this server (maintainer decision, 2026-11-12).
+    That ask is Strict's: outside Strict the mark adds no question and the
+    remembered grants decide as before it (built).
+    A Project's or the account's grant does not spare that question, and
+    every MCP result marks its thread, so a network server asks once more
+    after that thread's first tool result. The answer covers no other
+    thread: it is journaled as a recorded approval that names the thread
+    (`threadId` on `extension.tool-grant-recorded@1`, on the Project's or the
+    account's aggregate), for that server and that package version and
+    digest, so another marked thread is asked for itself and a host restart
+    does not ask this one again (maintainer decision, 2026-11-13; built). It
+    binds the package as a whole-server grant does, so it holds across an
+    update the same key signed or the same source supplied, and any other
+    update asks the thread again. Uninstall, rollback, and withdrawn trust
+    end it along with the stored grants, by the same revocation and the same
+    journal-order rule, so trusting or installing the same version again
+    does not revive it. Settings does not list it among remembered
+    approvals, because it spares no prompt anywhere else.
+    A server's JSON-RPC application error is a result for this boundary too: its
+    bounded message is marked, watched, and framed as outside content before the
+    provider reads it. Host validation, transport, authentication, cancellation,
+    and timeout errors remain host-authored and do not taint the thread.
+  - Disabling the plugin or component, archiving the Project, or switching a
+    mode off leaves grants stored and unused. Uninstall, withdrawn source
+    trust, and rollback revoke them (`extension.tool-grant-revoked@1`), so
+    installing or trusting the package again restores nothing. The
+    revocation is a second append after the lifecycle commit, so a grant also
+    stops standing when its extension's latest uninstall, rollback, or trust
+    withdrawal is later in the journal than the grant, whether or not the
+    host stopped before appending the revocation; Settings does not list it
+    and a call asks again. A person
+    revokes one through `/api/extensions/tool-grants`, which
+    lists and revokes and has no request that adds a grant. Settings ›
+    Permissions lists them by Project with Revoke, a whole server's grant as
+    "All tools of" that server and the account's under "Chat outside a
+    Project", and the prompt offers "Allow only this tool" to a local window
+    and a device the host's own person paired (maintainer decision,
+    2026-11-12; no other device session is offered it).
+  - This covers only the tools Octant itself calls. An MCP server that a
+    provider runtime starts from the person's own configuration (for example
+    a Codex Work or Code thread using `~/.codex/config.toml`) is called
+    inside that runtime, is never seen by Octant, and stays under the
+    runtime's own approvals.
+- Core capabilities (browser/computer use, tests, Apple validation, approvals,
+  memory, subagents) are app-managed and provider-neutral; no core capability
+  depends on an optional extension. Computer use is destination-shaped: the
+  host reports whether a screen exists, and an adapter performs
+  observe/execute/cleanup. A host with no destination reports the capability
+  absent and refuses actions as a value rather than throwing.
+  Thread-leased disposable Linux desktops, their provider seam, artifact
+  transfer, and verified lease teardown are in scope for the first preview
+  (design accepted on 2026-10-26), in
+  [Disposable desktops](disposable-desktops.md). The lease contract,
+  the `desktop-provider` seam with its conformance suite, the host lease
+  service, the host-local provider (a virtual X display in a dedicated
+  Bubblewrap launch, Linux only), artifact transfer, a Code send's binding
+  of `octant_computer` to one of its thread's leases, the Code dock's
+  Desktop tool, a Code Project's stored desktop recipe with its settings
+  editor (where a local window or, not built yet, a paired device enters the key
+  a cloud recipe's provider
+  reads, kept only in the host credential store's desktop-provider
+  namespace), and E2B, the first of the two named cloud providers (E2B and Cua
+  Spaces), are built; Cua Spaces, reached through the person's local Cua daemon, is
+  designed (accepted on 2026-10-27), and its local-daemon port and its driver
+  for a Space on this computer or on another of the person's computers that
+  the recipe names are built and
+  offered, with the maintainer's live smokes still owed; see
+  [Disposable desktops](disposable-desktops.md#cua-spaces-through-the-local-daemon).
+  A driver whose provider runs a daemon on this machine reaches it only
+  through the host's daemon port: one Unix socket under the home of Octant's
+  user that the host checks for symlinks and other owners before connecting,
+  only the methods the driver declares, and no header the driver supplies.
+  Octant stores no credential for such a provider: its daemon holds the
+  person's sign-in, a recipe names one of the driver's placements instead,
+  and a lease records the daemon it used so teardown goes through that same
+  daemon. A cloud driver reaches its provider only through the host's
+  HTTPS port, which sends nothing outside the hosts the driver declares and
+  attaches the person's key from the credential broker's
+  `/v1/desktop-provider-credentials/*` namespace itself; a person confirms
+  every desktop that bills or runs off this machine while the setting
+  "Confirm each billed desktop" is on, which it is by default (maintainer
+  request, 2026-11-12). Billed desktops
+  are off until a person, at a local window or a paired device (not built yet:
+  today a local window only), sets a monthly spend cap; each
+  billed lease is estimated from the recipe's hourly cost before it starts
+  and refused if it would pass the cap, and no agent can change the cap
+  ([Disposable desktops: C5](disposable-desktops.md#expiry-and-teardown-when-the-daemons-host-may-die)).
+  A host lists E2B, and Cua on Linux and macOS, from its first start; a recipe
+  can name either, and a provider whose setup is missing (no credential store,
+  or no Cua daemon running) is listed as needing setup and refuses every start
+  ([Disposable desktops: offering E2B and Cua](disposable-desktops.md#built-offering-e2b-and-cua)).
+
+## Connectors and user-added MCP servers
+
+**Connectors and user-added MCP servers.** A person connects an MCP server
+from Settings › Skills & Extensions without writing a package: Add MCP server
+takes a command Octant starts (with arguments and environment) or an address
+it connects to over Streamable HTTP (with headers). Environment values
+belong only to a command and headers only to an address: the dialog keeps the
+two lists apart and submits only the selected transport's, and the request
+contract refuses a command carrying headers or an address carrying
+environment before anything is written, so a value meant for a local process
+never reaches a remote server. The host writes an
+ordinary Agent Plugins package for it (`plugin.json` and an `mcp.json` with
+the one server) into its own folder under the data directory and registers it
+under the `user-added` source kind, so the activation ladder, per-call
+approvals, remembered grants, taint rules, and the confined launch apply
+unchanged; the package is installed, trusted and switched on as one act,
+because the person just typed it in: the route sends the one-step install any
+plugin uses (`install-package` with `trust` and `enable`), journaled as the
+install, the trust and each switch. **Add only** in the dialog sends
+`installOnly`, which installs the server and leaves Trust and Turn on as the
+person's own steps (maintainer decision, 2026-11-13; built). Only a local
+window or a device the host's own person paired may add one
+(`/api/extensions/user-servers`; maintainer decision, 2026-11-12); a
+hub-introduced device and an agent grant cannot. A value the person
+marks secret never enters the package: the host stores it in the credential
+broker's own namespace for these secrets (`/v1/mcp-server-credentials/*`, the
+`mcp-server-credential` Keychain service or Secret Service attribute) and the
+package carries `${OCTANT_SECRET:<id>}` in its place. The session manager
+fills references in at launch, only for a package the host's own store of
+generated folders vouches for by source reference (the installed manifest's
+source kind is rewritten to `plugin-package`, so it cannot be the authority),
+so a third-party package can never name a secret; a reference the broker
+cannot answer fails the launch rather than starting the server with a blank.
+Uninstalling the package removes its folder and every secret it referenced,
+and an add that fails before the package is installed removes them too, so a
+retry with the same name is not blocked. Refusals travel as typed results
+(HTTP 200) like every other extension command, so the dialog shows the host's
+own sentence.
+On a host without a broker the add is refused when it carries a secret, with
+the Octant app named as the way to do it. **Found on this computer** ("Found
+on this Mac" on a macOS host). The same Settings section lists what Claude Code and
+Codex already know on the host's computer, read-only: the MCP servers in Claude
+Code's `~/.claude.json` (the person's own and the ones kept for a Project
+folder Octant knows), a Project's `.mcp.json`, and Codex's `[mcp_servers.*]`
+in `~/.codex/config.toml`; and the plugins each has installed (Claude Code's
+cache and claude.ai-synced folders under `~/.claude/plugins`, Codex's
+`~/.codex/plugins/cache`). Listing changes nothing: no server or plugin is
+imported, trusted or enabled until the person clicks that one item, and
+Octant never writes to the other tools' files itself (the one way it changes an
+account's own tools is below). The listing names each item
+by an opaque id and shows a command line or address, never a path or a
+value. Adding a found server is the same act as Add MCP server: `${VAR}`
+and the tools' token variables are filled from the host environment only in
+a value the broker can hold (an environment value or a header), and that
+value is marked secret so it goes to the broker. A variable in the command,
+an argument or the address is never expanded, so no host value reaches the
+listing or the saved package; the row names it (`unsupportedPlaceholders`).
+A variable the environment lacks is named on the row rather than invented
+(`needsValues`). The server refuses to add either kind before writing
+anything, and the row's button is off with the reason; the person adds such
+a server by hand. The folder import returns what the loader left out of a
+plugin as diagnostics on its inspection, so the review shows them. A found plugin goes through the ordinary folder
+import for review and install; the folder loader reads all three layouts
+(Agent Plugins, Codex, Claude Code) and turns a Claude Code plugin into an
+Agent Plugins package in memory, keeping its skills and MCP servers and
+leaving its commands, agents and hooks behind, with a note saying so. This
+is the one place the home folder's `.claude` is read, and only for this
+explicit listing; it is still never a skill root. **Tools on a Claude Code or
+Codex account.** Settings › Skills & Extensions › Library › Claude and Codex
+lets the person add or remove an MCP server, a plugin marketplace, or a plugin
+on one Claude Code or Codex account by running that program's own commands
+against the account's own folder (`claude mcp add|remove`, `claude plugin
+marketplace add|remove`, `claude plugin install|uninstall`; `codex mcp
+add|remove`, `codex plugin marketplace add|remove`, `codex plugin add|remove`;
+the lists come from `claude mcp list`, `claude plugin list --json`,
+`claude plugin marketplace list --json`, `codex mcp list --json`, `codex plugin
+list --json`, and `codex plugin marketplace list --json`, read from the
+installed Claude Code 2.1.314 and Codex 0.164.0). This is the single exception
+to "Octant never writes to the other tools' files": the file is still written
+only by the provider, never by Octant, and the rule that follows holds. **The
+person reads the exact command first**, as the shell-quoted command line with
+the account's folder variable and a `<secret>` placeholder, plus a plain
+sentence on what it adds, and chooses Run this command once; `plan` returns a
+plan id and a random confirmation token, `apply` runs only that plan with its token, once,
+within the time set in Settings › Limits (`toolingCommandConfirmMinutes`,
+ten minutes by default, up to a day; maintainer decision, 2026-11-21), in the
+window that asked, and refuses when the account or
+its folder changed since (`changed-plan`), comparing the command written out as text when its turn comes, not a hash. **The person only**: every step
+needs a local window's capability or a paired device's session (maintainer
+decision, 2026-11-12; a request forwarded from a device the host's own person
+paired is taken, and one from any other device is refused,
+`not-a-local-window`), and no agent tool or route reaches
+it, since an agent holds neither. **No shell**: the program is started with
+an argument list, every value is validated first (names are
+`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`, a web address must parse as http or https
+without credentials, a marketplace is `owner/repo`, an https address, or an
+absolute folder path, nothing may start with a dash where a name or source is
+expected, length is bounded, and no control character passes), a value after
+`--` is one argument whatever it contains, and the scope is named (`user`) on
+every Claude Code command so the account changes and not the folder Octant
+happens to run in. These commands are the program's own management commands, run once after the person confirmed the exact command, not a provider runtime turn, so they sit outside the runtime confinement matrix and its gate; the runner module is named for that (`providerToolingRunner`) rather than as a provider process. The child gets a minimal environment (the account's folder
+variable and the same pass-through list the account's launch uses, no inherited
+provider keys), no input, a 45 second limit for a list and 120 seconds for a
+change, and 64 KiB of output, scrubbed of the secret before it is returned or
+logged. **Secrets**: neither program takes a secret on its command line safely
+(`-e`, `--env`, `-H`, `--oauth-client-secret` are arguments other programs can
+read), so Octant passes no secret that way. A plain environment setting or
+address is checked on a best-effort basis: a name that says secret, token,
+password, credential, key or authorization, a value or query parameter that
+looks like a key, or an address with a user name is refused, but a value that
+carries no such sign cannot be told from an ordinary one. The one exception is Claude Code's
+OAuth client secret, which its `--client-secret` option reads from the
+`MCP_CLIENT_SECRET` environment variable: the value is held in the credential
+broker's namespace for MCP servers under the plan id until the person runs the
+command, given to the child through that variable only, and removed after the
+run, when the person cancels, or when the plan expires (a timer deletes it even
+if the window is gone; a host that stops in that window leaves the entry until
+the plan id is deleted, because the broker does not list its namespace). For Codex only the name of the variable it reads
+a bearer token from is accepted, never the token; a plain setting that looks
+like a key is refused. **Journal**: `provider.tooling-applied@1`, its own
+single-event aggregate, names the provider, the account, the command kind, the
+name the person gave, whether it succeeded, and whether a secret was used;
+it carries no address, argument, value, or secret. **What stays forbidden**:
+hand-editing a provider's config files, running a command the person was not
+shown, doing it from an agent (and, not built yet otherwise, from a paired
+device today), passing a
+secret on a command line, showing a command whose text can differ from what runs (control,
+format and line-separator characters are refused in every value), accepting a marketplace's own install command for
+the person (the program's `--yes` is never passed), and any command the
+installed version lacks (the section says so and offers nothing). A tool added
+this way lives in the provider's own folder, so it reaches an Octant thread only
+while that account runs as itself ([Key providers run as
+themselves](../architecture.md#providers)) or at Full access; the panel says so and links to
+that switch. Rationale: the maintainer asked for a GUI to add tools to Claude
+Code and Codex per account; the provider's own commands are the supported way
+to change those files and keep them valid across versions, a shown command
+with a one-time confirmation keeps the person's authority over what runs, and
+an argument list with validation closes the shell-injection and
+option-injection routes that a free-text command would open. Listing runs
+`claude mcp list`, which asks Claude Code to health-check each configured
+server, so a list can take several seconds and starts the person's own
+servers. **Project pins.** A plugin can be pinned to a Work or Code Project from its
+card in Settings (Use in a Project, one switch per active Project). A pin is
+the person's standing choice to offer that plugin on every turn in that
+Project without naming it with `@` each time; it is journaled as its own
+aggregate per Project (`extension.project-pin-changed@1`) and projected like
+tool grants. At turn start the Work and Code services hand the Project's
+pinned ids to the turn's extension resolver, which places each pin against
+the same catalog the person's own selections are checked against: a pinned
+plugin becomes one selection per component, carrying the package identity
+and catalog epoch a selection needs, and a plugin the person also named this
+turn keeps exactly the components they chose. Only a package that is in that
+catalog with every component effective rides along: a pin to anything else
+is skipped rather than failing the turn, so a disabled or removed plugin
+never blocks work. A pin grants nothing: every tool call still
+asks, or uses a remembered approval in that Project, and the resolver's
+catalog, mode and provider checks apply as for an explicit selection. Chat
+has no Project and no pins. Only a local window or a device the host's own
+person paired sets a pin; any other paired device
+may read the list. Uninstalling a package forgets its pins everywhere.
+
+**Where a package works, on its card.** Each installed package's card says in
+words where it works, derived from the same data and rules the host applies
+at activation: the manifest's modes, narrowed per mode to the components that
+`isExtensionComponentModeSafe` allows there, and the provider families it
+names, or every provider when it names none; a package with MCP servers adds
+that a provider which cannot carry Octant's tools refuses a turn that selects
+them. The card never claims more than the activation ladder would grant.
+
+**Library.** Settings › Skills & Extensions opens on the Library, one
+searchable grid over connectors, plugins, skills and MCP servers. It is a
+projection: it joins the bundled connector list and local Paper setup, the installed extension
+snapshot, the Marketplace results a person already searched for in this
+session, and the read-only local look at what Claude Code and Codex already
+have, and it adds no read of its own, so opening it fetches nothing and the
+Marketplace fetches switch changes nothing about it. Each card shows its
+source, provider and one next step: a connector that is not installed shows
+Connect (Add key… when the vendor issues a key), a Marketplace or found item
+shows Review, and an installed item shows its state only when the state tells
+something (needs trust, off, blocked, on). The authority level, taken from the
+capabilities its components declare (instructions low; tool servers, network,
+browser, apps and agents medium; files, commands, screen control,
+credentials, hooks, other apps and Apple tooling high; a connector is medium
+and says which host receives requests), stays on every card as three dots and
+is stated in full in the detail. The page leads with a small hand-picked
+Featured row of connectors from the bundled list (`featuredConnectors`), so it
+shows with no network and with Marketplace fetches off. The set is fixed: a
+connected connector stays in the row and shows its state on its card (it also
+stays under Installed), so the row never has a hole; narrowing to not installed
+shows only the featured ones that are not connected. The row lays out in 1, 2,
+3 columns so six cards never leave a ragged last row. A skill's card line is the
+skill's own description and is left out when the host gives none. The page then groups what is
+installed first, then what is not by the catalog's own categories, Marketplace
+results and tools found on this computer; a search is one flat list.
+Each group stays closed until opened and opens during a search or filter.
+Each item is one compact row of one height (mark, name, source, authority
+dots, and its state or next step at the trailing edge), in two columns on a
+wide card; a row says its next step, not a repeated state, and its name opens
+the detail. More than ten uninstalled items show the first eight with "Show
+all N"; everything installed is always drawn, and items awaiting a decision
+(blocked, awaiting trust, not connecting) lead.
+
+Library, Connectors and Server connections open the same detail for a catalog
+connector. The detail states its reach before the person confirms Connect and
+collects the key or starts the sign-in the entry requires. Select another
+credential option for GitHub or Airtable from that service’s detail. An
+installed connector offers sign-in and connection recovery there. Connecting
+installs, trusts and turns on the package as one act, from the Octant window
+of the host or a device the host's own person paired (maintainer decision,
+2026-11-12).
+Rationale: one press on a card would connect without the authority statement
+in view. A Marketplace plugin
+is read first (the same inspection Marketplace makes, so the Marketplace
+fetches switch still governs it) and then one confirmation, **Install, trust
+and turn on**, installs, trusts and turns it on, for any plugin or connector
+and not only a provider driver (built; the activation ladder above states the
+rule). **Install only** adds it and nothing more, and Trust and Turn on stay
+available as separate steps for a person who wants them.
+Found tools and blocked items still open Installed, which keeps their flows.
+A connector with a bundled mark shows it (`connectorLogos.ts`; each is a
+CC0 Simple Icons path with its source recorded beside it and noticed in
+`PROVIDER-LOGOS-LICENSE.txt`, drawn in the text colour so the theme owns the
+colour); one without a clear source and licence keeps a two-letter tile, so
+Stripe, Sentry and Supabase differ. Rationale: a card that says the same
+thing on every item hides the one thing that differs, and install belongs where
+the person decided to.
+
+**Connectors catalog.** Settings › Skills & Extensions has a Connectors view:
+a bundled, first-party list of hosted MCP servers (`connectorCatalog` in
+`@octant/domain`), each with a name, one line, a category, search keywords,
+the vendor's own address and setup page, and how it is reached: sign-in
+through the MCP authorization flow, a key the vendor issues sent in one
+header, or nothing. An entry whose address stops behaving as its auth says is fixed or
+removed; `bun run connectors:probe` checks every address and setup page
+and runs weekly in CI and on demand, never in pull-request checks or the app;
+a failing entry is fixed or removed in the catalog, not patched in the UI.
+Google's preview servers answer `initialize` without a credential and ask at
+the tool call, so the probe accepts that for a sign-in entry whose well-known
+resource metadata holds up, and says so. Nothing is fetched
+to show the list, so it adds no request and no marketplace disclosure; the
+catalog relates to the plugin marketplace only in that both end in an
+installed package under the one activation ladder. A remote browser's disabled
+Connect action names the local-host requirement in its own row, describes the
+service's sign-in/app-registration/key requirement, and links to the concrete
+host-window setup steps. It never implies that a browser can complete that flow. Connect makes an
+ordinary user-added server for the entry's address and then starts the
+sign-in, or takes the key (kept in the broker like any user-added secret),
+or just connects. The add request carries the entry's id; the host accepts it
+only for an id in the bundled catalog at that entry's own address, and names
+the package `connector-<id>`, a name it refuses to a hand-added server. Any
+plugin author can pick that name too, and the installed source of a
+generated package reads `plugin-package`, so the extension API marks each
+package its store of generated folders vouches for (`addedInSettings` on the
+package state); the mark comes only from that store, never from the
+package. The view recognizes a connected entry by that package name on a
+marked package, never by a display name or the name alone, so neither a
+server a person happened to call "Linear" nor a third-party plugin named
+`connector-linear` shows as Connected or receives its sign-in. An installed
+card for a marked package is titled with its one server's name, the name the
+person typed or the connector's own, and says "Added by you" or "Connector"
+instead of the generated slug and "Plugin package". The add's answer names the package it
+created (`addedPackage`), and the sign-in starts on that package rather than
+on whichever one a snapshot diff shows. An entry is listed only after a probe showed the address
+behaving as its kind claims (a sign-in server: 401 with resource metadata,
+an authorization server with PKCE S256 and either dynamic registration or
+a verified registered-client setup); a vendor without a supported client
+setup is listed as a key entry or not at all. The shared registered-client
+foundation does not itself add vendor entries or promise their eligibility. Hide keeps an entry out of
+sight on this computer and Show hidden brings every entry back; that
+preference lives in the renderer's storage, since it changes nothing on the
+host. Connecting works from the Octant window on the host or from a device the host's own person paired, like Add MCP server (maintainer decision, 2026-11-12).
+
+**Agent access for a catalog connection.** The connector detail in Library,
+Connectors or Server Connections holds one choice for the installed route.
+**Allow** covers supported tool calls in eligible interactive tasks, limited
+by the connection's credential and scopes and the task's own authority.
+**Ask** requests approval per call, including at Full access. **Off** removes
+the connector from managed tool discovery, closes its sessions and withdraws
+pending approval. An in-flight write may have completed and needs checking
+before any retry. Plan, Strict, Project bounds, and service approval still
+apply. A host-owned routine or limited remote device cannot inherit the
+interactive Allow. Unsaved choices use the existing tool approval policy.
+
+The host journals the connection's extension and component IDs, the saved
+choice, a binding digest and the actor. The digest binds the catalog route
+and package to the verified account and scopes or to the opaque consent
+grant when account identity is unavailable. Reconnecting with the same
+binding keeps Allow. Changed consent, scope, package, stored key or an
+uninstall, rollback or trust withdrawal holds a stale Allow until the person
+chooses again. The Settings route validates the binding and revision and
+admits only the host's person. Credential values and connector content stay
+out of these events.
+
+The same detail lets the person choose Allow, Ask, or Off for each
+destination provider account. Off is the initial choice. The host records
+the binding behind each managed connector result before a model receives
+it. Before sending text, summaries or context to another provider, the host
+checks the conversation's bindings, including history through the selected
+turn of a branch, fork, or Code merge-back. A thread mention checks the
+destination before sharing its source snapshot across provider accounts.
+The receiving thread retains the snapshot's connector binding digests for
+later handoffs, even when the source changes or its outside-content warning
+is cleared. A Side Chat checks the source
+snapshot before sharing it across provider accounts. It identifies the
+source account from the transcript's recorded answers, and retains the
+source receipt for later handoffs. A continued session can refer to its
+unchanged snapshot without transferring it again. Allow
+authorizes future transfers on the same binding. When at least one binding
+requires Ask and all others permit sharing, a message the person sends can
+wait for one approval from a local window or a person-paired device. The
+answer covers the pending transfer and expires if the relevant history,
+destination or policy changes. It grants no standing access. An automated
+send can use standing Allow. With Off, the person can review their choice
+or start a fresh conversation. When earlier MCP data has no provable
+connection, a fresh conversation is required. Clearing the
+outside-content warning preserves the recorded binding. This check
+protects the [authority boundary](../architecture.md#overview-and-principles) for data
+leaving the host.
+An entry that needs an app the person registers also carries numbered
+`setupSteps`, shown beside Client setup before sign-in: the vendor's part,
+worded only from what the entry and its linked guide already say, then
+Octant's part (the callback address, the client ID, an optional client secret
+linked from a secret store, Save, Sign in). The steps never name a vendor
+screen the catalog cannot vouch for; the guide link stays the authority for
+those.
+
+**Composio.** The catalog lists Composio's hosted MCP server
+(`https://connect.composio.dev/mcp`, probed 2026-11-12: 401 with resource
+metadata, an authorization server with PKCE S256 and public dynamic
+registration) as one sign-in entry. It is how a person reaches Gmail, Google
+Drive and other apps whose vendors offer Octant no client of its own: the
+person signs in to Composio, and Composio holds the vendor sign-ins. That is a
+different custody from every other entry: Composio stores those credentials
+encrypted on its servers, and the content the agent reads or writes passes
+through them, so the vendor's own authorization never reaches the broker.
+Composio documents its standard cloud as US hosted and determines its
+retention. The entry discloses that path before sign-in. The sign-in grant to
+Composio itself lives in the credential broker like any other. Zapier likewise
+discloses that requests and results pass through Zapier and that the
+configured apps and actions determine reach. The saved connection choice and
+the task's authority apply to these gateway routes. No Composio API key
+entry exists: the sign-in covers personal and organization accounts alike,
+chosen on Composio's side.
+
+**Local command connectors (Jottacloud).** A catalog entry may be a program Octant
+runs instead of a hosted address (`auth.kind: "command"`). It names one npm
+package by exact version and registry integrity, the entry file inside it, fixed
+non-secret environment, one secret value, the hosts it may reach (`egress`, see
+the stdio paragraph under extensions), and tools that ask on every call. The
+person's Connect sends the entry id and the secret only; the host rebuilds the
+command from the catalog and refuses a request whose command, arguments or
+environment differ, so a renderer or paired device cannot make Octant run
+anything the catalog does not name. Connect is still the host window only.
+
+- **Install.** The host downloads that exact tarball from the npm registry,
+  refuses it unless it matches the pinned integrity, unpacks it with the bounded
+  tar reader into the generated `connector-<id>` folder's `node_modules`, and
+  runs `node` on the entry file there. No `npx`, no install scripts, no
+  dependency resolution at run time: the package ships one bundled file, so the
+  pin covers everything that runs. The pin is exact; a new version is a catalog
+  change, reviewed like any other. `bun run connectors:probe` checks the pin
+  still exists on the registry. The host needs `node` on its path; when it is
+  missing the launch fails with the usual component reason.
+- **Secret.** The one-time login token the person pastes goes to the credential
+  broker as `${OCTANT_SECRET:<id>}` like any user-added secret. Jottacloud's
+  server reads it only while its token store is empty, so after the first
+  start it is never used again; Octant leaves it in the broker (removed on
+  uninstall) rather than rewriting the package.
+- **State.** The server's token store is `${PLUGIN_DATA}/tokens.json`: inside
+  the plugin data folder the sandbox already confines writes to. Uninstalling
+  stops the package's processes and then removes that folder
+  (`removePluginData`), so a reinstall starts with no login. A second process on
+  the same store would refresh the same token and revoke the session, and the
+  host starts one process per thread scope, so this connector is `exclusive`:
+  while one thread's process runs, another thread's start is refused with a
+  message that it frees up when that connection closes. Sharing one process
+  across scopes is a later change.
+- **Approvals.** The server starts read-only (`JOTTACLOUD_READ_ONLY=1`); the
+  catalog does not turn write tools on. `delete_file` and `create_share_link`
+  are listed as ask-every-call: they publish or remove data, so no remembered
+  approval covers them even in a Project, and the answer approves one call.
+  Every other tool follows the ordinary `proxied-stdio` rules.
+
+Rationale: a registry-pinned bundle was chosen over `npx` (a launcher the
+sandbox refuses, resolving dependencies at run time) and over a GitHub source
+(no committed build output to pin). Residual risk: the pin trusts the package
+publisher's account at the time of pinning, and the server can read and change
+the roots it is given (`/Sync` by default); the egress list and per-call
+approvals limit where data can go and what is deleted or published.
+
+**Asana setup.** The catalog uses Asana’s `https://mcp.asana.com/v2/mcp`
+endpoint. The person creates an MCP app in Asana, registers Octant’s callback
+and links its client secret in Client setup. The connected account's access
+determines which tasks and projects the server can reach. A saved catalog
+connection at the older address is marked blocked and offers removal in
+the same detail before setup for v2. See
+[Asana’s setup guide](https://developers.asana.com/docs/integrating-with-asanas-mcp-server).
+
+**Atlassian and Airtable setup.** Both non-featured entries use the existing
+MCP PKCE sign-in, generated-package activation and credential broker. Atlassian
+uses `https://mcp.atlassian.com/v2/mcp`; its path-scoped issuer, published DCR and
+S256 metadata were checked on 2026-11-06. A Cloud account and organization
+permission for the client are required; site restrictions and IP allowlists
+still apply. Do not switch a failed connection to a legacy SSE endpoint.
+Airtable uses `https://mcp.airtable.com/mcp`, with the exact origin resource
+`https://mcp.airtable.com` advertised by its protected-resource metadata. Only
+that exact transport has this resource alias; arbitrary sibling paths and
+queries retain exact resource matching. Its issuer advertises S256, public DCR
+and metadata-document identities. Shared Client setup also supports a manually
+registered public client and retained exact callback before separate consent.
+
+A separate Airtable personal-token entry sends a broker-held Bearer token at the
+same vendor endpoint. The person limits scopes and selected bases/workspaces in
+Airtable; OAuth selection and the vendor's third-party integrations page control
+OAuth base access. The catalog and Library do not invent a list of accessible
+bases from a credential: authorized task tools report accessible resources, and
+permission errors remain visible. Read-only tokens omit write scopes. Revoked
+OAuth credentials follow normal refresh/reconnect without tool replay; a missing
+or revoked PAT is replaced explicitly through the existing key flow. An admin
+may need to allowlist the integration. No vendor CLI or extra authority is
+required for either HTTP connector.
+Sources: [Atlassian setup](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/)
+and [Airtable setup](https://airtable.com/developers/agents/mcp/getting-started).
+
+**HubSpot setup.** The non-featured HubSpot entry uses the vendor's Streamable
+HTTP address `https://mcp.hubspot.com/` and opens the shared registered-client
+setup before separate account consent. A person creates a HubSpot MCP connector,
+registers the exact retained callback, and links its client secret through the
+existing broker. The public discovery checked on 2026-11-06 advertised resource
+and issuer `https://mcp.hubspot.com`, PKCE S256, `client_secret_post`, empty scope
+lists and no dynamic registration. No fixed scope list is invented: permissions
+are chosen in HubSpot consent and depend on the person's account. Consent can
+permit reads and writes; task activation and tool approvals still apply.
+Subscription, user permissions and Sensitive Data settings affect tool and object
+availability. Setup does not prove authenticated tool readiness. After consent,
+use `get_user_details` in an authorized task to inspect the reported access;
+expired or revoked grants follow existing refresh/reconnect without replaying a
+failed tool. No HubSpot-hosted registration service or shared app secret is added.
+Source: [HubSpot MCP setup](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server).
+
+**Local Paper setup.** Paper is a local MCP server, separate from the hosted
+connector catalog. The Library includes one bundled setup entry that adds an
+ordinary generated user-added package at `http://127.0.0.1:29979/mcp`, with
+no headers or OAuth. The add request carries `localSetupId: paper`; the host
+accepts only that exact loopback address without credentials and reserves the
+`local-paper` slug. The host computes its `localSetupId` only from its generated-package registry
+and the exact stored MCP configuration, and strips every package-supplied
+claim. An older hand-added package with that name and a different address
+therefore never impersonates it. The local
+window confirms adding, trusting and enabling through the existing Add MCP
+server flow. Project/task selection, effective activation, provider capability
+and ordinary MCP approvals remain authoritative; discovery or setup grants no
+extra authority. Opening the Library does not start Paper, run a command,
+contact its local server or read a document.
+
+Paper's official setup documentation, reviewed 2026-11-02, recommends its
+Desktop-installed CLI: copy the absolute executable path from Paper's MCP
+panel and pass `mcp` as the argument. That CLI can list tools while Desktop is
+closed, but reads and writes require Desktop running with a file open. Octant's
+app-managed stdio runtime has no network/Desktop grant, changes HOME to plugin
+data, and refuses launcher scripts; this slice does not relax those boundaries
+or claim native CLI compatibility. The Library therefore explicitly selects
+Paper's still-supported local HTTP path, which Paper serves while a file is
+open. A person configuring a provider's own native MCP setup may use the
+vendor-recommended CLI under that provider's existing authority instead. If the
+CLI is unavailable, the local HTTP setup does not need it. No hosted OAuth
+endpoint or client registration is a prerequisite.
+
+Installation is not a readiness check: the Library says the connection is
+unchecked and guides the person to open Desktop and a file, then retry in their
+task, restarting the agent session when the provider needs to reload tools.
+An unavailable component keeps its actual activation/policy reason; the view
+never guesses whether Desktop is closed or a file is missing. The vendor does
+not document distinct protocol errors for those states, so this setup performs
+no document-reading tool call or invented CLI status probe. Actual native
+Desktop/file recovery and a representative tool read/write require the native
+environment and remain separate acceptance evidence. Source:
+[Paper MCP documentation](https://paper.design/docs/mcp).
+
+**Sign-in to a hosted server.** A user-added server reached over Streamable
+HTTP shows Sign in under its component in Settings. The host decides which
+components those are: the installed package's source reads `plugin-package`
+like any other, so the host recognizes its own package by the source
+reference its store of generated folders holds, and Settings asks the host's
+sign-in status for each MCP server component (`not-applicable` shows
+nothing) rather than reading a source kind. A host without the credential
+broker still answers `not-applicable` for every other component and names
+the missing broker only for a server that could sign in. The host runs the MCP
+authorization flow as the protocol lays it out: a bare request to the server
+answers 401 and names its protected resource metadata (RFC 9728, or the
+well-known path when the header names none), whose `resource` must be the
+server's own canonical address, or a server could obtain a bearer meant for
+another API and receive it on connect; that names the authorization server;
+its metadata (RFC 8414, or the OpenID discovery document) must name that
+same issuer, names the endpoints and must allow PKCE with S256; Octant
+uses the locally configured application registration when one exists for
+that exact resource and issuer. Setup is a `configure-client` request from a
+local window or a device the host's own person paired (maintainer decision, 2026-11-12) on the existing `/api/extensions/sign-in` route;
+it accepts only a generated hosted MCP server at that resource, and does not
+begin consent or alter an existing account grant. Safe registration metadata
+lives separately from account grants in the existing MCP sign-in state file,
+so sign-out and ordinary restarts retain the registration. The shared component
+control offers **Client setup** independently of **Sign in**. Only that explicit
+setup action discovers the issuer and available authentication methods and
+prepares a retained, copyable exact callback; it neither dynamically registers
+an app nor starts consent. **Save client setup** rechecks the discovered resource,
+issuer and token endpoint and the prepared callback and refuses changed bindings. It accepts a
+registered public ID or an advertised HTTPS metadata-document identity. A
+confidential client chooses an item reference in an already linked secret store,
+using the same broker pointer validation and MCP credential namespace as a
+server's secret header; the host creates the opaque reference, and no raw
+secret or caller-created reference is entered in this form. An unavailable,
+locked or missing item refuses the save. Saving an unchanged identity can keep
+its existing secret reference; replacing the registration does not rewrite an
+existing account grant or replay consent. Setup is refused during a pending
+sign-in. Setup and consent mutations are ordered per resource; ordinary bearer
+reads and other resources do not wait on interactive discovery or secret lookup.
+A broker Begin holds that per-resource order for at most twenty seconds; a later
+answer naming an attempt is cancelled, so an unanswered Begin cannot block
+sign-out, setup or removal of the server.
+Shared-state mutations and rollback use one short commit queue and owner-only
+atomic file replacement. Broker deletion never holds that global queue. Before
+linking, a fresh client-secret UUID is reserved durably in the same state file;
+committing the registration consumes the reservation atomically, and removing
+the last owner transfers its UUID to a retirement reservation in that same
+commit. No setup changes while any component using that resource awaits
+consent. Terminal consent removal also checks the last pointer owner.
+
+At most 256 distinct owned or reserved client-secret UUIDs may be tracked;
+existing owners remain usable at the limit, and another secret is refused
+before provisioning. Both pointing and deletion wait at most ten seconds.
+A lost or uncertain point reply may precede a late broker set: no clear or
+absence reply can settle it, so its UUID remains reserved. A definitive original
+point completion after timeout may only retire the pointer, never configure an
+app or start consent; another explicit Save uses a fresh UUID. Only a definitive
+reply from the original clear releases its reservation; an uncertain outcome
+is retained across restart and is never silently evicted, replayed or accepted
+as a new setup reference. Relinking an external item always creates a fresh
+UUID. The bounded operator recovery procedure in the Plugins and skills guide
+requires stopping host and broker, proving each retired pointer has no owner,
+and deleting that exact scoped broker item before removing its reservation;
+sign-out does not promise to repair uncertain cleanup. A superseded pointer
+stays while any registration, retained grant or pending attempt references it.
+Late bearer replies cannot mark or attach a replaced grant. A pre-registered
+client supplies its public client ID and an exact callback
+`http://127.0.0.1:<configured-port>/oauth/callback`. A metadata-document client
+uses an HTTPS document URL as its public client ID only when issuer metadata
+advertises `client_id_metadata_document_supported: true`. If no setup exists,
+Octant registers itself as a public client (RFC 7591,
+`token_endpoint_auth_method: none`) naming a loopback callback whose port it
+chose first. Then the host OAuth runner runs
+its ordinary PKCE flow under the `mcp-authorization` dialect, which sends the
+server's canonical address as `resource` (RFC 8707) on authorize, exchange and
+refresh, binds the chosen port, and accepts an empty scope list.
+
+The closed `slack-mcp-user` wire dialect is one explicit exception to transport
+and OAuth-resource equality: only `https://mcp.slack.com/mcp` maps to resource
+`https://mcp.slack.com`. Its issuer is exactly `https://mcp.slack.com`, its
+authorization endpoint is `https://slack.com/oauth/v2_user/authorize`, and its
+token endpoint is `https://slack.com/api/oauth.v2.user.access`. Configuration,
+discovery, broker descriptors and persisted grants retain and check the
+transport/issuer/resource/endpoints independently; the origin is never a
+wildcard for bearer delivery. The dedicated endpoints cannot fall back to a
+generic dialect for another transport or resource. Apart from the exact Airtable
+transport-to-origin alias described above, other MCP servers keep exact
+transport/resource equality.
+
+The observed dedicated metadata advertises `client_secret_post`, not public
+`none`, Basic or dynamic registration. A supplied registered app therefore uses
+its broker-held secret with that advertised method; general public-PKCE docs
+do not establish public-client compatibility for this metadata. Only
+`search:read.public` is selected, and it must be advertised: no read/write scope
+union or implicit write grant is requested. The broker independently checks
+that selected request scope. The dedicated response's `token_type: user`
+describes the grant identity; this dialect interprets it as the HTTP Bearer
+scheme. It checks `ok`, refuses malformed/non-user success, keeps only bounded
+error categories, and retains the closed dialect and its binding across
+refresh and ordinary restart. Documented revoked/expired/invalid-refresh
+errors ask for sign-in again, while rate limits and service outages retain the
+grant for a later attempt. Ordinary MCP token interpretation is unchanged.
+
+A registered Slack app must explicitly retain `redirectHostname: localhost`
+with its fixed callback port before Begin. The exact URI is
+`http://localhost:<port>/oauth/callback`; an older registration without that
+choice retains its `127.0.0.1` meaning and must be updated explicitly, never
+silently rewritten. The broker binds both `127.0.0.1` and IPv6-only `::1` at
+that same port without DNS or a wildcard listener. Either bind failing refuses
+the attempt and closes any partial listener; it never picks another port or
+claims that one family suffices. The callback must arrive from loopback with
+the exact localhost Host authority, method and path. State, PKCE and any
+reported issuer remain bound to the attempt. Success, denial, timeout and host
+close release both listeners, including a bind completing after host close.
+Every other dialect keeps its existing loopback callback policy.
+
+A broker status read has a ten-second bound at the HTTP client and service
+boundary. Timeout or transport failure is unknown status, not proof that the
+consent/exchange ended; its owner must be retained for a later explicit status
+check or cancellation. A late response to the expired read does not become a
+new sign-in result. The renderer's MCP sign-in fetch/body has its own
+thirty-second caller bound, aborting where possible and ignoring a late answer
+even if an adapter ignores abort. This does not assert that a host operation
+stopped or that a setup save failed; an unknown save is checked by reopening
+setup. Other extension RPCs keep their existing policy.
+
+Completed MCP grant sign-out first retains an unusable cleanup owner in the
+existing sign-in state. A broker failure or ten-second cleanup-stage timeout
+keeps that reference and offers Finish signing out; it cannot begin replacement
+consent or attach a bearer meanwhile. Only confirmed broker deletion and a
+persisted local removal complete sign-out. Application registration remains.
+A late response to an expired cleanup wait cannot silently complete the action.
+If writing the intent fails, the running host refuses use and retains the
+original owner rather than deleting its broker grant; a failed disk write does
+not claim durable intent across restart.
+An owned generated package cannot be removed while a completed sign-out owner
+awaits cleanup: finish signing out first, so its existing retry control remains
+reachable. During an admitted removal, new explicit sign-out is refused by the
+same package gate; internal post-removal cleanup keeps its existing order.
+This does not revoke an established grant early or change uninstall ordering.
+
+Grant replacement, sign-out intent and a proven revoked/expired grant retire
+the existing session manager's authentication generation for only that
+extension/component, across its task scopes. Tool indexing and desired sessions
+are removed before transport cleanup, whose wait is bounded to ten seconds.
+An already resolved task-tool closure and a held approval recheck the current
+record before dispatch. Old initialization, transport-close callbacks and late
+call completion cannot reinstall or retire a replacement session. Calls already
+dispatched may have completed and are never replayed; their late result is not
+adopted as current authenticated content. Unrelated components stay usable.
+Only later authoritative task reconciliation initializes and lists again with
+the current broker grant; Settings does not probe tools.
+
+Settings › Skills & Extensions › Installed opens with **Server connections**:
+every installed MCP server and connector with its package, transport, state,
+last error sentence and when the host last saw it connect or fail. The
+listing (`/api/extensions/connections`, `list`) is composed on the host from
+retained facts only: the lifecycle snapshot's switches and blocks, the stored
+sign-in record's status read as a reader (a pending attempt reports its last
+view and is never polled, so a listing cannot finish a sign-in), the session
+manager's memory of open sessions, in-flight connects, failures and the last
+successful connect (kept after an idle close), and the installed `mcp.json`
+read from disk for the transport. Reading it never connects, signs in,
+discovers endpoints or lists tools, so a server no task has used yet reads
+Ready rather than Connected. States, most decisive first: Off (package or
+server switched off), Needs sign-in (sign-in-again, consent pending, an attempt
+whose status or cancellation is not confirmed, client
+setup required for a registered-client connector, or a
+catalog connector that signs in and has no sign-in while not connected, or a
+signed-out server the person typed in by hand, not a catalog connector or
+local setup, whose last `initialize` was refused with a Bearer challenge naming
+its resource metadata (RFC 9728) at an address discovery reads (https without
+credentials, or http on this computer), read by the same parser sign-in discovery
+uses on its own `initialize` probe; cancelling a first sign-in keeps that
+refusal, since no grant changed; signed out alone is only an offer, since a
+hosted server that takes a key or nothing reports it too, and a bare 401, or a
+refusal only of the tool list, stays Not connecting), Connecting, Not connecting (the newest fact is a
+failed attempt or closed transport, with its reason), Connected, Blocked (a
+lifecycle block such as quarantine, or a sign-in connector on a host whose
+sign-in is refused, such as one without the credential broker), Ready. A server with sessions in several
+task scopes shows its newest fact. The Connectors row and the Library
+card and detail flag a connected server that needs attention with the same
+state and reason. A row that needs sign-in offers the existing sign-in
+control; a failed row offers **Reconnect** (`reconnect`), which retires that
+component's authentication generation, sessions, desired state and failures
+in every task scope through the same path a sign-in change uses, so the next
+authoritative task reconciliation connects fresh; a task using it elsewhere
+connects again on its next turn. Reconnect connects nothing itself and never
+replays a failed call; it is the person's act, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12; any other device session may read the listing only). Rationale: connecting from
+Settings would discover tools outside a task's authority, so the person's
+action only clears what blocks the next authorized connect.
+
+A thread says so itself when its next turn would get a server that reads Needs
+sign-in, and carries the same sign-in control
+([Thread view](thread-view.md#server-sign-in)). The host decides which
+servers those are (`/api/extensions/connections`, `thread-sign-in`) from the
+thread's mode and id, the selections the next turn would carry, and the `@` names
+its draft could not select: the Project's pins (Work and Code), those selections
+and those names, each put through the checks the turn itself makes against the
+thread's own activation. It reads the listing of those servers alone, and
+says, for each one it names, which of the draft's refused names are that
+server's, so the composer selects only those again once it is signed in. It does
+not ask the sessions, because a turn drops a
+server whose connection failed, the composer refuses it, and a missing sign-in is
+what makes it fail. A thread whose turns carry no extension tools (a Project on
+a server, Strict on Windows, or in Work and Code a model known not to carry
+Octant's tools) names none. The answer is told only to a principal the sign-in routes admit, a local
+window or a device the host's own person paired; every other device session is
+refused, so it is never shown a sign-in it cannot do. The read writes nothing,
+and no address, code or token passes through it: the sign-in and its one-time
+relay are the routes below, unchanged.
+
+For an existing host-owned HTTP OAuth session, an approved explicit invocation
+checks the exact retained grant owner again before dispatch. Credential access
+and refresh each have a ten-second stage bound. A known expired token or a
+grant marked after an actual HTTP401 uses the existing broker refresh profile,
+then reads access again; an unavailable or still-expired result never falls
+back to the session's captured bearer. The owner, descriptor and authentication
+generation are checked after awaits. A changed authorization digest retires the
+session and tools before sending that invocation, requiring normal subsequent
+authoritative task reconciliation. It does not replace headers in place or
+probe from Settings. Missing account identity is not guessed from a token or
+client registration.
+
+An actual HTTP401 retires the current session and marks only its captured grant
+for refresh on a later connection; it never replays the failed tool call.
+Ordinary MCP application errors retain their existing behavior. A late old
+credential check or401 cannot mark, refresh or retire a replacement. Editing
+application setup does not replace the account grant's retained client identity,
+issuer, resource or secret binding during refresh.
+
+Completed MCP cleanup uses the broker runtime's existing exact-grant retirement
+path, with no invented issuer revocation endpoint. It refuses new access and
+refresh for that grant, joins its captured in-flight refresh and any issued
+store write, and only then deletes. Unavailable deletion retains retirement and
+the local sign-out owner for explicit retry; a caller timeout cannot claim
+success while a late write may resurrect a grant. Siblings remain usable.
+Runtime retirement is in memory; native failures and process loss do not imply
+a durable recovery engine. Changed fixed-tool catalogues use the explicit
+conversation continuation described under MCP HTTP session recovery; transport
+retirement itself never replaces a provider session.
+
+The authenticated broker also accepts cancellation of a retained MCP PKCE
+attempt only under the actor and descriptor recorded at Begin. It takes no
+caller-selected grant reference. Cancellation closes that attempt's listeners,
+prevents a late token response from creating a grant, and waits for any
+already-issued grant write before deleting that exact generated reference.
+The network caller and broker cleanup wait each have a ten-second bound;
+unavailable cleanup is not confirmed cancellation. Its retained attempt keeps
+ownership for an explicit retry rather than replaying an exchange or deleting
+before an original write finishes. This ownership is in broker memory, not a
+new durable recovery system: broker/process loss and native store failures
+still need honest recovery handling. Pending Sign out and the explicit Cancel sign-in control use this result
+before dropping their pending owner. An unavailable cancellation stays visible
+with a retry action and blocks replacement consent or setup for that resource.
+An unavailable/unknown status also retains the pending owner and its secret;
+only a confirmed terminal broker result retires it. Check sign-in can explicitly
+collect a later confirmed result, or Cancel sign-in can clean up that same
+attempt, without starting consent again. Background polling never disables
+Cancel, and an operation generation prevents an older poll from restoring a
+signed-in or awaiting state after cancellation. A lost host reply retains the
+appropriate Check/Cancel recovery actions rather than keeping the control busy
+forever. These mutations reuse the existing application-setup resource queue; unrelated
+resources and ordinary bearer/status reads stay usable. A host-owned generated
+server's uninstall prepares cancellation before its lifecycle removes local
+retry access, blocks new Begin during that request, and releases the gate in
+finally. Pending cancellation failure leaves the package installed with an
+actionable retry; folders/secrets and already-established grants are not removed
+until lifecycle removal actually succeeds.
+
+The non-featured Slack catalog entry uses this protected registration route.
+An explicit Connect opens the shared app-setup view before account consent;
+ordinary Library/Connectors list and status reads do not discover endpoints or
+probe MCP tools. Only the exact host-owned catalog URL is accepted, without
+inline authorization headers. The reusable app-setup view selects and displays this host-owned callback,
+then Save retains the same hostname only after rechecking the shown binding.
+A secret-only issuer selects its advertised confidential method rather than
+pretending public authentication is available. Save remains separate from
+account consent, and cancellation/sign-out retain the application identity. Eligible app registration, consent and a permitted tool read
+require separate live verification. This catalog entry is a registration-first
+setup path, not proof of live service eligibility or tool readiness. No app is
+registered or shared secret shipped by this dialect.
+
+The closed Slack token profile may retain bounded endpoint-reported workspace
+and user IDs and granted permissions from `team.id`, `authed_user.id` and
+`authed_user.scope` in the existing broker grant and sign-in record. It does not
+decode identity tokens or infer account names. Missing values are Not reported;
+omission during refresh retains prior values only as last-reported facts.
+A newly reported change to a known ID, or an explicitly reported permission set
+missing `search:read.public`, refuses the token and durably requires explicit
+reconnection without an old-bearer fallback. Malformed present metadata also
+fails closed. A bounded broker read after consent first persists grant ownership;
+ordinary Settings status reads only retained facts. Actual tools and capabilities
+are discovered and approved through the normal authorized task lifecycle, never
+a Settings probe.
+
+The separate GitHub OAuth App catalog entry keeps the existing GitHub PAT
+entry and its generated package and credential ownership unchanged, even at the
+same server address. It uses only the reviewed GitHub.com transport/resource
+`https://api.githubcopilot.com/mcp/`, issuer `https://github.com/login/oauth`,
+GitHub's exact authorize/access-token endpoints, S256 and a retained exact
+127.0.0.1 loopback callback. The callback must include the advertised issuer.
+This read profile requires a person-owned registered confidential OAuth App,
+with its linked-store secret sent by the broker as `client_secret_post`.
+Current GitHub metadata omits token authentication methods; this closed dialect
+uses the documented form-body method and refuses contradictory metadata.
+Generic method defaults and existing DCR remain unchanged. Resource metadata
+must advertise `read:user`; issuer metadata must advertise `offline_access`.
+These two selected values never expand to the advertised permission union.
+Private repositories, private email, writes, GitHub App installation permissions
+and device authorization are outside this profile.
+
+GitHub tokens must include positive bounded access expiry and replacement refresh
+material. After every code exchange or rotation, the broker makes one bounded,
+redirect-refusing GET to the fixed `https://api.github.com/user` endpoint, with
+the newly issued bearer, the required application User-Agent and a documented
+REST API version. Only a positive safe integer user ID and bounded reported
+permissions survive; login, email, repository and organization data are discarded.
+A changed known ID, missing `read:user`, broader reported permissions or failed
+post-rotation identity verification requires explicit reconnection without the
+old bearer. GitHub's `bad_refresh_token` answer to a refresh also ends the grant
+and asks for sign-in again rather than retrying. Omitted refresh permission
+fields retain only last-reported facts.
+This identity read is part of the authentication transaction, never a Settings
+tool probe. The same captured-grant refresh/retirement and task approval fences
+apply. OAuth profile success does not prove the MCP server offers useful tools
+under these scopes: actual GitHub eligibility, rotation and an approved MCP read
+remain separate live acceptance gates, and unsupported tools retain normal
+permission/reconnect errors. No application is registered by this entry.
+
+The separate GitHub repositories preset deliberately requests `repo`,
+`read:user` and `offline_access` for public/private repository read and write.
+Before Save and Sign in, the shared controls disclose that `repo` is broad
+repository and related organization-resource authority, not a selection of
+individual repositories or an OAuth private-read-only permission. PAT and the
+original profile-read entry keep distinct generated packages and local grants.
+A host-owned catalog receipt derives this broader profile only from the
+registered generated folder's reserved canonical path and verified configuration,
+with installed package/version/digest checks. A matching URL, plugin-supplied
+label or renderer field cannot select it. Discovery and secret linking retain
+the captured owner through their waits and the short serialized state commit;
+replaced ownership or a changed displayed profile refuses Save/Begin.
+
+The closed permission profile travels through the existing descriptor, both
+broker request/response projections, persisted grant, refresh and sign-in record.
+Absent legacy profile always means profile-read on hydration. Selected descriptor
+and returned grant profiles must match before a bearer can be attached; known
+extra/missing scopes refuse. New repository consent cannot upgrade an old read
+grant. Reusing one OAuth App may couple GitHub's vendor-side authorization:
+if an old read connection refreshes into broader permissions it requires
+reconnection instead of using them. Separate local entries are not a promise
+of independent vendor consent. A new connection/permission choice requires an
+explicit sign-in and normal task/tool approval, never a replay. No advertised
+scope union, silent installation migration, optional `public_repo` substitution
+or GitHub App installation engine is introduced. Tool/account/org eligibility
+and actual approved private reads/writes remain live acceptance gates; fine-grained
+GitHub Apps are an optional separately selected capability.
+
+The registered GitHub repository connection also has a host-private Actions
+metadata reader for later routine-source integration. Its factory captures the
+host-verified generated component, consented grant/registration, numeric account
+and prepared repository numeric/node IDs; a displayed name or caller reference
+cannot select a grant. Source reads additionally require the host's current
+effective activation witness for that exact MCP component; a missing witness or
+an already disabled/untrusted source refuses before broker/API reads, and late
+reads cannot publish after activation is retired. Application configuration and
+account consent keep their separate registration policy. The broker constructs only fixed GitHub API GETs for
+`/user`, repository identity and completed workflow-run pages, under that exact
+repository-profile grant, with existing User-Agent/API version and strict redirect
+refusal. No gh/PAT fallback, broader profile or arbitrary URL/header is accepted.
+Expiry joins the existing refresh owner and retirement waits out an issued refresh
+write before deletion. Original ownership/generation is checked across reads;
+a known account/repository or permission change invalidates the source. Malformed
+identity/body or unknown access does not prove account change. A rate-limited 403
+or 429 preserves the source with bounded advertised/reset delay, distinct from
+actual permission denial. Broker/transport reads have a 20-second stage bound,
+and the host source caller retains its separate 10-second stage bound.
+
+Metadata is bounded to 100 runs per page, at most 5 selectable pages and 2 MiB raw
+body per response, with closed same-endpoint next-page validation. Only normalized
+run ID, positive attempt, workflow/repository IDs, head/branch, conclusion,
+timestamps and same-repository URL leave the broker; no token, logs or arbitrary
+response body does. It reports the **latest observed completed attempt**, not all
+unseen reruns. This reader does not yet create routine occurrences or start a
+provider. Durable scheduler/catch-up/gap/loop integration and actual live-account
+Actions eligibility remain separate acceptance: a first-seen attempt above 1 or
+attempt-number gap must be held/disclosed unless bounded attempt history proves
+coverage. Existing manual CI-follow-up markers remain manual obligations.
+
+Scopes
+follow the RFC 6749 scope-token grammar, so a URL-shaped scope survives. An
+issuer may grant an access token without a refresh token; such a grant lasts
+as long as the access token and then asks for a new sign-in. Every issuer
+endpoint must be https. The grant lives in the credential broker like a
+provider sign-in; the host keeps only its reference, the descriptor that made
+it and the issuer's host name, in its own state file, and attaches the bearer
+to the launch each time the server connects, refreshed through the broker. A
+grant the broker reports gone (revoked, expired, reused) leaves the launch
+bare, the server answers 401, and Settings shows Sign in again from the
+next status read; a broker that is merely unavailable changes nothing. Sign
+out revokes the grant
+where the issuer allows and forgets it either way; uninstalling the package
+does the same for every sign-in it had. An issuer that offers no client
+registration is refused in plain words, since Octant cannot invent a client
+id; setup must supply one before consent. A configured callback port is never
+replaced with a random port: if busy, sign-in refuses as unavailable. Stop the
+conflicting listener and retry; changing a registered callback requires
+updating the vendor registration and local setup together. This foundation
+supports vendors accepting that exact loopback callback; other callback
+strategies and vendor-specific setup journeys require their own verified slice.
+
+A user/admin-owned confidential registration may reference a client secret in
+the broker's existing MCP credential namespace, including an existing linked
+secret-store pointer. Setup and persisted descriptors carry only that reference,
+the advertised `client_secret_post` or `client_secret_basic` method and the
+configured token endpoint. Discovery must still name the configured issuer,
+and its token endpoint must exactly match the secret's endpoint binding before
+consent. Only the broker resolves the secret at token exchange and refresh;
+refresh retains the reference and endpoint binding across restart and concurrent
+refresh remains coalesced. A missing or locked secret fails without sending a
+token request or deleting a healthy grant; restore the configured secret before
+retrying. No shared confidential secret ships in the app, and no hosted Octant
+confidential-client service is introduced. GitHub's PAT path remains available.
+A server that never asks for a sign-in is reported as such. The
+person's click on Sign in is the acknowledgment: there is no vendor terms
+text for a server they added themselves. A paired device starts, finishes and removes a sign-in as a local window does;
+the grant is still stored only in the host's credential broker (maintainer
+decision, 2026-11-12; built under **Finishing a connector sign-in from a paired
+device** below). A restricted or hub-introduced device can read the last known
+state only without polling the broker, since polling can finish the sign-in and
+store the grant. The release-boundary hold on a connector
+marketplace was lifted by the maintainer on 2026-10-20; the start gates it set
+are met by this section and the rules above.
+
+**Finishing a connector sign-in from a paired device** (built;
+maintainer request, 2026-11-18). The authorization server redirects to the
+exact loopback callback this host registered, which a phone's browser cannot
+reach: on the phone, `127.0.0.1` is the phone. A device the host's own person
+paired finishes the sign-in by one of two flows, chosen by the host when the
+device presses **Sign in**; tokens, the code verifier and any device code
+never leave the host's credential broker either way.
+
+- **Who.** Only a `person-paired-device` principal begins or finishes a
+  sign-in this way, over its signed session on the private listener. A device
+  the hub's roster introduced, an agent grant, a routine and a caller with no
+  session are refused before the broker is asked, as today. The device
+  that begins an attempt is recorded on it (its id, session and credential
+  generation), and only that device may complete it remotely; a local window
+  may still finish any attempt at the loopback callback as it does now.
+- **Device authorization first.** Where the issuer's metadata advertises a
+  `device_authorization_endpoint` and the grant type
+  `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628), and the
+  connector's dialect allows it, the host asks for a device code and the
+  device is shown only the `verification_uri` (or `verification_uri_complete`)
+  and the `user_code`, with the issuer's host name. The verification address
+  must be `https` on the issuer's host or a host its metadata names; anything
+  else falls back to the relay. The broker polls the token endpoint at the
+  issuer's interval, slowing on `slow_down`, until the code's own expiry or 15
+  minutes, whichever is sooner; the `device_code` stays in the broker. The
+  closed dialects keep their profiles: the GitHub OAuth App profile and
+  Google's Desktop app profile exclude device authorization, and Slack's
+  dedicated endpoints offer none, so those three use the relay. A dialect
+  opts in only by its own reviewed change.
+- **Otherwise a one-time relay.** The host begins the ordinary PKCE attempt
+  with its loopback listener and marks it relay-completable for that device.
+  The device opens the authorization address in its own browser; when the
+  browser lands on the unreachable loopback callback, the person copies that
+  address, or shares it to the Octant app, and the device sends it to
+  `POST /api/extensions/mcp-sign-in/relay` with the attempt id. The host
+  accepts it only when:
+  - the attempt is pending, relay-completable, and was begun by this same
+    device, session and credential generation;
+  - the address is exactly the attempt's registered callback (scheme,
+    `127.0.0.1` or the `localhost` the dialect retained, port and path), with
+    no fragment and no user information;
+  - `state` equals the attempt's state (compared in constant time), and the
+    `iss` parameter matches where the dialect requires it;
+  - it arrives within ten minutes of Begin and before the attempt's own
+    consent timeout.
+
+  The broker then takes the code through the same callback acceptor its
+  loopback listener uses, which exchanges it with the verifier it alone holds,
+  stores the grant and closes the listener. The relay is single use: the first
+  accepted callback, at the loopback or by relay, settles the attempt and every
+  later one is refused `sign-in-settled`. A callback that fails a check is
+  refused without settling, at most three times per attempt; the third ends
+  the attempt as failed. An `error` callback (the person declined) is relayed
+  the same way and settles it as denied.
+
+- **What travels and what is kept.** The device sends the callback address
+  once, inside its signed TLS session; the host never logs or journals the
+  address, the code or the state, and the gateway records the route and body
+  size only. The device receives the attempt's status and, for device
+  authorization, the verification address and user code; it never receives a
+  token, a verifier, a device code or a client secret. The journal records
+  the attempt's start, completion, denial, failure and cancellation with the
+  device as the actor and the flow (`device-code` or `relay`), never a code or
+  token. Cancelling a waiting attempt from a device names the device.
+- Rationale: device authorization is preferred because the phone never
+  handles a code at all; the relay exists because most catalog issuers offer
+  no device grant and their registered callback cannot change without the
+  person re-registering the app. Handing the code to the broker's callback
+  acceptor keeps one place that validates a callback, and the PKCE verifier
+  that never leaves the broker makes a code copied from the phone's history
+  useless to anyone else; binding the relay to the device that began the
+  attempt stops another paired device from finishing a sign-in it never
+  started.
+- Rejected: registering the private listener's address as a second callback
+  (it is a LAN or tailnet address with a host-owned certificate the vendor
+  cannot verify, and would need every vendor registration changed); having
+  the host make an HTTP request to its own loopback listener with the relayed
+  code (the listener would then accept a callback whose real source is a
+  phone, blurring its loopback-only rule and the Slack dialect's exact Host
+  check); an embedded web view in the phone app that watches for the redirect
+  (issuers such as Google refuse embedded views, and it would let the app read
+  the person's vendor password); and sending the token to the device for it
+  to hand back (a token never leaves the broker).
+- Residual: the failed callback address, code included, stays in the phone
+  browser's history until the person clears it; it is single use and useless
+  without the verifier. A device-code phishing page could imitate the
+  verification step, so the device always shows the issuer's host name beside
+  the user code.
+
+**Google Workspace connectors.** Gmail, Drive and Calendar are separate
+connections at Google's documented `/mcp/v1` endpoints. Each service has its
+own account consent and offers read-only or read and write permissions. Gmail
+adds drafts and sending through `gmail.compose`. Drive adds changes to files
+authorized for the app through `drive.file`. Calendar adds event changes
+through `calendar.events`. The host requests and checks the exact selected
+scope set whether Google advertises fewer, the same or more scopes. Earlier
+read-only grants retain their scope and adding write scope requires fresh
+consent. Plan requires a read-only Google grant.
+
+Google evaluates each requested action. When its server requires confirmation,
+the host shows the vendor's action details and offered choices, including
+persistent choices when the service permits them. One response carries the
+same tool and arguments and the original opaque state, after the host checks
+the session, account and access again. The state stays in memory on the host.
+Session retirement withdraws the request. A lost or interrupted response can
+leave an uncertain outcome, so the host never retries it automatically.
+See [Google Workspace tool confirmations](https://developers.google.com/workspace/guides/mcp-elicitation).
+
+Google's documented native contract is an agentic **Desktop app** public
+client, PKCE S256, system-browser account selection and a local loopback
+callback. The existing registered-client setup retains that callback and
+stores the client identity separately from account grants. When every saved
+Google Desktop registration names the same compatible client, Client setup
+offers its ID for another Google service. The person saves the setup for that
+service and approves its own account consent. No client secret, hosted Octant
+service or second token store is introduced. The closed
+Google wire adapter within `mcp-authorization` verifies the exact Google resource,
+issuer and authorization/token endpoints, requests `access_type=offline`, and
+refuses broader response scopes or missing scopes at initial consent. A refresh
+may omit an unchanged scope under RFC 6749; a present invalid refresh scope is
+refused. A new interactive sign-in obtains
+the missing refresh grant with account selection and consent; ordinary
+reconnect and restart reuse the broker grant and refresh without opening
+consent. Missing, expired or revoked refresh grants require sign-in again and
+never erase a task or draft. The wire adapter is available through the same
+discovery and broker contract for user-added and plugin MCP servers naming
+those endpoints, not through a catalog-only call into host internals.
+
+Google lists Gmail, Drive and Calendar as generally available (checked
+2026-12-01). Setup requires a Cloud project, the product and MCP APIs, the
+agentic-client setting, consent-screen audience eligibility and any required
+administrator approval. Sensitive and restricted scope verification and any
+required data security review remain separate from endpoint discovery or an
+OAuth exchange. See the [Workspace setup guide](https://developers.google.com/workspace/guides/configure-mcp-servers),
+[native client rules](https://developers.google.com/identity/protocols/oauth2/native-app),
+and the
+[user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/integrations/google-workspace.md).

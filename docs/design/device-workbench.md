@@ -863,3 +863,17 @@ it, under Strict too, and ends when the agent stops it or as soon as the
 thread is archived or deleted, its Project unbound, its folder changed, or
 its ceiling narrowed: Plan, a narrower level, Strict turned on, or its
 sandbox scope or chosen policy no longer current.
+
+## Managed device tools
+
+**Managed device tools.** The iOS Simulator and Android emulator panes ride
+upstream streaming tools (`serve-sim`, `serve-avd`) that Octant vendors as
+pinned, integrity-verified npm releases. Electron main runs them under the
+desktop runtime, never a system Node, and each launch receives only an
+allowlisted environment, never provider keys, tokens, broker credentials, or
+other `OCTANT_*` values. They run unconfined under Octant's signed identity.
+Automatic updates check the npm registry only when the person turns them on in
+Settings › Computer use › Device tool updates (off by default), and never run an upstream installer
+or lifecycle script. OpenCode's managed copy rides the same channel. Packaging,
+signing, staging, resolution, and the streaming attach and fallbacks are
+specified in [Device workbench](#managed-device-tools).

@@ -2896,3 +2896,142 @@ third party and makes a core capability depend on one vendor.
   (maintainer decision, 2026-11-12): the server admits a device the host's own
   person paired and refuses a hub-introduced or restricted one; the paired
   clients do not offer it yet.
+
+## Canvas export destinations
+
+**Canvas export.** A destination plugin contributes an export target through
+`@octant/plugin-api`. The contribution names the formats it accepts. The host
+offers it only when the package is installed, trusted, enabled, and effective;
+a disabled or uninstalled target is omitted, not listed as refused. The server
+renders the Canvas to Markdown or HTML, shows an approval card with that
+payload and the destination, and calls the target only after approval. PNG and
+PDF are drawn in the host's own browser, the one the Canvas preview uses
+([Canvas visuals](canvas-visuals.md)): a card for them names each file
+and its size instead of showing a body, and a destination receives named files
+only if it declared the format. A host with no browser refuses a picture export
+as a value (`unavailable`) before anything is held. The
+call returns a receipt (a link, a path, or a remote id) or a typed refusal.
+A local package declares exactly one `canvas-export-target` component in
+`octant-canvas-export.json`, with a bundled JavaScript entry, its contribution
+and a bounded set of exact HTTPS origins. The host assigns identity, source,
+digest and review; package code runs no installation scripts and receives no
+filesystem, shell or credential authority. Package/component activation is
+resolved in the Canvas's current host, mode, Project and thread scope. Install,
+trust and enablement remain distinct. Duplicate target IDs are omitted.
+
+Executable exports use the portable `canvas-export/1` stdio protocol through a
+host-owned supervised worker; package modules never enter the server process.
+Each invocation gets a fresh process and private temporary directory. The OS
+profile denies ambient host data, direct network, child execution and fork.
+macOS uses the existing deny-default native process boundary; Linux and Windows
+remain host-prohibited until their corresponding boundary is implemented and
+verified. A shared protocol is not evidence of platform confinement.
+
+The reference page-host example includes a local package document naming its
+built `dist/index.mjs`. Bundle the public SDK schemas with the entry before
+installation: an isolated package cannot resolve SDK imports from the host
+checkout. Its endpoint and allowed-origin declaration belong to the reviewed
+package; a worker inherits neither host endpoint environment variables nor
+keys. The installed-example native smoke exercises the real folder loader,
+journal, separate trust and enablement, approval and supervised process with a
+controlled HTTP response. That proves package integration, not a live external
+publication or the packaged window's approval interaction.
+
+Destination descriptions may be synchronous or asynchronous, with a ten-second
+host deadline and an eight-second worker deadline. Inspection/module loading
+and description have no network access. A changed activation or package identity
+invalidates the pending card. The host binds a journal-derived admission revision,
+not the general package state version or catalogue epoch: starting/stopping one
+isolated invocation must neither invalidate itself nor drain sibling invocations.
+Explicit disable/uninstall, integrity holds and uncertain startup cleanup keep
+their ordinary gates, and replay rebuilds the admission revision.
+The approval names the declared HTTPS destinations;
+only the approved export phase may request mediated HTTP operations, with no
+ambient cookies, credentials or authorization headers. The host enforces the
+exact origin, public IP addresses at connection time, bounded requests and
+responses, and no automatic redirect following. It rechecks current activation
+before dispatch and completion. At most eight requests (four in flight) and a
+thirty-second export deadline apply; termination and revocation stop the owned
+process and abort its requests. Failure after possible external effects requires
+checking the destination before retrying; the host never retries automatically.
+
+Each approved export journals its intent (`canvas.export-intent@1`) before the
+destination is called, and its outcome (`canvas.export@1`) after; both are
+rebuilt by replay. When the intent cannot be journaled, nothing is sent and the
+answer is an `unavailable` refusal. When the destination was called but the
+journal could not take the outcome, the answer is `unrecorded` and carries the
+destination's outcome; it is never reported as a failed export. At startup,
+before any export is decided, the host settles every intent with no outcome as
+`unconfirmed`: a restart cut it off mid-delivery, the host cannot read an
+arbitrary destination back to learn whether it published, so it records
+neither success nor failure and never delivers it again. The Canvas's export
+offers list those exports, newest first and at most eight, and the export panel
+says each was not confirmed and asks the person to check the destination before
+exporting again. A later recorded export to the same destination retires the
+notice, and so does the person's Dismiss (`POST
+/api/canvas/export-notice-dismiss`), journaled as
+`canvas.export-notice-dismissed@1` and accepted only from a local window; a
+paired device's dismissal is refused, so a remote client cannot quietly clear
+the host's record of an uncertain publish. Exports journaled before intents
+existed replay as they were. In-app Canvas sharing records no separate intent:
+creating a share is a single journal append with nothing sent off the host
+and is idempotent on its snapshot id, so there is no window in which it can be
+half done. A target that passed activation is still reported honestly as
+`not-connected`, `ready`, or `refused`. A local target may describe the exact
+file it would write, and the card then names that path: approving a card that
+names an existing file is the confirmation to replace it, and a call without
+that confirmation writes a numbered copy beside the file instead of over it.
+The rendered Markdown, HTML, and the artifact preview SVG read numbers through
+the shared Canvas formatter and draw marks to the shared chart specifications
+and the shared squarified treemap layout, so an exported reading matches the
+screen rather than growing a second reading.
+
+**Canvas HTML file.** Save as HTML file and Copy HTML on the Canvas surface are
+not a destination: `POST /api/canvas/html-file` renders the HTML export's
+document for the version the window names, under the same window
+authorization as reading the Canvas (a paired device's read grant included),
+and returns it to that window, which downloads it or puts it on its clipboard.
+No plugin is called, no approval card is held, and nothing is journaled, because
+nothing leaves to anyone but the reader. The file carries its own
+`default-src 'none'` policy and loads nothing; each design's declared images
+that resolve under the version's provenance are written in as `data:` images
+within a per-file image budget, and the file has its own size cap so the answer
+fits the remote gateway. The owning rule is in
+[Canvas: HTML file](#design-block).
+
+The folder destination ships in-tree on that same port, so it is offered,
+approved, and journaled exactly as a plugin's contribution is. Its folder comes
+from the host folder browser — a renderer sends a candidate the host listed, and
+the host resolves the path — and is remembered per Project, with a host-wide
+folder for a thread filed nowhere, in a `canvas.export-folder-changed@1` journal
+frame rebuilt on restart. A folder must be inside the person's home unless the
+standing access-outside-project approval exists, the same rule the artifact
+mirror's global folder follows. Writes are confined to the chosen folder and are
+atomic: a temporary file is renamed into place, so a reader never sees a
+half-written export. The folder is stored by its real path, and a write whose
+folder no longer resolves to that path — because it or a folder above it was
+replaced by a link after it was chosen — is refused rather than followed. The
+user guide's exporting page (`octant-site/docs/guide/export.md`) states the same rules
+for a person.
+
+The GitHub Gist destination ships in-tree on the same port. It reuses the GitHub
+connection Octant already resolved through the `gh` command — the host-managed
+credential, never a token read by this code — so a host with no usable
+connection reports `not-connected` and one whose credential is stored in plain
+text reports `refused`, the same states the other GitHub capabilities report.
+The connection state is read on demand, when an export lists or prepares its
+destinations, and kept until Octant's own GitHub commands report a change; a
+state that cannot offer the gist is read again on the next listing. No GitHub
+call happens at host start. A GitHub refusal other than a rejected credential
+(for example a connection without the `gist` scope) is reported as declined, not
+as GitHub being unreachable. A remote destination can describe more than a file:
+`describeDestination` names the account the export acts as and the audience the
+result will have, and a destination's own note, which the approval card shows
+verbatim. The person chooses `secret` or `public` on the card, the choice
+travels back through the `canvas-export-decision` request into `exportDocument`,
+and the card states plainly that a public result is visible to anyone. A gist is
+Markdown only and one file named from the Canvas title with a `.md` extension;
+the rendered document passes the same secret-and-path filter every exported
+document does, and one that fails it is refused rather than published. The
+receipt is the gist URL and its id, journaled in `canvas.export@1` like any
+other destination's.
