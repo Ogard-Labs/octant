@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   resolveWebRoot,
   runWebCommand,
@@ -108,6 +108,9 @@ function baseOptions(overrides: Partial<WebCommandOptions> = {}): WebCommandOpti
 }
 
 describe("runWebCommand", () => {
+  beforeEach(() => vi.stubEnv("OCTANT_DATA_DIR", undefined));
+  afterEach(() => vi.unstubAllEnvs());
+
   it("injects the persisted service policy store when the caller does not supply one", async () => {
     const attachOrCreateHost = vi.fn(async (options: HostLauncherDependencies) => {
       expect(options.policyStore).toBeDefined();
