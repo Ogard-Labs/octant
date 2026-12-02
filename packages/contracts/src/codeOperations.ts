@@ -1,3 +1,4 @@
+import { MAX_REPO_LESSON_CORRECTION } from "./repoLessons";
 import { OwnerUnlockPrincipal } from "./hubAndSpokes";
 import {
   GuidString,
@@ -1137,7 +1138,10 @@ const UpdateReviewFinding = Schema.Struct({
   findingId: CodeReviewFindingId,
   expectedVersion: AggregateVersion,
   state: Schema.Literals(["open", "resolved", "dismissed"]),
-});
+  note: Schema.optional(boundedNonEmptyText(MAX_REPO_LESSON_CORRECTION)),
+}).check(
+  Schema.makeFilter((command) => command.note === undefined || command.state === "resolved"),
+);
 const PrepareReviewTarget = Schema.Struct({
   kind: Schema.Literal("prepare-review-target"),
   ...OperationScope,
@@ -1849,6 +1853,7 @@ const ReviewFindingResult = Schema.Struct({
   kind: Schema.Literal("review-finding-state"),
   operationId: CodeOperationId,
   finding: CodeReviewFinding,
+  lessonRefusal: Schema.optional(boundedNonEmptyText(2_000)),
 });
 const ProviderTurnResult = Schema.Struct({
   kind: Schema.Literal("provider-turn-state"),

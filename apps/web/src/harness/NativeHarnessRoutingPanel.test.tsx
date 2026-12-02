@@ -316,6 +316,7 @@ describe("NativeHarnessRoutingPanel roles", () => {
       "Implementing role",
       "Reviewing finished work role",
       "Reading images role",
+      "Repository lessons role",
       "Custom agents role",
     ]) {
       expect(screen.getByRole("combobox", { name: resolved })).toBeInTheDocument();
@@ -324,7 +325,6 @@ describe("NativeHarnessRoutingPanel roles", () => {
       "Planning role",
       "Exploring the code role",
       "Thread titles role",
-      "Summaries role",
       "Shortening long threads role",
     ]) {
       expect(screen.queryByRole("combobox", { name: unresolved })).not.toBeInTheDocument();
@@ -1028,7 +1028,7 @@ describe("NativeHarnessRoutingPanel jobs", () => {
     expect(screen.queryByRole("combobox", { name: "Lead role" })).not.toBeInTheDocument();
     // The advisor runs only on its own role, so its Off cannot be bypassed here.
     expect(screen.queryByRole("combobox", { name: "Advisor role" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("combobox", { name: / role$/ })).toHaveLength(5);
+    expect(screen.getAllByRole("combobox", { name: / role$/ })).toHaveLength(6);
 
     await chooseSelectFieldOption(
       user,

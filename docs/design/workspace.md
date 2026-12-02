@@ -1709,7 +1709,9 @@ per-person choice, kept in the browser profile and followed by every mounted vie
 commit diffs apply by asking Git for `-w`. It changes only the diff text: the
 changed-path list, line totals and checkout state token are unchanged.
 Local review findings belong to the Code thread and checkout that supplied the
-comparison. A completed turn's changed-file row opens that file in Review only
+comparison. When the person resolves a finding they can add a correction note
+to propose a [repository lesson](../architecture.md#repository-lessons) in that
+thread. A completed turn's changed-file row opens that file in Review only
 when its recorded checkout is still the thread's binding. Older receipts that
 did not record a checkout say so; a rebind never retargets their files. Review
 shows its current captured comparison for an unversioned receipt. A receipt with a

@@ -30,6 +30,9 @@ import { createImageRouteHandler } from "../image/imageRoutes";
 import { createVideoRouteHandler } from "../video/videoRoutes";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
 import { imageOfferDecisionRules } from "../image/imageOfferDecisionRules";
+import { RepoLessonService } from "../lessons/repoLessonService";
+import { repoLessonRoots } from "../lessons/repoLessonRoots";
+import type { HarnessWiring } from "./harness";
 import { createServiceOfferRouteHandler } from "../offers/serviceOfferRoutes";
 import type { AppleSpeechEngine } from "../speech/appleSpeechEngine";
 import { createSpeechRouteHandler } from "../speech/speechRoutes";
@@ -66,6 +69,7 @@ import { createServerWorkFileListing } from "../serverProjects/serverWorkFiles";
 export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<
     AuthorityWiring,
+    | "codeSessionAuthority"
     | "imageGenerationOffers"
     | "isAuthenticatedPairedDeviceSessionCurrent"
     | "onWindowRevoked"
@@ -81,6 +85,7 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
     ProvidersWiring,
     "credentialResolver" | "imageJobService" | "providerDataDirectory" | "videoJobService"
   > &
+  Pick<HarnessWiring, "completeRepoLesson"> &
   Pick<CodeRuntimeWiring, "routeCodeService"> &
   Pick<CodeWiring, "roots"> &
   Pick<WorkWiring, "workThreadService"> &
@@ -215,7 +220,20 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     readImageGenerationSettings: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings()).imageGeneration,
   };
+  const repoLessons = new RepoLessonService({
+    offers: serviceOffers,
+    root: repoLessonRoots({
+      persistence,
+      code: routeCodeService,
+      codeSessions: deps.codeSessionAuthority,
+      codeRoots: roots,
+      workThreads: workThreadProjection,
+      canOpen: windowCanOpenThread,
+    }),
+    complete: deps.completeRepoLesson,
+  });
   const serviceOfferRoutes = createServiceOfferRouteHandler({
+    lessons: repoLessons,
     offers: serviceOffers,
     rules: {
       ...imageOfferDecisionRules({
@@ -464,6 +482,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     imageRoutes,
     videoRoutes,
     serviceOfferRoutes,
+    repoLessons,
     previewHandoffBridgeRoutes,
     previewRoutes,
     speechRoutes,

@@ -1,3 +1,4 @@
+import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import type {
   ImageGenerationProfileView,
   ServiceOffer,
@@ -12,6 +13,8 @@ export interface OfferCardProps<Offer> {
   readonly keptIn: "project" | "thread";
   readonly busy: boolean;
   readonly decide: (answer: ServiceOfferDecision) => void;
+  readonly repoLesson?: ServiceOfferClient["repoLesson"];
+  readonly onAnswered?: (offerId: string) => void;
 }
 
 /** A listed offer before its payload is read, and where to say the payload is refused. */

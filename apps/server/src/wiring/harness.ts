@@ -1,3 +1,4 @@
+import { createRepoLessonModel } from "../lessons/repoLessonModel";
 import type { ThreadSecretService } from "../threadSecrets/threadSecretService";
 import { configureSandboxNetworkSnapshot } from "../process/sandboxRuntimePolicy";
 import { listServerProjectListeners } from "../serverProjects/serverProjectListeners";
@@ -1281,6 +1282,15 @@ export function wireHarness(deps: HarnessDependencies) {
     protectedSecretPath: (path) => isProtectedSecretPath(path),
     spendCeiling,
   });
+  const completeRepoLesson = createRepoLessonModel({
+    persistence,
+    routing: nativeHarnessRoutingStore,
+    accountUnavailable: automaticModelAccountUnavailable,
+    allowed: deps.isProjectPolicyTargetAllowed,
+    resolveDriver: resolveConfiguredDriver,
+    scratchRoot: harnessWorkDirectory,
+    spend: spendCeiling,
+  });
   const decisionReviewModelPort = createDecisionReviewModelPort({
     persistence,
     store: personMemory,
@@ -1542,6 +1552,7 @@ export function wireHarness(deps: HarnessDependencies) {
     prepareCredentialCommand,
     personMemorySweep,
     decisionReviewModelPort,
+    completeRepoLesson,
     runtimeForgeChanges,
     followUpCreation,
     worktreeBranchSuggestion,

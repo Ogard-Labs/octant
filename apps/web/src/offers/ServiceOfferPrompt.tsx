@@ -72,6 +72,7 @@ const CARDS: Record<ServiceOffer["kind"], () => ListedOfferCard> = {
   "video-generate": offerCard(
     async () => (await import("../video/videoOfferCards")).VideoGenerateOfferCard,
   ),
+  "repo-lesson": offerCard(async () => (await import("./RepoLessonCard")).RepoLessonOfferCard),
   "video-save": offerCard(
     async () => (await import("../video/videoOfferCards")).VideoSaveOfferCard,
   ),
@@ -137,7 +138,10 @@ export function ServiceOfferPrompt(props: {
   // An offer this build cannot show waits for a build that can; the thread's
   // other offers are asked meanwhile.
   const pending = listed?.offers.find(
-    (offer) => CARD_KINDS.has(offer.kind) && !refused.has(String(offer.offerId)),
+    (offer) =>
+      CARD_KINDS.has(offer.kind) &&
+      !refused.has(String(offer.offerId)) &&
+      (offer.kind !== "repo-lesson" || client?.repoLesson !== undefined),
   );
   const Card = pending === undefined ? undefined : CARD_KINDS.get(pending.kind)?.();
   if (
@@ -150,6 +154,14 @@ export function ServiceOfferPrompt(props: {
     return null;
   const message = failure?.offerId === pending.offerId ? failure.message : undefined;
 
+  function forget(offerId: string) {
+    setListed((current) =>
+      current === undefined
+        ? undefined
+        : { ...current, offers: current.offers.filter((offer) => offer.offerId !== offerId) },
+    );
+  }
+
   async function decide(answer: ServiceOfferDecision) {
     if (client === undefined || busy) return;
     setBusy(true);
@@ -160,14 +172,7 @@ export function ServiceOfferPrompt(props: {
         setFailure({ offerId: answer.offerId, message: result.reason });
         return;
       }
-      setListed((current) =>
-        current === undefined
-          ? undefined
-          : {
-              ...current,
-              offers: current.offers.filter((offer) => offer.offerId !== answer.offerId),
-            },
-      );
+      forget(answer.offerId);
     } catch {
       setFailure({
         offerId: answer.offerId,
@@ -181,7 +186,7 @@ export function ServiceOfferPrompt(props: {
   return (
     <Suspense fallback={null}>
       <section
-        aria-label="Asked by the agent"
+        aria-label={pending.kind === "repo-lesson" ? "Repository lesson" : "Asked by the agent"}
         className={`follow-up-cards ${props.className ?? ""}`}
       >
         <Card
@@ -192,6 +197,8 @@ export function ServiceOfferPrompt(props: {
           busy={busy}
           decide={(answer) => void decide(answer)}
           refuse={refuse}
+          repoLesson={client.repoLesson}
+          onAnswered={forget}
         />
         {message === undefined ? null : (
           <OctantAlert className="follow-up-cards__error" tone="danger">

@@ -33,6 +33,8 @@ export interface WorkConfinedWriteRequest {
   /** Permission bits for a created file; the port's private default when absent. */
   readonly createMode?: number;
   readonly bytes: Uint8Array;
+  /** Recheck retained authority just before opening a create or writing the proved file. */
+  readonly current?: () => boolean;
 }
 
 /**
@@ -91,6 +93,7 @@ async function writeCreatedUnderParent(
       await directory.close().catch(() => undefined);
       directory = next;
     }
+    if (request.current?.() === false) return false;
     const created = await directory.openWriteFile(leaf, writeOptions(request, true));
     return await writeOpened(created, request.bytes);
   } catch {

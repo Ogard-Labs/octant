@@ -1410,6 +1410,11 @@ export interface CodeOperationExecuteOptions {
    */
   readonly typedByPerson?: true;
   readonly connectorTransferSignal?: AbortSignal;
+  /** A local window's lesson request, after a newly resolved finding is recorded. */
+  readonly onFindingResolved?: (
+    finding: CodeReviewFinding,
+    note: string,
+  ) => Promise<string | undefined>;
   /** Host-only revocation check; never grants authority or travels on the wire. */
   readonly admissionCurrent?: () => boolean;
   /** Host-owned input preparation, only for a fresh start after checkout authority resolves. */
@@ -2722,6 +2727,24 @@ export class CodeOperationService {
       this.#activateTerminalOutput(command.terminalId, command.operationId, resultCursor + 1);
     } else if (command.kind === "stop-terminal" && result.kind === "terminal-state") {
       this.#deactivateTerminalOutput(command.terminalId);
+    }
+    if (
+      command.kind === "update-review-finding" &&
+      command.note !== undefined &&
+      result.kind === "review-finding-state" &&
+      result.finding.state === "resolved" &&
+      result.finding.version === command.expectedVersion + 1 &&
+      initiator === "user"
+    ) {
+      const lessonRefusal =
+        options.onFindingResolved === undefined
+          ? "Propose a repository lesson from a local window."
+          : await options
+              .onFindingResolved(result.finding, command.note)
+              ?.catch(
+                () => "The finding was resolved. The repository lesson could not be proposed.",
+              );
+      if (lessonRefusal !== undefined) return { ...result, lessonRefusal };
     }
     return result;
   }

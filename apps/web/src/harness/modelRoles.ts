@@ -22,6 +22,7 @@ export const SERVER_RESOLVED_JOBS: ReadonlyArray<NativeHarnessJob> = [
   "implementer",
   "reviewer",
   "image-understanding",
+  "summary",
   "advisor",
   "custom",
 ];
@@ -43,7 +44,7 @@ const HIDDEN_ROLE_PRESENTATIONS: ReadonlyArray<ModelRolePresentation> = [
   {
     id: "smol",
     label: "Small jobs",
-    meaning: "Titles, summaries and shortening long threads. A small, fast model is enough.",
+    meaning: "Turns feedback into a short repository rule for review.",
   },
 ];
 

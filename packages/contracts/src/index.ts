@@ -206,6 +206,7 @@ export * from "./videoGeneration";
 export * from "./videoGenerationOffers";
 export * from "./serviceOfferEnvelope";
 export * from "./serviceOffers";
+export * from "./repoLessons";
 export * from "./agentProfile";
 export * from "./agentRun";
 export * from "./agentRunCanvas";

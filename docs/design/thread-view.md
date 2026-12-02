@@ -536,7 +536,9 @@ jump happens once: after its message has been shown, nothing jumps back to it.
 
 Message timestamps and direct Copy controls share one reserved row. They appear
 on message hover or keyboard focus and stay visible on touch and high-contrast
-interfaces. Revealing them must not move the transcript.
+interfaces. Revealing them must not move the transcript. In a local Work or
+Code thread, the assistant message menu also offers **Teach the repo** for a
+[reviewed repository lesson](../architecture.md#repository-lessons).
 
 The phone shows the row under the thread's newest reply alone, and under
 another message once it is long-pressed where the system says its menu opened

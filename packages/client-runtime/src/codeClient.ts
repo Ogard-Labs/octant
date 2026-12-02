@@ -179,6 +179,7 @@ export interface CodeFileSave {
 }
 
 export interface CodeClient {
+  readonly repoLessonNotes?: true;
   /** `"poll"` when thread events are read without waiting; see `CodeClientOptions`. */
   readonly threadEvents?: "poll";
   readProviderFileReview?(
@@ -486,6 +487,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
   return {
     ...(options.threadEvents === "poll" ? { threadEvents: "poll" as const } : {}),
     providerCloudSessions: createProviderCloudSessionClient(options),
+    ...(options.windowCapability === "" ? {} : { repoLessonNotes: true as const }),
     bootstrap() {
       return request(
         fetch,

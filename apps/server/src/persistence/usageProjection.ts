@@ -4,6 +4,7 @@ import {
   DECISION_REVIEW_REQUEST_SHAPE,
   IMAGE_DESCRIPTION_REQUEST_SHAPE,
   IMAGE_DESCRIPTION_USAGE_AGGREGATE_TYPE,
+  REPO_LESSON_USAGE_AGGREGATE_TYPE,
   DECISION_REVIEW_USAGE_AGGREGATE_TYPE,
   PERSON_MEMORY_REQUEST_SHAPE,
   PERSON_MEMORY_USAGE_AGGREGATE_TYPE,
@@ -76,6 +77,7 @@ export class UsageProjection implements Projection {
       event.aggregateType !== PERSON_MEMORY_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== DECISION_REVIEW_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== IMAGE_DESCRIPTION_USAGE_AGGREGATE_TYPE &&
+      event.aggregateType !== REPO_LESSON_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== THREAD_TITLE_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== PULL_REQUEST_REVIEW_USAGE_AGGREGATE_TYPE
@@ -117,6 +119,7 @@ export class UsageProjection implements Projection {
                 : event.aggregateType === PERSON_MEMORY_USAGE_AGGREGATE_TYPE ||
                     event.aggregateType === DECISION_REVIEW_USAGE_AGGREGATE_TYPE ||
                     event.aggregateType === IMAGE_DESCRIPTION_USAGE_AGGREGATE_TYPE ||
+                    event.aggregateType === REPO_LESSON_USAGE_AGGREGATE_TYPE ||
                     event.aggregateType === THREAD_TITLE_USAGE_AGGREGATE_TYPE
                   ? distilledThreadType(connection, event.aggregateId)
                   : event.aggregateType,

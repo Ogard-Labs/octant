@@ -23,6 +23,7 @@ import {
   REMOTE_SERVER_PROXY_RELAYED_HEADER,
   SHELL_SETTINGS_PATH,
   VISITOR_FETCH_ANSWER_MAX_BYTES,
+  REPO_LESSON_PATH,
   SERVICE_OFFERS_DECIDE_PATH,
   SERVICE_OFFERS_PATH,
   SERVICE_OFFER_DECISION_MAX_BYTES,
@@ -100,6 +101,7 @@ const REMOTE_CONTENT_TYPES = [
 ] as const;
 
 const LOCAL_ONLY_PREFIXES = [
+  REPO_LESSON_PATH,
   "/api/desktop",
   // A window's own shell: its bootstrap, its workspace commands and the two
   // local sessions. The shell settings route beside them is forwarded below.

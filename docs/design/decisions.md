@@ -1081,7 +1081,7 @@ Work never silently becomes Code: a promotion proposal is an offer, and only the
 - A promotion moves focus and tooling, not authority; the new thread takes its own Project's level.
 - A thread never moves from Code to Work; a person forks or starts a new one (maintainer decision, 2026-11-01).
 - A Work Project may opt into a `STATUS.md`, off by default and refused for the default-folder Project.
-- Octant never writes an agent brief into a user folder. Instruction files follow [Provider instruction files](#provider-instruction-files).
+- A person may ask an agent to edit Project instructions or apply a [reviewed repository lesson](../architecture.md#repository-lessons). Instruction files follow [Provider instruction files](#provider-instruction-files).
 
 Status: Built. Detail: [Architecture: Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code).
 
@@ -1876,6 +1876,7 @@ Claude Code reads the person's and the Project's `CLAUDE.md` files in Work and C
 - Where a setting source is off, Octant reads them as text with no authority and appends them to Claude Code's own system prompt; where it is on, Claude Code loads them and Octant adds nothing.
 - The files are bounded and never read through a symlink or import outside their folder. Secret-guarded files are skipped below Full access, and the account's own sign-in files at every level.
 - Under Strict the Project's settings, hooks and `.mcp.json` wait until the person allows the Project's code ([Adding a Project trusts it for every agent](#adding-a-project-trusts-it-for-every-agent)).
+- A Work or Code correction can propose one [repository lesson](../architecture.md#repository-lessons) through the summary job. A local window reviews the exact diff before applying it to the bound root; Plan, stale files and duplicates refuse. The card describes which instruction file the runtime uses where known.
 
 Status: Built. Since: 2026-11-14. Detail: [Architecture: Security and authority](../architecture.md#security-and-authority).
 

@@ -12,6 +12,7 @@ import {
   type CodeProviderFileReviewRequest,
   type CodeProviderFileReviewRead,
 } from "@octant/contracts/code-provider-file-review";
+import type { CodeReviewFinding } from "@octant/contracts";
 import type { CodeOperationExecuteOptions } from "./code/codeOperationService";
 import {
   attachmentPictureResponse,
@@ -679,6 +680,13 @@ export interface CodeRouteService {
 }
 
 export interface CodeRouteDependencies {
+  readonly proposeFindingLesson?: (
+    windowId: WindowId,
+    finding: CodeReviewFinding,
+    note: string,
+    current: () => boolean,
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
   readonly service: CodeRouteService;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
@@ -1343,6 +1351,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           ) {
             dependencies.notePersonSentTurn?.(String(operation.operationId));
           }
+          const proposeFindingLesson = dependencies.proposeFindingLesson;
           const operationResult = decodeCodeOperationResult(
             await dependencies.service.executeOperation(authenticatedWindowId, operation, {
               initiator: operationInitiator,
@@ -1354,6 +1363,21 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               operationInitiator === "user" &&
               !agentGrantSession
                 ? { typedByPerson: true as const, connectorTransferSignal: request.signal }
+                : {}),
+              ...(operation.kind === "update-review-finding" &&
+              operation.note !== undefined &&
+              callerKind === "local-window" &&
+              proposeFindingLesson !== undefined
+                ? {
+                    onFindingResolved: (finding: CodeReviewFinding, note: string) =>
+                      proposeFindingLesson(
+                        authenticatedWindowId,
+                        finding,
+                        note,
+                        () => liveAdmissionCurrent() && admissionCurrent(),
+                        request.signal,
+                      ),
+                  }
                 : {}),
               ...(operation.kind === "start-provider-turn" ||
               // An answer is kept for the session or the Project only while the

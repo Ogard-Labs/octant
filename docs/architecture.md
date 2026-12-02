@@ -2878,8 +2878,7 @@ Work and Code turn is told to follow it and carries the Project's own file as
 keyed standing context; Canvas designs draw with its tokens, which take the
 place of the brand kit when present, and a Canvas that follows it (Canvas
 schema version 28) draws its typed blocks' colours from it. A local window or a device the host's own person paired lists, reads, creates, or saves one (maintainer decision, 2026-11-12), a save replaces only the revision it was opened at, and no read or
-write follows a link. This is product context, not an agent brief: the rule
-below that Octant writes no agent brief is unchanged. See [Project design systems](design/design-systems.md).
+write follows a link. See [Project design systems](design/design-systems.md) for this product context and [Repository lessons](#repository-lessons) for reviewed edits to instruction files.
 
 A Work Project may opt into a **status file**: `STATUS.md` at the top of its
 folder, where the work stands, with dated follow-ups and deadlines. The setting
@@ -2907,8 +2906,8 @@ Work board's follow-up mark, and the inbox's `follow-up-due` attention signal
 read the same file on demand; nothing about its content is journaled. While
 disabled, Octant reads nothing from the folder for this purpose, adds no
 instruction, and writes nothing there; turning the setting off leaves an
-existing file untouched. Octant never writes an agent brief (`AGENTS.md`,
-`CLAUDE.md`, or similar) into a user folder. Claude Code reads the
+existing file untouched. Octant writes an agent brief in a user folder only
+when the person asks for an agent edit or applies a [repository lesson](#repository-lessons). Claude Code reads the
 person's global and the Project's `CLAUDE.md` in Work and Code: it loads them
 itself where its `user` and `project` setting sources are on, and Octant reads
 them as text with no authority only where those sources are off, while the
@@ -2919,6 +2918,31 @@ Codex's own discovery from the repository root down to the Project root
 (maintainer decision, 2026-11-14, replacing the zero `project_doc_max_bytes`
 budget Work threads had). This narrows the always-on behavior the status file
 had at first.
+
+#### Repository lessons
+
+A local window can choose **Teach the repo** on a Work or Code assistant message,
+or add a correction note when resolving a local Code review finding. The host
+asks the configured [summary job](design/model-endpoints.md#model-roles) once
+with the correction, at most 2,000 characters of the message or finding, and
+the root brief's section headings. The call uses the Project's model and data
+rules, account readiness and spend limits, with tools disabled. A refused,
+unavailable or malformed answer leaves an editable rule in the thread.
+
+The proposal appears in the thread and in Needs you. It targets the bound Work
+folder or Code checkout, including its branch when applicable. It chooses
+`AGENTS.md`, falls back to an existing `CLAUDE.md` when `AGENTS.md` is absent,
+or creates a new `AGENTS.md` with `# Agent instructions` and `## Lessons`. The
+card says what the current runtime is known to read. The rule is instruction
+text and carries no additional authority.
+
+A local window edits the proposed line, previews the exact diff, then chooses
+**Apply** or **Dismiss**. Apply is refused in Plan. The host checks the current
+binding, file identity and reviewed contents again before committing the
+confined edit. A changed file requires a fresh review and a duplicate rule is
+refused. Edits preserve the original bytes outside the inserted line and its
+section separators. This action is local, and protected files, runtime homes,
+links and server Project roots are outside its write boundary.
 
 Work never silently becomes Code. When coding work is detected in a Work
 thread, the server records a **promotion proposal**: an offer to continue in

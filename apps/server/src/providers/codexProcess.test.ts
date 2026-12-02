@@ -1474,6 +1474,54 @@ describe("Codex launch confinement", () => {
     expect(prepare).not.toHaveBeenCalled();
   });
 
+  it.skipIf(process.platform !== "darwin")(
+    "lets a confined Code agent edit Project instructions while keeping runtime-home instructions protected",
+    () => {
+      const base = realpathSync(mkdtempSync(join(tmpdir(), "octant-codex-brief-")));
+      const project = join(base, "project");
+      const home = join(base, "home");
+      const account = join(home, ".codex");
+      try {
+        mkdirSync(project);
+        mkdirSync(account, { recursive: true });
+        writeFileSync(join(project, "AGENTS.md"), "Project instructions");
+        writeFileSync(join(account, "AGENTS.md"), "Account instructions");
+        const prepared = prepareCodexLaunch({
+          binaryPath: "/bin/sh",
+          args: [
+            "-c",
+            'printf "%s" "Reviewed project rule" > AGENTS.md && if (printf "%s" "unexpected" > "$CODEX_HOME/AGENTS.md") 2>/dev/null; then exit 10; fi',
+          ],
+          authority: {
+            kind: "thread",
+            root: project,
+            mode: "code",
+            executionPolicy: "approval-gated",
+            strict: true,
+          },
+          environment: { HOME: home, CODEX_HOME: account },
+          confinement: makeProcessConfinementLive({ platform: "darwin" }),
+          platform: "darwin",
+        });
+        if (prepared.status !== "prepared") throw new Error(prepared.failure.message);
+        try {
+          const child = spawnSync(prepared.launch.command, [...prepared.launch.args], {
+            cwd: prepared.launch.cwd,
+            env: prepared.launch.environment,
+            timeout: 5_000,
+          });
+          expect(child.status, child.stderr?.toString()).toBe(0);
+        } finally {
+          prepared.launch.release();
+        }
+        expect(readFileSync(join(project, "AGENTS.md"), "utf8")).toBe("Reviewed project rule");
+        expect(readFileSync(join(account, "AGENTS.md"), "utf8")).toBe("Account instructions");
+      } finally {
+        rmSync(base, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("launches a sandboxed Full access thread inside the profile, writable root and the same egress a guarded thread gets", () => {
     let seen: Parameters<ProcessConfinementPort["prepare"]>[0] | undefined;
     const prepared = prepareCodexLaunch({

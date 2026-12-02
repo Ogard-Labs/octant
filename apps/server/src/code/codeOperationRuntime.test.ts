@@ -19966,6 +19966,42 @@ it("marks a persisted selected review reference before ordinary Code provider re
   }
 });
 
+it("proposes a lesson once after a person's finding resolution succeeds", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const fixture = await capturedReviewFixture({
+    provider: providerDriver(providerConnection(queue)),
+  });
+  const onFindingResolved = vi.fn(async () => undefined);
+  try {
+    const resolve = {
+      kind: "update-review-finding",
+      operationId: operationId(1120),
+      threadId,
+      checkoutId,
+      findingId: fixture.finding.id,
+      expectedVersion: fixture.finding.version,
+      state: "resolved",
+      note: "Use an adapter for this boundary.",
+    } as const;
+    const options = { initiator: "user", onFindingResolved } as const;
+    expect(await fixture.runtime.execute(windowId, resolve, options)).toMatchObject({
+      kind: "review-finding-state",
+      finding: { id: fixture.finding.id, state: "resolved" },
+    });
+    expect(await fixture.runtime.execute(windowId, resolve, options)).toMatchObject({
+      kind: "review-finding-state",
+      finding: { id: fixture.finding.id, state: "resolved" },
+    });
+    expect(onFindingResolved).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: fixture.finding.id, state: "resolved" }),
+      resolve.note,
+    );
+  } finally {
+    await fixture.runtime.close();
+    fixture.close();
+  }
+});
+
 it.each(["changed finding", "purged diff", "wrong thread", "missing taint recorder"] as const)(
   "refuses a review correction with %s before provider reads",
   async (reason) => {

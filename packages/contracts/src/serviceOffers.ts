@@ -17,6 +17,7 @@ import {
   MAX_PENDING_IMAGE_GENERATION_OFFERS,
 } from "./imageGeneration";
 import { ImageGenerationGenerateOffer, ImageGenerationSaveOffer } from "./imageGenerationOffers";
+import { RepoLessonOffer } from "./repoLessons";
 import { ServiceOfferId } from "./serviceOfferEnvelope";
 import { VideoOfferDecision } from "./videoGeneration";
 import { VideoGenerateOffer, VideoSaveOffer } from "./videoGenerationOffers";
@@ -71,6 +72,7 @@ export const ServiceOffer = Schema.Union([
   NarrationOffer,
   VideoGenerateOffer,
   VideoSaveOffer,
+  RepoLessonOffer,
 ]).annotate(personDecides);
 export type ServiceOffer = typeof ServiceOffer.Type;
 

@@ -22,6 +22,7 @@ import {
 import { makeSecretStoreBrokerClient } from "./secretStores/secretStoreBrokerClient";
 import {
   decodeProjectId,
+  decodeImageGenerationScopeId,
   decodeWindowId,
   decodeChatThreadId,
   decodeThreadRetentionThreadId,
@@ -828,6 +829,7 @@ export function startOctantServer(
       prepareCredentialCommand,
       personMemorySweep,
       decisionReviewModelPort,
+      completeRepoLesson,
       runtimeForgeChanges,
       followUpCreation,
       worktreeBranchSuggestion,
@@ -1353,6 +1355,19 @@ export function startOctantServer(
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
     } = yield* wireCodeTooling({
+      proposeFindingLesson: async (windowId, finding, note, current, signal) => {
+        const lesson = await repoLessons.propose(
+          { windowId, local: true, current, signal },
+          {
+            threadKind: "code-thread",
+            scopeId: decodeImageGenerationScopeId(String(finding.threadId)),
+          },
+          finding.summary,
+          note,
+          String(finding.checkoutId),
+        );
+        return lesson.kind === "lesson-refused" ? lesson.reason : undefined;
+      },
       personSentTurns,
       childCodeThreads,
       configuredDriverOptions,
@@ -1887,6 +1902,7 @@ export function startOctantServer(
       imageRoutes,
       videoRoutes,
       serviceOfferRoutes,
+      repoLessons,
       previewHandoffBridgeRoutes,
       previewRoutes,
       speechRoutes,
@@ -1896,6 +1912,8 @@ export function startOctantServer(
       workResearchProjection,
       workResearchRoutes,
     } = wireWorkFiles({
+      codeSessionAuthority,
+      completeRepoLesson,
       isAuthenticatedPairedDeviceSessionCurrent,
       localSpeechEngine,
       speechGates,

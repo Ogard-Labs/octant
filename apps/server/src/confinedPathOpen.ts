@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { closeSync, openSync, readlinkSync, type BigIntStats } from "node:fs";
-import { constants, open, readlink, rename, unlink, type FileHandle } from "node:fs/promises";
+import { closeSync, openSync, readlinkSync, lstatSync, type BigIntStats } from "node:fs";
+import { constants, link, open, readlink, rename, unlink, type FileHandle } from "node:fs/promises";
 
 const darwinNoFollowAny = 0x20000000;
 
@@ -257,4 +257,98 @@ function isEntryName(name: string): boolean {
     name.includes("/") ||
     name.includes("\0")
   );
+}
+
+interface EntryIdentity {
+  readonly device: string;
+  readonly inode: string;
+}
+
+export interface ConfinedFileRevision extends EntryIdentity {
+  readonly changedAt: bigint;
+}
+
+function matchesEntry(stat: BigIntStats, identity: EntryIdentity): boolean {
+  return String(stat.dev) === identity.device && String(stat.ino) === identity.inode;
+}
+
+function matchesRevision(path: string, revision: ConfinedFileRevision): boolean {
+  const stat = lstatSync(path, { bigint: true });
+  return (
+    stat.isFile() &&
+    stat.nlink === 1n &&
+    matchesEntry(stat, revision) &&
+    stat.ctimeNs === revision.changedAt
+  );
+}
+
+/**
+ * Publish a staged file within a proved directory. The last check runs beside
+ * the directory-relative operation. A create uses a hard link's exclusive
+ * install, so an entry that appears during the check cannot be overwritten.
+ * A replacement is atomic to readers; external writers can still race between
+ * the final comparison and the kernel rename.
+ */
+export async function publishConfinedFile(input: {
+  readonly directory: string;
+  readonly root: EntryIdentity;
+  readonly from: string;
+  readonly to: string;
+  readonly staged: ConfinedFileRevision;
+  readonly expected?: ConfinedFileRevision;
+  readonly current: () => boolean;
+}): Promise<void> {
+  const { directory, root, from, to, staged, expected, current } = input;
+  if (!isEntryName(from) || !isEntryName(to)) throw new Error("Invalid confined entry.");
+  if (process.platform === "darwin") {
+    const signature = (file: ConfinedFileRevision) => {
+      const seconds = file.changedAt / 1_000_000_000n;
+      const nanos = String(file.changedAt % 1_000_000_000n).padStart(9, "0");
+      return `${file.device}:${file.inode}:${seconds}.${nanos}:1`;
+    };
+    if (!current()) throw new Error("The confined directory is unavailable.");
+    await new Promise<void>((resolve, reject) =>
+      execFile(
+        "/bin/sh",
+        [
+          "-c",
+          '[ "$(/bin/pwd -P)" = "$1" ] && ' +
+            '[ "$(/usr/bin/stat -f "%d:%i" .)" = "$2" ] && ' +
+            '[ "$(/usr/bin/stat -f "%d:%i:%Fc:%l" -- "$3")" = "$4" ] || exit 1; ' +
+            'if [ -z "$6" ]; then exec /bin/link "$3" "$5"; fi; ' +
+            '[ "$(/usr/bin/stat -f "%d:%i:%Fc:%l" -- "$5")" = "$6" ] || exit 1; ' +
+            'exec /bin/mv -f -h -- "$3" "$5"',
+          "octant-confined-publish",
+          directory,
+          `${root.device}:${root.inode}`,
+          from,
+          signature(staged),
+          to,
+          expected === undefined ? "" : signature(expected),
+        ],
+        { cwd: directory, env: {} },
+        (error) => (error === null ? resolve() : reject(error)),
+      ),
+    );
+    return;
+  }
+  if (process.platform !== "linux") throw new Error("Cannot prove the confined directory.");
+  const held = await openConfinedPath(directory, constants.O_RDONLY | constants.O_DIRECTORY);
+  try {
+    const source = `/proc/self/fd/${held.fd}/${from}`;
+    const destination = `/proc/self/fd/${held.fd}/${to}`;
+    if (
+      !matchesEntry(await held.stat({ bigint: true }), root) ||
+      !current() ||
+      !matchesRevision(source, staged)
+    )
+      throw new Error("The staged file changed.");
+    if (expected === undefined) await link(source, destination);
+    else {
+      if (!matchesRevision(destination, expected)) throw new Error("The reviewed file changed.");
+      await rename(source, destination);
+    }
+  } finally {
+    await held.close().catch(() => undefined);
+  }
 }
