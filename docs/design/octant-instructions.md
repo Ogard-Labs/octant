@@ -52,9 +52,8 @@ guides its choices and grants nothing.
 
 The texts are added to what a provider already reads, never put in its place:
 
-- **No file is written.** Octant never writes the texts into a Project folder,
-  a home folder, `CLAUDE.md`, `AGENTS.md`, or any file a provider reads, the
-  rule Architecture already sets for agent briefs.
+- **These settings travel as context.** To add a rule to the Project's
+  instruction file, review and apply a [repository lesson](../architecture.md#repository-lessons).
 - **No system prompt is replaced.** The texts travel as standing context beside
   the person's message (below), so a provider's own system prompt and its own
   instruction files reach the model exactly as they do outside Octant.

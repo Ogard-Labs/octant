@@ -25,7 +25,13 @@ import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createServiceOfferRouteHandler } from "../offers/serviceOfferRoutes";
 import type { ServiceOfferAnswer } from "../offers/serviceOfferDecision";
 import { ServiceOfferService } from "../offers/serviceOfferService";
-import { RepoLessonService, type RepoLessonRoot } from "./repoLessonService";
+import * as repoLessonFiles from "./repoLessonFile";
+import {
+  RepoLessonService,
+  type RepoLessonAdmission,
+  type RepoLessonRoot,
+  type RepoLessonScope,
+} from "./repoLessonService";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000001");
 const scopeId = decodeImageGenerationScopeId("00000000-0000-4000-8000-000000000002");
@@ -148,6 +154,77 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
       expect(await service.apply(admission, offer.offerId, refreshed.previewId)).toEqual({
         kind: "lesson-applied",
       });
+    });
+
+    it.skipIf(process.getuid?.() === 0)(
+      "refuses to replace a read-only instruction file",
+      async () => {
+        const path = join(folder, "AGENTS.md");
+        const original = "## Conventions\n- Existing rule\n";
+        await writeFile(path, original, { mode: 0o444 });
+        const offer = await proposal();
+        const change = await preview(offer.offerId);
+
+        expect(await service.apply(admission, offer.offerId, change.previewId)).toEqual({
+          kind: "lesson-refused",
+          reason: "Could not safely write AGENTS.md.",
+        });
+        expect(await readFile(path, "utf8")).toBe(original);
+        expect(offers.find(windowId, offer.offerId)).toEqual(offer);
+      },
+    );
+
+    it("keeps a finding's checkout selected through preview and apply", async () => {
+      const linkedCheckout = "linked-checkout";
+      const resolveRoot = vi.fn(
+        async (_window: RepoLessonAdmission, _scope: RepoLessonScope, checkout?: string) =>
+          checkout === linkedCheckout ? { ...root, checkoutId: checkout } : undefined,
+      );
+      service = new RepoLessonService({ offers, root: resolveRoot, complete });
+      expect(
+        await service.propose(admission, scope, "Finding", "Correction", linkedCheckout),
+      ).toEqual({ kind: "lesson-proposed" });
+      const offer = offers.list(windowId, scope)[0];
+      if (offer?.kind !== "repo-lesson") throw new Error("Missing lesson offer.");
+      const change = await preview(offer.offerId);
+      expect(await service.apply(admission, offer.offerId, change.previewId)).toEqual({
+        kind: "lesson-applied",
+      });
+      expect(resolveRoot.mock.calls.map(([, , checkout]) => checkout)).toEqual([
+        linkedCheckout,
+        linkedCheckout,
+        linkedCheckout,
+      ]);
+    });
+
+    it("holds the same proposal while its reviewed edit is being applied", async () => {
+      const offer = await proposal();
+      const change = await preview(offer.offerId);
+      const started = Promise.withResolvers<void>();
+      const proceed = Promise.withResolvers<void>();
+      const write = repoLessonFiles.writeRepoLessonFile;
+      const intercepted = vi
+        .spyOn(repoLessonFiles, "writeRepoLessonFile")
+        .mockImplementationOnce(async (...args) => {
+          started.resolve();
+          await proceed.promise;
+          return await write(...args);
+        });
+      const applying = service.apply(admission, offer.offerId, change.previewId);
+      try {
+        await started.promise;
+        const refusal = {
+          kind: "lesson-refused",
+          reason: "This repository lesson is being applied.",
+        };
+        expect(await service.preview(admission, offer.offerId, "A changed rule.")).toEqual(refusal);
+        expect(await service.dismiss(admission, offer.offerId)).toEqual(refusal);
+      } finally {
+        proceed.resolve();
+        intercepted.mockRestore();
+        await applying;
+      }
+      expect(await applying).toEqual({ kind: "lesson-applied" });
     });
 
     it("offers CLAUDE.md when it is the only brief and refuses normalized duplicates", async () => {

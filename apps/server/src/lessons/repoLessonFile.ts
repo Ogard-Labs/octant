@@ -22,6 +22,8 @@ interface ExistingBrief {
   readonly identity: WorkFileIdentity;
   readonly changedAt: bigint;
   readonly mode: number;
+  readonly uid: number;
+  readonly gid: number;
   readonly text: string;
 }
 
@@ -74,6 +76,8 @@ async function readBrief(root: RepoLessonFileRoot, name: string) {
       identity,
       changedAt: stat.ctimeNs,
       mode: Number(stat.mode & 0o777n),
+      uid: Number(stat.uid),
+      gid: Number(stat.gid),
       text: decoder.decode(bytes),
     } satisfies ExistingBrief;
     return { kind: "found", brief } as const;
@@ -116,7 +120,31 @@ export async function writeRepoLessonFile(
   };
 
   if (!(await stillReviewed())) return "stale";
-  if (isProtectedSecretPath(join(root.path, reviewed.name))) return "refused";
+  const destination = join(root.path, reviewed.name);
+  if (isProtectedSecretPath(destination)) return "refused";
+  const before = reviewed.brief;
+  if (before !== undefined) {
+    // Rename checks the parent directory's permission. Require the normal
+    // write permission on the reviewed file before staging its replacement.
+    const writable = await openConfinedPath(
+      destination,
+      constants.O_WRONLY | constants.O_NONBLOCK,
+    ).catch(() => undefined);
+    if (writable === undefined) return (await stillReviewed()) ? "refused" : "stale";
+    try {
+      const stat = await writable.stat({ bigint: true }).catch(() => undefined);
+      if (
+        stat === undefined ||
+        !stat.isFile() ||
+        stat.nlink !== 1n ||
+        !sameIdentity(before.identity, { device: String(stat.dev), inode: String(stat.ino) }) ||
+        stat.ctimeNs !== before.changedAt
+      )
+        return "stale";
+    } finally {
+      await writable.close().catch(() => undefined);
+    }
+  }
   const bytes = encoder.encode(text);
   if (bytes.byteLength > MAX_BYTES) return "refused";
   const filesystem = liveWorkFilesystem;
@@ -135,7 +163,7 @@ export async function writeRepoLessonFile(
     const source = await readBrief(root, temporary);
     if (source.kind !== "found" || source.brief.text !== text || !rootCurrent(root))
       return "refused";
-    const stagedRevision = await sealStagedFile(stagedPath, source.brief, reviewed.brief?.mode);
+    const stagedRevision = await sealStagedFile(stagedPath, source.brief, before);
     if (stagedRevision === undefined) return "refused";
     const sealedBytes = await readConfinedWorkFile({
       filesystem,
@@ -146,7 +174,6 @@ export async function writeRepoLessonFile(
     });
     if (sealedBytes === undefined || !Buffer.from(bytes).equals(sealedBytes)) return "refused";
     if (!(await stillReviewed())) return "stale";
-    const before = reviewed.brief;
     await publishConfinedFile({
       directory: root.path,
       root: root.identity,
@@ -170,7 +197,7 @@ export async function writeRepoLessonFile(
 async function sealStagedFile(
   path: string,
   staged: ExistingBrief,
-  preserveMode: number | undefined,
+  replace: ExistingBrief | undefined,
 ) {
   const file = await openConfinedPath(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
@@ -183,7 +210,11 @@ async function sealStagedFile(
       info.ctimeNs !== staged.changedAt
     )
       return undefined;
-    if (preserveMode !== undefined && preserveMode !== staged.mode) await file.chmod(preserveMode);
+    if (replace !== undefined) {
+      const changeOwner = replace.uid !== staged.uid || replace.gid !== staged.gid;
+      if (changeOwner) await file.chown(replace.uid, replace.gid);
+      if (changeOwner || replace.mode !== staged.mode) await file.chmod(replace.mode);
+    }
     await file.sync();
     return { ...identity, changedAt: (await file.stat({ bigint: true })).ctimeNs };
   } finally {

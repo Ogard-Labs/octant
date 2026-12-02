@@ -37,6 +37,7 @@ export interface RepoLessonAdmission {
 export interface RepoLessonRoot extends RepoLessonFileRoot {
   readonly binding: string;
   readonly projectId: string;
+  readonly checkoutId?: string;
   readonly branch?: string;
   readonly plan: boolean;
   readonly reading: (name: RepoLessonFileName) => string;
@@ -63,6 +64,8 @@ interface ReviewedLesson {
 
 interface PendingLesson {
   readonly root: RepoLessonRoot;
+  readonly findingCheckout?: string;
+  applying: boolean;
   reviewed?: ReviewedLesson | undefined;
 }
 
@@ -73,6 +76,7 @@ type LessonOffers = Pick<
 
 const MAX_PER_THREAD = 5;
 const availableOnlyLocally = "Review and apply a repository lesson from a local window.";
+const applyingLesson = "This repository lesson is being applied.";
 
 const refusal = (reason: string): RepoLessonResult => ({ kind: "lesson-refused", reason });
 
@@ -100,6 +104,7 @@ interface RepoLessonOptions {
   readonly root: (
     admission: RepoLessonAdmission,
     scope: RepoLessonScope,
+    findingCheckout?: string,
   ) => Promise<RepoLessonRoot | undefined>;
   readonly complete: CompleteRepoLesson;
 }
@@ -162,10 +167,10 @@ export class RepoLessonService {
     correction: string,
     findingCheckout: string | undefined,
   ) {
-    const root = await this.#options.root(admission, scope);
+    const root = await this.#options.root(admission, scope, findingCheckout);
     if (root === undefined || !admission.current())
       return refusal("The thread's local folder is unavailable.");
-    if (findingCheckout !== undefined && root.binding !== findingCheckout) {
+    if (findingCheckout !== undefined && root.checkoutId !== findingCheckout) {
       return refusal("The finding belongs to a different checkout.");
     }
     const file = await readRepoLessonFile(root);
@@ -211,7 +216,11 @@ export class RepoLessonService {
           ...(suggestion === undefined ? {} : { rule: suggestion.rule }),
         });
         id = String(offerId);
-        this.#pending.set(id, { root });
+        this.#pending.set(id, {
+          root,
+          applying: false,
+          ...(findingCheckout === undefined ? {} : { findingCheckout }),
+        });
         return offer;
       },
     });
@@ -229,6 +238,7 @@ export class RepoLessonService {
     if (!admission.local) return refusal(availableOnlyLocally);
     const open = await this.#open(admission, offerId);
     if (open === undefined) return refusal("This repository lesson is unavailable.");
+    if (open.pending.applying) return refusal(applyingLesson);
     open.pending.reviewed = undefined;
     const rule = repoLessonRule(editedRule);
     if (rule === undefined) return refusal("Enter one rule of at most 200 characters.");
@@ -268,6 +278,7 @@ export class RepoLessonService {
     const key = `${open.root.identity.device}:${open.root.identity.inode}`;
     if (this.#writing.has(key)) return refusal("Another repository lesson is being applied here.");
     this.#writing.add(key);
+    open.pending.applying = true;
     try {
       const result = await writeRepoLessonFile(
         {
@@ -289,6 +300,7 @@ export class RepoLessonService {
       this.#options.offers.claim(admission.windowId, offerId)?.settle({ status: "cancelled" });
       return { kind: "lesson-applied" };
     } finally {
+      open.pending.applying = false;
       this.#writing.delete(key);
     }
   }
@@ -298,6 +310,7 @@ export class RepoLessonService {
     const offer = this.#options.offers.find(admission.windowId, offerId);
     if (offer?.kind !== "repo-lesson" || !admission.current())
       return refusal("This repository lesson is unavailable.");
+    if (this.#pending.get(offerId)?.applying === true) return refusal(applyingLesson);
     this.#options.offers.claim(admission.windowId, offerId)?.settle({ status: "cancelled" });
     return { kind: "lesson-dismissed" };
   }
@@ -306,7 +319,7 @@ export class RepoLessonService {
     const offer = this.#options.offers.find(admission.windowId, id);
     const pending = this.#pending.get(id);
     if (offer?.kind !== "repo-lesson" || pending === undefined) return undefined;
-    const root = await this.#options.root(admission, offer);
+    const root = await this.#options.root(admission, offer, pending.findingCheckout);
     if (
       root === undefined ||
       !admission.current() ||

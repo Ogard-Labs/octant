@@ -75,9 +75,8 @@ this sense too.
   rest from the file. A Code turn reads from the folder its runtime works in,
   so a worktree's own `DESIGN.md` is the one it follows. A server Project's
   folder is on another machine, so the host adds nothing and the runtime reads
-  the file there. This is not an agent brief: Octant reads it as product
-  context, writes nothing on its own, and the rule that a Work turn loads no
-  `AGENTS.md` is unchanged.
+  the file there. Octant reads it as product context. Each runtime loads its
+  own [Project instruction files](provider-runtimes.md) independently.
 - **Canvas designs.** `describe` returns `designSystem` (path, name, and
   tokens as `brand`) when the Project's own `DESIGN.md` carries at least one
   token, with guidance to author every design with `theme: "brand"` and those

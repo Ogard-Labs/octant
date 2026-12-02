@@ -2,14 +2,16 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
+  decodeCodeCheckoutId,
   decodeCodeRelativePath,
   decodeCodeThreadId,
   decodeWorkThreadId,
+  type CodeCheckoutIdentity,
   type ProviderDriverKind,
   type RepoLessonFileName,
   type WindowId,
 } from "@octant/contracts";
-import { assignedCodexHome } from "@octant/domain";
+import { assignedCodexHome, threadReachesCheckout } from "@octant/domain";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import type { CodeFileRootAuthorityPort } from "../code/codeService";
 import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
@@ -72,6 +74,7 @@ export function repoLessonRoots(deps: {
   return async (
     admission: RepoLessonAdmission,
     scope: RepoLessonScope,
+    findingCheckout?: string,
   ): Promise<RepoLessonRoot | undefined> => {
     const { windowId } = admission;
     try {
@@ -82,9 +85,14 @@ export function repoLessonRoots(deps: {
         return;
       if (scope.threadKind === "code-thread") {
         const id = decodeCodeThreadId(String(scope.scopeId));
-        const { checkout, thread } = await deps.code.read(windowId, id);
+        const { checkout: primary, thread } = await deps.code.read(windowId, id);
+        const linked = findingCheckout !== undefined && findingCheckout !== String(primary.id);
+        const checkout = linked
+          ? persistence.readCodeCheckout(decodeCodeCheckoutId(findingCheckout))
+          : primary;
         if (
           thread.lifecycle !== "active" ||
+          checkout === undefined ||
           checkout.kind === "remote-root" ||
           checkout.availability !== "available"
         )
@@ -106,26 +114,31 @@ export function repoLessonRoots(deps: {
           return;
         const plan = deps.codeSessions.effectiveThread(windowId, thread).executionPolicy === "plan";
         const branch = checkout.head.kind === "branch" ? String(checkout.head.name) : undefined;
+        const head = checkoutHeadBinding(checkout.head);
         const driver = persistence.readProviderInstance(thread.providerInstanceId)?.driverKind;
         return {
           path: root.rootPath,
           identity: root.rootIdentity,
-          binding: String(checkout.id),
+          binding: JSON.stringify([String(primary.id), String(checkout.id), head]),
+          checkoutId: String(checkout.id),
           projectId: String(thread.projectId),
           ...(branch === undefined ? {} : { branch }),
           plan,
           reading: (name) => readingMessage(driver, "Code", name),
           current: () => {
             const latest = persistence.readCodeThread(id);
-            if (latest?.lifecycle !== "active" || String(latest.checkoutId) !== String(checkout.id))
+            if (
+              latest?.lifecycle !== "active" ||
+              String(latest.checkoutId) !== String(primary.id) ||
+              (linked && !threadReachesCheckout(latest, checkout.id, "git-and-review").reachable)
+            )
               return false;
             const latestCheckout = persistence.readCodeCheckout(checkout.id);
             return (
               proof() &&
               notRuntimeHome(root.rootPath) &&
-              (latestCheckout?.head.kind === "branch"
-                ? String(latestCheckout.head.name)
-                : undefined) === branch &&
+              latestCheckout !== undefined &&
+              checkoutHeadBinding(latestCheckout.head) === head &&
               (deps.codeSessions.effectiveThread(windowId, latest).executionPolicy === "plan") ===
                 plan
             );
@@ -177,6 +190,17 @@ export function repoLessonRoots(deps: {
       return undefined;
     }
   };
+}
+
+function checkoutHeadBinding(head: CodeCheckoutIdentity["head"]): string {
+  switch (head.kind) {
+    case "branch":
+      return `branch:${head.name}`;
+    case "detached":
+      return `detached:${head.oid}`;
+    case "none":
+      return "none";
+  }
 }
 
 function readingMessage(
