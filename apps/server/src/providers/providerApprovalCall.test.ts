@@ -1,3 +1,5 @@
+import { ProviderApprovalCall } from "@octant/contracts";
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
 import { completeOwnerAction, providerApprovalCall } from "./providerApprovalCall";
@@ -65,6 +67,23 @@ describe("the pending call a reviewer judges", () => {
           arguments: { file_path: "/tmp/a.txt", content: `value=${held}` },
         }),
       ).toBeUndefined();
+    } finally {
+      release();
+    }
+  });
+
+  it("trims a near-limit redacted workingDirectory after slicing so it satisfies the contract", () => {
+    const shortSecret = "abc12345";
+    const release = holdSecretValue(shortSecret);
+    try {
+      const call = providerApprovalCall({
+        tool: "Bash",
+        workingDirectory: `/${"w".repeat(4_085)}${shortSecret}`,
+      });
+      expect(call).toBeDefined();
+      expect(call?.workingDirectory).not.toContain(shortSecret);
+      expect(call?.workingDirectory).toBe(call?.workingDirectory?.trim());
+      expect(Schema.decodeUnknownSync(ProviderApprovalCall)(call)).toEqual(call);
     } finally {
       release();
     }

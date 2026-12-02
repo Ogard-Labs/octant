@@ -26,6 +26,8 @@ import { addedAcpAgentProfile } from "./addedAcpAgent";
 import { AcpFailure, type AcpNewSessionResult, type AcpConfigOptionsResult } from "./acpProtocol";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 import type { ManagedToolAnswer, ManagedToolCallContext } from "./managedMcpTools";
+import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
+import { redactProviderRuntimeSecrets } from "./secretRedactingDriver";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000311");
 const otherInstanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000312");
@@ -3642,6 +3644,64 @@ describe("ACP provider driver profile quirks", () => {
         }),
       ),
     );
+  });
+
+  it("delivers the selected ACP option ID when secret redaction rewrites question option labels", async () => {
+    const heldSecret = `acp-held-${"h".repeat(10)}`;
+    const issuedSecret = `acp-issued-${"i".repeat(10)}`;
+    const release = holdSecretValue(heldSecret);
+    noteIssuedSecret(issuedSecret);
+    const { driver, client } = fixture(kilo);
+    const wrapped = redactProviderRuntimeSecrets(driver);
+    try {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* wrapped.acquire({ instanceId, projectRoot, mode: "code" });
+            const runtimeEvents = yield* connection.subscribe;
+            yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+            const waiting = yield* Effect.forkChild(
+              Stream.runCollect(
+                Stream.take(
+                  Stream.filter(runtimeEvents, (item) => item.kind === "user-input-request"),
+                  1,
+                ),
+              ),
+            );
+            client.request({
+              kind: "request",
+              id: "question-provider",
+              method: "session/request_permission",
+              params: {
+                sessionId: "agent-session-1",
+                toolCall: { toolCallId: "question", title: "Pick a profile" },
+                options: [
+                  { optionId: "q0_opt_0", name: `Deploy with ${heldSecret}`, kind: "allow_once" },
+                  { optionId: "q0_opt_1", name: `Deploy with ${issuedSecret}`, kind: "allow_once" },
+                  { optionId: "q0_skip", name: "Skip", kind: "reject_once" },
+                ],
+              },
+            });
+            const [question] = yield* Fiber.join(waiting);
+            if (question?.kind !== "user-input-request") throw new Error("question missing");
+            expect(JSON.stringify(question)).not.toContain(heldSecret);
+            expect(JSON.stringify(question)).not.toContain(issuedSecret);
+            const selectedLabel = question.options[1]?.label;
+            if (selectedLabel === undefined) throw new Error("missing second option label");
+            expect(selectedLabel).not.toBe(question.options[0]?.label);
+            yield* connection.answerUserInput({
+              sessionId,
+              requestId: question.requestId,
+              answer: selectedLabel,
+            });
+            expect(client.respondPermission).toHaveBeenCalledWith("question-provider", "q0_opt_1");
+            yield* connection.stop(sessionId);
+          }),
+        ),
+      );
+    } finally {
+      release();
+    }
   });
 
   it("fails closed on a permission-shaped question from Mistral Vibe and skips it at the agent", async () => {

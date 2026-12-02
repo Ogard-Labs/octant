@@ -1,4 +1,10 @@
-import type { ProviderRuntimeEvent, Questionnaire } from "@octant/contracts";
+import type {
+  ProviderFailure,
+  ProviderQuestionOption,
+  ProviderRuntimeEvent,
+  ProviderSessionId,
+  Questionnaire,
+} from "@octant/contracts";
 import {
   MAX_PROVIDER_CHILD_FINAL_SUMMARY,
   MAX_PROVIDER_PLAN_CHARACTERS,
@@ -61,19 +67,38 @@ const STRUCTURE = [
 ] as const;
 
 const isForgeReference = Schema.is(ThreadForgeReference);
+const REDACTED_FALLBACK = "[redacted secret]";
+const QUESTION_OPTION_LABEL_MAX_LENGTH = 512;
+
+function sliceToCodeUnits(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  const sliced = text.slice(0, maxLength);
+  const last = sliced.charCodeAt(sliced.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? sliced.slice(0, -1) : sliced;
+}
 
 function redactBounded(text: string, maxLength?: number): string {
   const redacted = redactHostSecrets(text);
   if (redacted === text) return text;
   const trimmed = redacted.trim();
-  const safe = trimmed.length === 0 ? "[redacted secret]" : trimmed;
-  return maxLength !== undefined && safe.length > maxLength ? safe.slice(0, maxLength) : safe;
+  const sliced =
+    maxLength !== undefined && trimmed.length > maxLength
+      ? sliceToCodeUnits(trimmed, maxLength)
+      : trimmed;
+  // Slicing an expanded "[redacted secret]" near a field's limit can land on
+  // its internal space, so trim again after slicing to keep Schema.Trimmed valid.
+  const bounded = sliced.trim();
+  if (bounded.length > 0) return bounded;
+  if (maxLength === undefined || maxLength >= REDACTED_FALLBACK.length) {
+    return REDACTED_FALLBACK;
+  }
+  return "[redacted]".slice(0, maxLength);
 }
 
 function redactCitationUrl(url: string): string {
   const redacted = redactHostSecrets(url);
   if (redacted === url) return url;
-  const candidate = redacted.replaceAll("[redacted secret]", "redacted");
+  const candidate = redacted.replaceAll(REDACTED_FALLBACK, "redacted").trim();
   try {
     const parsed = new URL(candidate);
     if (
@@ -89,6 +114,116 @@ function redactCitationUrl(url: string): string {
     // Fall through to safe redacted URL.
   }
   return "https://redacted.invalid";
+}
+
+interface RedactedQuestionOptions {
+  readonly options: ReadonlyArray<ProviderQuestionOption>;
+  readonly changed: boolean;
+  readonly displayedToOriginal: ReadonlyMap<string, string>;
+}
+
+/**
+ * Redacts question option labels while keeping every distinct choice
+ * addressable back to its original provider identity. Unchanged options keep
+ * their exact labels; redacted options that collide with an unchanged label or
+ * with another redacted option receive a bounded numeric suffix.
+ */
+function redactQuestionOptions(
+  options: ReadonlyArray<ProviderQuestionOption>,
+): RedactedQuestionOptions {
+  const base = options.map((option) => ({
+    option,
+    label: redactBounded(option.label, QUESTION_OPTION_LABEL_MAX_LENGTH),
+    description:
+      option.description === undefined ? undefined : redactBounded(option.description, 2_000),
+  }));
+  const reserved = new Map<string, string>();
+  for (const entry of base) {
+    if (entry.label === entry.option.label) {
+      reserved.set(entry.label, entry.option.label);
+    }
+  }
+  let changed = false;
+  const displayedToOriginal = new Map<string, string>();
+  const redactedOptions = base.map(({ option, label: baseLabel, description }) => {
+    let label = baseLabel;
+    if (baseLabel !== option.label) {
+      const existing = reserved.get(label);
+      if (existing !== undefined && existing !== option.label) {
+        for (let count = 2; ; count += 1) {
+          const suffix = ` (${String(count)})`;
+          const prefix = sliceToCodeUnits(
+            baseLabel,
+            QUESTION_OPTION_LABEL_MAX_LENGTH - suffix.length,
+          ).trimEnd();
+          const candidate = prefix.length > 0 ? `${prefix}${suffix}` : `[redacted]${suffix}`;
+          const takenBy = reserved.get(candidate);
+          if (takenBy === undefined || takenBy === option.label) {
+            label = candidate;
+            break;
+          }
+        }
+      }
+      reserved.set(label, option.label);
+      displayedToOriginal.set(label, option.label);
+    }
+    if (label === option.label && description === option.description) return option;
+    changed = true;
+    return {
+      label,
+      ...(description === undefined ? {} : { description }),
+    };
+  });
+  return { options: redactedOptions, changed, displayedToOriginal };
+}
+
+type UserInputRequestEvent = Extract<ProviderRuntimeEvent, { readonly kind: "user-input-request" }>;
+
+function redactUserInputRequestEvent(event: UserInputRequestEvent): {
+  readonly event: UserInputRequestEvent;
+  readonly displayedToOriginal: ReadonlyMap<string, string>;
+} {
+  const prompt = redactBounded(event.prompt);
+  const {
+    options,
+    changed: optionsChanged,
+    displayedToOriginal,
+  } = redactQuestionOptions(event.options);
+  const questionnaire =
+    event.questionnaire === undefined ? undefined : redactQuestionnaire(event.questionnaire);
+  if (prompt === event.prompt && !optionsChanged && questionnaire === event.questionnaire) {
+    return { event, displayedToOriginal };
+  }
+  return {
+    event: {
+      ...event,
+      prompt,
+      options,
+      ...(questionnaire === undefined ? {} : { questionnaire }),
+    },
+    displayedToOriginal,
+  };
+}
+
+function isTerminalRuntimeEvent(event: ProviderRuntimeEvent): boolean {
+  return (
+    event.kind === "completed" ||
+    event.kind === "failed" ||
+    event.kind === "interrupted" ||
+    event.kind === "waiting"
+  );
+}
+
+function redactAnswerFailure(
+  failure: ProviderFailure,
+  translated: string | undefined,
+): ProviderFailure {
+  const withoutOriginal =
+    translated !== undefined && translated.length > 0 && failure.message.includes(translated)
+      ? failure.message.replaceAll(translated, REDACTED_FALLBACK)
+      : failure.message;
+  const message = redactBounded(withoutOriginal);
+  return message === failure.message ? failure : { ...failure, message };
 }
 
 function redactQuestionnaire(questionnaire: Questionnaire): Questionnaire {
@@ -195,32 +330,8 @@ function redactTargetedRuntimeEvent(event: ProviderRuntimeEvent): ProviderRuntim
         ...(reason === undefined ? {} : { reason }),
       };
     }
-    case "user-input-request": {
-      const prompt = redactBounded(event.prompt);
-      let optionsChanged = false;
-      const options = event.options.map((option) => {
-        const label = redactBounded(option.label, 512);
-        const description =
-          option.description === undefined ? undefined : redactBounded(option.description, 2_000);
-        if (label === option.label && description === option.description) return option;
-        optionsChanged = true;
-        return {
-          label,
-          ...(description === undefined ? {} : { description }),
-        };
-      });
-      const questionnaire =
-        event.questionnaire === undefined ? undefined : redactQuestionnaire(event.questionnaire);
-      if (prompt === event.prompt && !optionsChanged && questionnaire === event.questionnaire) {
-        return event;
-      }
-      return {
-        ...event,
-        prompt,
-        options,
-        ...(questionnaire === undefined ? {} : { questionnaire }),
-      };
-    }
+    case "user-input-request":
+      return redactUserInputRequestEvent(event).event;
     case "citation": {
       const sourceTitle = redactBounded(event.sourceTitle, 512);
       const sourceUrl = redactCitationUrl(event.sourceUrl);
@@ -303,12 +414,115 @@ export function redactProviderRuntimeSecrets(driver: ProviderDriver): ProviderDr
   return {
     ...driver,
     acquire: (input) =>
-      driver.acquire(input).pipe(
-        Effect.map((connection) => ({
+      Effect.gen(function* () {
+        const connection = yield* driver.acquire(input);
+        // Private displayed-label -> original-label translation for pending
+        // user-input requests whose option labels changed under redaction.
+        // Cleared as soon as answered, when the turn ends, when the session
+        // stops, or when the connection scope closes.
+        const pendingQuestionAnswers = new Map<string, Map<string, ReadonlyMap<string, string>>>();
+        const answeredQuestionIds = new Map<string, Set<string>>();
+        const clearSession = (sessionId: ProviderSessionId): void => {
+          const key = String(sessionId);
+          pendingQuestionAnswers.delete(key);
+          answeredQuestionIds.delete(key);
+        };
+        const clearQuestion = (sessionId: ProviderSessionId, requestId: string): void => {
+          const key = String(sessionId);
+          const sessionQuestions = pendingQuestionAnswers.get(key);
+          if (sessionQuestions === undefined || !sessionQuestions.delete(requestId)) return;
+          if (sessionQuestions.size === 0) pendingQuestionAnswers.delete(key);
+          let answered = answeredQuestionIds.get(key);
+          if (answered === undefined) {
+            answered = new Set();
+            answeredQuestionIds.set(key, answered);
+          }
+          answered.add(requestId);
+        };
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            pendingQuestionAnswers.clear();
+            answeredQuestionIds.clear();
+          }),
+        );
+
+        const observeEvent = (event: ProviderRuntimeEvent): ProviderRuntimeEvent => {
+          if (isTerminalRuntimeEvent(event)) {
+            clearSession(event.sessionId);
+          }
+          if (event.kind === "user-input-request") {
+            const { event: redacted, displayedToOriginal } = redactUserInputRequestEvent(event);
+            if (displayedToOriginal.size > 0) {
+              const sessionKey = String(event.sessionId);
+              if (!answeredQuestionIds.get(sessionKey)?.has(event.requestId)) {
+                let sessionQuestions = pendingQuestionAnswers.get(sessionKey);
+                if (sessionQuestions === undefined) {
+                  sessionQuestions = new Map();
+                  pendingQuestionAnswers.set(sessionKey, sessionQuestions);
+                }
+                if (!sessionQuestions.has(event.requestId)) {
+                  sessionQuestions.set(event.requestId, displayedToOriginal);
+                }
+              }
+            }
+            return redacted;
+          }
+          return redactProviderRuntimeEvent(event);
+        };
+
+        const forceStop = connection.forceStop;
+        return {
           ...connection,
           subscribe: connection.subscribe.pipe(
-            Effect.map((events) => events.pipe(Stream.map(redactProviderRuntimeEvent))),
+            Effect.map((events) => events.pipe(Stream.map(observeEvent))),
           ),
+          start: (startInput) =>
+            Effect.sync(() => clearSession(startInput.sessionId)).pipe(
+              Effect.andThen(() => connection.start(startInput)),
+            ),
+          resume: (resumeInput) =>
+            Effect.sync(() => clearSession(resumeInput.sessionId)).pipe(
+              Effect.andThen(() => connection.resume(resumeInput)),
+            ),
+          interrupt: (sessionId) =>
+            connection
+              .interrupt(sessionId)
+              .pipe(Effect.tap(() => Effect.sync(() => clearSession(sessionId)))),
+          stop: (sessionId) =>
+            connection
+              .stop(sessionId)
+              .pipe(Effect.ensuring(Effect.sync(() => clearSession(sessionId)))),
+          ...(forceStop === undefined
+            ? {}
+            : {
+                forceStop: (sessionId) =>
+                  forceStop(sessionId).pipe(
+                    Effect.ensuring(Effect.sync(() => clearSession(sessionId))),
+                  ),
+              }),
+          answerUserInput: (answer) =>
+            Effect.suspend(() => {
+              const sessionKey = String(answer.sessionId);
+              const translated = pendingQuestionAnswers
+                .get(sessionKey)
+                ?.get(answer.requestId)
+                ?.get(answer.answer);
+              const forwarded =
+                translated === undefined ? answer : { ...answer, answer: translated };
+              return connection.answerUserInput(forwarded).pipe(
+                Effect.tap(() =>
+                  Effect.sync(() => clearQuestion(answer.sessionId, answer.requestId)),
+                ),
+                Effect.tapError((failure) =>
+                  Effect.sync(() => {
+                    if (failure.category !== "invalid-configuration") {
+                      clearQuestion(answer.sessionId, answer.requestId);
+                    }
+                  }),
+                ),
+                Effect.mapError((failure) => redactAnswerFailure(failure, translated)),
+              );
+            }),
           answerTool: (answer) => {
             const resultJson = redactHostSecretsInJson(
               answer.resultJson,
@@ -318,7 +532,7 @@ export function redactProviderRuntimeSecrets(driver: ProviderDriver): ProviderDr
               resultJson === answer.resultJson ? answer : { ...answer, resultJson },
             );
           },
-        })),
-      ),
+        };
+      }),
   };
 }

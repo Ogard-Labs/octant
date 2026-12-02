@@ -2,11 +2,12 @@ import {
   decodeProviderInstanceId,
   decodeProviderRuntimeEvent,
   decodeProviderSessionId,
+  Questionnaire,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import { SECRET_REDACTION } from "@octant/domain/secret-guard-policy";
-import type { ProviderDriver } from "@octant/provider-sdk/driver";
-import { Effect, Stream } from "effect";
+import type { ProviderDriver, ProviderUserInputAnswer } from "@octant/provider-sdk/driver";
+import { Effect, Exit, Queue, Schema, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import { holdSecretValue, noteIssuedSecret } from "../process/secretRedaction";
 import { redactProviderRuntimeSecrets } from "./secretRedactingDriver";
@@ -393,6 +394,273 @@ describe("secret redaction at the driver boundary", () => {
       expect(parsed.output).toContain(SECRET_REDACTION);
     } finally {
       release();
+    }
+  });
+
+  it("trims bounded redacted fields after slicing so expanded short secrets still decode cleanly", async () => {
+    const shortSecret = "abc12345";
+    const release = holdSecretValue(shortSecret);
+    try {
+      const events = await collect(
+        redactProviderRuntimeSecrets(
+          fixture([
+            event({
+              kind: "user-input-request",
+              requestId: "req-bounded",
+              prompt: `Confirm ${shortSecret}`,
+              options: [
+                {
+                  label: `${"o".repeat(502)}${shortSecret}`,
+                  description: `${"d".repeat(1_990)}${shortSecret}`,
+                },
+              ],
+              questionnaire: {
+                questions: [
+                  {
+                    id: "q1",
+                    // 54 x's + 8-char secret expands to 71 chars; slicing at 64 lands inside "[redacted ".
+                    header: `${"x".repeat(54)}${shortSecret}`,
+                    prompt: `${"p".repeat(1_014)}${shortSecret}`,
+                    selection: "single",
+                    options: [
+                      {
+                        id: "o1",
+                        label: `${"l".repeat(246)}${shortSecret}`,
+                        description: `${"k".repeat(502)}${shortSecret}`,
+                      },
+                    ],
+                  },
+                ],
+              },
+            }),
+            event({
+              kind: "outside-content-read",
+              toolCallId: "tc-bounded",
+              toolName: "web_fetch",
+              source: "web-fetch",
+              target: `${"t".repeat(1_014)}${shortSecret}`,
+            }),
+            event({
+              kind: "child-agent-activity",
+              childAgentId: "child-bounded",
+              status: "completed",
+              task: `${"a".repeat(1_014)}${shortSecret}`,
+              summary: `Summary ${shortSecret}`,
+              finalSummary: `${"f".repeat(2_038)}${shortSecret}`,
+            }),
+            event({
+              kind: "review-verdict",
+              verdict: "deny",
+              argument: `${"g".repeat(1_014)}${shortSecret}`,
+              reason: `${"r".repeat(270)}${shortSecret}`,
+            }),
+            event({
+              kind: "citation",
+              citationId: "cit-bounded",
+              sourceTitle: `${"s".repeat(502)}${shortSecret}`,
+              sourceUrl: `https://example.com/docs?k=${shortSecret}`,
+            }),
+            event({
+              kind: "research-started",
+              researchId: "res-bounded",
+              query: `${"q".repeat(2_038)}${shortSecret}`,
+              backend: "provider-native",
+            }),
+          ]),
+        ),
+      );
+
+      expect(JSON.stringify(events)).not.toContain(shortSecret);
+      for (const item of events) {
+        expect(decodeProviderRuntimeEvent(item)).toEqual(item);
+      }
+      const userInput = events[0];
+      expect(userInput?.kind).toBe("user-input-request");
+      if (userInput?.kind === "user-input-request" && userInput.questionnaire !== undefined) {
+        expect(Schema.decodeUnknownSync(Questionnaire)(userInput.questionnaire)).toEqual(
+          userInput.questionnaire,
+        );
+        const header = userInput.questionnaire.questions[0]?.header;
+        expect(header).toBe(`${"x".repeat(54)}[redacted`);
+        expect(header).toBe(header?.trim());
+      }
+    } finally {
+      release();
+    }
+  });
+
+  it("translates redacted question option labels back to their original identity and clears them after use", async () => {
+    const firstSecret = `first-secret-${"a".repeat(8)}`;
+    const secondSecret = `second-secret-${"b".repeat(8)}`;
+    const releaseFirst = holdSecretValue(firstSecret);
+    const releaseSecond = holdSecretValue(secondSecret);
+    const receivedAnswers: ProviderUserInputAnswer[] = [];
+    let failWithSecret = false;
+
+    const baseDriver = {
+      kind: "kilo",
+      probe: () => Effect.fail({ category: "unavailable", message: "not used" }),
+      acquire: () =>
+        Effect.gen(function* () {
+          const queue = yield* Queue.unbounded<ProviderRuntimeEvent>();
+          return {
+            subscribe: Effect.succeed(Stream.fromQueue(queue)),
+            start: () => Effect.succeed({ sessionId }),
+            resume: () => Effect.succeed({ sessionId }),
+            send: (turn: { readonly prompt: string }) =>
+              Effect.gen(function* () {
+                if (turn.prompt === "ask-collision") {
+                  yield* Queue.offer(
+                    queue,
+                    event({
+                      kind: "user-input-request",
+                      requestId: "req-collision",
+                      prompt: "Choose a credential option",
+                      options: [
+                        { label: `Use ${firstSecret}` },
+                        { label: `Use ${secondSecret}` },
+                        { label: `Use ${SECRET_REDACTION}` },
+                        { label: "Skip" },
+                      ],
+                    }),
+                  );
+                } else if (turn.prompt === "ask-fail") {
+                  yield* Queue.offer(
+                    queue,
+                    event({
+                      kind: "user-input-request",
+                      requestId: "req-fail",
+                      prompt: "Choose again",
+                      options: [{ label: `Use ${firstSecret}` }],
+                    }),
+                  );
+                } else if (turn.prompt === "finish") {
+                  yield* Queue.offer(queue, event({ kind: "completed" }));
+                }
+              }),
+            interrupt: () => Effect.void,
+            stop: () => Effect.void,
+            answerApproval: () => Effect.void,
+            answerUserInput: (input: ProviderUserInputAnswer) =>
+              Effect.suspend(() => {
+                receivedAnswers.push(input);
+                if (failWithSecret) {
+                  return Effect.fail({
+                    category: "protocol" as const,
+                    message: `Rejected option ${input.answer}`,
+                  });
+                }
+                return Effect.void;
+              }),
+            answerTool: () => Effect.void,
+          };
+        }),
+    } as unknown as ProviderDriver;
+
+    try {
+      const wrapped = redactProviderRuntimeSecrets(baseDriver);
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* wrapped.acquire({
+              instanceId,
+              projectRoot: "/tmp/octant-test",
+            });
+            const events = yield* connection.subscribe;
+
+            // Emit colliding secret options alongside an unchanged literal "[redacted secret]" option.
+            yield* connection.send({
+              sessionId,
+              prompt: "ask-collision",
+              attachments: [],
+              tools: [],
+            });
+            const [firstQuestion] = yield* Stream.runCollect(Stream.take(events, 1));
+            expect(firstQuestion?.kind).toBe("user-input-request");
+            if (firstQuestion?.kind !== "user-input-request") throw new Error("question missing");
+            expect(decodeProviderRuntimeEvent(firstQuestion)).toEqual(firstQuestion);
+            expect(JSON.stringify(firstQuestion)).not.toContain(firstSecret);
+            expect(JSON.stringify(firstQuestion)).not.toContain(secondSecret);
+
+            const labels = firstQuestion.options.map((option) => option.label);
+            // All displayed labels are distinct, and the unchanged option keeps its exact label.
+            expect(new Set(labels).size).toBe(4);
+            expect(labels[2]).toBe(`Use ${SECRET_REDACTION}`);
+            expect(labels[3]).toBe("Skip");
+
+            const secondDisplayed = labels[1];
+            if (secondDisplayed === undefined) throw new Error("missing second label");
+            yield* connection.answerUserInput({
+              sessionId,
+              requestId: "req-collision",
+              answer: secondDisplayed,
+            });
+            expect(receivedAnswers[0]?.answer).toBe(`Use ${secondSecret}`);
+
+            // Entry was cleared on answer: sending the displayed label again does not re-translate.
+            yield* connection.answerUserInput({
+              sessionId,
+              requestId: "req-collision",
+              answer: secondDisplayed,
+            });
+            expect(receivedAnswers[1]?.answer).toBe(secondDisplayed);
+
+            // Answer error messages never leak the translated original secret even if the driver echoes it.
+            yield* connection.send({
+              sessionId,
+              prompt: "ask-fail",
+              attachments: [],
+              tools: [],
+            });
+            const [secondQuestion] = yield* Stream.runCollect(Stream.take(events, 1));
+            if (secondQuestion?.kind !== "user-input-request") throw new Error("question missing");
+            const failDisplayed = secondQuestion.options[0]?.label;
+            if (failDisplayed === undefined) throw new Error("missing fail label");
+            failWithSecret = true;
+            const exit = yield* Effect.exit(
+              connection.answerUserInput({
+                sessionId,
+                requestId: "req-fail",
+                answer: failDisplayed,
+              }),
+            );
+            expect(Exit.isFailure(exit)).toBe(true);
+            if (Exit.isFailure(exit)) {
+              expect(String(exit.cause)).not.toContain(firstSecret);
+              expect(String(exit.cause)).toContain(SECRET_REDACTION);
+            }
+            failWithSecret = false;
+
+            // Unanswered mappings are cleared when the turn finishes.
+            yield* connection.send({
+              sessionId,
+              prompt: "ask-collision",
+              attachments: [],
+              tools: [],
+            });
+            const [thirdQuestion] = yield* Stream.runCollect(Stream.take(events, 1));
+            if (thirdQuestion?.kind !== "user-input-request") throw new Error("question missing");
+            yield* connection.send({
+              sessionId,
+              prompt: "finish",
+              attachments: [],
+              tools: [],
+            });
+            yield* Stream.runCollect(Stream.take(events, 1));
+            const clearedLabel = thirdQuestion.options[0]?.label;
+            if (clearedLabel === undefined) throw new Error("missing cleared label");
+            yield* connection.answerUserInput({
+              sessionId,
+              requestId: "req-collision",
+              answer: clearedLabel,
+            });
+            expect(receivedAnswers.at(-1)?.answer).toBe(clearedLabel);
+          }),
+        ),
+      );
+    } finally {
+      releaseFirst();
+      releaseSecond();
     }
   });
 });

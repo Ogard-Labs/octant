@@ -163,6 +163,14 @@ export function providerApprovalCall(input: {
     text = undefined;
   }
   const workingDirectory = input.workingDirectory?.trim();
+  const redactedWorkingDirectory =
+    workingDirectory === undefined || workingDirectory.length === 0
+      ? undefined
+      : (() => {
+          const trimmed = redactSecretShaped(redactHostSecrets(workingDirectory)).trim();
+          const bounded = (trimmed.length <= 4_096 ? trimmed : trimmed.slice(0, 4_096)).trim();
+          return bounded.length > 0 ? bounded : "[redacted secret]";
+        })();
   const ownerAction =
     input.tool === "Bash" && input.ownerShell !== true ? undefined : completeOwnerAction(input);
   return {
@@ -171,10 +179,8 @@ export function providerApprovalCall(input: {
     ...(text === undefined || text === "{}"
       ? {}
       : { input: text.slice(0, MAX_PROVIDER_APPROVAL_CALL_INPUT_LENGTH) }),
-    ...(workingDirectory === undefined || workingDirectory.length === 0
+    ...(redactedWorkingDirectory === undefined
       ? {}
-      : {
-          workingDirectory: redactSecretShaped(redactHostSecrets(workingDirectory)).slice(0, 4_096),
-        }),
+      : { workingDirectory: redactedWorkingDirectory }),
   };
 }

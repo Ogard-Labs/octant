@@ -326,7 +326,12 @@ export function createNativeHarnessTools(
         } catch {
           // An unparseable input still counts as a call; the name is its summary.
         }
-        const redactedSummary = redactHostSecrets(summary);
+        const redactedSummary = redactHostSecrets(summary).trim();
+        const boundedSummary = (
+          redactedSummary.length > MAX_TOOL_SUMMARY_LENGTH
+            ? redactedSummary.slice(0, MAX_TOOL_SUMMARY_LENGTH)
+            : redactedSummary
+        ).trim();
         const detail = detailFor(toolName, inputJson, redactedResult);
         const redactedDetail = detail === undefined ? undefined : redactHostSecrets(detail);
         options.observe({
@@ -334,10 +339,7 @@ export function createNativeHarnessTools(
             ? {}
             : { detail: redactedDetail.slice(0, MAX_NATIVE_HARNESS_TOOL_DETAIL) }),
           name: toolName,
-          summary:
-            redactedSummary.length > MAX_TOOL_SUMMARY_LENGTH
-              ? redactedSummary.slice(0, MAX_TOOL_SUMMARY_LENGTH)
-              : redactedSummary,
+          summary: boundedSummary.length > 0 ? boundedSummary : toolName,
           status:
             outcome.isError === true ? (outcome.refused === true ? "refused" : "failed") : "ok",
           durationMs: Math.max(0, Date.now() - startedAt),

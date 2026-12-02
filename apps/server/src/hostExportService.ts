@@ -668,11 +668,13 @@ function redactProjectMemory(view: ProjectMemoryView): ProjectMemoryView {
 }
 
 function redactBoundedTrimmed(text: string, maxCharacters: number): string {
-  const redacted = redactHostSecrets(text);
+  const redacted = redactHostSecrets(text).trim();
   const bounded = (
     redacted.length <= maxCharacters ? redacted : redacted.slice(0, maxCharacters)
   ).trim();
-  return bounded.length > 0 ? bounded : "[redacted secret]".slice(0, maxCharacters);
+  if (bounded.length > 0) return bounded;
+  if (maxCharacters >= "[redacted secret]".length) return "[redacted secret]";
+  return "[redacted]".slice(0, maxCharacters);
 }
 
 function redactPersonMemoryEntry(
