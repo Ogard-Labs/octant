@@ -2980,4 +2980,271 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       await screen.findByRole("heading", { name: "Version Four Agent Update" }),
     ).toBeInTheDocument();
   });
+
+  it("flushes Design Studio edits immediately on Cmd+S in both inline and dialog modes", async () => {
+    let latestVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Octant Studio</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    const reviseDocument = vi.fn(
+      async (request: {
+        readonly versionId: typeof readyVersion.version.versionId;
+        readonly blocks: typeof readyVersion.version.definition.blocks;
+        readonly title: string;
+      }) => {
+        latestVersion = {
+          ...latestVersion,
+          version: {
+            ...latestVersion.version,
+            versionId: request.versionId,
+            sequence: latestVersion.version.sequence + 1,
+            definition: {
+              ...latestVersion.version.definition,
+              title: request.title,
+              blocks: [...request.blocks],
+            },
+          },
+        };
+        return {
+          kind: "accepted" as const,
+          canvasId: canvasTab.canvasId,
+          versionId: request.versionId,
+          sequence: latestVersion.version.sequence,
+        };
+      },
+    );
+    const client = {
+      ...createCanvasClient(latestVersion),
+      get: vi.fn(async () => latestVersion),
+      history: vi.fn(async () => ({
+        kind: "ready" as const,
+        history: {
+          canvasId: canvasTab.canvasId,
+          currentVersionId: latestVersion.version.versionId,
+          entries: [
+            {
+              versionId: latestVersion.version.versionId,
+              sequence: latestVersion.version.sequence,
+              createdAt: latestVersion.version.createdAt,
+              createdBy: latestVersion.version.createdBy,
+              title: latestVersion.version.definition.title,
+            },
+          ],
+        },
+      })),
+      reviseDocument,
+    };
+
+    render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+
+    // Inline mode edit + Cmd+S from the Studio root (non-input focus, where
+    // DesignStudio's capture listener owns Cmd+S) flushes immediately.
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    const inlineText = screen.getByTestId("design-inspector-text");
+    fireEvent.change(inlineText, { target: { value: "Saved Inline" } });
+    const inlineStudio = screen.getByTestId("design-studio");
+    inlineStudio.focus();
+    fireEvent.keyDown(inlineStudio, { key: "s", metaKey: true });
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+
+    // Expanded dialog mode edit + Ctrl+S from the dialog Studio also flushes immediately.
+    fireEvent.click(screen.getByTestId("design-studio-expand"));
+    const dialog = await screen.findByRole("dialog", { name: "Design Studio: Release Bento" });
+    const dialogLayer = dialog.querySelector<HTMLElement>(
+      '[data-testid="design-layer-select-headline"]',
+    );
+    if (dialogLayer === null) throw new Error("Expected dialog layer button.");
+    fireEvent.click(dialogLayer);
+    const dialogText = dialog.querySelector<HTMLTextAreaElement>(
+      '[data-testid="design-inspector-text"]',
+    );
+    if (dialogText === null) throw new Error("Expected dialog inspector text field.");
+    fireEvent.change(dialogText, { target: { value: "Saved Dialog" } });
+    dialogLayer.focus();
+    fireEvent.keyDown(dialogLayer, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(2));
+  });
+
+  it("prints only the exported Canvas HTML inside a sandboxed print iframe instead of calling globalThis.print on the app shell", async () => {
+    const designVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Print Me</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    const exportedHtml =
+      "<!DOCTYPE html><html><body><main><h1>Release Bento</h1></main></body></html>";
+    const htmlFile = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: canvasTab.canvasId,
+      versionId: designVersion.version.versionId,
+      fileName: "release-bento.html",
+      html: exportedHtml,
+      writesDesignMarkup: true,
+      imagesLeftOut: 0,
+    }));
+    const client = {
+      ...createCanvasClient(designVersion),
+      reviseDocument: vi.fn(async () => ({
+        kind: "accepted" as const,
+        canvasId: canvasTab.canvasId,
+        versionId: designVersion.version.versionId,
+        sequence: designVersion.version.sequence,
+      })),
+      htmlFile,
+    };
+    const shellPrint = vi.fn();
+    const framePrint = vi.fn();
+    const frameFocus = vi.fn();
+    let capturedFrame: HTMLIFrameElement | null = null;
+    const originalPrint = globalThis.print;
+    Object.defineProperty(globalThis, "print", {
+      configurable: true,
+      writable: true,
+      value: shellPrint,
+    });
+    const originalAppend = document.body.append.bind(document.body);
+    const appendSpy = vi.spyOn(document.body, "append").mockImplementation((...nodes) => {
+      originalAppend(...nodes);
+      for (const node of nodes) {
+        if (
+          node instanceof HTMLIFrameElement &&
+          node.getAttribute("data-octant-print-frame") === "true" &&
+          node.contentWindow !== null
+        ) {
+          capturedFrame = node;
+          Object.defineProperty(node.contentWindow, "print", {
+            configurable: true,
+            writable: true,
+            value: framePrint,
+          });
+          Object.defineProperty(node.contentWindow, "focus", {
+            configurable: true,
+            writable: true,
+            value: frameFocus,
+          });
+        }
+      }
+    });
+
+    try {
+      render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+      await screen.findByTestId("design-studio");
+      fireEvent.click(await screen.findByRole("button", { name: "Print / PDF" }));
+
+      await waitFor(() => expect(framePrint).toHaveBeenCalledTimes(1));
+      expect(htmlFile).toHaveBeenCalledTimes(1);
+      expect(shellPrint).not.toHaveBeenCalled();
+      expect(capturedFrame).not.toBeNull();
+      if (capturedFrame === null) throw new Error("Expected print iframe.");
+      const printFrame: HTMLIFrameElement = capturedFrame;
+      expect(printFrame.getAttribute("sandbox")).toBe("allow-same-origin allow-modals");
+      expect(printFrame.getAttribute("sandbox")).not.toContain("allow-scripts");
+      expect(printFrame.srcdoc).toBe(exportedHtml);
+      expect(screen.getByTestId("canvas-html-file-status")).toHaveTextContent(
+        "Opened the print dialog for this Canvas.",
+      );
+
+      printFrame.contentWindow?.dispatchEvent(new Event("afterprint"));
+      await waitFor(() =>
+        expect(document.querySelector('iframe[data-octant-print-frame="true"]')).toBeNull(),
+      );
+    } finally {
+      appendSpy.mockRestore();
+      Object.defineProperty(globalThis, "print", {
+        configurable: true,
+        writable: true,
+        value: originalPrint,
+      });
+    }
+  });
+
+  it("shows a failure message without unhandled rejections when initial canvas or history load rejects", async () => {
+    const rejections: unknown[] = [];
+    const onProcessRejection = (reason: unknown) => {
+      rejections.push(reason);
+    };
+    const onWindowRejection = (event: PromiseRejectionEvent) => {
+      event.preventDefault();
+      rejections.push(event.reason);
+    };
+    process.on("unhandledRejection", onProcessRejection);
+    window.addEventListener("unhandledrejection", onWindowRejection);
+    try {
+      const failingClient = createCanvasClient(readyVersion, undefined, {
+        get: vi.fn(async () => {
+          throw new Error("host unreachable");
+        }),
+        history: vi.fn(async () => {
+          throw new Error("history unreachable");
+        }),
+      } as unknown as Partial<CanvasClient>);
+
+      const first = render(<CanvasWorkspaceTab client={failingClient} tab={canvasTab} />);
+      expect(await screen.findByText("Canvas unavailable")).toBeInTheDocument();
+      expect(screen.queryByText("Loading canvas…")).toBeNull();
+      expect(screen.getByText(/host unreachable/i)).toBeInTheDocument();
+      first.unmount();
+
+      const historyFailingClient = createCanvasClient(readyVersion, undefined, {
+        history: vi.fn(async () => {
+          throw new Error("history failed");
+        }),
+      } as unknown as Partial<CanvasClient>);
+
+      render(<CanvasWorkspaceTab client={historyFailingClient} tab={canvasTab} />);
+      expect(await screen.findByRole("heading", { name: "Signed Q3 report" })).toBeInTheDocument();
+      // Let microtasks flush so any unhandled rejection would surface.
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onProcessRejection);
+      window.removeEventListener("unhandledrejection", onWindowRejection);
+    }
+  });
 });

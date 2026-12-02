@@ -616,3 +616,36 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
 }
+
+/* Fallback print isolation when printing while Design Studio is open: hide the
+   Studio toolbars, panels, overlays, and modal chrome so only the artboard prints. */
+@media print {
+  body:has(.design-studio-dialog) * {
+    visibility: hidden;
+  }
+
+  body:has(.design-studio-dialog) .design-studio-dialog .design-studio__artboard,
+  body:has(.design-studio-dialog) .design-studio-dialog .design-studio__artboard * {
+    visibility: visible;
+  }
+
+  body:has(.design-studio) .design-studio__topbar,
+  body:has(.design-studio) .design-studio__panel,
+  body:has(.design-studio) .design-studio__floating-bar,
+  body:has(.design-studio) .design-studio__notice,
+  body:has(.design-studio) .design-studio__frame-bar,
+  body:has(.design-studio) .design-studio__overlay {
+    display: none;
+  }
+
+  body:has(.design-studio-dialog) .design-studio-dialog,
+  body:has(.design-studio) .design-studio__artboard {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+}

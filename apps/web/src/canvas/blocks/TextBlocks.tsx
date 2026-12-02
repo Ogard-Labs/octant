@@ -1,5 +1,5 @@
 import type { CanvasBlock } from "@octant/contracts/canvas";
-import { createElement, useState } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 import { Markdown } from "../../markdown/Markdown";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
@@ -18,6 +18,7 @@ export interface CanvasDocumentEditRuntime {
   readonly canRedo?: boolean;
   readonly onUndo?: () => void;
   readonly onRedo?: () => void;
+  readonly onSave?: () => void;
   readonly allowProjectFonts?: boolean;
   readonly staleConflict?: string;
   readonly errorMessage?: string;
@@ -52,7 +53,41 @@ export function TextBlocks({
   readonly block: Block;
   readonly editRuntime?: CanvasDocumentEditRuntime;
 }) {
+  const blockText =
+    block.kind === "heading" || block.kind === "rich-text" || block.kind === "callout"
+      ? block.text
+      : "";
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(blockText);
+  const lastCommittedTextRef = useRef(blockText);
+  const prevBlockIdRef = useRef(String(block.blockId));
+
+  useEffect(() => {
+    const nextId = String(block.blockId);
+    if (nextId !== prevBlockIdRef.current) {
+      prevBlockIdRef.current = nextId;
+      lastCommittedTextRef.current = blockText;
+      setEditing(false);
+      setDraft(blockText);
+      return;
+    }
+    if (blockText !== lastCommittedTextRef.current) {
+      lastCommittedTextRef.current = blockText;
+      setDraft(blockText);
+    }
+  }, [block.blockId, blockText]);
+
+  const startEditing = () => {
+    lastCommittedTextRef.current = blockText;
+    setDraft(blockText);
+    setEditing(true);
+  };
+
+  const finishEditing = () => {
+    lastCommittedTextRef.current = blockText;
+    setDraft(blockText);
+    setEditing(false);
+  };
 
   switch (block.kind) {
     case "heading": {
@@ -62,20 +97,22 @@ export function TextBlocks({
             aria-label={`Edit heading ${block.text}`}
             autoFocus
             className="canvas-block__heading-input"
-            onBlur={() => setEditing(false)}
+            onBlur={finishEditing}
             onChange={(event) => {
               const next = event.target.value;
+              setDraft(next);
               if (next.trim().length === 0) return;
+              lastCommittedTextRef.current = next;
               editRuntime.onUpdateBlock(
                 { ...block, text: next },
                 `heading:${String(block.blockId)}`,
               );
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === "Escape") setEditing(false);
+              if (event.key === "Enter" || event.key === "Escape") finishEditing();
             }}
             type="text"
-            value={block.text}
+            value={draft}
           />
         );
       }
@@ -84,7 +121,7 @@ export function TextBlocks({
         {
           className: "canvas-block__heading",
           "aria-level": block.level,
-          onDoubleClick: editRuntime === undefined ? undefined : () => setEditing(true),
+          onDoubleClick: editRuntime === undefined ? undefined : startEditing,
         },
         block.text,
       );
@@ -97,10 +134,12 @@ export function TextBlocks({
               aria-label={`Edit text block ${String(block.blockId)}`}
               autoFocus
               className="canvas-block__rich-text-input"
-              onBlur={() => setEditing(false)}
+              onBlur={finishEditing}
               onChange={(event) => {
                 const next = event.target.value;
+                setDraft(next);
                 if (next.trim().length === 0) return;
+                lastCommittedTextRef.current = next;
                 editRuntime.onUpdateBlock(
                   { ...block, text: next },
                   `rich-text:${String(block.blockId)}`,
@@ -111,11 +150,11 @@ export function TextBlocks({
                   event.key === "Escape" ||
                   ((event.metaKey || event.ctrlKey) && event.key === "Enter")
                 ) {
-                  setEditing(false);
+                  finishEditing();
                 }
               }}
-              rows={Math.max(3, Math.min(14, block.text.split("\n").length + 1))}
-              value={block.text}
+              rows={Math.max(3, Math.min(14, draft.split("\n").length + 1))}
+              value={draft}
             />
           </div>
         );
@@ -123,7 +162,7 @@ export function TextBlocks({
       return (
         <div
           className="canvas-block__rich-text"
-          onDoubleClick={editRuntime === undefined ? undefined : () => setEditing(true)}
+          onDoubleClick={editRuntime === undefined ? undefined : startEditing}
         >
           <Markdown
             body={block.text}
@@ -155,10 +194,12 @@ export function TextBlocks({
               aria-label={`Edit callout ${String(block.blockId)}`}
               autoFocus
               className="canvas-block__callout-input"
-              onBlur={() => setEditing(false)}
+              onBlur={finishEditing}
               onChange={(event) => {
                 const next = event.target.value;
+                setDraft(next);
                 if (next.trim().length === 0) return;
+                lastCommittedTextRef.current = next;
                 editRuntime.onUpdateBlock(
                   { ...block, text: next },
                   `callout:${String(block.blockId)}`,
@@ -169,11 +210,11 @@ export function TextBlocks({
                   event.key === "Escape" ||
                   ((event.metaKey || event.ctrlKey) && event.key === "Enter")
                 ) {
-                  setEditing(false);
+                  finishEditing();
                 }
               }}
               rows={3}
-              value={block.text}
+              value={draft}
             />
           </aside>
         );
@@ -182,7 +223,7 @@ export function TextBlocks({
         <aside
           role="note"
           className={`canvas-block__callout canvas-block__callout--${block.tone}`}
-          onDoubleClick={editRuntime === undefined ? undefined : () => setEditing(true)}
+          onDoubleClick={editRuntime === undefined ? undefined : startEditing}
         >
           {block.title !== undefined ? (
             <strong className="canvas-block__callout-title">{block.title}</strong>

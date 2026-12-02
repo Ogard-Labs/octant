@@ -140,4 +140,24 @@ describe("owner approval recovery consent", () => {
     ).toHaveAttribute("href", "https://fixture.invalid/settings");
     expect(screen.queryByRole("button", { name: "Unlock and read approvals" })).toBeNull();
   });
+
+  it("describes file and sandboxed shell recovery scope accurately without falsely excluding shell", async () => {
+    const f = fixture(true);
+    const user = userEvent.setup();
+    render(<OwnerApprovalSection spokes={[f.spoke]} />);
+
+    expect(
+      screen.getByText(/Recover one waiting Code or Work file or sandboxed shell action approval/i),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Unlock and read approvals" }));
+    const unavailableNotice = screen.getByText(/1 waiting request\(s\) cannot be recovered/i);
+    expect(unavailableNotice).toHaveTextContent(/file or sandboxed shell action details/i);
+    expect(unavailableNotice).toHaveTextContent(
+      /Credentials, Browser, publishing, and Git administration stay excluded/i,
+    );
+    expect(unavailableNotice).not.toHaveTextContent(
+      /Shell, credentials, Browser, publishing and Git administration stay excluded/i,
+    );
+  });
 });

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlockId,
@@ -65,5 +66,105 @@ describe("TextBlocks", () => {
 
   it("toggles the indexed task checkbox cleanly in toggleMarkdownTaskCheckbox", () => {
     expect(toggleMarkdownTaskCheckbox("- [ ] One\n- [x] Two", 1)).toBe("- [ ] One\n- [ ] Two");
+  });
+
+  it("allows clearing heading, rich-text, and callout inline drafts to empty while typing and restores saved text on blur when left blank", () => {
+    type EditableTextBlock = Extract<
+      CanvasBlock,
+      { readonly kind: "heading" | "rich-text" | "callout" }
+    >;
+
+    const cases: ReadonlyArray<{
+      readonly initial: EditableTextBlock;
+      readonly findTrigger: () => HTMLElement;
+      readonly findInput: () => HTMLInputElement | HTMLTextAreaElement;
+    }> = [
+      {
+        initial: {
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "heading",
+          blockId: decodeCanvasBlockId("h-1"),
+          level: 2,
+          text: "Original heading",
+        },
+        findTrigger: () => screen.getByRole("heading", { name: "Original heading" }),
+        findInput: () => screen.getByRole<HTMLInputElement>("textbox", { name: /Edit heading/ }),
+      },
+      {
+        initial: {
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "rich-text",
+          blockId: decodeCanvasBlockId("rt-edit"),
+          text: "Original body copy",
+        },
+        findTrigger: () => screen.getByText("Original body copy"),
+        findInput: () =>
+          screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Edit text block/ }),
+      },
+      {
+        initial: {
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "callout",
+          blockId: decodeCanvasBlockId("c-1"),
+          tone: "info",
+          text: "Original note",
+        },
+        findTrigger: () => screen.getByText("Original note"),
+        findInput: () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Edit callout/ }),
+      },
+    ];
+
+    for (const testCase of cases) {
+      const onUpdate = vi.fn();
+      function Harness({ externalBlock }: { readonly externalBlock?: EditableTextBlock }) {
+        const [block, setBlock] = useState<EditableTextBlock>(testCase.initial);
+        const current = externalBlock ?? block;
+        return (
+          <TextBlocks
+            block={current}
+            editRuntime={{
+              onUpdateBlock: (next) => {
+                onUpdate(next);
+                if (
+                  next.kind === "heading" ||
+                  next.kind === "rich-text" ||
+                  next.kind === "callout"
+                ) {
+                  setBlock(next);
+                }
+              },
+            }}
+          />
+        );
+      }
+
+      const view = render(<Harness />);
+      fireEvent.doubleClick(testCase.findTrigger());
+
+      // Clearing all text keeps the field empty without snapping back or committing empty text.
+      const input = testCase.findInput();
+      fireEvent.change(input, { target: { value: "" } });
+      expect(input.value).toBe("");
+      expect(onUpdate).not.toHaveBeenCalled();
+
+      // Typing replacement text commits cleanly.
+      fireEvent.change(input, { target: { value: "Replaced text" } });
+      expect(input.value).toBe("Replaced text");
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+
+      // Clearing to whitespace and blurring restores the last saved non-empty text.
+      fireEvent.change(input, { target: { value: "   " } });
+      expect(input.value).toBe("   ");
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+      fireEvent.blur(input);
+      expect(screen.getByText("Replaced text")).toBeVisible();
+
+      // External updates (e.g., undo or agent revision) sync into an active editor draft.
+      fireEvent.doubleClick(screen.getByText("Replaced text"));
+      view.rerender(<Harness externalBlock={{ ...testCase.initial, text: "External revision" }} />);
+      expect(testCase.findInput().value).toBe("External revision");
+
+      view.unmount();
+    }
   });
 });

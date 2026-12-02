@@ -104,7 +104,7 @@ import {
   type DesignAssetRuntime,
   type DesignFontRuntime,
 } from "./blocks/designDocument";
-import { copyCanvasHtml, saveCanvasHtmlFile } from "./canvasHtmlFile";
+import { copyCanvasHtml, printCanvasHtml, saveCanvasHtmlFile } from "./canvasHtmlFile";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import { CanvasNetworkPanel } from "./CanvasNetworkPanel";
@@ -267,6 +267,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // the user no longer has selected.
   const loadToken = useRef(0);
   const historyToken = useRef(0);
+  const hasLoadedDefinitionRef = useRef(false);
+  hasLoadedDefinitionRef.current = definition !== undefined;
   // True while the newest load is in flight. Compare names a pair from the
   // version on screen, and a selection still loading is about to replace it:
   // clicking Compare within a second of picking a version compared the
@@ -284,6 +286,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const loadCanvas = useCallback(
     async (versionId?: string): Promise<CanvasVersion | undefined> => {
       if (props.client === undefined) return undefined;
+      const previousPinned = pinnedHistoricalVersionRef.current;
       pinnedHistoricalVersionRef.current =
         versionId === undefined ||
         (tipVersionIdRef.current !== "" && versionId === tipVersionIdRef.current)
@@ -298,14 +301,28 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           versionId === undefined ? undefined : versionId,
         );
       } catch (error) {
-        // A failed fetch leaves the Canvas on screen as it was, so Compare
-        // must not stay held for a version that will never arrive.
-        if (loadToken.current === current) setLoading(false);
-        throw error;
+        // A failed fetch leaves any already-loaded Canvas on screen as it was,
+        // so Compare must not stay held for a version that will never arrive.
+        // When initial load fails before any definition arrives, replace
+        // "Loading canvas…" with an honest failure explanation.
+        if (loadToken.current === current) {
+          pinnedHistoricalVersionRef.current = previousPinned;
+          setLoading(false);
+          if (!hasLoadedDefinitionRef.current) {
+            const detail = error instanceof Error ? error.message.trim() : "";
+            setMessage(
+              detail.length > 0
+                ? `Could not load this canvas: ${detail}`
+                : "Could not load this canvas.",
+            );
+          }
+        }
+        return undefined;
       }
       if (loadToken.current !== current) return undefined;
       setLoading(false);
       if (outcome.kind === "ready") {
+        hasLoadedDefinitionRef.current = true;
         setDefinition(outcome.version.definition);
         selectedVersionIdRef.current = outcome.version.versionId;
         setSelectedVersionId(outcome.version.versionId);
@@ -346,6 +363,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         setMessage("");
         return outcome.version;
       }
+      hasLoadedDefinitionRef.current = false;
       setDefinition(undefined);
       setSelectedVersionId(undefined);
       setRefreshSkills([]);
@@ -386,7 +404,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const loadHistory = useCallback(async () => {
     if (props.client === undefined) return;
     const current = (historyToken.current += 1);
-    const outcome = await props.client.history(props.tab.canvasId);
+    let outcome: Awaited<ReturnType<CanvasClient["history"]>>;
+    try {
+      outcome = await props.client.history(props.tab.canvasId);
+    } catch {
+      return;
+    }
     if (historyToken.current !== current) return;
     if (outcome.kind === "ready") {
       const nextTipVersionId = String(outcome.history.currentVersionId);
@@ -411,6 +434,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       historyToken.current += 1;
       tipVersionIdRef.current = "";
       pinnedHistoricalVersionRef.current = props.tab.initialVersionId;
+      hasLoadedDefinitionRef.current = false;
       setLoading(false);
       setDefinition(undefined);
       setSelectedVersionId(undefined);
@@ -422,14 +446,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     }
     tipVersionIdRef.current = "";
     pinnedHistoricalVersionRef.current = props.tab.initialVersionId;
+    hasLoadedDefinitionRef.current = false;
     setDefinition(undefined);
     setSelectedVersionId(undefined);
     setTipVersionId("");
     setMessage("Loading canvas…");
     setShares(undefined);
     setExportOffers(undefined);
-    void loadCanvas(props.tab.initialVersionId).then(() => {
-      if (!alive) return;
+    void loadCanvas(props.tab.initialVersionId).then((loaded) => {
+      if (!alive || loaded === undefined) return;
       void loadHistory();
       void loadShares();
       void loadExportOffers();
@@ -980,6 +1005,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       canRedo: editSession.canRedo,
       onUndo: editSession.undo,
       onRedo: editSession.redo,
+      onSave: () => {
+        void editSession.flush();
+      },
       allowProjectFonts: props.tab.mode === "work" || props.tab.mode === "code",
       ...(editSession.staleConflict === undefined
         ? {}
@@ -1028,6 +1056,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     editSession.canUndo,
     editSession.edit,
     editSession.errorMessage,
+    editSession.flush,
     editSession.redo,
     editSession.staleConflict,
     editSession.undo,
@@ -1161,7 +1190,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
   const takeHtmlFile = useCallback(
     async (
-      action: "save-html" | "copy-html" | "save-tsx" | "save-docx" | "save-csv" | "save-xlsx",
+      action:
+        | "save-html"
+        | "copy-html"
+        | "print-pdf"
+        | "save-tsx"
+        | "save-docx"
+        | "save-csv"
+        | "save-xlsx",
     ) => {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
       setHtmlFileBusy(true);
@@ -1199,7 +1235,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setHtmlFileMessage(
         action === "copy-html"
           ? await copyCanvasHtml(htmlFile, request)
-          : await saveCanvasHtmlFile(htmlFile, request),
+          : action === "print-pdf"
+            ? await printCanvasHtml(htmlFile, request)
+            : await saveCanvasHtmlFile(htmlFile, request),
       );
       setHtmlFileBusy(false);
     },
@@ -2427,11 +2465,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               ? {}
               : {
                   onQuickExport: (format) => {
-                    if (format === "print-pdf") {
-                      globalThis.print?.();
-                      return;
-                    }
-                    void takeHtmlFile("save-html");
+                    void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
                   },
                 })}
             previewStress={previewStress}

@@ -1582,4 +1582,122 @@ describe("DesignStudio", () => {
     fireEvent.click(screen.getByTestId("design-studio-reload-discard"));
     expect(onDiscardReload).toHaveBeenCalledTimes(1);
   });
+
+  it("invokes onSave on Cmd+S and Ctrl+S in both inline and dialog modes while respecting focus and read-only guards", () => {
+    const onSaveInline = vi.fn();
+    const { rerender } = render(
+      <div>
+        <button data-testid="outside-button" type="button">
+          Outside
+        </button>
+        <DesignStudio
+          assetUrls={new Map()}
+          block={studioFixture()}
+          mode="inline"
+          onSave={onSaveInline}
+          onUpdateBlock={vi.fn()}
+        />
+      </div>,
+    );
+
+    // Focus outside inline Studio does not trigger its Cmd+S save handler.
+    const outsideButton = screen.getByTestId("outside-button");
+    outsideButton.focus();
+    fireEvent.keyDown(outsideButton, { key: "s", metaKey: true });
+    expect(onSaveInline).not.toHaveBeenCalled();
+
+    // Focus inside inline Studio (including inside an inspector field) flushes save.
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    const inspectorText = screen.getByTestId("design-inspector-text");
+    inspectorText.focus();
+    const inlineCmdS = new KeyboardEvent("keydown", {
+      key: "s",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    inspectorText.dispatchEvent(inlineCmdS);
+    expect(inlineCmdS.defaultPrevented).toBe(true);
+    expect(onSaveInline).toHaveBeenCalledTimes(1);
+
+    // Dialog mode invokes onSave on Ctrl+S as well.
+    const onSaveDialog = vi.fn();
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        mode="dialog"
+        onClose={vi.fn()}
+        onSave={onSaveDialog}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+    const dialogCtrlS = new KeyboardEvent("keydown", {
+      key: "s",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(dialogCtrlS);
+    expect(dialogCtrlS.defaultPrevented).toBe(true);
+    expect(onSaveDialog).toHaveBeenCalledTimes(1);
+
+    // Read-only mode never invokes onSave.
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        mode="dialog"
+        onClose={vi.fn()}
+        onSave={onSaveDialog}
+        onUpdateBlock={vi.fn()}
+        readOnly
+      />,
+    );
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    expect(onSaveDialog).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a visible notice when attaching elements via the Comment tool or Inspector and ignores C when attaching is unsupported", () => {
+    const onAttach = vi.fn();
+    const { rerender } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        mode="dialog"
+        onAttachDesignElement={onAttach}
+        onClose={vi.fn()}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+
+    // Pressing C activates Comment tool when attaching is supported and clicking shows a notice.
+    fireEvent.keyDown(window, { key: "c" });
+    expect(screen.getByTestId("design-studio-artboard")).toHaveAttribute("data-tool", "comment");
+    fireEvent.click(screen.getByTestId("design-studio-overlay-hero"));
+    expect(onAttach).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Attached Hero to thread composer");
+
+    // Clicking "Attach layer to thread" in the Inspector also surfaces visible feedback.
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    fireEvent.click(screen.getByRole("button", { name: "Attach layer to thread" }));
+    expect(onAttach).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Attached Hero #headline to thread composer",
+    );
+
+    // When attaching is unsupported, pressing C must not activate the comment tool.
+    rerender(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        mode="dialog"
+        onClose={vi.fn()}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("design-studio-artboard")).toHaveAttribute("data-tool", "select");
+    fireEvent.keyDown(window, { key: "c" });
+    expect(screen.getByTestId("design-studio-artboard")).toHaveAttribute("data-tool", "select");
+  });
 });

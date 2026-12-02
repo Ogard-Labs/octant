@@ -42,7 +42,7 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
       setTargets(result.reading.targets);
       setMessage(
         result.reading.unavailable > 0
-          ? `${result.reading.unavailable} waiting request(s) cannot be recovered: complete supported file-action details are unavailable. Shell, credentials, Browser, publishing and Git administration stay excluded. Answer those prompts in their thread on that computer.`
+          ? `${result.reading.unavailable} waiting request(s) cannot be recovered: complete supported file or sandboxed shell action details are unavailable. Credentials, Browser, publishing, and Git administration stay excluded. Answer those prompts in their thread on that computer.`
           : result.reading.targets.length === 0
             ? "No recoverable approvals are waiting on this computer."
             : "Choose one approval and read its full action before answering.",
@@ -79,9 +79,9 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
   return (
     <SettingsSection title="Owner approval recovery">
       <p className="settings-section-line">
-        Recover one waiting Code or Work file-action approval. Reading private details needs an
-        unlock, which then covers Allow once and Deny for five minutes unless that computer asks for
-        an unlock per answer. Nothing is remembered.
+        Recover one waiting Code or Work file or sandboxed shell action approval. Reading private
+        details needs an unlock, which then covers Allow once and Deny for five minutes unless that
+        computer asks for an unlock per answer. Nothing is remembered.
       </p>
       <label>
         Computer
