@@ -39,9 +39,10 @@ export function MobileProjectHookResults(
   }, [mode, threadId, transport]);
 
   if (results.length === 0) return null;
+  const newestFirst = [...results].reverse();
   return (
     <View accessibilityLabel="Project hook results">
-      {results.toReversed().map((run) => {
+      {newestFirst.map((run) => {
         const key = `${run.operationId}:${run.hookId}`;
         const followUp =
           run.followUp === "limit-reached"
