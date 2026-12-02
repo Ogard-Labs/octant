@@ -6,6 +6,7 @@ import {
 import { bundledProviderDriverPlugins } from "@octant/plugin-host/provider-drivers";
 import { DISCOVERY_DESCRIPTORS } from "@octant/provider-sdk/discovery";
 import { isAcpHostProfileDriver } from "@octant/provider-sdk/driver-plugins";
+import type { ProviderRuntimeLifecyclePort } from "@octant/provider-sdk/runtime-lifecycle";
 import { providerKeepsConversation } from "@octant/domain";
 import { Effect } from "effect";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
@@ -108,6 +109,30 @@ describe("driver runtime registries", () => {
     expectTypeOf<OutsideHarnessEndpointProxyOptions["runtimeRegistry"]>().not.toHaveProperty(
       "setVerifiedToolModels",
     );
+  });
+
+  it("excludes host-internal lifecycle accounting from driver runtime registries and accepts the public SDK lifecycle port", () => {
+    expectTypeOf<ClaudeDriverOptions["runtimeRegistry"]>().not.toHaveProperty("beginActiveSession");
+    expectTypeOf<ClaudeDriverOptions["runtimeRegistry"]>().not.toHaveProperty(
+      "setObservedProcessState",
+    );
+    expectTypeOf<AcpDriverOptions["runtimeRegistry"]>().not.toHaveProperty("beginActiveSession");
+    expectTypeOf<AcpDriverOptions["runtimeRegistry"]>().not.toHaveProperty(
+      "setObservedProcessState",
+    );
+    expectTypeOf<PiDriverOptions["runtimeRegistry"]>().not.toHaveProperty("beginActiveSession");
+    expectTypeOf<PiDriverOptions["runtimeRegistry"]>().not.toHaveProperty(
+      "setObservedProcessState",
+    );
+    expectTypeOf<ClaudeDriverOptions["runtimeLifecycle"]>().toEqualTypeOf<
+      ProviderRuntimeLifecyclePort | undefined
+    >();
+    expectTypeOf<AcpDriverOptions["runtimeLifecycle"]>().toEqualTypeOf<
+      ProviderRuntimeLifecyclePort | undefined
+    >();
+    expectTypeOf<PiDriverOptions["runtimeLifecycle"]>().toEqualTypeOf<
+      ProviderRuntimeLifecyclePort | undefined
+    >();
   });
 });
 

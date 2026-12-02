@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { healthResponse } from "./health";
+import { healthResponse, hostActivity } from "./health";
 
 describe("healthResponse", () => {
   it("identifies the Octant server and version", async () => {
@@ -52,5 +52,27 @@ describe("healthResponse", () => {
     const response = healthResponse("0.0.0-dev");
 
     expect(await response.json()).not.toHaveProperty("developmentWebBootstrap");
+  });
+
+  it("projects active sessions without attention when running and surfaces provider-stopped when stopped", () => {
+    expect(
+      hostActivity({
+        activeSessionTotal: () => 1,
+        attentionReason: () => undefined,
+      }),
+    ).toEqual({
+      activeAgentCount: 1,
+      attentionRequired: false,
+    });
+    expect(
+      hostActivity({
+        activeSessionTotal: () => 1,
+        attentionReason: () => "provider-stopped",
+      }),
+    ).toEqual({
+      activeAgentCount: 1,
+      attentionRequired: true,
+      attentionReason: "provider-stopped",
+    });
   });
 });

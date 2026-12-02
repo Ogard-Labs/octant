@@ -6752,7 +6752,7 @@ export class ChatService {
       // accepting the SearXNG research tool) sees it. Without this, preflight
       // would pass but the actual turn would fail as "App-managed tools are
       // unsupported" until the user runs Settings → Check connection.
-      this.#providerRuntimeRegistry?.setObservedState(probe);
+      probe = this.#providerRuntimeRegistry?.setObservedState(probe) ?? probe;
       this.#providerRuntimeRegistry?.setVerifiedToolModels(providerInstanceId, hostVerified);
       return { ...probe, verifiedToolModelIds: hostVerified };
     } catch (error) {

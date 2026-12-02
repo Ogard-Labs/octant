@@ -376,6 +376,9 @@ function recordObservedTurn(
     readiness: current?.readiness ?? "degraded",
     processState: "stopped",
     ...(options.configuration.authentication !== "none" ? { credentialStatus: "stored" } : {}),
+    ...(current?.directoryBinding === undefined
+      ? {}
+      : { directoryBinding: current.directoryBinding }),
     models,
     capabilities: {
       ...capabilitiesFor(options),
@@ -538,8 +541,10 @@ function recordProbe(
     lastSuccessfulProbeAt: observedAt,
     observedAt,
   });
-  options.runtimeRegistry.setObservedState(probe);
-  return probe;
+  const stored = options.runtimeRegistry.setObservedState(probe);
+  return stored.processState === probe.processState
+    ? probe
+    : { ...probe, processState: stored.processState };
 }
 
 function anthropicOAuthInput(options: AnthropicCompatibleDriverOptions, clock: () => string) {

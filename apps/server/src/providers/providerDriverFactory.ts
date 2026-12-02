@@ -61,7 +61,10 @@ import type { NativeHarnessTranscriptStore } from "../harness/nativeHarnessTrans
 import { makePiDriver } from "./piDriver";
 import { makeOhMyPiDriver } from "./ohMyPiDriver";
 import type { PiProcessPort } from "./piProcess";
-import type { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  type ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 
 export interface ProviderDriverFactoryOptions {
   readonly runtimeRegistry: ProviderRuntimeRegistry;
@@ -151,6 +154,7 @@ export function makeProviderDriver(
       managedHome: options.acpHome(instance.driverKind, instance.id),
       process: options.acpProcess,
       runtimeRegistry: options.runtimeRegistry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
       ...(configuration.authentication === undefined
         ? {}
         : { authentication: configuration.authentication }),
@@ -226,6 +230,7 @@ export function makeProviderDriver(
         managedHome: options.acpHome("acp-agent", instance.id),
         process: options.acpProcess,
         runtimeRegistry: options.runtimeRegistry,
+        runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
         permissionPersistence: options.permissionPersistence,
       }),
       instance,
@@ -444,6 +449,7 @@ export function makeProviderDriver(
           ? {}
           : { serverAccess: options.claudeServerAccess }),
         runtimeRegistry: options.runtimeRegistry,
+        runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
         resumeIdentityPort: options.claudeResumeIdentityPort,
         ...(options.claudeAuthorityNow === undefined
           ? {}
@@ -484,6 +490,7 @@ export function makeProviderDriver(
         piHome: options.piHome(instance.id),
         process: options.piProcess,
         runtimeRegistry: options.runtimeRegistry,
+        runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
       });
     case "oh-my-pi":
       if (options.ohMyPiProcess === undefined || options.ohMyPiHome === undefined) {

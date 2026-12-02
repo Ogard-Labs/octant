@@ -989,8 +989,10 @@ export function makeOutsideHarnessEndpointProxy(
       lastSuccessfulProbeAt: observedAt,
       observedAt,
     });
-    registry.setObservedState(observed);
-    return observed;
+    const stored = registry.setObservedState(observed);
+    return stored.processState === observed.processState
+      ? observed
+      : { ...observed, processState: stored.processState };
   };
 
   const recordObservedTurn = (shown: {

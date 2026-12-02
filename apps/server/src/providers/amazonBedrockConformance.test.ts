@@ -21,7 +21,7 @@ import {
 import { runCloudIamConformance } from "@octant/provider-sdk/cloud-iam-conformance";
 import { runProviderConformance } from "@octant/provider-sdk/conformance";
 import { runHarnessEndpointConformance } from "@octant/provider-sdk/harness-endpoint-conformance";
-import { Effect } from "effect";
+import { Effect, Fiber, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeAmazonBedrockDriver } from "./amazonBedrockDriver";
@@ -439,5 +439,71 @@ describe("Amazon Bedrock cloud signing", () => {
     expect(observed.models[0]?.inputModalities).toEqual(["text"]);
     expect(host.signed).toHaveLength(1);
     expect(sent).toBe(0);
+  });
+
+  it("keeps processState running across turns and probes during an active Bedrock session", async () => {
+    const runtimeRegistry = new ProviderRuntimeRegistry();
+    const driver = runOnNativeHarness(
+      makeAmazonBedrockDriver({
+        instanceId,
+        configuration,
+        runtimeRegistry,
+        credentialResolver: storedPointer,
+        cloudIam: signer(),
+        fetch: async () => converseStreamResponse(textReply("Hello from Bedrock.")),
+        clock: () => "2026-10-27T09:00:00.000Z",
+      }),
+      { instanceId, runtimeRegistry, clock: () => "2026-10-27T09:00:00.000Z" },
+    );
+
+    const initialProbe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(initialProbe.processState).toBe("stopped");
+    expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({
+            instanceId,
+            projectRoot: "/tmp/octant-bedrock-conformance",
+            mode: "chat",
+          });
+          yield* connection.start({
+            sessionId: successfulSessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+          });
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+          const events = yield* Effect.forkChild(
+            Stream.runCollect(
+              (yield* connection.subscribe).pipe(
+                Stream.filter((event) => event.sessionId === successfulSessionId),
+                Stream.takeUntil((event) => event.kind === "completed" || event.kind === "failed"),
+              ),
+            ),
+          );
+          yield* connection.send({
+            sessionId: successfulSessionId,
+            prompt: "hi",
+            attachments: [],
+            tools: [],
+          });
+          expect(Array.from(yield* Fiber.join(events)).at(-1)?.kind).toBe("completed");
+
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+          const duringSessionProbe = yield* driver.probe({ instanceId });
+          expect(duringSessionProbe.processState).toBe("running");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+
+          yield* connection.stop(successfulSessionId);
+          expect(runtimeRegistry.observedState(instanceId)?.processState).toBe("stopped");
+          expect(runtimeRegistry.attentionReason()).toBeUndefined();
+        }),
+      ),
+    );
   });
 });

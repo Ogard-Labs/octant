@@ -56,6 +56,10 @@ import type {
   ProviderServerPlacement,
 } from "@octant/provider-sdk/driver";
 import { launchOwnChannels } from "./providerOwnChannels";
+import type {
+  ProviderActiveSessionHandle,
+  ProviderRuntimeLifecyclePort,
+} from "@octant/provider-sdk/runtime-lifecycle";
 import type { ProviderContextFactsSource } from "@octant/provider-sdk/context-facts";
 import {
   isOctantInstructionContext,
@@ -1606,6 +1610,7 @@ export interface ClaudeDriverOptions {
   readonly serverAccess?: ProviderServerAccessPort;
   readonly credentialResolver?: ProviderCredentialResolver;
   readonly runtimeRegistry: ProviderDriverRuntimeRegistry;
+  readonly runtimeLifecycle?: ProviderRuntimeLifecyclePort;
   readonly resumeIdentityPort: ClaudeResumeIdentityPort;
   readonly permissionPersistence?: () => PermissionPersistence;
   readonly makeEnvironmentScope?: ClaudeEnvironmentFactory;
@@ -1828,6 +1833,7 @@ interface SessionState {
   appToolsEnabled: boolean;
   terminal: boolean;
   active: boolean;
+  activeSession?: ProviderActiveSessionHandle | undefined;
   releasing: boolean;
   released: boolean;
   releasePromise?: Promise<void>;
@@ -2493,8 +2499,10 @@ function observation(
     ...(input.readiness === "ready" ? { lastSuccessfulProbeAt: observedAt } : {}),
     observedAt,
   });
-  options.runtimeRegistry.setObservedState(result);
-  return result;
+  const stored = options.runtimeRegistry.setObservedState(result);
+  return stored.processState === result.processState
+    ? result
+    : { ...result, processState: stored.processState };
 }
 
 function brokerHas(options: ClaudeDriverOptions): Effect.Effect<boolean, ProviderFailure> {
@@ -3383,10 +3391,7 @@ function makeConnection(
     const deactivate = (state: SessionState) => {
       if (!state.active) return;
       state.active = false;
-      options.runtimeRegistry.setActiveSessionCount(
-        options.instanceId,
-        Math.max(0, options.runtimeRegistry.activeSessionCount(options.instanceId) - 1),
-      );
+      state.activeSession?.end();
     };
     const clearAuthorityState = (state: SessionState) => {
       for (const pending of state.pendingAppTools.values()) {
@@ -3950,6 +3955,7 @@ function makeConnection(
     };
     const collectorFinished = (state: SessionState, exit: Exit.Exit<void, ProviderFailure>) => {
       if (state.terminal || state.releasing || state.released) return;
+      state.activeSession?.markProcessStopped();
       options.runtimeRegistry.clearObservedState(options.instanceId);
       if (state.context === undefined) {
         const failed = failure("unavailable", "Claude session did not initialize.");
@@ -5505,10 +5511,7 @@ function makeConnection(
         if (mode !== "chat" && announced !== undefined && announced.length > 0) {
           options.runtimeRegistry.setObservedCommands(options.instanceId, announced);
         }
-        options.runtimeRegistry.setActiveSessionCount(
-          options.instanceId,
-          options.runtimeRegistry.activeSessionCount(options.instanceId) + 1,
-        );
+        state.activeSession = options.runtimeLifecycle?.beginActiveSession(options.instanceId);
         startCollector(state);
         const claudeSessionId = await runSetupEffect(
           query.sessionId.pipe(

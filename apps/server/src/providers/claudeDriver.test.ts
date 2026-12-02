@@ -85,7 +85,10 @@ import {
   makeClaudeProcessLive,
   type ClaudeProcessPort,
 } from "./claudeProcess";
-import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 import { draftGitText } from "../code/codeGitDraftService";
 import { makeContextSummaryGenerator } from "../context/contextSummaryGenerator";
 import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
@@ -440,6 +443,7 @@ function harness(
       sdk,
       credentialResolver,
       runtimeRegistry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(runtimeRegistry),
       resumeIdentityPort,
       permissionPersistence: () => permissionPersistence,
       makeEnvironmentScope: options.makeEnvironmentScope ?? makeEnvironmentScope,
@@ -10798,6 +10802,33 @@ describe("Claude Code on a server Project's server", () => {
     expect(f.opens[0]?.tools).not.toContain("Bash");
     expect(f.opens[0]).not.toHaveProperty("sandbox");
     await Effect.runPromise(acquired.connection.stop(sessionId));
+    await acquired.close();
+  });
+
+  it("reports a running process during active Claude sessions and returns to stopped after they end", async () => {
+    const f = harness();
+    const initialProbe = await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
+    expect(initialProbe.processState).toBe("stopped");
+    expect(f.runtimeRegistry.attentionReason()).toBeUndefined();
+
+    const acquired = await acquire(f.driver);
+    await Effect.runPromise(
+      acquired.connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+    );
+    expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(1);
+    expect(f.runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+    expect(f.runtimeRegistry.attentionReason()).toBeUndefined();
+
+    // A probe while a session is active must keep the running process state.
+    const duringTurnProbe = await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
+    expect(duringTurnProbe.processState).toBe("running");
+    expect(f.runtimeRegistry.observedState(instanceId)?.processState).toBe("running");
+    expect(f.runtimeRegistry.attentionReason()).toBeUndefined();
+
+    await Effect.runPromise(acquired.connection.stop(sessionId));
+    expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(0);
+    expect(f.runtimeRegistry.observedState(instanceId)?.processState).toBe("stopped");
+    expect(f.runtimeRegistry.attentionReason()).toBeUndefined();
     await acquired.close();
   });
 

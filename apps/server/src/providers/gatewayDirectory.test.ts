@@ -275,6 +275,11 @@ describe.each(gateways)("$name gateway organization sign-in", (gateway) => {
       expect(fetch.authorizations.every((value) => value === `Bearer ${broker.current()}`)).toBe(
         true,
       );
+      expect(runtimeRegistry.observedState(instanceId)?.directoryBinding, mode).toEqual({
+        issuer: GATEWAY_ISSUER,
+        clientId: GATEWAY_CLIENT,
+        endpointOrigin: GATEWAY_ORIGIN,
+      });
     }
   });
 

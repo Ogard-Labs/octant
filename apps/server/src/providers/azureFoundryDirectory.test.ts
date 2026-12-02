@@ -193,6 +193,11 @@ describe("Azure AI Foundry organization sign-in", () => {
       expect(fetch.authorizations.every((value) => value === `Bearer ${broker.current()}`)).toBe(
         true,
       );
+      expect(runtimeRegistry.observedState(instanceId)?.directoryBinding, mode).toEqual({
+        tenantId: FOUNDRY_TENANT,
+        clientId: FOUNDRY_CLIENT,
+        endpointOrigin: "https://contoso.openai.azure.com",
+      });
     }
   });
 

@@ -278,14 +278,12 @@ export function makeOpenAiCompatibleDriver(
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : Effect.tryPromise({
             try: async () => {
-              const endpoint =
-                directory === undefined
-                  ? endpointFor(
-                      options,
-                      directEndpointRequestResolver(oauthResolverInput(options, profile, clock)),
-                      profile,
-                    )
-                  : await directoryEndpointFor(options, directory, profile, clock);
+              const { endpoint, plan } = await resolveEndpointAndPlan(
+                options,
+                directory,
+                profile,
+                clock,
+              );
               // Propagate transport failures (auth, timeout, provider error)
               // so the user sees the actual error instead of a false
               // "unsupported" result.
@@ -294,7 +292,7 @@ export function makeOpenAiCompatibleDriver(
                 endpoint,
                 modelId,
                 true,
-                planProfileOf(options),
+                plan,
               );
               return {
                 instanceId,
@@ -333,6 +331,70 @@ function admitTurn(
   return validateChatTurnInput(input, effectiveCapabilities, model);
 }
 
+interface CompatiblePlanContext {
+  readonly profile: CompatiblePlanProfile;
+  readonly subscriptionUsageGranted: boolean | undefined;
+}
+
+/**
+ * Resolves the endpoint and active ChatGPT plan grant for a session or tool
+ * verification check, failing closed before any network request when a
+ * credential is missing, refused, or lacks plan usage.
+ */
+async function resolveEndpointAndPlan(
+  options: OpenAiCompatibleDriverOptions,
+  directory: DirectEndpointDirectoryOAuth | undefined,
+  profile: OpenAiCompatibleDriverProfile,
+  clock: () => string,
+): Promise<{
+  readonly endpoint: OpenAiCompatibleEndpoint;
+  readonly plan: CompatiblePlanContext;
+}> {
+  if (directory !== undefined) {
+    // The pointer is read once per session; the bearer is resolved for
+    // every send, since a session outlives a token.
+    return {
+      endpoint: await directoryEndpointFor(options, directory, profile, clock),
+      plan: { profile: undefined, subscriptionUsageGranted: undefined },
+    };
+  }
+  const observedAt = clock();
+  const gate = await inspectDirectEndpointCredential({
+    authentication: profile.authStrategy,
+    expectedDescriptorId: subscriptionDescriptorIdOf(options.configuration),
+    credentialResolver: options.credentialResolver,
+    instanceId: options.instanceId,
+    host: options.subscriptionOAuth,
+    now: () => Date.parse(observedAt),
+    baseUrl: options.configuration.baseUrl,
+  });
+  if (gate.kind === "report") throw failure(gate.readiness, gate.message);
+  const plainCredential = gate.kind === "plain" ? gate.credential : undefined;
+  if (
+    profile.authStrategy !== "none" &&
+    (plainCredential === undefined || plainCredential.length === 0) &&
+    gate.kind !== "oauth"
+  ) {
+    throw failure("unauthenticated", "The provider credential is missing or unavailable.");
+  }
+  const resolver =
+    gate.kind === "oauth"
+      ? directEndpointRequestResolver(oauthResolverInput(options, profile, clock))
+      : plainCredential !== undefined && plainCredential.length > 0
+        ? { has: async () => true, resolve: async () => plainCredential }
+        : undefined;
+  // The ChatGPT plan request profile applies when the resolved credential's
+  // descriptor is the plan offer; plan usage is disabled when the sign-in
+  // did not grant use of the subscription.
+  return {
+    endpoint: endpointFor(options, resolver, profile),
+    plan: {
+      profile: planProfileOf(options),
+      subscriptionUsageGranted: gate.kind === "oauth" ? gate.subscriptionUsageGranted : undefined,
+    },
+  };
+}
+
 /**
  * The endpoint as the harness loop sees it: one request attempt over
  * whichever OpenAI protocol the endpoint speaks, sent once. The host retries
@@ -346,48 +408,13 @@ function openAiCompatibleTransport(
 ): HarnessEndpointTransport {
   return {
     open: async () => {
-      const observedAt = clock();
-      const directory = directorySignInOf(options);
-      if (directory !== undefined) {
-        // The pointer is read once per session; the bearer is resolved for
-        // every send, since a session outlives a token.
-        const directoryEndpoint = await directoryEndpointFor(options, directory, profile, clock);
-        return sessionOver(options, directoryEndpoint, clock, {
-          profile: undefined,
-          subscriptionUsageGranted: undefined,
-        });
-      }
-      const gate = await inspectDirectEndpointCredential({
-        authentication: profile.authStrategy,
-        expectedDescriptorId: subscriptionDescriptorIdOf(options.configuration),
-        credentialResolver: options.credentialResolver,
-        instanceId: options.instanceId,
-        host: options.subscriptionOAuth,
-        now: () => Date.parse(observedAt),
-        baseUrl: options.configuration.baseUrl,
-      });
-      if (gate.kind === "report") throw failure(gate.readiness, gate.message);
-      const plainCredential = gate.kind === "plain" ? gate.credential : undefined;
-      if (
-        profile.authStrategy !== "none" &&
-        (plainCredential === undefined || plainCredential.length === 0) &&
-        gate.kind !== "oauth"
-      ) {
-        throw failure("unauthenticated", "The provider credential is missing or unavailable.");
-      }
-      const resolver =
-        gate.kind === "oauth"
-          ? directEndpointRequestResolver(oauthResolverInput(options, profile, clock))
-          : plainCredential !== undefined && plainCredential.length > 0
-            ? { has: async () => true, resolve: async () => plainCredential }
-            : undefined;
-      // The ChatGPT plan request profile applies when the resolved
-      // credential's descriptor is the plan offer; plan usage is disabled
-      // when the sign-in did not grant use of the subscription.
-      return sessionOver(options, endpointFor(options, resolver, profile), clock, {
-        profile: planProfileOf(options),
-        subscriptionUsageGranted: gate.kind === "oauth" ? gate.subscriptionUsageGranted : undefined,
-      });
+      const { endpoint, plan } = await resolveEndpointAndPlan(
+        options,
+        directorySignInOf(options),
+        profile,
+        clock,
+      );
+      return sessionOver(options, endpoint, clock, plan);
     },
   };
 }
@@ -607,6 +634,9 @@ function recordObservedTurn(
     processState: "stopped",
     observedProtocol: result.protocol,
     ...(authStrategyOf(options) !== "none" ? { credentialStatus: "stored" } : {}),
+    ...(current?.directoryBinding === undefined
+      ? {}
+      : { directoryBinding: current.directoryBinding }),
     models,
     capabilities: {
       ...capabilitiesFor(options),
@@ -753,8 +783,10 @@ function recordProbe(
     lastSuccessfulProbeAt: observedAt,
     observedAt,
   });
-  options.runtimeRegistry.setObservedState(probe);
-  return probe;
+  const stored = options.runtimeRegistry.setObservedState(probe);
+  return stored.processState === probe.processState
+    ? probe
+    : { ...probe, processState: stored.processState };
 }
 
 // Probe tool support by sending a minimal turn with the
@@ -769,7 +801,7 @@ async function probeToolCapabilityForModel(
   endpoint: OpenAiCompatibleEndpoint,
   modelId: ProviderModelId,
   propagateFailures = false,
-  profile: CompatiblePlanProfile = undefined,
+  plan: CompatiblePlanContext = { profile: undefined, subscriptionUsageGranted: undefined },
 ): Promise<"supported" | "unsupported"> {
   const echoTool = capabilityEchoToolDefinition();
   const probeEndpoint = forOpenCodeGoConversation(endpoint);
@@ -789,7 +821,7 @@ async function probeToolCapabilityForModel(
         // The probe speaks only the protocols the active request profile
         // permits; the ChatGPT plan route supports only Responses, and its
         // usage refusal must be checked by the Responses sender too.
-        const refusal = refuseChatCompletionsUnderPlan(profile, protocol);
+        const refusal = refuseChatCompletionsUnderPlan(plan.profile, protocol);
         if (refusal !== undefined) {
           return { ok: false, failure: refusal, accepted: false, outputStarted: false };
         }
@@ -825,7 +857,10 @@ async function probeToolCapabilityForModel(
             prompt: "echo ready",
             tools: [echoTool],
             toolChoice: "required",
-            ...(profile === undefined ? {} : { profile }),
+            ...(plan.profile === undefined ? {} : { profile: plan.profile }),
+            ...(plan.subscriptionUsageGranted === undefined
+              ? {}
+              : { subscriptionUsageGranted: plan.subscriptionUsageGranted }),
             onAttemptFailure: (value) => {
               metadata = value;
             },

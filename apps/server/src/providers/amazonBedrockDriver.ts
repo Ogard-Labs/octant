@@ -328,8 +328,10 @@ async function probe(
     lastSuccessfulProbeAt: observedAt,
     observedAt,
   });
-  options.runtimeRegistry.setObservedState(observed);
-  return observed;
+  const stored = options.runtimeRegistry.setObservedState(observed);
+  return stored.processState === observed.processState
+    ? observed
+    : { ...observed, processState: stored.processState };
 }
 
 const EMPTY_PAYLOAD_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";

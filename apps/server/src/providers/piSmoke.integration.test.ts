@@ -11,7 +11,10 @@ import { Effect, Fiber, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import { makePiDriver } from "./piDriver";
 import { makePiConfinementLive, makePiProcessLive } from "./piProcess";
-import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
+import {
+  createProviderRuntimeLifecyclePort,
+  ProviderRuntimeRegistry,
+} from "./providerRuntimeRegistry";
 
 const probeEnabled = process.env.OCTANT_PI_PROBE === "1";
 const smokeEnabled = process.env.OCTANT_PI_SMOKE === "1";
@@ -37,6 +40,7 @@ async function fixture() {
         },
       },
       runtimeRegistry,
+      runtimeLifecycle: createProviderRuntimeLifecyclePort(runtimeRegistry),
     });
   const driver = createDriver(registry);
   return { temporaryRoot, registry, driver, createDriver, processStarts: () => processStarts };

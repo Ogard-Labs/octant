@@ -7,6 +7,7 @@ import {
   type ProviderModelId,
 } from "@octant/contracts";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
+import type { ProviderActiveSessionHandle } from "@octant/provider-sdk/runtime-lifecycle";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import type {
   HarnessEndpointDriver,
@@ -102,6 +103,7 @@ export function runOnNativeHarness(
           ),
         );
       }
+      const activeSessions: ProviderActiveSessionHandle[] = [];
       return createNativeHarnessConnection({
         instanceId: host.instanceId,
         driverKind: driver.kind,
@@ -128,11 +130,13 @@ export function runOnNativeHarness(
             ?.models.find((candidate) => String(candidate.id) === String(modelId));
           return model === undefined ? undefined : resolveModelContextWindow(model)?.contextWindow;
         },
-        onSessionCountChange: (delta) =>
-          host.runtimeRegistry.setActiveSessionCount(
-            host.instanceId,
-            Math.max(0, host.runtimeRegistry.activeSessionCount(host.instanceId) + delta),
-          ),
+        onSessionCountChange: (delta) => {
+          if (delta > 0) {
+            activeSessions.push(host.runtimeRegistry.beginActiveSession(host.instanceId));
+          } else {
+            activeSessions.pop()?.end();
+          }
+        },
         ...(host.onConnectionReleased === undefined
           ? {}
           : { onReleased: host.onConnectionReleased }),
