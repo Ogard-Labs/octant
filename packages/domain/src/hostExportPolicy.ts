@@ -213,6 +213,7 @@ export function assembleHostExportBundle(pages: ReadonlyArray<unknown>): Assembl
   let header: HostExportBundle["octant"] | undefined;
   let settings: HostExportBundle["settings"] | undefined;
   let instructions: HostExportBundle["instructions"];
+  let personMemorySync: HostExportBundle["personMemorySync"];
   let omissions: HostExportBundle["omissions"] | undefined;
   let completed: number | undefined;
 
@@ -235,8 +236,10 @@ export function assembleHostExportBundle(pages: ReadonlyArray<unknown>): Assembl
     else if (decoded.kind === "threads") threads.push(...decoded.threads);
     else if (decoded.kind === "projects") projects.push(...decoded.projects);
     else if (decoded.kind === "project-memory") projectMemory.push(...decoded.projectMemory);
-    else if (decoded.kind === "person-memory") personMemory.push(...decoded.entries);
-    else if (decoded.kind === "instructions") instructions = decoded.instructions;
+    else if (decoded.kind === "person-memory") {
+      personMemory.push(...decoded.entries);
+      if (decoded.sync !== undefined) personMemorySync = decoded.sync;
+    } else if (decoded.kind === "instructions") instructions = decoded.instructions;
     else if (decoded.kind === "project-instructions")
       projectInstructions.push(...decoded.projectInstructions);
     else if (decoded.kind === "canvases") canvases.push(...decoded.canvases);
@@ -268,6 +271,7 @@ export function assembleHostExportBundle(pages: ReadonlyArray<unknown>): Assembl
       projects,
       projectMemory,
       personMemory,
+      ...(personMemorySync === undefined ? {} : { personMemorySync }),
       ...(instructions === undefined ? {} : { instructions }),
       projectInstructions,
       canvases,

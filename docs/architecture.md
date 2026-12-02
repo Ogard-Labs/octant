@@ -2348,8 +2348,8 @@ outside the current Project, the way a person expects of a chat assistant, and
 the person can turn it off. Memory is automatic and on by default; no entry
 asks for confirmation, because confirming each one was rejected as too much
 friction. Project memory is unchanged and stays Project-scoped; person memory
-is a layer beside it that belongs to the person on this host. It is built,
-except where a bullet says otherwise.
+is a layer beside it that belongs to the person. It is local to this host by
+default and can be shared among the person's own computers.
 
 - **What is kept.** Short entries about the person and their work, each one
   kind of `preference`, `working-style`, or `past-work`, at most 400
@@ -2618,15 +2618,53 @@ except where a bullet says otherwise.
   Per thread, Leave no trace (from the thread's menu, listed in Settings
   where it can be undone): the thread is not distilled, gets no block and no
   tool, and what was already remembered from it is erased when it is marked.
+- **Sync across my computers (Settings › Memory).** It starts Off on each
+  computer. At a local window the person chooses one paired computer to keep
+  the shared set and approves each of their other computers there. Each
+  replica independently opts in at its own local window. The memory-specific
+  enrollment names the peer's member identity key and private listener pin.
+  Exchange uses signed requests on the pinned direct private listener.
+  Roster membership and ordinary remote-device sessions grant no sync authority.
+  A revoked grant or changed peer key requires fresh enrollment. Turning sync
+  off stops exchange and erases this computer's shared copy and unpublished sync
+  entries. A queued, content-free erasure stays tied to its original pairing
+  and can be delivered when the person rejoins it. A confirmed revocation or
+  replacement clears that pending request locally. Fresh enrollment starts
+  with an empty queue.
+- **Shared entries.** The existing typed-authorship, redaction, protected-path,
+  Project exclusion, and Leave no trace rules decide what the sending computer
+  can contribute. Each accepted entry has its kind, redacted text and
+  host-qualified source references. Digests, thread titles, transcripts,
+  provider accounts and settings stay at their source. Settings labels
+  shared sources by computer. Each computer applies its normal thread
+  participation and context refresh rules to the copy it has applied.
+  The owner computer orders revisions, combines equal normalized entries and
+  rejects an edit against a superseded revision. Settings keeps the edit
+  draft for the person to compare with the current entry. There are at most
+  200 shared entries, 400 characters per entry, 20 sources per entry, and 2,000
+  characters in a thread's memory block. The oldest never-edited entry is
+  evicted first, with its revision breaking ties. If all 200 have been edited,
+  Settings shows the limit and the set is preserved.
 - **Deleting.** Deleting an entry or forgetting everything erases those
   events from the journal, not only from the view. Purging or deleting a
   thread erases its digest, removes it from every entry's sources, and erases
-  each entry that came only from it.
+  each entry that came only from it. With sync enabled, Keep a Project out
+  removes affected sources too. An erasure takes effect on the current
+  computer immediately and is applied by the others on reconnect. The
+  owner advances an erasure revision, and Forget everything also advances the
+  generation and clears local memory on each enrolled computer. A replica
+  pulls and applies erasures before it acknowledges the revision or publishes
+  pending text. Older edits, uploads from earlier generations, and unpublished
+  additions whose provenance cannot survive an intervening erasure are refused.
+  Settings shows the applied revision and any computers still awaiting erasure.
 - **Storage.** Entries, digests (with how far each thread was learned from), settings,
   typed-turn marks, block cuts, and Leave-no-trace marks are
   journal events (`person-memory-*` aggregates) held in host memory and
-  rebuilt from the journal at start, so they are local, owner-only, and in no
-  diagnostics or telemetry. A thread's digest names the thread as `threadId`,
+  rebuilt from the journal at start. Each enrolled computer also journals its
+  current shared snapshot, applied cursor and content-free erasure state.
+  Accepting or applying an erasure removes the old snapshot and affected local
+  entry payloads in the same journal transaction. Memory is owner-only and
+  excluded from diagnostics and telemetry. A thread's digest names the thread as `threadId`,
   so a thread purge takes it with the thread, and so do its typed-turn marks
   and its block cut. Each cut, digest and mark is an aggregate of its own, so
   while the host runs the superseded ones (older cuts and digests of a thread,
@@ -2636,11 +2674,13 @@ except where a bullet says otherwise.
   once. Export my data carries person
   memory: a `person-memory` page holding every entry with the threads it came
   from (title, mode, Project, provider account, end time), and no digest or
-  setting. Entries were redacted before storage, so the export adds nothing
-  beyond what Settings › Memory shows.
+  setting. When sync is on, the export carries each applied shared entry once
+  with its computer labels and the applied revision. It reports pending or
+  unconfirmed computers and whether that cut is complete.
 - **Who may read it.**
-  - A local window or a device the host's own person paired at Full: read and
-    change everything in Settings › Memory, and a turn either sends gets the
+  - A local window or a device the host's own person paired at Full can read and
+    change entries and reading preferences in Settings › Memory. A local
+    window on this computer sets its sync enrollment. A turn either sends gets the
     block and `octant_past_threads` under the thread's own participation rules
     (memory on, Project not kept out, thread not Leave no trace). A device known
     only through a hub's roster or paired below Full (and any subagent it spawns), a peer-delegated
@@ -2665,8 +2705,8 @@ except where a bullet says otherwise.
     device started, with the person's typed words from that turn's own message.
     Routines, host-started turns, and subagents read it without writing to it,
     and all caps stay unchanged.
-  - A hub, spoke, or peer host: person memory stays on the host that wrote
-    it and is never synced or relayed.
+  - An enrolled owner computer: receives the shared entries through the
+    memory-specific direct connection described above.
   - A provider: sees memory only in a thread (or its subagent) on that provider
     that uses it. Memory learned in a thread on one provider can reach a thread
     on another, and Settings › Memory says so in those words.

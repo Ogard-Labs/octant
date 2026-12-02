@@ -137,6 +137,7 @@ function service(
     readonly exportThread?: HostExportServiceOptions["threads"]["exportThread"];
     readonly listIds?: HostExportServiceOptions["threads"]["listIds"];
     readonly projectInstructions?: HostExportServiceOptions["projectInstructions"];
+    readonly memorySync?: HostExportServiceOptions["personMemory"]["sync"];
   } = {},
 ) {
   const limits: number[] = [];
@@ -187,7 +188,10 @@ function service(
         history: [],
       }),
     },
-    personMemory: { entries: () => [MEMORY_ENTRY] },
+    personMemory: {
+      entries: () => [MEMORY_ENTRY],
+      ...(overrides.memorySync === undefined ? {} : { sync: overrides.memorySync }),
+    },
     ...(overrides.projectInstructions === undefined
       ? {}
       : { projectInstructions: overrides.projectInstructions }),
@@ -239,6 +243,46 @@ describe("host export", () => {
       expect(fixture.listIds).not.toHaveBeenCalled();
       expect(JSON.stringify(pages)).not.toContain(SEEDED_CREDENTIAL);
     }
+  });
+
+  it("exports each applied shared entry once and names computers still waiting", async () => {
+    const shared = {
+      id: MEMORY_ENTRY.id,
+      content: MEMORY_ENTRY.content,
+      kind: MEMORY_ENTRY.kind,
+      updatedAt: MEMORY_ENTRY.updatedAt,
+      revision: 3,
+      computers: ["Desktop"],
+    };
+    const fixture = service({
+      pageSize: 1,
+      memorySync: () => ({
+        role: "primary",
+        availableComputers: [],
+        enrolledComputers: [],
+        entries: [shared],
+        revision: 5,
+        pending: false,
+        pendingErasure: false,
+        lastErasureRevision: 4,
+        pendingComputers: ["Laptop"],
+        atCapacity: false,
+        unconfirmedComputers: ["Laptop"],
+      }),
+    });
+    const pages = [];
+    for await (const page of fixture.service.exportPages({ principal: "local-window", windowId }))
+      pages.push(page);
+    expect(assembleHostExportBundle(pages)).toMatchObject({
+      kind: "exported",
+      bundle: {
+        personMemory: [shared],
+        personMemorySync: { complete: false, revision: 5, unconfirmedComputers: ["Laptop"] },
+      },
+    });
+    expect(JSON.stringify(pages.filter(({ kind }) => kind === "person-memory"))).not.toContain(
+      "Tidy the README",
+    );
   });
 
   it("exports one bundle per projected thread in every mode, carries a Chat thread's own Canvas whole, and never writes a seeded credential", async () => {

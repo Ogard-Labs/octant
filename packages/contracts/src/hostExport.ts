@@ -18,7 +18,7 @@ import {
   PersonInstructionsText,
   ProjectInstructionsText,
 } from "./octantInstructions";
-import { PersonMemoryEntry } from "./personMemory";
+import { PersonMemoryEntry, PersonMemorySharedEntry } from "./personMemory";
 import { ProjectId, ProjectMemoryView } from "./projects";
 import { ThreadExportBundle } from "./threadExport";
 import { ThreadPurgeTombstone, ThreadRetentionWindowEntry } from "./threadRetention";
@@ -149,6 +149,14 @@ export const HostExportProjectInstructions = Schema.Struct({
 });
 export type HostExportProjectInstructions = typeof HostExportProjectInstructions.Type;
 
+const ExportedPersonMemoryEntry = Schema.Union([PersonMemoryEntry, PersonMemorySharedEntry]);
+export const HostExportPersonMemorySync = Schema.Struct({
+  revision: NonNegativeInt,
+  complete: Schema.Boolean,
+  unconfirmedComputers: Schema.Array(Schema.String),
+});
+export type HostExportPersonMemorySync = typeof HostExportPersonMemorySync.Type;
+
 export const HostExportPage = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("header"), octant: HostExportHeader }),
   Schema.Struct({
@@ -165,7 +173,8 @@ export const HostExportPage = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("person-memory"),
-    entries: pageItems(PersonMemoryEntry),
+    entries: pageItems(ExportedPersonMemoryEntry),
+    sync: Schema.optional(HostExportPersonMemorySync),
   }),
   Schema.Struct({
     kind: Schema.Literal("instructions"),
@@ -223,8 +232,9 @@ export const HostExportBundle = Schema.Struct({
   threads: Schema.Array(ThreadExportBundle),
   projects: Schema.Array(HostExportProject),
   projectMemory: Schema.Array(HostExportProjectMemory),
-  /** The person's memory entries, each with the threads it came from. Absent in older cuts. */
-  personMemory: Schema.optional(Schema.Array(PersonMemoryEntry)),
+  /** The applied person memory entries with provenance appropriate to this host. */
+  personMemory: Schema.optional(Schema.Array(ExportedPersonMemoryEntry)),
+  personMemorySync: Schema.optional(HostExportPersonMemorySync),
   /** The person's instructions for Octant. Absent in older cuts. */
   instructions: Schema.optional(HostExportInstructions),
   /** Each Project's instructions that are not empty. Absent in older cuts. */

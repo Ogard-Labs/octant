@@ -120,6 +120,166 @@ export const PersonMemoryUntracedThread = Schema.Struct({
 });
 export type PersonMemoryUntracedThread = typeof PersonMemoryUntracedThread.Type;
 
+const MemoryComputerId = Schema.String.check(Schema.isGUID());
+const MemoryFingerprint = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/i));
+export const PERSON_MEMORY_MAX_ENTRIES = 200;
+export const PERSON_MEMORY_SYNC_PATH = "/api/hub/peer/person-memory";
+export const PERSON_MEMORY_SYNC_MAX_BYTES = 2_097_152;
+export const PersonMemorySyncComputer = Schema.Struct({
+  id: MemoryComputerId,
+  name: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
+  key: MemoryFingerprint,
+  pin: MemoryFingerprint,
+});
+export type PersonMemorySyncComputer = typeof PersonMemorySyncComputer.Type;
+
+export const PersonMemorySyncConfiguration = Schema.Union([
+  Schema.Struct({ role: Schema.Literal("off") }),
+  Schema.Struct({
+    role: Schema.Literal("primary"),
+    computers: Schema.Array(PersonMemorySyncComputer),
+  }),
+  Schema.Struct({ role: Schema.Literal("replica"), primary: PersonMemorySyncComputer }),
+]);
+export type PersonMemorySyncConfiguration = typeof PersonMemorySyncConfiguration.Type;
+
+export const PersonMemorySyncSource = Schema.Struct({
+  computer: MemoryFingerprint,
+  localEntry: PersonMemoryEntryId,
+  source: MemoryFingerprint,
+  learnedAt: UtcTimestamp,
+});
+export type PersonMemorySyncSource = typeof PersonMemorySyncSource.Type;
+
+export const PersonMemorySyncContribution = Schema.Struct({
+  id: PersonMemoryEntryId,
+  kind: PersonMemoryKind,
+  content: PersonMemoryText,
+  edited: Schema.Boolean,
+  sources: Schema.Array(
+    Schema.Struct({ source: MemoryFingerprint, learnedAt: UtcTimestamp }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(PERSON_MEMORY_MAX_SOURCES)),
+});
+export type PersonMemorySyncContribution = typeof PersonMemorySyncContribution.Type;
+
+export const PersonMemorySyncEntry = Schema.Struct({
+  id: PersonMemoryEntryId,
+  kind: PersonMemoryKind,
+  content: PersonMemoryText,
+  createdAt: UtcTimestamp,
+  updatedAt: UtcTimestamp,
+  revision: NonNegativeInt,
+  edited: Schema.Boolean,
+  sources: Schema.Array(PersonMemorySyncSource).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(PERSON_MEMORY_MAX_SOURCES),
+  ),
+});
+export type PersonMemorySyncEntry = typeof PersonMemorySyncEntry.Type;
+
+export const PersonMemorySyncSnapshot = Schema.Struct({
+  generation: MemoryComputerId,
+  revision: NonNegativeInt,
+  erasureRevision: NonNegativeInt,
+  entries: Schema.Array(PersonMemorySyncEntry).check(Schema.isMaxLength(PERSON_MEMORY_MAX_ENTRIES)),
+});
+export type PersonMemorySyncSnapshot = typeof PersonMemorySyncSnapshot.Type;
+
+const MemoryOrigins = Schema.Array(
+  Schema.Struct({
+    id: PersonMemoryEntryId,
+    sources: Schema.Array(MemoryFingerprint).check(Schema.isMaxLength(PERSON_MEMORY_MAX_SOURCES)),
+  }),
+).check(Schema.isMaxLength(PERSON_MEMORY_MAX_ENTRIES));
+export type PersonMemorySyncOrigins = typeof MemoryOrigins.Type;
+
+export const PersonMemorySyncPending = Schema.Struct({
+  withdrawn: Schema.optional(MemoryOrigins),
+  forgetGeneration: Schema.optional(MemoryComputerId),
+  forgetOnJoin: Schema.optional(Schema.Literal(true)),
+  deleted: Schema.Array(PersonMemoryEntryId).check(Schema.isMaxLength(PERSON_MEMORY_MAX_ENTRIES)),
+});
+export type PersonMemorySyncPending = typeof PersonMemorySyncPending.Type;
+
+export const PersonMemorySyncState = Schema.Struct({
+  configuration: PersonMemorySyncConfiguration,
+  localKey: Schema.optional(MemoryFingerprint),
+  snapshot: Schema.optional(PersonMemorySyncSnapshot),
+  pending: PersonMemorySyncPending,
+  deferred: Schema.optional(
+    Schema.Struct({
+      primary: PersonMemorySyncComputer,
+      generation: Schema.optional(MemoryComputerId),
+    }),
+  ),
+  acknowledged: Schema.Array(
+    Schema.Struct({ computer: MemoryFingerprint, revision: NonNegativeInt }),
+  ),
+});
+export type PersonMemorySyncState = typeof PersonMemorySyncState.Type;
+export const PERSON_MEMORY_SYNC_AGGREGATE = "person-memory-sync";
+export const PERSON_MEMORY_SYNC_CHANGED = "person-memory.sync-changed@1";
+
+export const PersonMemorySyncRequest = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("pull"),
+    generation: Schema.optional(MemoryComputerId),
+    revision: NonNegativeInt,
+    pending: PersonMemorySyncPending,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("push"),
+    generation: MemoryComputerId,
+    revision: NonNegativeInt,
+    contributions: Schema.Array(PersonMemorySyncContribution).check(
+      Schema.isMaxLength(PERSON_MEMORY_MAX_ENTRIES),
+    ),
+    edit: Schema.optional(
+      Schema.Struct({
+        id: PersonMemoryEntryId,
+        revision: NonNegativeInt,
+        content: PersonMemoryText,
+      }),
+    ),
+  }),
+]);
+export type PersonMemorySyncRequest = typeof PersonMemorySyncRequest.Type;
+export const PersonMemorySyncResponse = Schema.Struct({
+  snapshot: Schema.optional(PersonMemorySyncSnapshot),
+  accepted: Schema.Boolean,
+  unconfirmedComputers: Schema.Array(Schema.String),
+  pendingComputers: Schema.Array(Schema.String),
+});
+export type PersonMemorySyncResponse = typeof PersonMemorySyncResponse.Type;
+
+export const PersonMemorySharedEntry = Schema.Struct({
+  id: PersonMemoryEntryId,
+  kind: PersonMemoryKind,
+  content: PersonMemoryText,
+  updatedAt: UtcTimestamp,
+  revision: NonNegativeInt,
+  computers: Schema.Array(Schema.String).check(Schema.isMaxLength(PERSON_MEMORY_MAX_SOURCES)),
+});
+export type PersonMemorySharedEntry = typeof PersonMemorySharedEntry.Type;
+
+export const PersonMemorySyncView = Schema.Struct({
+  role: Schema.Literals(["off", "primary", "replica"]),
+  canConfigure: Schema.optional(Schema.Boolean),
+  availableComputers: Schema.Array(Schema.Struct({ id: MemoryComputerId, name: Schema.String })),
+  enrolledComputers: Schema.Array(Schema.Struct({ id: MemoryComputerId, name: Schema.String })),
+  entries: Schema.Array(PersonMemorySharedEntry).check(
+    Schema.isMaxLength(PERSON_MEMORY_MAX_ENTRIES),
+  ),
+  revision: NonNegativeInt,
+  pending: Schema.Boolean,
+  pendingErasure: Schema.Boolean,
+  lastErasureRevision: NonNegativeInt,
+  atCapacity: Schema.Boolean,
+  unconfirmedComputers: Schema.Array(Schema.String),
+  pendingComputers: Schema.Array(Schema.String),
+});
+export type PersonMemorySyncView = typeof PersonMemorySyncView.Type;
+
 /** Everything Settings › Memory shows. Read by a local window only. */
 export const PersonMemoryView = Schema.Struct({
   kind: Schema.Literal("person-memory"),
@@ -127,12 +287,18 @@ export const PersonMemoryView = Schema.Struct({
   /** The settings aggregate's version; a change names the one it read. */
   version: NonNegativeInt,
   entries: Schema.Array(PersonMemoryEntry),
+  sync: Schema.optional(PersonMemorySyncView),
   rememberedThreads: NonNegativeInt,
   untracedThreads: Schema.Array(PersonMemoryUntracedThread),
 });
 export type PersonMemoryView = typeof PersonMemoryView.Type;
 
 export const PersonMemoryCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("configure-person-memory-sync"),
+    role: Schema.Literals(["off", "primary", "replica"]),
+    computers: Schema.Array(MemoryComputerId),
+  }),
   Schema.Struct({
     kind: Schema.Literal("change-person-memory-settings"),
     expectedVersion: NonNegativeInt,
@@ -142,6 +308,7 @@ export const PersonMemoryCommand = Schema.Union([
     kind: Schema.Literal("edit-person-memory-entry"),
     entryId: PersonMemoryEntryId,
     content: PersonMemoryText,
+    syncRevision: Schema.optional(NonNegativeInt),
   }),
   Schema.Struct({
     kind: Schema.Literal("delete-person-memory-entry"),

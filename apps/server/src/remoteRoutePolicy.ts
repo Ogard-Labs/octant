@@ -1,3 +1,7 @@
+import {
+  PERSON_MEMORY_SYNC_MAX_BYTES,
+  PERSON_MEMORY_SYNC_PATH,
+} from "@octant/contracts/person-memory";
 import { AGENT_PROOF_HEADER } from "@octant/contracts/agent-access";
 import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
 import {
@@ -268,6 +272,7 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   peerThreadsList: "hub-link-peer-threads-list",
   peerThreadsRead: "hub-link-peer-threads-read",
   peerThreadsState: "hub-link-peer-threads-state",
+  personMemory: "hub-link-peer-person-memory",
 } as const;
 
 /**
@@ -920,6 +925,17 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedContentTypes: ["application/json"],
     maxBodyBytes: 4_096,
     maxResponseBytes: 4_096,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.personMemory,
+    match: { kind: "exact", path: PERSON_MEMORY_SYNC_PATH },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: PERSON_MEMORY_SYNC_MAX_BYTES,
+    maxResponseBytes: PERSON_MEMORY_SYNC_MAX_BYTES,
   },
   // An owner device's administration of a host, signed like the routes above
   // and checked against the host's own owner list and a fresh unlock.

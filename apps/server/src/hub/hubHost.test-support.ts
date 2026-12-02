@@ -1,4 +1,8 @@
-import { decodeProviderUsageLimitsSnapshot } from "@octant/contracts";
+import {
+  decodeEventActor,
+  decodeUtcTimestamp,
+  decodeProviderUsageLimitsSnapshot,
+} from "@octant/contracts";
 import type { ProjectId, RelayAddress } from "@octant/contracts";
 import type { OwnerApprovalHost } from "./ownerApprovalHost";
 // A whole Octant host for the hub tests: its journal, its real remote gateway
@@ -32,6 +36,10 @@ import type {
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import { PersonMemoryStore } from "../personMemory/personMemoryStore";
+import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
+import type { PersonMemorySyncNetwork } from "../personMemory/personMemorySynchronization";
+import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import { openSqlite } from "../persistence/sqlitePort";
 import { nodeServe } from "../nodeServe";
 import type { RequestTransportFacts, Serve } from "../server";
@@ -309,6 +317,10 @@ export interface HubTestHost {
   readonly delegating: DelegatingSpokeService;
   /** The cross-computer thread status/read/state client of this host. */
   readonly remoteThreads: RemoteThreadsPort;
+  readonly startPersonMemory: () => {
+    readonly store: PersonMemoryStore;
+    readonly network: PersonMemorySyncNetwork;
+  };
   readonly journal: Journal;
   readonly connection: ReturnType<typeof openSqlite>;
   /** This host's switch for taking delegated work, as its window turns it. */
@@ -1160,10 +1172,36 @@ export async function startHubTestHost(input: {
     transport,
     now: input.now ?? Date.now,
   });
-  const hubLink = async (request: Request, facts?: { readonly privateAddress?: string }) =>
+  let memory: PersonMemoryStore | undefined;
+  let memoryRoute: ReturnType<typeof createPersonMemorySyncTransport>["route"] | undefined;
+  input.cleanups.push(() => memory?.close());
+  const startPersonMemory = () => {
+    memory?.close();
+    const store = new PersonMemoryStore({
+      connection,
+      journal,
+      uuid: randomUUID,
+      clock: () => decodeUtcTimestamp(isoNow()),
+      actor: decodeEventActor({ kind: "local-user", actorId: String(hostId) }),
+      namesProtectedPath: (text) => text.includes("~/.ssh/"),
+    });
+    const sync = createPersonMemorySyncTransport({
+      senders: memberSenders,
+      identity: () => identity,
+      transport,
+      synchronization: store.synchronization,
+      now: input.now ?? Date.now,
+    });
+    store.synchronization.bind(sync.network);
+    memory = store;
+    memoryRoute = sync.route;
+    return { store, network: sync.network };
+  };
+  const hubLink = async (request: Request, facts?: RemoteRouteFacts) =>
     (await hubLinkRoutes(request, facts)) ??
     (await peerDelegationRoutes(request)) ??
     (peerThreadsRoutes === undefined ? undefined : await peerThreadsRoutes(request)) ??
+    (await memoryRoute?.(request, facts)) ??
     (await peerCredentialRoutes(request)) ??
     (await threadMoveRoutes(request)) ??
     hubOwnerRoutes(request);
@@ -1327,6 +1365,7 @@ export async function startHubTestHost(input: {
     delegationRecords,
     delegating,
     remoteThreads,
+    startPersonMemory,
     journal,
     connection,
     setDelegationAccepting: (accepting: boolean) =>

@@ -196,10 +196,7 @@ export interface RemoteGatewayServices {
    * Member-to-member requests of a hub and its spokes. Each is signed with the
    * sender's identity key and judged by the handler; undefined answers not found.
    */
-  readonly hubLink?: (
-    request: Request,
-    facts?: { readonly sourceKey: string; readonly privateAddress?: string },
-  ) => Promise<Response | undefined>;
+  readonly hubLink?: (request: Request, facts?: RemoteRouteFacts) => Promise<Response | undefined>;
   /**
    * An outside agent's key claim and MCP endpoint. Each request authenticates
    * itself (a signed bridge request or a bearer agent key) and is judged by the

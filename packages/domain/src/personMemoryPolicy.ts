@@ -1,6 +1,7 @@
 import {
   PAST_THREADS_MAX_HITS,
   PERSON_MEMORY_ENTRY_MAX_CHARACTERS,
+  PERSON_MEMORY_MAX_ENTRIES,
   PERSON_MEMORY_MAX_SOURCES,
   PERSON_MEMORY_SUMMARY_MAX_CHARACTERS,
   type PersonMemoryEntry,
@@ -14,7 +15,7 @@ export const PERSON_MEMORY_BLOCK_MAX_CHARACTERS = 2_000;
 /** Entries one ended thread may add. */
 export const PERSON_MEMORY_MAX_ENTRIES_PER_THREAD = 5;
 /** Entries kept in all; past it the oldest entry the person never edited goes. */
-export const PERSON_MEMORY_MAX_ENTRIES = 200;
+export { PERSON_MEMORY_MAX_ENTRIES } from "@octant/contracts/person-memory";
 /** What the distiller is shown of one thread: its newest person messages, in characters. */
 export const PERSON_MEMORY_DISTILL_INPUT_MAX_CHARACTERS = 12_000;
 const EXCERPT_MAX_CHARACTERS = 300;
@@ -212,7 +213,7 @@ function fold(value: string): {
   return { units, starts, ends };
 }
 
-function sameMemory(left: string, right: string): boolean {
+export function sameMemory(left: string, right: string): boolean {
   // Words compared without case or closing punctuation, trimmed by hand: a
   // trailing-run pattern backtracks on long runs of spaces or punctuation.
   const normalize = (value: string) => {
@@ -334,13 +335,14 @@ export const PERSON_MEMORY_BLOCK_PREAMBLE =
  */
 export function personMemoryBlockText(input: {
   readonly entries: ReadonlyArray<PersonMemoryEntry>;
+  readonly shared?: ReadonlyArray<Pick<PersonMemoryEntry, "id" | "kind" | "content" | "createdAt">>;
   readonly cutOff: string;
   readonly withheld: PersonMemoryWithheld;
   readonly receiver: { readonly mode: string; readonly threadId: string };
 }): string | undefined {
   const lines: string[] = [];
   let used = PERSON_MEMORY_BLOCK_PREAMBLE.length;
-  const candidates = input.entries
+  const local = input.entries
     .filter((entry) => entry.createdAt <= input.cutOff)
     .filter((entry) =>
       entry.sources.some(
@@ -349,12 +351,15 @@ export function personMemoryBlockText(input: {
           !sameThread(source, input.receiver) &&
           !sourceWithheld(source, input.withheld),
       ),
-    )
-    .sort(
-      (left, right) =>
-        right.createdAt.localeCompare(left.createdAt) ||
-        String(left.id).localeCompare(String(right.id)),
     );
+  const candidates = [
+    ...local,
+    ...(input.shared ?? []).filter((entry) => entry.createdAt <= input.cutOff),
+  ].sort(
+    (left, right) =>
+      right.createdAt.localeCompare(left.createdAt) ||
+      String(left.id).localeCompare(String(right.id)),
+  );
   for (const entry of candidates) {
     const line = `- ${KIND_LABEL[entry.kind]}: ${entry.content}`;
     if (used + line.length + 1 > PERSON_MEMORY_BLOCK_MAX_CHARACTERS) break;

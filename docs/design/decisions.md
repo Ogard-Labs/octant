@@ -1005,8 +1005,10 @@ Octant keeps a memory of the person beside Project memory, learned from threads 
 - It reads only the title and the person's own messages, never answers, tool output or files; secrets are redacted before the call and before storage.
 - Distillation calls are tool-less, on the thread's account unless Settings picks another, under the Project's provider rule and spend ceilings, and never fall over to another account (maintainer decision, 2026-11-25).
 - `octant_remember_person` keeps only a quotation of a message the person typed in that turn, proven by the host's own mark; outside content can never create an entry (maintainer decisions, 2026-11-16 and 2026-11-25).
-- Readers follow the thread's participation rules; a hub-roster device, a device paired below Full, and a peer-delegated turn never read it. Memory is never synced to a hub, spoke or peer.
-- Settings › Memory lists, edits and deletes entries; deleting erases the events from the journal.
+- Readers follow the thread's participation rules. A hub-roster device, a device paired below Full, and a peer-delegated turn never read it.
+- Sync is off per computer by default. Local enrollment approves the other owner computer's identity key and listener pin for direct exchange of eligible entries only. One chosen computer orders changes and every enrolled computer journals its applied state (maintainer decision, 2026-12-02).
+- Settings › Memory lists, edits and deletes entries. An erasure is applied before an enrolled computer uploads pending text after reconnecting. The applied revision and pending erasure status are visible in Settings and completeness is recorded in the host export.
+- A queued erasure stays with its original pairing. Confirmed revocation or replacement clears the queue before fresh enrollment.
 - Open risk: whether background calls on subscription sign-ins fit each provider's terms is unsettled; `personMemoryDistillationAllowed` is the seam where a per-provider answer lands, and it allows every provider today.
 
 Status: Built. Since: 2026-11-01. Detail: [Architecture: Person memory](../architecture.md#person-memory).
