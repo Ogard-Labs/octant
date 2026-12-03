@@ -227,6 +227,56 @@ describe("extended pull-request forge actions", () => {
                   stdout: JSON.stringify({ data: { viewer: { login: viewerResponse } } }),
                 };
           }
+          if (args[0] === "pr" && args[1] === "list") {
+            const stateIdx = args.indexOf("--state");
+            const requestedState = stateIdx >= 0 ? args[stateIdx + 1] : "open";
+            const allPrs = [
+              {
+                number: 10,
+                title: "Alice PR",
+                url: "https://github.com/octant/core/pull/10",
+                isDraft: false,
+                state: "OPEN",
+                author: { login: "alice" },
+                headRefName: "feat/alice",
+                baseRefName: "main",
+                headRefOid: sha,
+                reviewRequests: [{ login: "bob" }],
+                updatedAt: "2026-11-01T00:00:00Z",
+              },
+              {
+                number: 20,
+                title: "Closed cleanup PR",
+                url: "https://github.com/octant/core/pull/20",
+                isDraft: false,
+                state: "CLOSED",
+                author: { login: "alice" },
+                headRefName: "chore/old",
+                baseRefName: "main",
+                updatedAt: "2026-10-20T00:00:00Z",
+              },
+              {
+                number: 21,
+                title: "Merged feature PR",
+                url: "https://github.com/octant/core/pull/21",
+                isDraft: false,
+                state: "MERGED",
+                author: { login: "bob" },
+                headRefName: "feat/shipped",
+                baseRefName: "main",
+                updatedAt: "2026-10-25T00:00:00Z",
+              },
+            ];
+            const filtered =
+              requestedState === "all"
+                ? allPrs
+                : requestedState === "merged"
+                  ? allPrs.filter((entry) => entry.state === "MERGED")
+                  : requestedState === "closed"
+                    ? allPrs.filter((entry) => entry.state === "CLOSED" || entry.state === "MERGED")
+                    : allPrs.filter((entry) => entry.state === "OPEN");
+            return { exitCode: 0, stdout: JSON.stringify(filtered) };
+          }
           if (args[0] === "pr" && args[1] === "view") {
             return {
               exitCode: 0,
@@ -278,6 +328,7 @@ describe("extended pull-request forge actions", () => {
     }));
     const boardRows = [
       {
+        projectId: thread.projectId,
         number: 10,
         title: "Alice PR",
         repositoryOwner: "octant",
@@ -293,6 +344,7 @@ describe("extended pull-request forge actions", () => {
         updatedAt: "2026-11-01T00:00:00Z",
       },
       {
+        projectId: thread.projectId,
         number: 11,
         title: "Bob PR for Alice review",
         repositoryOwner: "octant",
@@ -308,6 +360,7 @@ describe("extended pull-request forge actions", () => {
         updatedAt: "2026-11-01T00:00:00Z",
       },
       {
+        projectId: thread.projectId,
         number: 12,
         title: "Carol PR for Bob review",
         repositoryOwner: "octant",
@@ -320,6 +373,22 @@ describe("extended pull-request forge actions", () => {
         checks: "passing",
         review: "review-required",
         reviewRequestedFrom: ["bob"],
+        updatedAt: "2026-11-01T00:00:00Z",
+      },
+      {
+        projectId: decodeProjectId("30000000-0000-4000-8000-000000000099"),
+        number: 99,
+        title: "Other Project secret PR",
+        repositoryOwner: "other-org",
+        repositoryName: "secret-repo",
+        draft: false,
+        state: "open",
+        author: "alice",
+        headBranch: "feat/secret",
+        baseBranch: "main",
+        checks: "passing",
+        review: "approved",
+        reviewRequestedFrom: ["alice"],
         updatedAt: "2026-11-01T00:00:00Z",
       },
     ];
@@ -374,6 +443,36 @@ describe("extended pull-request forge actions", () => {
       }),
     ).toMatchObject({ isError: false, result: { status: "merged", method: "fast-forward" } });
     expect(fastForwardCalls).toBe(1);
+
+    // Open listing excludes PRs belonging to other Projects visible to the window.
+    const listedOpen = await service.list({ windowId, threadId: thread.id });
+    expect(listedOpen).toMatchObject({
+      isError: false,
+      result: { status: "listed", total: 3 },
+    });
+    expect(JSON.stringify(listedOpen.result)).not.toContain("Other Project secret PR");
+
+    // Closed, merged, and all state filters query GitHub for settled PRs in this Project's repo.
+    expect(await service.list({ windowId, threadId: thread.id, state: "closed" })).toMatchObject({
+      isError: false,
+      result: { status: "listed", total: 1, pullRequests: [{ number: 20, state: "closed" }] },
+    });
+    expect(await service.list({ windowId, threadId: thread.id, state: "merged" })).toMatchObject({
+      isError: false,
+      result: { status: "listed", total: 1, pullRequests: [{ number: 21, state: "merged" }] },
+    });
+    expect(await service.list({ windowId, threadId: thread.id, state: "all" })).toMatchObject({
+      isError: false,
+      result: {
+        status: "listed",
+        total: 3,
+        pullRequests: [
+          { number: 10, state: "open", checks: "passing", review: "approved" },
+          { number: 20, state: "closed" },
+          { number: 21, state: "merged" },
+        ],
+      },
+    });
 
     // Involvement filters strictly against the signed-in viewer ("Alice").
     expect(

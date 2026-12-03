@@ -244,6 +244,7 @@ export function createPullRequestExtendedPort(
       const thread = deps.readThread(input.threadId);
       if (thread === undefined) return fail("thread-not-found");
       const activeSignal = signal ?? new AbortController().signal;
+      const repo = await deps.resolveRepository(thread);
       let viewerLower: string | undefined;
       if (input.involvement === "authored" || input.involvement === "reviewing") {
         const viewer =
@@ -256,14 +257,120 @@ export function createPullRequestExtendedPort(
         }
         viewerLower = viewer.toLowerCase();
       }
-      const view = await deps.refreshBoard(input.windowId, thread.projectId, activeSignal);
+      const requestedState = input.state ?? "open";
       const limit = Math.min(MAX_LIST_LIMIT, Math.max(1, input.limit ?? DEFAULT_LIST_LIMIT));
       const queryText = input.query?.trim().toLowerCase();
-      const filtered = view.rows.filter((row) => {
-        if (input.state !== undefined && input.state !== "all") {
-          if (input.state === "open" && row.state !== "open") return false;
-          if (input.state === "closed" && row.state !== "closed") return false;
-          if (input.state === "merged" && row.state !== "merged") return false;
+
+      interface ListedPullRequestCandidate {
+        readonly number: number;
+        readonly title: string;
+        readonly url: string;
+        readonly draft: boolean;
+        readonly state: "open" | "closed" | "merged" | "unknown";
+        readonly author: string;
+        readonly headBranch: string;
+        readonly baseBranch: string;
+        readonly headSha?: string;
+        readonly checks?: unknown;
+        readonly review?: unknown;
+        readonly reviewRequestedFrom?: ReadonlyArray<string>;
+        readonly updatedAt: string;
+      }
+
+      const belongsToCallerProject = (row: CodeProjectPullRequestView["rows"][number]): boolean => {
+        if (String(row.projectId) !== String(thread.projectId)) return false;
+        if (repo !== undefined) {
+          if (
+            String(row.repositoryOwner).toLowerCase() !== repo.owner.toLowerCase() ||
+            String(row.repositoryName).toLowerCase() !== repo.name.toLowerCase()
+          ) {
+            return false;
+          }
+        }
+        return true;
+      };
+
+      let candidates: ReadonlyArray<ListedPullRequestCandidate>;
+      if (requestedState === "closed" || requestedState === "merged" || requestedState === "all") {
+        if (repo === undefined) {
+          return fail(
+            "pull-request-repository-unavailable",
+            "This Project has no connected GitHub repository.",
+          );
+        }
+        if (deps.actions === undefined) {
+          return fail(
+            "pull-request-unavailable",
+            "Listing closed or merged pull requests requires GitHub CLI access on this host.",
+          );
+        }
+        const listed = await deps.actions.listPullRequests(
+          { owner: repo.owner, name: repo.name, state: requestedState, limit: 100 },
+          activeSignal,
+        );
+        if (listed.status !== "listed") {
+          return fail("pull-request-unavailable", "Could not list pull requests from GitHub.");
+        }
+        const openMetaByNumber = new Map<
+          number,
+          { readonly checks: unknown; readonly review: unknown }
+        >();
+        if (requestedState === "all") {
+          try {
+            const board = await deps.refreshBoard(input.windowId, thread.projectId, activeSignal);
+            for (const row of board.rows) {
+              if (!belongsToCallerProject(row)) continue;
+              openMetaByNumber.set(row.number, { checks: row.checks, review: row.review });
+            }
+          } catch {
+            // Board enrichment is best-effort when listing all states.
+          }
+        }
+        candidates = listed.rows.map((row) => {
+          const enriched = openMetaByNumber.get(row.number);
+          return {
+            number: row.number,
+            title: row.title,
+            url: row.url,
+            draft: row.draft,
+            state: row.state,
+            author: row.author,
+            headBranch: row.headBranch,
+            baseBranch: row.baseBranch,
+            ...(row.headSha === undefined ? {} : { headSha: row.headSha }),
+            ...(enriched === undefined ? {} : { checks: enriched.checks, review: enriched.review }),
+            ...(row.reviewRequestedFrom === undefined
+              ? {}
+              : { reviewRequestedFrom: row.reviewRequestedFrom }),
+            updatedAt: row.updatedAt,
+          };
+        });
+      } else {
+        const view = await deps.refreshBoard(input.windowId, thread.projectId, activeSignal);
+        candidates = view.rows.filter(belongsToCallerProject).map((row) => ({
+          number: row.number,
+          title: row.title,
+          url: `https://github.com/${row.repositoryOwner}/${row.repositoryName}/pull/${row.number}`,
+          draft: row.draft,
+          state: row.state,
+          author: row.author,
+          headBranch: row.headBranch,
+          baseBranch: row.baseBranch,
+          ...(row.headSha === undefined ? {} : { headSha: row.headSha }),
+          checks: row.checks,
+          review: row.review,
+          ...(row.reviewRequestedFrom === undefined
+            ? {}
+            : { reviewRequestedFrom: row.reviewRequestedFrom }),
+          updatedAt: row.updatedAt,
+        }));
+      }
+
+      const filtered = candidates.filter((row) => {
+        if (requestedState !== "all") {
+          if (requestedState === "open" && row.state !== "open") return false;
+          if (requestedState === "closed" && row.state !== "closed") return false;
+          if (requestedState === "merged" && row.state !== "merged") return false;
         }
         if (input.involvement === "authored") {
           if (viewerLower === undefined || row.author.toLowerCase() !== viewerLower) return false;
@@ -288,15 +395,15 @@ export function createPullRequestExtendedPort(
         pullRequests: filtered.slice(0, limit).map((row) => ({
           number: row.number,
           title: row.title,
-          url: `https://github.com/${row.repositoryOwner}/${row.repositoryName}/pull/${row.number}`,
+          url: row.url,
           draft: row.draft,
           state: row.state,
           author: row.author,
           headBranch: row.headBranch,
           baseBranch: row.baseBranch,
           ...(row.headSha === undefined ? {} : { headSha: row.headSha }),
-          checks: row.checks,
-          review: row.review,
+          ...(row.checks === undefined ? {} : { checks: row.checks }),
+          ...(row.review === undefined ? {} : { review: row.review }),
           updatedAt: row.updatedAt,
         })),
       });
