@@ -43,10 +43,16 @@
   background: var(--oct-meta);
 }
 
+/* The surface names its column, the dock's last. Left to the grid's own
+   placement it took the first, which is the resize handle's: a tool of fixed
+   width (Tests, Run and debug, Vitals) has no handle, so opened alone it was
+   drawn in a column 0px wide and nothing showed until a tool that can be
+   resized, the Browser, opened beside it (2026-12-03). */
 .right-utility-dock__surface {
   display: grid;
   min-width: 0;
   min-height: 0;
+  grid-column: -2 / -1;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: visible;
   background: var(--oct-bg);
