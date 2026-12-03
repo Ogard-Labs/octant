@@ -224,7 +224,7 @@ commands. The Project conversation keeps its own Project controls. A draft,
 a page or Settings covering the workspace leaves no thread in front.
 **Mark done** stays on the row menu. In the Activity feed the
 newest group is open, so a feed whose only group is Earlier is never a blank
-column. Group headings in the sidebar are 12px in the meta ink with a 14px
+column. Group headings in the sidebar are 13px (at the default interface size) in the meta ink with a 14px
 chevron and the count as a right-aligned number.
 
 Projects opens its searchable directory in the main workspace. Chat and Work Projects open their overview. Active Code Projects open
@@ -3509,8 +3509,8 @@ keep the bare recipe. Close controls retain their
 width; inactive controls appear on hover or keyboard focus and stay visible on
 touch devices. Thread tabs retain provider marks when enabled. The pane's drag
 handle stays quiet: an environment mark (a 20px neutral tile, laptop for this
-computer, cloud for another host), the thread title as a navigation name (13px,
-medium weight), a chip naming the Project in meta ink, and in Code a second
+computer, cloud for another host), the thread title as a navigation name (14px
+at the default interface size, medium weight), a chip naming the Project in meta ink, and in Code a second
 chip naming the checkout's branch in the mono identifier face — no provider
 mark. The two chips shrink before the title does. While the host projects the
 thread as executing, a "Running" chip with a small spinner follows the chips.
@@ -3609,7 +3609,7 @@ and provider-icon choices into the slot layout automatically).
 The age reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit and never
 longer than three characters; it updates once a minute from one shared clock
 and carries the full date and time as its tooltip and accessible label. It is
-12px meta ink, right-aligned in a slot of fixed width, so a title never moves
+13px meta ink (at the default interface size), right-aligned in a slot of fixed width, so a title never moves
 as an age changes, and it ends at the same edge on every row, left of the
 provider mark. The end of a row is one fixed order, never changed by hover,
 focus or an open menu: the title, then the slot (the age, or the thread's state

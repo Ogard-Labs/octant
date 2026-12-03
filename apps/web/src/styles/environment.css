@@ -73,8 +73,10 @@
   color: var(--oct-danger-fg);
 }
 
+/* One step under its line, as every mono run in a meta line. */
 .environment-git-group__mono {
   font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-2xs);
 }
 
 .environment-git-group__state {
@@ -137,9 +139,11 @@
 .environment-card__caption {
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
+  /* A whole-pixel line: the inherited 1.5 gave 19.5px and a 27.5px caption. */
+  line-height: var(--oct-line-meta);
 }
 
 .environment-card__rows {
@@ -170,7 +174,8 @@
   gap: var(--oct-space-1);
   border-radius: 0;
   letter-spacing: normal;
-  line-height: inherit;
+  /* The caption's own whole-pixel line, whether it folds or not. */
+  line-height: var(--oct-line-meta);
   text-align: left;
   text-transform: none;
 }
@@ -327,7 +332,7 @@ button.environment-link:active {
   overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -362,9 +367,10 @@ button.environment-link:active {
   color: var(--oct-meta);
   /* A path is mono wherever the panel shows one: the Project's in sans sat
      one row above the worktree's in mono (seen 2026-11-29). The row's gap is
-     the only separator; a leading "·" read as a stray mark. */
+     the only separator; a leading "·" read as a stray mark. One step under
+     the detail beside it, as every mono run in a meta line. */
   font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-2xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

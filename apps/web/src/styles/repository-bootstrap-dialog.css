@@ -16,7 +16,6 @@
   margin: 0;
   font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-tight);
   color: var(--octant-text-primary);
 }
 

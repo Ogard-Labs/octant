@@ -1059,7 +1059,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   margin: 0 0 var(--oct-space-1);
   color: var(--octant-text-muted);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   line-height: 1.35;
 }
@@ -1094,9 +1094,13 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   white-space: nowrap;
 }
 
+/* The word that says a turn failed or stopped is text to read, not a quiet
+   line: the text size at medium weight, in the outcome's colour. */
 .turn-header[data-outcome="failed"] .turn-header__status,
 .turn-header[data-outcome="interrupted"] .turn-header__status {
   color: var(--octant-danger-text);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
 }
 
 .turn-header[data-outcome="waiting"] .turn-header__status {
@@ -1125,20 +1129,21 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-variant-numeric: tabular-nums;
 }
 
-/* The reason is a sentence to read, in the reading ink: the status word above
-   it already carries the outcome's colour, and a paragraph in the danger ink
-   shouted the same thing twice. */
+/* The reason is a sentence to read, in the primary ink a reply is read in:
+   the status word above it already carries the outcome's colour, and a
+   paragraph in the danger ink shouted the same thing twice. */
 .turn-header__reason {
   margin: 0 0 8px;
   max-width: 68ch;
-  color: var(--octant-text-secondary);
+  color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-leading-detail);
 }
 
 /* Tool rows: what a turn did, one 28px row per call, between the turn header
-   and the reply. The name reads at the detail size; the state sits at the
-   right edge as quiet detail text with a 12px mark (a spinner while it runs,
+   and the reply. The name reads at the meta size in the muted ink, a step
+   under the reply it annotates; the state sits at the right edge as quiet
+   meta text with a 12px mark (a spinner while it runs,
    a check when it is done, a cross when it failed). Rows share one indent and
    are parted by their height alone, so a tool row is the same object in every
    mode that grows one. Before this a dotted rail ran down the left, the name
@@ -1164,9 +1169,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   overflow: hidden;
   padding: 0 2px;
   cursor: default;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
   list-style: none;
   border-radius: var(--oct-radius-sm);
 }
@@ -1198,8 +1203,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1210,12 +1215,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   max-width: 45%;
 }
 
-/* The settled fold ("2 tool calls · 1 file edited") is a summary, so it keeps
-   the quiet colour; the rows it opens onto indent by one chevron. */
-.turn-activity__disclosure--toolchain > summary .turn-activity__name {
-  color: var(--oct-muted);
-}
-
+/* The settled fold ("2 tool calls · 1 file edited") is a disclosure line like
+   any other, in the name's own muted ink; the rows it opens onto indent by
+   one chevron. */
 .turn-activity__toolchain {
   display: flex;
   flex-direction: column;
@@ -1224,7 +1226,6 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 
 .turn-activity__disclosure--thinking > summary .turn-activity__name {
   flex: none;
-  color: var(--oct-muted);
 }
 
 /* The measured reasoning row with no body: same line as the disclosure's
@@ -1236,14 +1237,13 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   min-width: 0;
   min-height: 28px;
   padding: 0 var(--oct-space-1) 0 var(--oct-space-5);
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
 }
 
 .turn-activity__thinking-timing .turn-activity__name {
   flex: none;
-  color: var(--oct-muted);
 }
 
 /* Reply detail at medium: a shut Thinking row carries its first line in the
@@ -1253,7 +1253,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1270,7 +1270,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   flex: 1 1 0;
   align-items: center;
   gap: var(--oct-space-3);
-  color: var(--oct-muted);
+  color: var(--oct-meta);
 }
 
 .turn-activity__kind-count {
@@ -1284,7 +1284,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-activity__duration {
   flex: none;
   color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }
 

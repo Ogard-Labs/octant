@@ -122,7 +122,7 @@ one decorative thing is the [application ground](docs/design/application-ground.
 
 ## Foundations
 
-Sizes are written at the 13px reference size; the default interface size is 14px (maintainer request 2026-11-15: text read weak beside its icons at 13px), so every type token is drawn 14/13 larger. Type and control heights scale
+Sizes are written at the 13px reference size unless a passage says "at the default"; the default interface size is 14px (maintainer request 2026-11-15: text read weak beside its icons at 13px), so every type token is drawn at 14/13 of its step, rounded to a whole pixel ([Type](#type)). Type and control heights scale
 with the Appearance interface size; spacing, icons and radii do not.
 
 ### Colour roles and surfaces
@@ -588,40 +588,44 @@ under the fill).
 ### Type
 
 **Face.** Interface text uses the platform face (`system-ui, -apple-system,
-BlinkMacSystemFont, 'Segoe UI', sans-serif`, SF Pro on a Mac), smooth:
-grayscale smoothing (`-webkit-font-smoothing: antialiased`,
-`-moz-osx-font-smoothing: grayscale`) draws calm edges, and because it thins a
-stroke (light text on a dark ground most) each weight is lifted a little with
-it. Smoothed at the plain weights the text read weak beside its icons, and
-unsmoothed it was strong but grainy at its edges (maintainer requests,
-2026-11-15 and 2026-11-16). The platform face draws every weight in between (a
-14px line grows 5.4px for each 50 from 400 to 650, measured), so with smoothing
-on reading text is 450, a name or a label 520 and a heading 620; the page title
-keeps 700, and the body's own weight, which a person can set, takes a half
-step. A label was 600 and a heading 650 until 2026-11-30: with every row name,
-menu option and panel label a semibold the whole window read as bold, and the
-icons were stroked at 2 to match; both stepped down together (maintainer
-request, see Icons). Geist is
-a choice on Settings › Text, and its Smooth text switch (on by default,
-hidden off a Mac, `fontSmoothing` in the theme settings, default `"on"`; a
-stored `"off"` stays off) returns the system's fuller strokes at the plain
-weights (400, 500, 600).
+BlinkMacSystemFont, 'Segoe UI', sans-serif`, SF Pro on a Mac), smoothed
+(`-webkit-font-smoothing: antialiased`, `-moz-osx-font-smoothing: grayscale`)
+at the plain weights: reading text is 400, a name or a label 500 and a heading
+600; the large title keeps 700, and the body's own weight, which a person can
+set, is drawn as set. No rule lifts a weight under smoothing. _Why:_ smoothing
+thins a stroke, and from 2026-11-15 each weight was lifted with it (to 450, 520
+and 620), because smoothed plain weights read weak at the 13px default of the
+time beside icons stroked at 2. The default is now 14px and the stroke 1.5 (see
+Icons), and at those the plain weights are the chosen look (maintainer decision,
+2026-12-02). Geist is a choice on Settings › Text, and its Smooth text switch
+(on by default, hidden off a Mac, `fontSmoothing` in the theme settings,
+default `"on"`; a stored `"off"` stays off) switches smoothing and nothing
+else: off returns the system's fuller, grainier strokes at the same weights.
 Code, paths and identifiers use Geist Mono (`'Geist Mono Variable', 'SF Mono',
-'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace`); the terminal
-defaults to 12px at 1.4 with ligatures off, the editor to 13px at 1.5.
-`text-rendering: optimizeLegibility` and `font-synthesis: none` (no synthetic
-bold) hold everywhere; every size is `calc(N * --oct-text-step)` with the step 14/13 at the
-default interface size and 1 at 13px, and letter-spacing is normal on
-the body.
+'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace`) at the
+regular weight with normal tracking. A mono run inside interface or reply text
+is one step under the line it stands in (12px in a 13px meta line, 13px in 14px
+text, at the default), so an identifier reads no larger than the words beside
+it. The terminal defaults to 12px at 1.4 with ligatures off,
+the editor to 13px at 1.5. `text-rendering: optimizeLegibility` and
+`font-synthesis: none` (no synthetic bold, so a missing weight is never faked)
+hold everywhere. Every size is a step of the scale rounded to a whole pixel,
+`round(N * --oct-text-step, 1px)`, with the step 14/13 at the default interface
+size and 1 at 13px, so stems and baselines land on the pixel grid at every
+interface size; unrounded, the 14px default drew 12.92px meta text and 15.08px
+labels.
 
 **Native type.** A native Mac app gets SF's size-specific tracking and optical
-size from the text system; a web view gets neither unless it asks. The body
-takes the 14px tracking (`--oct-tracking-sf-14`, -0.011em), the default interface size, and `font-optical-sizing:
-auto`; a role at another size names its own token (`--oct-tracking-sf-11` to
-`-26`, the platform face's own tracking from the platform's published macOS
-table, in thousandths of an em: +6 at 11, 0 at 12, -6 at 13, -11 at 14, -16 at
-15, -20 at 16, -26 at 17, -23 at 20, +3 at 24, +8 at 26), because letter-spacing inherits as a
-length. Code, the terminal and the editor keep normal tracking. A line of chrome
+size from the text system; a web view gets neither unless it asks. Octant asks
+for the optical size (`font-optical-sizing: auto`) and leaves the spacing to
+the face: text of 17 steps and under (`--oct-text-lg` and smaller) has normal
+tracking, on the body, on every role and on a bare heading used as a label.
+Only display type (20 steps and up: the large title, the welcome question, a
+reply's first heading, a large figure) is tightened, with
+`--oct-tracking-tight` or `--oct-tracking-stat`. _Why:_ the body once took the
+platform's tracking for 14px text, and because letter-spacing inherits as a
+length that one value reached text of every size (maintainer decision,
+2026-12-02). Code, the terminal and the editor keep normal tracking. A line of chrome
 (a sidebar row, a menu option, a button, a label) is as tall as a native one,
 17px at the 14px default, 16px at 13px (`--oct-line-chrome`, 1.23) and 14px at 12px (`-sm`, 1.2), in whole
 pixels; reading text keeps its airier leading. Weights follow the platform:
@@ -657,48 +661,66 @@ window. The glass keeps its lit material (see Translucency). Before
 2026-11-16 a window behind another app kept its full ink and its accent, which
 read as a web page in a frame.
 
-| Role             | Size            | Weight | Leading | Ink         | Recipe and where                                                                                                                                        |
-| ---------------- | --------------- | ------ | ------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hero             | 20              | 400    | 26px    | primary     | `oct-title--hero`: the welcome question only                                                                                                            |
-| Title            | 28              | 700    | 1.15    | primary     | `oct-title`: a page about one thing (a Project, a thread under review)                                                                                  |
-| Page title       | 26              | 600    | 1.15    | primary     | `oct-page-title`: every destination and Settings page, the platform's tracking at 24 and up; its one line of state sits on the baseline, 13px secondary |
-| Dialog title     | 17              | 600    | 1.35    | primary     | `.octant-dialog__title`; a part of a dialog 15 / 600                                                                                                    |
-| Reply heading    | 20, 17, 15, 14  | 600    | 1.3     | primary     | Markdown `#` to `####`, 24px above, 12px below                                                                                                          |
-| Section label    | 14              | 600    | 17px    | secondary   | `oct-section-label`                                                                                                                                     |
-| Row label        | 14              | 500    | 17px    | primary     | `oct-row-label`                                                                                                                                         |
-| Navigation name  | 13              | 500    | 16px    | primary     | `oct-nav-name`                                                                                                                                          |
-| Navigation group | 12              | 400    | 14px    | muted       | `oct-nav-group`                                                                                                                                         |
-| Menu option      | 13              | 500    | 16px    | primary     | `oct-menu-option`                                                                                                                                       |
-| Body             | 13              | 400    | 1.5     | primary     | `body`                                                                                                                                                  |
-| Reply text       | transcript size | 400    | 1.6     | primary     | Text's transcript size; lists indent 16px                                                                                                               |
-| Activity line    | 13              | 400    | 1.4     | muted       | `oct-activity-line`                                                                                                                                     |
-| Detail           | 13              | 400    | 1.45    | secondary   | `oct-row-detail`                                                                                                                                        |
-| Meta             | 12              | 400    | 1.4     | muted       | `oct-meta`                                                                                                                                              |
-| Identifier       | 12              | 400    | 1.4     | muted, mono | `oct-meta--mono`                                                                                                                                        |
+Sizes and pixel leadings in this table are drawn pixels at the 14px default
+interface size.
 
-- **Size tokens** (`octant.css`, each times `--oct-text-step`): `--oct-text-xs`
-  12, `--oct-text-detail` 13 (`surface.css`), `--oct-text-sm` 14,
-  `--oct-text-base` 15, `--oct-text-lg` 17, `--oct-text-xl` 20,
-  `--oct-text-2xl` 26, `--oct-text-3xl` 36, `--oct-text-4xl` 72. Nothing
-  essential is under 12px. Feature CSS reads a token, never
-  `calc(N * var(--oct-text-step))`.
+| Role             | Size at the 14px default    | Weight                      | Leading                      | Ink                                                  | Recipe and where                                                                                                                           |
+| ---------------- | --------------------------- | --------------------------- | ---------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hero             | 22                          | 400                         | 28px                         | primary                                              | `oct-title--hero`: the welcome question only                                                                                               |
+| Title            | 30                          | 700                         | 1.15                         | primary                                              | `oct-title`: a page about one thing (a Project, a thread under review)                                                                     |
+| Page title       | 28                          | 600                         | 1.15                         | primary                                              | `oct-page-title`: every destination and Settings page, the face's own tracking; its one line of state sits on the baseline, 14px secondary |
+| Dialog title     | 18                          | 600                         | 1.35                         | primary                                              | `.octant-dialog__title`; a part of a dialog 16 / 600                                                                                       |
+| Reply heading    | 22, 18, 16, transcript size | 600                         | 1.3                          | primary                                              | Markdown `#` to `####`, 24px above, 12px below                                                                                             |
+| Section label    | 15                          | 600                         | 18px                         | secondary                                            | `oct-section-label`                                                                                                                        |
+| Row label        | 15                          | 500                         | 18px                         | primary                                              | `oct-row-label`                                                                                                                            |
+| Navigation name  | 14                          | 500                         | 17px                         | primary                                              | `oct-nav-name`                                                                                                                             |
+| Navigation group | 13                          | 400                         | 16px                         | muted                                                | `oct-nav-group`                                                                                                                            |
+| Menu option      | 14                          | 500                         | 17px                         | primary                                              | `oct-menu-option`                                                                                                                          |
+| Breadcrumb       | 14                          | 400, the thread's title 500 | 1.4, the title 17px          | Project secondary, slash muted at 60%, title primary | A thread's pane header: the Project's name, a slash, the thread's title                                                                    |
+| Tab label        | 14                          | 400                         | one line in a 28px tab       | primary when shown, secondary at rest                | `.content-tab`: a pane's tabs and a dock tool's page tabs                                                                                  |
+| Body             | 14                          | 400                         | 1.5                          | primary                                              | Running interface text                                                                                                                     |
+| Reply text       | transcript size (14)        | 400                         | 1.55, in whole pixels (22px) | primary                                              | Text's transcript size; lists indent 16px                                                                                                  |
+| Activity line    | 13                          | 400                         | 1.4                          | muted                                                | `oct-activity-line`; a tool's or a step's disclosure line                                                                                  |
+| Detail           | 14                          | 400                         | 1.45                         | secondary                                            | `oct-row-detail`                                                                                                                           |
+| Meta             | 13                          | 400                         | 1.4                          | muted                                                | `oct-meta`                                                                                                                                 |
+| Identifier       | 12                          | 400                         | 1.4                          | muted, mono                                          | `oct-meta--mono`: one step under the meta line it stands in                                                                                |
+
+- **Size tokens** (`octant.css`, each `round(N * --oct-text-step, 1px)`), as
+  the step and then the pixels drawn at the 14px default: `--oct-text-2xs` 11,
+  12px (a mono run in a meta line, the rail's count); `--oct-text-xs` 12, 13px;
+  `--oct-text-detail` 13, 14px (`surface.css`); `--oct-text-sm` 14, 15px;
+  `--oct-text-base` 15, 16px; `--oct-text-lg` 17, 18px; `--oct-text-xl` 20,
+  22px; `--oct-text-2xl` 26, 28px; `--oct-text-title` 28, 30px (`surface.css`);
+  `--oct-text-3xl` 36, 39px; `--oct-text-4xl` 72, 78px.
+  `--oct-text-transcript-code` is one pixel step under the transcript size and
+  is set beside it (12, 13 and 15px for Small, Medium and Large). Nothing
+  essential is under 12px at the default interface size and above; a person
+  who chose a smaller interface gets the smallest steps under it (11px at 13,
+  10px at 12). Feature CSS reads a token and never computes or rounds a step
+  of its own.
 - **Weights**: `--oct-weight-regular` (reading), `--oct-weight-medium`
   (labels, controls, menu options, names in navigation and list rows),
   `--oct-weight-strong` (section labels, card titles, page and dialog titles):
-  450, 520 and 620 with Smooth text on (the default), 400, 500 and 600 with it
-  off, which are the weights the type table names. 700 `--oct-weight-title`
-  (the large title only) either way. The utility classes follow the tokens.
-- **Tracking**: the platform's own per size (`--oct-tracking-sf-11` to `-24`,
-  see Native type) on the body and the roles; `--oct-tracking-tight` -0.025em
-  (dialog titles, reply headings and display type, the 17 to 20px values),
-  `--oct-tracking-snug` -0.01em (the 14px values), `--oct-tracking-wide` 0.06em
-  on mono meta.
+  400, 500 and 600 whether Smooth text is on or off, which are the weights the
+  type table names. 700 `--oct-weight-title` (the large title only). The
+  utility classes follow the tokens.
+- **Tracking**: normal on everything of 17 steps and under (see Native type);
+  `--oct-tracking-tight` -0.025em, `--oct-tracking-snug` -0.01em and
+  `--oct-tracking-stat` -0.04em on display type only (20 steps and up);
+  `--oct-tracking-wide` 0.06em on mono labels.
 - **Leadings**: `--oct-leading-label` 1.35, `-meta` 1.4, `-detail` 1.45,
-  `-snug` 1.3, `-heading` 1.14, `-tight` 1.1, `-body` 1.5, `-reading` 1.6,
+  `-snug` 1.3, `-heading` 1.14, `-tight` 1.1, `-body` 1.5, `-reading` 1.55,
   `-code` 1.7; the whole-pixel lines `--oct-line-label`, `-detail`, `-meta`,
-  `-snug`, `-tight` for rows whose height is the sum of their lines.
+  `-snug`, `-tight` for rows whose height is the sum of their lines, and
+  `--oct-line-reading` for a reply's running text (22px at 14px).
 - **Transcript**: Small 13px, Medium 14px, Large 16px; Narrow 680px, Medium
-  800px, Wide 1040px; a fresh install reads Small and Medium (about 85 characters a line at 1440). The column is
+  800px, Wide 1040px; a fresh install reads Medium text at Medium width
+  (maintainer decision, 2026-12-02; the default was Small until then). A size a
+  store already holds is kept, and a stored row older than the setting reads
+  Small, so nobody's saved look changes. A reply's paragraphs and list items
+  stand on a 22px line at Medium, its table cells, a person's message and the
+  composer's prompt on a 20px line; inline code is one pixel step under the
+  text around it. The column is
   `width: min(100% - 40px, measure)`. Welcome composers share a 768px maximum.
   Canvas documents use `--oct-canvas-measure` (62ch).
 - A title is never the size and weight of the text it heads. A fact in a list
@@ -1134,20 +1156,25 @@ the right. A group heading's text starts at the icon column and its count ends
 on that right edge; groups stand 12px apart, a step more than the rows inside
 them, and the first stands 8px under the Project filter row. A thread row is up
 to three lines, title first (maintainer decision, 2026-11-28), one button with
-one accessible name ("title, Project, branch, pull request, status or time"):
+one accessible name ("title, Project, branch, pull request, status or time").
+The sizes of its lines are drawn pixels at the 14px default interface size
+(maintainer decision, 2026-12-02):
 
-- **Title line** (13px, 500, primary ink): one line with an ellipsis, the
+- **Title line** (14px, 500, primary ink): one line with an ellipsis, the
   strongest text in the row. It ends with how the thread stands: the status
   mark and a short age when the thread is running (the spinner and 9m, in the
   accent), waiting on the person (a pause mark and 5m since it last moved, in
   the warning tone) or held by a usage limit (the alert mark and the time to
   its reset), otherwise how long ago it moved (3h, 2d) in the muted ink, with
-  new activity as a named dot beside the time. The state's words (Working 9m,
+  new activity as a named dot beside the time. The state or age is 13px with
+  tabular digits and stands on the title's line; at rest it is the muted ink.
+  The state's words (Working 9m,
   Needs you) are the mark's tooltip and part of the row's name, never drawn.
-- **Quiet line** (12px, muted ink), when there is something for it: the
+- **Quiet line** (13px, muted ink), when there is something for it: the
   Project's 12px mark (its own icon, or two initials on a rounded square in a
   hue derived from the Project, the one colour a row spends besides its state)
-  and name, the branch in the mono face, folded in the middle when long, and
+  and name, the branch in the mono face one step under the line (12px), folded
+  in the middle when long, and
   the thread's counted marks (the pull requests by state glyph and number with
   the rest counted, #1205 +2; the stack's size; the issue it belongs to; how
   many other issues it wrote to), each with its words in a tooltip and the
@@ -1155,7 +1182,7 @@ one accessible name ("title, Project, branch, pull request, status or time"):
   provider's 12px mark ends this line, or the title line when the row has no
   quiet line. The Project tree names the Project in its heading, so its quiet
   line has no Project. In a narrow sidebar the issue key truncates first.
-- **Third line** (12px, muted ink), only when there is something for it: who
+- **Third line** (13px, muted ink), only when there is something for it: who
   started the thread, a worker's coordinator, and on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts, Editing
   composerThreadDraft.ts), followed for a server Project by the server's glyph
@@ -1166,19 +1193,23 @@ one accessible name ("title, Project, branch, pull request, status or time"):
   or Open alone ([Workspace](docs/design/workspace.md#sidebar)).
 
 Colour is spent on the state, the pull request's state and the Project's mark
-only; the row's other facts keep the ink roles. A row draws from two sizes, 13
-for the title and 12 for everything else. A two-line row is 48px (6, 20, 16 and 6) and a three-line row 64px, the text block centred; Compact density takes the
-lines to 18 and 14, so a two-line row is 44px. A group heading stands 12px clear
-of the rows above it. A thread with no quiet line is the title alone at the row
-height. The open thread takes
+only; the row's other facts keep the ink roles. A row draws from the scale: the
+text size (14px) for the title, the meta size (13px) for every other line, and
+the step under it (12px) for the branch. A two-line row is 46px (4, 20, 18 and
+4), a three-line row 64px and a thread with no quiet line the title alone at
+28px, the text block centred; Compact density takes the lines to 18 and 16, so
+the rows are 26, 42 and 58px. A row's top and the gap to the next stay on the
+4px grid; its height need not. A group heading stands 12px clear
+of the rows above it. The open thread takes
 `--oct-wash-selected` and the primary ink; a pointed-at row takes
 `--oct-wash-hover`. A thread open in another pane
 of the window carries a 2px by 14px mark in `--oct-fg-soft` at its leading edge,
 the focused one in the ink.
-A status group's heading ("Idle 6", "Working 7") is 12px in the secondary ink with
+A status group's heading ("Idle 6", "Working 7") is 13px in the secondary ink with
 its count in the muted ink, and keeps its fold. A thread's pane header is the
-same breadcrumb in the title band: the Project's mark, its name in the secondary
-ink, a slash, then the thread's title in the primary ink.
+same breadcrumb in the title band, at the text size (14px): the Project's mark,
+its name in the secondary ink, a slash in the muted ink at 60%, then the
+thread's title at medium weight in the primary ink.
 
 **Collapse.** Collapsed, the stage is the panel's left side: it keeps the
 outline's corners and the 4px gap from the window's left edge (beside the rail,
@@ -1923,7 +1954,8 @@ Panel tabs (the tool strip, the Browser's pages, a Code thread's open files)
 draw one recipe (`.content-tab`, with `PanelTabStrip` and `PanelTab` for a
 panel's own row): a 28px tab in the control radius with a leading mark (a
 tool's icon; a Browser page's 16px favicon, or the globe when it has none; a
-file tab has no mark and shows its name alone), a 13px label that
+file tab has no mark and shows its name alone), a label at the text size and
+the regular weight (14px at the default) that
 ellipsises at 180px, and a 16px × that always keeps its slot. The open tab
 (`aria-selected`) is clearly filled (`--oct-fill-1`) in the primary ink; a tab
 at rest keeps a quiet tab shape of its own (`--oct-fill-4`, secondary ink) and
@@ -1974,7 +2006,9 @@ narrowest pane's width.
   a browser it is the glass surface (floor, thick tint, blur); in the desktop app
   it is the float colour at 96%.
 - **Inside**: attach, the frameless prompt, then the microphone and send at the
-  trailing edge. They are round 28px buttons (`--oct-composer-cell`), 8px
+  trailing edge. The prompt and its placeholder are at the transcript size on a
+  line of 1.4 times it, to the nearest 2px (20px at Medium), so the one-row box
+  is 44px at Medium, 42px at Small and 46px at Large. Attach, the microphone and send are round 28px buttons (`--oct-composer-cell`), 8px
   (`--oct-composer-inset`) from the box's edge, the one place a control is a
   circle, like the send arrow's own disc. Their glyphs are 16px at the shared 2 stroke. Attach is a quiet fill (ink 6%) with a hover
   step (11%). The microphone is a ghost with a round hover fill (8%). Send is the
@@ -2286,7 +2320,10 @@ the earlier note that the approval card's buttons and copy stay unchanged.
 What a thread shows is in [Thread view](docs/design/thread-view.md); the paint
 of its rows is here.
 
-- **Agent text** is bare prose at the transcript size, 1.6 leading.
+- **Agent text** is bare prose at the transcript size, on the 1.55 reading
+  leading in whole pixels (22px at Medium). A turn's quiet lines (a tool's or
+  a step's disclosure line, "Worked for 6s", the time) are the meta size in the
+  muted ink.
 - **The person's message** is a bubble at the trailing edge, as wide as its
   text up to 80% or 620px: `--oct-radius-md`, 12 by 16px padding, the card
   colour and no hairline (ink 4% under glass, the strong border under

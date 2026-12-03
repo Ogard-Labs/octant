@@ -101,7 +101,7 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  --thread-line-context: 16px;
+  --thread-line-context: 18px;
   --thread-line-title: 20px;
   padding-block: var(--oct-space-1);
   padding-inline: var(--oct-space-2);
@@ -109,6 +109,12 @@
   color: var(--oct-muted);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
+}
+
+/* The preview follows the density the sidebar is drawn at. */
+html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
+  --thread-line-context: 16px;
+  --thread-line-title: 18px;
 }
 
 .sidebar-row-layout-preview__row[data-active="true"] {

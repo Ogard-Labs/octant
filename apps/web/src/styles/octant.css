@@ -136,25 +136,30 @@
      carried the great majority of the app's text and none of it could hear
      the setting.
 
-     `--oct-text-step` is 14/13 at the 14px default and 1 at 13px, which lets each
-     step remain an intentional design token while the default still reaches
-     the whole interface. Feature CSS reads the tokens below rather than authoring
-     `calc(N * step)` so the scale has one edit point. */
+     `--oct-text-step` is 14/13 at the 14px default and 1 at 13px. Each step
+     is rounded to a whole pixel, so stems and baselines land on the pixel
+     grid: unrounded, the default drew meta at 12.92px and a label at 15.08px.
+     At 14px the steps read 12, 13, 15, 16, 18, 22, 28, 39 and 78, with the
+     text size (`--oct-text-detail`, 14) and the large title
+     (`--oct-text-title`, 30) in surface.css. Feature CSS reads a token and
+     never authors `calc(N * step)`, which would put its size back on a
+     fraction and give the scale a second edit point. */
   --oct-text-step: calc(var(--octant-ui-font-size, 14px) / 13);
-  --oct-text-xs: calc(12 * var(--oct-text-step));
-  --oct-text-sm: calc(14 * var(--oct-text-step));
-  --oct-text-base: calc(15 * var(--oct-text-step));
-  --oct-text-lg: calc(17 * var(--oct-text-step));
-  --oct-text-xl: calc(20 * var(--oct-text-step));
-  --oct-text-2xl: calc(26 * var(--oct-text-step));
-  --oct-text-3xl: calc(36 * var(--oct-text-step));
-  --oct-text-4xl: calc(72 * var(--oct-text-step));
+  --oct-text-2xs: round(calc(11 * var(--oct-text-step)), 1px);
+  --oct-text-xs: round(calc(12 * var(--oct-text-step)), 1px);
+  --oct-text-sm: round(calc(14 * var(--oct-text-step)), 1px);
+  --oct-text-base: round(calc(15 * var(--oct-text-step)), 1px);
+  --oct-text-lg: round(calc(17 * var(--oct-text-step)), 1px);
+  --oct-text-xl: round(calc(20 * var(--oct-text-step)), 1px);
+  --oct-text-2xl: round(calc(26 * var(--oct-text-step)), 1px);
+  --oct-text-3xl: round(calc(36 * var(--oct-text-step)), 1px);
+  --oct-text-4xl: round(calc(72 * var(--oct-text-step)), 1px);
   --oct-fs-h1: clamp(56px, 11vw, 132px);
   --oct-fs-h2: clamp(30px, 3.6vw, 44px);
 
   --oct-leading-body: 1.5;
-  /* Running text in a reply: a line more air than the interface's body. */
-  --oct-leading-reading: 1.6;
+  /* Running text in a reply: a little more air than the interface's body. */
+  --oct-leading-reading: 1.55;
   --oct-leading-tight: 1.1;
   --oct-leading-heading: 1.14;
   --oct-leading-snug: 1.3;
@@ -172,6 +177,8 @@
   --oct-line-label: round(calc(var(--oct-leading-label) * 1em), 1px);
   --oct-line-meta: round(calc(var(--oct-leading-meta) * 1em), 1px);
   --oct-line-detail: round(calc(var(--oct-leading-detail) * 1em), 1px);
+  /* A reply's paragraph: 22px at 14px, where the bare 1.55 drew 21.7px. */
+  --oct-line-reading: round(calc(var(--oct-leading-reading) * 1em), 1px);
   --oct-leading-code: 1.7;
   /* The one line height of a diff, in the review tool, a commit, and a pull
      request's diff: the body leading on the 12px size, in whole pixels. Two
@@ -186,8 +193,12 @@
      the stylesheet check refuses it anywhere else. */
   --oct-weight-title: 700;
 
-  /* tracking: negative tightens display type as it grows, positive opens
-     mono labels. Every letter-spacing in the system comes from here. */
+  /* tracking is for display type and marks only: negative tightens a title,
+     a large heading or a large figure, positive opens a mono label or the
+     wordmark. Text of 17px and under sets none and keeps the face's own
+     spacing (maintainer decision, 2026-12-02): a tracking on the body
+     inherits as a length, so the 14px value reached every size under it.
+     Every letter-spacing in the system comes from here. */
   --oct-tracking-stat: -0.04em;
   --oct-tracking-tight: -0.025em;
   --oct-tracking-snug: -0.01em;
@@ -196,23 +207,6 @@
   --oct-tracking-wider: 0.14em;
   --oct-tracking-widest: 0.3em;
 
-  /* The platform face's own tracking. A native Mac app gets SF's size-specific
-     tracking from the text system; a web view draws the same face with none.
-     The platform's published macOS tracking table, in thousandths of an em:
-     +6 at 11, 0 at 12, -6 at 13, -11 at 14, -16 at 15, -20 at 16, -26 at 17,
-     -23 at 20, +3 at 24, +8 at 26. The body takes the 14px value (the default interface size) and a
-     smaller or larger role names its own, because letter-spacing inherits as a
-     length, not as em. */
-  --oct-tracking-sf-11: 0.006em;
-  --oct-tracking-sf-12: 0em;
-  --oct-tracking-sf-13: -0.006em;
-  --oct-tracking-sf-14: -0.011em;
-  --oct-tracking-sf-15: -0.016em;
-  --oct-tracking-sf-16: -0.02em;
-  --oct-tracking-sf-17: -0.026em;
-  --oct-tracking-sf-20: -0.023em;
-  --oct-tracking-sf-24: 0.003em;
-  --oct-tracking-sf-26: 0.008em;
   /* A line of chrome (a row, a menu option, a button) is as tall as a native
      one: 16px at 13px, a 1.23 leading, and 1.2 at 12px. Reading text keeps its
      airier leading. Whole pixels, so a row's text lands on the pixel grid. */
@@ -411,11 +405,16 @@
      phone's width the pane's panel already stands 20px in from each edge, so
      the column takes none of its own and the gutter stays 20px, not 40. */
   --oct-thread-gutter: 40px;
-  /* The transcript's own text size (Text › Transcript text size).
-     Medium is the body size the rest of the interface reads at: a reply set
-     one step larger than the question above it and the composer below it
-     read as three sizes on one surface. */
-  --oct-transcript-font-size: 13px;
+  /* The transcript's own text size (Text › Transcript text size). Medium is
+     the default: a reply, the question above it and the composer below it
+     read at the 14px the rest of the interface reads at (maintainer decision,
+     2026-12-02; the default was Small, 13px, before). Inline code is one
+     pixel step under it. It is declared beside each size, here and in the
+     three rules of the setting: a custom property that reads another is
+     resolved where it is declared, so one calc() here would not follow the
+     setting. */
+  --oct-transcript-font-size: 14px;
+  --oct-text-transcript-code: 13px;
 
   /* app shell. The sidebar width is a token rather than a literal because
      the drag handle writes to it — resizing and the default come from the
@@ -551,10 +550,9 @@ body {
   font-family: var(--oct-font-body);
   font-size: var(--oct-text-base);
   line-height: var(--oct-leading-body);
-  letter-spacing: var(--oct-tracking-sf-14);
   text-rendering: optimizeLegibility;
-  /* No antialiased smoothing: on macOS it thins light text on a dark ground,
-     which read as washed out next to native apps. */
+  /* Smoothing is not set here: the Smooth text setting sets it on the root
+     (octant-bridge.css), so a person can return the system's own. */
   font-synthesis: none;
   font-optical-sizing: auto;
   overflow-x: hidden;
@@ -721,8 +719,8 @@ html {
   line-height: var(--oct-line-chrome);
 }
 
-/* Code sets its own measure: the body's tracking would shift a terminal's
-   cells and an editor's columns. */
+/* Code sets its own measure: tracking inherited from a tightened heading or a
+   spaced label would shift a terminal's cells and an editor's columns. */
 :where(code, pre, kbd, samp, .xterm, .monaco-editor) {
   letter-spacing: normal;
 }
@@ -831,7 +829,6 @@ html {
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-leading-snug);
-  letter-spacing: var(--oct-tracking-snug);
   margin: 0;
 }
 /* The page's own heading look is a base default for reading content, so it
@@ -850,7 +847,6 @@ html {
     font-family: var(--oct-font-display);
     font-size: var(--oct-fs-h1);
     line-height: var(--oct-leading-tight);
-    letter-spacing: var(--oct-tracking-tight);
     margin: 0;
     font-weight: var(--oct-weight-medium);
   }
@@ -858,7 +854,6 @@ html {
     font-family: var(--oct-font-display);
     font-size: var(--oct-fs-h2);
     line-height: var(--oct-leading-heading);
-    letter-spacing: var(--oct-tracking-tight);
     margin: 0;
     font-weight: var(--oct-weight-medium);
   }
@@ -867,7 +862,6 @@ html {
     font-size: var(--oct-text-xl);
     font-weight: var(--oct-weight-medium);
     line-height: var(--oct-leading-snug);
-    letter-spacing: var(--oct-tracking-snug);
     margin: 0;
   }
   h4 {
@@ -875,7 +869,6 @@ html {
     font-size: var(--oct-text-lg);
     font-weight: var(--oct-weight-medium);
     line-height: var(--oct-leading-snug);
-    letter-spacing: var(--oct-tracking-snug);
     margin: 0;
   }
 }
@@ -1291,14 +1284,17 @@ html {
 
 .shell[data-transcript-text-size="small"] {
   --oct-transcript-font-size: 13px;
+  --oct-text-transcript-code: 12px;
 }
 
 .shell[data-transcript-text-size="medium"] {
   --oct-transcript-font-size: 14px;
+  --oct-text-transcript-code: 13px;
 }
 
 .shell[data-transcript-text-size="large"] {
   --oct-transcript-font-size: 16px;
+  --oct-text-transcript-code: 15px;
 }
 
 .shell[data-thread-provider-icons="false"] .sidebar-navigation__thread-provider {
@@ -2841,7 +2837,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-fg);
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-transcript-font-size);
-  line-height: var(--oct-leading-body);
+  line-height: var(--oct-line-meta);
   overflow-wrap: anywhere;
 }
 /* What a person typed keeps the line breaks they typed. */
@@ -4350,7 +4346,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-muted);
   font-family: var(--oct-font-display);
   font-size: var(--octant-ui-font-size);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   text-align: left;
   text-decoration: none;
   white-space: nowrap;
@@ -4514,7 +4510,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   font-family: var(--oct-font-display);
   font-size: var(--octant-ui-font-size);
   font-weight: var(--oct-weight-medium);
-  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4919,10 +4914,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .composer-input {
   /* The prompt's line in whole pixels (to the nearest even one), so the box and
      the 28px controls centred in it land on whole pixels at any transcript
-     size: 13px gives a 20px line and the 44px box (cell + two insets). */
+     size. It is the meta leading of that size, the line a sent message takes:
+     14px gives a 20px line and the 44px box (cell + two insets), Small an
+     18px line and Large a 22px one, so the box is 42 and 46px there. */
   --oct-composer-line: round(
     nearest,
-    calc(var(--oct-transcript-font-size) * var(--oct-leading-body)),
+    calc(var(--oct-transcript-font-size) * var(--oct-leading-meta)),
     2px
   );
   display: block;
@@ -4978,7 +4975,7 @@ octant-composer-input.composer-input[disabled] {
 .composer-field {
   --oct-composer-line: round(
     nearest,
-    calc(var(--oct-transcript-font-size) * var(--oct-leading-body)),
+    calc(var(--oct-transcript-font-size) * var(--oct-leading-meta)),
     2px
   );
   display: flex;

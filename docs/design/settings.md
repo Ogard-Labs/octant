@@ -340,7 +340,7 @@ itself.
 Appearance also offers density (Comfortable or Compact), a Custom preset per mode
 built from Ground, Ink, Accent and a Contrast step (Soft, Standard, Firm; a seed
 set whose text cannot stay readable is refused with the failing role named), and
-a Smooth text switch for grayscale smoothing at a heavier weight (on by default), shown only on a Mac. The values are
+a Smooth text switch for grayscale smoothing (on by default), shown only on a Mac; it switches smoothing only, and the weights are the same either way. The values are
 in [DESIGN.md: Appearance](../../DESIGN.md#appearance).
 
 ## Models, providers, and skills

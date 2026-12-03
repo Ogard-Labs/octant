@@ -1253,7 +1253,7 @@ describe("the public-block visual language", () => {
 
     expect(groupRole).toMatch(/font-size:\s*var\(--oct-text-xs\)/);
     expect(groupRole).toMatch(/font-weight:\s*var\(--oct-weight-regular\)/);
-    expect(groupRole).toMatch(/letter-spacing:\s*var\(--oct-tracking-sf-12\)/);
+    expect(groupRole).not.toMatch(/letter-spacing/);
     expect(sectionLabel).not.toMatch(/font-size|font-weight|letter-spacing/);
     expect(readFileSync(join(webRoot, "shell/SettingsNavigation.tsx"), "utf8")).toContain(
       "oct-nav-group setnav-section",

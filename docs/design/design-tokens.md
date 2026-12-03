@@ -64,8 +64,8 @@ A token that is defined in terms of another keeps the reference in
 `tokens.css`, so it follows the active theme. `tokens.json` follows the Design
 Tokens Format Module 2025.10, in which a typed value is an object, not a CSS
 string. `$value` is the **dark** value resolved to a literal wherever it can be
-computed without a browser (`calc()` over lengths, `color-mix()` over colours,
-references). `$extensions["com.octant"]` carries the CSS name, the source file,
+computed without a browser (`calc()` over lengths, `round()` of a pixel length to a whole pixel,
+`color-mix()` over colours, references). `$extensions["com.octant"]` carries the CSS name, the source file,
 the `light` value (in the same form as `$value`) when it differs, and `cssValue`
 when the original was an expression.
 
@@ -95,7 +95,12 @@ when the original was an expression.
 Values the app does not make theme-dependent (the type scale, spacing, radii,
 motion) are the same in both modes. The interface size is a user setting in the
 app; the export is the default 14px, and `--oct-text-step` (14/13 there) carries the ratio, so
-a consumer that sets `--octant-ui-font-size` scales the whole type ramp.
+a consumer that sets `--octant-ui-font-size` scales the whole type ramp. Every size is a step
+rounded to a whole pixel (`round(N * --oct-text-step, 1px)`), which `tokens.css` keeps as written
+and `tokens.json` resolves to a dimension at the default: 12, 13, 14, 15, 16, 18, 22, 28, 30, 39
+and 78px for `--oct-text-2xs`, `-xs`, `-detail`, `-sm`, `-base`, `-lg`, `-xl`, `-2xl`, `-title`,
+`-3xl` and `-4xl`. `--oct-text-transcript-code` (13px) is inline code beside the default
+transcript size (`--oct-transcript-font-size`, 14px).
 
 ## Loading the tokens
 
@@ -150,11 +155,14 @@ that owns each is named.
 face; code and identifiers use `--oct-font-mono`. There are eight roles and the
 export carries each recipe as `--oct-role-<role>-{family,size,weight,tracking,leading}`:
 title, title-hero, page-title, section-label, row-label, row-detail, meta,
-meta-mono. The hero exports size, tracking and leading only, so a consumer takes
+meta-mono. A role exports only what its recipe sets: tracking exists for the
+title, the hero and meta-mono alone, because text of 17 steps and under keeps
+the face's own spacing, and meta-mono's size is one step under the meta line
+(`--oct-text-2xs`). The hero exports size, tracking and leading only, so a consumer takes
 its family and weight from the title role. A title is never the size and weight of the text it heads. Weights are
 one ladder: regular for reading, medium for labels and names, strong for
-emphasis, and `--oct-weight-title` for the large title alone. Nothing is set
-between steps (no 11.5 or 12.5px).
+emphasis (400, 500 and 600, with smoothing on or off), and `--oct-weight-title` for the large title alone. Nothing is set
+between steps (no 11.5 or 12.5px), and every step is drawn on a whole pixel.
 
 **Spacing** ([Spacing](../../DESIGN.md#spacing)).
 A 4px scale: `--oct-space-1` to `--oct-space-12` (4, 8, 12, 16, 20, 24, 32, 48).
@@ -266,8 +274,9 @@ its own colour.
 Source: [Scale](../../DESIGN.md#scale),
 [Spacing](../../DESIGN.md#spacing).
 
-- The interface is 14px by default; a row label is 14px at medium weight; metadata is 12px
-  and nothing essential sits under 12px.
+- The interface is 14px by default, on whole pixels: names and running text are 14px, a row
+  label 15px at medium weight and metadata 13px. Nothing essential sits under 12px at the
+  default size and above.
 - Controls are 28px tall by default (20, 24, 28 and 32 across the sizes), rows
   32px, a menu row 28px, the title band 38px. A page that sets a bigger control
   for a desktop surface is not using the system.
@@ -341,9 +350,10 @@ Source: [Motion](../../DESIGN.md#motion),
   spring included) and animations stop without removing state;
   a running indicator keeps a shape that reads as busy. Under
   `prefers-reduced-transparency` frosted panels go solid.
-- **Platform face, smooth and strong.** The platform face with grayscale smoothing and the weights
-  stepped up with it (450, 600, 650; Smooth text off returns the system's fuller strokes at 400,
-  500, 600), `text-rendering: optimizeLegibility`, no synthetic bold.
+- **Platform face, smoothed, at the plain weights.** The platform face with grayscale smoothing at
+  400, 500 and 600 (Smooth text off returns the system's fuller strokes at the same weights),
+  normal tracking on everything under display size, `text-rendering: optimizeLegibility`, no
+  synthetic bold.
 - Implemented, not specified: `text-wrap: pretty` on paragraphs and `balance` on
   headings (`octant.css:452`, `:458`); tabular figures wherever a number is
   compared (`apps/web/src/styles.css:829`, `:1108`; DESIGN.md names them per

@@ -56,21 +56,51 @@ describe("interface typography contract", () => {
     }
   });
 
-  it("moves the whole interface type scale with the size the user chose", () => {
+  it("puts every step of the interface scale on a whole pixel, moving with the size the person chose", () => {
     // Appearance's interface font size used to reach only the handful of
     // rules that named `--octant-ui-font-size` directly. The `--oct-text-*`
     // ladder carried the great majority of the app's text, so the setting
-    // looked ignored. Every step must derive from the setting.
+    // looked ignored. Every step must derive from the setting, and round to a
+    // whole pixel: at the 14px default the unrounded steps were 12.92 and
+    // 15.08px, which put stems and baselines between pixels.
     const octant = readFileSync(resolve(cssRoot, "octant.css"), "utf8");
-    for (const step of ["xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl"]) {
-      const declaration = octant.match(new RegExp(`--oct-text-${step}:\\s*([^;]+)`))?.[1]?.trim();
+    const surface = readFileSync(resolve(cssRoot, "surface.css"), "utf8");
+    const ladder: ReadonlyArray<readonly [source: string, step: string]> = [
+      [octant, "2xs"],
+      [octant, "xs"],
+      [surface, "detail"],
+      [octant, "sm"],
+      [octant, "base"],
+      [octant, "lg"],
+      [octant, "xl"],
+      [octant, "2xl"],
+      [surface, "title"],
+      [octant, "3xl"],
+      [octant, "4xl"],
+    ];
+    const ratios = new Map<string, number>();
+    for (const [source, step] of ladder) {
+      const declaration = source.match(new RegExp(`--oct-text-${step}:\\s*([^;]+)`))?.[1]?.trim();
       expect(declaration, `--oct-text-${step} must be declared`).toBeDefined();
+      const ratio = declaration?.match(
+        /^round\(calc\((\d+) \* var\(--oct-text-step\)\), 1px\)$/,
+      )?.[1];
       expect(
-        declaration,
-        `--oct-text-${step} must derive from the interface size, not freeze a literal`,
-      ).toMatch(/var\(--oct-text-step\)/);
+        ratio,
+        `--oct-text-${step} must be a whole pixel derived from the interface size, not a fraction or a literal`,
+      ).toBeDefined();
+      ratios.set(step, Number(ratio));
     }
     expect(octant.match(/--oct-text-step:\s*([^;]+)/)?.[1]).toContain("--octant-ui-font-size");
+    // What the ladder draws at each interface size, as DESIGN.md "Size tokens"
+    // states it: the step's ratio to the 13px reference, to the nearest pixel.
+    const drawn = (size: number) =>
+      ladder.map(([, step]) => Math.round(((ratios.get(step) ?? Number.NaN) * size) / 13));
+    expect(drawn(12)).toEqual([10, 11, 12, 13, 14, 16, 18, 24, 26, 33, 66]);
+    expect(drawn(13)).toEqual([11, 12, 13, 14, 15, 17, 20, 26, 28, 36, 72]);
+    expect(drawn(14)).toEqual([12, 13, 14, 15, 16, 18, 22, 28, 30, 39, 78]);
+    expect(drawn(15)).toEqual([13, 14, 15, 16, 17, 20, 23, 30, 32, 42, 83]);
+    expect(drawn(16)).toEqual([14, 15, 16, 17, 18, 21, 25, 32, 34, 44, 89]);
   });
 
   it("puts Tailwind's type and family utilities on the same projection", () => {
@@ -159,16 +189,81 @@ describe("interface typography contract", () => {
     }
   });
 
-  it("draws a sidebar thread row from two of the scale's sizes: its title at 13 and every other line at 12", () => {
+  it("draws a sidebar thread row from the scale: the title at the text size, every other line at the meta size, the branch one step under", () => {
     const source = readFileSync(resolve(cssRoot, "shell.css"), "utf8");
-    const sizes = new Set<string>();
+    const sizes = new Map<string, Array<string>>();
     for (const block of cssBlocks(source)) {
       if (!block.selector.includes(".sidebar-navigation__thread")) continue;
       for (const match of block.declarations.matchAll(/font-size:\s*([^;]+);/g)) {
-        sizes.add(match[1]?.trim() ?? "");
+        const size = match[1]?.trim() ?? "";
+        sizes.set(size, [...(sizes.get(size) ?? []), block.selector.trim()]);
       }
     }
-    expect([...sizes].sort()).toEqual(["var(--oct-text-detail)", "var(--oct-text-xs)"]);
+    expect([...sizes.keys()].sort()).toEqual([
+      "var(--oct-text-2xs)",
+      "var(--oct-text-detail)",
+      "var(--oct-text-xs)",
+    ]);
+    expect(sizes.get("var(--oct-text-2xs)")).toEqual([".sidebar-navigation__thread-checkout"]);
+  });
+
+  it("sets a mono run one step under its line at the plain weight", () => {
+    // A mono face draws larger and darker than the interface face at one
+    // size, so a branch, a path or an address at its line's own size, or at
+    // a weight of its own, stood out of the line it is a detail of.
+    const runs: ReadonlyArray<readonly [file: string, selector: string, size: string]> = [
+      ["shell.css", ".sidebar-navigation__thread-checkout", "var(--oct-text-2xs)"],
+      ["environment.css", ".environment-row__path", "var(--oct-text-2xs)"],
+      ["browser-workspace.css", ".browser-workspace__server-address", "var(--oct-text-2xs)"],
+      ["surface.css", ".oct-meta.oct-meta--mono", "var(--oct-text-2xs)"],
+      ["surface.css", ".oct-meta .oct-meta--mono", "var(--oct-text-2xs)"],
+      ["environment.css", ".environment-git-group__mono", "var(--oct-text-2xs)"],
+      ["chat.css", ".chat-rich-text code", "var(--oct-text-transcript-code)"],
+    ];
+    for (const [file, selector, size] of runs) {
+      const blocks = cssBlocks(readFileSync(resolve(cssRoot, file), "utf8")).filter(
+        (candidate) => candidate.selector.trim() === selector,
+      );
+      expect(blocks.length, `${file} ${selector} has a rule`).toBeGreaterThan(0);
+      const declarations = blocks.map((block) => block.declarations).join("\n");
+      expect(declarations, `${file} ${selector} is one step under its line`).toContain(
+        `font-size: ${size};`,
+      );
+      expect(declarations, `${file} ${selector} keeps the plain weight`).not.toMatch(/font-weight/);
+    }
+    // Outside a meta line an identifier keeps its line's size: a pairing code
+    // or a key's fingerprint in a row label drew three steps under its line
+    // while the modifier carried a size of its own.
+    const modifier = cssBlocks(readFileSync(resolve(cssRoot, "surface.css"), "utf8")).filter(
+      (candidate) => candidate.selector.trim() === ".oct-meta--mono",
+    );
+    expect(modifier.length, "the identifier modifier has a rule").toBeGreaterThan(0);
+    expect(modifier.map((block) => block.declarations).join("\n")).not.toMatch(/font-size/);
+    // Inline code sets no line of its own height: the mono face's taller box
+    // grew a reply line that held code by a pixel.
+    const inlineCode = cssBlocks(readFileSync(resolve(cssRoot, "chat.css"), "utf8")).filter(
+      (candidate) => candidate.selector.trim() === ".chat-rich-text :not(pre) > code",
+    );
+    expect(inlineCode.map((block) => block.declarations).join("\n")).toContain("line-height: 1;");
+    // A caption's line is a whole pixel, so a section label does not push the
+    // rows under it off the grid.
+    const caption = cssBlocks(readFileSync(resolve(cssRoot, "environment.css"), "utf8")).filter(
+      (candidate) => candidate.selector.trim() === ".environment-card__caption",
+    );
+    expect(caption.map((block) => block.declarations).join("\n")).toContain(
+      "line-height: var(--oct-line-meta);",
+    );
+    // A caption that folds is a button; it keeps the caption's line.
+    const foldingCaption = cssBlocks(
+      readFileSync(resolve(cssRoot, "environment.css"), "utf8"),
+    ).filter((candidate) => candidate.selector.trim() === ".environment-card__toggle");
+    expect(foldingCaption.map((block) => block.declarations).join("\n")).toContain(
+      "line-height: var(--oct-line-meta);",
+    );
+    const branch = cssBlocks(readFileSync(resolve(cssRoot, "shell.css"), "utf8")).find(
+      (candidate) => candidate.selector.trim() === ".sidebar-navigation__thread-checkout",
+    );
+    expect(branch?.declarations).toContain("letter-spacing: normal;");
   });
 
   it("keeps the popup status line on the interface type scale", () => {

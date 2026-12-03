@@ -410,7 +410,7 @@ export function ThemeAppearanceEditor(props: {
               />
               {runsOnMac() ? (
                 <SettingRow
-                  description="Smooth edges at a heavier weight, so text stays strong."
+                  description="Smooth, even edges on text."
                   more="Off draws the system's fuller, grainier strokes."
                   focused={focusedSetting === "appearance.typography.smoothing"}
                   label="Smooth text"

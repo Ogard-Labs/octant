@@ -68,7 +68,6 @@
 
 .provider-settings__intro h2 {
   font-size: var(--oct-text-lg);
-  letter-spacing: -0.015em;
 }
 
 .provider-settings__intro p,

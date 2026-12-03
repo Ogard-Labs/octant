@@ -178,7 +178,6 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-snug);
 }
 
 .first-run__step-count {
@@ -217,7 +216,6 @@
   padding-inline: var(--oct-space-2);
   font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-snug);
 }
 
 .first-run__intro {

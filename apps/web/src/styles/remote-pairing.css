@@ -23,7 +23,6 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-snug);
 }
 
 .remote-pairing__description {

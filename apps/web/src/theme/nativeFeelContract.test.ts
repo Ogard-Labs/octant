@@ -27,55 +27,128 @@ function sourceFiles(directory: string): ReadonlyArray<string> {
 const octant = read("styles/octant.css");
 const surface = read("styles/surface.css");
 
-/** Apple's published SF Pro tracking, in points at each size. */
-const PLATFORM_TRACKING_POINTS: ReadonlyArray<readonly [size: number, points: number]> = [
-  [11, 0.06],
-  [12, 0],
-  [13, -0.08],
-  [14, -0.15],
-  [15, -0.2],
-  [16, -0.31],
-  [17, -0.43],
-  [20, -0.45],
-  [24, 0.07],
+/** Every stylesheet the renderer ships, as its path under the web root. */
+const stylesheets: ReadonlyArray<string> = sourceFiles(webRoot)
+  .filter((file) => file.endsWith(".css"))
+  .map((file) => relative(webRoot, file));
+
+/**
+ * The rules that tighten their letters, and why each may. Tightening is for
+ * display type: a fixed negative tracking on text of 17px and under closed up
+ * the platform face, which already spaces itself for small sizes (the measured
+ * design draws every such line at normal tracking; maintainer decision,
+ * 2026-12-02). A rule is named as `file selector`.
+ */
+const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = [
+  // The title roles.
+  ["styles/surface.css .oct-title", "the large title, 30px at the default"],
+  ["styles/surface.css .oct-title--hero", "the hero title, 39px"],
+  [
+    "composer/welcome-heading.css .oct-title.oct-title--hero.welcome__question",
+    "the welcome question, 22px",
+  ],
+  // The heading classes of reading pages. `.h4` is under the display steps
+  // (18px at the default size), so it keeps the face's own spacing.
+  ["styles/octant.css .h1", "a page's first heading, 56px and up"],
+  ["styles/octant.css .h2", "a page's second heading, 30px and up"],
+  ["styles/octant.css .h3", "a 22px heading"],
+  ["styles/octant.css .quote", "a pulled quote, 24px and up"],
+  // Headings of 22px that open a page, a pane or a reply.
+  ["styles/chat.css .chat-rich-text h1", "a reply's first heading, 22px"],
+  ["styles/chat.css .chat-transcript__empty h2", "an empty thread's heading, 22px"],
+  ["styles/canvas.css .canvas-view__header h1", "a Canvas document's title, 22px"],
+  [
+    "styles/chat-project-overview.css .chat-project-overview__quick-start h2",
+    "the Project page's prompt heading, 22px",
+  ],
+  ["styles/code-overview.css .code-overview__card h2", "a Project page card's heading, 22px"],
+  [
+    "styles/code-overview.css .code-overview__toolbar .project-overview__name",
+    "a Project's name heading its page, 22px",
+  ],
+  ["styles/project-threads.css .project-overview__prompt h2", "the Project page's prompt, 22px"],
+  [
+    "styles/project-threads.css .project-overview:has(.chat-project-overview--home) .project-overview__name",
+    "a Project's name heading its page, 22px",
+  ],
+  ["styles/zen.css .zen-panel .card-head h2", "a panel's heading, 22px"],
+  // Large figures.
+  ["styles/octant.css .stat .stat-num", "a figure of 56px and up"],
+  ["styles/shell.css .sidebar-tile__count", "a tile's count, 22px"],
+  ["styles/canvas.css .canvas-block__metric .cmetric-value", "a metric's figure, 28px"],
+  ["styles/canvas.css .canvas-chart__headline-value", "a chart's headline figure, 28px"],
+  ["styles/usage.css .usage-total__value", "a usage total, 22px"],
+  ["styles/usage.css .provider-limits__headline strong", "a limit's headline figure, 39px"],
+  ["usage/providerUsageHistory.css .provider-history__summary h3", "a history total, 39px"],
 ];
 
 describe("native feel", () => {
-  it("sets every size's tracking to the platform face's own, within a hundredth of a point", () => {
-    for (const [size, points] of PLATFORM_TRACKING_POINTS) {
-      const match = octant.match(
-        new RegExp(`--oct-tracking-sf-${String(size)}:\\s*(-?[\\d.]+)em;`),
+  it("keeps the face's own spacing on interface text: no tracking on the body, a role or a bare heading", () => {
+    // A `letter-spacing` inherits as a length, so the body's 14px tracking
+    // reached every size under it, and a label drawn as a bare heading took
+    // the heading's.
+    expect(rule(octant, "body")).not.toContain("letter-spacing");
+    expect(octant).not.toContain("--oct-tracking-sf-");
+    expect(surface).not.toContain("--oct-tracking-sf-");
+    for (const role of [
+      ".oct-nav-name",
+      ".oct-nav-group",
+      ".oct-menu-option",
+      ".oct-row-label",
+      ".oct-meta",
+      ".oct-section-label",
+      ".oct-page-title",
+    ]) {
+      expect(rule(surface, role), `${role} sets no tracking`).not.toContain("letter-spacing");
+    }
+    const base = octant.slice(octant.indexOf("@layer base {"));
+    for (const heading of ["h1", "h2", "h3", "h4"]) {
+      expect(rule(base, `\n  ${heading}`), `a bare ${heading} sets no tracking`).not.toContain(
+        "letter-spacing",
       );
-      expect(match, `a tracking token for ${String(size)}px`).not.toBeNull();
-      const drawn = Number(match?.[1]) * size;
-      expect(Math.abs(drawn - points)).toBeLessThan(0.1);
     }
   });
 
-  it("gives the body the 14px tracking and each interface role its own size's tracking", () => {
-    expect(rule(octant, "body")).toContain("letter-spacing: var(--oct-tracking-sf-14);");
-    expect(rule(surface, ".oct-nav-name")).toContain("var(--oct-tracking-sf-14)");
-    expect(rule(surface, ".oct-nav-group")).toContain("var(--oct-tracking-sf-12)");
-    expect(rule(surface, ".oct-menu-option")).toContain("var(--oct-tracking-sf-14)");
-    expect(rule(surface, ".oct-row-label")).toContain("var(--oct-tracking-sf-14)");
-    expect(rule(surface, ".oct-meta")).toContain("var(--oct-tracking-sf-12)");
-    expect(rule(surface, ".oct-page-title")).toContain("var(--oct-tracking-sf-26)");
+  it("tightens letters only on display type", () => {
+    const tightening: string[] = [];
+    for (const name of stylesheets) {
+      const css = read(name).replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const block of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const tracking = block[2]?.match(/letter-spacing:\s*([^;]+);/)?.[1]?.trim() ?? "";
+        if (!/^(-|var\(--oct-tracking-(snug|tight|stat)\))/.test(tracking)) continue;
+        tightening.push(`${name} ${(block[1] ?? "").trim().replace(/\s+/g, " ")}`);
+      }
+    }
+    const display = DISPLAY_TIGHTENING.map(([named]) => named);
+    expect([...new Set(tightening)].sort()).toEqual([...display].sort());
+    // A utility class or an inline style tightens letters as surely as a rule
+    // does: an empty state's title kept a negative tracking at 16px through a
+    // utility after every stylesheet rule had lost its own.
+    const inMarkup = sourceFiles(webRoot)
+      .filter((file) => /\.tsx?$/.test(file))
+      .filter((file) =>
+        /tracking-\[-|tracking-tight(?:er)?\b|letterSpacing:\s*["'`]?-/.test(
+          readFileSync(file, "utf8"),
+        ),
+      )
+      .map((file) => relative(webRoot, file));
+    expect(inMarkup).toEqual([]);
   });
 
-  it("smooths text by default and lifts each weight a little with it, so smooth text keeps its strength without reading bold", () => {
+  it("smooths text by default at the plain weights, so Smooth text switches smoothing and nothing else", () => {
     const bridge = read("styles/octant-bridge.css");
     const smooth = rule(bridge, 'html:not([data-octant-font-smoothing="off"])');
     expect(smooth).toContain("-webkit-font-smoothing: antialiased");
-    expect(smooth).toContain("--oct-weight-regular: 450");
-    // A label is a medium, not a semibold: at 600 every name in the sidebar,
-    // a menu and the Environment panel read as bold.
-    expect(smooth).toContain("--oct-weight-medium: 520");
-    expect(smooth).toContain("--oct-weight-strong: 620");
-    // The body's own weight, which a person can set, takes the same half step.
-    expect(read("styles.css")).toContain(
-      "font-weight: calc(var(--octant-ui-font-weight) + var(--oct-weight-smooth-lift, 0));",
-    );
-    // The utility classes follow the tokens, so no component keeps a plain 500.
+    expect(smooth).not.toContain("--oct-weight-");
+    // The body's own weight, which a person can set, is drawn as set.
+    expect(read("styles.css")).toContain("font-weight: var(--octant-ui-font-weight);");
+    for (const name of stylesheets) {
+      expect(read(name), `${name} lifts no weight`).not.toContain("--oct-weight-smooth-lift");
+    }
+    expect(octant).toMatch(/--oct-weight-regular:\s*400;/);
+    expect(octant).toMatch(/--oct-weight-medium:\s*500;/);
+    expect(octant).toMatch(/--oct-weight-strong:\s*600;/);
+    // The utility classes follow the tokens, so no component keeps a weight of its own.
     expect(bridge).toContain("--font-weight-medium: var(--oct-weight-medium);");
   });
 
@@ -95,7 +168,10 @@ describe("native feel", () => {
     expect(octant).toMatch(
       /:where\(button, \[role="button"\], \[role="menuitem"\], \[role="option"\], \[role="tab"\]\) \{\s*line-height: var\(--oct-line-chrome\);/,
     );
-    expect(read("styles/octant.css")).toMatch(/--oct-leading-reading:\s*1\.6;/);
+    expect(octant).toMatch(/--oct-leading-reading:\s*1\.55;/);
+    expect(octant).toContain(
+      "--oct-line-reading: round(calc(var(--oct-leading-reading) * 1em), 1px);",
+    );
   });
 
   it("makes chrome unselectable with an arrow cursor, and lets only reading matter select", () => {

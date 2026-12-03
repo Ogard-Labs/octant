@@ -435,10 +435,12 @@
 }
 
 /* Project names belong to the navigation tree, not to a code or metadata
-   register: the 13px row label, one step heavier than the thread titles
-   filed under it. */
+   register: the text size at medium weight in the primary ink, the same
+   weight as the thread titles filed under it. In the secondary ink a Project
+   read quieter than its own threads (maintainer decision, 2026-12-02). */
 .project-row__copy > span {
   overflow: hidden;
+  color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--octant-ui-font-size);
   font-weight: var(--oct-weight-medium);
@@ -661,7 +663,6 @@
   line-height: var(--oct-line-tight);
   font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-tight);
 }
 
 .project-dialog > p {

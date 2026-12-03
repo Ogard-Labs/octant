@@ -57,7 +57,6 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
-  letter-spacing: var(--oct-tracking-sf-12);
 }
 
 .chat-composer__command-row {
@@ -152,7 +151,6 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
-  letter-spacing: var(--oct-tracking-sf-12);
   text-transform: none;
 }
 

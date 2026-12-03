@@ -159,17 +159,20 @@
   /* ── Type: sizes (the scale follows the interface size setting) ── */
   --oct-fs-h1: clamp(56px, 11vw, 132px);
   --oct-fs-h2: clamp(30px, 3.6vw, 44px);
-  --oct-text-2xl: calc(26 * var(--oct-text-step));
-  --oct-text-3xl: calc(36 * var(--oct-text-step));
-  --oct-text-4xl: calc(72 * var(--oct-text-step));
-  --oct-text-base: calc(15 * var(--oct-text-step));
-  --oct-text-detail: calc(13 * var(--oct-text-step));
-  --oct-text-lg: calc(17 * var(--oct-text-step));
-  --oct-text-sm: calc(14 * var(--oct-text-step));
+  --oct-text-2xl: round(calc(26 * var(--oct-text-step)), 1px);
+  --oct-text-2xs: round(calc(11 * var(--oct-text-step)), 1px);
+  --oct-text-3xl: round(calc(36 * var(--oct-text-step)), 1px);
+  --oct-text-4xl: round(calc(72 * var(--oct-text-step)), 1px);
+  --oct-text-base: round(calc(15 * var(--oct-text-step)), 1px);
+  --oct-text-detail: round(calc(13 * var(--oct-text-step)), 1px);
+  --oct-text-lg: round(calc(17 * var(--oct-text-step)), 1px);
+  --oct-text-sm: round(calc(14 * var(--oct-text-step)), 1px);
   --oct-text-step: calc(var(--octant-ui-font-size, 14px) / 13);
-  --oct-text-xl: calc(20 * var(--oct-text-step));
-  --oct-text-xs: calc(12 * var(--oct-text-step));
-  --oct-transcript-font-size: 13px;
+  --oct-text-title: round(calc(28 * var(--oct-text-step)), 1px);
+  --oct-text-transcript-code: 13px;
+  --oct-text-xl: round(calc(20 * var(--oct-text-step)), 1px);
+  --oct-text-xs: round(calc(12 * var(--oct-text-step)), 1px);
+  --oct-transcript-font-size: 14px;
   --octant-editor-font-size: 13px;
   --octant-terminal-font-size: 12px;
   --octant-ui-font-size: 14px;
@@ -188,7 +191,7 @@
   --oct-leading-heading: 1.14;
   --oct-leading-label: 1.35;
   --oct-leading-meta: 1.4;
-  --oct-leading-reading: 1.6;
+  --oct-leading-reading: 1.55;
   --oct-leading-snug: 1.3;
   --oct-leading-tight: 1.1;
   --octant-editor-line-height: 1.5;
@@ -204,31 +207,28 @@
   /* ── Type roles: one recipe per kind of text, read from the stylesheet's role classes ── */
   --oct-role-meta-leading: var(--oct-leading-meta);
   --oct-role-meta-mono-family: var(--oct-font-mono);
+  --oct-role-meta-mono-size: var(--oct-text-2xs);
   --oct-role-meta-mono-tracking: 0;
   --oct-role-meta-size: var(--oct-text-xs);
-  --oct-role-meta-tracking: var(--oct-tracking-sf-12);
   --oct-role-page-title-family: var(--oct-font-display);
   --oct-role-page-title-leading: 1.15;
   --oct-role-page-title-size: var(--oct-text-2xl);
-  --oct-role-page-title-tracking: var(--oct-tracking-sf-26);
   --oct-role-page-title-weight: var(--oct-weight-strong);
   --oct-role-row-detail-leading: var(--oct-leading-detail);
   --oct-role-row-detail-size: var(--oct-text-detail);
   --oct-role-row-label-leading: var(--oct-line-chrome);
   --oct-role-row-label-size: var(--oct-text-sm);
-  --oct-role-row-label-tracking: var(--oct-tracking-sf-14);
   --oct-role-row-label-weight: var(--oct-weight-medium);
   --oct-role-section-label-family: var(--oct-font-display);
   --oct-role-section-label-leading: var(--oct-line-chrome);
   --oct-role-section-label-size: var(--oct-text-sm);
-  --oct-role-section-label-tracking: var(--oct-tracking-sf-14);
   --oct-role-section-label-weight: var(--oct-weight-strong);
   --oct-role-title-family: var(--oct-font-display);
   --oct-role-title-hero-leading: 1.1;
   --oct-role-title-hero-size: var(--oct-text-3xl);
   --oct-role-title-hero-tracking: var(--oct-tracking-stat);
   --oct-role-title-leading: 1.15;
-  --oct-role-title-size: calc(28 * var(--oct-text-step));
+  --oct-role-title-size: var(--oct-text-title);
   --oct-role-title-tracking: var(--oct-tracking-tight);
   --oct-role-title-weight: var(--oct-weight-title);
   /* ── Spacing scale ── */
@@ -372,9 +372,6 @@
   /* ── Support: tokens an exported value reads ── */
   --oct-contrast-scale: 1;
   --oct-line-chrome: round(calc(1.23 * 1em), 1px);
-  --oct-tracking-sf-12: 0em;
-  --oct-tracking-sf-14: -0.011em;
-  --oct-tracking-sf-26: 0.008em;
   --octant-float-rim: 0 0 transparent;
 }
 

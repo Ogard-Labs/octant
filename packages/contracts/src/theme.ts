@@ -441,11 +441,10 @@ export const ThemeSettings = Schema.Struct({
   customThemeLight: Schema.optional(ThemeCustomSeeds),
   customThemeDark: Schema.optional(ThemeCustomSeeds),
   /**
-   * Grayscale text smoothing on a Mac: "auto" and "on" smooth, and the
-   * interface's weights step up with it so text stays strong; "off" leaves the
-   * system default, which draws fuller, grainier strokes at the plain weights.
-   * Absent reads as "on", the default since 2026-11-16; a stored "off" stays
-   * off. Optional so old rows decode.
+   * Grayscale text smoothing on a Mac: "auto" and "on" smooth; "off" leaves
+   * the system default, which draws fuller, grainier strokes. The weights are
+   * the same either way. Absent reads as "on", the default since 2026-11-16;
+   * a stored "off" stays off. Optional so old rows decode.
    */
   fontSmoothing: Schema.optional(ThemeFontSmoothing),
   // Retired: nothing ever read these two. They stay optional so journal

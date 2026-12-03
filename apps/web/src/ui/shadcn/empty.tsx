@@ -66,7 +66,7 @@ export function EmptyTitle({ className, ...props }: ComponentProps<"div">) {
       // heading, so claiming that level again would give the page two roots.
       // A caller that really is the page can still say so through `aria-level`.
       aria-level={2}
-      className={cn("m-0 text-base leading-none font-semibold tracking-[-0.015em]", className)}
+      className={cn("m-0 text-base leading-none font-semibold", className)}
       data-slot="empty-title"
       role="heading"
       {...props}

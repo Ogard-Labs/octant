@@ -18,9 +18,13 @@
   /* Where the header pins in its scroller. The workspace layer moves it below
      the window controls that float over its first rail. */
   --oct-surface-header-top: 0px;
-  /* The one size between metadata (12) and body (14). Row descriptions,
-     subtitles, and menu details use it; nothing uses 11.5 or 12.5. */
-  --oct-text-detail: calc(13 * var(--oct-text-step));
+  /* The text size: the interface size itself, 14px at the default, between
+     metadata (13) and a label (15). Names, row descriptions, subtitles and
+     menu options use it. A whole pixel, as every step of the scale is. */
+  --oct-text-detail: round(calc(13 * var(--oct-text-step)), 1px);
+  /* The large title's size, 30px at the default: a step of its own so the
+     role reads a token, since a rule cannot round a size by itself. */
+  --oct-text-title: round(calc(28 * var(--oct-text-step)), 1px);
 }
 
 /* ── Type roles ─────────────────────────────────────────────────────────
@@ -35,7 +39,7 @@
   margin: 0;
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
-  font-size: calc(28 * var(--oct-text-step));
+  font-size: var(--oct-text-title);
   font-weight: var(--oct-weight-title);
   letter-spacing: var(--oct-tracking-tight);
   line-height: 1.15;
@@ -48,9 +52,9 @@
   line-height: 1.1;
 }
 
-/* The page title is the large one: the display size (26, the start screen's
-   question size), the strong weight and a slight negative tracking, so a page
-   opens as a place. Destinations and Settings share it, so the two page heads
+/* The page title is the large one: the display size (28px at the default)
+   and the strong weight, with the face's own spacing, so a page opens as a
+   place. Destinations and Settings share it, so the two page heads
    cannot drift. A thread's title in the title band is a name in navigation,
    not a page title. */
 .oct-page-title {
@@ -60,7 +64,6 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-2xl);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-sf-26);
   line-height: 1.15;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -74,22 +77,20 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-sf-14);
   line-height: var(--oct-line-chrome);
   text-transform: none;
 }
 
 /* A name in navigation: a thread's title in the sidebar and the title band,
-   the account's name, a Settings page. The interface size at regular weight
-   at medium weight reads as a firm list beside its quieter meta; the selected
-   row is told by its fill, not its weight. */
+   the account's name, a Settings page. The interface size at medium weight
+   reads as a firm list beside its quieter meta; the selected row is told by
+   its fill, not its weight. */
 .oct-nav-name {
   margin: 0;
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
-  letter-spacing: var(--oct-tracking-sf-14);
   line-height: var(--oct-line-chrome);
 }
 
@@ -101,16 +102,16 @@
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
-  letter-spacing: var(--oct-tracking-sf-12);
   line-height: var(--oct-line-chrome-sm);
   text-transform: none;
 }
 
-/* What a thread says about its turns ("Worked for", the time): the size of
-   the text it sits between, told apart by the muted ink. */
+/* What a thread says about its turns ("Worked for", the time): Meta, one
+   step under the text it sits between and in the muted ink, so it reads as a
+   note on the turn and not as a line of it. */
 .oct-activity-line {
   color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-meta);
 }
@@ -128,7 +129,6 @@
 .oct-menu-option {
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
-  letter-spacing: var(--oct-tracking-sf-14);
   line-height: var(--oct-line-chrome);
 }
 
@@ -153,7 +153,6 @@
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
-  letter-spacing: var(--oct-tracking-sf-14);
   line-height: var(--oct-line-chrome);
 }
 
@@ -166,13 +165,24 @@
 .oct-meta {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  letter-spacing: var(--oct-tracking-sf-12);
   line-height: var(--oct-leading-meta);
 }
 
+/* An identifier: the mono face. Outside a meta line (a pairing code or a key's
+   fingerprint in a row label) it keeps the size of the line it stands in. */
 .oct-meta--mono {
   font-family: var(--oct-font-mono);
   letter-spacing: 0;
+}
+
+/* In a meta line the identifier is one step under the line, since the mono
+   face draws larger than the interface face at one size. */
+.oct-meta.oct-meta--mono {
+  font-size: var(--oct-text-2xs);
+}
+
+.oct-meta .oct-meta--mono {
+  font-size: var(--oct-text-2xs);
 }
 
 /* ── Page shell ───────────────────────────────────────────────────────── */
