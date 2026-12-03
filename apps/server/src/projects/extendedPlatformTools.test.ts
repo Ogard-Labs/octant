@@ -293,11 +293,33 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
         name: ENVIRONMENT_TOOL_NAME,
         inputJson: JSON.stringify({
           operation: "update-preferences",
-          defaultThreadEnvMode: "worktree",
           newWorktreesStartFromOrigin: true,
         }),
       }),
     ).toMatchObject({ isError: false, result: { status: "updated" } });
+
+    const refusingTools = createEnvironmentAgentTools({
+      windowId,
+      readPosture: () => "full-access",
+      readIdentity: () => ({ hostId: String(hostId), platform: "darwin" }),
+      readSettings: () => defaultShellSettings(),
+      updatePreferences: async (patch) =>
+        patch.defaultThreadEnvMode !== undefined
+          ? {
+              status: "refused",
+              message: "Unsupported host preference field(s): defaultThreadEnvMode.",
+            }
+          : { status: "updated", preferences: patch as Record<string, unknown> },
+    });
+    expect(
+      await refusingTools.execute({
+        name: ENVIRONMENT_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update-preferences",
+          defaultThreadEnvMode: "worktree",
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "update-refused" } });
   });
 
   it("reads themes/color roles and applies validated theme updates via octant_theme", async () => {

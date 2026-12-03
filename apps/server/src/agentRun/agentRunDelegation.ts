@@ -114,6 +114,11 @@ export interface AgentRunDelegationInput {
   readonly targetMemberId?: string;
   /** The member's own id for the Project to run in; required with a target member. */
   readonly targetProjectId?: string;
+  /**
+   * Invoked once the run is accepted with its assigned `runId`, before
+   * `orchestration.start` builds child tools and launches the session.
+   */
+  readonly beforeStart?: (runId: string) => void;
 }
 
 /**
@@ -565,6 +570,7 @@ export async function startAgentRunDelegation(
     return { status: "refused", reason: accepted.reason, message: accepted.message };
   if (selected === undefined) return { status: "refused", reason: "delegate-routing-unavailable" };
   let run: AgentRun = accepted.run;
+  input.beforeStart?.(String(run.id));
   if (run.lifecycleStatus === "queued" && run.recoveryReason === undefined) {
     const started = options.orchestration.start(run.id, run.version, admission.liveAuthority, {
       ownerWindowId: options.windowId,

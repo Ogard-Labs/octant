@@ -586,7 +586,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       expect(siblingRead.isError).toBe(false);
       expect(String(siblingRead.result)).toContain("Same project sibling note");
 
-      // Below full-access, queue mutations & pending-request respond require confirmation and refuse when denied.
+      // Below full-access, queue mutations, thread rename, & pending-request respond require confirmation and refuse when denied.
       expect(
         await run({
           operation: "queue",
@@ -597,13 +597,21 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       ).toMatchObject({ isError: true, result: { error: "action-denied" } });
       expect(
         await run({
+          operation: "update",
+          action: "rename",
+          title: "Unauthorized rename",
+        }),
+      ).toMatchObject({ isError: true, result: { error: "action-denied" } });
+      expect(
+        await run({
           operation: "pending-requests",
           action: "respond",
           requestId: "req-1",
           answers: { branch: "main" },
         }),
       ).toMatchObject({ isError: true, result: { error: "action-denied" } });
-      expect(askApproval).toHaveBeenCalledTimes(2);
+      expect(askApproval).toHaveBeenCalledTimes(3);
+      expect(commands.some((cmd) => cmd.kind === "rename-code-thread")).toBe(false);
 
       // Fork refuses when no completed turn exists, then supplies required threadId + throughOperationId once one exists.
       posture = "full-access";
@@ -667,6 +675,28 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       },
     );
     expect(resumed).toEqual(["Run the migration tests in the new worktree."]);
+
+    // Unsupported move-to-worktree source/setup overrides are refused without running the move.
+    const execute = vi.fn();
+    const notices: string[] = [];
+    await runAllowedWorktreeMove(
+      {
+        windowId,
+        threadId,
+        branchName: "feat/isolated",
+        baseRef: "origin/main",
+        turnCompleted: true,
+      },
+      {
+        readThread: () => makeThread(),
+        execute,
+        notify: async (_t, text) => {
+          notices.push(text);
+        },
+      },
+    );
+    expect(execute).not.toHaveBeenCalled();
+    expect(notices[0]).toContain("does not support baseRef");
   });
 
   it("prepares Project root checkouts for root launches, rejects secondary existing_worktree paths, forwards freshContext, and formats non-secret pending-question answers", async () => {

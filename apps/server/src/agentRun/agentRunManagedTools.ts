@@ -625,23 +625,36 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
 
       if (input.operation === "delegate") {
         if (input.task === undefined) return failure("invalid-agents-input");
+        const outputSchema = input.outputSchema;
         const taskText =
-          input.outputSchema === undefined
+          outputSchema === undefined
             ? input.task
-            : `${input.task}\n\nSubmit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(input.outputSchema)}`;
-        const result = await startAgentRunDelegation(options, { ...input, task: taskText }, signal);
+            : `${input.task}\n\nSubmit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(outputSchema)}`;
+        let registeredRunId: string | undefined;
+        const result = await startAgentRunDelegation(
+          options,
+          {
+            ...input,
+            task: taskText,
+            ...(outputSchema === undefined
+              ? {}
+              : {
+                  beforeStart: (runId) => {
+                    registeredRunId = runId;
+                    options.structuredOutputs?.expect(runId, outputSchema);
+                  },
+                }),
+          },
+          signal,
+        );
+        if (result.status !== "accepted" && registeredRunId !== undefined) {
+          options.structuredOutputs?.clear(registeredRunId);
+        }
         if (
           result.status === "refused" &&
           (result.reason === "delegate-tainted" || result.reason === "delegate-target-unavailable")
         )
           return failure(result.reason, result.message);
-        if (
-          input.outputSchema !== undefined &&
-          "runId" in result &&
-          typeof result.runId === "string"
-        ) {
-          options.structuredOutputs?.expect(result.runId, input.outputSchema);
-        }
         return answer(result);
       }
 

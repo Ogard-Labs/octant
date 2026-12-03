@@ -54,6 +54,16 @@ export async function runAllowedWorktreeMove(
     );
     return;
   }
+  if (
+    input.baseRef !== undefined ||
+    input.startFromOrigin !== undefined ||
+    input.runSetupScript !== undefined
+  ) {
+    await notify(
+      "The move to a new worktree did not happen: moving an active checkout copies its current HEAD and uncommitted changes and does not support baseRef, startFromOrigin, or runSetupScript overrides.",
+    );
+    return;
+  }
   const attempt = async (): Promise<CodeCommandResult | Error> => {
     const thread = deps.readThread(input.threadId);
     if (thread === undefined) return new Error("The task is gone.");

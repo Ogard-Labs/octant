@@ -103,10 +103,7 @@ import {
   type MidTurnMessageDeliveryResult,
 } from "./midTurnMessage/sendToUserTools";
 import { createProjectsHostPort } from "./projects/projectAgentTools";
-import {
-  createEnvironmentHostPort,
-  type EnvironmentPreferencesPatch,
-} from "./environment/environmentAgentTools";
+import { createEnvironmentHostPort } from "./environment/environmentAgentTools";
 import { createThemeHostPort } from "./theme/themeAgentTools";
 import { createHtmlVisualHostPort } from "./canvas/htmlVisualTools";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
@@ -1224,7 +1221,6 @@ export function startOctantServer(
         ) => Promise<ThreadMessageQueueResult>;
       };
     } = {};
-    let environmentPreferences: EnvironmentPreferencesPatch = {};
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
@@ -1266,7 +1262,8 @@ export function startOctantServer(
       isRestrictedDeviceScope,
       structuredOutputs,
       threadQueueSlot,
-      readStartFromOriginDefault: () => environmentPreferences.newWorktreesStartFromOrigin ?? true,
+      readStartFromOriginDefault: () =>
+        persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince("code", threadIds) ?? new Map(),
       windowAuthorityStore,
@@ -2489,7 +2486,13 @@ export function startOctantServer(
             version,
           }),
           readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-          readEnvironmentPreferences: () => environmentPreferences,
+          readEnvironmentPreferences: () => ({
+            newWorktreesStartFromOrigin:
+              persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
+            enableProviderUpdateChecks: (
+              persistence.readShellSettings()?.settings ?? defaultShellSettings()
+            ).providerSelfUpdate,
+          }),
           readLinkedEnvironments: async () => {
             const targets = (await remoteDelegationHolder.port?.listTargets?.()) ?? [];
             return targets.map((target) => ({
@@ -2499,34 +2502,69 @@ export function startOctantServer(
             }));
           },
           updatePreferences: async (patch) => {
-            environmentPreferences = {
-              ...environmentPreferences,
-              ...patch,
-              ...(patch.sourceControlWritingStyle === undefined
-                ? {}
-                : {
-                    sourceControlWritingStyle: {
-                      ...environmentPreferences.sourceControlWritingStyle,
-                      ...patch.sourceControlWritingStyle,
-                    },
-                  }),
-            };
-            if (patch.enableProviderUpdateChecks !== undefined) {
-              const stored = persistence.readShellSettings();
-              const current = stored?.settings ?? defaultShellSettings();
-              shellService.execute({
-                kind: "replace-settings",
-                windowId: input.windowId,
-                expectedVersion: stored?.aggregateVersion ?? 0,
-                settings: {
-                  ...current,
-                  providerSelfUpdate: patch.enableProviderUpdateChecks,
-                },
-              });
+            const unsupported: string[] = [];
+            if (patch.defaultThreadEnvMode !== undefined) unsupported.push("defaultThreadEnvMode");
+            if (patch.backgroundActivityProfile !== undefined) {
+              unsupported.push("backgroundActivityProfile");
             }
+            if (patch.sourceControlWritingStyle !== undefined) {
+              unsupported.push("sourceControlWritingStyle");
+            }
+            if (unsupported.length > 0) {
+              return {
+                status: "refused",
+                message: `Unsupported host preference field(s): ${unsupported.join(", ")}. Only enableProviderUpdateChecks and newWorktreesStartFromOrigin are persisted host-wide settings (set defaultThreadEnvMode per Project via octant_projects).`,
+              };
+            }
+            try {
+              if (patch.enableProviderUpdateChecks !== undefined) {
+                const stored = persistence.readShellSettings();
+                const current = stored?.settings ?? defaultShellSettings();
+                shellService.execute({
+                  kind: "replace-settings",
+                  windowId: input.windowId,
+                  expectedVersion: stored?.aggregateVersion ?? 0,
+                  settings: {
+                    ...current,
+                    providerSelfUpdate: patch.enableProviderUpdateChecks,
+                  },
+                });
+              }
+              if (patch.newWorktreesStartFromOrigin !== undefined) {
+                const currentCodeSettings =
+                  persistence.readCodeSettings()?.settings ??
+                  (await codeService.bootstrap(input.windowId)).settings;
+                await codeService.execute(input.windowId, {
+                  kind: "update-code-settings",
+                  expectedVersion: currentCodeSettings.version,
+                  defaultExecutionPolicy: currentCodeSettings.defaultExecutionPolicy,
+                  defaultPermissionPersistence: currentCodeSettings.defaultPermissionPersistence,
+                  ...(currentCodeSettings.externalEditor === undefined
+                    ? {}
+                    : { externalEditor: currentCodeSettings.externalEditor }),
+                  worktrees: {
+                    ...currentCodeSettings.worktrees,
+                    startFromOrigin: patch.newWorktreesStartFromOrigin,
+                  },
+                });
+              }
+            } catch (error) {
+              return {
+                status: "refused",
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : "Could not persist environment preference update.",
+              };
+            }
+            const nextShell = persistence.readShellSettings()?.settings ?? defaultShellSettings();
+            const nextCode = persistence.readCodeSettings()?.settings;
             return {
               status: "updated",
-              preferences: { ...environmentPreferences },
+              preferences: {
+                enableProviderUpdateChecks: nextShell.providerSelfUpdate,
+                newWorktreesStartFromOrigin: nextCode?.worktrees?.startFromOrigin ?? true,
+              },
             };
           },
         }),

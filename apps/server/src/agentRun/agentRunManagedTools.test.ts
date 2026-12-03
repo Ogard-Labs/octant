@@ -15,6 +15,7 @@ import { boundedToolResultJson } from "../providers/toolResultJson";
 import { HOST_DRAINING_REFUSAL } from "../hostDrain";
 import type { RemoteDelegationPort } from "./agentRunDelegation";
 import { createAgentsManagedTools, type AgentsToolTarget } from "./agentRunManagedTools";
+import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
 import type { AgentRunParentSummaryEntry } from "./agentRunProjection";
@@ -103,6 +104,7 @@ function tool(
     drainRefusal?: () => string | undefined;
     resultTexts?: Readonly<Record<string, string>>;
     sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
+    structuredOutputs?: StructuredOutputStore;
   } = {},
 ) {
   const calls: string[] = [];
@@ -180,6 +182,9 @@ function tool(
       parentThreadId: ids.thread,
       projectId: ids.project,
       ...(options.remote === undefined ? {} : { remote: options.remote }),
+      ...(options.structuredOutputs === undefined
+        ? {}
+        : { structuredOutputs: options.structuredOutputs }),
       listTargets: () => options.targets ?? TARGETS,
       isTainted: () => options.tainted ?? false,
       ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
@@ -1078,5 +1083,58 @@ describe("agents managed tools", () => {
       message: HOST_DRAINING_REFUSAL,
     });
     expect(calls).toEqual(["authorize"]);
+  });
+
+  it("registers outputSchema before orchestration.start builds child tools and clears it if start fails", async () => {
+    const schema = {
+      type: "object",
+      required: ["ok"],
+      properties: { ok: { type: "boolean" } },
+    };
+    const store = new StructuredOutputStore();
+    let expectedDuringStart = false;
+    const { set } = tool({
+      structuredOutputs: store,
+      admitted: {
+        start: () => {
+          expectedDuringStart = store.hasExpectedSchema(ids.run);
+          return {
+            kind: "run-updated",
+            run: queuedRun({ lifecycleStatus: "running" }),
+          } as never;
+        },
+      },
+    });
+    const delegated = await call(set, {
+      operation: "delegate",
+      role: "research",
+      task: "Return structured result",
+      outputSchema: schema,
+    });
+    expect(delegated.result).toMatchObject({ status: "accepted", runId: ids.run });
+    expect(expectedDuringStart).toBe(true);
+    expect(store.hasExpectedSchema(ids.run)).toBe(true);
+
+    // If orchestration.start fails, the pre-registered expectation is cleaned up.
+    const failingStore = new StructuredOutputStore();
+    const failing = tool({
+      structuredOutputs: failingStore,
+      admitted: {
+        start: () =>
+          ({
+            kind: "run-command-failed",
+            reason: "unavailable",
+            message: "Provider unavailable",
+          }) as never,
+      },
+    });
+    const refused = await call(failing.set, {
+      operation: "delegate",
+      role: "research",
+      task: "Return structured result",
+      outputSchema: schema,
+    });
+    expect(refused.result).toMatchObject({ status: "refused", reason: "unavailable" });
+    expect(failingStore.hasExpectedSchema(ids.run)).toBe(false);
   });
 });

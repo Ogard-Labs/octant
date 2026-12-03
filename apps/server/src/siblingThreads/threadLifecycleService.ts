@@ -536,6 +536,19 @@ export function createCodeThreadLifecyclePort(
     update: async (input, signal) => {
       const target = resolveThread(input.callerThreadId, input.reference);
       if (target === undefined) return fail("thread-not-found");
+      if (input.action === "rename" && input.title === undefined) {
+        return fail("invalid-input", "title is required for rename.");
+      }
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        input.action === "regenerate-title"
+          ? `Regenerate title for thread "${target.title}"?`
+          : `Rename thread "${target.title}" to "${input.title ?? ""}"?`,
+        false,
+        signal,
+      );
+      if (gate !== undefined) return gate;
       if (input.action === "regenerate-title") {
         const nextTitle = await deps.regenerateTitle?.(input.windowId, target.id);
         return ok({

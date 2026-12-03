@@ -845,7 +845,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   "worktree-list":
     "worktree-list lists local and remote branch refs and worktree checkout paths for the workspace (optional query, refKind all|local|remote, limit, cursor). Plan-safe.",
   "move-to-worktree":
-    "move-to-worktree asks the person to move this thread off the checkout it shares onto a new worktree of its own, with optional branch, baseRef, startFromOrigin, runSetupScript, and continuationPrompt; the person is asked every time. Uncommitted changes are copied there and the move runs after this turn ends.",
+    "move-to-worktree asks the person to move this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; the person is asked every time. Uncommitted changes are copied there and the move runs after this turn ends.",
   start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference) or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
 };
 
@@ -1540,10 +1540,16 @@ export function createThreadsTools(input: {
         ) {
           return policy("The tool input is invalid.");
         }
+        if (
+          baseRef !== undefined ||
+          startFromOrigin !== undefined ||
+          runSetupScript !== undefined
+        ) {
+          return policy(
+            'move-to-worktree moves this thread\'s current checkout state (HEAD and uncommitted changes) into a new worktree and does not support baseRef, startFromOrigin, or runSetupScript overrides. Use launch with workspaceStrategy { type: "worktree", baseRef, startFromOrigin } to start a new thread from another ref or origin.',
+          );
+        }
         const moveOptions = {
-          ...(typeof baseRef === "string" ? { baseRef: baseRef.trim() } : {}),
-          ...(typeof startFromOrigin === "boolean" ? { startFromOrigin } : {}),
-          ...(typeof runSetupScript === "boolean" ? { runSetupScript } : {}),
           ...(typeof continuationPrompt === "string" && continuationPrompt.trim().length > 0
             ? { continuationPrompt: continuationPrompt.trim() }
             : {}),
