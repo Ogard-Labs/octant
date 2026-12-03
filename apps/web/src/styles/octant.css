@@ -1274,7 +1274,7 @@ html {
 }
 
 /* The thread's column: what a conversation surface lays its pieces in, and the
-   one width the title band reads its text edge from (styles.css). Declared on
+   one width a thread's reading plate is measured from (surface.css). Declared on
    the shell as well, so a measure the shell sets (Text › Transcript
    width) is the one it resolves; the percentage is the container's, at the use. */
 :root,
@@ -5281,7 +5281,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 }
 /* The select trigger wears the pane title's own recipe — meta ink at rest,
    fg ink over the soft fill when pointed at — so the frame's controls and the
-   title band above them read as one system. The model picker is a button
+   pane's header above them read as one system. The model picker is a button
    recipe and keeps the recipe's own hover; a product class may not repaint
    it (ui:check counts that as a repaint). */
 /* Full access keeps its words beside its icon, in the warning ink (danger

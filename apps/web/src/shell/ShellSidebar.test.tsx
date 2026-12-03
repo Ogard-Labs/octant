@@ -10,7 +10,7 @@ import { ShellSidebar } from "./ShellSidebar";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 
-/** The band's compose button; the list also carries a New thread row with the same name. */
+/** The sidebar header's compose button; the list also carries a New thread row with the same name. */
 function bandButton(name: string): HTMLElement {
   const band = document.querySelector<HTMLElement>(".sidebar__chrome");
   if (band === null) throw new Error("the sidebar band is missing");
@@ -569,7 +569,7 @@ describe("ShellSidebar", () => {
     expect(chrome).toContainElement(create);
     expect(search).toHaveClass("shell-icon-button");
     expect(search.querySelector("svg")).toHaveAttribute("width", "16");
-    // The list leads with a New chat row beside the band's button, with the same action.
+    // The list leads with a New chat row beside the header's button, with the same action.
     expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(2);
     fireEvent.click(create);
     expect(newChat).toHaveBeenCalledOnce();

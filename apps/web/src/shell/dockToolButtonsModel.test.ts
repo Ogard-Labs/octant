@@ -93,8 +93,8 @@ describe("moving a tool between the side and the bottom panel by menu", () => {
   });
 });
 
-describe("the title band's tool buttons", () => {
-  it("lists the dedicated tools in band order and leaves the rest to More", () => {
+describe("the tool buttons at the sheet's corner", () => {
+  it("lists the dedicated tools in the row's order and leaves the rest to More", () => {
     const model = buildDockToolButtons(input());
     expect(model.buttons.map((button) => button.id)).toEqual([
       "environment",

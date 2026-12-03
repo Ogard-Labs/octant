@@ -307,7 +307,7 @@
 }
 
 /* The overview is one scrolling column of cards; the tools open from the
-   title band above it. */
+   buttons at the sheet's corner above it. */
 .dock-start {
   display: grid;
   align-content: start;
@@ -1464,8 +1464,8 @@
   pointer-events: none;
 }
 
-/* A tile's menu is open: the control is pressed into the bar, as the band's
-   toggles are, and not the pointed-at wash. */
+/* A tile's menu is open: the control is pressed into the bar, as the
+   toggles at the sheet's corner are, and not the pointed-at wash. */
 .dock-tile__control[aria-expanded="true"] {
   background: var(--octant-control);
 }

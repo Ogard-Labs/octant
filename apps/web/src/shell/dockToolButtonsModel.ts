@@ -8,7 +8,7 @@ import {
   type ThreadUtilityDockState,
 } from "./rightUtilityDockSelection";
 
-/** The tools that get a button of their own in the title band, left to right. */
+/** The tools that get a button of their own at the sheet's corner, left to right. */
 export const DOCK_TOOL_BUTTON_ORDER: ReadonlyArray<RightUtilityDockSurfaceId> = [
   "environment",
   "terminal",
@@ -105,7 +105,7 @@ export interface DockToolButton {
 }
 
 export interface DockToolButtonsModel {
-  /** The tools with a button of their own, in band order. */
+  /** The tools with a button of their own, in the row's order. */
   readonly buttons: ReadonlyArray<DockToolButton>;
   /** Every other tool the thread can use, in catalogue order, for the More menu. */
   readonly more: ReadonlyArray<DockToolButton>;
@@ -383,7 +383,7 @@ function toolMenu(
 }
 
 /**
- * The row of tool buttons in the title band: which tools have a button, and
+ * The row of tool buttons at the sheet's corner: which tools have a button, and
  * for each whether it reads pressed, open, or disabled and what pressing does.
  * The same model drives the buttons and the dispatcher, so what a button
  * promises is what a press does.

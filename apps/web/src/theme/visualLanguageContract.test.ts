@@ -100,7 +100,7 @@ describe("the public-block visual language", () => {
     // The find bar sits below the transcript's edge fade so it is never dimmed.
     const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
     expect(chat).toMatch(/\.transcript-find \{[^}]*top: var\(--oct-space-3\);/);
-    // The Open in trigger is a band control: the control radius, not the card's.
+    // The Open in trigger is a control at the sheet's corner: the control radius, not the card's.
     expect(shell).toMatch(/\.open-in-menu__trigger \{[^}]*border-radius: var\(--oct-radius-sm\);/);
   });
 
@@ -141,8 +141,8 @@ describe("the public-block visual language", () => {
     const code = readFileSync(join(webRoot, "styles/code-thread.css"), "utf8");
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rail = readFileSync(join(webRoot, "shell/SidebarRail.tsx"), "utf8");
-    // Chat, Work, and Code share one frame, so one fade: text under the title
-    // band's edge or above the composer ends in a fade, not a cut line.
+    // Chat, Work, and Code share one frame, so one fade: text under the pane
+    // header's edge or above the composer ends in a fade, not a cut line.
     expect(system).toMatch(
       /\.transcript-scroll \{[^}]*mask-image: linear-gradient\(\s*to bottom,\s*transparent,\s*var\(--oct-fg\) var\(--oct-space-3\),\s*var\(--oct-fg\) calc\(100% - var\(--oct-space-3\)\),\s*transparent\s*\);/,
     );
@@ -156,15 +156,15 @@ describe("the public-block visual language", () => {
     expect(rail).toContain('className="sidebar-rail__foot"');
   });
 
-  it("gives title-band controls one shape and no accent on a pressed divider", () => {
+  it("gives the controls at the sheet's corner one shape and no accent on a pressed divider", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const dock = readFileSync(join(webRoot, "styles/dock.css"), "utf8");
-    // A label, a chip with a chevron, and a square icon sat in the band as
+    // A label, a chip with a chevron, and a square icon sat side by side as
     // three shapes at 24px and 28px: they are the 28px rail button's shape.
     expect(shell).toMatch(
       /\.project-action-buttons \[data-slot="button"\] \{\s*height: var\(--oct-rail-button-h\);\s*border-radius: var\(--oct-radius-sm\);/,
     );
-    // The dock's own quick tools are gone; a tool's button in the band is the
+    // The dock's own quick tools are gone; a tool's button at the sheet's corner is the
     // window button itself, so it cannot be a fourth shape.
     expect(readFileSync(join(webRoot, "shell/DockToolButtons.tsx"), "utf8")).toContain(
       'className="window-chrome__button dock-tool-buttons__button"',

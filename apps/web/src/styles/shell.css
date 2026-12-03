@@ -866,7 +866,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   gap: var(--oct-space-1);
 }
 
-/* The Project actions are title-band controls: the rail button's 28px height
+/* The Project actions are controls at the sheet's corner: the rail button's 28px height
    and control radius, as the window buttons beside them, not the recipe's
    compact 24px step. */
 .project-action-buttons [data-slot="button"] {
@@ -926,7 +926,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* "On" (a panel is open, a menu is open, a tool is on screen, the dock's
-   toggle is on) is one look: a control pressed into the band, a filled tile
+   toggle is on) is one look: a control pressed into the sheet, a filled tile
    with the sunk shadow. It was the pointed-at wash, so a toggle that was on
    looked like one being hovered; and a tool button had a second, flat look of
    its own. Pressing sinks it further. The dot under a tool marks one that is

@@ -45,7 +45,7 @@ describe("native titlebar hit-test boundary", () => {
   it("keeps window chrome above the pane header so stacking cannot cover controls", () => {
     // One rank serves both hosts: the workspace column spans this row under
     // every host, so a native-only rank left the browser chrome losing the
-    // band to whatever the column painted there.
+    // row to whatever the column painted there.
     const chrome = cssRule(shellStyles, ".shell-frame > .window-chrome");
     const header = cssRule(
       workspaceStyles,

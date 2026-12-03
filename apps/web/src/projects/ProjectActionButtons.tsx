@@ -62,8 +62,8 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
       : "";
   const run = (action: ProjectAction) =>
     folder === "" ? props.onRun(action) : props.onRun(action, folder);
-  // With nothing to run the band holds no control here: worktree setup alone
-  // was a text button in the title bar, and it is a row of Environment now.
+  // With nothing to run no control stands here at the sheet's corner: worktree
+  // setup alone was a text button there, and it is a row of Environment now.
   if (host === null || props.actions.length === 0) return null;
   const inline = props.actions.slice(0, INLINE_ACTIONS);
   const rest = props.actions.slice(INLINE_ACTIONS);

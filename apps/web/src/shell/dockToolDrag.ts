@@ -2,7 +2,7 @@ import { useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "re
 
 /**
  * A tool being dragged to a new place in the dock: by its pane's bar, or by
- * its button in the title band. The source is in one part of the window and
+ * its button at the sheet's corner. The source is in one part of the window and
  * the drop zones in another, so they share this small store instead of a prop
  * path through the shell.
  *

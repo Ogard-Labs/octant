@@ -4448,7 +4448,7 @@ function LaunchedShell(
           !bottomPanelOpen ||
           !bottomPanelSurfaceIds.has(surface.id)),
     );
-    // The tools with a button in the title band: every tool this thread can use
+    // The tools with a button at the sheet's corner: every tool this thread can use
     // or already has open, including one the bottom panel holds.
     const bottomHeldSurfaces = bottomPanelOpen ? [...bottomPanelSurfaceIds] : [];
     const dockToolSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
@@ -6022,7 +6022,7 @@ function LaunchedShell(
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
   }
   /**
-   * A tool's button in the title band: opens the tool beside the focused tile,
+   * A tool's button at the sheet's corner: opens the tool beside the focused tile,
    * or closes it when it is shown. What a press does is decided by the same
    * model that draws the button, so the two cannot disagree. Focus stays on the
    * button: nothing here asks the dock to take it.
@@ -7238,7 +7238,7 @@ function LaunchedShell(
   // `bottomPanelOpen`, so which tools the dock may still launch does not
   // change while a reader is up.
   const bottomPanelPresentedOpen = bottomPanelOpen && !readerOpen;
-  // The row of tool buttons in the title band. A tile resize rebuilds the dock
+  // The row of tool buttons at the sheet's corner. A tile resize rebuilds the dock
   // presentation but changes nothing a button shows, so the model is kept by
   // value: the memoised chrome re-renders only when a button's state changes.
   const dockShelfDrawn = !isNarrow && activeMode !== "chat" && dockThreadId !== undefined;

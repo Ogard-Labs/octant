@@ -271,7 +271,7 @@ describe("WindowChrome", () => {
     // The hover fill is the design system's neutral soft ink (--oct-fg-soft),
     // the same feedback .shell-icon-button gives, still no accent.
     expect(cssRule(".window-chrome__button:hover")).toContain("background: var(--oct-fg-soft);");
-    // "On" is a control pressed into the band, not the pointed-at wash: a
+    // "On" is a control pressed into the sheet, not the pointed-at wash: a
     // toggle that was on looked like one being hovered.
     // A tool button that is pressed and the dock toggle that is on share the
     // one rule, so the two cannot drift into two looks.
@@ -523,9 +523,9 @@ describe("WindowChrome", () => {
     expect(cssRule(".new-project--subtle:hover")).toContain("color: var(--octant-text-secondary);");
   });
 
-  it("keeps the pane's title band free of a parked actions button", () => {
-    // A pane's actions moved to right-click over its header. The band is also
-    // the window's drag handle, and a button parked in every pane at all times
+  it("keeps the pane's header free of a parked actions button", () => {
+    // A pane's actions moved to right-click over its header. A top one is
+    // also the window's drag handle, and a button parked in every pane at all times
     // spent that scarce width on actions taken rarely.
     expect(styles).not.toMatch(/\.workspace-pane-actions/);
   });
@@ -1173,7 +1173,7 @@ describe("WindowChrome", () => {
     const chromeLayer = layer(chrome);
     const headerLayer = layer(nativeHeader);
     // Equal layers left the winner to document order, and the header — rendered
-    // after the chrome — covered every control in the title band. The native
+    // after the chrome — covered every control in the sheet's top row. The native
     // header takes the higher of the two ranks, so the chrome's single rank has
     // to clear that one.
     expect(chromeLayer).toBeGreaterThan(headerLayer);

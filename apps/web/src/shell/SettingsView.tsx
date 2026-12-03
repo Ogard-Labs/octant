@@ -293,7 +293,8 @@ export interface SettingsViewProps {
   readonly nativeBoundsAvailable: boolean;
   /**
    * The native window draws its traffic lights over the top-left corner, so
-   * the rail keeps a title band for them. Elsewhere the band is empty.
+   * the Settings rail keeps a row of its own for them. Elsewhere there is no
+   * such row.
    */
   readonly reservesTitlebarInset?: boolean;
   /**

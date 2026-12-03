@@ -166,7 +166,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const activeTab = props.tabs.find((tab) => tab.id === activeTabId);
   const toolPanel = useRef<HTMLElement>(null);
   // Every open Browser is one Browser tool with pages, the way a browser
-  // keeps its tabs inside its own window: the title band's Browser button names
+  // keeps its tabs inside its own window: the Browser button at the sheet's corner names
   // it once, and the pages sit in a row of their own inside it.
   const browserTabs = props.tabs.filter((tab) => dockTabSurface(tab).id === "browser");
   const pagedTabs = (surface: PagedSurface) =>
@@ -197,14 +197,14 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       : props.tabs.find((tab) => tab.id === split.environmentTabId);
   const strip = environmentTab !== undefined && shelfDrawn;
   const drag = useDraggedDockTool();
-  // A tool dragged from its button in the title band; a pane dragged by its
+  // A tool dragged from its button at the sheet's corner; a pane dragged by its
   // bar lands among the tiles, which take it themselves.
   const draggedTool = drag?.source === "button" ? drag.tabId : undefined;
   const dropShield = useRef<HTMLDivElement>(null);
   const [dropZone, setDropZone] = useState<"beside" | "below" | "replace">();
   const root = useRef<HTMLDivElement>(null);
   // Hiding a tile or closing a tool unmounts the control that held keyboard
-  // focus; the tool's button in the title band takes it, so the keyboard keeps
+  // focus; the tool's button at the sheet's corner takes it, so the keyboard keeps
   // its place.
   const [refocus, setRefocus] = useState<{
     readonly surface?: RightUtilityDockSurfaceId;

@@ -37,7 +37,7 @@ function rule(source: string, selector: string): string {
 }
 
 describe("the shell's edges and gaps", () => {
-  it("keeps one 4px gap between icon buttons in the title band, the tool row and the sidebar's header", () => {
+  it("keeps one 4px gap between icon buttons at the sheet's corner, in the tool row and in the sidebar's header", () => {
     for (const selector of [".window-chrome__trailing", ".dock-tool-buttons"]) {
       expect(rule(shell, selector), selector).toMatch(/gap:\s*var\(--oct-space-1\)/);
     }
@@ -50,7 +50,7 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".window-chrome__open-in-action:empty")).toMatch(/display:\s*none/);
   });
 
-  it("keeps the band's 8px inset at both ends and a tile bar's end on it", () => {
+  it("keeps the window's controls and the sheet's corner controls on one 8px end inset, and a tile bar's end on it", () => {
     const trailing = rule(shell, ".window-chrome__trailing");
     expect(trailing).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
     const leading = rule(shell, ".shell-frame > .window-controls");
@@ -101,7 +101,7 @@ describe("the shell's edges and gaps", () => {
 
   it("keeps the dock bar's content box at the dock's width less 16px, from the 280px minimum up", () => {
     const toolbar = rule(dock, ".right-utility-dock__toolbar");
-    // The bar never reserves the title band's room: that left a 0px content box
+    // The bar never reserves the corner controls' room: that left a 0px content box
     // at 300px (349px of padding) and a clipped column.
     expect(toolbar).not.toContain("--octant-window-chrome-reserved-width");
     const padding = /padding:\s*4px (\S+) \S+ (\S+);/.exec(toolbar);

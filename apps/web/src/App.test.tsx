@@ -6109,8 +6109,8 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    // Environment opens from the dock's own title band; nothing outside the
-    // dock offers a second way in.
+    // Environment opens from its tool button at the sheet's corner; nothing
+    // outside the dock offers a second way in.
     expect(
       screen
         .queryAllByRole("button", { name: "Open Environment" })
@@ -8370,7 +8370,7 @@ describe("App", () => {
     expect(tabs[1]).toHaveAttribute("aria-selected", "true");
   });
 
-  it("opens a tool from its button in the title band and closes it on the next press", async () => {
+  it("opens a tool from its button at the sheet's corner and closes it on the next press", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -8862,8 +8862,8 @@ describe("App", () => {
     );
 
     // A start screen has no tools of its own (maintainer request,
-    // 2026-11-18): no dock, no switch for it, no tool row in the title band
-    // or the pane's header and no uncommitted-changes count, with a Project
+    // 2026-11-18): no dock, no switch for it, no tool row at the sheet's
+    // corner or in the pane's header and no uncommitted-changes count, with a Project
     // chosen as well.
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Uncommitted changes/ })).toBeNull();

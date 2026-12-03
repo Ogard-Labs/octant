@@ -30,7 +30,7 @@ export interface SidebarNavigationProps {
   readonly counts?: Partial<Readonly<Record<SidebarNavigationDescriptorId, number>>>;
   readonly input: SidebarNavigationInput;
   /**
-   * The row that starts a thread, first in the list. The band's compose button
+   * The row that starts a thread, first in the list. The sidebar header's compose button
    * starts the same thread; this row is the one a person reaches for from the
    * list and says its key.
    */

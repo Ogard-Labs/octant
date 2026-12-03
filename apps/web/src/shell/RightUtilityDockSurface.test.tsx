@@ -421,7 +421,7 @@ describe("tool tiles in the right sidebar", () => {
       expect(strip().querySelector("header, .dock-head")).toBeNull();
     });
 
-    it("leaves the strip alone, at exactly its width and with nothing in the title band, once the last tool closes", () => {
+    it("leaves the strip alone, at exactly its width and with no bar in the sheet's top row, once the last tool closes", () => {
       const { unmount } = render(<TiledDock initial={opened("environment", "vitals")} />);
       const before = strip().style.width;
       unmount();
@@ -429,7 +429,7 @@ describe("tool tiles in the right sidebar", () => {
       expect(strip().style.width).toBe(before);
       expect(strip().style.width).toBe("300px");
       expect(document.querySelector(".dock-tool-column")).toBeNull();
-      // The strip's first child is content, never a bar that would draw up in the band.
+      // The strip's first child is content, never a bar that would draw in the sheet's top row.
       expect(strip().firstElementChild?.className).toContain("dock-env-strip__body");
       expect(container.querySelector(".right-utility-dock__toolbar")).toBeNull();
     });
