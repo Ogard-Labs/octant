@@ -4,6 +4,7 @@ import {
   CREDENTIAL_TOOL_OPERATIONS,
   OCTANT_CREDENTIAL_TOOL,
   OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS,
+  OCTANT_REQUEST_SECRET_TOOL,
 } from "./credentialRequest";
 import {
   ActiveThreadSecret,
@@ -375,25 +376,24 @@ describe("what the host remembers", () => {
 });
 
 describe("what the agent is told", () => {
-  it("tells the agent to ask in the card, how to use sudo, and to stop on a decline", () => {
-    const { description } = OCTANT_CREDENTIAL_TOOL;
-    expect(description).toContain("request-secret");
-    expect(description).toContain("run-with-secret");
+  it("tells the agent to open the card proactively instead of handing off, how to use sudo, and to stop on a decline", () => {
+    const { description } = OCTANT_REQUEST_SECRET_TOOL;
+    expect(description).toContain("Open it directly");
+    expect(description).toMatch(/handing live testing off/i);
     expect(description).toContain("Never ask for a secret in chat");
-    expect(description).toMatch(/pasted .* in chat, do not use it/i);
+    expect(description).toMatch(/pasted a secret in chat, do not use it/i);
     expect(description).toContain("sudo -n");
     expect(description).toContain(`sudo -S -p '' <cmd> < "$file"`);
     expect(description).toContain("sandbox");
     expect(description).toContain("declined");
     expect(description).toMatch(/do not ask again/i);
+    expect(OCTANT_CREDENTIAL_TOOL.description).toContain("run-with-secret");
+    expect(OCTANT_CREDENTIAL_TOOL.description).toContain("octant_request_secret");
   });
 
-  it("advertises request-secret and its inputs only where the host offers it", () => {
-    expect(CREDENTIAL_TOOL_OPERATIONS).toContain("request-secret");
-    expect(CREDENTIAL_TOOL_OPERATIONS).toContain("run-with-secret");
-    expect(Object.keys(OCTANT_CREDENTIAL_TOOL.inputSchema.properties)).toEqual([
-      "operation",
-      "id",
+  it("advertises octant_request_secret standalone and keeps octant_credential focused on running credentials", () => {
+    expect(OCTANT_REQUEST_SECRET_TOOL.name).toBe("octant_request_secret");
+    expect(Object.keys(OCTANT_REQUEST_SECRET_TOOL.inputSchema.properties)).toEqual([
       "name",
       "label",
       "kind",
@@ -403,6 +403,12 @@ describe("what the agent is told", () => {
       "fields",
       "delivery",
       "clientRequestId",
+    ]);
+    expect(CREDENTIAL_TOOL_OPERATIONS).not.toContain("request-secret");
+    expect(CREDENTIAL_TOOL_OPERATIONS).toContain("run-with-secret");
+    expect(Object.keys(OCTANT_CREDENTIAL_TOOL.inputSchema.properties)).toEqual([
+      "operation",
+      "id",
       "command",
       "secrets",
       "timeoutMs",

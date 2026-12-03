@@ -160,37 +160,46 @@
     boundary above is unchanged: the new route sits behind the same bridge
     secret, window capability, no-`Origin`, and loopback checks.
 
-- **The credential tool.** An agent reaches the person-held credential paths
-  below, one-use cards, named credential commands and
-  [thread secrets](#thread-secrets), through one app-managed tool,
-  `octant_credential`, in Code, and in Work for thread secrets alone. Its
-  operations are `request-secret` and `run-with-secret`, which thread secrets
-  describe; `help`; `list`, which
-  returns the registered operations (id, label, reason) and the saved commands
-  (id, label, executable, arguments, Project directory) this thread can use,
-  never a destination request, account, vault reference or value; `request`,
-  which opens a one-use card for a registered operation; and `run-saved`, which
-  asks the person to review one run of a saved command. Each side keeps its own
-  authority check, unchanged from the two tools it replaces, and `list` shows
-  only the sides that pass theirs. The tool is offered only when at least one
-  side passes its check and has something to use: a registered operation, or a
-  command saved for this Code Project. Both are host-memory facts, so the
-  decision is taken when the turn's tools are composed; a command saved during
-  a turn is offered from the next turn, and a side that was not offered stays
-  refused for the whole turn. Where thread secrets are offered, which is every
-  Code turn the profile allows and every Work turn whose person can answer a
-  card, the tool is always there and its definition never changes, in Plan too:
-  a provider that keeps a session's tools takes a changed definition for a new
-  one, and entering Plan or saving a first command would break off the session.
-  Where they are not, the schema a provider sees lists exactly the operations
-  it can call. No provider defers the tool behind tool search. The profile allowlist names `octant_credential` for
-  both sides; a stored allowlist that names only a former tool name admits
-  neither side, so it fails closed. The description says to ask with a card instead of in chat, that a decline
-  is final, that no operation returns a value, and that the tool
-  is not a general command runner: ordinary commands stay with the terminal and
-  shell. The verbs follow the repository's tool families (`help`, `list`);
-  `request` matches the card's own name, and `run-saved` says in the name that
-  only a command the person already saved can run, which `run` alone did not.
+- **The credential tools.** An agent reaches the person-held credential paths
+  below through two app-managed tools in Code (and in Work for thread secrets):
+  - `octant_request_secret` (standalone, maintainer decision 2026-12-04) opens
+    Octant's private [thread-secret card](#thread-secrets) directly for a login,
+    token, API key, PIN, pairing code, or `sudo` password that only the person
+    can give. Splitting it into its own top-level tool (always listed on every
+    provider, never deferred behind tool search) keeps secret entry unmistakable
+    and proactive: its host line and description tell the agent to open the card
+    directly instead of asking in chat or handing live testing off to the person,
+    and never to open one for access the agent already holds. `delivery` defaults
+    to `file` (environment variables for `run-with-secret`, plus private files
+    outside a sandbox), and `kind` defaults to `token`.
+  - `octant_credential` carries the remaining credential operations: `help`;
+    `list`, which returns the registered operations (id, label, reason) and the
+    saved commands (id, label, executable, arguments, Project directory) this
+    thread can use, never a destination request, account, vault reference or
+    value; `request`, which opens a one-use card for a registered operation;
+    `run-saved`, which asks the person to review one run of a saved command; and
+    `run-with-secret`, which runs one command with thread secrets as
+    `OCTANT_SECRET_<NAME>` variables.
+    Each side keeps its own authority check, and `list` shows only the sides that
+    pass theirs. Without thread secrets, `octant_credential` is offered only when
+    at least one side passes its check and has something to use: a registered
+    operation, or a command saved for this Code Project. Both are host-memory
+    facts, so the decision is taken when the turn's tools are composed; a command
+    saved during a turn is offered from the next turn, and a side that was not
+    offered stays refused for the whole turn. Where thread secrets are offered,
+    which is every Code turn the profile allows and every Work turn whose person
+    can answer a card, both `octant_request_secret` and `octant_credential` are
+    always there and their definitions never change, in Plan too: a provider that
+    keeps a session's tools takes a changed definition for a new one, and entering
+    Plan or saving a first command would break off the session. Where they are not,
+    `octant_request_secret` is omitted and `octant_credential`'s schema lists
+    exactly the operations it can call. No provider defers either tool behind tool
+    search. The profile allowlist admits `octant_request_secret` when either
+    `octant_request_secret` or `octant_credential` is permitted (and fails closed
+    for unrelated allowlists). The descriptions say to open a card instead of
+    asking in chat or handing off, that a decline is final, that no operation
+    returns a value, and that `octant_credential` is not a general command runner:
+    ordinary commands stay with the terminal and shell.
 - **One-use credential cards.** The credential tool's `request` operation can
   ask the person, at the owning local window or, not built yet, a paired device
   that can open the thread, to authorize one supported integration operation.
@@ -257,30 +266,37 @@
 <a id="thread-secrets"></a>
 
 - **Thread secrets.** An agent in a Code or Work thread may ask the person for a
-  secret its work needs: an API key, a token, or an account password for `sudo`
-  (maintainer decision, 2026-11-24). Built. On this Mac, Computer use registers
-  as a handle consumer for `type-secret` into verified password fields
-  ([Computer use plugin](computer-use.md#computer-use-plugin); maintainer decisions,
-  2026-11-24 and 2026-11-28); disposable desktops are deferred.
-  - **Request.** The agent names the secret, a label, a kind (`token` or
-    `account-password`), a reason, an optional setup page, up to eight fields and
-    a delivery. It can never pass a value: the person enters it in the card every
-    time, and one pasted in chat is not picked up, stays in the chat and should be
-    changed (maintainer decision, 2026-11-24). Labels, reasons and placeholders are one line of visible text: no
-    control, reordering or zero-width character, so the card cannot imitate
-    Octant's own words. A setup page is an http or https address with no sign-in
-    in it, shown as the browser will open it. Chat is refused. A thread has at
-    most two cards waiting, so its cards cannot keep another thread's from
-    opening. A card never expires: it ends with its answer, its turn, its
-    thread's archive, its window, its authority or the host. The agent asks
-    with `octant_credential` in a Code or Work turn started at a window here or
-    at a device this host's person paired at Full; a routine's turn has nobody
-    to answer and is offered none of it, and Plan refuses each use. Its host
-    line and description tell it to ask this way for a password manager's value
-    (`op read`, `op run`) and run the command with `run-with-secret`, rather than
-    run the manager's command line, whose approval appears only on this
-    computer's screen. This is guidance: nothing refuses, blocks or rewrites
-    such a command (maintainer decision, 2026-12-01).
+  secret its work needs: a login, an API key, a token, a PIN, a pairing code, or
+  an account password for `sudo` (maintainer decisions, 2026-11-24 and
+  2026-12-04). Built. Two host consumers register for `handle` redemptions:
+  Computer use on this Mac (`type-secret` into verified password fields,
+  [Computer use plugin](computer-use.md#computer-use-plugin); maintainer
+  decisions, 2026-11-24 and 2026-11-28; disposable desktops deferred), and the
+  Browser tool (`octant_browser` `type-secret` into verified editable/credential
+  inputs on both desktop and headless pages; maintainer decision, 2026-12-04).
+  - **Request.** The agent calls `octant_request_secret` naming the secret, a
+    label, an optional kind (`token` default, or `account-password`), a reason,
+    an optional setup page, up to eight fields and an optional delivery (`file`
+    default, or `handle`). It can never pass a value: the person enters it in the
+    card every time, and one pasted in chat is not picked up, stays in the chat
+    and should be changed (maintainer decision, 2026-11-24). Labels, reasons and
+    placeholders are one line of visible text: no control, reordering or
+    zero-width character, so the card cannot imitate Octant's own words. A setup
+    page is an http or https address with no sign-in in it, shown as the browser
+    will open it. Chat is refused. A thread has at most two cards waiting, so its
+    cards cannot keep another thread's from opening. A card never expires: it
+    ends with its answer, its turn, its thread's archive, its window, its
+    authority or the host. The agent asks with `octant_request_secret` in a Code
+    or Work turn started at a window here or at a device this host's person
+    paired at Full; a routine's turn has nobody to answer and is offered none of
+    it, and Plan refuses each use. Its host line and description tell it to open
+    the card directly instead of asking in chat or handing live testing off to
+    the person, never to ask for access it already has, and to ask this way for a
+    password manager's value (`op read`, `op run`) and run the command with
+    `octant_credential` `run-with-secret`, rather than run the manager's command
+    line, whose approval appears only on this computer's screen. This is
+    guidance: nothing refuses, blocks or rewrites such a command (maintainer
+    decisions, 2026-12-01 and 2026-12-04).
   - **Where it is answered.** The [card](thread-view.md#secret-cards)
     submits to `/api/thread-secrets`, which the private listener never forwards
     and which takes a local window alone: the window that raised it, or, for a

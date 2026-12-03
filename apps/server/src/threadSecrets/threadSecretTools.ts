@@ -40,7 +40,7 @@ const MAX_OUTPUT_BYTES = 24 * 1024;
 const MINIMUM_CUT_LENGTH = 4;
 
 const FAILURE_NOTES: Readonly<Partial<Record<ThreadSecretFailure, string>>> = {
-  expired: "This thread has no such active secret. Ask for it with request-secret.",
+  expired: "This thread has no such active secret. Ask for it with octant_request_secret.",
   unavailable:
     "That secret is not given to commands here: it was granted as a handle, is in use, or the thread changed. Ask for it with delivery file.",
   "refused-by-strict": "Strict does not allow that secret's lifetime. Ask for it again.",
@@ -73,7 +73,8 @@ export function threadSecretOperations(options: {
     signal === undefined ? caller.signal : AbortSignal.any([signal, caller.signal]);
   return {
     requestSecret: async (input, signal) => {
-      const decoded = decodeThreadSecretRequestInput(input);
+      const normalized = normalizeSecretRequestInput(input);
+      const decoded = decodeThreadSecretRequestInput(normalized);
       if (Result.isFailure(decoded)) return invalid;
       if (options.planning()) return replyRefused("plan", "Plan takes no secrets.");
       // Nobody is asked for what nothing could use.
@@ -81,10 +82,10 @@ export function threadSecretOperations(options: {
         options.hasHandleConsumer === undefined
           ? service.hasConsumer()
           : options.hasHandleConsumer();
-      if ((decoded.success.delivery ?? "handle") === "handle" && !handleConsumerAvailable)
+      if ((decoded.success.delivery ?? "file") === "handle" && !handleConsumerAvailable)
         return replyRefused(
           "unavailable",
-          "Nothing here can use a handle. Ask again with delivery file, and use run-with-secret.",
+          "Nothing here can use a handle. Ask again with delivery file, and use octant_credential run-with-secret.",
         );
       const result = await service.request(caller, decoded.success, signalOf(signal));
       return requested(result);
@@ -239,6 +240,22 @@ function newest(text: string): { readonly text: string; readonly cut: boolean } 
 }
 
 const invalid: ToolReply = { result: { status: "invalid" }, isError: true };
+
+/**
+ * `octant_request_secret` omits `operation` and lets `kind` default to `token`
+ * and `delivery` default to `file`; internal callers that already pass those
+ * fields keep their exact values so invalid values still fail strict decoding.
+ */
+function normalizeSecretRequestInput(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input;
+  const record = input as Readonly<Record<string, unknown>>;
+  return {
+    ...record,
+    operation: record["operation"] === undefined ? "request-secret" : record["operation"],
+    kind: record["kind"] === undefined ? "token" : record["kind"],
+    delivery: record["delivery"] === undefined ? "file" : record["delivery"],
+  };
+}
 
 function requested(result: ThreadSecretRequestResult): ToolReply {
   return { result, isError: result.status !== "saved" };

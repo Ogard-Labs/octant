@@ -860,7 +860,7 @@ export class ThreadSecretService {
       reason: input.reason,
       // As the browser will open it: a look-alike host shows in its encoded form.
       ...(input.url === undefined ? {} : { url: new URL(input.url).href }),
-      delivery: input.delivery ?? "handle",
+      delivery: input.delivery ?? "file",
       fields:
         input.fields === undefined
           ? [
@@ -940,7 +940,7 @@ export class ThreadSecretService {
   ): ThreadSecretRequestResult | undefined {
     const authority = this.#authority(caller);
     if (authority === undefined) return undefined;
-    const requested = input.delivery ?? "handle";
+    const requested = input.delivery ?? "file";
     const secrets: ActiveSecret[] = [];
     for (const { secretName, field } of deliveriesOf(input)) {
       const secret = this.#named(caller.threadId, secretName);
