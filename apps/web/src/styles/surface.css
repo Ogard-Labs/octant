@@ -1522,7 +1522,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    ground had to step down behind every thread to be read through; with the
    veil made of the coat's colour at 94% the ground can stay whole beside the
    text. Reduced transparency and increased contrast keep the veil they had,
-   opaque. A destination page keeps the coat (below). */
+   opaque. A destination page's veil is the window's ground (below). */
 @media (prefers-reduced-transparency: no-preference) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     .shell--app-backdrop.shell--material-translucent.shell-frame
@@ -1678,7 +1678,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: transparent;
 }
 
-/* Under Glass a destination page's veil is the coat, which is nearly clear,
+/* Under Glass a destination page's veil is the window's ground, which is still see-through,
    so a veil of it could not quiet the ground: on a page "Describe with
    Octant" sat on a column of glyphs. While a page is up the ground itself
    steps down to about the strength the veil leaves it on an opaque sheet; a

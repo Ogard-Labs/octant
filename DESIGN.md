@@ -177,7 +177,7 @@ resolved values are for the default theme.
 | Ground           | `--octant-ground-opaque`                                | workspace 80%, the rest sidebar (dark); sidebar 97% toward the ink (light)                                            | `#181818`       | about `#f3f3f2` |
 | Pane (the sheet) | `--octant-panel-opaque`                                 | workspace 98% (dark) / 99.5% (light) toward the ink                                                                   | about `#1e1e1e` | about `#fefefe` |
 | Bar on the sheet | `--octant-sidebar-fill`                                 | pane 70% toward the ground (90% under Glass), at 94% opacity (100% under reduced transparency and increased contrast) | about `#1c1c1c` | about `#fbfbfb` |
-| Sheet veil       | `--octant-sheet-veil`                                   | under Glass only: workspace at 55%, less where coat and veil would pass the muted floor                               |                 |                 |
+| Sheet veil       | `--octant-sheet-veil`                                   | under Glass only: workspace at 14% over the Glass ground, less where less veil is left                                |                 |                 |
 | Card             | `--octant-card`                                         | workspace 95.5% toward the ink (oklab); workspace in light                                                            | `#222222`       | `#ffffff`       |
 | Float            | `--octant-float`                                        | floating 91% toward the ink (oklab); floating in light                                                                | `#333333`       | `#fdfdfc`       |
 | Float controls   | `--octant-float-control`, `-hover`, `-pressed`, `-line` | float 94 / 89 / 84 / 88% toward the ink; the control roles in light                                                   |                 |                 |
@@ -303,58 +303,92 @@ draws inside the page: it never blurs, recolours, re-tints or covers the
 dither, pixel or ASCII ground, and with Show behind set to Everything the
 ground shows through the coat exactly as it does over vibrancy.
 
-**One coat, and the window on the glass.** With glass on, the window is one
-translucent coat over the native material, painted once on the shell
-(`--octant-window-surface`). The rail and the thread list are clear on it. The
+**One coat, and the window on the glass.** With glass on, the window is painted
+once, on the shell (`--octant-window-surface`): a translucent coat of the
+workspace colour over the native material, and most of one veil of the same
+colour over that coat. Being one colour they are written as one fill, the
+window's ground, and the rail and the thread list are read straight on it. The
 sheet (the stage with every dock tile, the bottom panel and
-the dock's overview, together) lays one sheet veil of the workspace colour
-over the coat (`--octant-sheet-veil`), so it reads as one pane sitting on the
+the dock's overview, together) lays the rest of the veil over the ground, a small
+step (`--octant-sheet-veil`), so it reads as one pane sitting on the
 glass, and its outline is ink 12%, translucent, so it reads at one strength over
-the coat all the way round. The rail and the list take no veil. It is painted once
+the ground all the way round. The step is painted once
 per region (the thread's pane, each tile, the bottom panel, and Navigator's own
 panel beside the sheet), never inside another surface, and no surface paints any further coat, because stacked coats turn
 nearly opaque where surfaces nest. Nothing lays the ground over the sheet
 either: where the sheet steps aside for the window's controls, its own shape is
 cut ([The notch](#window-frame)).
-The veil is 55%, or less where the coat and the veil together would pass the
-muted ink's floor below (90% dark, 92% light): the stacked sheet is 88% in dark
-Subtle and 81% in dark Strong; light Subtle takes a 33% veil (92%) and light
-Strong 55% (89%); a Tint at or over the floor lays none.
 
-| Level  | Coat (`--octant-window-surface`)                                                   | Dark | Light |
-| ------ | ---------------------------------------------------------------------------------- | ---- | ----- |
-| Subtle | workspace colour at the level's alpha (`--octant-workspace-translucent-subtle`)    | 74%  | 88%   |
-| Strong | `--octant-workspace-translucent-strong`                                            | 58%  | 76%   |
-| Tint   | the person's Tint (0 to 90) replaces the level's alpha, clamped to the floor below |      |       |
+The whole veil is 55%, or less where coat and veil together would pass 90% in
+dark or 92% in light, so the window never reads nearly opaque; a coat at or over
+that takes none. The sheet's step is 14%, or the whole veil where less than that
+is left, and the ground takes what remains: for a coat `c`, a veil `v` and a step
+`k` the ground covers `1 - (1 - c)(1 - v) / (1 - k)`, written to a hundredth of a
+percent. So the sheet on the ground is exactly as dense as coat and whole veil
+would be.
+
+| Level  | Token                                                                                | Dark  | Light |
+| ------ | ------------------------------------------------------------------------------------ | ----- | ----- |
+| Subtle | Coat (`--octant-workspace-translucent-subtle`)                                       | 74%   | 88%   |
+|        | Ground (`--octant-workspace-ground-subtle`)                                          | 86.4% | 90.7% |
+|        | Sheet, its step (`--octant-workspace-sheet-veil-subtle`) on the ground               | 88.3% | 92.0% |
+| Strong | Coat (`--octant-workspace-translucent-strong`)                                       | 58%   | 76%   |
+|        | Ground (`--octant-workspace-ground-strong`)                                          | 78.0% | 87.4% |
+|        | Sheet, its step (`--octant-workspace-sheet-veil-strong`) on the ground               | 81.1% | 89.2% |
+| Tint   | The person's Tint (0 to 90) replaces the level's coat, clamped to the floor below    |       |       |
+|        | At that floor (a coat of 45%): the ground is 71.2% and the sheet 75.3% in both modes |       |       |
+
+The coat alone is still what a Tint sets, what a start screen's frosted cards
+take their share of, what a start screen lays half of over its picture
+([Application ground](docs/design/application-ground.md)), and what decides where
+the muted role takes the secondary ink (below).
 
 The default coats were 66% and 50% in dark and 84% and 70% in light until
 2026-11-15, when the text of apps behind the window read through them too
 clearly (maintainer request); a Tint a person stored is kept as set.
 
-**Contrast floor.** The coat must hold text over whatever the desktop shows. The
+**Contrast floor.** The window must hold text over whatever the desktop shows. The
 bound used is the native material at its worst: a white desktop behind a dark
 theme and a black one behind a light theme, with no help from the material's
-own tint. Computed from the role colours:
+own tint. Computed from the default theme's role colours, rounded up:
 
-| Text role on the coat | Dark coat needs | Light coat needs |
-| --------------------- | --------------- | ---------------- |
-| Primary, 4.5:1        | 61%             | 50%              |
-| Secondary, 4.5:1      | 77%             | 72%              |
-| Muted, 4.5:1          | 90%             | 92%              |
+| Text role        | Dark: workspace colour needed | Light: workspace colour needed |
+| ---------------- | ----------------------------- | ------------------------------ |
+| Primary, 4.5:1   | 63%                           | 50%                            |
+| Secondary, 4.5:1 | 78%                           | 70%                            |
+| Muted ink, 4.5:1 | 85%                           | 90%                            |
 
 - The coat is clamped at paint time to 45% in both modes. That is under the
   bare-desktop primary floor above on purpose: at 62% the dark coat matched a
-  dark desktop's grey and the glass read as a solid fill. The bound is the
+  dark desktop's grey and the glass read as a solid fill. With its share of the
+  veil the ground is 71% there, which holds primary text on its own, and
+  secondary text in light but not in dark (3.5:1). The bound for that is the
   native material's own tint under the coat, which already darkens (or, in
-  light, lightens) what is behind; primary text is checked at 4.5:1 over the
-  material as it actually draws, in the packaged app on a white and a black
-  desktop. The saved value is kept, so moving the floor needs no migration.
-- Where the coat is under the secondary floor (every dark level, or a low Tint), the
-  muted role inside the shell takes the secondary ink, so meta text stays
-  readable at the cost of one step of hierarchy.
-- Secondary and muted text are held at 4.5:1 over the native material as it
-  actually draws, measured in the packaged app on a white and a black desktop.
-  The browser cannot show this: it has black behind the window.
+  light, lightens) what is behind. The saved value is kept, so moving the floor
+  needs no migration.
+- Where the coat is under 77% in dark or 72% in light (every dark level, or a low
+  Tint), the muted role inside the shell takes the secondary ink, so meta text
+  stays readable at the cost of one step of hierarchy. The rule reads the coat and
+  not the denser ground, so the list and the stage wear one ink.
+- At the default levels, what the thread list's smallest text (a row's age, a
+  group's caption) computes to on the ground over the worst bare desktop, and on
+  the sheet:
+
+  | Level         | Ink       | On the ground | On the sheet |
+  | ------------- | --------- | ------------- | ------------ |
+  | Dark, Subtle  | Secondary | 6.10:1        | 6.51:1       |
+  | Dark, Strong  | Secondary | 4.52:1        | 5.05:1       |
+  | Light, Subtle | Muted     | 4.65:1        | 4.79:1       |
+  | Light, Strong | Muted     | 4.31:1        | 4.49:1       |
+
+  So secondary ink holds 4.5:1 on its own at every default level (in light it is
+  7:1 and more), and the muted ink does in light Subtle. In light Strong the muted
+  ink stands just under it over a black desktop and leans on the material.
+
+- What the arithmetic cannot say is looked at in the packaged app, on a white and
+  a black desktop: that primary, secondary and muted text hold 4.5:1 over the
+  native material as it actually draws, on the list as well as on the sheet, and
+  with a low Tint. The browser cannot show this: it has black behind the window.
 
 **What each surface does.** A see-through surface is a share of the ink over the
 coat, never an opaque theme colour (an opaque dark fill reads as a black slab
@@ -364,8 +398,8 @@ under the fill).
 
 | Surface                                                                                      | Opaque window                                                                                                                                     | Window glass                                                                                                                                                                                                     | Reduced transparency / increased contrast                             |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Rail, thread list                                                                            | the window's ground, one step under the sheet                                                                                                     | clear on the coat                                                                                                                                                                                                | the window's ground, opaque                                           |
-| The sheet: stage, tiles, bottom panel                                                        | pane; outline ink 9% (dark), 14% (light)                                                                                                          | one sheet veil over the coat; outline ink 12%                                                                                                                                                                    | pane (the opaque window's; strong pane line under increased contrast) |
+| Rail, thread list                                                                            | the window's ground, one step under the sheet                                                                                                     | clear on the ground                                                                                                                                                                                              | the window's ground, opaque                                           |
+| The sheet: stage, tiles, bottom panel                                                        | pane; outline ink 9% (dark), 14% (light)                                                                                                          | one small step of the veil over the ground; outline ink 12%                                                                                                                                                      | pane (the opaque window's; strong pane line under increased contrast) |
 | Card (`--octant-card`, `bg-card`), Code Home cards                                           | card colour + hairline                                                                                                                            | ink 4% + hairline                                                                                                                                                                                                | card colour + hairline (strong border under increased contrast)       |
 | Start screen card (a list section's, a grid card, an Activity tile, Code's suggestion cards) | card colour + hairline                                                                                                                            | frost: the frost tone at three fifths of the level's coat (dark 44% Subtle, 35% Strong; light 53%, 46%; a Tint moves it, 27% to 60%), glass stroke, lit top edge, no blur                                        | card colour + hairline (strong border under increased contrast)       |
 | Settings group                                                                               | ink 2% + hairline                                                                                                                                 | ink 2% + hairline                                                                                                                                                                                                | ink 2% + hairline                                                     |
@@ -380,21 +414,27 @@ under the fill).
 | Dialog, Settings sheet, narrow dock sheet, Settings' narrow drawer                           | as menus in a browser; in the Mac window a dialog at 66% (dark) / 78% (light) with the window behind it blurred, 96% where a ground shows         | Mac window: a dialog at 66% (dark) / 78% (light) with the window behind it blurred, 96% where a ground shows; full screen and other desktop windows: float at 96%, no blur; Settings sheet: opaque; lit top edge | opaque float                                                          |
 | Tooltip                                                                                      | the float, opaque                                                                                                                                 | the same                                                                                                                                                                                                         | the same                                                              |
 
-- **Why the sheet alone carries the veil.** Under Glass the rail, sidebar and
-  stage once measured one grey in the packaged app, so the window had no
+- **Why the ground keeps most of the veil, and the sheet's step is small.** Under
+  Glass the rail, sidebar and stage once measured one grey in the packaged app, so the window had no
   structure; one veil under the part that holds the work gave it one
-  (maintainer decision, 2026-11-29). The sidebar shared that veil while it stood
-  in one panel with the stage. It now stands on the window's ground, the stage
-  alone is the sheet, and the list is read on the coat alone (maintainer
-  decision, 2026-12-02). With Glass off the ground stands 1.07:1 under the sheet
+  (maintainer decision, 2026-11-29), and the sidebar shared that veil while it stood
+  in one panel with the stage. The list now stands on the window's ground, with
+  the stage alone as the sheet (maintainer decision, 2026-12-02). The list is what
+  a person reads all day, and on the coat alone its ages and captions measured
+  3.94:1 in dark Subtle and 2.27:1 in dark Strong over a white desktop, where they
+  had been 6.59:1 and 5.07:1. So the ground is what the sidebar's surface was, coat
+  and veil together, less the one step that sets the sheet off (2026-12-03).
+- **Why the step is 14%.** It is the most that keeps the ground of dark Strong at
+  the 78% at which secondary ink holds 4.5:1 on its own; at 15% it computes to
+  4.48:1. It is the relation the opaque window has too: with Glass off the ground
+  stands 1.07:1 under the sheet
   in dark (`#181818` under `#1e1e1e`) and 1.10:1 in light (`#f3f3f2` under
   `#fefefe`), a small step on purpose: the list is read beside the thread all
-  day, and the outline tells the sheet's edge. The coat and the veil are the ones
-  measured on 2026-11-29: about 1.04 to 1.15:1 in dark Glass Subtle, depending on
-  the desktop behind the window, and nearly none in light Glass, where the
-  stronger outline alone tells the sheet from the ground. How the list's text
-  reads on the coat is judged in the packaged app over a bright and a dark
-  desktop.
+  day, and the outline tells the sheet's edge. Under Glass the step shows most over
+  the worst desktop (1.07:1 in dark Subtle, 1.12:1 in dark Strong, 1.03:1 and
+  1.04:1 in light) and not at all over one near the theme's own colour (a black
+  desktop behind dark, a white one behind light), where the outline alone tells
+  the sheet from the ground.
 - **Text keeps a calm ground.** Where the application ground runs behind the
   panes, every surface that holds running text (the thread's reading plate, the
   sidebar's lists on the window's ground, the Environment section, and in the opaque window the dock
@@ -865,8 +905,8 @@ fetched, never emoji.
 
 | Level      | What                                                                          | Fill                                                       | Edge and shadow                                   |
 | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
-| 0 Ground   | The rail and the thread list                                                  | the window's ground (or the coat)                          | none                                              |
-| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel        | pane (or the sheet veil on the coat)                       | the pane line; no shadow                          |
+| 0 Ground   | The rail and the thread list                                                  | the window's ground (the Glass ground under Glass)         | none                                              |
+| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel        | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
 | 2 Card     | A card, a Settings group, a bubble, an approval card                          | card or wash                                               | one hairline; no shadow                           |
 | 3 Control  | A filled button, a chip, a selected row, a segmented thumb                    | control fill or wash                                       | none; an outline button or a field has one border |
 | 3 Well     | A segmented track, a history capsule, a command block, a stepper              | `--octant-well` or the field paint                         | one hairline at most                              |
@@ -1074,7 +1114,8 @@ window those are three lines, so each has its own name and the window row is
 written as the sum of the other two.
 
 **The ground.** It is painted once, on the shell (`--octant-window-surface`: the
-ground colour, or the coat under Glass). The rail and the list are read straight
+ground colour, or under Glass the Glass ground: the coat with the ground's share
+of the veil, [Translucency](#translucency)). The rail and the list are read straight
 on it, with no fill, line or gap drawn round them or between them, and both run to
 the window's bottom edge. Where a picture runs under the list, the ground keeps
 94% of its own colour over it (`--octant-sidebar-keep`; all of it under reduced

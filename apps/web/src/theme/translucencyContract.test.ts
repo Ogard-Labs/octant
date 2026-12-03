@@ -8,44 +8,72 @@ const read = (name: string): string => readFileSync(join(styles, name), "utf8");
 const flatten = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
 
 describe("window glass", () => {
-  it("lays one coat on the window and one veil on the sheet, leaving the rail and the list on the coat", () => {
-    const shell = read("styles/shell.css");
+  it("paints the window's ground once, with the rail and the list read on it, and lays the sheet one small veil over it", () => {
+    const shell = flatten(read("styles/shell.css"));
     const rule = /\.shell\.shell--material-translucent \{([^}]*)\}/.exec(shell)?.[1] ?? "";
-    expect(rule).toContain("--octant-window-surface: var(--octant-workspace-translucent);");
+    const strong =
+      /\.shell\.shell--material-translucent\[data-octant-sidebar-vibrancy="strong"\] \{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    // The ground is the coat and what the list used to be read on over it, as
+    // one colour, and the sheet is one step over that. The theme provider writes
+    // both per level; the fallbacks are what it writes for the dark defaults.
+    for (const [level, body, ground] of [
+      ["subtle", rule, "86.4"],
+      ["strong", strong, "78.02"],
+    ] as const) {
+      expect(body).toContain(
+        `--octant-window-surface: var( --octant-workspace-ground-${level}, color-mix(in srgb, var(--octant-workspace) ${ground}%, transparent) );`,
+      );
+      expect(body).toContain(
+        `--octant-sheet-veil: var( --octant-workspace-sheet-veil-${level}, color-mix(in srgb, var(--octant-workspace) 14%, transparent) );`,
+      );
+    }
     for (const surface of ["sheet", "stage"]) {
       expect(rule).toContain(`--octant-${surface}-surface: transparent;`);
     }
-    // The sheet is the one pane on the glass: the workspace colour at 55% by
-    // default, written per level by the provider so coat and veil stay under
-    // the muted ink's floor.
-    expect(rule.replace(/\s+/g, " ")).toContain(
-      "--octant-sheet-veil: var( --octant-workspace-sheet-veil-subtle, color-mix(in srgb, var(--octant-workspace) 55%, transparent) );",
-    );
     expect(rule).toContain("--octant-panel-surface: var(--octant-sheet-veil);");
-    expect(shell).toMatch(
-      /\[data-octant-sidebar-vibrancy="strong"\] \{[^}]*--octant-sheet-veil: var\(\s*--octant-workspace-sheet-veil-strong,/,
-    );
     // Nothing outside the sheet takes the veil: the panel surface above is its
-    // one reader, so the rail and the list are the coat alone.
+    // one reader, so the rail and the list are the ground alone.
     const readers = shell.match(/var\(--octant-sheet-veil/g) ?? [];
     expect(readers).toHaveLength(1);
     expect(shell).not.toContain(".sidebar::before");
     // Where the sheet steps aside for the window's controls the veil is cut
-    // away, so the coat under them is the window's one coat. The ground painted
+    // away, so what is under them is the window's one ground. The ground painted
     // over the sheet there would be a second, and read as a darker patch.
     expect(shell).toMatch(
       /\.shell-frame > \.workspace-layer \{[^}]*mask: var\(--octant-sheet-shape, none\);/,
     );
-    expect(readers.length).toBe(1);
     for (const [, body = ""] of shell.matchAll(/notch-line[^{]*\{([^}]*)\}/g)) {
       expect(body).not.toMatch(/background|box-shadow|backdrop-filter/);
     }
     // A bar inside the sheet takes next to nothing over the veil, so it does
     // not read as a second, darker coat.
     expect(rule).toContain("--octant-bar-keep: 90%;");
-    // The sheet's edge on glass is 12% of the ink over the coat.
+    // The sheet's edge on glass is 12% of the ink over the ground.
     expect(rule).toContain("--octant-pane-line-ink: 12%;");
     expect(rule).toContain("--octant-pane-line-under: transparent;");
+  });
+
+  it("keeps half a coat under a start screen's picture, and reads a page over a picture on a veil of the ground", () => {
+    const shell = flatten(read("styles/shell.css"));
+    // A start screen's stage lays half of this over its picture (surface.css):
+    // half of the denser ground would draw every picture fainter.
+    const coats = [
+      ...shell.matchAll(/--octant-veil-surface: var\((--octant-workspace-translucent[^)]*)\);/g),
+    ].map((match) => match[1]);
+    expect(coats).toEqual([
+      "--octant-workspace-translucent",
+      "--octant-workspace-translucent-subtle",
+      "--octant-workspace-translucent-strong",
+    ]);
+    // A page's own veil makes up for what the sheet's smaller step lets through.
+    // It is set on the page's column, where the shell's resets do not reach, so
+    // it is never set where less transparency or more contrast was asked for.
+    expect(shell).toContain(
+      '@media (prefers-reduced-transparency: no-preference) { html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell.shell--material-translucent .primary-workspace-layer { --octant-veil-surface: var(--octant-window-surface); } }',
+    );
+    expect(shell.match(/--octant-veil-surface: var\(--octant-window-surface\);/g)).toHaveLength(1);
   });
 
   it("frosts a start screen's cards under Glass at the level's share of the coat, with no blur, and leaves the ordinary card everywhere else", () => {
@@ -157,7 +185,20 @@ describe("window glass", () => {
         shell,
       )?.[1] ?? "",
     ];
+    // Whatever a Glass level sets on the shell, both take back. Not the inks of
+    // a thin level, which are roles and not surfaces, nor the share a bold
+    // picture thickens the frost by, which is nothing without the frost.
+    const kept = ["--octant-text-muted", "--oct-meta", "--octant-frost-thicken"];
+    const glass = [
+      ...flatten(shell).matchAll(
+        /\.shell\.shell--material-translucent(?:\[data-octant-sidebar-vibrancy="\w+"\])? \{([^}]*)\}/g,
+      ),
+    ]
+      .flatMap(([, body = ""]) => [...body.matchAll(/(--[\w-]+): /g)].map((match) => match[1]))
+      .filter((property) => property !== undefined && !kept.includes(property));
+    expect(glass).toContain("--octant-window-surface");
     for (const rule of fallbacks) {
+      for (const property of glass) expect(rule).toContain(`${property}: `);
       expect(rule).toContain("--octant-window-surface: var(--octant-ground-opaque);");
       expect(rule).toContain("--octant-panel-surface: var(--octant-panel-opaque);");
       // Clearing these drops the veil and the glass line, so the sheet is its
@@ -320,7 +361,7 @@ describe("window glass", () => {
     // One rule softens the window for both: Settings in every window that
     // shows it as a sheet (the Mac window's mark is absent in full screen, on
     // Windows and Linux and in a browser), a dialog where the mark is set.
-    const softened = String.raw`html:not\(([^)]*)\):is\(\s*:has\(\.octant-sheet__popup\[data-open\]\),\s*\[data-octant-native-host="true"\]:has\(\.octant-dialog__popup\[data-open\]\)\s*\)\s*\.shell-frame\s*>\s*:is\(([^)]*)\)\s*\{([^}]*)\}`;
+    const softened = String.raw`html:not\(([^)]*)\):is\(\s*:has\(\.octant-sheet__popup\[data-open\]\),\s*\[data-octant-native-host="true"\]:has\(\.octant-dialog__popup\[data-open\]\)\s*\)\s*\.shell-frame\s*:is\(([^)]*)\)\s*\{([^}]*)\}`;
     const modalFade = new RegExp(String.raw`\n${softened}`).exec(css);
     // The content layers blur past reading; the ground and frame stay.
     for (const layer of [
@@ -329,9 +370,15 @@ describe("window glass", () => {
       ".sidebar",
       ".window-chrome",
       ".workspace-layer",
+      // What Navigator's own sheet holds: left out, its conversation stood sharp
+      // behind the modal beside a softened thread.
+      ".navigator-panel",
     ]) {
       expect(modalFade?.[2]).toContain(layer);
     }
+    // The sheets' own fills and outlines are not: blurred with what it holds,
+    // Navigator's outline was gone beside the stage's crisp one.
+    expect(modalFade?.[2]).not.toContain(".navigator-side-panel");
     expect(Number(/blur\((\d+)px\)/.exec(modalFade?.[3] ?? "")?.[1])).toBeGreaterThanOrEqual(4);
     // Barely dimmed as well as blurred: the scrim is a separate layer.
     expect(modalFade?.[3]).toContain("opacity: 0.92;");
@@ -727,7 +774,7 @@ describe("the ground behind a thread and Home", () => {
     // A start screen's column keeps its feathered wash under Glass, in the
     // coat's own colour, rather than the whole ground at half strength.
     expect(surface).toMatch(
-      /\.shell--app-backdrop\.shell--material-translucent\.shell-frame :is\(\.draft-thread, \.work-composer-adapter, \.code-composer-adapter\):not\( :is\(\.draft-thread, \.work-composer-adapter, \.code-composer-adapter\) \* \) \{ --octant-start-wash: var\(--octant-workspace\); \}/,
+      /\.shell--app-backdrop\.shell--material-translucent\.shell-frame \.workspace-pane:is\(\[data-surface-kind="welcome"\], \[data-surface-kind="draft-thread"\]\) \{ --octant-start-wash: var\(--octant-workspace\); \}/,
     );
     // No half-strength ground while a start screen is up.
     expect(surface).not.toMatch(

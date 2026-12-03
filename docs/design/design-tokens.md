@@ -421,9 +421,9 @@ regression.
 - The export carries each token's default value. The app overrides some of them
   by context, and the export does not:
   - Glass (`.shell.shell--material-translucent`, `apps/web/src/styles/shell.css`)
-    replaces the card fill with a tint of the ink and lays one coat of the
-    workspace colour on the window, with the rail and the sidebar clear on it and one
-    veil on the sheet;
+    replaces the card fill with a tint of the ink and lays one see-through ground of
+    the workspace colour on the window, with the rail and the sidebar clear on it and
+    one small step of the same colour on the sheet;
   - the app's ground is mixed from the workspace and the sidebar role
     (`--octant-ground-opaque`, `apps/web/src/styles/shell.css`), a smaller step under
     the sheet than the sidebar role the recipes use;

@@ -137,39 +137,48 @@ html[data-octant-theme-mode="light"] .shell {
 }
 
 /* One coat, and the window on the glass. The window paints the workspace
-   colour at the glass level's alpha, and the rail and the list stand clear on
-   it. The sheet (the stage, with every tile and the bottom panel) lays one veil
-   of the workspace colour over the coat, so it reads as one pane sitting on the
-   glass: with it clear, the rail, sidebar and stage measured one grey in the
-   packaged app and the window had no structure (maintainer decision,
-   2026-11-29). It is the only veil in the window: the sidebar took it too while
-   it stood in one panel with the stage. The veil is 55% and never more than
-   keeps the stacked sheet under the muted ink's floor (90% dark, 92% light), so
-   the sheet stays glass rather than nearly opaque; the theme provider writes it
-   per level, and this fallback is the default dark Subtle value. Stacking
+   colour at the glass level's alpha, and lays most of one veil of the same
+   colour over it: the two are one fill, the window's ground, and the rail and
+   the list are read on it. The sheet (the stage, with every tile and the bottom
+   panel) lays the rest of that veil over the ground, so it reads as one pane on
+   the glass: with no veil at all the rail, sidebar and stage measured one grey
+   in the packaged app and the window had no structure (maintainer decision,
+   2026-11-29). The sidebar shared the whole veil with the stage while the two
+   stood in one panel. On the coat alone its ages and captions fell to 3.94:1
+   and 2.27:1 (dark Subtle and Strong, a white desktop), so the ground keeps all
+   of the veil but a small step (2026-12-03), and the sheet is as dense as it
+   was. Ground and step together are never more than 90% in dark and 92% in
+   light, so the window stays glass rather than nearly opaque; the theme provider
+   writes both per level, and the fallbacks are the dark defaults. Stacking
    further coats inside the sheet made about 93% / 78% / 49% in dark, so no
    pane paints another. Everything that sits on the sheet is an ink wash with
    no blur: the packaged window's material is not re-blurred by a backdrop
    filter, so a blur here lays a second copy of the coat under the surface. A
-   ground's veil is the one place a further tint is kept, so a picture stays
-   readable. */
+   picture's veil is the one place a further tint is kept, so what lies over the
+   picture stays readable. */
 .shell.shell--material-translucent {
-  --octant-window-surface: var(--octant-workspace-translucent);
+  --octant-window-surface: var(
+    --octant-workspace-ground-subtle,
+    color-mix(in srgb, var(--octant-workspace) 86.4%, transparent)
+  );
   --octant-sheet-surface: transparent;
   --octant-stage-surface: transparent;
   --octant-sheet-veil: var(
     --octant-workspace-sheet-veil-subtle,
-    color-mix(in srgb, var(--octant-workspace) 55%, transparent)
+    color-mix(in srgb, var(--octant-workspace) 14%, transparent)
   );
   --octant-panel-surface: var(--octant-sheet-veil);
   /* The sheet's edge is a step stronger on glass, and translucent, so it reads
-     at one strength over the coat all the way round. */
+     at one strength over the ground all the way round. */
   --octant-pane-line-ink: 12%;
   --octant-pane-line-under: transparent;
   /* The ground's share of a bar is a tint over the veil here, so the opaque
      window's 30% would lie across the sheet as a second coat. */
   --octant-bar-keep: 90%;
-  --octant-veil-surface: var(--octant-window-surface);
+  /* The coat alone, which a start screen's stage lays half of over its picture
+     (surface.css). Half of the denser ground would draw every picture fainter;
+     a page's veil is the ground itself (below). */
+  --octant-veil-surface: var(--octant-workspace-translucent);
   --octant-card: color-mix(in srgb, var(--octant-text-primary) 4%, transparent);
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
@@ -188,21 +197,41 @@ html[data-octant-theme-mode="light"] .shell {
 }
 
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"] {
-  --octant-window-surface: var(--octant-workspace-translucent-subtle);
+  --octant-veil-surface: var(--octant-workspace-translucent-subtle);
 }
 
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="strong"] {
-  --octant-window-surface: var(--octant-workspace-translucent-strong);
+  --octant-window-surface: var(
+    --octant-workspace-ground-strong,
+    color-mix(in srgb, var(--octant-workspace) 78.02%, transparent)
+  );
   --octant-sheet-veil: var(
     --octant-workspace-sheet-veil-strong,
-    color-mix(in srgb, var(--octant-workspace) 55%, transparent)
+    color-mix(in srgb, var(--octant-workspace) 14%, transparent)
   );
+  --octant-veil-surface: var(--octant-workspace-translucent-strong);
   --octant-frost: color-mix(
     in srgb,
     var(--octant-frost-tone)
       calc(var(--octant-frost-keep-strong, 35%) * var(--octant-frost-thicken)),
     transparent
   );
+}
+
+/* A destination page is read on a veil of its own where a picture runs behind
+   everything (surface.css), and under Glass that veil is the window's surface.
+   It stays so now that the surface is denser than the coat: the sheet's veil
+   between the picture and the page is a small step where it was half of what
+   lay behind, and a veil of the coat left 12% of a white picture and desktop
+   behind a page's rows in dark Strong, where there had been 10%. Of the ground
+   it leaves 7%. It is set on the page's column, where the resets below do not
+   reach, so it carries their guard itself. */
+@media (prefers-reduced-transparency: no-preference) {
+  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    .shell.shell--material-translucent
+    .primary-workspace-layer {
+    --octant-veil-surface: var(--octant-window-surface);
+  }
 }
 
 /* Ridges is the bold scene: its bands keep their strength behind the start
@@ -285,9 +314,9 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-panel-surface: var(--octant-panel-opaque);
   /* The window is opaque here, so the sheet takes the Glass-off tones: no
      veil, the pane line mixed into the sheet's colour at the Glass-off step, a
-     bar's own step, and a pane's veil in the sheet's colour. The coat a pane's
-     veil was made of is the ground here, which is darker than the sheet. The
-     sidebar keeps no fill: the ground under it is opaque. */
+     bar's own step, and a pane's veil in the sheet's colour, where the coat it
+     is made of on glass would let a picture through. The sidebar keeps no fill:
+     the ground under it is opaque. */
   --octant-sheet-veil: initial;
   --octant-pane-line-ink: initial;
   --octant-pane-line-under: initial;
@@ -2491,7 +2520,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      sheet's fill and a picture a translucent line read two different strengths.
      9% is enough in dark, where the sheet is lighter than its ground; a near
      white sheet on a near white ground needs 14% to read as a sheet. Under Glass
-     it is 12% over the coat (see the one-coat rule above).
+     it is 12% over the ground (see the one-coat rule above).
 
      The sheet's edges are said here once, for the outline, the stage and an
      application ground that keeps to the stage: its left edge is the sidebar's
