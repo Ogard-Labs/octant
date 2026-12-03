@@ -87,7 +87,7 @@ export function createThemeHostPort(deps: ThemeAgentToolDeps): PlatformThemeHost
           overrides = decodeThemeSemanticOverrides(
             semanticOverrides.map((entry) => ({
               role: entry.tokenId,
-              value: entry.value,
+              color: entry.value,
               ...(entry.mode === undefined ? {} : { mode: entry.mode }),
             })),
           );

@@ -733,6 +733,38 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
     expect(
       await tools.execute({
         name: THEME_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "set",
+          semanticOverrides: [
+            { tokenId: "accent", value: "#2a7fff" },
+            { tokenId: "surface", value: "#16181d", mode: "dark" },
+          ],
+        }),
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: {
+        status: "applied",
+        settings: {
+          semanticOverrides: [
+            { role: "accent", color: "#2a7fff" },
+            { role: "surface", color: "#16181d", mode: "dark" },
+          ],
+        },
+      },
+    });
+    expect(
+      await tools.execute({
+        name: THEME_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "set",
+          semanticOverrides: [{ tokenId: "accent", value: "not-a-hex" }],
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+    expect(
+      await tools.execute({
+        name: THEME_TOOL_NAME,
         inputJson: JSON.stringify({ operation: "set", themeId: "nonexistent-theme" }),
       }),
     ).toMatchObject({ isError: true, result: { error: "unknown-theme" } });
