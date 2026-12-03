@@ -19,13 +19,14 @@ import {
   type CodeThreadId,
   type PendingRequest,
   type ProviderExecutionPolicy,
+  type ProviderModelOption,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueResult,
   type ThreadMessageQueueScope,
   type ThreadMessageQueueSnapshot,
   type WindowId,
 } from "@octant/contracts";
-import { parseSiblingThreadReference } from "@octant/domain";
+import { deriveDeliveryBranch, parseSiblingThreadReference } from "@octant/domain";
 import { Schema } from "effect";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import type {
@@ -70,6 +71,11 @@ export interface CodeThreadLifecycleDeps {
     threadId: CodeThreadId,
   ) => ReadonlyArray<{ readonly operationId: string; readonly status: string }>;
   readonly readStartFromOriginDefault?: () => boolean;
+  readonly readWorktreeBranchPrefix?: (projectId: CodeThread["projectId"]) => string | undefined;
+  readonly readModelOptions?: (
+    providerInstanceId: CodeThread["providerInstanceId"],
+    modelId: CodeThread["modelId"],
+  ) => ReadonlyArray<ProviderModelOption> | undefined;
   readonly executeCodeCommand: (
     windowId: WindowId,
     command: CodeCommand,
@@ -483,6 +489,12 @@ export function createCodeThreadLifecyclePort(
       const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { caller, target } = resolved;
+      if (input.freshContext === true && (input.mode === "queue" || input.mode === "steer")) {
+        return fail(
+          "fresh-context-requires-direct-turn",
+          "freshContext cannot be queued or steered; use mode: 'auto' on an idle thread or mode: 'restart'.",
+        );
+      }
       if (input.outputSchema !== undefined) {
         if (deps.structuredOutputs === undefined) {
           return fail(
@@ -820,6 +832,9 @@ export function createCodeThreadLifecyclePort(
           reference: `${String(target.id)}@${String(target.projectId)}`,
           providerInstanceId: String(target.providerInstanceId),
           modelId: String(target.modelId),
+          ...(target.modelOptionValues === undefined
+            ? {}
+            : { modelOptionValues: target.modelOptionValues }),
           executionPolicy: target.executionPolicy,
           permissionPersistence: target.permissionPersistence,
         });
@@ -827,32 +842,68 @@ export function createCodeThreadLifecyclePort(
       const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
+      const providerInstanceId = (input.modelSelection.providerInstanceId ??
+        String(target.providerInstanceId)) as CodeThread["providerInstanceId"];
+      const modelId = input.modelSelection.modelId as CodeThread["modelId"];
+      let requestedReasoning: string | undefined;
+      let nextModelOptionValues: CodeThread["modelOptionValues"] | undefined;
+      if (input.modelSelection.reasoning !== undefined) {
+        requestedReasoning = input.modelSelection.reasoning.trim();
+        if (requestedReasoning.length === 0) {
+          return fail("invalid-input", "modelSelection.reasoning must be non-empty.");
+        }
+        const resolvedOption = resolveReasoningOptionValues({
+          target,
+          providerInstanceId,
+          modelId,
+          reasoning: requestedReasoning,
+          readModelOptions: deps.readModelOptions,
+        });
+        if (!resolvedOption.ok) {
+          return fail("reasoning-unsupported", resolvedOption.message);
+        }
+        nextModelOptionValues = resolvedOption.modelOptionValues;
+      }
       const gate = await requireApproval(
         input.callerThreadId,
         input.posture,
-        `Change model on thread "${target.title}" to ${input.modelSelection.modelId}?`,
+        `Change model on thread "${target.title}" to ${input.modelSelection.modelId}${
+          requestedReasoning === undefined ? "" : ` (reasoning: ${requestedReasoning})`
+        }?`,
         false,
         signal,
       );
       if (gate !== undefined) return gate;
-      await deps.executeCodeCommand(
-        input.windowId,
-        {
-          kind: "change-code-thread-provider",
-          threadId: target.id,
-          expectedVersion: target.version,
-          providerInstanceId: (input.modelSelection.providerInstanceId ??
-            String(target.providerInstanceId)) as CodeThread["providerInstanceId"],
-          modelId: input.modelSelection.modelId as CodeThread["modelId"],
-        },
-        signal,
-      );
+      try {
+        await deps.executeCodeCommand(
+          input.windowId,
+          {
+            kind: "change-code-thread-provider",
+            threadId: target.id,
+            expectedVersion: target.version,
+            providerInstanceId,
+            modelId,
+            ...(nextModelOptionValues === undefined
+              ? {}
+              : { modelOptionValues: nextModelOptionValues }),
+          },
+          signal,
+        );
+      } catch (error) {
+        return fail(
+          "configure-failed",
+          error instanceof Error ? error.message : "Could not configure thread model.",
+        );
+      }
       return ok({
         status: "configured",
         reference: `${String(target.id)}@${String(target.projectId)}`,
         modelId: input.modelSelection.modelId,
-        providerInstanceId:
-          input.modelSelection.providerInstanceId ?? String(target.providerInstanceId),
+        providerInstanceId: String(providerInstanceId),
+        ...(requestedReasoning === undefined ? {} : { reasoning: requestedReasoning }),
+        ...(nextModelOptionValues === undefined
+          ? {}
+          : { modelOptionValues: nextModelOptionValues }),
       });
     },
 
@@ -1575,6 +1626,25 @@ async function launchOneCodeThread(input: {
         ? { branchIntent: prepared.checkout.head.name }
         : {}),
     };
+    const baseBranch = ws?.baseRef ?? caller.deliveryTarget.proposedBaseBranch;
+    const branchPrefix = deps.readWorktreeBranchPrefix?.(caller.projectId);
+    const worktreeBranch =
+      ws?.type === "worktree"
+        ? ws.branch !== undefined && ws.branch.trim().length > 0
+          ? ws.branch.trim()
+          : deriveDeliveryBranch({
+              baseBranch,
+              shortId: String(newThreadId).replace(/-/g, "").slice(0, 12),
+              ...(branchPrefix === undefined ? {} : { prefix: branchPrefix }),
+              existingBranches: [
+                caller.deliveryTarget.branchIntent,
+                ...deps
+                  .listThreads()
+                  .filter((candidate) => String(candidate.projectId) === String(caller.projectId))
+                  .map((candidate) => candidate.deliveryTarget.branchIntent),
+              ],
+            })
+        : undefined;
     const createCmd: CodeCommand =
       ws?.type === "worktree"
         ? ({
@@ -1589,9 +1659,9 @@ async function launchOneCodeThread(input: {
             permissionPersistence: caller.permissionPersistence,
             deliveryTarget: {
               ...caller.deliveryTarget,
-              ...(ws.branch === undefined ? {} : { branchIntent: ws.branch }),
+              ...(worktreeBranch === undefined ? {} : { branchIntent: worktreeBranch }),
             },
-            sourceBranch: ws.baseRef ?? caller.deliveryTarget.proposedBaseBranch,
+            sourceBranch: baseBranch,
             startFromOrigin: ws.startFromOrigin ?? deps.readStartFromOriginDefault?.() ?? true,
           } as CodeCommand)
         : ({
@@ -1719,4 +1789,63 @@ async function launchOneCodeThread(input: {
       error: error instanceof Error ? error.message : "Could not create thread.",
     };
   }
+}
+
+const REASONING_OPTION_IDS = new Set([
+  "reasoning",
+  "effort",
+  "reasoning_effort",
+  "reasoning-effort",
+  "thought_level",
+]);
+
+function resolveReasoningOptionValues(input: {
+  readonly target: CodeThread;
+  readonly providerInstanceId: CodeThread["providerInstanceId"];
+  readonly modelId: CodeThread["modelId"];
+  readonly reasoning: string;
+  readonly readModelOptions: CodeThreadLifecycleDeps["readModelOptions"];
+}):
+  | { readonly ok: true; readonly modelOptionValues: NonNullable<CodeThread["modelOptionValues"]> }
+  | { readonly ok: false; readonly message: string } {
+  if (input.readModelOptions === undefined) {
+    return {
+      ok: false,
+      message: "Reasoning option resolution is unavailable on this host.",
+    };
+  }
+  const options = input.readModelOptions(input.providerInstanceId, input.modelId);
+  if (options === undefined) {
+    return {
+      ok: false,
+      message: `Model "${String(input.modelId)}" options could not be resolved to apply reasoning "${input.reasoning}".`,
+    };
+  }
+  const reasoningOptions = options.filter(
+    (option): option is Extract<ProviderModelOption, { readonly kind: "selection" }> =>
+      option.kind === "selection" && REASONING_OPTION_IDS.has(option.id),
+  );
+  const matching = reasoningOptions.filter((option) => option.values.includes(input.reasoning));
+  const selectedOption = matching.length === 1 ? matching[0] : undefined;
+  if (selectedOption === undefined) {
+    const supportedValues = [...new Set(reasoningOptions.flatMap((option) => option.values))];
+    return {
+      ok: false,
+      message:
+        supportedValues.length > 0
+          ? `Model "${String(input.modelId)}" does not support reasoning "${input.reasoning}". Supported values: ${supportedValues.join(", ")}.`
+          : `Model "${String(input.modelId)}" does not advertise a selectable reasoning option.`,
+    };
+  }
+  const sameModel =
+    String(input.providerInstanceId) === String(input.target.providerInstanceId) &&
+    String(input.modelId) === String(input.target.modelId);
+  const baseOptions = sameModel ? (input.target.modelOptionValues ?? {}) : {};
+  return {
+    ok: true,
+    modelOptionValues: {
+      ...baseOptions,
+      [selectedOption.id]: input.reasoning,
+    },
+  };
 }

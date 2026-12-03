@@ -1873,4 +1873,163 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(executeCodeCommand).not.toHaveBeenCalled();
     expect(executeCodeOperation).not.toHaveBeenCalled();
   });
+
+  it("derives a fresh branch on branchless worktree launches, rejects freshContext queue/steer, and resolves reasoning options in configure", async () => {
+    const baseThread = makeThread();
+    const caller = makeThread({
+      deliveryTarget: {
+        ...baseThread.deliveryTarget,
+        proposedBaseRepository: "octant/core",
+        proposedBaseBranch: "main",
+        branchIntent: "feat/active-branch",
+      },
+      modelOptionValues: { "service-tier": "flex" },
+    });
+    const commands: Array<Record<string, unknown>> = [];
+    const ops: Array<Record<string, unknown>> = [];
+    const queueCmds: unknown[] = [];
+    const approvals: string[] = [];
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => "99000000-0000-4000-8000-000000000099",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: (id) => (String(id) === String(caller.id) ? caller : undefined),
+      listThreads: () => [caller],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "feat/active-branch" }),
+      readWorktreeBranchPrefix: () => "octant/",
+      readModelOptions: (_providerId, modelId) =>
+        String(modelId) === String(caller.modelId)
+          ? [
+              {
+                id: "effort",
+                displayName: "Effort",
+                kind: "selection",
+                values: ["low", "medium", "high"],
+              },
+              {
+                id: "service-tier",
+                displayName: "Service tier",
+                kind: "selection",
+                values: ["flex", "priority"],
+              },
+            ]
+          : [],
+      executeCodeCommand: async (_w, cmd) => {
+        commands.push(cmd as unknown as Record<string, unknown>);
+        if (cmd.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            bindingRevisionId: caller.bindingRevisionId,
+            checkout: {
+              id: caller.checkoutId,
+              repositoryId: caller.repositoryId,
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "main", oid: "b".repeat(40) },
+            },
+          } as never;
+        }
+        return { kind: "managed-thread-created", thread: caller } as never;
+      },
+      executeCodeOperation: async (_w, cmd) => {
+        ops.push(cmd as unknown as Record<string, unknown>);
+        return { kind: "operation-accepted" } as never;
+      },
+      stagePrompt: async () => ({}) as never,
+      readTranscript: () => [],
+      queue: {
+        read: async () => ({ version: 1, paused: false, items: [] }) as never,
+        execute: async (cmd) => {
+          queueCmds.push(cmd);
+          return { status: "applied" } as never;
+        },
+      },
+      askApproval: async (_id, summary) => {
+        approvals.push(summary);
+        return "approved";
+      },
+    });
+
+    // 1. Worktree launch without an explicit branch derives a fresh branch instead of reusing the caller's branchIntent.
+    const launched = await lifecycle.launch({
+      windowId,
+      callerThreadId: String(caller.id),
+      posture: "full-access",
+      threads: [{ title: "Isolated task", workspaceStrategy: { type: "worktree" } }],
+    });
+    expect(launched.isError).toBe(false);
+    const managedCmd = commands.find((cmd) => cmd.kind === "create-managed-code-thread");
+    const derivedBranch = (managedCmd?.deliveryTarget as { branchIntent?: string } | undefined)
+      ?.branchIntent;
+    expect(derivedBranch).toBeDefined();
+    expect(derivedBranch).not.toBe("feat/active-branch");
+    expect(derivedBranch).toContain("octant/");
+
+    // 2. freshContext combined with queue or steer refuses before approval or side effects.
+    for (const mode of ["queue", "steer"] as const) {
+      const refused = await lifecycle.sendDirect({
+        windowId,
+        callerThreadId: String(caller.id),
+        posture: "approval-gated",
+        reference: `${String(caller.id)}@${String(projectId)}`,
+        message: "Start fresh",
+        mode,
+        freshContext: true,
+      });
+      expect(refused).toMatchObject({
+        isError: true,
+        result: { error: "fresh-context-requires-direct-turn" },
+      });
+    }
+    expect(approvals).toHaveLength(0);
+    expect(ops).toHaveLength(0);
+    expect(queueCmds).toHaveLength(0);
+
+    // 3. configure applies a supported reasoning option via modelOptionValues (preserving existing same-model options) and discloses it in approval.
+    const configured = await lifecycle.configure({
+      windowId,
+      callerThreadId: String(caller.id),
+      posture: "approval-gated",
+      reference: `${String(caller.id)}@${String(projectId)}`,
+      modelSelection: { modelId: String(caller.modelId), reasoning: "high" },
+    });
+    expect(configured).toMatchObject({
+      isError: false,
+      result: {
+        status: "configured",
+        reasoning: "high",
+        modelOptionValues: { "service-tier": "flex", effort: "high" },
+      },
+    });
+    expect(approvals.at(-1)).toContain("reasoning: high");
+    expect(commands.at(-1)).toMatchObject({
+      kind: "change-code-thread-provider",
+      modelId: caller.modelId,
+      modelOptionValues: { "service-tier": "flex", effort: "high" },
+    });
+
+    // Unsupported reasoning values and models without a reasoning option refuse before asking or mutating.
+    const approvalCount = approvals.length;
+    const commandCount = commands.length;
+    expect(
+      await lifecycle.configure({
+        windowId,
+        callerThreadId: String(caller.id),
+        posture: "approval-gated",
+        reference: `${String(caller.id)}@${String(projectId)}`,
+        modelSelection: { modelId: String(caller.modelId), reasoning: "ultra" },
+      }),
+    ).toMatchObject({ isError: true, result: { error: "reasoning-unsupported" } });
+    expect(
+      await lifecycle.configure({
+        windowId,
+        callerThreadId: String(caller.id),
+        posture: "approval-gated",
+        reference: `${String(caller.id)}@${String(projectId)}`,
+        modelSelection: { modelId: "plain-model", reasoning: "high" },
+      }),
+    ).toMatchObject({ isError: true, result: { error: "reasoning-unsupported" } });
+    expect(approvals).toHaveLength(approvalCount);
+    expect(commands).toHaveLength(commandCount);
+  });
 });

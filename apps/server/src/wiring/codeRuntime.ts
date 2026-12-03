@@ -204,6 +204,7 @@ import {
   defaultShellSettings,
   isNativeHarnessDriverKind,
   projectExtraFolderRoots,
+  resolveWorktreeSettingsForProject,
 } from "@octant/domain";
 import { createActiveWorkProjects } from "../activeWork/activeWorkProjects";
 import { toSummary as projectSummary } from "../projectService";
@@ -2528,6 +2529,15 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   ...(deps.readStartFromOriginDefault === undefined
                     ? {}
                     : { readStartFromOriginDefault: deps.readStartFromOriginDefault }),
+                  readWorktreeBranchPrefix: (projectId) =>
+                    resolveWorktreeSettingsForProject(
+                      persistence.readCodeSettings()?.settings.worktrees,
+                      projectId,
+                    ).branchPrefix,
+                  readModelOptions: (providerInstanceId, modelId) =>
+                    providerRuntimeRegistry
+                      .observedState(providerInstanceId)
+                      ?.models.find((model) => String(model.id) === String(modelId))?.options,
                   executeCodeCommand: async (targetWindowId, command) =>
                     await codeService.execute(targetWindowId, command),
                   executeCodeOperation: async (targetWindowId, command) => {
