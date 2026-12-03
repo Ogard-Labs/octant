@@ -459,7 +459,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(iconOnlyPr.textContent).toBe("");
   });
 
-  it("keeps approval prompts, snooze wake times, and unread dots visible when live-step and time-and-status are hidden", () => {
+  it("keeps the waiting word, snooze wake times, and unread dots visible when live-step and time-and-status are hidden", () => {
     const compactNoTimeLayout = {
       lines: {
         top: [{ kind: "field" as const, field: "title" as const, display: "one-line" as const }],
@@ -469,17 +469,22 @@ describe("SidebarThreadRowContent custom layouts", () => {
       rowHeight: "fit" as const,
     };
 
-    const { rerender } = render(
+    const { container, rerender } = render(
       <SidebarThreadRowContent
-        activity="Run rm -rf dist"
-        approvalPrompt="Run rm -rf dist"
+        awaits="Permission"
         layout={compactNoTimeLayout}
         state={{ status: "attention", text: "Needs you", age: "2m" }}
         title="Release cleanup"
       />,
     );
 
-    expect(screen.getByText("Run rm -rf dist")).toBeInTheDocument();
+    // With no second line in the layout the word ends the first, and no line
+    // is added for it.
+    expect(screen.getByText("Permission").closest("[data-line]")).toHaveAttribute(
+      "data-line",
+      "top",
+    );
+    expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
 
     rerender(
       <SidebarThreadRowContent
@@ -492,5 +497,54 @@ describe("SidebarThreadRowContent custom layouts", () => {
 
     expect(screen.getByText("in 2h")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "New activity" })).toBeInTheDocument();
+  });
+
+  it("ends a waiting thread's second line with what it waits for, in place of the provider's mark, and adds no line", () => {
+    const { container, rerender } = render(
+      <SidebarThreadRowContent
+        awaits="Permission"
+        projectName="Octant"
+        provider={{ displayName: "Codex", driverKind: "codex" }}
+        state={{ status: "attention", text: "Needs you", age: "2m" }}
+        title="Release cleanup"
+      />,
+    );
+    const context = container.querySelector(".sidebar-navigation__thread-context");
+    expect(context?.lastElementChild).toHaveTextContent("Permission");
+    expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
+    expect(container.querySelector(".sidebar-navigation__thread-detail")).toBeNull();
+
+    // A thread with nothing for a second line still gets one for the word, so
+    // a waiting row is as tall as its neighbours.
+    rerender(
+      <SidebarThreadRowContent
+        awaits="Input"
+        state={{ status: "attention", text: "Needs you", age: "2m" }}
+        title="Release cleanup"
+      />,
+    );
+    expect(container.querySelector(".sidebar-navigation__thread-context")).toHaveTextContent(
+      "Input",
+    );
+  });
+
+  it("puts the waiting word on the second line of a custom layout that has one", () => {
+    render(
+      <SidebarThreadRowContent
+        awaits="Input"
+        layout={{
+          lines: {
+            top: [{ kind: "field", field: "title", display: "one-line" }],
+            middle: [{ kind: "field", field: "provider" }],
+            bottom: [],
+          },
+          rowHeight: "fit",
+        }}
+        provider={{ displayName: "Codex", driverKind: "codex" }}
+        state={{ status: "attention", text: "Needs you", age: "2m" }}
+        title="Release cleanup"
+      />,
+    );
+    expect(screen.getByText("Input").closest("[data-line]")).toHaveAttribute("data-line", "middle");
   });
 });

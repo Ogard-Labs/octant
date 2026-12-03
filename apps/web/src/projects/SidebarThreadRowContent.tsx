@@ -223,11 +223,11 @@ export function SidebarThreadRowContent(props: {
   /** What a running turn is doing, in plain words, on the row's last line. */
   readonly activity?: string;
   /**
-   * Plain-words description of a pending inline approval/input prompt shown
-   * alongside Allow once / Deny buttons. Always rendered even when `live-step`
-   * is hidden so approval actions are never shown blind.
+   * What a thread that waits on the person waits for, in a word ("Permission",
+   * "Input"), at the end of the row's second line. The ask itself and its
+   * answers are on the row's hover card, so a waiting row is as tall as any.
    */
-  readonly approvalPrompt?: string;
+  readonly awaits?: string;
   /** The server a server Project's running turn is on, named beside its activity. */
   readonly host?: string;
   /** New activity: a dot with its own name beside the age. */
@@ -286,6 +286,11 @@ export function SidebarThreadRowContent(props: {
     );
 
   const trailing = stateNode ?? whenNode;
+
+  const awaitsNode =
+    props.awaits === undefined ? null : (
+      <span className="sidebar-navigation__thread-awaits">{props.awaits}</span>
+    );
 
   // A coordinator and a coordinator's worker wear their role's mark in place
   // of the provider's, so the role reads at a glance in every view.
@@ -665,7 +670,16 @@ export function SidebarThreadRowContent(props: {
     // for this thread, keep the row compact by folding the provider onto the
     // end of the top line instead of opening a second line for one glyph.
     const middlePopulatedFields = prunedMiddle.filter((item) => item.kind === "field");
+    // The waiting word ends the second line where the layout has one, and the
+    // first where it has not; it keeps that line drawn.
+    const awaitsOn: SidebarRowLineKey | undefined =
+      awaitsNode === null
+        ? undefined
+        : layout.lines.middle.some((item) => item.kind === "field")
+          ? "middle"
+          : "top";
     const foldProviderOntoTop =
+      awaitsOn !== "middle" &&
       layout.rowHeight === "fit" &&
       middlePopulatedFields.length === 1 &&
       middlePopulatedFields[0]?.field === "provider" &&
@@ -676,11 +690,6 @@ export function SidebarThreadRowContent(props: {
     // dots still stay pinned at the end of the top line so urgent or rested
     // work is never silently invisible.
     const pinnedStatusOnTop = !showsTimeAndStatus && trailing !== null;
-    // Guardrail: when a Needs-you row offers inline approval actions, always
-    // show what is being approved even if `live-step` is omitted from the layout.
-    const showsLiveStep = sidebarRowLayoutHasField(layout, "live-step");
-    const pinnedApprovalPrompt =
-      !showsLiveStep && props.approvalPrompt !== undefined ? props.approvalPrompt : undefined;
 
     const resolvedLines: ReadonlyArray<{
       readonly key: SidebarRowLineKey;
@@ -706,7 +715,9 @@ export function SidebarThreadRowContent(props: {
           const hasConfiguredFields = configured.some((item) => item.kind === "field");
           const hasPinnedStatus = key === "top" && pinnedStatusOnTop;
           const hasFoldedProvider = key === "top" && foldProviderOntoTop && provider !== null;
-          const isEmpty = items.length === 0 && !hasPinnedStatus && !hasFoldedProvider;
+          const hasAwaits = key === awaitsOn;
+          const isEmpty =
+            items.length === 0 && !hasPinnedStatus && !hasFoldedProvider && !hasAwaits;
           if (isEmpty && (layout.rowHeight === "fit" || !hasConfiguredFields)) {
             return null;
           }
@@ -730,19 +741,10 @@ export function SidebarThreadRowContent(props: {
                 <span className="sidebar-navigation__thread-pinned-status">{trailing}</span>
               ) : null}
               {hasFoldedProvider ? provider : null}
+              {hasAwaits ? awaitsNode : null}
             </span>
           );
         })}
-        {pinnedApprovalPrompt === undefined ? null : (
-          <span
-            className="sidebar-navigation__thread-detail sidebar-navigation__thread-line"
-            data-line="bottom"
-          >
-            <span className="sidebar-navigation__thread-activity" title={pinnedApprovalPrompt}>
-              {pinnedApprovalPrompt}
-            </span>
-          </span>
-        )}
       </span>
     );
   }
@@ -763,9 +765,9 @@ export function SidebarThreadRowContent(props: {
         <span className="oct-nav-name sidebar-navigation__thread-title">{props.title}</span>
         {props.workerCounts}
         {trailing}
-        {hasQuietLine ? null : provider}
+        {hasQuietLine || awaitsNode !== null ? null : provider}
       </span>
-      {hasQuietLine ? (
+      {hasQuietLine || awaitsNode !== null ? (
         <span className="sidebar-navigation__thread-context">
           {props.projectName === undefined ? null : (
             <span className="sidebar-navigation__thread-project" title={props.projectName}>
@@ -806,7 +808,7 @@ export function SidebarThreadRowContent(props: {
           {issuesNode}
           {terminalsNode}
           {subagentsNode}
-          {provider}
+          {awaitsNode ?? provider}
         </span>
       ) : null}
       {hasDetail ? <span className="sidebar-navigation__thread-detail">{detailNode}</span> : null}

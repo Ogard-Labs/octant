@@ -15,6 +15,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   Archive,
+  Ban,
   BellRing,
   ChevronRight,
   CircleCheck,
@@ -29,6 +30,7 @@ import {
   Undo2,
 } from "../ui/icons";
 import { resolveSnoozePresets } from "@octant/domain";
+import { answerThreadRowAsk, ThreadRowAskContext, threadRowAwaitsWord } from "./threadRowAsk";
 import {
   threadRowActivity,
   threadRowStatusInput,
@@ -263,7 +265,20 @@ export function ThreadRowActionsGutter(props: {
     props.actions.onSnoozeThread === undefined || props.thread.snooze !== undefined
       ? []
       : resolveSnoozePresets(new Date());
+  // A waiting thread's answers lead the menu, as they do its right-click menu.
+  const waiting = useContext(ThreadRowAskContext);
+  const answers = waiting?.ask?.answer === undefined ? undefined : waiting;
   const overflowItems: ReadonlyArray<OctantMenuItem> = [
+    ...(answers === undefined
+      ? []
+      : [
+          {
+            icon: <Check aria-hidden="true" size={14} />,
+            label: "Allow once",
+            value: "allow-once",
+          },
+          { icon: <Ban aria-hidden="true" size={14} />, label: "Deny", value: "deny" },
+        ]),
     ...(props.actions.onPinThread === undefined
       ? []
       : [
@@ -391,6 +406,9 @@ export function ThreadRowActionsGutter(props: {
         <OctantMenu
           items={overflowItems}
           onValueChange={(value) => {
+            if (answers !== undefined && (value === "allow-once" || value === "deny")) {
+              void answerThreadRowAsk(answers, value === "allow-once");
+            }
             if (value === "pin") props.actions.onPinThread?.(threadId, !pinned);
             if (value === "archive") props.actions.onArchiveThread?.(threadId);
             if (value === "complete") props.actions.onCompleteThread?.(threadId);
@@ -791,6 +809,9 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount })}
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
+        {...(rowState.state?.status === "attention"
+          ? { awaits: threadRowAwaitsWord(props.thread.awaitingKind) }
+          : {})}
         {...workingLine}
         threadId={props.thread.threadId}
         unread={rowState.unread}

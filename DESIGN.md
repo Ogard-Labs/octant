@@ -1359,11 +1359,14 @@ The sizes of its lines are drawn pixels at the 14px default interface size
   started the thread, a worker's coordinator, and on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts, Editing
   composerThreadDraft.ts), followed for a server Project by the server's glyph
-  and name in a hairline. The activity truncates first. A Needs-you row of a
-  thread the window does not show says here what the thread asks, and carries
-  the approval card's Allow once and Deny (small, primary and ghost) and a
-  ghost Open under it when the thread waits on one approval of one tool call,
-  or Open alone ([Workspace](docs/design/workspace.md#sidebar)).
+  and name in a hairline. The activity truncates first.
+- **A thread that waits on the person** has no line of its own for it. Its
+  second line ends in one word for what it waits for, "Permission" or "Input",
+  in the waiting mark's ink and the medium weight, where the provider's mark
+  otherwise stands; a row with nothing else for a second line gets one for the
+  word. What is asked and its answers are on the row's hover card, so a waiting
+  row is as tall as its neighbours and nothing moves when a thread starts or
+  stops waiting ([Workspace](docs/design/workspace.md#sidebar)).
 
 Colour is spent on the state, the pull request's state and the Project's mark
 only; the row's other facts keep the ink roles. A row draws from the scale: the

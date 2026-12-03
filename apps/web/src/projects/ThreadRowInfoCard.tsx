@@ -15,9 +15,11 @@ import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullReques
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { CircleCheck, CircleDot, Cpu, ExternalLink, GitBranch, GitFork } from "../ui/icons";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { ProjectMark } from "./ProjectMark";
+import { SidebarRequestActions } from "./SidebarRequestActions";
 import { threadEngine } from "./threadEngine";
+import { ThreadRowAskContext } from "./threadRowAsk";
 import { threadRowState } from "./threadRowState";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import {
@@ -378,7 +380,9 @@ function ThreadRowIssueList(props: {
 
 /**
  * A delayed, non-modal summary of the facts the navigation row and its Project
- * context already carry, plus the row's exact linked pull requests.
+ * context already carry, plus the row's exact linked pull requests. For a
+ * thread that waits on the person and is not on screen it ends with what is
+ * asked and the answers, which the row itself has no room for.
  *
  * It reads on the ordinary raised surface rather than the inverted tooltip
  * ground: the card's own tokens paint `--oct-fg` text, which on the tooltip's
@@ -402,6 +406,7 @@ export function ThreadRowInfoCard(props: {
     projectName: props.projectName,
     thread: props.thread,
   });
+  const waiting = useContext(ThreadRowAskContext);
   return (
     <span className="thread-row-info-card">
       <span className="thread-row-info-card__header">
@@ -447,6 +452,14 @@ export function ThreadRowInfoCard(props: {
         <ThreadRowIssueList
           hiddenCount={props.thread.touchedIssues?.hiddenCount ?? 0}
           issues={issues}
+        />
+      )}
+      {waiting === undefined ? null : (
+        <SidebarRequestActions
+          ask={waiting.ask}
+          key={waiting.ask?.key ?? "none"}
+          onOpen={waiting.onOpen}
+          title={waiting.title}
         />
       )}
     </span>

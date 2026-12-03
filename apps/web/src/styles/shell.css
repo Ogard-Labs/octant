@@ -2079,6 +2079,15 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   background: var(--oct-fg-2);
 }
 
+/* What a waiting thread waits for, in a word, ends its second line where the
+   provider's mark otherwise stands, in the waiting mark's own ink. */
+.sidebar-navigation__thread-awaits {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--oct-warn-fg);
+  font-weight: var(--oct-weight-medium);
+}
+
 /* Provider identity sits small at the end of the row's last line. It is stable
    across rows and does not consume a trailing action slot. */
 .sidebar-navigation__thread-provider {

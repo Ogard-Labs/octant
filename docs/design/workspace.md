@@ -434,10 +434,18 @@ that matched nothing keeps its own message, which says nothing was deleted.
 
 **Answering from a Needs-you row** (maintainer decision, 2026-11-28). A
 Needs-you row in Status or the Activity feed whose thread the window does not
-show, whether or not the row shows its Status mark, says on its
-third line what the thread asks, and carries its answers under it: **Allow
-once** and **Deny**, the approval card's own words, then **Open**, after the
-row and its own hover actions in keyboard order. A thread the window shows is
+show, whether or not the row shows its Status mark, carries what the thread
+asks and its answers on its hover card: the ask, then **Open thread**, **Deny**
+and **Allow once**, the approval card's own words, with the approving answer
+last. Deny has an edge and Allow once is drawn in the ink, each at least 72px
+wide; in the accent and at the compact size they read as tags (maintainer
+decision, 2026-12-03). Nothing is drawn under the row. A row whose thread waits
+ends its second line in **Permission** or **Input** (a host that does not say
+which is an older one and reads Permission) and keeps its height, so a thread
+that starts or stops waiting moves no other row; the answers stood under the row
+until the maintainer asked for that (2026-12-03). The row's right-click menu and
+its overflow menu lead with Allow once and Deny, which is how the keyboard
+reaches them, and what is asked is part of the row's accessible name. A thread the window shows is
 the focused thread or one in another pane while the workspace is on screen. A
 page that covers the workspace, such as Board, the Inbox or Settings, keeps the
 panes behind it open but shows none of them, so their rows offer answers. The
@@ -448,13 +456,14 @@ turns run at and, leaving Plan, accepts a plan only the thread's card shows;
 not an approval from a host that does not say what it approves; not a
 question, a decision or a secret; not a subagent's or the agent's own approval
 (which the thread finds rather than answers elsewhere); and not a Browser site
-ask, whose site the row has no room to name. Otherwise, and in a window with no
-pending-request reader, the row offers Open alone. Allow once and Deny send the
+ask, whose site the card has no room to name. Otherwise, and in a window with no
+pending-request reader, the card offers Open thread alone. Allow once and Deny send the
 same answer command the thread's approval card and Home's Needs you card send,
 through the clients the thread view already holds; Allow once never remembers
 the answer for the Project, which stays on the card. The host re-checks the
 answer, and a refusal is one quiet line under the buttons until the host stops
-listing the request. The rows list from the window's own pending-request read,
+listing the request; an answer given from a menu has no such line, so a refusal
+there opens the thread. The rows list from the window's own pending-request read,
 the one that counts the threads a subagent or the agent itself holds waiting,
 which re-reads on Work, Code and tool-approval changes; the sidebar does not
 follow those changes alongside it. The sidebar adds a read
