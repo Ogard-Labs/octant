@@ -4655,16 +4655,6 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
   font-weight: var(--oct-weight-strong);
 }
 
-/* The New thread row at the head of the list is a navigation row like the ones
-   under it, so it takes their height (32px, 28 compact), not the 28px control
-   height it measured at beside rows of 32; 8px radius, with its key at the
-   right in the meta ink. */
-.sidebar-item.sidebar-item--new-thread {
-  height: var(--oct-nav-row-h);
-  min-height: var(--oct-nav-row-h);
-  border-radius: var(--oct-radius-sm);
-}
-
 .sidebar-item__key {
   margin-inline-start: auto;
 }

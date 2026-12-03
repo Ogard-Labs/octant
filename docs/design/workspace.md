@@ -190,7 +190,7 @@ screen's composer scope, so its unsent text comes back with it. Before Home,
 the start screen had no way back once a person left it.
 
 **A new thread takes the whole window.** Started while the window shows a split,
-New thread (the row, the sidebar header's or the window controls' button, the key, the palette, a Project's own
+New thread (the sidebar header's or the window controls' button, the key, the palette, a Project's own
 New thread) leaves its draft as the mode's only pane: the other panes close in
 the same server step, so nothing is drawn in between, and their threads stay
 in the list. A zoom on one pane ends with the split. Opened into one half, the
@@ -199,9 +199,9 @@ half a window is not where a thread starts. Every other open keeps the rule
 under [Panes and content navigation](#panes-and-content-navigation): it
 replaces one pane.
 
-**New thread** also leads the sidebar's list as a row (28px, the control radius,
-a 16px icon, the label and the `new-thread` key cap at its right in the meta ink),
-under the sidebar header's compose button; both run the same action. The command palette
+**New thread** is one control in the open sidebar: the compose button in its head,
+whose tooltip names the `new-thread` key. The list holds no row for it: a row under
+the button said the same thing with the same icon (maintainer, 2026-12-03). The command palette
 (`command-palette`, Mod+K by default, named in the sidebar Search button's
 tooltip) lists, besides threads, the pages the rail and sidebar open (Home,
 Inbox, Agents, Artifacts, Projects, and in Work and Code Board and Automations),
@@ -3771,8 +3771,8 @@ decorative shortcuts.
 
 The sidebar starts under the window row, which holds the window's own controls and
 none of the list's. Its header carries the mode switcher, Search, and New thread (New
-chat in Chat, New thread in Work and Code), which the New thread row at the head of the list repeats
-(see above), and Home where no rail stands beside it. In the Nightly app the sidebar's
+chat in Chat, New thread in Work and Code), the one such control in the list (see above),
+and Home where no rail stands beside it. In the Nightly app the sidebar's
 last row names the app, under the part that scrolls and level with the rail's account
 face; it is not drawn while the sidebar is hidden. Under the header sit four count tiles in a 2×2 grid: Inbox (what
 the Inbox marks new: the threads that need the person, that is an approval, a

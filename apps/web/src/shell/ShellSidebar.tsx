@@ -271,8 +271,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
     input: navigationInput,
     moreEnabled: props.settings.sidebarMoreEnabled,
   });
-  // New thread lives in the header now, so its row would say the same thing
-  // twice. With the tiles on, Inbox and Board each have a tile that goes
+  // New thread is the button in the sidebar's head and nowhere else in the
+  // list: a row under it said the same thing with the same icon (maintainer,
+  // 2026-12-03). With the tiles on, Inbox and Board each have a tile that goes
   // where their row went.
   const newThreadId = destinationLayout.rows.find((id) => NEW_THREAD_DESTINATIONS.has(id));
   const newThread = newThreadId === undefined ? undefined : navigationActions[newThreadId];
@@ -559,15 +560,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
               actions={navigationActions}
               {...(navigationCounts === undefined ? {} : { counts: navigationCounts })}
               input={navigationInput}
-              {...(newThread === undefined || newThreadLabel === undefined
-                ? {}
-                : {
-                    newThread: {
-                      label: newThreadLabel,
-                      ...(newThreadShortcut === undefined ? {} : { shortcut: newThreadShortcut }),
-                      onSelect: () => newThread(),
-                    },
-                  })}
               {...(moreActions.length === 0 || besideRail !== null
                 ? {}
                 : {

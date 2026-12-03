@@ -10,7 +10,7 @@ import { ShellSidebar } from "./ShellSidebar";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 
-/** The sidebar header's compose button; the list also carries a New thread row with the same name. */
+/** The compose button in the sidebar's head. */
 function bandButton(name: string): HTMLElement {
   const band = document.querySelector<HTMLElement>(".sidebar__chrome");
   if (band === null) throw new Error("the sidebar band is missing");
@@ -179,6 +179,9 @@ describe("ShellSidebar", () => {
       />,
     );
 
+    // One way to start a thread from the list: the button in its head. A row
+    // under it said the same thing with the same icon (maintainer, 2026-12-03).
+    expect(screen.getAllByRole("button", { name: "New thread" })).toHaveLength(1);
     await user.click(bandButton("New thread"));
     await user.click(screen.getByRole("button", { name: "Board" }));
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
@@ -569,8 +572,8 @@ describe("ShellSidebar", () => {
     expect(chrome).toContainElement(create);
     expect(search).toHaveClass("shell-icon-button");
     expect(search.querySelector("svg")).toHaveAttribute("width", "16");
-    // The list leads with a New chat row beside the header's button, with the same action.
-    expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(2);
+    // The header's button is the list's one New chat control: no row repeats it.
+    expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(1);
     fireEvent.click(create);
     expect(newChat).toHaveBeenCalledOnce();
     // With no Project views to filter, the arrangement choice sits behind its own glyph.

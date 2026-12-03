@@ -349,8 +349,9 @@ function navigatorAssistantClient(opened: { count: number }): NavigatorAssistant
 }
 
 /**
- * The sidebar header's compose button. The sidebar's New thread row runs the
- * same action under the same name, so a bare name query finds two.
+ * The sidebar header's compose button. With the sidebar hidden the window's
+ * controls offer the same action under the same name, so the class tells them
+ * apart.
  */
 function composeButton(name: string): HTMLElement {
   const button = screen
