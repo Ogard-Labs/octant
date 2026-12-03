@@ -1632,6 +1632,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "add register server ssh host alias user profile read-only operate admin deploy commands runbook notes ssh agent",
         },
         {
+          id: settingId("shield-servers-ssh-discovery"),
+          label: "Share local SSH config with agents",
+          scope: "host",
+          keywords:
+            "ssh config 1password ssh agent keys discover unregistered servers aliases proactive",
+        },
+        {
           id: settingId("server-projects"),
           label: "Bind a remote folder",
           scope: "host",

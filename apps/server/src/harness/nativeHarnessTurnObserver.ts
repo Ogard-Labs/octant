@@ -72,7 +72,7 @@ export interface NativeHarnessTurnObserverOptions {
    * Code: aliases, users, profiles, and runbook notes framed as context that
    * grants nothing.
    */
-  readonly serverContext?: (projectId: string | undefined) => string | undefined;
+  readonly serverContext?: (projectId: string | undefined, threadId?: string) => string | undefined;
   readonly uuid: () => string;
   readonly clock: () => string;
   /** The terminal shell Settings › Code names, which a Windows host's bash tool runs. */
@@ -117,7 +117,8 @@ export class NativeHarnessTurnObserver {
     const redirect = this.#redirects.get(scope.threadId);
     this.#redirects.delete(scope.threadId);
     const goal = this.#goalContext(scope.threadId);
-    const servers = scope.mode === "chat" ? undefined : this.#serverContext(scope.projectId);
+    const servers =
+      scope.mode === "chat" ? undefined : this.#serverContext(scope.projectId, scope.threadId);
     return [
       ...nativeHarnessInstructions(scope.mode, { windowsShell: this.#options.windowsShell?.() }),
       // Per-turn content, after the stable instructions, so the goal's
@@ -403,13 +404,13 @@ export class NativeHarnessTurnObserver {
     if (scope.mode === "chat" || this.#options.isHarnessProvider(scope.providerInstanceId)) {
       return [];
     }
-    const servers = this.#serverContext(scope.projectId);
+    const servers = this.#serverContext(scope.projectId, scope.threadId);
     return servers === undefined ? [] : [{ kind: "project-memory", text: servers }];
   }
 
-  #serverContext(projectId: string | undefined): string | undefined {
+  #serverContext(projectId: string | undefined, threadId: string): string | undefined {
     try {
-      return this.#options.serverContext?.(projectId);
+      return this.#options.serverContext?.(projectId, threadId);
     } catch {
       // Notes that cannot be read leave the turn without them; they never
       // gate one.

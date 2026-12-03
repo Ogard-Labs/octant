@@ -1,5 +1,9 @@
 import {
   decodeShieldServersCommand,
+  MAX_SHIELD_SERVERS,
+  ShieldServerAlias,
+  ShieldServerUser,
+  type DiscoveredSshHost,
   type ShieldServersCommand,
   type ShieldServersCommandResult,
   type ShieldServersRefusalReason,
@@ -17,6 +21,7 @@ import type {
   ShieldServerStore,
   ShieldServersChange,
 } from "./shieldServerStore";
+import type { LocalSshDiscoverySnapshot } from "./sshHostDiscovery";
 import type { ServerSshKeys } from "./sshKeyBrokerClient";
 
 const ROUTE = "/api/shield/servers";
@@ -36,12 +41,16 @@ export interface ShieldServerRouteDependencies {
     | "setProjectServers"
     | "clearProject"
     | "serverById"
+    | "localSshDiscovery"
+    | "setLocalSshDiscovery"
   >;
   /** The keys Octant keeps for servers that sign in with one; absent without a credential broker. */
   readonly sshKeys?: Pick<ServerSshKeys, "ensure" | "delete">;
   readonly projectExists: (projectId: string) => boolean;
   /** Whether the person's SSH agent socket is there for SSH sessions to use. */
   readonly sshAgentAvailable: () => boolean;
+  /** Metadata-only local SSH discovery (1Password/SSH agent, local `.pub` keys, `~/.ssh/config` aliases). */
+  readonly discoverLocalSsh?: () => LocalSshDiscoverySnapshot;
   readonly now?: () => number;
 }
 
@@ -143,28 +152,30 @@ export function createShieldServerRouteHandler(dependencies: ShieldServerRouteDe
     const keyedBefore = (
       command.kind === "set-project-servers" || command.kind === "clear-project-override"
         ? (dependencies.store.projectOverride(String(command.projectId)) ?? [])
-        : command.kind === "register-server"
+        : command.kind === "register-server" || command.kind === "set-local-ssh-discovery"
           ? []
           : [dependencies.store.serverById(String(command.serverId))]
     ).flatMap((server) => (server?.signIn === "octant-key" ? [String(server.serverId)] : []));
     const change: ShieldServersChange =
-      command.kind === "set-project-servers"
-        ? dependencies.store.setProjectServers({
-            projectId: String(command.projectId),
-            servers: command.servers,
-            principal,
-          })
-        : command.kind === "clear-project-override"
-          ? dependencies.store.clearProject({ projectId: String(command.projectId), principal })
-          : command.kind === "register-server"
-            ? dependencies.store.register({ server: command.server, principal })
-            : command.kind === "change-server"
-              ? dependencies.store.change({
-                  serverId: String(command.serverId),
-                  server: command.server,
-                  principal,
-                })
-              : dependencies.store.remove({ serverId: String(command.serverId), principal });
+      command.kind === "set-local-ssh-discovery"
+        ? dependencies.store.setLocalSshDiscovery({ enabled: command.enabled, principal })
+        : command.kind === "set-project-servers"
+          ? dependencies.store.setProjectServers({
+              projectId: String(command.projectId),
+              servers: command.servers,
+              principal,
+            })
+          : command.kind === "clear-project-override"
+            ? dependencies.store.clearProject({ projectId: String(command.projectId), principal })
+            : command.kind === "register-server"
+              ? dependencies.store.register({ server: command.server, principal })
+              : command.kind === "change-server"
+                ? dependencies.store.change({
+                    serverId: String(command.serverId),
+                    server: command.server,
+                    principal,
+                  })
+                : dependencies.store.remove({ serverId: String(command.serverId), principal });
     if (change.kind === "changed") await forgetUnusedKeys(dependencies, keyedBefore);
     const projectId =
       command.kind === "set-project-servers" || command.kind === "clear-project-override"
@@ -221,8 +232,32 @@ function view(
   dependencies: ShieldServerRouteDependencies,
   projectId: string | undefined,
 ): ShieldServersView {
+  const servers = dependencies.store.servers();
+  const discovery = dependencies.discoverLocalSsh?.();
+  const registeredAliases = new Set(servers.map((server) => server.alias.toLowerCase()));
+  const discoveredHosts: DiscoveredSshHost[] | undefined =
+    discovery === undefined
+      ? undefined
+      : discovery.hosts
+          .filter(
+            (host) =>
+              !registeredAliases.has(host.alias.toLowerCase()) &&
+              Schema.is(ShieldServerAlias)(host.alias),
+          )
+          .slice(0, MAX_SHIELD_SERVERS)
+          .map((host) => ({
+            alias: host.alias,
+            ...(host.user !== undefined && Schema.is(ShieldServerUser)(host.user)
+              ? { user: host.user }
+              : {}),
+            ...(host.hostName !== undefined && host.hostName.length <= 253
+              ? { hostName: host.hostName }
+              : {}),
+          }));
+  const agentAvailable =
+    discovery !== undefined ? discovery.sshAgent !== "missing" : dependencies.sshAgentAvailable();
   return {
-    servers: dependencies.store.servers(),
+    servers,
     ...(projectId === undefined
       ? {}
       : {
@@ -231,7 +266,14 @@ function view(
             override: dependencies.store.projectOverride(projectId) ?? null,
           },
         }),
-    sshAgent: dependencies.sshAgentAvailable() ? "available" : "missing",
+    sshAgent: agentAvailable ? "available" : "missing",
+    localSshDiscovery: dependencies.store.localSshDiscovery(),
+    ...(discovery === undefined
+      ? {}
+      : {
+          sshAuth: { agent: discovery.sshAgent, localKeys: discovery.localKeys },
+          discoveredHosts,
+        }),
   };
 }
 

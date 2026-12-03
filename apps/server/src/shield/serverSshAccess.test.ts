@@ -334,6 +334,46 @@ describe.skipIf(!canRun)("a confined command reaching a registered server", () =
     expect(listed.stdout.trim().split("\n")).toHaveLength(1);
     expect(existsSync(access?.agentSocket ?? "")).toBe(false);
   }, 30_000);
+
+  it("proxies a server's resolved IdentityAgent even when the default person agent is absent", async () => {
+    const dir = mkdtempSync(join("/tmp", "octant-idag-"));
+    const upstreamSocket = join(dir, "op.sock");
+    const fakeAgent = createServer((client) => {
+      client.on("data", () => {
+        // SSH_AGENT_IDENTITIES_ANSWER with 0 keys
+        client.write(Buffer.from([0, 0, 0, 5, 12, 0, 0, 0, 0]));
+      });
+    });
+    await new Promise<void>((done) => fakeAgent.listen({ path: upstreamSocket }, () => done()));
+    try {
+      const access = await openServerSshAccessFor(
+        "ssh prod uptime",
+        dir,
+        [{ alias: "prod" as never, user: "deploy" as never }],
+        {
+          socketParent: dir,
+          personAgentSocket: () => undefined,
+          resolve: async () => ({
+            hostname: "127.0.0.1",
+            port: 2222,
+            hostKeyName: "prod",
+            knownHostsFiles: [],
+            proxied: false,
+            identityAgent: upstreamSocket,
+          }),
+          knownHostLines: async () => ["prod ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey"],
+        },
+      );
+      expect(access).toBeDefined();
+      expect(access?.agentSocket).toBeDefined();
+      const config = readFileSync(join(dir, "ssh", "config"), "utf8");
+      expect(config).toContain(`IdentityAgent "${access?.agentSocket ?? ""}"`);
+      await access?.close();
+    } finally {
+      await new Promise<void>((done) => fakeAgent.close(() => done()));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 async function freePort(): Promise<number> {
