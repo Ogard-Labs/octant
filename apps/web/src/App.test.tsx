@@ -1621,9 +1621,9 @@ describe("App", () => {
       expect(within(cluster).getByRole("button", { name: "Hide sidebar" }), leaving).toHaveFocus();
     }
 
-    // Hidden, the list itself leaves.
+    // Hidden, the list itself leaves, and its head's filter field with it.
     within(screen.getByRole("complementary", { name: "Octant sidebar" }))
-      .getByRole("button", { name: "Search" })
+      .getByRole("searchbox", { name: "Filter threads" })
       .focus();
     await toggle();
     expect(within(cluster).getByRole("button", { name: "Show sidebar" })).toHaveFocus();
@@ -7091,10 +7091,12 @@ describe("App", () => {
     expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
-    expect(within(sidebar).getByRole("button", { name: "Search" })).toHaveClass("window-no-drag");
-    expect(within(sidebar).getByRole("button", { name: "Search" })).toHaveClass(
-      "shell-icon-button",
-    );
+    // The head finds with a field, always shown, and starts with an icon button
+    // that opts out of the window's drag like every other control.
+    expect(within(sidebar).getByRole("searchbox", { name: "Filter threads" })).toBeVisible();
+    const newThread = sidebar.querySelector<HTMLElement>(".sidebar__new-thread");
+    expect(newThread).toHaveClass("window-no-drag");
+    expect(newThread).toHaveClass("shell-icon-button");
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
     ).toHaveClass("window-no-drag");
@@ -7177,9 +7179,8 @@ describe("App", () => {
     });
     expect(document.body).not.toHaveTextContent("/private/unvalidated-selection");
 
-    // Sidebar Search opens the in-place filter; Enter hands its text to the
+    // The head's filter field is always shown; Enter hands its text to the
     // one centered, mode-scoped thread finder.
-    await user.click(screen.getByRole("button", { name: "Search" }));
     await user.type(screen.getByRole("searchbox", { name: "Filter threads" }), "{Enter}");
     const search = await screen.findByRole("combobox", { name: "Search threads" });
     expect(search).toBeVisible();
