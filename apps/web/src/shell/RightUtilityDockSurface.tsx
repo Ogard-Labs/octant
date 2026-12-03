@@ -8,6 +8,7 @@ import { registerDockDropTarget, useDraggedDockTool, type DockDragPoint } from "
 import { DockToolIcon } from "./dockToolIcons";
 import { PageFavicon, type PageIconState } from "./PageFavicon";
 import { PanelTab, PanelTabStrip } from "./PanelTabs";
+import { useEnvironmentCardHost } from "./environmentCardHost";
 import { FloatingEnvironment } from "./FloatingEnvironment";
 import { IconButton } from "./IconButton";
 import {
@@ -193,6 +194,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const dropShield = useRef<HTMLDivElement>(null);
   const [dropZone, setDropZone] = useState<"beside" | "below" | "replace">();
   const root = useRef<HTMLDivElement>(null);
+  const cardHost = useEnvironmentCardHost();
   // Hiding a tile or closing a tool unmounts the control that held keyboard
   // focus; the tool's button at the sheet's corner takes it, so the keyboard keeps
   // its place.
@@ -209,9 +211,12 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       // closes; anywhere the person has since put it, it stays.
       const wantedCard = refocus.card;
       const takeCard = () => {
-        const card = root.current?.querySelector<HTMLElement>(
-          `[data-dock-card="${wantedCard}"] .dock-mini-card__action`,
-        );
+        // The shelf is drawn inside the floating Environment card, which the
+        // shell hosts outside this dock's root; with no host it stays in root.
+        const selector = `[data-dock-card="${wantedCard}"] .dock-mini-card__action`;
+        const card =
+          cardHost?.querySelector<HTMLElement>(selector) ??
+          root.current?.querySelector<HTMLElement>(selector);
         const current = document.activeElement;
         const free =
           current === null ||

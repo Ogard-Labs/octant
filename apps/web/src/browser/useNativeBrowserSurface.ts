@@ -71,6 +71,58 @@ export function rectClearOfResizeGuard(
     : { left: rect.left, top: from, right: rect.right, bottom: to };
 }
 
+/** How far a native page stays from the floating Environment card's left edge. */
+export const NATIVE_SURFACE_CARD_GAP_PX = 8;
+
+type Rect = {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+};
+
+/**
+ * A native page is a window-level view that DOM cannot cover, so the floating
+ * Environment card, which stands over the last tool column, would be hidden
+ * under a Browser page. While the card overlaps the page's rectangle the page
+ * gives way: it ends the gap before the card's left edge, and the rest of the
+ * column shows its own fill. A card as wide as the page leaves no side to give
+ * way on, so the page starts below it instead.
+ */
+export function rectClearOfEnvironmentCard(rect: Rect, card: Rect | undefined) {
+  if (card === undefined) return rect;
+  const overlaps =
+    card.left < rect.right &&
+    card.right > rect.left &&
+    card.top < rect.bottom &&
+    card.bottom > rect.top;
+  if (!overlaps) return rect;
+  const right = card.left - NATIVE_SURFACE_CARD_GAP_PX;
+  if (right - rect.left >= 1) {
+    return { left: rect.left, top: rect.top, right, bottom: rect.bottom };
+  }
+  const top = card.bottom + NATIVE_SURFACE_CARD_GAP_PX;
+  if (rect.bottom - top < 1) return rect;
+  return { left: rect.left, top, right: rect.right, bottom: rect.bottom };
+}
+
+let environmentCard: HTMLElement | undefined;
+
+/**
+ * The floating Environment card's element while it is on screen. Its mounting,
+ * unmounting and resizing move the native page's edge, so each says so.
+ */
+export function setNativeSurfaceEnvironmentCard(next: HTMLElement | undefined): void {
+  if (environmentCard === next) return;
+  environmentCard = next;
+  signalNativeSurfaceLayoutChange();
+}
+
+/** Where the card stands now, for a page to give way to; undefined while it is closed. */
+export function nativeSurfaceEnvironmentCardRect(): Rect | undefined {
+  return environmentCard?.getBoundingClientRect();
+}
+
 export function setNativeSurfaceResizeGuard(next: NativeSurfaceResizeGuard | undefined): void {
   if (resizeGuard?.axis === next?.axis && resizeGuard?.at === next?.at) return;
   resizeGuard = next;
@@ -191,7 +243,10 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
       contextId,
       threadId,
       bounds: boundsInsideViewport(
-        rectClearOfResizeGuard(element.getBoundingClientRect(), resizeGuard),
+        rectClearOfEnvironmentCard(
+          rectClearOfResizeGuard(element.getBoundingClientRect(), resizeGuard),
+          nativeSurfaceEnvironmentCardRect(),
+        ),
         window.innerWidth,
         window.innerHeight,
       ),

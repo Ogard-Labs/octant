@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import {
   NATIVE_SURFACE_RESIZE_GUARD_PX,
+  NATIVE_SURFACE_CARD_GAP_PX,
+  rectClearOfEnvironmentCard,
   rectClearOfResizeGuard,
   setNativeSurfaceResizeGuard,
   signalNativeSurfaceLayoutChange,
@@ -376,5 +378,39 @@ describe("keeping a native page clear of a held divider", () => {
   it("leaves a page that is already clear, or a drag that is over, as it was", () => {
     expect(rectClearOfResizeGuard(rect, { axis: "x", at: 20 })).toEqual(rect);
     expect(rectClearOfResizeGuard(rect, undefined)).toBe(rect);
+  });
+});
+
+describe("giving way to the floating Environment card", () => {
+  const rect = { left: 100, top: 40, right: 700, bottom: 600 };
+
+  it("ends the page before the card's left edge where the card stands over its corner", () => {
+    const card = { left: 380, top: 48, right: 690, bottom: 300 };
+    expect(rectClearOfEnvironmentCard(rect, card)).toEqual({
+      ...rect,
+      right: 380 - NATIVE_SURFACE_CARD_GAP_PX,
+    });
+    expect(NATIVE_SURFACE_CARD_GAP_PX).toBe(8);
+  });
+
+  it("leaves a page the card does not touch, or no card, as it was", () => {
+    expect(
+      rectClearOfEnvironmentCard(rect, { left: 380, top: 48, right: 690, bottom: 300 }),
+    ).not.toBe(rect);
+    expect(rectClearOfEnvironmentCard(rect, { left: 720, top: 48, right: 1000, bottom: 300 })).toBe(
+      rect,
+    );
+    expect(rectClearOfEnvironmentCard(rect, { left: 380, top: 620, right: 690, bottom: 700 })).toBe(
+      rect,
+    );
+    expect(rectClearOfEnvironmentCard(rect, undefined)).toBe(rect);
+  });
+
+  it("starts the page below the card when the card covers the page's whole width", () => {
+    const card = { left: 90, top: 48, right: 710, bottom: 300 };
+    expect(rectClearOfEnvironmentCard(rect, card)).toEqual({
+      ...rect,
+      top: 300 + NATIVE_SURFACE_CARD_GAP_PX,
+    });
   });
 });

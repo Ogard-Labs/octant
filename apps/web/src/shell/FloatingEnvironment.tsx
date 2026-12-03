@@ -1,5 +1,9 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import {
+  setNativeSurfaceEnvironmentCard,
+  signalNativeSurfaceLayoutChange,
+} from "../browser/useNativeBrowserSurface";
 import { X } from "../ui/icons";
 import { useEnvironmentCardHost } from "./environmentCardHost";
 import { IconButton } from "./IconButton";
@@ -25,10 +29,28 @@ export interface FloatingEnvironmentProps {
 export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   const host = useEnvironmentCardHost();
   const titleId = useId();
+  const cardRef = useRef<HTMLElement>(null);
+  // A native Browser page cannot be covered by DOM, so it gives way to the
+  // card; it must hear when the card comes, goes or changes size.
+  useEffect(() => {
+    const element = cardRef.current;
+    if (element === null) return;
+    setNativeSurfaceEnvironmentCard(element);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(() => signalNativeSurfaceLayoutChange());
+    observer?.observe(element);
+    return () => {
+      observer?.disconnect();
+      setNativeSurfaceEnvironmentCard(undefined);
+    };
+  }, [host]);
   const card = (
     <section
       aria-labelledby={titleId}
       className="floating-environment"
+      ref={cardRef}
       data-shelf={props.shelf === true ? "true" : undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;

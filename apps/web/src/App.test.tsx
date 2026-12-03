@@ -6310,14 +6310,16 @@ describe("App", () => {
       await showRightUtilityDock(user);
       const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
       await openQuickDockTool(user, dock, "Environment");
-      await within(dock).findByRole("region", { name: "Environment details" });
+      // Environment floats over the stage in its own card, outside the dock.
+      const environment = await screen.findByRole("region", { name: "Environment" });
+      await within(environment).findByRole("region", { name: "Environment details" });
       // The dialog used to live inside the sidebar's own tree, so hiding the
       // sidebar took the move choice with it.
       await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
       expect(
         screen.queryByRole("complementary", { name: "Octant sidebar" }),
       ).not.toBeInTheDocument();
-      await user.click(within(dock).getByRole("button", { name: /Octant/ }));
+      await user.click(within(environment).getByRole("button", { name: /Octant/ }));
       const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
       expect(dialog).toBeVisible();
       const stop = within(dialog).queryByRole("radio", { name: "Stop and move now" });
@@ -6437,8 +6439,9 @@ describe("App", () => {
     await showRightUtilityDock(user);
     const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
     await openQuickDockTool(user, dock, "Environment");
-    await within(dock).findByRole("region", { name: "Environment details" });
-    await user.click(within(dock).getByRole("button", { name: /Octant/ }));
+    const environment = await screen.findByRole("region", { name: "Environment" });
+    await within(environment).findByRole("region", { name: "Environment details" });
+    await user.click(within(environment).getByRole("button", { name: /Octant/ }));
     const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
     await user.click(within(dialog).getByRole("radio", { name: "Stop and move now" }));
     await user.click(within(dialog).getByRole("button", { name: /Octant mirror/ }));
@@ -8605,7 +8608,7 @@ describe("App", () => {
     await screen.findByRole("region", { name: "Environment" });
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
 
-    // Environment is a section beside the tools, never a tile: its menu has
+    // Environment is a card over the stage, never a tile: its menu has
     // nothing to arrange and only closes it, and the tool stays where it is.
     await user.pointer({ target: bandTool("Environment"), keys: "[MouseRight]" });
     const close = await screen.findByRole("menuitem", { name: "Close Environment" });
@@ -8617,7 +8620,7 @@ describe("App", () => {
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
   });
 
-  it("stacks every tool a press opens and keeps Environment a section apart from them", async () => {
+  it("stacks every tool a press opens and keeps Environment a card apart from them", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(

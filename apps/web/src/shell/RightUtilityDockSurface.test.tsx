@@ -38,6 +38,7 @@ import {
   type ThreadUtilityDockState,
 } from "./rightUtilityDockSelection";
 import { DockMiniCard } from "./DockShelf";
+import { setEnvironmentCardHost } from "./environmentCardHost";
 import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 
 const browser = surface("browser");
@@ -486,6 +487,21 @@ describe("tool tiles in the right sidebar", () => {
           '.right-utility-dock__content > .dock-shelf [data-dock-card="browser"]',
         ) ?? document.querySelector('.right-utility-dock__content [data-dock-card="browser"]'),
       ).not.toBeNull();
+    });
+
+    it("opens the Environment card from the tray's button and leaves the keyboard on that button", async () => {
+      const user = userEvent.setup();
+      render(<TiledDock initial={opened("files")} />);
+      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+      await user.click(toolButton("Environment"));
+      expect(card()).toBeVisible();
+      expect(toolButton("Environment")).toHaveFocus();
+    });
+
+    it("draws the Environment card with the sheet's corners, not the float recipe's larger ones", () => {
+      expect(ruleBody(dockStylesheet, ".shell-frame__environment > .floating-environment")).toMatch(
+        /border-radius:\s*var\(--oct-radius-md\)/,
+      );
     });
 
     it("closes Environment from its Close button and hands the keyboard to the tray's Environment button", async () => {
@@ -1740,6 +1756,29 @@ describe("tool tiles in the right sidebar", () => {
       await arrange(user, "Terminal", "Minimise to card");
       await waitFor(() =>
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show Terminal" })),
+      );
+    });
+
+    it("moves keyboard focus to a minimised tool's card in the floating Environment card the shell hosts", async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <div data-testid="card-host" ref={setEnvironmentCardHost} />
+          <TiledDock
+            initial={showUtilityTabBeside(opened("environment", "terminal", "files"), "terminal")}
+          />
+        </>,
+      );
+      await arrange(user, "Terminal", "Minimise to card");
+      const host = screen.getByTestId("card-host");
+      // The card stands in the shell's host, outside the dock's own root.
+      await waitFor(() =>
+        expect(within(host).getByRole("button", { name: "Show Terminal" })).toBeVisible(),
+      );
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(host).getByRole("button", { name: "Show Terminal" }),
+        ),
       );
     });
 

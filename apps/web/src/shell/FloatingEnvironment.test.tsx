@@ -1,8 +1,17 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  nativeSurfaceEnvironmentCardRect,
+  rectClearOfEnvironmentCard,
+} from "../browser/useNativeBrowserSurface";
 import { setEnvironmentCardHost } from "./environmentCardHost";
 import { FloatingEnvironment } from "./FloatingEnvironment";
+
+/** The rectangle a native page would take, given the card the shell last registered. */
+function pageAround(page: { left: number; top: number; right: number; bottom: number }) {
+  return rectClearOfEnvironmentCard(page, nativeSurfaceEnvironmentCardRect());
+}
 
 afterEach(() => {
   act(() => setEnvironmentCardHost(null));
@@ -92,5 +101,19 @@ describe("the floating Environment card", () => {
     expect(within(place).getByRole("region", { name: "Environment" })).toBeVisible();
     expect(container.querySelector(".floating-environment")).toBeNull();
     place.remove();
+  });
+
+  it("makes a native page give way to it while it is on screen, and stops when it closes", () => {
+    const { unmount } = render(
+      <FloatingEnvironment onClose={vi.fn()}>
+        <p>Checkout facts</p>
+      </FloatingEnvironment>,
+    );
+    const card = screen.getByRole("region", { name: "Environment" });
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue(new DOMRect(380, 48, 310, 252));
+    const page = { left: 100, top: 40, right: 700, bottom: 600 };
+    expect(pageAround(page)).toEqual({ ...page, right: 372 });
+    unmount();
+    expect(pageAround(page)).toBe(page);
   });
 });

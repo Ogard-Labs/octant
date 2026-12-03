@@ -82,6 +82,12 @@
   pointer-events: auto;
 }
 
+/* The float recipe in components.css loads last and sets the large corner; the
+   card takes the sheet's, so its rule stands one class above it. */
+.shell-frame__environment > .floating-environment {
+  border-radius: var(--oct-radius-md);
+}
+
 .floating-environment__head {
   display: flex;
   height: var(--oct-pane-header-h);
