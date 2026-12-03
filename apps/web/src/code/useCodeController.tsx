@@ -3741,6 +3741,7 @@ export function useCodeController(options: CodeControllerOptions) {
       turnAbort.current = controller;
       const assistantId = globalThis.crypto.randomUUID();
       let optimisticAdded = false;
+      let acceptedByHost = false;
       const rollbackOptimisticUserMessage = () => {
         if (!optimisticAdded) return;
         optimisticAdded = false;
@@ -3789,6 +3790,9 @@ export function useCodeController(options: CodeControllerOptions) {
         });
         if (controller.signal.aborted) {
           rollbackOptimisticUserMessage();
+          if (started.kind !== "provider-turn-state" || started.state !== "running") {
+            restoreFailedPrompt();
+          }
           return false;
         }
         if (started.kind === "operation-failed") {
@@ -3826,6 +3830,7 @@ export function useCodeController(options: CodeControllerOptions) {
         // The running turn's identity is what Stop names, so a Stop that lands
         // after this turn is replaced cannot stop the next one.
         optimisticAdded = false;
+        acceptedByHost = true;
         sentTurnStreaming.current = String(operationId);
         activeTurnOperations.current.set(String(view.thread.id), {
           operationId,
@@ -4103,7 +4108,10 @@ export function useCodeController(options: CodeControllerOptions) {
         return true;
       } catch (error) {
         rollbackOptimisticUserMessage();
-        if (controller.signal.aborted) return false;
+        if (controller.signal.aborted) {
+          if (!acceptedByHost) restoreFailedPrompt();
+          return false;
+        }
         const failure = codeFailure(error);
         setTurnStatus("failed");
         setTurnError(failure.message);

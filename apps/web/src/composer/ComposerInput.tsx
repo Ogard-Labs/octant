@@ -594,12 +594,12 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         }
       | undefined
     >(undefined);
-    const inReactInputRef = useRef(false);
 
-    // React's synthetic `onInput` is already a discrete synchronous update, so
-    // calling `flushSync` inside it forces a redundant nested commit on every
-    // keystroke. Keep `flushSync` only for native DOM listeners (`beforeinput`,
-    // `compositionend`, programmatic replacements) outside React's batching.
+    // React re-renders a controlled text field synchronously after each change,
+    // so its caller's state is current before the next key arrives; the prompt
+    // reports its changes the same way, or an Enter right after typing would
+    // send the draft as it was before. Batch `onChange` and `tick` into one
+    // `flushSync` so each keystroke triggers one commit instead of two.
     const report = (root: ComposerInputElement, typed = true, withTick = false) => {
       // Only the person's own edits come through here: typing, paste, cut, undo,
       // and dictation. A value a caller writes does not, and undoing back to one
@@ -612,11 +612,6 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         noteTypedComposerText(scopeRef.current, modelRef.current);
       } else {
         composerTextReplaced(scopeRef.current, modelRef.current);
-      }
-      if (inReactInputRef.current) {
-        onChangeRef.current?.({ target: root, currentTarget: root });
-        if (withTick) tick();
-        return;
       }
       flushSync(() => {
         onChangeRef.current?.({ target: root, currentTarget: root });
@@ -1408,12 +1403,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         const deleteHeld =
           event.nativeEvent instanceof InputEvent &&
           event.nativeEvent.inputType.startsWith("delete");
-        inReactInputRef.current = true;
-        try {
-          commitDomInput(root, { deleteHeld });
-        } finally {
-          inReactInputRef.current = false;
-        }
+        commitDomInput(root, { deleteHeld });
       },
     });
 

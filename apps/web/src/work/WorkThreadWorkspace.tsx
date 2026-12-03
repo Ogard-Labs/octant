@@ -2519,7 +2519,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         const staged = images.filesForSend();
         const fileMentionPaths = [...fileMentions.selectedPaths];
         const threadMentionIds = await threadMentions.resolveForSend();
-        const orderedAttachmentIds = await Promise.all(
+        const uploadResults = await Promise.allSettled(
           staged.map(async (file) => {
             const attachmentId = decodeWorkAttachmentId(globalThis.crypto.randomUUID());
             await turnClient.putAttachment({
@@ -2533,6 +2533,20 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             return attachmentId;
           }),
         );
+        const orderedAttachmentIds: WorkAttachmentId[] = [];
+        let firstUploadError: unknown = undefined;
+        let hasUploadError = false;
+        for (const result of uploadResults) {
+          if (result.status === "fulfilled") {
+            orderedAttachmentIds.push(result.value);
+          } else if (!hasUploadError) {
+            hasUploadError = true;
+            firstUploadError = result.reason;
+          }
+        }
+        if (hasUploadError) {
+          throw firstUploadError;
+        }
         if (enqueue) {
           if (currentThreadKeyRef.current !== sendingThreadId) {
             await discardUploadedAttachments();
