@@ -167,6 +167,7 @@ import {
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
 import {
+  buildAdmittedCodeTranscriptEntries,
   createCodeThreadLifecyclePort,
   formatPendingQuestionResponse,
 } from "../siblingThreads/threadLifecycleService";
@@ -2554,43 +2555,14 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                     }
                     return await stage(targetWindowId, targetThreadId, text);
                   },
-                  readTranscript: (targetThreadId) => {
-                    const turns =
+                  readTranscript: (targetThreadId) =>
+                    buildAdmittedCodeTranscriptEntries(
                       codeThreadTurns(
                         (page) => codeBoardEventStore.conversation(page),
                         targetThreadId,
-                      ) ?? [];
-                    const entries: Array<{
-                      readonly id: string;
-                      readonly role: string;
-                      readonly text: string;
-                      readonly kind?: string;
-                    }> = [];
-                    for (const turn of turns) {
-                      const promptText = codeEvidence.read(turn.prompt);
-                      if (promptText !== undefined && promptText.length > 0) {
-                        entries.push({
-                          id: `${String(turn.operationId)}:user`,
-                          role: "user",
-                          text: promptText,
-                          kind: "message",
-                        });
-                      }
-                      const assistantText = turn.assistant
-                        .map((part) => codeEvidence.read(part) ?? "")
-                        .filter((part) => part.length > 0)
-                        .join("\n");
-                      if (assistantText.length > 0) {
-                        entries.push({
-                          id: `${String(turn.operationId)}:assistant`,
-                          role: "assistant",
-                          text: assistantText,
-                          kind: "message",
-                        });
-                      }
-                    }
-                    return entries;
-                  },
+                      ) ?? [],
+                      (part) => codeEvidence.read(part),
+                    ),
                   ...(deps.threadQueueSlot === undefined
                     ? {}
                     : {

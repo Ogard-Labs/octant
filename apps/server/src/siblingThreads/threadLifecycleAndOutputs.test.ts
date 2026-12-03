@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   EventActor,
+  MAX_SIBLING_THREAD_WAIT_MS,
+  MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   decodeAggregateVersion,
   decodeCodeCheckoutId,
   decodeCodeOperationId,
@@ -36,6 +38,7 @@ import {
   type SiblingThreadSource,
 } from "./siblingThreadTools";
 import {
+  buildAdmittedCodeTranscriptEntries,
   createCodeThreadLifecyclePort,
   formatPendingQuestionResponse,
 } from "./threadLifecycleService";
@@ -2031,5 +2034,127 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     ).toMatchObject({ isError: true, result: { error: "reasoning-unsupported" } });
     expect(approvals).toHaveLength(approvalCount);
     expect(commands).toHaveLength(commandCount);
+  });
+
+  it("filters non-completed assistant turns and older turns in paginated transcripts and shares one bounded timeout across wait untilOutput phases", async () => {
+    // 1. buildAdmittedCodeTranscriptEntries matches createCodeThreadMentionDirectory:
+    //    only the tail MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES turns are considered,
+    //    and non-completed turns never leak partial/failed assistant output.
+    const turns = Array.from({ length: MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES + 2 }, (_, idx) => ({
+      operationId: `op-${idx}`,
+      status: idx === MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES + 1 ? "failed" : "completed",
+      prompt: `prompt-${idx}`,
+      assistant: [`answer-${idx}`],
+    }));
+    const entries = buildAdmittedCodeTranscriptEntries(turns, (part) => part);
+    const texts = entries.map((entry) => entry.text);
+    // Turns outside the admitted tail window are excluded.
+    expect(texts).not.toContain("prompt-0");
+    expect(texts).not.toContain("answer-0");
+    expect(texts).not.toContain("answer-1");
+    // Completed turns inside the window keep both prompt and assistant answer.
+    expect(texts).toContain("prompt-2");
+    expect(texts).toContain("answer-2");
+    // Non-completed turn keeps its prompt but excludes partial/failed assistant output.
+    const lastIdx = MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES + 1;
+    expect(texts).toContain(`prompt-${lastIdx}`);
+    expect(texts).not.toContain(`answer-${lastIdx}`);
+
+    // 2. wait with untilOutput shares one bounded timeout across both phases.
+    const waitTimeoutsSeen: number[] = [];
+    const targetRef = `${String(siblingThreadId)}@${String(projectId)}`;
+    const mockService = {
+      answer: async (arg: { readonly call: { readonly timeoutMs?: number } }) => {
+        // Simulate phase 1 consuming 45ms while waiting on the target.
+        if (arg.call.timeoutMs === 40 || arg.call.timeoutMs === 250) {
+          await new Promise((resolve) => setTimeout(resolve, 45));
+        }
+        return {
+          answer: { status: "waited" as const, reference: targetRef, state: "working" as const },
+          providerResult: { status: "waited", reference: targetRef, state: "working" },
+        };
+      },
+      admitTargetRead: async () => ({
+        status: "admitted" as const,
+        caller: { threadId, projectId },
+        target: { threadId: siblingThreadId, projectId },
+      }),
+      deliverStructuredRead: async () => ({
+        answer: { status: "waited" as const, reference: targetRef, state: "idle" as const },
+        providerResult: { status: "waited", reference: targetRef, state: "idle" },
+      }),
+    };
+    const mockLifecycle = {
+      search: async () => ({ result: {}, isError: false }),
+      readPaginated: async () => ({ result: {}, isError: false }),
+      launch: async () => ({ result: {}, isError: false }),
+      sendDirect: async () => ({ result: {}, isError: false }),
+      interrupt: async () => ({ result: {}, isError: false }),
+      organize: async () => ({ result: {}, isError: false }),
+      update: async () => ({ result: {}, isError: false }),
+      configure: async () => ({ result: {}, isError: false }),
+      transfer: async () => ({ result: {}, isError: false }),
+      queue: async () => ({ result: {}, isError: false }),
+      pendingRequests: async () => ({ result: {}, isError: false }),
+      attach: async () => ({ result: {}, isError: false }),
+      worktreeStatus: async () => ({ result: {}, isError: false }),
+      worktreeList: async () => ({ result: {}, isError: false }),
+      waitForOutput: async (arg: { readonly reference: string; readonly timeoutMs: number }) => {
+        waitTimeoutsSeen.push(arg.timeoutMs);
+        return { submitted: false };
+      },
+    };
+    const tools = createThreadsTools({
+      mode: "code",
+      windowId,
+      service: mockService as never,
+      source: {
+        thread: () => undefined,
+        projectThreads: () => [],
+        readTranscript: async () => [],
+      },
+      callerThreadId: String(threadId),
+      toolConstraints: [],
+      profileDisplayName: "Default",
+      readPosture: () => "full-access",
+      lifecycle: mockLifecycle,
+    });
+
+    // When phase 1 exhausts the 40ms timeout, phase 2 receives 0ms remaining.
+    await tools.execute({
+      name: SIBLING_THREADS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "wait",
+        reference: targetRef,
+        timeoutMs: 40,
+        untilOutput: true,
+      }),
+    });
+    expect(waitTimeoutsSeen[0]).toBe(0);
+
+    // When phase 1 uses part of a 250ms budget, phase 2 receives only the remaining time.
+    await tools.execute({
+      name: SIBLING_THREADS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "wait",
+        reference: targetRef,
+        timeoutMs: 250,
+        untilOutput: true,
+      }),
+    });
+    expect(waitTimeoutsSeen[1]).toBeLessThanOrEqual(215);
+    expect(waitTimeoutsSeen[1]).toBeGreaterThan(0);
+
+    // An oversized timeoutMs above MAX_SIBLING_THREAD_WAIT_MS is rejected by input validation.
+    const oversized = await tools.execute({
+      name: SIBLING_THREADS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "wait",
+        reference: targetRef,
+        timeoutMs: MAX_SIBLING_THREAD_WAIT_MS * 5,
+        untilOutput: true,
+      }),
+    });
+    expect(oversized.isError).toBe(true);
   });
 });

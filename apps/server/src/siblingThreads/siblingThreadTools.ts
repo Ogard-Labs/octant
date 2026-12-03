@@ -1855,6 +1855,8 @@ export function createThreadsTools(input: {
         if (call.operation === "read") readsThisTurn += 1;
         else waitsThisTurn += 1;
       }
+      const waitDeadlineMs =
+        call.operation === "wait" ? Date.now() + siblingThreadWaitMs(call.timeoutMs) : undefined;
       try {
         const outcome = await input.service.answer({
           callerThreadId,
@@ -1872,10 +1874,12 @@ export function createThreadsTools(input: {
           preAdmittedOutputRead !== undefined &&
           outcome.answer.status !== "refused"
         ) {
+          const remainingMs =
+            waitDeadlineMs === undefined ? 0 : Math.max(0, waitDeadlineMs - Date.now());
           const out = await lifecycle.waitForOutput(
             {
               reference: call.reference,
-              timeoutMs: call.timeoutMs ?? DEFAULT_SIBLING_THREAD_WAIT_MS,
+              timeoutMs: remainingMs,
             },
             signal,
           );
