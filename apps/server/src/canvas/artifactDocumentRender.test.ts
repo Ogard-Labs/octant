@@ -262,6 +262,33 @@ describe("rendering a canvas as a document", () => {
     expect(html.body).toContain("Above 16.7 ms (60 Hz)");
   });
 
+  it("writes a negative bar's value under its foot, as the screen does, not above the baseline", () => {
+    const change = decodeCanvasBlock({
+      blockId: "change",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "bar",
+      valueLabels: true,
+      series: [
+        {
+          seriesId: "delta",
+          label: "Delta",
+          points: [
+            { x: "Up", y: 30 },
+            { x: "Down", y: -20 },
+          ],
+        },
+      ],
+    });
+    const html = renderArtifactHtml(definition([change]));
+    if (html.kind !== "rendered") throw new Error("expected a rendered document");
+    const baseline = Number(/<line [^>]*y1="([\d.]+)"[^>]*stroke="#bdbdbb"/.exec(html.body)?.[1]);
+    const textY = (text: string) =>
+      Number(new RegExp(`<text [^>]*y="([\\d.]+)"[^>]*>${text}</text>`).exec(html.body)?.[1]);
+    expect(textY("30")).toBeLessThan(baseline);
+    expect(textY("-20")).toBeGreaterThan(baseline);
+  });
+
   it("writes a metric's target and the side its value is on, and a review screenshot's badge and title", () => {
     const budgeted = decodeCanvasBlock({
       blockId: "date-grouping",

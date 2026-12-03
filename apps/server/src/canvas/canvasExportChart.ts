@@ -417,8 +417,14 @@ function cartesian(
         barEnds.set(`${String(seriesIndex)}:${String(index)}`, { x: x + width / 2, top: from });
         const written = formatCanvasChartReading(value, block);
         if (block.valueLabels === true && written.length * 6 <= band / groups) {
+          // A bar below the baseline ends at its foot, so its value is written
+          // under it, as the screen writes it.
+          const downward = !stacked && y(value) > base;
           parts.push(
-            svgText(x + width / 2, from - 4, label(written), { anchor: "middle", size: 11 }),
+            svgText(x + width / 2, downward ? to + 12 : from - 4, label(written), {
+              anchor: "middle",
+              size: 11,
+            }),
           );
         }
       });

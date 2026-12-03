@@ -3,7 +3,6 @@ import {
   CANVAS_IMAGE_BLOCK_ASSET_ID,
   canvasImageBlockAssets,
   canvasImageBlockDrawsPicture,
-  canvasMetricTargetStanding,
   canvasTableRowCells,
   type CanvasBlock,
   type CanvasDefinition,
@@ -24,6 +23,7 @@ import { formatCanvasNumber } from "@octant/domain/canvas-number-format";
 import {
   canvasChartFlagReading,
   canvasChartFlaggingLine,
+  canvasMetricTargetStanding,
   formatCanvasChartReading,
 } from "@octant/domain/canvas-chart-readings";
 import {

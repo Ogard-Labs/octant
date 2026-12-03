@@ -1,10 +1,10 @@
 import "../../styles/canvas-inline.css";
-import {
-  canvasMetricTargetStanding,
-  type CanvasBlock,
-  type CanvasMetricDirection,
-  type CanvasNumberFormat,
+import type {
+  CanvasBlock,
+  CanvasMetricDirection,
+  CanvasNumberFormat,
 } from "@octant/contracts/canvas";
+import { canvasMetricTargetStanding } from "@octant/domain/canvas-chart-readings";
 import { ArrowDownRight, ArrowUpRight, Minus } from "../../ui/icons";
 import { Fragment, useId } from "react";
 import { formatCanvasValue, formatScalar } from "../canvasRuntime";
