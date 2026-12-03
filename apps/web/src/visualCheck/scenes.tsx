@@ -77,11 +77,13 @@ import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
+import { shellRenderers } from "./shellScenes";
 import { HomeCardsDashboard, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
-  readonly render: () => ReactNode;
+  /** Takes the theme the scene is drawn under, for a frame that opens a theme root of its own. */
+  readonly render: (theme: ThemeSettings) => ReactNode;
   /**
    * The theme the scene is drawn under, made from the plain one every other
    * scene takes (no glass washes and no ground).
@@ -811,11 +813,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),
+  ...shellRenderers(() => <ThreadScene />),
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
   ...SURFACE_RENDERERS,
-  // The rail with the pointer resting on Search: the compact tooltip beside
-  // the face, with its shortcut.
+  // The rail with the pointer resting on Home: the compact tooltip beside the
+  // face.
   { id: "tooltip-rail", render: () => <RailScene /> },
 ];
 

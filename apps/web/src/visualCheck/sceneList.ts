@@ -25,6 +25,13 @@ export interface SceneMeta {
   /** The scene is also drawn at 760 wide, where its table or panel reflows. */
   readonly narrow?: boolean;
   /**
+   * The scene is drawn at 1600 wide instead of 1280: the whole window with the
+   * sidebar, a thread, Environment and a tool all open. At 1280 the tool's
+   * column is 280px, narrower than the controls at the window's corner, and
+   * its bar is drawn squeezed under them (measured 2026-12-03).
+   */
+  readonly full?: boolean;
+  /**
    * How far a colour channel may move before a pixel counts as changed, when
    * the scene needs a finer eye than the check's default. The ground scenes
    * do: the ASCII field inks at most 38 of 255 and sits under a half-opacity
@@ -169,12 +176,20 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "review-pane", narrow: true },
   { id: "browser-pane", narrow: true },
-  { id: "tooltip-rail", hover: "button[aria-label^='Search']", waitFor: ".rail-usage-ring" },
+  { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
+  // The whole window, once in each state its frame takes; see shellScenes.tsx.
+  { id: "shell-open", full: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-collapsed", waitFor: ".rail-usage-ring" },
+  { id: "shell-collapsed-plain", waitFor: ".rail-usage-ring" },
+  { id: "shell-hidden-no-rail", waitFor: ".open-in-menu__trigger" },
+  { id: "shell-open-no-rail", waitFor: ".open-in-menu__trigger" },
+  { id: "shell-reader", waitFor: ".rail-usage-ring" },
 ];
 
-/** The two window sizes a scene is drawn at. */
+/** The window sizes a scene is drawn at: wide, and narrow or full where it asks. */
 export const WIDE = { width: 1280, height: 800 } as const;
 export const NARROW = { width: 760, height: 900 } as const;
+export const FULL = { width: 1600, height: 1000 } as const;
 
 export type UpdateMode = "off" | "changed" | "all";
 
@@ -226,13 +241,15 @@ export function visualShard(value: string | undefined): VisualShard | undefined 
 export function visualShots(shard?: VisualShard): ReadonlyArray<VisualShot> {
   const all = SCENE_LIST.flatMap((scene) =>
     (["light", "dark"] as const).flatMap((scheme) =>
-      [WIDE, ...(scene.narrow === true ? [NARROW] : [])].map((size) => ({
-        name: `${scene.id}-${scheme}-${String(size.width)}`,
-        scene: scene.id,
-        scheme,
-        size,
-        tolerance: scene.tolerance ?? CHANNEL_TOLERANCE,
-      })),
+      (scene.full === true ? [FULL] : [WIDE, ...(scene.narrow === true ? [NARROW] : [])]).map(
+        (size) => ({
+          name: `${scene.id}-${scheme}-${String(size.width)}`,
+          scene: scene.id,
+          scheme,
+          size,
+          tolerance: scene.tolerance ?? CHANNEL_TOLERANCE,
+        }),
+      ),
     ),
   );
   return shard === undefined
