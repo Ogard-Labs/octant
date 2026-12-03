@@ -25,7 +25,7 @@ export function browserUsePluginManifest(): ExtensionPackageManifest {
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
       platforms: ["macos", "linux", "windows"],
-      modes: ["work", "code"],
+      modes: ["chat", "work", "code"],
       providerFamilies: [],
     },
     declaredCapabilities: ["browser"],

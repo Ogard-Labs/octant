@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { crc32 } from "@octant/domain";
-import type { BrowserActionRequest, BrowserContextId } from "@octant/contracts";
+import {
+  MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
+  type BrowserActionRequest,
+  type BrowserContextId,
+} from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   PlaywrightBrowserRuntime,
@@ -619,7 +623,7 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(pages[0]!.screenshot).toHaveBeenCalledOnce();
     expect(pages[0]!.screenshot).toHaveBeenCalledWith({
       type: "jpeg",
-      quality: 35,
+      quality: 85,
       scale: "css",
     });
     expect(observed.screenshotDataUrl).toBe("data:image/jpeg;base64,AQID");
@@ -628,43 +632,52 @@ describe("PlaywrightBrowserRuntime", () => {
   it("recompresses screenshots against the provider-visible data URL envelope", async () => {
     const { pages, runtime } = harness();
     vi.mocked(pages[0]!.screenshot)
-      .mockResolvedValueOnce(new Uint8Array(42 * 1024))
-      .mockResolvedValueOnce(new Uint8Array(30 * 1024));
+      .mockResolvedValueOnce(new Uint8Array(1_200 * 1024))
+      .mockResolvedValueOnce(new Uint8Array(400 * 1024));
     await runtime.createContext(firstId, policy, new AbortController().signal);
 
     const observed = await runtime.act(firstId, action("screenshot"), new AbortController().signal);
 
     expect(pages[0]!.screenshot).toHaveBeenNthCalledWith(1, {
       type: "jpeg",
-      quality: 35,
+      quality: 85,
       scale: "css",
     });
     expect(pages[0]!.screenshot).toHaveBeenNthCalledWith(2, {
       type: "jpeg",
-      quality: 8,
+      quality: 65,
       scale: "css",
     });
-    expect(observed.screenshotDataUrl?.length).toBeLessThanOrEqual(54 * 1024);
+    expect(observed.screenshotDataUrl?.length).toBeLessThanOrEqual(
+      MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
+    );
   });
 
-  it("shrinks an oversized screenshot before giving up the shared envelope", async () => {
+  it("shrinks an oversized screenshot and restores the page viewport afterwards", async () => {
     const { pages, runtime } = harness();
     vi.mocked(pages[0]!.screenshot)
-      .mockResolvedValueOnce(new Uint8Array(48 * 1024))
-      .mockResolvedValueOnce(new Uint8Array(44 * 1024))
-      .mockResolvedValueOnce(new Uint8Array(30 * 1024));
+      .mockResolvedValueOnce(new Uint8Array(1_300 * 1024))
+      .mockResolvedValueOnce(new Uint8Array(1_250 * 1024))
+      .mockResolvedValueOnce(new Uint8Array(1_200 * 1024))
+      .mockResolvedValueOnce(new Uint8Array(400 * 1024));
     await runtime.createContext(firstId, policy, new AbortController().signal);
 
     const observed = await runtime.act(firstId, action("screenshot"), new AbortController().signal);
 
-    expect(observed.screenshotDataUrl?.length).toBeLessThanOrEqual(54 * 1024);
+    expect(observed.screenshotDataUrl?.length).toBeLessThanOrEqual(
+      MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
+    );
     expect(pages[0]!.setViewportSize).toHaveBeenNthCalledWith(1, {
       width: 960,
       height: 540,
     });
-    expect(pages[0]!.viewportSize()).toEqual({ width: 960, height: 540 });
-    expect(observed.viewport).toEqual({ width: 960, height: 540 });
-    expect(pages[0]!.screenshot).toHaveBeenCalledTimes(3);
+    expect(pages[0]!.setViewportSize).toHaveBeenNthCalledWith(2, {
+      width: 1280,
+      height: 720,
+    });
+    expect(pages[0]!.viewportSize()).toEqual({ width: 1280, height: 720 });
+    expect(observed.viewport).toEqual({ width: 1280, height: 720 });
+    expect(pages[0]!.screenshot).toHaveBeenCalledTimes(4);
   });
 
   it("suppresses provider-visible evidence when any frame contains a sensitive field", async () => {
@@ -1580,5 +1593,389 @@ describe("the browser-wide document guard", () => {
     ).rejects.toThrow("protocol unavailable");
     expect(vi.mocked(f.browser.close)).toHaveBeenCalled();
     expect(vi.mocked(f.browser.newContext)).not.toHaveBeenCalled();
+  });
+});
+
+describe("headless scoped page script inspection", () => {
+  const owner = {
+    windowId: "win-1" as never,
+    threadId: "thread-1" as never,
+  };
+
+  function prepareCommand(expectedUrl: string) {
+    return {
+      operation: "prepare" as const,
+      contextId: firstId,
+      owner,
+      expectedUrl,
+      source: "return 42;",
+      requiresClearPage: true,
+    };
+  }
+
+  it("refuses closed shadow roots, embed/object elements, and missing CDP coverage for scoped scripts", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, policy, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No fixture page");
+    await page.goto("https://example.com/page");
+
+    let domDocument: unknown = {
+      root: {
+        nodeName: "#document",
+        children: [{ nodeName: "HTML", children: [{ nodeName: "BODY", children: [] }] }],
+      },
+    };
+    const detach = vi.fn(async () => undefined);
+    page.context = () => ({
+      newCDPSession: vi.fn(async () => ({
+        send: vi.fn(async (method: string) => {
+          if (method === "DOM.getDocument") return domDocument;
+          if (method === "Page.getFrameTree")
+            return { frameTree: { frame: { id: "frame-1", loaderId: "loader-1" } } };
+          return {};
+        }),
+        detach,
+      })),
+    });
+
+    const clean = await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal);
+    expect(clean.status).toBe("prepared");
+    expect(detach).toHaveBeenCalledOnce();
+
+    domDocument = {
+      root: {
+        nodeName: "#document",
+        children: [
+          {
+            nodeName: "DIV",
+            shadowRoots: [{ nodeName: "#document-fragment", shadowRootType: "closed" }],
+          },
+        ],
+      },
+    };
+    expect(
+      await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal),
+    ).toEqual({
+      status: "refused",
+      effect: "none",
+      reason: "credential-or-frame-protected",
+    });
+
+    domDocument = {
+      root: {
+        nodeName: "#document",
+        children: [{ nodeName: "EMBED", attributes: ["src", "/widget"] }],
+      },
+    };
+    expect(
+      await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal),
+    ).toEqual({
+      status: "refused",
+      effect: "none",
+      reason: "credential-or-frame-protected",
+    });
+
+    domDocument = {
+      root: {
+        nodeName: "#document",
+        children: [{ nodeName: "OBJECT", attributes: ["data", "/widget"] }],
+      },
+    };
+    expect(
+      await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal),
+    ).toEqual({
+      status: "refused",
+      effect: "none",
+      reason: "credential-or-frame-protected",
+    });
+
+    delete page.context;
+    expect(
+      await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal),
+    ).toEqual({
+      status: "refused",
+      effect: "none",
+      reason: "credential-or-frame-protected",
+    });
+
+    await f.runtime.closeAll();
+  });
+
+  it("executes default headless scripts in an isolated CDP world, reports native V8 timeouts, and quarantines wedged executions", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, policy, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No fixture page");
+    await page.goto("https://example.com/page");
+
+    const calls: Array<{ readonly method: string; readonly params: unknown }> = [];
+    let evaluateBehavior: "ok" | "terminated" | "stall" = "ok";
+    let loaderId = "loader-1";
+    let releaseStalled: (() => void) | undefined;
+    const detach = vi.fn(async () => undefined);
+    page.context = () => ({
+      newCDPSession: vi.fn(async () => ({
+        send: vi.fn(async (method: string, params?: unknown) => {
+          calls.push({ method, params });
+          if (method === "Page.getFrameTree")
+            return { frameTree: { frame: { id: "frame-1", loaderId } } };
+          if (method === "Page.createIsolatedWorld") return { executionContextId: 99 };
+          if (method === "Runtime.evaluate") {
+            if (evaluateBehavior === "terminated") {
+              throw new Error("Execution was terminated");
+            }
+            if (evaluateBehavior === "stall") {
+              await new Promise<void>((resolve) => {
+                releaseStalled = resolve;
+              });
+              return { result: { value: '{"status":"completed"}' } };
+            }
+            return { result: { value: '{"status":"completed","value":42}' } };
+          }
+          return {};
+        }),
+        detach,
+      })),
+    });
+
+    // Default (isolated world): creates isolated world and passes contextId + native timeout.
+    const prepared1 = await f.runtime.runPageScript(
+      {
+        operation: "prepare",
+        contextId: firstId,
+        owner,
+        expectedUrl: "https://example.com/page",
+        source: "return 42;",
+        timeoutMs: 250,
+      },
+      signal,
+    );
+    expect(prepared1.status).toBe("prepared");
+    if (prepared1.status !== "prepared") throw new Error("expected prepared");
+    const exec1 = await f.runtime.runPageScript(
+      { operation: "execute", contextId: firstId, owner, planId: prepared1.planId },
+      signal,
+    );
+    expect(exec1).toEqual({ status: "completed", effect: "possible", valueJson: "42" });
+    expect(calls.some((c) => c.method === "Page.createIsolatedWorld")).toBe(true);
+    const evalCall1 = calls.find((c) => c.method === "Runtime.evaluate");
+    expect(evalCall1?.params).toMatchObject({ contextId: 99, timeout: 250 });
+
+    // Explicit mainWorld: true omits Page.createIsolatedWorld and contextId.
+    calls.length = 0;
+    const preparedMain = await f.runtime.runPageScript(
+      {
+        operation: "prepare",
+        contextId: firstId,
+        owner,
+        expectedUrl: "https://example.com/page",
+        source: "return 42;",
+        mainWorld: true,
+        timeoutMs: 300,
+      },
+      signal,
+    );
+    if (preparedMain.status !== "prepared") throw new Error("expected prepared");
+    await f.runtime.runPageScript(
+      { operation: "execute", contextId: firstId, owner, planId: preparedMain.planId },
+      signal,
+    );
+    expect(calls.some((c) => c.method === "Page.createIsolatedWorld")).toBe(false);
+    const evalMain = calls.find((c) => c.method === "Runtime.evaluate");
+    expect(evalMain?.params).toMatchObject({ timeout: 300 });
+    expect((evalMain?.params as Record<string, unknown>).contextId).toBeUndefined();
+
+    // Same-URL document reload between prepare and execute changes loaderId and refuses as stale.
+    calls.length = 0;
+    const preparedBeforeReload = await f.runtime.runPageScript(
+      {
+        operation: "prepare",
+        contextId: firstId,
+        owner,
+        expectedUrl: "https://example.com/page",
+        source: "return 1;",
+      },
+      signal,
+    );
+    expect(preparedBeforeReload.status).toBe("prepared");
+    if (preparedBeforeReload.status !== "prepared") throw new Error("expected prepared");
+    loaderId = "loader-2";
+    calls.length = 0;
+    expect(
+      await f.runtime.runPageScript(
+        {
+          operation: "execute",
+          contextId: firstId,
+          owner,
+          planId: preparedBeforeReload.planId,
+        },
+        signal,
+      ),
+    ).toEqual({ status: "refused", effect: "none", reason: "stale" });
+    expect(calls.some((c) => c.method === "Page.createIsolatedWorld")).toBe(false);
+    expect(calls.some((c) => c.method === "Runtime.evaluate")).toBe(false);
+
+    // Native V8 termination releases custody and reports timed-out.
+    evaluateBehavior = "terminated";
+    const preparedLoop = await f.runtime.runPageScript(
+      {
+        operation: "prepare",
+        contextId: firstId,
+        owner,
+        expectedUrl: "https://example.com/page",
+        source: "while (true) {}",
+        timeoutMs: 100,
+      },
+      signal,
+    );
+    if (preparedLoop.status !== "prepared") throw new Error("expected prepared");
+    expect(
+      await f.runtime.runPageScript(
+        { operation: "execute", contextId: firstId, owner, planId: preparedLoop.planId },
+        signal,
+      ),
+    ).toEqual({ status: "timed-out", effect: "possible" });
+
+    // Unresponsive evaluation invokes Runtime.terminateExecution, reports execution-uncertain,
+    // and quarantines the page so subsequent calls are refused.
+    vi.useFakeTimers();
+    try {
+      evaluateBehavior = "stall";
+      const preparedStall = await f.runtime.runPageScript(
+        {
+          operation: "prepare",
+          contextId: firstId,
+          owner,
+          expectedUrl: "https://example.com/page",
+          source: "while (true) {}",
+          timeoutMs: 50,
+        },
+        signal,
+      );
+      if (preparedStall.status !== "prepared") throw new Error("expected prepared");
+      const stallPromise = f.runtime.runPageScript(
+        { operation: "execute", contextId: firstId, owner, planId: preparedStall.planId },
+        signal,
+      );
+      await vi.advanceTimersByTimeAsync(2_100);
+      expect(await stallPromise).toEqual({ status: "execution-uncertain", effect: "possible" });
+      expect(calls.some((c) => c.method === "Runtime.terminateExecution")).toBe(true);
+      expect(
+        await f.runtime.runPageScript(
+          {
+            operation: "prepare",
+            contextId: firstId,
+            owner,
+            expectedUrl: "https://example.com/page",
+            source: "return 1;",
+          },
+          signal,
+        ),
+      ).toEqual({ status: "refused", effect: "none", reason: "stale" });
+      releaseStalled?.();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    await f.runtime.closeAll();
+  });
+
+  it("moves the caret to the end before inserting text when typing with clear: false", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, policy, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No fixture page");
+    await page.goto("https://example.com/form");
+
+    const order: string[] = [];
+    page.click = vi.fn(async () => {
+      order.push("click");
+    });
+    let caretResult = true;
+    page.locator = vi.fn(() => ({
+      evaluate: vi.fn(async (fn: unknown) => {
+        if (String(fn).includes("setSelectionRange")) {
+          order.push(caretResult ? "move-caret-end" : "move-caret-fallback");
+          return caretResult as never;
+        }
+        return false as never;
+      }),
+      waitFor: vi.fn(async () => undefined),
+    }));
+    page.keyboard.insertText = vi.fn(async (text: string) => {
+      order.push(`insert:${text}`);
+    });
+    page.keyboard.press = vi.fn(async (key: string) => {
+      order.push(`press:${key}`);
+    });
+
+    await f.runtime.act(
+      firstId,
+      { kind: "type", target: "#note", value: " suffix", clear: false },
+      signal,
+    );
+    expect(order).toEqual(["click", "move-caret-end", "insert: suffix"]);
+
+    // When setSelectionRange is unsupported (evaluate returns false), keyboard end chords run before insertText.
+    order.length = 0;
+    caretResult = false;
+    await f.runtime.act(
+      firstId,
+      { kind: "type", target: "#email", value: ".org", clear: false },
+      signal,
+    );
+    expect(order[0]).toBe("click");
+    expect(order[1]).toBe("move-caret-fallback");
+    expect(order.at(-1)).toBe("insert:.org");
+    expect(order.some((entry) => entry.startsWith("press:"))).toBe(true);
+    await f.runtime.closeAll();
+  });
+
+  it("observes the newly adopted popup tab and marks tabChanged when a click opens a popup", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, { ...policy, maxConcurrentTabs: 4 }, signal);
+    const opener = f.pages[0];
+    if (opener === undefined) throw new Error("No opener page");
+    await opener.goto("https://example.com/opener");
+
+    const popup = fakePage("popup");
+    await popup.goto("https://example.com/popup");
+    popup.evaluate = vi.fn(async (_expression: unknown, arg?: unknown) => {
+      if (
+        typeof arg === "object" &&
+        arg !== null &&
+        (arg as { mode?: string }).mode === "snapshot"
+      ) {
+        return {
+          mode: "snapshot",
+          snapshot: {
+            nodes: [{ kind: "element", role: "button", name: "Popup OK", ref: "e1", depth: 0 }],
+            refs: [{ ref: "e1", role: "button", name: "Popup OK", selector: "#ok", frames: [] }],
+            truncated: false,
+          },
+        } as never;
+      }
+      return false as never;
+    });
+    opener.click = vi.fn(async () => {
+      for (const listener of f.pageListeners) listener(popup);
+    });
+
+    const observed = await f.runtime.act(
+      firstId,
+      { kind: "click", target: "#open-popup", include: ["snapshot"] },
+      signal,
+    );
+    expect(observed.url).toBe("https://example.com/popup");
+    expect(observed.title).toBe("popup");
+    expect(observed.tabChanged).toBe(true);
+    expect(observed.snapshot).toContain("Popup OK");
+    expect(observed.snapshotRefs?.[0]?.name).toBe("Popup OK");
+    await f.runtime.closeAll();
   });
 });

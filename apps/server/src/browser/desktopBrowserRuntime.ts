@@ -443,8 +443,16 @@ export class DesktopBrowserRuntime implements BrowserRuntimePort {
             : { diagnosticsWarnings: request.diagnosticsWarnings }),
           ...(request.auditKind === undefined ? {} : { auditKind: request.auditKind }),
           ...(request.downloads === undefined ? {} : { downloads: request.downloads }),
+          ...(request.downloadLimits === undefined
+            ? {}
+            : { downloadLimits: request.downloadLimits }),
           ...(request.dialog === undefined ? {} : { dialog: request.dialog }),
           ...(request.pageTool === undefined ? {} : { pageTool: request.pageTool }),
+          ...(request.button === undefined ? {} : { button: request.button }),
+          ...(request.clickCount === undefined ? {} : { clickCount: request.clickCount }),
+          ...(request.pixelPoint === undefined ? {} : { pixelPoint: request.pixelPoint }),
+          ...(request.clear === undefined ? {} : { clear: request.clear }),
+          ...(request.values === undefined ? {} : { values: request.values }),
         },
       },
       signal,

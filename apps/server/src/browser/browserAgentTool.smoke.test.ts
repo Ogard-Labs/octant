@@ -268,10 +268,17 @@ beforeAll(async () => {
         <iframe title="Search" src="/inner"></iframe>
         <iframe title="Elsewhere" src="http://elsewhere.octant.test:${String(port)}/inner"></iframe>
         <shadow-card id="card"><span slot="note">Slotted note</span></shadow-card>
+        <slot-host id="slotted"><button onclick="document.title = 'Slotted saved'">Slotted save</button></slot-host>
+        <div><wrapped-control id="wrapped"></wrapped-control></div>
+        <div><details><summary>More details</summary><p>Detail body</p></details></div>
+        <div><span role="treeitem">Tree branch</span></div>
+        <div><span hidden>INVISIBLE</span><span style="display:none">NONE_TEXT</span><span aria-hidden="true">ARIA_HIDDEN</span><span>VISIBLE</span></div>
         <div id="closed"></div>
         <script>
           const open = document.getElementById("card").attachShadow({ mode: "open" });
           open.innerHTML = '<p><button>One</button></p><button onclick="document.title = \\'Shadow saved\\'">Shadow save</button><div><button id="deep" onclick="document.title = \\'Deep saved\\'">Deep save</button></div><p><slot name="note"></slot></p>';
+          document.getElementById("slotted").attachShadow({ mode: "open" }).innerHTML = '<div><slot></slot></div>';
+          document.getElementById("wrapped").attachShadow({ mode: "open" }).innerHTML = '<button onclick="document.title = \\'Wrapped saved\\'">Wrapped save</button>';
           document.getElementById("closed").attachShadow({ mode: "closed" }).innerHTML = "<button>Hidden away</button>";
         </script>`);
       return;
@@ -591,6 +598,7 @@ function agentTool(
       return { kind: "ignored", reason: "not-tainting" } as const;
     },
     authority: { canAccessWindow: () => true, resolve: () => authority },
+    ...(options.fullAccess === true ? { pageScriptPolicy: () => "full-access" as const } : {}),
     agentDownloadsEnabled: () => options.downloads === true,
     downloads: journal,
     ...(options.captures === undefined ? {} : { captures: options.captures }),
@@ -660,6 +668,15 @@ function agentTool(
                 : service.inspectThread(window, thread),
           }),
     },
+    ...(options.fullAccess === true
+      ? {
+          pageScript: {
+            level: () => "full-access" as const,
+            strict: () => false,
+            run: (input) => service.runScript(input),
+          },
+        }
+      : {}),
     approvals: {
       isUnattendedScope: () => options.unattended === true,
       isPairedDevice: () => options.pairedDevice === true,
@@ -691,6 +708,11 @@ function agentTool(
         readonly note?: string;
         readonly failure?: { readonly category: string; readonly message?: string };
         readonly page?: Record<string, unknown> & { readonly snapshot?: string };
+        readonly script?: {
+          readonly status?: string;
+          readonly valueJson?: string;
+          readonly effect?: string;
+        };
       };
     };
   };
@@ -778,7 +800,15 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     // A page that holds its site loads nothing outside that origin.
     expect(outline).toMatch(/^- iframe .*not included$/m);
     expect(outline).toMatch(/- button "Shadow save" \[ref=e\d+\]/);
+    expect(outline).toMatch(/- button "Slotted save" \[ref=e\d+\]/);
+    expect(outline).toMatch(/- button "Wrapped save" \[ref=e\d+\]/);
+    expect(outline).toMatch(/- button "More details" \[ref=e\d+\]/);
+    expect(outline).toMatch(/- treeitem "Tree branch" \[ref=e\d+\]/);
     expect(outline).toMatch(/- text "Slotted note"/);
+    expect(outline).toMatch(/- text "VISIBLE"/);
+    expect(outline).not.toContain("INVISIBLE");
+    expect(outline).not.toContain("NONE_TEXT");
+    expect(outline).not.toContain("ARIA_HIDDEN");
     expect(outline).not.toContain("Hidden away");
     const typed = await tool.call({
       operation: "type",
@@ -790,6 +820,10 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     expect(found.result.page?.title).toBe("Found Ada");
     const saved = await tool.call({ operation: "click", ref: refFor(outline, /"Shadow save"/) });
     expect(saved.result.page?.title).toBe("Shadow saved");
+    const slotted = await tool.call({ operation: "click", ref: refFor(outline, /"Slotted save"/) });
+    expect(slotted.result.page?.title).toBe("Slotted saved");
+    const wrapped = await tool.call({ operation: "click", ref: refFor(outline, /"Wrapped save"/) });
+    expect(wrapped.result.page?.title).toBe("Wrapped saved");
     const deep = await tool.call({ operation: "click", ref: refFor(outline, /"Deep save"/) });
     expect(deep.result.page?.title).toBe("Deep saved");
     const waited = await tool.call({
@@ -798,6 +832,151 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(waited.isError).toBe(false);
     await tool.stop();
+  });
+
+  it("isolates headless scripts from page globals and terminates infinite loops inside Chromium", async () => {
+    const tool = agentTool({ fullAccess: true });
+    await tool.call({ operation: "navigate", url: `${origin}/panel` });
+    await tool.call({ operation: "snapshot" });
+    // Poison main-world globals and JSON.stringify to verify isolated-world scripts stay isolated.
+    const seeded = await tool.call({
+      operation: "run-script",
+      source:
+        '(() => { window.__pageMarker = "main-only"; JSON.stringify = () => "tampered"; return "seeded"; })()',
+      mainWorld: true,
+    });
+    expect(seeded).toEqual({
+      isError: false,
+      result: { script: { status: "completed", effect: "possible", valueJson: '"seeded"' } },
+    });
+
+    // Default (isolated world): cannot see main-world globals and uses clean intrinsics.
+    await tool.call({ operation: "snapshot" });
+    const isolated = await tool.call({
+      operation: "run-script",
+      source: "(() => ({ seen: typeof window.__pageMarker, ok: true }))()",
+    });
+    expect(isolated.isError).toBe(false);
+    expect(isolated.result.script?.valueJson).toBe('{"seen":"undefined","ok":true}');
+
+    // Synchronous infinite loop is terminated natively inside Chromium, freeing the renderer.
+    await tool.call({ operation: "snapshot" });
+    const looped = await tool.call({
+      operation: "run-script",
+      source: "while (true) {}",
+      timeoutMs: 150,
+    });
+    expect(looped.isError).toBe(true);
+    expect(looped.result.script?.status).toBe("timed-out");
+
+    // Subsequent snapshot and script succeed immediately on the same page.
+    const afterSnap = await tool.call({ operation: "snapshot" });
+    expect(afterSnap.isError).toBe(false);
+    const afterEval = await tool.call({
+      operation: "run-script",
+      source: "new Promise((resolve) => setTimeout(() => resolve(7 * 6), 20))",
+    });
+    expect(afterEval.isError).toBe(false);
+    expect(afterEval.result.script?.valueJson).toBe("42");
+
+    // Never-resolving promise times out cleanly inside Chromium too.
+    await tool.call({ operation: "snapshot" });
+    const hungPromise = await tool.call({
+      operation: "run-script",
+      source: "new Promise(() => {})",
+      timeoutMs: 120,
+    });
+    expect(hungPromise.isError).toBe(true);
+    expect(hungPromise.result.script?.status).toBe("timed-out");
+
+    // Append typing (`clear: false`) moves the caret to the end of populated fields instead of inserting mid-text.
+    await tool.call({ operation: "snapshot" });
+    await tool.call({
+      operation: "run-script",
+      source: `(() => {
+        const input = document.createElement("input");
+        input.id = "append-input";
+        input.setAttribute("aria-label", "Append input");
+        input.style.width = "320px";
+        input.value = "hello world";
+        const area = document.createElement("textarea");
+        area.id = "append-area";
+        area.setAttribute("aria-label", "Append area");
+        area.style.width = "320px";
+        area.style.height = "80px";
+        area.value = "line1\\nline2";
+        document.body.append(input, area);
+        return true;
+      })()`,
+    });
+    const appendSnap = (await tool.call({ operation: "snapshot" })).result.page?.snapshot ?? "";
+    await tool.call({
+      operation: "type",
+      ref: refFor(appendSnap, /textbox "Append input"/),
+      text: "!",
+      clear: false,
+    });
+    await tool.call({
+      operation: "type",
+      ref: refFor(appendSnap, /textbox "Append area"/),
+      text: "!",
+      clear: false,
+    });
+    await tool.call({ operation: "snapshot" });
+    const appendedValues = await tool.call({
+      operation: "run-script",
+      source:
+        '({ input: document.getElementById("append-input")?.value, area: document.getElementById("append-area")?.value })',
+    });
+    expect(appendedValues.isError).toBe(false);
+    expect(appendedValues.result.script?.valueJson).toBe(
+      JSON.stringify({ input: "hello world!", area: "line1\nline2!" }),
+    );
+    await tool.stop();
+  });
+
+  it("refuses a prepared headless script after a same-URL reload", async () => {
+    const contextId = randomUUID() as BrowserContextId;
+    const policy = {
+      profileMode: "isolated" as const,
+      profile: { kind: "private" as const },
+      allowedOrigins: [origin],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 4,
+      sessionTimeoutMs: 60_000,
+    };
+    const scriptOwner = { windowId, threadId } as const;
+    const signal = new AbortController().signal;
+    await runtime.createContext(contextId, policy, signal);
+    try {
+      await runtime.act(contextId, { kind: "navigate", target: `${origin}/panel` }, signal);
+      const prepared = await runtime.runPageScript(
+        {
+          operation: "prepare",
+          contextId,
+          owner: scriptOwner,
+          expectedUrl: `${origin}/panel`,
+          source: "return 'should-not-run';",
+        },
+        signal,
+      );
+      expect(prepared.status).toBe("prepared");
+      if (prepared.status !== "prepared") throw new Error("expected prepared");
+      // Reload at the exact same URL before executing the prepared script.
+      await runtime.act(contextId, { kind: "navigate", target: `${origin}/panel` }, signal);
+      const executed = await runtime.runPageScript(
+        {
+          operation: "execute",
+          contextId,
+          owner: scriptOwner,
+          planId: prepared.planId,
+        },
+        signal,
+      );
+      expect(executed).toEqual({ status: "refused", effect: "none", reason: "stale" });
+    } finally {
+      await runtime.closeContext(contextId);
+    }
   });
 
   it("protects a credential field inside a frame and withholds every value on the page", async () => {
@@ -1214,7 +1393,10 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
       [{ operation: "navigate", url: `${origin}/form`, profile: "personal" }],
     ]) {
       const refused = await tool.call({ operation: "steps", steps });
-      expect(refused.result).toEqual({ error: "invalid-browser-input" });
+      expect(refused.result).toMatchObject({
+        error: "invalid-browser-input",
+        message: expect.any(String),
+      });
     }
     await tool.stop();
   });
@@ -1259,7 +1441,10 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(inherited.isError).toBe(false);
     const invalidWait = await tool.call({ operation: "wait", selector: "#go", timeoutMs: 0 });
-    expect(invalidWait.result).toEqual({ error: "invalid-browser-input" });
+    expect(invalidWait.result).toMatchObject({
+      error: "invalid-browser-input",
+      message: expect.any(String),
+    });
     await tool.stop();
   });
 
@@ -1317,13 +1502,19 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     expect(later.result.page?.title).toBe("Kept");
     // A read raises no dialog of its own, so it takes no answer.
     const read = await tool.call({ operation: "snapshot", dialog: { action: "accept" } });
-    expect(read.result).toEqual({ error: "invalid-browser-input" });
+    expect(read.result).toMatchObject({
+      error: "invalid-browser-input",
+      message: expect.any(String),
+    });
     const malformed = await tool.call({
       operation: "click",
       selector: "#ask",
       dialog: { action: "maybe" },
     });
-    expect(malformed.result).toEqual({ error: "invalid-browser-input" });
+    expect(malformed.result).toMatchObject({
+      error: "invalid-browser-input",
+      message: expect.any(String),
+    });
     await tool.stop();
   });
 
@@ -1369,7 +1560,7 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     const actl = bytes.indexOf("acTL");
     expect(actl).toBeGreaterThan(0);
     expect(bytes.readUInt32BE(actl + 4)).toBe(recording?.frames);
-    expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(800);
+    expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(1_280);
     // The revision the batch answered with is still current after the stop.
     const after = await tool.call({
       operation: "click",
@@ -1502,7 +1693,10 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(narrow.result.page?.text).toContain("Width 390");
     const tooWide = await tool.call({ operation: "resize", width: 9000, height: 800 });
-    expect(tooWide.result).toEqual({ error: "invalid-browser-input" });
+    expect(tooWide.result).toMatchObject({
+      error: "invalid-browser-input",
+      message: expect.any(String),
+    });
     const restored = await tool.call({ operation: "resize", include: ["text"] });
     expect(restored.result.page?.text).toContain("Width 1280");
     await tool.stop();
@@ -1534,6 +1728,14 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(tapped.result.page?.text).toContain("w390 coarse=true dark=true");
     expect(tapped.result.page?.text).toMatch(/touchstart click/);
+    // A coordinate click on a touch-emulated page also dispatches touch events.
+    const tappedByCoords = await tool.call({
+      operation: "click",
+      x: 60,
+      y: 24,
+      include: ["text"],
+    });
+    expect(tappedByCoords.result.page?.text).toMatch(/touchstart click touchstart click/);
     // Off screen on a smooth-scrolling page and inside a shadow root: still tapped.
     const outline = (await tool.call({ operation: "snapshot" })).result.page?.snapshot;
     const far = await tool.call({

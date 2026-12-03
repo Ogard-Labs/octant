@@ -3,6 +3,11 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { BrowserContextId, BrowserThreadId } from "./browserAutomation";
 import { WindowId } from "./shell";
 
+export const MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES = 32_768;
+export const MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES = 65_536;
+export const DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS = 5_000;
+export const MAX_BROWSER_PAGE_SCRIPT_TIMEOUT_MS = 15_000;
+
 export const BrowserPageScriptRefusalReason = Schema.Literals([
   "full-access-required",
   "plan-is-read-only",
@@ -18,7 +23,9 @@ export const BrowserPageScriptReceipt = Schema.Union([
   Schema.Struct({
     status: Schema.Literals(["completed", "truncated", "unsupported-result"]),
     effect: Schema.Literals(["none", "possible"]),
-    valueJson: Schema.optional(Schema.String.check(Schema.isMaxLength(24576))),
+    valueJson: Schema.optional(
+      Schema.String.check(Schema.isMaxLength(MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES)),
+    ),
   }),
   Schema.Struct({
     status: Schema.Literals([
@@ -51,9 +58,16 @@ export const BrowserPageScriptNativeCommand = Schema.Union([
     operation: Schema.Literal("prepare"),
     contextId: BrowserContextId,
     owner,
-    source: Schema.String.check(Schema.isMaxLength(8192)),
+    source: Schema.String.check(Schema.isMaxLength(MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES)),
     expectedUrl: Schema.String.check(Schema.isMaxLength(4096)),
     requiresClearPage: Schema.optional(Schema.Boolean),
+    awaitPromise: Schema.optional(Schema.Boolean),
+    timeoutMs: Schema.optional(
+      Schema.Int.check(
+        Schema.isBetween({ minimum: 50, maximum: MAX_BROWSER_PAGE_SCRIPT_TIMEOUT_MS }),
+      ),
+    ),
+    mainWorld: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     operation: Schema.Literals(["execute", "cancel"]),

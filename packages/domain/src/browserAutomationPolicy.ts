@@ -47,10 +47,15 @@ export function evaluateBrowserAction(
     return { kind: "denied", reason: `Browser context is ${context.state}, not active.` };
   }
   if (request.kind === "click") {
-    if ((request.target === undefined) === (request.point === undefined)) {
+    const targetCount =
+      (request.target !== undefined ? 1 : 0) +
+      (request.point !== undefined ? 1 : 0) +
+      (request.pixelPoint !== undefined ? 1 : 0);
+    if (targetCount !== 1) {
       return {
         kind: "denied",
-        reason: "Click action requires exactly one selector or normalized viewport point.",
+        reason:
+          "Click action requires exactly one selector, pixel point, or normalized viewport point.",
       };
     }
   }
@@ -71,8 +76,15 @@ export function evaluateBrowserAction(
   ) {
     return { kind: "denied", reason: `A ${request.kind} action requires an element.` };
   }
-  if (request.kind === "select" && request.value === undefined) {
+  if (
+    request.kind === "select" &&
+    request.value === undefined &&
+    (request.values === undefined || request.values.length === 0)
+  ) {
     return { kind: "denied", reason: "Select action requires the option to choose." };
+  }
+  if (request.kind === "dialog" && request.dialog === undefined) {
+    return { kind: "denied", reason: "Dialog action requires an accept or dismiss answer." };
   }
   if (request.kind === "drag" && request.destination === undefined) {
     return { kind: "denied", reason: "Drag action requires where to drop." };
@@ -259,7 +271,8 @@ export function remoteBrowserActionReach(kind: BrowserActionKind): BrowserPolicy
     kind === "resize" ||
     kind === "tab-open" ||
     kind === "tab-select" ||
-    kind === "tab-close"
+    kind === "tab-close" ||
+    kind === "dialog"
   ) {
     return { kind: "denied", reason: `A ${kind} action is not a remote action.` };
   }

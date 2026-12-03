@@ -1748,7 +1748,7 @@ describe.skipIf(chrome === undefined)(
       const actl = bytes.indexOf("acTL");
       expect(actl).toBeGreaterThan(0);
       expect(bytes.readUInt32BE(actl + 4)).toBe(recording.frames);
-      expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(800);
+      expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(1_280);
       // A stop with nothing running is empty, not an error.
       expect((await host.act(contextId, { kind: "record-stop" })).recording).toEqual({
         status: "empty",

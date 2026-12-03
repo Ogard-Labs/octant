@@ -5,6 +5,8 @@ import {
   MAX_PAIRED_BROWSER_FRAME_BYTES,
 } from "@octant/contracts/paired-browser-control";
 import {
+  MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES,
+  MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES,
   decodeBrowserPageScriptNativeCommand,
   decodeBrowserPageScriptPreparation,
 } from "@octant/contracts/browser-page-script";
@@ -81,6 +83,10 @@ const ROUTES = new Set([
 ]);
 /** A batch of cookies is larger than any other request, and is bounded by count too. */
 const IMPORT_BODY_LIMIT = 2 * 1_024 * 1_024;
+/** Page-script requests may carry up to 32 KiB of source plus JSON escaping and URL/owner envelope. */
+const PAGE_SCRIPT_BODY_LIMIT = 256 * 1_024;
+/** Page-script reply envelope bound allowing JSON-escaping overhead on a full 64 KiB result. */
+const MAX_PAGE_SCRIPT_REPLY_BYTES = MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES * 2 + 1_024;
 
 /** What the host reports on its own, kept until the server next asks. */
 interface BrokerEvents {
@@ -454,14 +460,15 @@ async function handleBrokerRequest(
       })();
       if (
         command === undefined ||
-        (command.operation === "prepare" && Buffer.byteLength(command.source, "utf8") > 8192)
+        (command.operation === "prepare" &&
+          Buffer.byteLength(command.source, "utf8") > MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES)
       )
         return failure("invalid-request", 400);
       const result = decodeBrowserPageScriptPreparation(
         await host.runPageScript(command, signal ?? request.signal),
       );
       const json = JSON.stringify(result);
-      if (Buffer.byteLength(json, "utf8") > 32768)
+      if (Buffer.byteLength(json, "utf8") > MAX_PAGE_SCRIPT_REPLY_BYTES)
         return Response.json({
           status: "truncated",
           effect: result.status === "prepared" ? "none" : result.effect,
@@ -629,7 +636,10 @@ async function jsonBody(request: Request): Promise<Record<string, unknown> | und
 }
 
 function bodyLimitFor(path: string | undefined): number {
-  return path?.split("?")[0] === "/v1/profiles/import-cookies" ? IMPORT_BODY_LIMIT : BODY_LIMIT;
+  const pathname = path?.split("?")[0];
+  if (pathname === "/v1/profiles/import-cookies") return IMPORT_BODY_LIMIT;
+  if (pathname === "/v1/contexts/page-script") return PAGE_SCRIPT_BODY_LIMIT;
+  return BODY_LIMIT;
 }
 
 function readBody(incoming: IncomingMessage, limit: number): Promise<Uint8Array | undefined> {
@@ -741,6 +751,11 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
     "downloadLimits",
     "pageTool",
     "startedBy",
+    "button",
+    "clickCount",
+    "pixelPoint",
+    "clear",
+    "values",
   ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (!(BrowserActionKind.literals as ReadonlyArray<unknown>).includes(value.kind)) return false;
@@ -749,6 +764,23 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
       (typeof value.target === "string" && value.target.length <= 4096)) &&
     (value.value === undefined ||
       (typeof value.value === "string" && value.value.length <= 65_536)) &&
+    (value.button === undefined ||
+      value.button === "left" ||
+      value.button === "right" ||
+      value.button === "middle") &&
+    (value.clickCount === undefined ||
+      (Number.isInteger(value.clickCount) &&
+        (value.clickCount as number) >= 1 &&
+        (value.clickCount as number) <= 3)) &&
+    (value.pixelPoint === undefined || isPixelPoint(value.pixelPoint)) &&
+    (value.clear === undefined || typeof value.clear === "boolean") &&
+    (value.values === undefined ||
+      (Array.isArray(value.values) &&
+        value.values.length >= 1 &&
+        value.values.length <= 64 &&
+        value.values.every(
+          (entry) => typeof entry === "string" && entry.length >= 1 && entry.length <= 1024,
+        ))) &&
     (value.point === undefined || isViewportPoint(value.point)) &&
     (value.deltaX === undefined || isBoundedDelta(value.deltaX)) &&
     (value.deltaY === undefined || isBoundedDelta(value.deltaY)) &&
@@ -831,6 +863,21 @@ function isExpectedElement(value: unknown): value is { role: string; name: strin
     value.role.length <= 64 &&
     typeof value.name === "string" &&
     value.name.length <= 512
+  );
+}
+
+function isPixelPoint(value: unknown): value is { readonly x: number; readonly y: number } {
+  return (
+    isRecord(value) &&
+    Object.keys(value).every((key) => key === "x" || key === "y") &&
+    typeof value.x === "number" &&
+    Number.isFinite(value.x) &&
+    value.x >= 0 &&
+    value.x <= 8192 &&
+    typeof value.y === "number" &&
+    Number.isFinite(value.y) &&
+    value.y >= 0 &&
+    value.y <= 8192
   );
 }
 

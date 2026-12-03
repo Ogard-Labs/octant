@@ -28,7 +28,7 @@ export async function askOneUsePageScriptPermission(input: {
   /** The page's URL as the agent last read it. */
   readonly expectedUrl: string | undefined;
   readonly source: string;
-  readonly expectedObservationRevision: number;
+  readonly expectedObservationRevision?: number;
   /** The page's site and profile approval for this thread, model and authority. */
   readonly bindingIsCurrent: () => boolean;
   readonly callerIsCurrent: () => boolean;
@@ -51,6 +51,8 @@ export async function askOneUsePageScriptPermission(input: {
   )
     return { status: "refused", reason: "script-needs-a-local-person" };
   if (!input.bindingIsCurrent()) return { status: "refused", reason: "browser-approval-required" };
+  const pinnedRevision = input.expectedObservationRevision ?? input.observe()?.revision;
+  if (pinnedRevision === undefined) return { status: "refused", reason: "browser-authority-stale" };
   const decision = await askWhilePageLives(input.pageHold, input.signal, (askSignal) =>
     approvals.request({
       windowId: input.windowId,
@@ -68,7 +70,7 @@ export async function askOneUsePageScriptPermission(input: {
     !input.callerIsCurrent() ||
     input.signal?.aborted === true ||
     reviewed?.url !== input.expectedUrl ||
-    reviewed?.revision !== input.expectedObservationRevision
+    reviewed?.revision !== pinnedRevision
   )
     return { status: "refused", reason: "browser-authority-stale" };
   return { status: "approved" };

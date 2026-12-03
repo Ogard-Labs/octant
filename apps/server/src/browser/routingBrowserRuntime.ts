@@ -118,7 +118,7 @@ export class RoutingBrowserRuntime implements BrowserRuntimePort {
 
   runPageScript: NonNullable<BrowserRuntimePort["runPageScript"]> = async (command, signal) => {
     const owner = this.#owned(command.contextId);
-    if (owner !== this.#native || owner.runPageScript === undefined)
+    if (owner.runPageScript === undefined)
       return { status: "refused", effect: "none", reason: "unavailable" };
     return owner.runPageScript(command, signal);
   };
