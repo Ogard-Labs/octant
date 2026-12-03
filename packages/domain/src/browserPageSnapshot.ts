@@ -1284,6 +1284,9 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
     nodes.push({ depth, role, name: clipped });
     return true;
   };
+  const hasShadowDescendant = (element: Element): boolean =>
+    element.shadowRoot !== null ||
+    Array.from(element.querySelectorAll("*")).some((descendant) => descendant.shadowRoot !== null);
   const visit = (element: Element, depth: number): void => {
     if (truncated) return;
     if (["script", "style", "noscript", "template", "svg", "head"].includes(element.localName)) {
@@ -1325,18 +1328,18 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
       if (role !== "listbox" && role !== "combobox") return;
       childDepth = depth + 1;
     } else if (role === "alert" || role === "status") {
-      if (element.querySelector(blockStructureSelector) === null) {
+      if (!hasShadowDescendant(element) && element.querySelector(blockStructureSelector) === null) {
         if (!emitText(depth, readableText(element), role)) return;
         return;
       }
     } else if (textBlockTags.has(element.localName)) {
-      if (element.querySelector(blockStructureSelector) === null) {
+      if (!hasShadowDescendant(element) && element.querySelector(blockStructureSelector) === null) {
         if (!emitText(depth, readableText(element))) return;
         return;
       }
     } else if (
       leafContainerTags.has(element.localName) &&
-      element.shadowRoot === null &&
+      !hasShadowDescendant(element) &&
       element.querySelector(blockStructureSelector) === null &&
       element.querySelector("div") === null
     ) {

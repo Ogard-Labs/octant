@@ -19,6 +19,7 @@ import {
   describeUnmetWait,
   dialogType,
   formatBrowserPageSnapshot,
+  isBrowserCredentialFieldAttributes,
   readFramedBrowserSnapshot,
   splitBrowserFrameTarget,
   waitSatisfied,
@@ -666,7 +667,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       return { status: "refused", effect: "none", reason: "stale" };
     }
     if (command.requiresClearPage === true) {
-      if (page.frames().length > 1 || (await sensitiveDocument(page))) {
+      if (!(await headlessScriptPageIsClear(page, signal))) {
         return { status: "refused", effect: "none", reason: "credential-or-frame-protected" };
       }
     }
@@ -2500,6 +2501,133 @@ async function recordedTabFacts(page: PlaywrightPagePort): Promise<RecordedTabFa
     ...(url === "" || url === "about:blank" ? {} : { url: bounded(url, 4096) }),
     ...(title.trim() === "" ? {} : { title: bounded(title, 1024) }),
   };
+}
+
+async function headlessScriptPageIsClear(
+  page: PlaywrightPagePort,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (signal.aborted || page.frames().length > 1) return false;
+  const opening = page.context?.().newCDPSession(page);
+  if (opening === undefined) return false;
+  let session: PlaywrightProtocolSessionPort | undefined;
+  let finished = false;
+  const release = (value: PlaywrightProtocolSessionPort) => {
+    void value.detach?.().catch(() => undefined);
+  };
+  const opened = opening.then((value) => {
+    if (finished || signal.aborted) release(value);
+    else session = value;
+    return value;
+  });
+  try {
+    const active = await opened;
+    if (signal.aborted) return false;
+    const document = await active.send("DOM.getDocument", { depth: -1, pierce: true });
+    if (signal.aborted) return false;
+    return cdpDocumentIsClearForScript(document) && !(await sensitiveDocument(page));
+  } catch {
+    return false;
+  } finally {
+    finished = true;
+    const active = session;
+    session = undefined;
+    if (active !== undefined) release(active);
+  }
+}
+
+function isProtocolRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Inspect native DOM structure via CDP for scoped headless scripts. Missing
+ * protocol coverage, closed shadow roots, embedded plugins/frames, or
+ * credential fields refuse closed rather than guessing.
+ */
+function cdpDocumentIsClearForScript(value: unknown): boolean {
+  if (!isProtocolRecord(value) || !isProtocolRecord(value.root)) return false;
+  const pending: unknown[] = [value.root];
+  let count = 0;
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (++count > 20_000 || !isProtocolRecord(node) || typeof node.nodeName !== "string") {
+      return false;
+    }
+    const upperTag = node.nodeName.toUpperCase();
+    if (
+      upperTag === "IFRAME" ||
+      upperTag === "FRAME" ||
+      upperTag === "EMBED" ||
+      upperTag === "OBJECT" ||
+      node.shadowRootType === "closed"
+    ) {
+      return false;
+    }
+    const attributes = node.attributes;
+    const rawContentEditable = Array.isArray(attributes)
+      ? (() => {
+          for (let index = 0; index + 1 < attributes.length; index += 2) {
+            const attrName: unknown = attributes[index];
+            const attrValue: unknown = attributes[index + 1];
+            if (
+              typeof attrName === "string" &&
+              attrName.toLowerCase() === "contenteditable" &&
+              typeof attrValue === "string"
+            ) {
+              return attrValue;
+            }
+          }
+          return null;
+        })()
+      : null;
+    const editable = rawContentEditable !== null && rawContentEditable.toLowerCase() !== "false";
+    if (upperTag === "INPUT" || upperTag === "TEXTAREA" || editable) {
+      if (
+        !Array.isArray(attributes) ||
+        attributes.some((entry) => typeof entry !== "string") ||
+        attributes.length % 2 !== 0
+      ) {
+        return false;
+      }
+      const attr = (wanted: string): string | null => {
+        for (let index = 0; index + 1 < attributes.length; index += 2) {
+          const attrName: unknown = attributes[index];
+          const attrValue: unknown = attributes[index + 1];
+          if (
+            typeof attrName === "string" &&
+            attrName.toLowerCase() === wanted &&
+            typeof attrValue === "string"
+          ) {
+            return attrValue;
+          }
+        }
+        return null;
+      };
+      if (
+        isBrowserCredentialFieldAttributes({
+          tagName: node.nodeName,
+          type: attr("type"),
+          autocomplete: attr("autocomplete"),
+          name: attr("name"),
+          id: attr("id"),
+          ariaLabel: attr("aria-label"),
+          contentEditable: rawContentEditable,
+        })
+      ) {
+        return false;
+      }
+    }
+    for (const field of ["children", "shadowRoots"] as const) {
+      const children = node[field];
+      if (children !== undefined) {
+        if (!Array.isArray(children)) return false;
+        pending.push(...children);
+      }
+    }
+    if (node.contentDocument !== undefined) return false;
+  }
+  return true;
 }
 
 async function sensitiveDocument(page: PlaywrightPagePort): Promise<boolean> {

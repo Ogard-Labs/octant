@@ -268,10 +268,12 @@ beforeAll(async () => {
         <iframe title="Search" src="/inner"></iframe>
         <iframe title="Elsewhere" src="http://elsewhere.octant.test:${String(port)}/inner"></iframe>
         <shadow-card id="card"><span slot="note">Slotted note</span></shadow-card>
+        <div><wrapped-control id="wrapped"></wrapped-control></div>
         <div id="closed"></div>
         <script>
           const open = document.getElementById("card").attachShadow({ mode: "open" });
           open.innerHTML = '<p><button>One</button></p><button onclick="document.title = \\'Shadow saved\\'">Shadow save</button><div><button id="deep" onclick="document.title = \\'Deep saved\\'">Deep save</button></div><p><slot name="note"></slot></p>';
+          document.getElementById("wrapped").attachShadow({ mode: "open" }).innerHTML = '<button onclick="document.title = \\'Wrapped saved\\'">Wrapped save</button>';
           document.getElementById("closed").attachShadow({ mode: "closed" }).innerHTML = "<button>Hidden away</button>";
         </script>`);
       return;
@@ -778,6 +780,7 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     // A page that holds its site loads nothing outside that origin.
     expect(outline).toMatch(/^- iframe .*not included$/m);
     expect(outline).toMatch(/- button "Shadow save" \[ref=e\d+\]/);
+    expect(outline).toMatch(/- button "Wrapped save" \[ref=e\d+\]/);
     expect(outline).toMatch(/- text "Slotted note"/);
     expect(outline).not.toContain("Hidden away");
     const typed = await tool.call({
@@ -790,6 +793,8 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     expect(found.result.page?.title).toBe("Found Ada");
     const saved = await tool.call({ operation: "click", ref: refFor(outline, /"Shadow save"/) });
     expect(saved.result.page?.title).toBe("Shadow saved");
+    const wrapped = await tool.call({ operation: "click", ref: refFor(outline, /"Wrapped save"/) });
+    expect(wrapped.result.page?.title).toBe("Wrapped saved");
     const deep = await tool.call({ operation: "click", ref: refFor(outline, /"Deep save"/) });
     expect(deep.result.page?.title).toBe("Deep saved");
     const waited = await tool.call({

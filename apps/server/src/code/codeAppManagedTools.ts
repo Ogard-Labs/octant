@@ -2020,55 +2020,20 @@ async function browserToolOne(
   const reclaims = replaying ? {} : browser;
   // Only a port that may take the page back asks the service to.
   const takesBack = !replaying && browser.takeBack !== undefined;
-  let snapshot = takenBack(
-    reclaims,
-    options.windowId,
-    threadId,
-    browser.inspectThread(options.windowId, threadId),
-  );
+  let snapshot =
+    input.operation === "status"
+      ? browser.inspectThread(options.windowId, threadId)
+      : takenBack(
+          reclaims,
+          options.windowId,
+          threadId,
+          browser.inspectThread(options.windowId, threadId),
+        );
   // Every question about the open page is withdrawn when that page ends.
   const pageHold = () => browser.holdForAsk?.(options.windowId, threadId);
   // While the person signs in, the page is theirs; see Work's tool.
-  if (snapshot.waitingForPerson !== undefined) {
+  if (snapshot.waitingForPerson !== undefined && input.operation !== "status") {
     return heldForPersonAnswer(snapshot.waitingForPerson);
-  }
-  if (input.operation === "status") {
-    const current = browser.inspectThread(options.windowId, threadId);
-    const active = current.context?.state === "active" ? current.context : undefined;
-    let tabs: ReadonlyArray<unknown> | undefined;
-    if (active !== undefined) {
-      const listRequest = browserToolAction({ operation: "tab-list" }, active);
-      if (listRequest !== undefined) {
-        const listed = await browser.act({
-          windowId: options.windowId,
-          threadId,
-          request: listRequest,
-          capturedBy: "agent",
-        });
-        tabs = listed.observation?.tabs;
-      }
-    }
-    return {
-      result: {
-        open: active !== undefined,
-        status: current.status,
-        ...(active?.presentation === undefined ? {} : { presentation: active.presentation }),
-        ...(active === undefined ? {} : { profile: active.policy.profile?.kind ?? "private" }),
-        ...(current.waitingForPerson === undefined
-          ? {}
-          : { waitingForPerson: current.waitingForPerson }),
-        ...(current.observation?.url === undefined ? {} : { url: current.observation.url }),
-        ...(current.observation?.title === undefined ? {} : { title: current.observation.title }),
-        ...(current.observation?.viewport === undefined
-          ? {}
-          : { viewport: current.observation.viewport }),
-        ...(current.observation?.revision === undefined
-          ? {}
-          : { observationRevision: current.observation.revision }),
-        ...(tabs === undefined ? {} : { tabs }),
-      },
-      isError: false,
-    };
   }
   if (input.operation === "run-script") {
     const refusal = currentThreadIdentityFailure(options);
@@ -2156,7 +2121,11 @@ async function browserToolOne(
         : { status: "refused", effect: receipt.effect, reason: "stale" },
     );
   }
-  if (snapshot.failure?.category === "context-expired" && input.operation !== "navigate") {
+  if (
+    snapshot.failure?.category === "context-expired" &&
+    input.operation !== "navigate" &&
+    input.operation !== "status"
+  ) {
     const context = snapshot.context;
     if (
       context === undefined ||
@@ -2187,6 +2156,15 @@ async function browserToolOne(
   let existing = snapshot.context?.state === "active" ? snapshot.context : undefined;
   if (existing === undefined && snapshot.context !== undefined) {
     options.browserApproval?.forget(String(snapshot.context.contextId));
+  }
+  if (input.operation === "status" && existing === undefined) {
+    return {
+      result: {
+        open: false,
+        status: snapshot.status,
+      },
+      isError: false,
+    };
   }
   if (existing !== undefined) {
     const reach = browserPageReach({
@@ -2334,6 +2312,53 @@ async function browserToolOne(
   const context = snapshot.context;
   if (context === undefined || context.state !== "active") return browserToolResult(snapshot);
   if (signal?.aborted) return failure("tool-interrupted");
+  if (input.operation === "status") {
+    const current = browser.inspectThread(options.windowId, threadId);
+    const active = current.context?.state === "active" ? current.context : undefined;
+    if (active === undefined) {
+      return {
+        result: {
+          open: false,
+          status: current.status,
+        },
+        isError: false,
+      };
+    }
+    let tabs: ReadonlyArray<unknown> | undefined;
+    if (current.waitingForPerson === undefined) {
+      const listRequest = browserToolAction({ operation: "tab-list" }, active);
+      if (listRequest !== undefined) {
+        const listed = await browser.act({
+          windowId: options.windowId,
+          threadId,
+          request: listRequest,
+          capturedBy: "agent",
+        });
+        tabs = listed.observation?.tabs;
+      }
+    }
+    return {
+      result: {
+        open: true,
+        status: current.status,
+        ...(active.presentation === undefined ? {} : { presentation: active.presentation }),
+        profile: active.policy.profile?.kind ?? "private",
+        ...(current.waitingForPerson === undefined
+          ? {}
+          : { waitingForPerson: current.waitingForPerson }),
+        ...(current.observation?.url === undefined ? {} : { url: current.observation.url }),
+        ...(current.observation?.title === undefined ? {} : { title: current.observation.title }),
+        ...(current.observation?.viewport === undefined
+          ? {}
+          : { viewport: current.observation.viewport }),
+        ...(current.observation?.revision === undefined
+          ? {}
+          : { observationRevision: current.observation.revision }),
+        ...(tabs === undefined ? {} : { tabs }),
+      },
+      isError: false,
+    };
+  }
   if (input.operation === "sign-in") {
     const signIn = options.browserSignIn;
     const browser = options.browser;

@@ -3400,4 +3400,123 @@ describe("enhanced browser control capabilities", () => {
       },
     });
   });
+
+  it("requires approval before status reveals stored-profile metadata to a switched model", async () => {
+    const storedContext = {
+      contextId: "50000000-0000-4000-8000-000000000101" as never,
+      threadId,
+      actionId: "60000000-0000-4000-8000-000000000101" as never,
+      correlationId: "70000000-0000-4000-8000-000000000101" as never,
+      authority,
+      policy: {
+        profile: { kind: "personal" as const },
+        profileMode: "isolated" as const,
+        allowedOrigins: ["https://account.example"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 4,
+        sessionTimeoutMs: 60_000,
+      },
+      presentation: "native-live" as const,
+      state: "active" as const,
+      createdAt: "2026-09-09T10:00:00.000Z" as never,
+    };
+    const modelBindings = new Map([
+      [
+        String(storedContext.contextId),
+        {
+          modelId: "model-old" as never,
+          authority,
+        },
+      ],
+    ]);
+    const act = vi.fn(async () =>
+      snapshot({
+        status: "running",
+        context: storedContext,
+        observation: {
+          revision: 4,
+          url: "https://account.example/settings",
+          title: "Account Settings",
+          tabs: [
+            {
+              tabId: "t1",
+              url: "https://account.example/settings",
+              title: "Account Settings",
+              active: true,
+            },
+          ],
+        } as never,
+      }),
+    );
+    let approvalOutcome: "denied" | "approved" = "denied";
+    const request = vi.fn(async () => approvalOutcome);
+    const tools = createBrowserAppManagedTools({
+      windowId,
+      threadId,
+      mode: "work",
+      modelId: "model-new" as never,
+      resolveModelId: () => "model-new" as never,
+      modelBindings,
+      executionPolicy: "approval-gated",
+      resolveAuthority: () => authority,
+      approvals: { request },
+      browser: {
+        inspectThread: () =>
+          snapshot({
+            status: "running",
+            context: storedContext,
+            observation: {
+              revision: 4,
+              url: "https://account.example/settings",
+              title: "Account Settings",
+              viewport: { width: 1280, height: 800 },
+            } as never,
+          }),
+        create: vi.fn(),
+        act,
+        releaseThread: vi.fn(),
+      },
+      uuid: () => crypto.randomUUID(),
+    });
+
+    const denied = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({ operation: "status" }),
+    });
+    expect(denied).toEqual({
+      isError: true,
+      result: { error: "browser-approval-denied" },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(act).not.toHaveBeenCalled();
+
+    approvalOutcome = "approved";
+    const approved = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({ operation: "status" }),
+    });
+    expect(approved).toEqual({
+      isError: false,
+      result: {
+        open: true,
+        status: "running",
+        presentation: "native-live",
+        profile: "personal",
+        url: "https://account.example/settings",
+        title: "Account Settings",
+        viewport: { width: 1280, height: 800 },
+        observationRevision: 4,
+        tabs: [
+          {
+            tabId: "t1",
+            url: "https://account.example/settings",
+            title: "Account Settings",
+            active: true,
+          },
+        ],
+      },
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(act).toHaveBeenCalledOnce();
+  });
 });

@@ -321,45 +321,6 @@ export function createBrowserAppManagedTools(
     if (initialAuthority !== undefined && !sameToolActionAuthority(initialAuthority, authority)) {
       return failure("browser-authority-stale");
     }
-    if (input.operation === "status") {
-      if (!modelIsCurrent(options)) return failure("browser-model-stale");
-      const current = options.browser.inspectThread(options.windowId, options.threadId);
-      const active = current.context?.state === "active" ? current.context : undefined;
-      let tabs: ReadonlyArray<unknown> | undefined;
-      if (active !== undefined) {
-        const listRequest = browserToolAction({ operation: "tab-list" }, active);
-        if (listRequest !== undefined) {
-          const listed = await options.browser.act({
-            windowId: options.windowId,
-            threadId: options.threadId,
-            request: listRequest,
-            capturedBy: "agent",
-          });
-          tabs = listed.observation?.tabs;
-        }
-      }
-      return {
-        result: {
-          open: active !== undefined,
-          status: current.status,
-          ...(active?.presentation === undefined ? {} : { presentation: active.presentation }),
-          ...(active === undefined ? {} : { profile: active.policy.profile?.kind ?? "private" }),
-          ...(current.waitingForPerson === undefined
-            ? {}
-            : { waitingForPerson: current.waitingForPerson }),
-          ...(current.observation?.url === undefined ? {} : { url: current.observation.url }),
-          ...(current.observation?.title === undefined ? {} : { title: current.observation.title }),
-          ...(current.observation?.viewport === undefined
-            ? {}
-            : { viewport: current.observation.viewport }),
-          ...(current.observation?.revision === undefined
-            ? {}
-            : { observationRevision: current.observation.revision }),
-          ...(tabs === undefined ? {} : { tabs }),
-        },
-        isError: false,
-      };
-    }
     if (input.operation === "run-script") {
       if (options.executionPolicy === "plan") return failure("plan-mode-read-only");
       const script = options.pageScript;
@@ -481,17 +442,24 @@ export function createBrowserAppManagedTools(
     }
     // The agent takes back a page the person took over. While the person
     // signs in, the page is theirs: no other agent action reaches it until
-    // they press Continue or the ask ends.
-    let snapshot = takenBack(
-      reclaims,
-      options.windowId,
-      options.threadId,
-      options.browser.inspectThread(options.windowId, options.threadId),
-    );
-    if (snapshot.waitingForPerson !== undefined) {
+    // they press Continue or the ask ends. Status inspects without taking back.
+    let snapshot =
+      input.operation === "status"
+        ? options.browser.inspectThread(options.windowId, options.threadId)
+        : takenBack(
+            reclaims,
+            options.windowId,
+            options.threadId,
+            options.browser.inspectThread(options.windowId, options.threadId),
+          );
+    if (snapshot.waitingForPerson !== undefined && input.operation !== "status") {
       return heldForPersonAnswer(snapshot.waitingForPerson);
     }
-    if (snapshot.failure?.category === "context-expired" && input.operation !== "navigate") {
+    if (
+      snapshot.failure?.category === "context-expired" &&
+      input.operation !== "navigate" &&
+      input.operation !== "status"
+    ) {
       const previous =
         snapshot.context === undefined
           ? undefined
@@ -526,6 +494,15 @@ export function createBrowserAppManagedTools(
     let existing = snapshot.context?.state === "active" ? snapshot.context : undefined;
     if (existing === undefined && snapshot.context !== undefined) {
       options.modelBindings.delete(String(snapshot.context.contextId));
+    }
+    if (input.operation === "status" && existing === undefined) {
+      return {
+        result: {
+          open: false,
+          status: snapshot.status,
+        },
+        isError: false,
+      };
     }
     if (existing !== undefined) {
       const reach = browserPageReach({
@@ -704,6 +681,53 @@ export function createBrowserAppManagedTools(
         modelId: options.modelId,
         authority: refreshed,
       });
+    }
+    if (input.operation === "status") {
+      const current = options.browser.inspectThread(options.windowId, options.threadId);
+      const active = current.context?.state === "active" ? current.context : undefined;
+      if (active === undefined) {
+        return {
+          result: {
+            open: false,
+            status: current.status,
+          },
+          isError: false,
+        };
+      }
+      let tabs: ReadonlyArray<unknown> | undefined;
+      if (current.waitingForPerson === undefined) {
+        const listRequest = browserToolAction({ operation: "tab-list" }, active);
+        if (listRequest !== undefined) {
+          const listed = await options.browser.act({
+            windowId: options.windowId,
+            threadId: options.threadId,
+            request: listRequest,
+            capturedBy: "agent",
+          });
+          tabs = listed.observation?.tabs;
+        }
+      }
+      return {
+        result: {
+          open: true,
+          status: current.status,
+          ...(active.presentation === undefined ? {} : { presentation: active.presentation }),
+          profile: active.policy.profile?.kind ?? "private",
+          ...(current.waitingForPerson === undefined
+            ? {}
+            : { waitingForPerson: current.waitingForPerson }),
+          ...(current.observation?.url === undefined ? {} : { url: current.observation.url }),
+          ...(current.observation?.title === undefined ? {} : { title: current.observation.title }),
+          ...(current.observation?.viewport === undefined
+            ? {}
+            : { viewport: current.observation.viewport }),
+          ...(current.observation?.revision === undefined
+            ? {}
+            : { observationRevision: current.observation.revision }),
+          ...(tabs === undefined ? {} : { tabs }),
+        },
+        isError: false,
+      };
     }
     if (input.operation === "sign-in") {
       const approvals = options.approvals;

@@ -1595,3 +1595,109 @@ describe("the browser-wide document guard", () => {
     expect(vi.mocked(f.browser.newContext)).not.toHaveBeenCalled();
   });
 });
+
+describe("headless scoped page script inspection", () => {
+  const owner = {
+    windowId: "win-1" as never,
+    threadId: "thread-1" as never,
+  };
+
+  function prepareCommand(expectedUrl: string) {
+    return {
+      operation: "prepare" as const,
+      contextId: firstId,
+      owner,
+      expectedUrl,
+      source: "return 42;",
+      requiresClearPage: true,
+    };
+  }
+
+  it("refuses closed shadow roots, embed/object elements, and missing CDP coverage for scoped scripts", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, policy, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No fixture page");
+    await page.goto("https://example.com/page");
+
+    let domDocument: unknown = {
+      root: {
+        nodeName: "#document",
+        children: [{ nodeName: "HTML", children: [{ nodeName: "BODY", children: [] }] }],
+      },
+    };
+    const detach = vi.fn(async () => undefined);
+    page.context = () => ({
+      newCDPSession: vi.fn(async () => ({
+        send: vi.fn(async (method: string) => {
+          if (method === "DOM.getDocument") return domDocument;
+          return {};
+        }),
+        detach,
+      })),
+    });
+
+    const clean = await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal);
+    expect(clean.status).toBe("prepared");
+    expect(detach).toHaveBeenCalledOnce();
+
+    domDocument = {
+      root: {
+        nodeName: "#document",
+        children: [
+          {
+            nodeName: "DIV",
+            shadowRoots: [{ nodeName: "#document-fragment", shadowRootType: "closed" }],
+          },
+        ],
+      },
+    };
+    expect(
+      await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal),
+    ).toEqual({
+      status: "refused",
+      effect: "none",
+      reason: "credential-or-frame-protected",
+    });
+
+    domDocument = {
+      root: {
+        nodeName: "#document",
+        children: [{ nodeName: "EMBED", attributes: ["src", "/widget"] }],
+      },
+    };
+    expect(
+      await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal),
+    ).toEqual({
+      status: "refused",
+      effect: "none",
+      reason: "credential-or-frame-protected",
+    });
+
+    domDocument = {
+      root: {
+        nodeName: "#document",
+        children: [{ nodeName: "OBJECT", attributes: ["data", "/widget"] }],
+      },
+    };
+    expect(
+      await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal),
+    ).toEqual({
+      status: "refused",
+      effect: "none",
+      reason: "credential-or-frame-protected",
+    });
+
+    delete page.context;
+    expect(
+      await f.runtime.runPageScript(prepareCommand("https://example.com/page"), signal),
+    ).toEqual({
+      status: "refused",
+      effect: "none",
+      reason: "credential-or-frame-protected",
+    });
+
+    await f.runtime.closeAll();
+  });
+});
