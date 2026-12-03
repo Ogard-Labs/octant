@@ -1,0 +1,214 @@
+import type { CodeThreadId, WindowId } from "@octant/contracts";
+
+export type PullRequestIncludeSection = "body" | "checks" | "threads" | "comments" | "diff";
+
+export type PullRequestListState = "all" | "open" | "closed" | "merged";
+
+export type PullRequestInvolvement = "all" | "reviewing" | "authored";
+
+export type PullRequestReviewVerdict = "approve" | "request-changes" | "comment";
+
+export type PullRequestWatchUntil = "checks" | "merged";
+
+export type PullRequestLinkedState = "open" | "closed" | "merged";
+
+export interface PullRequestReviewLineInput {
+  readonly path: string;
+  readonly line: number;
+  readonly startLine?: number;
+  readonly side?: "new" | "old";
+  readonly body: string;
+}
+
+export interface PullRequestExtendedOutcome {
+  readonly result: unknown;
+  readonly isError: boolean;
+}
+
+export interface ParsedPullRequestUrl {
+  readonly owner: string;
+  readonly repository: string;
+  readonly number: number;
+  readonly url: string;
+}
+
+const GITHUB_PR_URL_PATTERN =
+  /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})(?:\/(?:files|commits|checks)?)?(?:[?#].*)?$/i;
+
+/**
+ * Parses a canonical github.com pull-request URL into owner, repository, and
+ * pull-request number. Rejects non-PR URLs and invalid numbers.
+ */
+export function parseGithubPullRequestUrl(raw: string): ParsedPullRequestUrl | undefined {
+  const trimmed = raw.trim();
+  const match = GITHUB_PR_URL_PATTERN.exec(trimmed);
+  if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) {
+    return undefined;
+  }
+  const number = Number(match[3]);
+  if (!Number.isSafeInteger(number) || number <= 0) return undefined;
+  return {
+    owner: match[1],
+    repository: match[2],
+    number,
+    url: `https://github.com/${match[1]}/${match[2]}/pull/${String(number)}`,
+  };
+}
+
+/**
+ * Extended pull-request capabilities for `octant_pull_request` beyond the
+ * thread's single branch-create/update/comment/merge path: reading and listing
+ * repository PRs, submitting structured reviews, resolving review threads,
+ * requesting/removing reviewers, auto/stack/fast-forward merges, multi-PR
+ * linking/unlinking, and batch review-guide generation.
+ *
+ * Kept behind a narrow port so `codeAppManagedTools` stays decoupled from the
+ * concrete GitHub/Project PR services.
+ */
+export interface CodePullRequestExtendedPort {
+  readonly read: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly number?: number;
+      readonly include?: ReadonlyArray<PullRequestIncludeSection>;
+      readonly includeResolved?: boolean;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly list: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly state?: PullRequestListState;
+      readonly involvement?: PullRequestInvolvement;
+      readonly query?: string;
+      readonly limit?: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly review: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly number?: number;
+      readonly verdict: PullRequestReviewVerdict;
+      readonly body?: string;
+      readonly expectedHeadSha?: string;
+      readonly comments?: ReadonlyArray<PullRequestReviewLineInput>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly respondThread: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly number?: number;
+      readonly reviewThreadId?: string;
+      readonly body?: string;
+      readonly resolved?: boolean;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly updateExtended: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly number?: number;
+      readonly title?: string;
+      readonly body?: string;
+      readonly draft?: boolean;
+      readonly addLabels?: ReadonlyArray<string>;
+      readonly removeLabels?: ReadonlyArray<string>;
+      readonly requestReviewers?: ReadonlyArray<string>;
+      readonly removeReviewers?: ReadonlyArray<string>;
+      readonly state?: "open" | "closed";
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly mergeExtended: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly number?: number;
+      readonly method: "merge" | "squash" | "rebase" | "fast-forward";
+      readonly headSha: string;
+      readonly auto?: boolean;
+      readonly stack?: boolean;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly watchExtended?: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly number?: number;
+      readonly until?: PullRequestWatchUntil;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly unwatchExtended?: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly number?: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly link: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly numbers?: ReadonlyArray<number>;
+      readonly urls?: ReadonlyArray<string>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly unlink: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly number?: number;
+      readonly url?: string;
+      readonly states?: ReadonlyArray<PullRequestLinkedState>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly listLinked: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly states?: ReadonlyArray<PullRequestLinkedState>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly writeGuides?: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly numbers: ReadonlyArray<number>;
+      readonly confirm?: (numbers: ReadonlyArray<number>) => Promise<boolean>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+
+  readonly readGuide?: (
+    input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly number: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<PullRequestExtendedOutcome>;
+}

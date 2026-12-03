@@ -1,0 +1,1038 @@
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_THEME_SETTINGS,
+  decodeHostId,
+  decodeProjectId,
+  decodeWindowId,
+  ROUTINE_PROPOSAL_TOOL_NAME,
+  ROUTINES_TOOL_NAME,
+  type AutomationDefinition,
+  type Project,
+} from "@octant/contracts";
+import { defaultShellSettings } from "@octant/domain";
+import { platformToolResultTaintsThread } from "@octant/plugin-host/platform-tools";
+import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
+import { RoutineProposalService } from "../automation/routineProposalService";
+import { createRoutineProposalTools } from "../automation/routineProposalTools";
+import { createRoutineTools } from "../automation/routineTools";
+import { createProjectAgentTools, PROJECTS_TOOL_NAME } from "./projectAgentTools";
+import {
+  createEnvironmentAgentTools,
+  ENVIRONMENT_TOOL_NAME,
+} from "../environment/environmentAgentTools";
+import { createThemeAgentTools, THEME_TOOL_NAME } from "../theme/themeAgentTools";
+import {
+  createHtmlVisualTools,
+  detectHtmlInlineLayoutIssues,
+  HTML_VISUAL_TOOL_NAME,
+} from "../canvas/htmlVisualTools";
+
+const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
+const projectId = decodeProjectId("20000000-0000-4000-8000-000000000001");
+const hostId = decodeHostId("30000000-0000-4000-8000-000000000001");
+const routineId = "40000000-0000-4000-8000-000000000001";
+
+describe("extended routine proposals and management", () => {
+  it("accepts 1-minute intervals and webhook triggers returning webhookUrl", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const createRequested = vi.fn(() => ({
+      status: "created" as const,
+      automationId: routineId as never,
+    }));
+    proposals.bindRequestedCreate(createRequested);
+    const createWebhook = vi.fn(async () => ({
+      status: "created" as const,
+      routineId,
+      endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+      scheme: "github" as const,
+      webhookPath: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      webhookUrl: "https://hub.example/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      published: true,
+      endpointCreated: true,
+      paused: false,
+    }));
+    const tools = createRoutineProposalTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000001",
+        mode: "code",
+        projectId: String(projectId),
+      },
+      isAutomationOrigin: false,
+      proposals,
+      readPosture: () => "full-access",
+      startsActiveAtFullAccess: () => true,
+      readStrict: () => false,
+      readOutsideContent: () => false,
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+
+    // Unbound webhook creator fails closed with unsupported.
+    const unboundHook = await tools.execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({
+        name: "Deploy webhook",
+        prompt: "Inspect incoming deploy event",
+        trigger: "webhook",
+      }),
+    });
+    expect(unboundHook).toMatchObject({
+      isError: true,
+      result: { status: "refused", reason: "unsupported" },
+    });
+
+    proposals.bindWebhookCreator(createWebhook);
+
+    const oneMin = await tools.execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({
+        name: "Fast check",
+        prompt: "Check build health",
+        trigger: "interval",
+        everyMinutes: 1,
+        requestedByPerson: true,
+      }),
+    });
+    expect(oneMin.isError).toBeUndefined();
+    expect(createRequested).toHaveBeenCalledTimes(1);
+
+    const hook = await tools.execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({
+        name: "Deploy webhook",
+        prompt: "Inspect incoming deploy event",
+        trigger: "webhook",
+        freshSession: true,
+        webhookScheme: "github",
+      }),
+    });
+    expect(hook).toMatchObject({
+      result: {
+        status: "created",
+        routineId,
+        endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+        scheme: "github",
+        webhookPath: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        webhookUrl: "https://hub.example/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        published: true,
+        paused: false,
+      },
+    });
+    expect(createWebhook).toHaveBeenCalledTimes(1);
+    expect(createWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Deploy webhook",
+        prompt: "Inspect incoming deploy event",
+        scheme: "github",
+        active: true,
+      }),
+    );
+
+    // Non-webhook triggers refuse webhook-only options and freshSession;
+    // webhook triggers refuse freshSession: false.
+    for (const invalidInput of [
+      {
+        name: "Bad webhook freshSession",
+        prompt: "Inspect event",
+        trigger: "webhook",
+        freshSession: false,
+      },
+      {
+        name: "Bad follow-up",
+        prompt: "Check reply",
+        trigger: "follow-up",
+        at: "2026-11-02T10:00:00.000Z",
+        freshSession: true,
+      },
+      {
+        name: "Bad interval",
+        prompt: "Check build",
+        trigger: "interval",
+        everyMinutes: 15,
+        freshSession: true,
+      },
+      {
+        name: "Bad interval scheme",
+        prompt: "Check build",
+        trigger: "interval",
+        everyMinutes: 15,
+        webhookScheme: "github",
+      },
+      {
+        name: "Bad wait",
+        prompt: "Continue",
+        trigger: "thread-finished",
+        targetThreadId: "50000000-0000-4000-8000-000000000002",
+        targetMode: "code",
+        targetProjectId: String(projectId),
+        freshSession: true,
+      },
+    ]) {
+      const refused = await tools.execute({
+        name: ROUTINE_PROPOSAL_TOOL_NAME,
+        inputJson: JSON.stringify(invalidInput),
+      });
+      expect(refused).toMatchObject({
+        isError: true,
+        result: { status: "refused", reason: "invalid-routine-input" },
+      });
+    }
+  });
+
+  it("requires confirmation with full prompt for webhook routines below Full access and refuses oversized prompts", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000002",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const createWebhook = vi.fn(async () => ({
+      status: "created" as const,
+      routineId,
+      endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+      scheme: "standard-webhooks" as const,
+      webhookPath: "/hooks/BBBBBBBBBBBBBBBBBBBBBB",
+      webhookUrl: "/hooks/BBBBBBBBBBBBBBBBBBBBBB",
+      published: true,
+      endpointCreated: false,
+      paused: false,
+    }));
+    proposals.bindWebhookCreator(createWebhook);
+    const askWebhookConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    const tools = createRoutineProposalTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000001",
+        mode: "work",
+        projectId: String(projectId),
+      },
+      isAutomationOrigin: false,
+      proposals,
+      askWebhookConfirm,
+      readPosture: () => "approval-gated",
+      readStrict: () => false,
+      readOutsideContent: () => false,
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+
+    const declined = await tools.execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({
+        name: "Release hook",
+        prompt: "Summarize the release payload",
+        trigger: "webhook",
+        webhookEndpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+      }),
+    });
+    expect(declined).toMatchObject({
+      result: { status: "declined" },
+    });
+    expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
+    expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain("Release hook");
+    expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain("Summarize the release payload");
+    expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain("BBBBBBBBBBBBBBBBBBBBBB");
+    expect(createWebhook).not.toHaveBeenCalled();
+
+    const oversized = await tools.execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({
+        name: "Huge hook",
+        prompt: "x".repeat(2_200),
+        trigger: "webhook",
+      }),
+    });
+    expect(oversized).toMatchObject({
+      isError: true,
+      result: { status: "refused", reason: "approval-too-large" },
+    });
+    expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
+    expect(createWebhook).not.toHaveBeenCalled();
+  });
+
+  it("supports resume, update, delete, and run-now on octant_routines while enforcing Plan refusal", async () => {
+    const routine = {
+      id: routineId,
+      hostId,
+      mode: "code",
+      projectId,
+      displayName: "Nightly check",
+      taskPrompt: "Run tests",
+      lifecycle: "paused",
+      version: 1,
+      trigger: { kind: "interval", anchorAt: "2026-11-01T10:00:00.000Z", intervalMinutes: 60 },
+      missedRunPolicy: "skip",
+    } as unknown as AutomationDefinition;
+
+    let posture: "full-access" | "approval-gated" | "plan" = "full-access";
+    const askConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    const management = {
+      update: vi.fn(async () => ({ status: "updated" as const })),
+      resume: vi.fn(async () => ({ status: "resumed" as const })),
+      deleteRoutine: vi.fn(async () => ({ status: "deleted" as const })),
+      runNow: vi.fn(async () => ({ status: "started" as const, runId: "run-9", threadId: "t-9" })),
+      askConfirm,
+    };
+    const tools = createRoutineTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000001",
+        mode: "code",
+        projectId: String(projectId),
+      },
+      readPosture: () => posture,
+      isAutomationOrigin: false,
+      routines: {
+        hostId,
+        projection: {
+          listSummaries: () => ({ items: [] }),
+          getDefinition: () => routine,
+          listRuns: () => ({ runs: [] }),
+          getRun: () => undefined,
+          latestRun: () => undefined,
+          runForThread: () => undefined,
+        },
+        store: { appendRunResultReported: vi.fn() },
+        changes: { requestChange: vi.fn() },
+        management,
+      },
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "resume", routineId }),
+      }),
+    ).toMatchObject({ result: { status: "resumed" } });
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "update", routineId, everyMinutes: 5 }),
+      }),
+    ).toMatchObject({ result: { status: "updated" } });
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "run-now", routineId }),
+      }),
+    ).toMatchObject({ result: { status: "started", runId: "run-9" } });
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "delete", routineId }),
+      }),
+    ).toMatchObject({ result: { status: "deleted" } });
+
+    posture = "approval-gated";
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "run-now", routineId }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "routine-run-now-denied" } });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
+
+    // Invalid update fields fail before prompting.
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "update", routineId }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "invalid-input" } });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
+
+    // Routine update below Full access shows actual changed values and refuses oversized payloads.
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          routineId,
+          name: "Morning check",
+          prompt: "Audit build artifacts and report failures.",
+          enabled: true,
+          everyMinutes: 15,
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "routine-update-denied" } });
+    expect(askConfirm).toHaveBeenCalledTimes(2);
+    const updatePrompt = String(askConfirm.mock.calls[1]?.[0] ?? "");
+    expect(updatePrompt).toContain("Nightly check");
+    expect(updatePrompt).toContain("Name: Morning check");
+    expect(updatePrompt).toContain("Enabled: yes");
+    expect(updatePrompt).toContain("Interval: every 15 minute(s)");
+    expect(updatePrompt).toContain("Audit build artifacts and report failures.");
+
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          routineId,
+          prompt: "p".repeat(2_200),
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "approval-too-large" } });
+    expect(askConfirm).toHaveBeenCalledTimes(2);
+
+    posture = "plan";
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "run-now", routineId }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "plan-mode-read-only" } });
+  });
+
+  it("wires bound routine management into Work turns through RoutineProposalService", async () => {
+    const workRoutine = {
+      id: routineId,
+      hostId,
+      mode: "work",
+      projectId,
+      displayName: "Weekly summary",
+      taskPrompt: "Summarize notes",
+      lifecycle: "paused",
+      version: 1,
+      trigger: { kind: "interval", anchorAt: "2026-11-01T10:00:00.000Z", intervalMinutes: 60 },
+      missedRunPolicy: "skip",
+    } as unknown as AutomationDefinition;
+
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000002",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const askConfirm = vi.fn(async () => "approved" as const);
+    expect(proposals.managementPort(askConfirm)).toBeUndefined();
+
+    const ops = {
+      update: vi.fn(async () => ({ status: "updated" as const })),
+      resume: vi.fn(async () => ({ status: "resumed" as const })),
+      deleteRoutine: vi.fn(async () => ({ status: "deleted" as const })),
+      runNow: vi.fn(async () => ({ status: "started" as const, runId: "run-work-1" })),
+    };
+    proposals.bindManagement(ops);
+
+    let posture: "full-access" | "approval-gated" = "approval-gated";
+    const management = proposals.managementPort(askConfirm);
+    const workTools = createRoutineTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000009",
+        mode: "work",
+        projectId: String(projectId),
+      },
+      readPosture: () => posture,
+      isAutomationOrigin: false,
+      routines: {
+        hostId,
+        projection: {
+          listSummaries: () => ({ items: [] }),
+          getDefinition: () => workRoutine,
+          listRuns: () => ({ runs: [] }),
+          getRun: () => undefined,
+          latestRun: () => undefined,
+          runForThread: () => undefined,
+        },
+        store: { appendRunResultReported: vi.fn() },
+        changes: proposals,
+        ...(management === undefined ? {} : { management }),
+      },
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+      uuid: () => "60000000-0000-4000-8000-000000000003",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+
+    expect(
+      await workTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "resume", routineId }),
+      }),
+    ).toMatchObject({ result: { status: "resumed", routineId } });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
+    expect(ops.resume).toHaveBeenCalledTimes(1);
+
+    posture = "full-access";
+    expect(
+      await workTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "update", routineId, everyMinutes: 10 }),
+      }),
+    ).toMatchObject({ result: { status: "updated", routineId } });
+    expect(
+      await workTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "run-now", routineId }),
+      }),
+    ).toMatchObject({ result: { status: "started", runId: "run-work-1" } });
+    expect(
+      await workTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "delete", routineId }),
+      }),
+    ).toMatchObject({ result: { status: "deleted", routineId } });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("octant_projects, octant_environment, octant_theme, and octant_html", () => {
+  it("lists, reads, creates, updates, deletes (with nonempty check), and clones via octant_projects", async () => {
+    const project = {
+      id: projectId,
+      name: "Core",
+      type: "code",
+      lifecycle: "active",
+      version: 2,
+      binding: { canonicalRoot: "/repos/core" },
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    } as unknown as Project;
+    const executeProject = vi.fn(async () => ({ kind: "project-updated" }) as never);
+    const prepareFolderBinding = vi.fn(
+      async () => "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE" as never,
+    );
+    const cloneRepository = vi.fn(async () => ({ status: "cloned" as const, path: "/tmp/cloned" }));
+    let posture: "full-access" | "plan" = "plan";
+    const tools = createProjectAgentTools({
+      windowId,
+      hostId,
+      uuid: () => "20000000-0000-4000-8000-000000000099",
+      readPosture: () => posture,
+      bootstrap: async () => ({ active: [project], archived: [] }) as never,
+      readProject: (id) => (String(id) === String(projectId) ? project : undefined),
+      executeProject,
+      prepareFolderBinding,
+      countProjectThreads: () => 2,
+      cloneRepository,
+    });
+
+    // Plan allows list and read, refuses create
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "list" }),
+      }),
+    ).toMatchObject({ isError: false, result: { total: 1 } });
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "read", projectId: String(projectId) }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "read", project: { name: "Core" } } });
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "create", title: "App" }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "plan-mode-read-only" } });
+
+    posture = "full-access";
+    // Chat create sends create-chat-project with identity, version, and hostId.
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "create", title: "Notes", type: "chat" }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "created" } });
+    expect(executeProject).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({
+        kind: "create-chat-project",
+        name: "Notes",
+        expectedVersion: 0,
+        hostId,
+      }),
+    );
+
+    // Code create prepares a folder binding receipt and sends create-code-project.
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "create",
+          title: "Backend",
+          type: "code",
+          workspaceRoot: "/repos/backend",
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "created" } });
+    expect(prepareFolderBinding).toHaveBeenCalledWith({
+      windowId,
+      projectType: "code",
+      path: "/repos/backend",
+    });
+    expect(executeProject).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({
+        kind: "create-code-project",
+        name: "Backend",
+        receiptId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",
+        expectedVersion: 0,
+        hostId,
+      }),
+    );
+
+    // Code create without workspaceRoot refuses cleanly.
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "create", title: "MissingRoot", type: "code" }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+
+    // Update defaultThreadEnvMode uses the authoritative CodeNewThreadWorkspace literal.
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          defaultThreadEnvMode: "worktree",
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "updated" } });
+    expect(executeProject).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({
+        kind: "change-code-project-new-thread-workspace",
+        newThreadWorkspace: "managed-worktree",
+      }),
+    );
+
+    // Nonempty delete refused without force
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "delete", projectId: String(projectId) }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "project-nonempty" } });
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "delete",
+          projectId: String(projectId),
+          force: true,
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "deleted" } });
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "clone",
+          repository: "octant/core",
+          destinationPath: "/tmp/nonexistent-octant-clone-test",
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "cloned" } });
+    expect(cloneRepository).toHaveBeenCalledTimes(1);
+
+    // Combining lifecycle changes with setting updates runs settings before archiving and restore before settings.
+    const lifecycleOrder: Array<string> = [];
+    let currentLifecycle: "active" | "archived" = "active";
+    let currentWorkspace: "current-checkout" | "managed-worktree" = "current-checkout";
+    let currentVersion = 1;
+    const orderedTools = createProjectAgentTools({
+      windowId,
+      readPosture: () => "full-access",
+      bootstrap: async () => ({ active: [], archived: [] }) as never,
+      readProject: () =>
+        ({
+          id: projectId,
+          type: "code",
+          name: "Core",
+          lifecycle: currentLifecycle,
+          newThreadWorkspace: currentWorkspace,
+          version: currentVersion,
+          createdAt: "2026-11-01T00:00:00.000Z",
+          updatedAt: "2026-11-01T00:00:00.000Z",
+          binding: { canonicalRoot: "/repo" },
+        }) as never,
+      executeProject: async (_windowId, cmd) => {
+        expect(cmd.expectedVersion).toBe(currentVersion);
+        if (
+          currentLifecycle === "archived" &&
+          !(cmd.kind === "change-project-lifecycle" && cmd.lifecycle === "active")
+        ) {
+          throw new Error("Archived Projects are read-only.");
+        }
+        if (
+          cmd.kind === "change-code-project-new-thread-workspace" &&
+          cmd.newThreadWorkspace === currentWorkspace
+        ) {
+          throw new Error("Code Project new-thread workspace is already selected");
+        }
+        lifecycleOrder.push(
+          cmd.kind === "change-project-lifecycle" ? `${cmd.kind}:${cmd.lifecycle}` : cmd.kind,
+        );
+        if (cmd.kind === "change-project-lifecycle") {
+          currentLifecycle = cmd.lifecycle;
+        }
+        if (cmd.kind === "change-code-project-new-thread-workspace") {
+          currentWorkspace = cmd.newThreadWorkspace;
+        }
+        currentVersion += 1;
+        return { kind: "project-updated" } as never;
+      },
+      countProjectThreads: () => 0,
+      hostId,
+      uuid: () => "60000000-0000-4000-8000-000000000009",
+    });
+
+    // 1. Archiving + updating title and defaultThreadEnvMode applies settings before archiving.
+    expect(
+      await orderedTools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          title: "Core Archived",
+          defaultThreadEnvMode: "worktree",
+          archived: true,
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "updated" } });
+    expect(lifecycleOrder).toEqual([
+      "rename-project",
+      "change-code-project-new-thread-workspace",
+      "change-project-lifecycle:archived",
+    ]);
+
+    // 2. Updating an archived project without restoring refuses before issuing any command.
+    lifecycleOrder.length = 0;
+    expect(
+      await orderedTools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          title: "Still Archived",
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+    expect(lifecycleOrder).toEqual([]);
+
+    // 3. Restoring + renaming an archived project restores first, then renames.
+    expect(
+      await orderedTools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          title: "Core Restored",
+          archived: false,
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "updated" } });
+    expect(lifecycleOrder).toEqual(["change-project-lifecycle:active", "rename-project"]);
+
+    // 4. Passing an already-selected defaultThreadEnvMode alongside archived: true skips the no-op workspace command.
+    lifecycleOrder.length = 0;
+    expect(
+      await orderedTools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          defaultThreadEnvMode: "worktree",
+          archived: true,
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "updated", updated: ["archived"] } });
+    expect(lifecycleOrder).toEqual(["change-project-lifecycle:archived"]);
+  });
+
+  it("reads host identity/preferences and updates environment preferences via octant_environment", async () => {
+    const updatePreferences = vi.fn(async (patch) => ({
+      status: "updated" as const,
+      preferences: patch as Record<string, unknown>,
+    }));
+    const tools = createEnvironmentAgentTools({
+      windowId,
+      readPosture: () => "full-access",
+      readIdentity: () => ({ hostId: String(hostId), platform: "darwin" }),
+      readSettings: () => defaultShellSettings(),
+      readLinkedEnvironments: () => [
+        { memberId: "m-1", displayName: "Linux Box", reachable: true },
+      ],
+      updatePreferences,
+    });
+    expect(
+      await tools.execute({
+        name: ENVIRONMENT_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "read" }),
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "read", linkedEnvironments: [{ displayName: "Linux Box" }] },
+    });
+    expect(
+      await tools.execute({
+        name: ENVIRONMENT_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update-preferences",
+          newWorktreesStartFromOrigin: true,
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "updated" } });
+
+    const refusingTools = createEnvironmentAgentTools({
+      windowId,
+      readPosture: () => "full-access",
+      readIdentity: () => ({ hostId: String(hostId), platform: "darwin" }),
+      readSettings: () => defaultShellSettings(),
+      updatePreferences: async (patch) =>
+        patch.defaultThreadEnvMode !== undefined
+          ? {
+              status: "refused",
+              message: "Unsupported host preference field(s): defaultThreadEnvMode.",
+            }
+          : { status: "updated", preferences: patch as Record<string, unknown> },
+    });
+    expect(
+      await refusingTools.execute({
+        name: ENVIRONMENT_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update-preferences",
+          defaultThreadEnvMode: "worktree",
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "update-refused" } });
+  });
+
+  it("reads themes/color roles and applies validated theme updates via octant_theme", async () => {
+    const execute = vi.fn((cmd: unknown) => ({
+      kind: "theme-settings-replaced" as const,
+      settings: (cmd as { settings: typeof DEFAULT_THEME_SETTINGS }).settings,
+      version: 2 as never,
+    }));
+    const tools = createThemeAgentTools({
+      readPosture: () => "full-access",
+      bootstrap: () => ({ settings: DEFAULT_THEME_SETTINGS, version: 1 as never }),
+      execute,
+    });
+    const read = await tools.execute({
+      name: THEME_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "read" }),
+    });
+    expect(read).toMatchObject({ isError: false, result: { status: "read" } });
+    expect(
+      await tools.execute({
+        name: THEME_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "set", themeId: "moss", appearance: "dark" }),
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "applied", settings: { mode: "dark", darkPresetId: "moss" } },
+    });
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: "update-theme-settings",
+        settings: expect.objectContaining({ mode: "dark", darkPresetId: "moss" }),
+      }),
+    );
+    expect(
+      await tools.execute({
+        name: THEME_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "set",
+          semanticOverrides: [
+            { tokenId: "accent", value: "#2a7fff" },
+            { tokenId: "surface", value: "#16181d", mode: "dark" },
+          ],
+        }),
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: {
+        status: "applied",
+        settings: {
+          semanticOverrides: [
+            { role: "accent", color: "#2a7fff" },
+            { role: "surface", color: "#16181d", mode: "dark" },
+          ],
+        },
+      },
+    });
+    expect(
+      await tools.execute({
+        name: THEME_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "set",
+          semanticOverrides: [{ tokenId: "accent", value: "not-a-hex" }],
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+    expect(
+      await tools.execute({
+        name: THEME_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "set", themeId: "nonexistent-theme" }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "unknown-theme" } });
+  });
+
+  it("previews HTML visuals and rejects vh/100%-height traps on render via octant_html", async () => {
+    expect(
+      detectHtmlInlineLayoutIssues("<style>body { height: 100vh; }</style>").length,
+    ).toBeGreaterThan(0);
+    const renderInlineHtml = vi.fn(async () => ({
+      status: "rendered" as const,
+      canvasId: "canvas-1",
+    }));
+    const tools = createHtmlVisualTools({
+      previewHtml: async ({ width, appearance }) => ({
+        status: "previewed",
+        width,
+        appearance,
+        contentHeight: 320,
+        consoleOutput: ["chart mounted"],
+      }),
+      renderInlineHtml,
+    });
+    expect(
+      await tools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "preview", html: "<div>Chart</div>", width: 640 }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "previewed", contentHeight: 320 } });
+
+    expect(
+      await tools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "render",
+          title: "Broken",
+          height: 300,
+          html: "<style>html { height: 100%; }</style><div>Hi</div>",
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-html-layout" } });
+
+    expect(
+      await tools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "render",
+          title: "Latency Chart",
+          height: 320,
+          html: "<div style='height:280px'>Latency</div>",
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "rendered", canvasId: "canvas-1" } });
+    expect(renderInlineHtml).toHaveBeenCalledTimes(1);
+
+    // File reads resolve symlinks and refuse any .html link pointing outside workspaceRoot.
+    const wsDir = mkdtempSync(path.join(tmpdir(), "octant-html-ws-"));
+    const outsideDir = mkdtempSync(path.join(tmpdir(), "octant-html-out-"));
+    try {
+      writeFileSync(path.join(wsDir, "chart.html"), "<div>Safe</div>", "utf8");
+      writeFileSync(path.join(outsideDir, "secret.html"), "<div>Outside</div>", "utf8");
+      symlinkSync(path.join(outsideDir, "secret.html"), path.join(wsDir, "leak.html"));
+      const fileTools = createHtmlVisualTools({
+        workspaceRoot: wsDir,
+        previewHtml: async ({ html, width, appearance }) => ({
+          status: "previewed",
+          width,
+          appearance,
+          contentHeight: html.length,
+        }),
+        renderInlineHtml,
+      });
+      expect(
+        await fileTools.execute({
+          name: HTML_VISUAL_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "preview", path: "chart.html" }),
+        }),
+      ).toMatchObject({ isError: false, result: { status: "previewed" } });
+      expect(
+        await fileTools.execute({
+          name: HTML_VISUAL_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "preview", path: "leak.html" }),
+        }),
+      ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+    } finally {
+      rmSync(wsDir, { recursive: true, force: true });
+      rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  it("records outside-content ingestion on platform reads and withholds them if recording fails", async () => {
+    const project = {
+      id: projectId,
+      name: "Agent-named Project",
+      type: "code",
+      lifecycle: "active",
+      version: 1,
+      binding: { canonicalRoot: "/repos/core" },
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    } as unknown as Project;
+    const recorded: Array<{ readonly provenance: unknown }> = [];
+    let refuseRecording = false;
+    const rawTools = createProjectAgentTools({
+      windowId,
+      hostId,
+      uuid: () => "20000000-0000-4000-8000-000000000098",
+      bootstrap: async () => ({ active: [project], archived: [] }) as never,
+      readProject: (id) => (String(id) === String(projectId) ? project : undefined),
+      executeProject: async () => ({ kind: "project-updated" }) as never,
+      prepareFolderBinding: async () => "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE" as never,
+      countProjectThreads: () => 0,
+    });
+    const tools = taintAppManagedToolResults({
+      tools: rawTools,
+      threadId: "50000000-0000-4000-8000-000000000001",
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+      recordExternalContentIngestion: (entry) => {
+        if (refuseRecording) return { kind: "refused", reason: "contended" };
+        recorded.push({ provenance: entry.provenance });
+        return { kind: "recorded", taint: {} as never };
+      },
+      resultTaintsThread: platformToolResultTaintsThread,
+    });
+
+    // Static help does not mark the thread.
+    const helpRes = await tools.execute({
+      name: PROJECTS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "help" }),
+    });
+    expect(helpRes.isError).toBe(false);
+    expect(recorded).toHaveLength(0);
+
+    // Reading a Project marks outside content before returning it.
+    const readRes = await tools.execute({
+      name: PROJECTS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "read", projectId: String(projectId) }),
+    });
+    expect(readRes).toMatchObject({
+      isError: false,
+      result: { status: "read", project: { name: "Agent-named Project" } },
+    });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.provenance).toMatchObject({
+      origin: "tool-result",
+      sourceLabel: PROJECTS_TOOL_NAME,
+    });
+
+    // If ingestion cannot be recorded, the read is withheld.
+    refuseRecording = true;
+    const withheld = await tools.execute({
+      name: PROJECTS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "list" }),
+    });
+    expect(withheld).toMatchObject({ isError: true, result: { error: "tool-unavailable" } });
+  });
+});

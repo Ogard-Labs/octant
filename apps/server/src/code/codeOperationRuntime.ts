@@ -209,6 +209,7 @@ import type { CodeAttachmentStore } from "./codeAttachmentStore";
 import type { PullRequestWatchPort } from "./pullRequestWatchPort";
 import type { PullRequestCiPort, PullRequestCiRerunPlanSummary } from "./pullRequestCiPort";
 import type { PullRequestGuidePort } from "./pullRequestGuidePort";
+import type { CodePullRequestExtendedPort } from "./pullRequestExtendedPort";
 import type { ProjectForgeChoices } from "./standingMergeAllowance";
 import { RepositoryTestProcessPort } from "./repositoryTestProcessPort";
 import type {
@@ -583,6 +584,7 @@ export interface CodeOperationRuntimeOptions {
   readonly pullRequestCi?: PullRequestCiPort;
   /** Review guides of a thread's own pull request; absent, the tool refuses guide and guide-write. */
   readonly pullRequestGuide?: PullRequestGuidePort;
+  readonly pullRequestExtended?: CodePullRequestExtendedPort;
   readonly reviewFiles: ReviewFindingFilePort;
   readonly evidence: CodeOperationEvidencePort;
   /** The images Code threads have staged for their next turn. */
@@ -822,12 +824,22 @@ export interface CodeOperationRuntimeOptions {
     readonly thread: CodeThread;
     readonly readPosture: () => CodeThread["executionPolicy"];
     readonly planner?: CodePlannerToolPort;
+    readonly askPerson?: (
+      summary: string,
+      signal?: AbortSignal,
+    ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
     /** Present only where this turn may ask to move its thread into a worktree. */
     readonly worktreeMove?: {
       readonly request: (
         branchName: string | undefined,
         signal?: AbortSignal,
-      ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable">;
+        options?: {
+          readonly baseRef?: string;
+          readonly startFromOrigin?: boolean;
+          readonly runSetupScript?: boolean;
+          readonly continuationPrompt?: string;
+        },
+      ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable" | "too-large">;
     };
   }) => AppManagedToolSet | undefined;
   /**
@@ -839,6 +851,10 @@ export interface CodeOperationRuntimeOptions {
     readonly windowId: WindowId;
     readonly threadId: CodeThreadId;
     readonly branchName?: string;
+    readonly baseRef?: string;
+    readonly startFromOrigin?: boolean;
+    readonly runSetupScript?: boolean;
+    readonly continuationPrompt?: string;
     /** False when the turn stopped, was interrupted or failed: then nothing moves. */
     readonly turnCompleted: boolean;
   }) => Promise<void>;
@@ -882,6 +898,13 @@ export interface CodeOperationRuntimeOptions {
       summary: string,
       signal?: AbortSignal,
     ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
+    /**
+     * Journals a mid-turn verbatim Markdown message straight into the active
+     * turn's conversation stream so subscribers receive it before turn end.
+     */
+    readonly deliverMidTurnMessage?: (
+      message: string,
+    ) => { readonly delivered: true } | { readonly delivered: false; readonly reason: string };
   }) => AppManagedToolSet | undefined;
   /**
    * Tool sets a server Project's turn is offered beside its server tools.
@@ -895,6 +918,13 @@ export interface CodeOperationRuntimeOptions {
     readonly readThread: () => CodeThread | undefined;
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
+    readonly askPerson?: (
+      summary: string,
+      signal?: AbortSignal,
+    ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
+    readonly deliverMidTurnMessage?: (
+      message: string,
+    ) => { readonly delivered: true } | { readonly delivered: false; readonly reason: string };
   }) => AppManagedToolSet | undefined;
   /** Lets the model author a Canvas bound to this thread's checkout. */
   readonly canvas?: (input: {
@@ -3640,7 +3670,13 @@ interface ActiveTurn {
    * A move into a worktree the person allowed during this turn. It runs when
    * the turn ends, never under it: the move ends the session the turn is in.
    */
-  pendingWorktreeMove?: { readonly branchName?: string };
+  pendingWorktreeMove?: {
+    readonly branchName?: string;
+    readonly baseRef?: string;
+    readonly startFromOrigin?: boolean;
+    readonly runSetupScript?: boolean;
+    readonly continuationPrompt?: string;
+  };
   readonly inputsCurrent?: () => boolean;
   /**
    * A provider-switch or fork handoff this turn selected and has not
@@ -4143,7 +4179,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // copy of the session cut back at the last kept turn where the provider
     // can make one, otherwise the kept turns as a disclosed text handoff.
     // With none kept, the thread starts again as it did at first.
-    const rewind = recovered.rewoundAfterSession;
+    // When `freshContext` is requested, start a clean provider session on this
+    // thread without resuming or handing off the prior conversation.
+    const freshContext = command.freshContext === true;
+    const rewind = freshContext ? undefined : recovered.rewoundAfterSession;
     let lastKeptTurn: CodeOperationId | undefined;
     if (rewind !== undefined) {
       const shown = codeThreadTurns((page) => this.#events.conversation(page), input.thread.id);
@@ -4156,9 +4195,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       )?.operationId;
     }
     const previous =
-      rewind !== undefined && lastKeptTurn === undefined ? undefined : recovered.session;
-    const priorTurn = recovered.priorTurn;
-    const priorTurnSettled = recovered.priorTurnSettled;
+      freshContext || (rewind !== undefined && lastKeptTurn === undefined)
+        ? undefined
+        : recovered.session;
+    const priorTurn = freshContext ? false : recovered.priorTurn;
+    const priorTurnSettled = freshContext ? true : recovered.priorTurnSettled;
     // The composer offers another model of the same provider in a started
     // thread. A provider that can resume onto the new model keeps the
     // conversation; one that cannot starts a fresh session with the same
@@ -4379,7 +4420,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // A fork's first session: no session of its own yet. One whose text
     // handoff is already journaled keeps that record rather than switching to
     // the source's session on a recovered start.
-    const forkOrigin = previous === undefined ? input.thread.forkedFrom : undefined;
+    const forkOrigin =
+      !freshContext && previous === undefined ? input.thread.forkedFrom : undefined;
     if (forkOrigin !== undefined && switchHandoff?.journaled !== "text") {
       // Seeding durably copies the source's session, so a turn whose admission
       // lapsed during driver and credential preparation copies nothing.
@@ -5013,8 +5055,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         freshSession: resumeCursor === undefined,
         forkSeeded,
         priorTurn,
-        previousBreakdown: recovered.priorTurnBreakdown,
+        previousBreakdown: freshContext ? undefined : recovered.priorTurnBreakdown,
         compactedSinceReport:
+          !freshContext &&
           recovered.priorTurnReportSequence !== undefined &&
           this.#options.sessionCompactions?.compactedAfter(
             input.thread.id,
@@ -6006,16 +6049,41 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active: ActiveTurn,
     branchName: string | undefined,
     signal?: AbortSignal,
-  ): Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable"> {
+    options?: {
+      readonly baseRef?: string;
+      readonly startFromOrigin?: boolean;
+      readonly runSetupScript?: boolean;
+      readonly continuationPrompt?: string;
+    },
+  ): Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable" | "too-large"> {
     if (!this.#worktreeMoveOffered(active)) return "unavailable";
-    const shown = `Move this task into a new worktree${
-      branchName === undefined ? "" : ` on branch ${branchName}`
-    } when this turn ends? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn continues in the worktree.`;
+    if (
+      options?.baseRef !== undefined ||
+      options?.startFromOrigin !== undefined ||
+      options?.runSetupScript !== undefined
+    ) {
+      return "unavailable";
+    }
+    const continuationPrompt =
+      options?.continuationPrompt !== undefined && options.continuationPrompt.trim().length > 0
+        ? options.continuationPrompt.trim()
+        : undefined;
+    const shown =
+      continuationPrompt === undefined
+        ? `Move this task into a new worktree${
+            branchName === undefined ? "" : ` on branch ${branchName}`
+          } when this turn ends? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn continues in the worktree.`
+        : `Move this task into a new worktree${
+            branchName === undefined ? "" : ` on branch ${branchName}`
+          } when this turn ends, and automatically start a new turn in that worktree? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn starts automatically with these instructions:\n${continuationPrompt}`;
     const summary = boundProviderSummary(shown);
-    if (summary === undefined || summary !== shown.trim()) return "unavailable";
+    if (summary === undefined || summary !== shown.trim()) return "too-large";
     const answer = await this.#askToolApproval(active, summary, undefined, signal, true);
     if (answer !== "approved") return answer;
-    active.pendingWorktreeMove = branchName === undefined ? {} : { branchName };
+    active.pendingWorktreeMove = {
+      ...(branchName === undefined ? {} : { branchName }),
+      ...(continuationPrompt === undefined ? {} : { continuationPrompt }),
+    };
     return "scheduled";
   }
 
@@ -6912,6 +6980,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           thread: active.thread,
           readThread: () => this.#effectiveThread(active.windowId, active.thread.id),
           ...(active.routineRun === undefined ? {} : { routineRun: active.routineRun }),
+          askPerson: (summary, signal) => {
+            const bounded = boundProviderSummary(summary);
+            return bounded === undefined
+              ? Promise.resolve("cancelled" as const)
+              : this.#askToolApproval(active, bounded, undefined, signal);
+          },
+          deliverMidTurnMessage: (message) => this.#deliverMidTurnMessage(active, message),
         }),
       );
       const standing = this.#options.windowAccess.standingAuthority;
@@ -6938,6 +7013,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       const pullRequestWatch = this.#options.pullRequestWatch;
       const pullRequestCi = this.#options.pullRequestCi;
       const pullRequestGuide = this.#options.pullRequestGuide;
+      const pullRequestExtended = this.#options.pullRequestExtended;
       sets.push(
         this.#options.computerUseTools?.({
           windowId: active.windowId,
@@ -7060,6 +7136,20 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 signal,
               ),
           },
+          ...(pullRequestExtended === undefined
+            ? {}
+            : {
+                pullRequestExtended,
+                pullRequestExtendedApproval: {
+                  request: (summary, signal) => {
+                    const bounded = boundProviderSummary(summary);
+                    if (bounded === undefined || bounded !== summary.trim()) {
+                      return Promise.resolve("too-large" as const);
+                    }
+                    return this.#askToolApproval(active, bounded, undefined, signal);
+                  },
+                },
+              }),
           terminalApproval: {
             request: (input, signal) => this.#askTerminalApproval(active, input, signal),
           },
@@ -7177,11 +7267,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 active.thread.executionPolicy,
             }),
           ...(this.#options.planner === undefined ? {} : { planner: this.#options.planner }),
+          askPerson: (summary, signal) => {
+            const bounded = boundProviderSummary(summary);
+            return bounded === undefined
+              ? Promise.resolve("cancelled" as const)
+              : this.#askToolApproval(active, bounded, undefined, signal);
+          },
           ...(this.#worktreeMoveOffered(active)
             ? {
                 worktreeMove: {
-                  request: (branchName, signal) =>
-                    this.#requestWorktreeMove(active, branchName, signal),
+                  request: (branchName, signal, options) =>
+                    this.#requestWorktreeMove(active, branchName, signal, options),
                 },
               }
             : {}),
@@ -7199,6 +7295,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ? Promise.resolve("cancelled" as const)
               : this.#askToolApproval(active, bounded, undefined, signal);
           },
+          deliverMidTurnMessage: (message) => this.#deliverMidTurnMessage(active, message),
         }),
         this.#options.sideTasks?.({
           windowId: active.windowId,
@@ -7890,6 +7987,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               windowId: active.windowId,
               threadId: active.thread.id,
               ...(move.branchName === undefined ? {} : { branchName: move.branchName }),
+              ...(move.baseRef === undefined ? {} : { baseRef: move.baseRef }),
+              ...(move.startFromOrigin === undefined
+                ? {}
+                : { startFromOrigin: move.startFromOrigin }),
+              ...(move.runSetupScript === undefined ? {} : { runSetupScript: move.runSetupScript }),
+              ...(move.continuationPrompt === undefined
+                ? {}
+                : { continuationPrompt: move.continuationPrompt }),
               turnCompleted: active.state === "completed",
             })
             .catch(() => undefined);
@@ -8142,6 +8247,37 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active.state = "failed";
     }
     active.abort.abort();
+  }
+
+  #deliverMidTurnMessage(
+    active: ActiveTurn,
+    message: string,
+  ): { readonly delivered: true } | { readonly delivered: false; readonly reason: string } {
+    if (active.abort.signal.aborted) {
+      return { delivered: false, reason: "The turn is no longer active." };
+    }
+    try {
+      this.#flushDelta(active);
+      const operationEvent: CodeOperationEvent = {
+        kind: "provider-content",
+        channel: "message",
+        content: this.#options.evidence.put(`${message}\n\n`),
+      };
+      this.#noteHarnessRetry(active, operationEvent);
+      const frame = this.#events.append({
+        threadId: active.thread.id,
+        operationId: active.operationId,
+        expectedCursor: active.cursor,
+        event: operationEvent,
+      });
+      active.cursor = frame.cursor;
+      return { delivered: true };
+    } catch {
+      return {
+        delivered: false,
+        reason: "Could not record the mid-turn message in the thread journal.",
+      };
+    }
   }
 
   /**

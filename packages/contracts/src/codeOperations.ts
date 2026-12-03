@@ -1256,6 +1256,8 @@ const StartProviderTurn = Schema.Struct({
   kind: Schema.Literal("start-provider-turn"),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  /** Start a fresh provider session on this thread without resuming or handing off prior context. */
+  freshContext: Schema.optional(Schema.Boolean),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   ...OperationScope,
   sessionId: ProviderSessionId,
@@ -2095,6 +2097,7 @@ const OperationStateEvent = Schema.Struct({
 });
 const ConversationTurnStartedEvent = Schema.Struct({
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  freshContext: Schema.optional(Schema.Boolean),
   kind: Schema.Literal("conversation-turn-started"),
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,

@@ -315,6 +315,71 @@ describe("pull-request action port", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("serializes start_line and start_side for multi-line review comments and rejects inverted ranges", async () => {
+    const head = "d".repeat(40);
+    const { port, run } = fixture([{ exitCode: 0, stdout: "{}" }]);
+    await expect(
+      port.review(
+        {
+          ...identity,
+          event: "comment",
+          headSha: head,
+          comments: [
+            {
+              path: "src/app.ts",
+              side: "RIGHT",
+              startLine: 10,
+              line: 14,
+              body: "Wrap this block.",
+            },
+            {
+              path: "src/app.ts",
+              side: "LEFT",
+              startLine: 20,
+              line: 20,
+              body: "Single-line note.",
+            },
+          ],
+        },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "done" });
+    expect(JSON.parse(run.mock.calls[0]?.[1].stdin ?? "")).toEqual({
+      event: "COMMENT",
+      commit_id: head,
+      comments: [
+        {
+          path: "src/app.ts",
+          side: "RIGHT",
+          line: 14,
+          start_line: 10,
+          start_side: "RIGHT",
+          body: "Wrap this block.",
+        },
+        {
+          path: "src/app.ts",
+          side: "LEFT",
+          line: 20,
+          body: "Single-line note.",
+        },
+      ],
+    });
+    await expect(
+      port.review(
+        {
+          ...identity,
+          event: "comment",
+          headSha: head,
+          comments: [
+            { path: "src/app.ts", side: "RIGHT", startLine: 15, line: 10, body: "Bad range." },
+          ],
+        },
+        signal,
+      ),
+    ).resolves.toEqual({ status: "refused", reason: "invalid" });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("names the forge's refusal of your own pull request and of a moved head", async () => {
     const { port } = fixture([
       { exitCode: 1, stdout: "", stderr: "Can not approve your own pull request (HTTP 422)" },

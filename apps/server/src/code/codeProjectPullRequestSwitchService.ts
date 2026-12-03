@@ -583,16 +583,35 @@ export class CodeProjectPullRequestSwitchService
     readonly threadId: CodeThreadId;
     readonly providerInstanceId: string;
     readonly signal: AbortSignal;
+    readonly target?: CodeProjectPullRequestSwitchTarget;
+    readonly until?: "checks" | "merged";
   }): Promise<PullRequestWatchOutcome> {
-    const targets = await this.#authority.linkedPullRequests(input.windowId, input.threadId);
-    const [target, ...others] = targets;
-    if (target === undefined) return { status: "refused", reason: "no-pull-request" };
-    if (others.length > 0) return { status: "refused", reason: "ambiguous-pull-request" };
+    let target = input.target;
+    if (target === undefined) {
+      const targets = await this.#authority.linkedPullRequests(input.windowId, input.threadId);
+      const [first, ...others] = targets;
+      if (first === undefined) return { status: "refused", reason: "no-pull-request" };
+      if (others.length > 0) return { status: "refused", reason: "ambiguous-pull-request" };
+      target = first;
+    }
     const admitted = await this.#admitWatch(input.windowId, input.threadId, target);
     if (admitted.status !== "admitted") return admitted.outcome;
     const resolved = this.#resolveIdentity(admitted.canonicalTarget);
     const canonicalTarget = resolved.target;
     if (admitted.alreadyWatching) {
+      const currentWatch = this.#fold(canonicalTarget).watch;
+      if (
+        input.until !== undefined &&
+        currentWatch.status === "on" &&
+        currentWatch.until !== input.until
+      ) {
+        this.#recordWatch(
+          canonicalTarget,
+          input.threadId,
+          { kind: "mode-updated", until: input.until },
+          agentActor(input.threadId, input.providerInstanceId, this.#uuid),
+        );
+      }
       // Asking again from a window that may act renews the vouch a restart lost.
       this.#resumeWaits(resolved.key, input.windowId);
       return this.#watchingOutcome(canonicalTarget, true);
@@ -635,10 +654,12 @@ export class CodeProjectPullRequestSwitchService
       {
         kind: "enabled",
         baseline: pullRequestWatchBaseline(watchObservation(observation, observation.activity)),
+        ...(input.until === undefined ? {} : { until: input.until }),
       },
       agentActor(input.threadId, input.providerInstanceId, this.#uuid),
     );
-    this.#vouchingWindows.set(this.#resolveIdentity(latestTarget).key, input.windowId);
+    const latestKey = this.#resolveIdentity(latestTarget).key;
+    this.#vouchingWindows.set(latestKey, input.windowId);
     return this.#watchingOutcome(latestTarget, false);
   }
 
@@ -649,10 +670,14 @@ export class CodeProjectPullRequestSwitchService
   async unwatch(input: {
     readonly threadId: CodeThreadId;
     readonly providerInstanceId: string;
+    readonly target?: CodeProjectPullRequestSwitchTarget;
   }): Promise<PullRequestWatchOutcome> {
     this.#canonicalizeFolds();
-    for (const fold of this.#folds.values()) {
+    const targetKey =
+      input.target === undefined ? undefined : this.#resolveIdentity(input.target).key;
+    for (const [key, fold] of this.#folds.entries()) {
       if (fold.watch.status !== "on" || fold.watch.threadId !== String(input.threadId)) continue;
+      if (targetKey !== undefined && key !== targetKey) continue;
       const canonicalTarget = this.#resolveIdentity(fold.target).target;
       this.#recordWatch(
         canonicalTarget,
@@ -1681,6 +1706,15 @@ export class CodeProjectPullRequestSwitchService
       },
       systemActor(),
     );
+    const currentWatch = this.#fold(target).watch;
+    if (
+      result === "started" &&
+      currentWatch.status === "on" &&
+      currentWatch.until === "checks" &&
+      decision.signals.some((sig) => sig.kind === "checks-passed" || sig.kind === "checks-failed")
+    ) {
+      this.#recordWatch(target, threadId, { kind: "disabled" }, systemActor());
+    }
   }
 
   async #stopWatch(

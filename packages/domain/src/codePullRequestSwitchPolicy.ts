@@ -15,6 +15,7 @@ import {
   type CodeProjectPullRequestWatchRecorded,
   type CodeProjectPullRequestWatchSignal,
   type CodeProjectPullRequestWatchStopReason,
+  type CodeProjectPullRequestWatchUntil,
 } from "@octant/contracts";
 
 export const PULL_REQUEST_HANDOFF_HEADING = "Pull request updates\n";
@@ -103,6 +104,8 @@ export type PullRequestWatchFold =
       readonly status: "on";
       readonly threadId: string;
       readonly enabledAt: string;
+      /** Persisted stop mode: `checks` disables the watch once checks settle; absent/`merged` watches until settled/unwatched. */
+      readonly until?: CodeProjectPullRequestWatchUntil;
       /** Signal identities that need no wake: the baseline and every started wake's. */
       readonly seen: ReadonlySet<string>;
       /** The review decision the thread last heard about, from the baseline or a wake. */
@@ -378,6 +381,7 @@ function applyPullRequestWatchRecord(
       status: "on",
       threadId: String(threadId),
       enabledAt: event.occurredAt,
+      ...(change.until === undefined ? {} : { until: change.until }),
       seen: new Set(
         change.baseline
           .filter((signal) => signal.kind !== "review-decision")
@@ -386,6 +390,9 @@ function applyPullRequestWatchRecord(
       ...(decision === undefined ? {} : { reviewDecision: decision.key }),
       wakes: 0,
     };
+  }
+  if (change.kind === "mode-updated") {
+    return fold.status === "on" ? { ...fold, until: change.until } : fold;
   }
   if (change.kind === "disabled") return { status: "off" };
   if (change.kind === "stopped") {

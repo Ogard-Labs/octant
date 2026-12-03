@@ -16,17 +16,34 @@ const SETTLE_RETRY_MS = 500;
  * A turn that did not complete (stopped, interrupted, failed) does not move:
  * stopping is the person changing course.
  */
+export interface WorktreeMoveOptions {
+  readonly branchName?: string;
+  readonly baseRef?: string;
+  readonly startFromOrigin?: boolean;
+  readonly runSetupScript?: boolean;
+  readonly continuationPrompt?: string;
+}
+
 export async function runAllowedWorktreeMove(
   input: {
     readonly windowId: WindowId;
     readonly threadId: CodeThread["id"];
     readonly branchName?: string;
+    readonly baseRef?: string;
+    readonly startFromOrigin?: boolean;
+    readonly runSetupScript?: boolean;
+    readonly continuationPrompt?: string;
     readonly turnCompleted: boolean;
   },
   deps: {
     readonly readThread: (threadId: CodeThread["id"]) => CodeThread | undefined;
     readonly execute: (windowId: WindowId, command: CodeCommand) => Promise<CodeCommandResult>;
     readonly notify: (threadId: CodeThread["id"], text: string) => Promise<void>;
+    readonly startContinuationTurn?: (
+      windowId: WindowId,
+      threadId: CodeThread["id"],
+      prompt: string,
+    ) => Promise<void>;
     readonly sleep?: (ms: number) => Promise<void>;
   },
 ): Promise<void> {
@@ -34,6 +51,16 @@ export async function runAllowedWorktreeMove(
   if (!input.turnCompleted) {
     await notify(
       "The move to a new worktree you allowed did not happen, because the turn stopped first. Nothing was moved.",
+    );
+    return;
+  }
+  if (
+    input.baseRef !== undefined ||
+    input.startFromOrigin !== undefined ||
+    input.runSetupScript !== undefined
+  ) {
+    await notify(
+      "The move to a new worktree did not happen: moving an active checkout copies its current HEAD and uncommitted changes and does not support baseRef, startFromOrigin, or runSetupScript overrides.",
     );
     return;
   }
@@ -75,6 +102,15 @@ export async function runAllowedWorktreeMove(
     await notify(
       `Moved to worktree ${outcome.branch}. This task's uncommitted changes were copied there; the Project's folder still has them.`,
     );
+    if (
+      input.continuationPrompt !== undefined &&
+      input.continuationPrompt.trim().length > 0 &&
+      deps.startContinuationTurn !== undefined
+    ) {
+      await deps
+        .startContinuationTurn(input.windowId, input.threadId, input.continuationPrompt.trim())
+        .catch(() => undefined);
+    }
     return;
   }
   await notify(

@@ -607,4 +607,24 @@ describe("pull-request watch policy", () => {
       { kind: "conflict", key: "a1" },
     ]);
   });
+
+  it("persists and updates the watch stop mode across replay and wakes", () => {
+    const enabledChecks: PullRequestSwitchEvent = {
+      kind: "watch",
+      occurredAt: enabledAt,
+      record: { target, threadId, change: { kind: "enabled", baseline: [], until: "checks" } },
+    };
+    const afterWake = replay([
+      enabledChecks,
+      watchWoke("a1", [{ kind: "review", key: "PRR_1" }], 1),
+    ]);
+    expect(afterWake.watch).toMatchObject({ status: "on", until: "checks", wakes: 1 });
+
+    const widened = applyPullRequestSwitchEvent(afterWake, {
+      kind: "watch",
+      occurredAt: now,
+      record: { target, threadId, change: { kind: "mode-updated", until: "merged" } },
+    });
+    expect(widened.watch).toMatchObject({ status: "on", until: "merged", wakes: 1 });
+  });
 });

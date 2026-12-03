@@ -16,6 +16,7 @@ import {
   type GhCommandPort,
   type GhCommandResult,
   type GhDeliveryTarget,
+  type GhPullRequestMergeResult,
 } from "./ghPullRequestPort";
 
 const MAX_COMMENT_BYTES = 65_536;
@@ -23,7 +24,8 @@ const MAX_TITLE_BYTES = 1_024;
 const MAX_LABELS = 20;
 const MAX_REVIEWERS = 20;
 const NODE_ID_PATTERN = /^[A-Za-z0-9_=-]{1,128}$/;
-const REVIEWER_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,126}[A-Za-z0-9])?$/;
+const REVIEWER_LOGIN_PATTERN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,126}[A-Za-z0-9])?(?:\/[A-Za-z0-9_.-]{1,100})?$/;
 const ISO_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 const VALID_REACTION_CONTENTS: ReadonlySet<string> = new Set([
   "THUMBS_UP",
@@ -109,8 +111,28 @@ export type GhPullRequestOwnCommentsResult =
   | Readonly<{ status: "read"; bodies: ReadonlyArray<string> }>
   | Readonly<{ status: "unavailable" }>;
 
+export interface GhPullRequestListRow {
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly draft: boolean;
+  readonly state: "open" | "closed" | "merged";
+  readonly author: string;
+  readonly headBranch: string;
+  readonly baseBranch: string;
+  readonly headSha?: string;
+  readonly reviewRequestedFrom?: ReadonlyArray<string>;
+  readonly updatedAt: string;
+}
+
+export type GhPullRequestListResult =
+  | Readonly<{ status: "listed"; rows: ReadonlyArray<GhPullRequestListRow> }>
+  | Readonly<{ status: "unavailable" }>;
+
 const OWN_COMMENTS_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$number){comments(last:100){nodes{author{login} body}}}}}";
+
+const VIEWER_LOGIN_QUERY = "query{viewer{login}}";
 
 const OWN_REPLIES_QUERY =
   "query($thread:ID!){viewer{login} node(id:$thread){... on PullRequestReviewThread{pullRequest{number repository{name owner{login}}} comments(last:100){nodes{author{login} body}}}}}";
@@ -120,6 +142,12 @@ const THREAD_OWNER_QUERY =
 
 const REPLY_MUTATION =
   "mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}";
+
+const RESOLVE_REVIEW_THREAD_MUTATION =
+  "mutation($thread:ID!){resolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}";
+
+const UNRESOLVE_REVIEW_THREAD_MUTATION =
+  "mutation($thread:ID!){unresolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}";
 
 const SUBJECT_OWNER_QUERY =
   "query($subject:ID!){node(id:$subject){... on PullRequest{number repository{name owner{login}}} ... on IssueComment{issue{number repository{name owner{login}}}} ... on PullRequestReview{pullRequest{number repository{name owner{login}}}} ... on PullRequestReviewComment{pullRequest{number repository{name owner{login}}}}}}";
@@ -146,6 +174,114 @@ export class GhPullRequestActionPort {
   }) {
     this.#command = options.command;
     this.#environment = sanitizeGhEnvironment(options.inheritedEnvironment ?? process.env);
+  }
+
+  /**
+   * Resolves the signed-in GitHub login for the host's active `gh` session, or
+   * `undefined` when unavailable or unauthenticated.
+   */
+  async viewerLogin(signal: AbortSignal): Promise<string | undefined> {
+    const result = await this.#run(
+      ["api", "graphql", "-f", `query=${VIEWER_LOGIN_QUERY}`],
+      undefined,
+      signal,
+    );
+    if (result === undefined || result.exitCode !== 0) return undefined;
+    const value = parseJson(result.stdout);
+    const login = pathOf(value, ["data", "viewer", "login"]);
+    return typeof login === "string" && login.trim().length > 0 ? login.trim() : undefined;
+  }
+
+  /**
+   * Lists pull requests in one specific GitHub repository across open, closed,
+   * merged, or all states using the host's authenticated `gh` session.
+   */
+  async listPullRequests(
+    request: {
+      readonly owner: string;
+      readonly name: string;
+      readonly state: "open" | "closed" | "merged" | "all";
+      readonly limit?: number;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestListResult> {
+    const repository = repositoryOf({ owner: request.owner, name: request.name, number: 1 });
+    if (repository === undefined) return { status: "unavailable" };
+    const limit = Math.min(100, Math.max(1, Math.trunc(request.limit ?? 50)));
+    const result = await this.#run(
+      [
+        "pr",
+        "list",
+        "--repo",
+        repository,
+        "--state",
+        request.state,
+        "--limit",
+        String(limit),
+        "--json",
+        "number,title,url,isDraft,state,author,headRefName,baseRefName,headRefOid,reviewRequests,updatedAt",
+      ],
+      undefined,
+      signal,
+    );
+    if (result === undefined || result.exitCode !== 0) return { status: "unavailable" };
+    const parsed = parseJson(result.stdout);
+    if (!Array.isArray(parsed)) return { status: "unavailable" };
+    const rows: GhPullRequestListRow[] = [];
+    for (const item of parsed) {
+      if (!isRecord(item)) continue;
+      const number = item.number;
+      const title = item.title;
+      const rawState = typeof item.state === "string" ? item.state.toLowerCase() : "";
+      const headBranch = item.headRefName;
+      const baseBranch = item.baseRefName;
+      const updatedAt = item.updatedAt;
+      if (
+        typeof number !== "number" ||
+        !Number.isSafeInteger(number) ||
+        number < 1 ||
+        typeof title !== "string" ||
+        (rawState !== "open" && rawState !== "closed" && rawState !== "merged") ||
+        typeof headBranch !== "string" ||
+        typeof baseBranch !== "string" ||
+        typeof updatedAt !== "string"
+      ) {
+        continue;
+      }
+      const author = isRecord(item.author) ? loginText(item.author.login) : "";
+      const url =
+        typeof item.url === "string" && item.url.length > 0
+          ? item.url
+          : `https://github.com/${repository}/pull/${number}`;
+      const headSha =
+        typeof item.headRefOid === "string" && item.headRefOid.trim().length > 0
+          ? item.headRefOid.trim()
+          : undefined;
+      const rawRequests = Array.isArray(item.reviewRequests) ? item.reviewRequests : [];
+      const requested: string[] = [];
+      for (const req of rawRequests) {
+        if (!isRecord(req)) continue;
+        if (typeof req.login === "string" && req.login.trim().length > 0) {
+          requested.push(req.login.trim());
+        } else if (typeof req.slug === "string" && req.slug.trim().length > 0) {
+          requested.push(req.slug.trim());
+        }
+      }
+      rows.push({
+        number,
+        title,
+        url,
+        draft: item.isDraft === true,
+        state: rawState,
+        author,
+        headBranch,
+        baseBranch,
+        ...(headSha === undefined ? {} : { headSha }),
+        ...(requested.length === 0 ? {} : { reviewRequestedFrom: requested }),
+        updatedAt,
+      });
+    }
+    return { status: "listed", rows };
   }
 
   async summary(
@@ -487,7 +623,7 @@ export class GhPullRequestActionPort {
       (request.event === "request-changes" &&
         request.body === undefined &&
         comments.length === 0) ||
-      (request.event === "comment" && comments.length === 0)
+      (request.event === "comment" && request.body === undefined && comments.length === 0)
     ) {
       return { status: "refused", reason: "invalid" };
     }
@@ -516,6 +652,9 @@ export class GhPullRequestActionPort {
                 path: entry.path,
                 side: entry.side,
                 line: entry.line,
+                ...(entry.startLine !== undefined && entry.startLine < entry.line
+                  ? { start_line: entry.startLine, start_side: entry.side }
+                  : {}),
                 body: entry.body,
               })),
             }),
@@ -714,6 +853,132 @@ export class GhPullRequestActionPort {
   }
 
   /**
+   * Resolves or reopens one review thread after confirming the node id belongs
+   * to the named pull request.
+   */
+  async resolveReviewThread(
+    request: GhPullRequestIdentityRequest & {
+      readonly threadNodeId: string;
+      readonly resolved: boolean;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    if (repositoryOf(request) === undefined || !NODE_ID_PATTERN.test(request.threadNodeId)) {
+      return { status: "refused", reason: "invalid" };
+    }
+    const owner = await this.#run(
+      [
+        "api",
+        "graphql",
+        "-f",
+        `query=${THREAD_OWNER_QUERY}`,
+        "-F",
+        `thread=${request.threadNodeId}`,
+      ],
+      undefined,
+      signal,
+    );
+    if (owner === undefined || owner.exitCode !== 0) {
+      return { status: "unavailable", reason: "unavailable" };
+    }
+    if (!threadBelongsTo(parseJson(owner.stdout), request)) {
+      return { status: "refused", reason: "invalid" };
+    }
+    return this.#act(
+      [
+        "api",
+        "graphql",
+        "-f",
+        `query=${request.resolved ? RESOLVE_REVIEW_THREAD_MUTATION : UNRESOLVE_REVIEW_THREAD_MUTATION}`,
+        "-F",
+        `thread=${request.threadNodeId}`,
+      ],
+      undefined,
+      signal,
+    );
+  }
+
+  /**
+   * Advances the pull request's base branch strictly by fast-forward to the
+   * exact reviewed head commit (`force: false`). Refuses if the pull request
+   * is no longer open or its head moved.
+   */
+  async fastForwardMerge(
+    request: GhPullRequestIdentityRequest & {
+      readonly headSha: string;
+      readonly baseBranch?: string;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    const repository = repositoryOf(request);
+    if (repository === undefined || !/^[0-9a-f]{40}$/i.test(request.headSha)) {
+      return { status: "refused", reason: "invalid" };
+    }
+    const current = await this.summary(request, signal);
+    if (current.status !== "read") return { status: "unavailable", reason: "unavailable" };
+    if (current.state === "merged") return { status: "refused", reason: "merged" };
+    if (current.state !== "open") return { status: "refused", reason: "not-open" };
+    if (current.headSha.toLowerCase() !== request.headSha.toLowerCase()) {
+      return { status: "refused", reason: "stale" };
+    }
+    if (request.baseBranch !== undefined && current.baseBranch !== request.baseBranch) {
+      return { status: "refused", reason: "stale" };
+    }
+    const baseBranch = current.baseBranch;
+    if (!validBranch(baseBranch)) return { status: "refused", reason: "invalid" };
+    const encodedRef = baseBranch
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/");
+    return this.#act(
+      [
+        "api",
+        "--method",
+        "PATCH",
+        `repos/${repository}/git/refs/heads/${encodedRef}`,
+        "--input",
+        "-",
+      ],
+      JSON.stringify({ sha: current.headSha, force: false }),
+      signal,
+    );
+  }
+
+  /**
+   * Executes a fast-forward merge and normalizes the outcome to
+   * `GhPullRequestMergeResult` so `CodeProjectPullRequestService.merge` can
+   * authorize, journal, and re-observe it through the authoritative merge path.
+   */
+  async fastForwardMergeByIdentity(
+    request: GhPullRequestIdentityRequest & {
+      readonly headSha: string;
+      readonly expectedBaseBranch?: string;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestMergeResult> {
+    const res = await this.fastForwardMerge(
+      {
+        owner: request.owner,
+        name: request.name,
+        number: request.number,
+        headSha: request.headSha,
+        ...(request.expectedBaseBranch === undefined
+          ? {}
+          : { baseBranch: request.expectedBaseBranch }),
+      },
+      signal,
+    );
+    if (res.status === "done") return { status: "merged" };
+    if (res.status === "unavailable") return res;
+    if (res.reason === "merged" || res.reason === "not-open") {
+      return { status: "refused", reason: "not-open" };
+    }
+    if (res.reason === "stale") return { status: "refused", reason: "stale" };
+    if (res.reason === "invalid") return { status: "refused", reason: "not-mergeable" };
+    return { status: "refused", reason: "failed" };
+  }
+
+  /**
    * The bodies of the newest comments the signed-in person wrote on the pull
    * request, or in one of its review threads. A comment whose posting the host
    * lost is looked for here before it is posted again. Only the last 100 are
@@ -813,6 +1078,30 @@ export class GhPullRequestActionPort {
         String(request.number),
         "--repo",
         repository,
+      ],
+      undefined,
+      signal,
+    );
+  }
+
+  /**
+   * Marks a draft pull request ready for review (`draft: false`) or converts
+   * an open pull request back into a draft (`draft: true`).
+   */
+  async setDraft(
+    request: GhPullRequestIdentityRequest & { readonly draft: boolean },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    const repository = repositoryOf(request);
+    if (repository === undefined) return { status: "refused", reason: "invalid" };
+    return this.#act(
+      [
+        "pr",
+        "ready",
+        String(request.number),
+        "--repo",
+        repository,
+        ...(request.draft ? ["--undo"] : []),
       ],
       undefined,
       signal,
@@ -957,6 +1246,10 @@ function validLineComment(comment: CodeProjectPullRequestReviewLineComment): boo
     (comment.side === "LEFT" || comment.side === "RIGHT") &&
     Number.isSafeInteger(comment.line) &&
     comment.line > 0 &&
+    (comment.startLine === undefined ||
+      (Number.isSafeInteger(comment.startLine) &&
+        comment.startLine > 0 &&
+        comment.startLine <= comment.line)) &&
     validComment(comment.body)
   );
 }

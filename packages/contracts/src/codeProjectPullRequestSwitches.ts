@@ -422,6 +422,10 @@ export const CodeProjectPullRequestWatchSignal = Schema.Struct({
 });
 export type CodeProjectPullRequestWatchSignal = typeof CodeProjectPullRequestWatchSignal.Type;
 
+/** How long an agent watch stays active before auto-stopping on check settlement. */
+export const CodeProjectPullRequestWatchUntil = Schema.Literals(["checks", "merged"]);
+export type CodeProjectPullRequestWatchUntil = typeof CodeProjectPullRequestWatchUntil.Type;
+
 /** Why a watch ended on its own. */
 export const CodeProjectPullRequestWatchStopReason = Schema.Literals([
   "merged",
@@ -451,6 +455,11 @@ export const CodeProjectPullRequestWatchRecorded = Schema.Struct({
       baseline: Schema.Array(CodeProjectPullRequestWatchSignal).check(
         Schema.isMaxLength(MAX_CODE_PROJECT_PULL_REQUEST_WATCH_SIGNALS),
       ),
+      until: Schema.optional(CodeProjectPullRequestWatchUntil),
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("mode-updated"),
+      until: CodeProjectPullRequestWatchUntil,
     }),
     Schema.Struct({ kind: Schema.Literal("disabled") }),
     Schema.Struct({

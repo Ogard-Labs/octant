@@ -5945,8 +5945,17 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
   const frames = new BrowserRecordingFrames(performance.now());
   let tail: Promise<void> = Promise.resolve();
   let ended: RecordingEnd | undefined;
-  const endCollection = (atMs: number, reason?: "tab-changed"): RecordingEnd => {
-    ended ??= { atMs, ...(reason === undefined ? {} : { reason }), ...recordedTabFacts(tab) };
+  let lastShownFacts: RecordedTabFacts | undefined;
+  const endCollection = (
+    atMs: number,
+    reason?: "tab-changed",
+    facts?: RecordedTabFacts,
+  ): RecordingEnd => {
+    ended ??= {
+      atMs,
+      ...(reason === undefined ? {} : { reason }),
+      ...(facts ?? recordedTabFacts(tab)),
+    };
     return ended;
   };
   const listener: SurfaceProtocolListener = (_event, method, params) => {
@@ -5975,9 +5984,17 @@ async function startRecording(owned: OwnedSurface, tab: OwnedTab): Promise<void>
           frames.leaveOut();
           return;
         }
-        frames.offer(Uint8Array.from(Buffer.from(frame.data, "base64")), performance.now());
-        // A bound this frame met stopped the frames; the page is the one it showed.
-        if (!frames.recording) endCollection(performance.now());
+        const offer = frames.offer(
+          Uint8Array.from(Buffer.from(frame.data, "base64")),
+          performance.now(),
+        );
+        if (offer === "kept" || offer === "replaced" || offer === "unchanged") {
+          lastShownFacts = recordedTabFacts(tab);
+        }
+        // A bound this frame met stopped the frames without keeping this frame
+        // (for example, a viewport-changed frame painted only after navigation);
+        // label the recording with the last page actually kept.
+        if (!frames.recording) endCollection(performance.now(), undefined, lastShownFacts);
       } catch {
         frames.leaveOut();
       } finally {
