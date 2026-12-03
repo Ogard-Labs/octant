@@ -213,45 +213,80 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
           message: "defaultThreadEnvMode is only supported on Code projects.",
         };
       }
+      const trimmedTitle = title?.trim();
+      const hasTitle = trimmedTitle !== undefined && trimmedTitle.length > 0;
+      const requestedWorkspace =
+        project.type === "code" && defaultThreadEnvMode !== undefined
+          ? defaultThreadEnvMode === "worktree"
+            ? "managed-worktree"
+            : "current-checkout"
+          : undefined;
+      const currentWorkspace =
+        project.type === "code" ? (project.newThreadWorkspace ?? "current-checkout") : undefined;
+      const needsEnvMode =
+        requestedWorkspace !== undefined && requestedWorkspace !== currentWorkspace;
+      const hasOtherChanges = hasTitle || requestedWorkspace !== undefined;
+      if (!hasOtherChanges && archived === undefined) {
+        return {
+          status: "refused",
+          error: "invalid-input",
+          message: "update requires at least one setting to change.",
+        };
+      }
+      const needsRestore = archived === false && project.lifecycle === "archived";
+      const needsArchive = archived === true && project.lifecycle !== "archived";
+      if (project.lifecycle === "archived" && hasOtherChanges && !needsRestore) {
+        return {
+          status: "refused",
+          error: "invalid-input",
+          message:
+            "Archived Projects are read-only. Pass archived: false to restore this Project before updating it.",
+        };
+      }
       const updated: string[] = [];
       try {
         let expectedVersion = project.version;
-        if (title !== undefined && title.trim().length > 0) {
-          await deps.executeProject(deps.windowId, {
-            kind: "rename-project",
-            projectId: id,
-            expectedVersion,
-            name: title.trim(),
-          });
-          expectedVersion = decodeAggregateVersion(Number(expectedVersion) + 1);
-          updated.push("title");
-        }
-        if (archived !== undefined) {
+        // Restore an archived Project before applying title/workspace changes,
+        // and archive an active Project after applying them so ProjectService
+        // never rejects setting updates against a read-only archived Project.
+        if (needsRestore) {
           await deps.executeProject(deps.windowId, {
             kind: "change-project-lifecycle",
             projectId: id,
             expectedVersion,
-            lifecycle: archived ? "archived" : "active",
+            lifecycle: "active",
           });
           expectedVersion = decodeAggregateVersion(Number(expectedVersion) + 1);
           updated.push("archived");
         }
-        if (project.type === "code" && defaultThreadEnvMode !== undefined) {
+        if (hasTitle) {
+          await deps.executeProject(deps.windowId, {
+            kind: "rename-project",
+            projectId: id,
+            expectedVersion,
+            name: trimmedTitle,
+          });
+          expectedVersion = decodeAggregateVersion(Number(expectedVersion) + 1);
+          updated.push("title");
+        }
+        if (needsEnvMode) {
           await deps.executeProject(deps.windowId, {
             kind: "change-code-project-new-thread-workspace",
             projectId: id,
             expectedVersion,
-            newThreadWorkspace:
-              defaultThreadEnvMode === "worktree" ? "managed-worktree" : "current-checkout",
+            newThreadWorkspace: requestedWorkspace,
           });
+          expectedVersion = decodeAggregateVersion(Number(expectedVersion) + 1);
           updated.push("defaultThreadEnvMode");
         }
-        if (updated.length === 0) {
-          return {
-            status: "refused",
-            error: "invalid-input",
-            message: "update requires at least one setting to change.",
-          };
+        if (needsArchive) {
+          await deps.executeProject(deps.windowId, {
+            kind: "change-project-lifecycle",
+            projectId: id,
+            expectedVersion,
+            lifecycle: "archived",
+          });
+          updated.push("archived");
         }
         return { status: "updated", result: { status: "updated", projectId: String(id), updated } };
       } catch (error) {

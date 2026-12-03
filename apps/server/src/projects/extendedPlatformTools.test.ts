@@ -639,6 +639,120 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       }),
     ).toMatchObject({ isError: false, result: { status: "cloned" } });
     expect(cloneRepository).toHaveBeenCalledTimes(1);
+
+    // Combining lifecycle changes with setting updates runs settings before archiving and restore before settings.
+    const lifecycleOrder: Array<string> = [];
+    let currentLifecycle: "active" | "archived" = "active";
+    let currentWorkspace: "current-checkout" | "managed-worktree" = "current-checkout";
+    let currentVersion = 1;
+    const orderedTools = createProjectAgentTools({
+      windowId,
+      readPosture: () => "full-access",
+      bootstrap: async () => ({ active: [], archived: [] }) as never,
+      readProject: () =>
+        ({
+          id: projectId,
+          type: "code",
+          name: "Core",
+          lifecycle: currentLifecycle,
+          newThreadWorkspace: currentWorkspace,
+          version: currentVersion,
+          createdAt: "2026-11-01T00:00:00.000Z",
+          updatedAt: "2026-11-01T00:00:00.000Z",
+          binding: { canonicalRoot: "/repo" },
+        }) as never,
+      executeProject: async (_windowId, cmd) => {
+        expect(cmd.expectedVersion).toBe(currentVersion);
+        if (
+          currentLifecycle === "archived" &&
+          !(cmd.kind === "change-project-lifecycle" && cmd.lifecycle === "active")
+        ) {
+          throw new Error("Archived Projects are read-only.");
+        }
+        if (
+          cmd.kind === "change-code-project-new-thread-workspace" &&
+          cmd.newThreadWorkspace === currentWorkspace
+        ) {
+          throw new Error("Code Project new-thread workspace is already selected");
+        }
+        lifecycleOrder.push(
+          cmd.kind === "change-project-lifecycle" ? `${cmd.kind}:${cmd.lifecycle}` : cmd.kind,
+        );
+        if (cmd.kind === "change-project-lifecycle") {
+          currentLifecycle = cmd.lifecycle;
+        }
+        if (cmd.kind === "change-code-project-new-thread-workspace") {
+          currentWorkspace = cmd.newThreadWorkspace;
+        }
+        currentVersion += 1;
+        return { kind: "project-updated" } as never;
+      },
+      countProjectThreads: () => 0,
+      hostId,
+      uuid: () => "60000000-0000-4000-8000-000000000009",
+    });
+
+    // 1. Archiving + updating title and defaultThreadEnvMode applies settings before archiving.
+    expect(
+      await orderedTools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          title: "Core Archived",
+          defaultThreadEnvMode: "worktree",
+          archived: true,
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "updated" } });
+    expect(lifecycleOrder).toEqual([
+      "rename-project",
+      "change-code-project-new-thread-workspace",
+      "change-project-lifecycle:archived",
+    ]);
+
+    // 2. Updating an archived project without restoring refuses before issuing any command.
+    lifecycleOrder.length = 0;
+    expect(
+      await orderedTools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          title: "Still Archived",
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+    expect(lifecycleOrder).toEqual([]);
+
+    // 3. Restoring + renaming an archived project restores first, then renames.
+    expect(
+      await orderedTools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          title: "Core Restored",
+          archived: false,
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "updated" } });
+    expect(lifecycleOrder).toEqual(["change-project-lifecycle:active", "rename-project"]);
+
+    // 4. Passing an already-selected defaultThreadEnvMode alongside archived: true skips the no-op workspace command.
+    lifecycleOrder.length = 0;
+    expect(
+      await orderedTools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          defaultThreadEnvMode: "worktree",
+          archived: true,
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "updated", updated: ["archived"] } });
+    expect(lifecycleOrder).toEqual(["change-project-lifecycle:archived"]);
   });
 
   it("reads host identity/preferences and updates environment preferences via octant_environment", async () => {

@@ -2329,4 +2329,141 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     });
     expect(oversized.isError).toBe(true);
   });
+
+  it("bounds paginated transcript pages and single-item reads within the framed 64 KiB response budget", async () => {
+    const callerThread = makeThread();
+    const siblingThread = makeThread({ id: siblingThreadId, title: "Long conversation" });
+    const transcript = Array.from({ length: 20 }, (_, index) => ({
+      id: `msg-${index}`,
+      role: index % 2 === 0 ? ("user" as const) : ("assistant" as const),
+      text: `Message ${index}: ${"x".repeat(3_950)}`,
+    }));
+    transcript.push({
+      id: "msg-quotes",
+      role: "assistant",
+      text: '"'.repeat(20_000),
+    });
+
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => "80000000-0000-4000-8000-000000000055",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: (id) =>
+        String(id) === String(threadId)
+          ? callerThread
+          : String(id) === String(siblingThreadId)
+            ? siblingThread
+            : undefined,
+      listThreads: () => [callerThread, siblingThread],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      executeCodeCommand: async () => ({ kind: "thread-updated", thread: callerThread }) as never,
+      executeCodeOperation: async () =>
+        ({ kind: "operation-accepted", operationId: completedOpId }) as never,
+      stagePrompt: async () => ({ kind: "inline", text: "" }) as never,
+      readTranscript: () => transcript,
+    });
+
+    const { service, close } = createTestSiblingService();
+    try {
+      const callerSnap = makeSnapshot(threadId, projectId, "Caller");
+      const targetSnap = makeSnapshot(siblingThreadId, projectId, "Long conversation");
+      const source: SiblingThreadSource = {
+        thread: (id) =>
+          String(id) === String(threadId)
+            ? callerSnap
+            : String(id) === String(siblingThreadId)
+              ? targetSnap
+              : undefined,
+        projectThreads: () => [callerSnap, targetSnap],
+        readTranscript: async () => [],
+      };
+      const tools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service,
+        source,
+        callerThreadId: String(threadId),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        readPosture: () => "full-access",
+        lifecycle,
+      });
+      const targetRef = `${String(siblingThreadId)}@${String(projectId)}`;
+
+      // 1. Default newest-first paginated read of 20 large messages stays under 64 KiB framed and returns earlierPosition.
+      const newestPage = await tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "read",
+          reference: targetRef,
+          view: "messages",
+          limit: 20,
+        }),
+      });
+      expect(newestPage.isError).toBe(false);
+      expect(Buffer.byteLength(JSON.stringify(newestPage.result), "utf8")).toBeLessThanOrEqual(
+        MAX_PROVIDER_TOOL_RESULT_BYTES,
+      );
+      const newestMatch = String(newestPage.result).match(/\{[\s\S]*\}/);
+      expect(newestMatch).not.toBeNull();
+      const newestParsed = JSON.parse(newestMatch?.[0] ?? "{}") as {
+        items: Array<{ position: number; id: string }>;
+        earlierPosition?: number;
+        truncated?: boolean;
+      };
+      expect(newestParsed.truncated).toBe(true);
+      expect(newestParsed.items.length).toBeGreaterThan(0);
+      expect(newestParsed.items.length).toBeLessThan(20);
+      expect(newestParsed.earlierPosition).toBe(newestParsed.items[0]?.position);
+
+      // 2. Forward pagination from afterPosition: -1 returns the oldest prefix with nextPosition to resume.
+      const forwardPage = await tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "read",
+          reference: targetRef,
+          view: "messages",
+          afterPosition: -1,
+          limit: 20,
+        }),
+      });
+      expect(forwardPage.isError).toBe(false);
+      expect(Buffer.byteLength(JSON.stringify(forwardPage.result), "utf8")).toBeLessThanOrEqual(
+        MAX_PROVIDER_TOOL_RESULT_BYTES,
+      );
+      const forwardMatch = String(forwardPage.result).match(/\{[\s\S]*\}/);
+      const forwardParsed = JSON.parse(forwardMatch?.[0] ?? "{}") as {
+        items: Array<{ position: number; id: string }>;
+        nextPosition?: number;
+        truncated?: boolean;
+      };
+      expect(forwardParsed.truncated).toBe(true);
+      expect(forwardParsed.items[0]?.position).toBe(0);
+      expect(forwardParsed.nextPosition).toBe(forwardParsed.items.at(-1)?.position);
+
+      // 3. Single-item read of a 20,000-quote entry fits under 64 KiB framed and returns nextTextOffset.
+      const quoteRead = await tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "read",
+          reference: targetRef,
+          itemId: "msg-quotes",
+          maxCharsPerItem: 20_000,
+        }),
+      });
+      expect(quoteRead.isError).toBe(false);
+      expect(Buffer.byteLength(JSON.stringify(quoteRead.result), "utf8")).toBeLessThanOrEqual(
+        MAX_PROVIDER_TOOL_RESULT_BYTES,
+      );
+      const quoteMatch = String(quoteRead.result).match(/\{[\s\S]*\}/);
+      const quoteParsed = JSON.parse(quoteMatch?.[0] ?? "{}") as {
+        item: { text: string };
+        nextTextOffset?: number;
+      };
+      expect(quoteParsed.item.text.length).toBeGreaterThan(0);
+      expect(quoteParsed.nextTextOffset).toBe(quoteParsed.item.text.length);
+    } finally {
+      close();
+    }
+  });
 });
