@@ -64,9 +64,22 @@ export function CodeProjectCoordinatorStarting(props: {
       <header className="code-project-overview__section-header">
         <h2>Starting workers</h2>
       </header>
-      <p className="oct-row-detail code-project-planner__help" title={STARTING_RULE}>
-        Start each worker, or ask first.
-        <span className="sr-only"> {STARTING_RULE}</span>
+      {/* A refusal takes the help line's place, so the card never grows; a
+          blank line kept for it sat under the select as a gap. */}
+      <p
+        aria-live="polite"
+        className="oct-row-detail code-project-planner__help"
+        data-refused={refused ? "true" : undefined}
+        title={STARTING_RULE}
+      >
+        {refused ? (
+          "This choice could not be saved."
+        ) : (
+          <>
+            Start each worker, or ask first.
+            <span className="sr-only"> {STARTING_RULE}</span>
+          </>
+        )}
       </p>
       <div className="code-project-planner__controls">
         <OctantSelectField
@@ -87,10 +100,6 @@ export function CodeProjectCoordinatorStarting(props: {
           value={value}
         />
       </div>
-      {/* The line is always there, so a refusal fills it instead of growing the card. */}
-      <p className="oct-row-detail code-project-planner__status" role="status">
-        {refused ? "This choice could not be saved." : ""}
-      </p>
     </section>
   );
 }

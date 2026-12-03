@@ -367,4 +367,33 @@ describe("Project folders", () => {
     expect(bridge.selectProjectRoot).toHaveBeenCalledWith("code");
     expect(onAdd).toHaveBeenCalledWith(RECEIPT);
   });
+
+  it("names the main repository once, with its branch, when it is the only repository found", async () => {
+    const listRepositories = vi.fn(async () => ({
+      kind: "project-repositories" as const,
+      projectId: "80000000-0000-4000-8000-000000000001" as never,
+      bindingRevisionId: "80000000-0000-4000-8000-000000000002" as never,
+      repositories: [
+        {
+          repositoryId: `repo_${"a".repeat(64)}` as never,
+          checkoutId: "80000000-0000-4000-8000-000000000010" as never,
+          name: "Field notes",
+          canonicalRoot: "/Users/ada/Documents/Field notes",
+          source: "main-folder" as const,
+          head: { kind: "branch" as const, name: "main" as never, oid: "a".repeat(40) },
+        },
+      ],
+      truncated: false,
+      workspaceFolders: [],
+    }));
+
+    render(
+      <ProjectFoldersSection listRepositories={listRepositories} project={project([], "code")} />,
+    );
+
+    const folders = screen.getByRole("list", { name: "Project folders" });
+    expect(await within(folders).findByText("main")).toBeVisible();
+    expect(within(folders).getByText("Main repository")).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Discovered repositories" })).toBeNull();
+  });
 });

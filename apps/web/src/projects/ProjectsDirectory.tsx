@@ -1,11 +1,15 @@
+import "../styles/surface-table.css";
+import "../styles/projects-directory.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import { Folder, FolderGit2, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
+import { FolderGit2, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
 import { useDeferredValue, useState } from "react";
+import { homeRelativePath } from "../lib/homeRelativePath";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ProjectIcon } from "./ProjectIcon";
+import { ProjectTile } from "./ProjectTile";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 
 type ProjectModeFilter = "all" | ProjectSummary["type"];
@@ -118,82 +122,120 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
         {...(actions === undefined ? {} : { actions })}
         {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
       />
-      <div className="surface-toolbar">
-        <label className="surface-toolbar__search">
-          <Search aria-hidden="true" size={14} />
-          <span className="sr-only">Search Projects</span>
-          <OctantInput
-            aria-label="Search Projects"
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search Projects"
-            type="search"
-            value={query}
-          />
-        </label>
-        <OctantToggleGroup<ProjectModeFilter>
-          aria-label="Project modes"
-          onValueChange={(value) => {
-            const selected = value[0];
-            if (selected !== undefined) setMode(selected);
-          }}
-          value={[mode]}
-        >
-          {MODE_FILTERS.map((filter) => (
-            <OctantToggleGroupItem key={filter.id} value={filter.id}>
-              {filter.label}
-            </OctantToggleGroupItem>
-          ))}
-        </OctantToggleGroup>
-      </div>
+      {/* A page with nothing on it is its empty state alone: search and
+          filters appear once there is something to filter. */}
+      {props.projects.length === 0 ? null : (
+        <div className="surface-toolbar surface-toolbar--table">
+          <label className="surface-toolbar__search">
+            <Search aria-hidden="true" size={14} />
+            <span className="sr-only">Search Projects</span>
+            <OctantInput
+              aria-label="Search Projects"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search Projects"
+              type="search"
+              value={query}
+            />
+          </label>
+          <OctantToggleGroup<ProjectModeFilter>
+            aria-label="Project modes"
+            onValueChange={(value) => {
+              const selected = value[0];
+              if (selected !== undefined) setMode(selected);
+            }}
+            value={[mode]}
+          >
+            {MODE_FILTERS.map((filter) => (
+              <OctantToggleGroupItem key={filter.id} value={filter.id}>
+                {filter.label}
+              </OctantToggleGroupItem>
+            ))}
+          </OctantToggleGroup>
+        </div>
+      )}
       {visibleProjects.length === 0 ? (
         <OctantEmpty layout="line" {...emptyProps} />
       ) : (
-        <ul className="surface-list">
-          {visibleProjects.map((project) => {
-            const selected = String(project.id) === String(props.selectedProjectId);
-            const status = projectStatus(project, props.availabilityByProject?.get(project.id));
-            const count = props.threadCountByProject?.get(String(project.id));
-            // A healthy Project shows how many threads it holds; only a state
-            // that needs the person (archived, relink) is said in words.
-            const trailing =
-              status === "Available"
-                ? count === undefined
-                  ? undefined
-                  : `${String(count)} ${count === 1 ? "thread" : "threads"}`
-                : status;
-            return (
-              <li className="surface-row" key={String(project.id)}>
-                <OctantButton
-                  aria-current={selected ? "page" : undefined}
-                  aria-label={`${project.name}, ${projectModeLabel(project.type)} Project, ${status}`}
-                  className="projects-directory__row"
-                  onClick={() => props.onOpenProject(project)}
-                  type="button"
-                  // A row, not a link: the pointer and the keyboard light it
-                  // with the control's own fill, and the open Project is a
-                  // filled row. Its name underlined and turned the accent,
-                  // which read as a web page's link.
-                  variant={selected ? "secondary" : "ghost"}
+        <div className="projects-table">
+          {/* The column names, drawn once. Each row says the same things in
+              its accessible name and description, so this line is for the eye. */}
+          <div aria-hidden="true" className="surface-table__head projects-table__head">
+            <span>Project</span>
+            <span>Mode</span>
+            <span className="projects-table__figure">Threads</span>
+          </div>
+          <ul aria-label="Projects" className="surface-table__rows">
+            {visibleProjects.map((project) => {
+              const selected = String(project.id) === String(props.selectedProjectId);
+              const status = projectStatus(project, props.availabilityByProject?.get(project.id));
+              const count = props.threadCountByProject?.get(String(project.id));
+              const rowId = `projects-row-${String(project.id)}`;
+              const root = project.type === "chat" ? undefined : project.binding.canonicalRoot;
+              // Where the Project lives, and a state only when it needs the
+              // person: a healthy Chat Project has no second line.
+              const where = root !== undefined || status !== "Available";
+              const describedBy = [
+                ...(where ? [`${rowId}-where`] : []),
+                ...(count === undefined ? [] : [`${rowId}-threads`]),
+              ].join(" ");
+              return (
+                <li
+                  className="surface-table__row projects-table__row"
+                  data-archived={project.lifecycle === "archived" ? "true" : undefined}
+                  data-selected={selected ? "true" : undefined}
+                  key={String(project.id)}
                 >
-                  <ProjectIcon
-                    fallback={<Folder aria-hidden="true" size={16} />}
-                    projectId={String(project.id)}
-                    size={16}
-                  />
-                  <span className="surface-row__copy">
-                    <span className="oct-row-label">{project.name}</span>
-                    <span className="oct-meta">{projectModeLabel(project.type)}</span>
-                  </span>
-                  {trailing === undefined ? null : (
-                    <span className="oct-meta projects-directory__status" data-status={status}>
-                      {trailing}
+                  <OctantButton
+                    aria-current={selected ? "page" : undefined}
+                    {...(describedBy === "" ? {} : { "aria-describedby": describedBy })}
+                    aria-label={`${project.name}, ${projectModeLabel(project.type)} Project, ${status}`}
+                    className="surface-table__open surface-table__open--cells projects-table__open"
+                    onClick={() => props.onOpenProject(project)}
+                    type="button"
+                    variant="bare"
+                  >
+                    <span className="projects-table__project">
+                      <ProjectIcon
+                        fallback={<ProjectTile project={project} />}
+                        projectId={String(project.id)}
+                        size={20}
+                      />
+                      <span className="projects-table__name">
+                        <span className="oct-row-label surface-table__label">{project.name}</span>
+                        {!where ? null : (
+                          <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
+                            {root === undefined ? null : (
+                              <span className="projects-table__path" title={root}>
+                                {homeRelativePath(root)}
+                              </span>
+                            )}
+                            {root === undefined || status === "Available" ? null : " · "}
+                            {status === "Available" ? null : (
+                              <span className="projects-table__state" data-status={status}>
+                                {status}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </span>
                     </span>
-                  )}
-                </OctantButton>
-              </li>
-            );
-          })}
-        </ul>
+                    <span className="projects-table__mode">{projectModeLabel(project.type)}</span>
+                    <span className="projects-table__figure" id={`${rowId}-threads`}>
+                      {count === undefined ? null : (
+                        <>
+                          <span aria-hidden="true">{String(count)}</span>
+                          <span className="sr-only">
+                            {`${String(count)} ${count === 1 ? "thread" : "threads"}`}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </OctantButton>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </Surface>
   );

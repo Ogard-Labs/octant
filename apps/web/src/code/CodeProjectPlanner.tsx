@@ -4,6 +4,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { RefreshCw } from "../ui/icons";
 import type { CodeOverviewProps } from "./CodeOverview";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
@@ -59,8 +60,15 @@ export function CodeProjectPlanner(
     <section aria-label="Project planner" className="code-project-planner">
       <header className="code-project-overview__section-header">
         <h2>Planner</h2>
-        <OctantButton type="button" variant="ghost" size="sm" onClick={refresh}>
-          Refresh planner
+        <OctantButton
+          aria-label="Refresh planner"
+          onClick={refresh}
+          size="icon-sm"
+          title="Refresh planner"
+          type="button"
+          variant="ghost"
+        >
+          <RefreshCw aria-hidden="true" size={14} />
         </OctantButton>
       </header>
       {/* The one-line help sits in the card; the full rule is its tooltip and

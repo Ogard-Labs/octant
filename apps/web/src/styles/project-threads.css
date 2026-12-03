@@ -922,29 +922,6 @@
   clip-path: inset(var(--oct-title-rail-h) 0 0 0);
 }
 
-.projects-directory__row {
-  display: grid;
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  grid-column: 1 / -1;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--oct-space-3);
-  padding: 0;
-  text-align: left;
-}
-
-.projects-directory__row .surface-row__copy > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.projects-directory__status[data-status="Relink required"] {
-  color: var(--octant-warning-text);
-}
-
 .projects-directory__dismiss {
   display: none;
 }
@@ -1224,14 +1201,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: var(--oct-space-3);
 }
 
-/* Section labels follow Settings: 14px, medium weight, the primary ink. */
+/* A group's label is the page's one section label (`oct-section-label`, 14px,
+   strong, the secondary ink), the same as Threads above it. It was the primary
+   ink at medium weight, so Threads, Context and Access and limits read as
+   three different kinds of heading. */
 .project-overview__section-label {
   margin: 0;
-  color: var(--oct-fg);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: 0;
 }
 
 /* The Settings section card: one hairline, the card radius, rows divided by
@@ -1329,10 +1304,6 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 @media (max-width: 920px) {
   .projects-workspace--detail-only > .project-overview {
     padding-inline: 24px;
-  }
-
-  .projects-directory__status {
-    display: none;
   }
 }
 
