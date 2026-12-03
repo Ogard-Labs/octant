@@ -182,6 +182,65 @@ describe("canvasPreviewWarnings", () => {
     });
   });
 
+  it("measures a chart on its side by its gutter, where a long name is cut and a short one is whole", () => {
+    const sideways = (labels: ReadonlyArray<string>) =>
+      block({
+        blockId: "latency",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "chart",
+        chartType: "bar",
+        orientation: "horizontal",
+        series: [
+          {
+            seriesId: "p99",
+            label: "p99",
+            points: labels.map((x, index) => ({ x, y: index + 1 })),
+          },
+        ],
+      });
+    // Upright, these names would each overflow a narrow category slot.
+    expect(warningsFor([sideways(["Date grouping", "Gmail text search"])], { width: 380 })).toEqual(
+      [],
+    );
+    expect(
+      warningsFor([sideways(["Gmail index rebuild across every mailbox the account holds"])], {
+        width: 380,
+      }),
+    ).toContainEqual({
+      kind: "clipped-label",
+      blockId: "latency",
+      label: "Gmail index rebuild across every mailbox the account holds",
+      availablePx: expect.any(Number),
+    });
+  });
+
+  it("tells the author when an image block's kept screenshot did not draw", () => {
+    const screenshot = block({
+      blockId: "workspace",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      keptImage: { sha256: "d".repeat(64), byteLength: 2_048 },
+      alt: "The workspace in dark mode",
+    });
+    const warnings = canvasPreviewWarnings({
+      definition: { blocks: [screenshot] },
+      width: 720,
+      palette: canvasPreviewPalette("light"),
+      designAssets: new Map([
+        ["workspace", [{ assetId: "image", status: "unavailable", reason: "missing" }] as never],
+      ]),
+    });
+    expect(warnings).toEqual([
+      {
+        kind: "design-asset-unavailable",
+        blockId: "workspace",
+        assetId: "image",
+        reason: "missing",
+        frameIds: [],
+      },
+    ]);
+  });
+
   it("reports a legend with more series than the frame fits in one row", () => {
     const labels = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
     const blocks = [

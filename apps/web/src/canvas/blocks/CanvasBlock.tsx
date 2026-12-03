@@ -1,4 +1,4 @@
-import type { CanvasBlock } from "@octant/contracts/canvas";
+import { canvasImageBlockDrawsPicture, type CanvasBlock } from "@octant/contracts/canvas";
 import { CodeBlocks } from "./CodeBlocks";
 import { DataBlocks } from "./DataBlocks";
 import { PlanBlock, type PlanTaskRuntime } from "./PlanBlock";
@@ -24,7 +24,7 @@ import { ComparisonMatrixBlock } from "./ComparisonMatrixBlock";
 import { MathBlock } from "./MathBlock";
 import type { CanvasActionRuntime } from "../canvasActionRuntime";
 import type { DesignAssetRuntime, DesignFontRuntime } from "./designDocument";
-import { GeneratedImageBlock } from "./GeneratedImageBlock";
+import { ImageBlock } from "./ImageBlock";
 import { GeneratedVideoBlock, type CanvasVideoRuntime } from "./GeneratedVideoBlock";
 import { SpreadsheetBlock } from "./SpreadsheetBlock";
 import type { DesignRunRuntime } from "./designRunningFrame";
@@ -202,10 +202,10 @@ export function CanvasBlockRenderer({
     case "evidence-reference":
       return <ReferenceBlocks block={block} />;
     case "image":
-      return block.generatedImageId === undefined ? (
+      return !canvasImageBlockDrawsPicture(block) ? (
         <ReferenceBlocks block={block} />
       ) : (
-        <GeneratedImageBlock block={block} runtime={designAssetRuntime} />
+        <ImageBlock block={block} runtime={designAssetRuntime} />
       );
     case "video":
       return <GeneratedVideoBlock block={block} runtime={videoRuntime} />;

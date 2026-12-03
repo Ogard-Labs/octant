@@ -6,7 +6,11 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
 } from "@octant/contracts";
-import { appWindowPrototypeExample, canvasChoiceQuestionFingerprint } from "@octant/domain";
+import {
+  appWindowPrototypeExample,
+  canvasChoiceQuestionFingerprint,
+  reviewGalleryExample,
+} from "@octant/domain";
 import { validateCanvasDefinition } from "@octant/domain/canvas-policy";
 import { createManagedMcpTools } from "../providers/managedMcpTools";
 import {
@@ -398,6 +402,11 @@ describe("createCanvasAgentTools", () => {
     ["choice", "their own next message in this thread"],
     ["design", "header, hero, features"],
     ["code-excerpt", "language mermaid"],
+    ["chart", "referenceLines"],
+    ["chart", "scale log"],
+    ["metric", "target"],
+    ["image", "keeps a copy"],
+    ["image", "columns block"],
   ])(
     "answers the %s guidance from describe instead of every turn's description",
     async (kind, phrase) => {
@@ -852,7 +861,7 @@ describe("createCanvasAgentTools", () => {
     );
   });
 
-  it("lets an agent create a pie, a donut, stacked and grouped bars, a bar and line chart, a funnel, a radar, a sankey, and titled charts with callouts from the examples describe returns", async () => {
+  it("lets an agent create a pie, a donut, stacked and grouped bars, a bar and line chart, a funnel, a radar, a sankey, titled charts with callouts, and a benchmark against its budget from the examples describe returns", async () => {
     const { create, set } = tools();
     const described = await set.execute({
       name: CANVAS_TOOL_NAME,
@@ -876,7 +885,14 @@ describe("createCanvasAgentTools", () => {
       "sankey",
       "line",
       "bar",
+      "grouped-bar",
     ]);
+    expect(examples.at(-1)).toMatchObject({
+      orientation: "horizontal",
+      scale: "log",
+      unit: "ms",
+      valueLabels: true,
+    });
     expect(result.blockSchema?.properties?.chartType?.enum).toEqual(
       expect.arrayContaining([
         "pie",
@@ -1163,7 +1179,7 @@ describe("createCanvasAgentTools", () => {
     );
   });
 
-  it("lets an agent create a repo-stats tile row from the metric examples describe returns", async () => {
+  it("lets an agent create a repo-stats tile row and a reading judged against its budget from the metric examples describe returns", async () => {
     const { set } = tools();
     const described = await set.execute({
       name: CANVAS_TOOL_NAME,
@@ -1179,10 +1195,12 @@ describe("createCanvasAgentTools", () => {
       "repo-file-count",
       "repo-lines",
       "repo-coverage",
+      "date-grouping",
     ]);
     const blocks = examples.map((example) => decodeCanvasBlock(example));
     expect(blocks.every((block) => block.kind === "metric")).toBe(true);
     expect(examples[1]).toMatchObject({ kind: "metric", goodDirection: "up", format: "compact" });
+    expect(examples[3]).toMatchObject({ target: 16.67, goodDirection: "down", unit: "ms" });
   });
 
   it("describes a dashboard with an ops dashboard and a release health board that validate as written", async () => {
@@ -1909,6 +1927,70 @@ describe("createCanvasAgentTools", () => {
       };
     }
 
+    it("keeps a copy of each screenshot an image block names by file, and the block names the copy", async () => {
+      const keepImageFile = vi.fn(async (input: { readonly path: string }) => ({
+        status: "kept" as const,
+        sha256: input.path.includes("dark") ? "a".repeat(64) : "b".repeat(64),
+        byteLength: 2_048,
+      }));
+      const { create, set } = boundTools("code", { keepImageFile });
+      const outcome = await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "create",
+          title: "Visual review",
+          presentation: "inline",
+          blocks: reviewGalleryExample,
+        }),
+      });
+
+      expect(outcome.isError).not.toBe(true);
+      expect(keepImageFile).toHaveBeenCalledWith({
+        mode: "code",
+        projectId,
+        threadId,
+        path: "review/workspace-dark.png",
+      });
+      const blocks = create.mock.calls[0]?.[3] as ReadonlyArray<Record<string, unknown>>;
+      const images = blocks.filter((block) => block["kind"] === "image");
+      expect(images.map((block) => block["keptImage"])).toEqual([
+        { sha256: "a".repeat(64), byteLength: 2_048 },
+        { sha256: "b".repeat(64), byteLength: 2_048 },
+      ]);
+      // The path is only how the agent named the picture; the Canvas never holds it.
+      expect(JSON.stringify(blocks)).not.toContain("review/");
+    });
+
+    it("refuses the whole call, before anything is written, when a named screenshot cannot be kept", async () => {
+      const keepImageFile = vi.fn(async () => ({
+        status: "refused" as const,
+        reason: "No file at review/missing.png in this thread's folder.",
+      }));
+      const { create, set } = boundTools("work", { keepImageFile });
+      const outcome = await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "create",
+          title: "Visual review",
+          blocks: [
+            {
+              blockId: "shot",
+              schemaVersion: 33,
+              kind: "image",
+              file: "review/missing.png",
+              alt: "x",
+            },
+          ],
+        }),
+      });
+
+      expect(outcome.isError).toBe(true);
+      expect(outcome.result).toEqual({
+        error: "Image block shot: No file at review/missing.png in this thread's folder.",
+      });
+      expect(create).not.toHaveBeenCalled();
+    });
+
     for (const mode of ["work", "code"] as const) {
       it(`creates a ${mode} Canvas bound to the workspace the host resolves for the thread`, async () => {
         const { create, resolveWorkspace, set } = boundTools(mode);
@@ -2094,6 +2176,35 @@ describe("createCanvasAgentTools", () => {
         expect(description).toContain("above your reply");
         expect(description).toContain("reply with only what it does not already say");
         expect(description).not.toMatch(/below your reply|refer to it as below/);
+      }
+    });
+
+    it("leads a visual review with its screenshots in the same inline summary", () => {
+      for (const set of [tools().set, boundTools("work").set, boundTools("code").set]) {
+        expect(set.definitions[0]?.description).toContain("screenshots from a visual review");
+      }
+    });
+
+    it("shows a benchmark, a budgeted metric, and a screenshot gallery that the host accepts", async () => {
+      const { set } = tools();
+      const outcome = await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "describe",
+          blockKinds: ["chart", "metric", "image"],
+        }),
+      });
+      const { examples } = outcome.result as {
+        examples: ReadonlyArray<{ blockId: string; kind: string }>;
+      };
+      const ids = examples.map((example) => example.blockId);
+      expect(ids).toEqual(
+        expect.arrayContaining(["latency-budget", "date-grouping", "captures", "workspace-dark"]),
+      );
+      // A screenshot is written by file and stored as a kept copy, which the
+      // tool's own create proves below; every other example decodes as written.
+      for (const example of examples) {
+        if (example.kind !== "image") expect(() => decodeCanvasBlock(example)).not.toThrow();
       }
     });
 

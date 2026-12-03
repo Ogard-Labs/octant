@@ -744,8 +744,17 @@ describe("Canvas share contracts", () => {
       /(?:^|\.)sourceIds?$/.test(path) ||
       flattened.has(`${kind}.${path}`) ||
       (kind === "design" && /^(?:assets|fonts)(?:$|\[|\.)/.test(path)) ||
-      // A generated image or video resolves only under this host's authority.
-      (kind === "image" && path === "generatedImageId") ||
+      // A generated image or video, a kept copy, and a Browser capture
+      // resolve only under this host's authority; the picture leaves as one
+      // of the share's images, and a title and badge fold into the caption.
+      (kind === "image" &&
+        /^(?:generatedImageId|keptImage|browserCaptureId|title|badge)(?:$|\.)/.test(path)) ||
+      // A chart's orientation, scale, unit, reference lines, and value labels,
+      // and a metric's target, arrived after the share service last changed,
+      // so a shared chart or metric leaves as its readings.
+      (kind === "chart" &&
+        /^(?:orientation|scale|unit|referenceLines|valueLabels)(?:$|\[|\.)/.test(path)) ||
+      (kind === "metric" && path === "target") ||
       (kind === "video" && path === "generatedVideoJobId") ||
       // Spreadsheet-bound charts resolve to inline static series before sharing.
       (kind === "chart" && /^sourceSheet(?:$|\[|\.)/.test(path)) ||

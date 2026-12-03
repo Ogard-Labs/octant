@@ -238,6 +238,90 @@ describe("rendering a canvas as a document", () => {
     expect(html.body).toMatch(/<text[^>]*>\+344 on Jan 25<\/text>/);
   });
 
+  it("writes a benchmark's readings with their unit and budget, and draws its bars on their side", () => {
+    const benchmark = chartExampleBlocks().find(
+      (block) => String(block.blockId) === "latency-budget",
+    );
+    if (benchmark === undefined) throw new Error("Benchmark example is missing.");
+    const rendered = renderArtifactMarkdown(definition([benchmark]));
+    if (rendered.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(rendered.body).toContain(
+      "- 5,041 messages: Text search = 144.1 ms (above 16.7 ms (60 Hz))",
+    );
+    expect(rendered.body).toContain("- 2,541 messages: Scroll 25 rows (p99) = 1.17 ms\n");
+    expect(rendered.body).toContain("- 16.7 ms (60 Hz): 16.67 ms (reference line)");
+    const html = renderArtifactHtml(definition([benchmark]));
+    if (html.kind !== "rendered") throw new Error("expected a rendered document");
+    // The picture names each operation in its gutter, writes each value at its
+    // bar, draws the budgets dashed, and reads the log axis by decade.
+    expect(html.body).toMatch(/<text[^>]*text-anchor="end"[^>]*>Scroll 25 rows \(p99\)<\/text>/);
+    expect(html.body).toMatch(/<text[^>]*>144\.1 ms<\/text>/);
+    expect(html.body).toMatch(/<text[^>]*>316× slower<\/text>/);
+    expect(html.body).toContain('stroke-dasharray="4 3"');
+    expect(html.body).toMatch(/<text[^>]*>1,000 ms<\/text>/);
+    expect(html.body).toContain("Above 16.7 ms (60 Hz)");
+  });
+
+  it("writes a negative bar's value under its foot, as the screen does, not above the baseline", () => {
+    const change = decodeCanvasBlock({
+      blockId: "change",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "bar",
+      valueLabels: true,
+      series: [
+        {
+          seriesId: "delta",
+          label: "Delta",
+          points: [
+            { x: "Up", y: 30 },
+            { x: "Down", y: -20 },
+          ],
+        },
+      ],
+    });
+    const html = renderArtifactHtml(definition([change]));
+    if (html.kind !== "rendered") throw new Error("expected a rendered document");
+    const baseline = Number(/<line [^>]*y1="([\d.]+)"[^>]*stroke="#bdbdbb"/.exec(html.body)?.[1]);
+    const textY = (text: string) =>
+      Number(new RegExp(`<text [^>]*y="([\\d.]+)"[^>]*>${text}</text>`).exec(html.body)?.[1]);
+    expect(textY("30")).toBeLessThan(baseline);
+    expect(textY("-20")).toBeGreaterThan(baseline);
+  });
+
+  it("writes a metric's target and the side its value is on, and a review screenshot's badge and title", () => {
+    const budgeted = decodeCanvasBlock({
+      blockId: "date-grouping",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "metric",
+      label: "Date grouping",
+      value: 33.3,
+      unit: "ms",
+      target: 16.67,
+      goodDirection: "down",
+    });
+    const screenshot = decodeCanvasBlock({
+      blockId: "workspace-dark",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      keptImage: { sha256: "c".repeat(64), byteLength: 2_048 },
+      alt: "The full workspace in dark mode",
+      title: "Full workspace (dark)",
+      badge: { label: "P1", tone: "danger" },
+      caption: "Toolbar pills break.",
+    });
+    const rendered = renderArtifactMarkdown(definition([budgeted, screenshot]));
+    if (rendered.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(rendered.body).toContain("Date grouping: 33.3 ms (over the 16.67 ms budget)");
+    expect(rendered.body).toContain(
+      "[P1] Full workspace (dark) — The full workspace in dark mode — Toolbar pills break.",
+    );
+    const html = renderArtifactHtml(definition([budgeted]));
+    if (html.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(html.body).toContain('<span class="value bad">33.3');
+    expect(html.body).toContain("Over the 16.67 ms budget");
+  });
+
   it("writes a treemap as an indented table of every measure", () => {
     const treemap = decodeCanvasBlock({
       blockId: "map-1",

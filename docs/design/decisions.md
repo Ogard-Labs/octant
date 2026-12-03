@@ -3386,7 +3386,9 @@ Status: Built. Since: 2026-11-21. Detail: [Start screen: First-run provider fold
 An agent delivers anything the person will keep, share or return to as a Canvas, built from a closed, version-gated block catalogue.
 
 - The delivery test is the answer, not the verb; when in doubt the agent makes the Canvas rather than asking.
-- Findings with numbers, a trend or a comparison lead with an inline Canvas summary, which stays typed blocks and static designs, never agent-written HTML with script or network (maintainer request, 2026-11-23).
+- Findings with numbers, a trend or a comparison lead with an inline Canvas summary, which stays typed blocks and static designs, never agent-written HTML with script or network (maintainer request, 2026-11-23). A visual review leads the same summary with its screenshots (maintainer request, 2026-12-03).
+- At schema version 33, a chart adds a unit, a horizontal orientation, a log scale, up to four reference lines whose flagged bars take the line's tone, value labels, and grouped-bar callouts; a metric adds a target; and an image block draws a kept copy of a screenshot or a Browser capture with a title and a badge, so an inline summary draws a benchmark against its budget and a review's screenshots in typed blocks (maintainer request, 2026-12-03). A share keeps version 20, drops the chart and metric fields, and carries an image block's picture with its badge and title in the caption.
+- An agent names a screenshot by a file in its thread's folder; the host keeps a copy with the Project, named by SHA-256 outside the journal, so the picture outlives the file and the worktree, and sweeps copies no Canvas names at start and after a purge. An inline Canvas shows whole up to 2,000 px, raised from 1,200 px so a summary's screenshots are not faded (maintainer decisions, 2026-12-03).
 - A document that declares an older schema version but carries a newer block is refused as a future version.
 - Diagrams are bounded and re-checked by domain policy before they persist or render; boards embed no third-party canvas engine and run no markup or script.
 - A bounded Mermaid subset becomes typed blocks with no new dependency and no Mermaid renderer; styling is dropped, and a diagram outside the subset is refused with a typed reason and keeps its source as a code block (maintainer decisions, 2026-11-12 and 2026-11-13).
@@ -3501,6 +3503,7 @@ Status: Partly built. Detail: [Canvas: HTML import](canvas.md#html-import).
 Charts, tables, mockups, designs and flow boards share one visual system.
 
 - Hue lives on the mark, never on the chrome, and every mark pairs hue with a second channel. A block that cannot be drawn falls back to a plain reading and a table.
+- A bar past a flagging reference line takes the line's status tone, and its reading, the legend, and the data table name the line in words (maintainer request, 2026-12-03).
 - A mockup is inert. Octant never restyles a design's inside.
 
 Status: Built. Detail: [Canvas visuals: Data visualisation](canvas-visuals.md#data-visualisation), [Mockups and designs](canvas-visuals.md#mockups-and-designs) and [Flow boards](canvas-visuals.md#flow-boards).

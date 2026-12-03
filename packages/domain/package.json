@@ -57,6 +57,7 @@
     "./canvas-mermaid-import": "./src/canvasMermaidImport.ts",
     "./canvas-heatmap-layout": "./src/canvasHeatmapLayout.ts",
     "./canvas-bar-list-layout": "./src/canvasBarListLayout.ts",
+    "./canvas-chart-readings": "./src/canvasChartReadings.ts",
     "./canvas-sankey-layout": "./src/canvasSankeyLayout.ts",
     "./canvas-dashboard-layout": "./src/canvasDashboardLayout.ts",
     "./canvas-flow-layout": "./src/canvasFlowLayout.ts",

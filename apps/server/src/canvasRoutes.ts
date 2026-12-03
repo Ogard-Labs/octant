@@ -4,6 +4,7 @@ import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skil
 import type { DesignSystemList } from "@octant/contracts/design-systems";
 import {
   canvasImageBlockAssets,
+  canvasImageBlockDrawsPicture,
   decodeCanvasDesignFontCatalogOutcome,
   decodeCanvasDesignFontDownloadOutcome,
   decodeCanvasDesignFontDownloadRequest,
@@ -3012,15 +3013,16 @@ async function resolveDesignAssetsForReader(
     };
   }
   const definition = read.version.definition;
-  // An image block that draws a generated image is read the same way, as a
-  // design declaring that one image, so it keeps the same authority and caps.
+  // An image block that draws a generated image, a Project file, or a capture
+  // is read the same way, as a design declaring that one image, so it keeps
+  // the same authority, caps, and version digests.
   const found = definition.blocks.find(
     (candidate) => String(candidate.blockId) === String(input.blockId),
   );
   const block =
     found?.kind === "design"
       ? found
-      : found?.kind === "image" && found.generatedImageId !== undefined
+      : found?.kind === "image" && canvasImageBlockDrawsPicture(found)
         ? { blockId: found.blockId, assets: canvasImageBlockAssets(found) }
         : undefined;
   if (block === undefined) {

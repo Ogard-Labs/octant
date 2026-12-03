@@ -274,6 +274,25 @@
   font-size: var(--oct-text-xs);
 }
 
+/* A value judged against its target reads in the tone of the side it is on,
+   and the line under it says which side in words. */
+
+.canvas-block__metric .cmetric-value[data-standing="met"],
+.canvas-block__metric .cmetric-target[data-standing="met"] {
+  color: var(--oct-success);
+}
+
+.canvas-block__metric .cmetric-value[data-standing="missed"],
+.canvas-block__metric .cmetric-target[data-standing="missed"] {
+  color: var(--oct-danger);
+}
+
+.canvas-block__metric .cmetric-target {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .canvas-block__metric .cmetric-sparkline {
   display: block;
   width: 100%;
@@ -571,6 +590,98 @@
   stroke: var(--octant-card, var(--oct-surface));
   stroke-width: 3px;
   stroke-linejoin: round;
+}
+
+/* A reference line is a budget or a limit: a dashed hairline in its tone, its
+   label in the same role with the surface halo a callout uses. The tone is a
+   theme role, never an authored colour, and the label says what it means. */
+
+.canvas-chart__reference {
+  --canvas-chart-tone: var(--oct-fg-2);
+}
+
+.canvas-chart__reference[data-tone="info"],
+.canvas-chart__flag-swatch[data-tone="info"] {
+  --canvas-chart-tone: var(--oct-accent);
+}
+
+.canvas-chart__reference[data-tone="success"],
+.canvas-chart__flag-swatch[data-tone="success"] {
+  --canvas-chart-tone: var(--oct-success);
+}
+
+.canvas-chart__reference[data-tone="warning"],
+.canvas-chart__flag-swatch[data-tone="warning"] {
+  --canvas-chart-tone: var(--oct-warn);
+}
+
+.canvas-chart__reference[data-tone="danger"],
+.canvas-chart__flag-swatch[data-tone="danger"] {
+  --canvas-chart-tone: var(--oct-danger);
+}
+
+.canvas-chart__reference-line {
+  stroke: var(--canvas-chart-tone);
+  stroke-dasharray: 4 3;
+  stroke-width: 1;
+}
+
+.canvas-chart__reference-label {
+  fill: var(--canvas-chart-tone);
+  font-family: inherit;
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--octant-card, var(--oct-surface));
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+/* A bar past a flagging line takes the line's tone; its reading, the legend,
+   and the table name the line, so the tone is never the judgement alone. */
+
+.canvas-chart__bar[data-tone] {
+  fill: var(--oct-fg-2);
+}
+
+.canvas-chart__bar[data-tone="info"] {
+  fill: var(--oct-accent);
+}
+
+.canvas-chart__bar[data-tone="success"] {
+  fill: var(--oct-success);
+}
+
+.canvas-chart__bar[data-tone="warning"] {
+  fill: var(--oct-warn);
+}
+
+.canvas-chart__bar[data-tone="danger"] {
+  fill: var(--oct-danger);
+}
+
+.chart-legend .chart-key.canvas-chart__flag-swatch {
+  background: var(--canvas-chart-tone, var(--oct-fg-2));
+}
+
+/* A bar's written value follows its end in the secondary ink, with the
+   callout's surface halo so a dashed budget line never strikes through it;
+   its note follows the value at the callout weight. */
+
+.canvas-chart__value {
+  fill: var(--oct-fg-2);
+  font-family: inherit;
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--octant-card, var(--oct-surface));
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.canvas-chart__value-note {
+  fill: var(--oct-fg);
+  font-weight: var(--oct-weight-strong);
 }
 
 /* Funnel, radar, and sankey charts. A stage, an axis, or a node is named in
@@ -3149,6 +3260,32 @@
   margin-top: var(--oct-space-1);
 }
 
+/* A review screenshot's finding: its badge, then its title in the reading ink,
+   then the caption beneath in the meta ink. */
+
+.canvas-block__image-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+  margin-bottom: 2px;
+}
+
+.canvas-block__image-badge {
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-block__image-title {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
+}
+
+.canvas-block__image-caption {
+  display: block;
+}
+
 .canvas-block__reference {
   display: flex;
   align-items: baseline;
@@ -5066,6 +5203,31 @@
   .canvas-chart__note {
     fill: CanvasText;
     stroke: Canvas;
+  }
+
+  /* A flagged bar is hollow with a heavier edge, so it stays apart from its
+     neighbours once the tones fall away; the dash keeps a reference line a
+     line rather than a gridline. */
+  .canvas-block__chart-mark.canvas-chart__bar[data-tone] {
+    fill: Canvas;
+    stroke: CanvasText;
+    stroke-width: 3;
+  }
+
+  .canvas-chart__reference-line {
+    stroke: CanvasText;
+  }
+
+  .canvas-chart__reference-label,
+  .canvas-chart__value,
+  .canvas-chart__value-note {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+
+  .canvas-block__chart .chart-legend .chart-key.canvas-chart__flag-swatch {
+    background: Canvas;
+    outline: 2px solid CanvasText;
   }
 
   .canvas-chart__category,
