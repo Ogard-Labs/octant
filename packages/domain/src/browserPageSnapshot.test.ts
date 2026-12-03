@@ -4,6 +4,7 @@ import {
   answerBrowserDialog,
   BROWSER_FRAME_HOP,
   formatBrowserPageSnapshot,
+  isBrowserCredentialFieldAttributes,
   readFramedBrowserSnapshot,
   splitBrowserFrameTarget,
   type BrowserPageSnapshot,
@@ -163,5 +164,78 @@ describe("a page dialog's answer", () => {
       answer: "dismissed",
       answeredBy: "agent",
     });
+  });
+});
+
+describe("credential field detection", () => {
+  it("protects text-entry credential fields while ignoring hidden CSRF tokens and unrelated words", () => {
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "password", name: "pw" }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({
+        tagName: "INPUT",
+        type: "text",
+        autocomplete: "one-time-code",
+      }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "api_token" }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "totp" }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "accessToken" }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "clientSecret" }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "userSsn" }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({
+        tagName: "DIV",
+        contentEditable: "true",
+        ariaLabel: "Client secret",
+      }),
+    ).toBe(true);
+
+    expect(
+      isBrowserCredentialFieldAttributes({
+        tagName: "INPUT",
+        type: "hidden",
+        name: "authenticity_token",
+      }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "hidden", name: "csrf_token" }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "submit", name: "card_submit" }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "discard" }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "max_tokens" }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "maxTokens" }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "tokenizer" }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "postcard" }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({
+        tagName: "DIV",
+        contentEditable: "false",
+        id: "auth_token",
+      }),
+    ).toBe(false);
   });
 });

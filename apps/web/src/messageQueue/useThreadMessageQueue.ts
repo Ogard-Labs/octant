@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { samePollingData } from "../polling/samePollingData";
 import {
   decodeMentionableThreadId,
   decodeThreadMessageQueueCommand,
@@ -124,7 +125,10 @@ export function useThreadMessageQueue(options: {
         String(next.scope.threadId) !== String(scope.threadId)
       )
         return;
-      if (current.current !== undefined && next.version < current.current.version) return;
+      if (current.current !== undefined) {
+        if (next.version < current.current.version) return;
+        if (samePollingData(current.current, next)) return;
+      }
       current.current = next;
       setSnapshot(next);
     },

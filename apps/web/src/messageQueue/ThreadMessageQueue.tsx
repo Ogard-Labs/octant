@@ -1,6 +1,6 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { ArrowUp, ChevronDown, ChevronUp, Pencil, X } from "../ui/icons";
-import type { ThreadMessageQueueHoldReason, ThreadMessageQueueSnapshot } from "@octant/contracts";
+import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
 import { useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -41,7 +41,7 @@ export function ThreadMessageQueue({
   const [editing, setEditing] = useState<{
     readonly id: string;
     readonly prompt: string;
-    readonly version: ThreadMessageQueueSnapshot["version"];
+    readonly itemRevision: number;
   }>();
   const snapshot = queue.snapshot;
   if (
@@ -85,6 +85,12 @@ export function ThreadMessageQueue({
           const editable =
             item.status === "queued" && item.steering !== true && item.payload !== undefined;
           const edit = editing?.id === item.messageId ? editing : undefined;
+          // Only mark this edit stale when the edited item itself changed or
+          // became non-editable (steering/dispatched). Unrelated queue changes
+          // (another item added, reordered, or popped) rebase onto the current
+          // snapshot version on save.
+          const editStale =
+            edit !== undefined && (!editable || edit.itemRevision !== item.revision);
           const editScope = `queue-edit:${item.messageId}`;
           const attachments = item.payload?.attachmentIds?.length ?? 0;
           const move = (offset: number) => {
@@ -105,7 +111,7 @@ export function ThreadMessageQueue({
             <li key={item.messageId} aria-label={`Queued message ${index + 1}`}>
               {edit !== undefined ? (
                 <div className="thread-message-queue__edit">
-                  {edit.version !== snapshot.version && (
+                  {editStale && (
                     <p role="status">
                       The queue changed while you were editing. Cancel and reopen this edit to
                       review the current message.
@@ -126,7 +132,7 @@ export function ThreadMessageQueue({
                         event.key === "Enter" &&
                         (event.metaKey || event.ctrlKey) &&
                         !disabled &&
-                        edit.version === snapshot.version
+                        !editStale
                       ) {
                         event.preventDefault();
                         void queue
@@ -135,7 +141,7 @@ export function ThreadMessageQueue({
                             messageId: item.messageId,
                             prompt: edit.prompt,
                             ...typedClaimFor(editScope, edit.prompt),
-                            expectedVersion: edit.version,
+                            expectedVersion: snapshot.version,
                           })
                           .then((outcome) => {
                             if (outcome === "accepted") setEditing(undefined);
@@ -161,7 +167,7 @@ export function ThreadMessageQueue({
                     <OctantButton
                       type="button"
                       size="sm"
-                      disabled={disabled || edit.version !== snapshot.version}
+                      disabled={disabled || editStale}
                       onClick={async () => {
                         if (
                           (await queue.change({
@@ -169,7 +175,7 @@ export function ThreadMessageQueue({
                             messageId: item.messageId,
                             prompt: edit.prompt,
                             ...typedClaimFor(editScope, edit.prompt),
-                            expectedVersion: edit.version,
+                            expectedVersion: snapshot.version,
                           })) === "accepted"
                         )
                           setEditing(undefined);
@@ -231,7 +237,7 @@ export function ThreadMessageQueue({
                         setEditing({
                           id: item.messageId,
                           prompt: item.payload?.prompt ?? "",
-                          version: snapshot.version,
+                          itemRevision: item.revision,
                         })
                       }
                     >

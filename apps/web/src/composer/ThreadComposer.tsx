@@ -308,6 +308,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const alertIds = cards
     .filter((card) => noticeRole(card) === "alert")
     .map((card) => noticeCardId(noticeIdPrefix, card));
+  const alertIdsKey = alertIds.join(" ");
   // The prompt is described by the status region and by every refusal card
   // that is showing, so a pending refusal is heard again when it takes focus.
   // The prompt belongs to the surface, so the ids are merged into its own.
@@ -319,9 +320,15 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       .split(" ")
       .filter((token) => token !== "" && !managed.has(token));
     const added = [regionId, ...alertIds].filter((id) => !own.includes(id));
-    prompt.setAttribute("aria-describedby", [...own, ...added].join(" "));
-    prompt.dataset["composerDescribed"] = added.join(" ");
-  });
+    const nextValue = [...own, ...added].join(" ");
+    const nextManaged = added.join(" ");
+    if (prompt.getAttribute("aria-describedby") !== nextValue) {
+      prompt.setAttribute("aria-describedby", nextValue);
+    }
+    if (prompt.dataset["composerDescribed"] !== nextManaged) {
+      prompt.dataset["composerDescribed"] = nextManaged;
+    }
+  }, [regionId, alertIdsKey]);
   // The box holds one row until it grows (a longer message, chips above the
   // prompt). Then the prompt takes the full width on top and the
   // controls stand in a row along the bottom; the corner stays the same. The
@@ -335,16 +342,25 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     const prompt = surface.querySelector<HTMLElement>(".composer-input");
     const field = surface.querySelector<HTMLElement>(".composer-field");
     const empty = prompt !== null && "value" in prompt && prompt.value === "";
+    const wasBox = surface.dataset["shape"] === "box";
+    // Already expanded into box shape with non-empty text: cannot shrink back to
+    // pill, so avoid reading `prompt.offsetHeight` (forced synchronous layout) on every keystroke.
+    if (wasBox && !empty) return;
     let prev = field?.previousElementSibling ?? null;
     while (prev !== null && prev.classList.contains("composer-thread-drop-cue")) {
       prev = prev.previousElementSibling;
     }
     const crowded = prev !== null;
-    const grown = prompt !== null && prompt.offsetHeight > COMPOSER_ONE_ROW_MAX_HEIGHT;
-    const wasBox = surface.dataset["shape"] === "box";
-    surface.dataset["shape"] = crowded || grown || (wasBox && !empty) ? "box" : "pill";
+    const nextShape =
+      crowded || (prompt !== null && prompt.offsetHeight > COMPOSER_ONE_ROW_MAX_HEIGHT)
+        ? "box"
+        : "pill";
+    if (surface.dataset["shape"] !== nextShape) {
+      surface.dataset["shape"] = nextShape;
+    }
   };
-  useLayoutEffect(applyComposerShape);
+  const hasChips = props.chips !== undefined && props.chips !== null && props.chips !== false;
+  useLayoutEffect(applyComposerShape, [hasChips, props.held]);
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
     if (surface === null) return;
@@ -366,16 +382,22 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // above the box, over the transcript, unless the box stands in the upper half
   // of the window (a start screen with its cards below), where it opens below.
   // The side is settled when it opens and kept while it stays open.
+  const hasTypeahead =
+    props.typeahead !== undefined && props.typeahead !== null && props.typeahead !== false;
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
     if (surface === null) return;
     const open =
+      hasTypeahead &&
       surface.querySelector(
         ":scope > :is(.chat-composer__command-typeahead, .thread-mention__typeahead)",
       ) !== null;
-    if (!open) delete surface.dataset["typeaheadSide"];
-    else surface.dataset["typeaheadSide"] ??= sideWithRoom("top", surface);
-  });
+    if (!open) {
+      if ("typeaheadSide" in surface.dataset) delete surface.dataset["typeaheadSide"];
+    } else if (surface.dataset["typeaheadSide"] === undefined) {
+      surface.dataset["typeaheadSide"] = sideWithRoom("top", surface);
+    }
+  }, [hasTypeahead, props.typeahead]);
   const noticeCard = (
     <ComposerNoticeCard idPrefix={noticeIdPrefix} notices={cards}>
       <SandboxRestrictionsNotice />

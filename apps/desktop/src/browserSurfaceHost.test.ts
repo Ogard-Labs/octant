@@ -3398,12 +3398,12 @@ describe("BrowserSurfaceHost", () => {
     const small = {
       isEmpty: () => false,
       toJPEG: () => Uint8Array.from([1, 2, 3]),
-      getSize: () => ({ width: 1_280, height: 800 }),
+      getSize: () => ({ width: 1_920, height: 1_200 }),
     };
     const resize = vi.fn(() => small);
     vi.mocked(created.webContents.capturePage).mockResolvedValue({
       isEmpty: () => false,
-      toJPEG: () => new Uint8Array(80 * 1_024),
+      toJPEG: () => new Uint8Array(1_200 * 1_024),
       getSize: () => ({ width: 2_560, height: 1_600 }),
       resize,
     });
@@ -3422,7 +3422,7 @@ describe("BrowserSurfaceHost", () => {
 
     const observation = await host.act(contextId, { kind: "screenshot" });
 
-    expect(resize).toHaveBeenCalledWith({ width: 1_280 });
+    expect(resize).toHaveBeenCalledWith({ width: 1_920 });
     expect(observation.screenshotDataUrl).toBe("data:image/jpeg;base64,AQID");
   });
 
@@ -5788,6 +5788,207 @@ describe("the native execution owner boundary", () => {
       ),
     ).toMatchObject({ status: "created" });
     await host.closeAll();
+  });
+
+  it("moves the caret to the end before inserting text when desktop type runs with clear: false", async () => {
+    const native = view();
+    vi.mocked(native.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValue({
+      x: 24,
+      y: 24,
+    });
+    const host = createBrowserSurfaceHost({
+      createView: () => native,
+    });
+    const policy = {
+      profileMode: "isolated" as const,
+      profile: { kind: "personal" as const },
+      allowedOrigins: ["https://example.com"],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 4,
+      sessionTimeoutMs: 60_000,
+    };
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy,
+    });
+    try {
+      await host.act(contextId, { kind: "type", target: "#note", value: "!", clear: false });
+      const calls = vi
+        .mocked(native.webContents.debugger.sendCommand)
+        .mock.calls.filter(([method]) => method.startsWith("Input."));
+      const keyDownIdx = calls.findIndex(
+        ([method, params]) =>
+          method === "Input.dispatchKeyEvent" &&
+          (params as { readonly type?: string; readonly commands?: ReadonlyArray<string> })
+            ?.type === "keyDown" &&
+          (params as { readonly commands?: ReadonlyArray<string> })?.commands?.includes(
+            "moveToEndOfDocument",
+          ),
+      );
+      const insertIdx = calls.findIndex(([method]) => method === "Input.insertText");
+      expect(keyDownIdx).toBeGreaterThan(-1);
+      expect(insertIdx).toBeGreaterThan(keyDownIdx);
+      expect(
+        calls.some(
+          ([method, params]) =>
+            method === "Input.dispatchKeyEvent" &&
+            (params as { readonly key?: string })?.key === "Backspace",
+        ),
+      ).toBe(false);
+    } finally {
+      await host.closeAll();
+    }
+  });
+
+  it("consumes an armed one-shot dialog answer even when the action fails after the dialog fires", async () => {
+    const native = view();
+    const debuggerListeners = new Set<(...args: unknown[]) => void>();
+    Object.assign(native.webContents.debugger, {
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        if (event === "message") debuggerListeners.add(listener);
+      }),
+      removeListener: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        if (event === "message") debuggerListeners.delete(listener);
+      }),
+    });
+    const emitConfirm = (message: string) => {
+      for (const listener of debuggerListeners) {
+        listener({}, "Page.javascriptDialogOpening", { type: "confirm", message });
+      }
+    };
+    let failAction = true;
+    vi.mocked(native.webContents.executeJavaScriptInIsolatedWorld).mockImplementation(async () => {
+      if (failAction) {
+        failAction = false;
+        emitConfirm("Delete item?");
+        throw new Error("Element detached during click");
+      }
+      return { x: 10, y: 10 };
+    });
+
+    const host = createBrowserSurfaceHost({ createView: () => native });
+    const policy = {
+      profileMode: "isolated" as const,
+      profile: { kind: "personal" as const },
+      allowedOrigins: ["https://example.com"],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 4,
+      sessionTimeoutMs: 60_000,
+    };
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy,
+    });
+    try {
+      await host.act(contextId, { kind: "dialog", dialog: { action: "accept" } });
+      await expect(host.act(contextId, { kind: "click", target: "#delete" })).rejects.toThrow(
+        "Element detached during click",
+      );
+
+      // On the next action, another confirm dialog must fall back to the default dismiss policy.
+      vi.mocked(native.webContents.executeJavaScriptInIsolatedWorld).mockImplementationOnce(
+        async () => {
+          emitConfirm("Confirm unrelated action?");
+          return { x: 10, y: 10 };
+        },
+      );
+      await host.act(contextId, { kind: "click", target: "#other" });
+
+      const dialogReplies = vi
+        .mocked(native.webContents.debugger.sendCommand)
+        .mock.calls.filter(([method]) => method === "Page.handleJavaScriptDialog")
+        .map(([, params]) => params);
+      expect(dialogReplies).toEqual([{ accept: true }, { accept: false }]);
+    } finally {
+      await host.closeAll();
+    }
+  });
+
+  it("refuses loopback popups in an any-site context and rebinds act observations to an allowed popup tab", async () => {
+    const opener = view();
+    const popup = view();
+    vi.mocked(opener.webContents.getURL).mockReturnValue("https://example.com/opener");
+    vi.mocked(opener.webContents.getTitle).mockReturnValue("Opener");
+    vi.mocked(popup.webContents.getURL).mockReturnValue("https://example.com/popup");
+    vi.mocked(popup.webContents.getTitle).mockReturnValue("Popup");
+    vi.mocked(opener.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValue({
+      x: 15,
+      y: 15,
+    });
+    vi.mocked(popup.webContents.executeJavaScriptInIsolatedWorld).mockImplementation(
+      async (_world, source) => {
+        const code = typeof source === "string" ? source : JSON.stringify(source);
+        if (code.includes("innerText")) return "Popup body text";
+        if (code.includes("innerWidth")) return { width: 1280, height: 800 };
+        return false;
+      },
+    );
+
+    const createdViews = [opener, popup];
+    let createdCount = 0;
+    const host = createBrowserSurfaceHost({
+      createView: () => {
+        const next = createdViews[createdCount];
+        createdCount += 1;
+        if (next === undefined) throw new Error("Unexpected extra view");
+        return next;
+      },
+    });
+    const policy = {
+      profileMode: "isolated" as const,
+      allowedOrigins: ["*"],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 4,
+      sessionTimeoutMs: 60_000,
+    };
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy,
+    });
+    try {
+      const openHandler = vi.mocked(opener.webContents.setWindowOpenHandler).mock.calls[0]?.[0];
+      expect(openHandler).toBeDefined();
+
+      // 1. A page-created popup to localhost in an any-site Private context is refused up front
+      // without opening a second tab or promoting it to a host-named load.
+      expect(openHandler?.({ url: "http://127.0.0.1:8080/admin" })).toEqual({ action: "deny" });
+      expect(createdCount).toBe(1);
+
+      // 2. An allowed public popup opened during a click rebinds the ongoing act's URL/title/body
+      // to the popup tab and reports tabChanged: true, while keeping redirects to localhost refused.
+      let openedOnce = false;
+      vi.mocked(opener.webContents.debugger.sendCommand).mockImplementation(async (method) => {
+        if (method === "Input.dispatchMouseEvent" && !openedOnce) {
+          openedOnce = true;
+          openHandler?.({ url: "https://example.com/popup" });
+        }
+        return {};
+      });
+      const observed = await host.act(contextId, {
+        kind: "click",
+        target: "#open-popup",
+        include: ["text"],
+      });
+      expect(createdCount).toBe(2);
+      expect(observed.url).toBe("https://example.com/popup");
+      expect(observed.title).toBe("Popup");
+      expect(observed.extractedText).toBe("Popup body text");
+      expect(observed.tabChanged).toBe(true);
+
+      // Verify the popup did not earn a namedLoad exception: a redirect to loopback is prevented.
+      const redirectHandler = vi
+        .mocked(popup.webContents.on)
+        .mock.calls.find(([event]) => event === "will-redirect")?.[1];
+      expect(redirectHandler).toBeDefined();
+      const preventDefault = vi.fn();
+      redirectHandler?.({ preventDefault, isMainFrame: true }, "http://127.0.0.1:8080/secret");
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+    } finally {
+      await host.closeAll();
+    }
   });
 });
 

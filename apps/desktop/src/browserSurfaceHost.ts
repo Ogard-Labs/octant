@@ -87,6 +87,9 @@ import {
   readFramedBrowserSnapshot,
   resolveBrowserElement,
   splitBrowserFrameTarget,
+  BROWSER_CREDENTIAL_HINT_SOURCE,
+  BROWSER_NON_TEXT_INPUT_TYPES,
+  isBrowserCredentialFieldAttributes,
   type BrowserPageReadRequest,
   type BrowserPageReadResult,
   type BrowserPageSnapshotRef,
@@ -122,6 +125,7 @@ import {
   MAX_BROWSER_DIAGNOSTIC_ENTRIES,
   MAX_BROWSER_RECORDING_EDGE,
   MAX_BROWSER_RECORDING_MS,
+  MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
   MAX_BROWSER_DIAGNOSTIC_TEXT_CHARACTERS,
   type BrowserActionRequest,
   type BrowserContextId,
@@ -491,6 +495,8 @@ interface OwnedTab {
   openedLocalOrigin?: string | undefined;
   /** Local renderer load that has not left its starting origin. */
   pageLocalRedirectOrigin?: string | undefined;
+  /** In-flight popup load started by a page's `window.open`; never grants `namedLoad`. */
+  pendingPopupLoad?: Promise<void> | undefined;
   /**
    * The page's declared icon and the address it came from, in memory only. An
    * address already fetched is not fetched again; a failed fetch keeps the
@@ -636,6 +642,8 @@ interface OwnedSurface {
    */
   /** Dialogs answered during an action that then failed, owed to the next answer. */
   unreportedDialogs: DialogReport[];
+  /** One-shot dialog answer armed by an explicit `dialog` action for the next dialog. */
+  armedDialogAnswer: BrowserDialogAnswer | undefined;
   consoleErrors: Array<{ text: string; url?: string; seq: number }>;
   consoleWarnings: Array<{ text: string; url?: string; seq: number }>;
   failedRequests: Array<{ url: string; method?: string; failure: string; seq: number }>;
@@ -780,6 +788,11 @@ export type BrowserSurfaceAction = Pick<BrowserActionRequest, "kind"> &
       | "auditKind"
       | "dialog"
       | "pageTool"
+      | "button"
+      | "clickCount"
+      | "pixelPoint"
+      | "clear"
+      | "values"
     >
   > & {
     /**
@@ -827,6 +840,8 @@ export interface BrowserSurfaceRuntimeObservation {
     readonly title?: string;
     readonly active: boolean;
   }>;
+  /** True when the action switched the context's active tab (for example, adopting a popup). */
+  readonly tabChanged?: boolean;
   readonly screenshotDataUrl?: string;
   /** Only a peek fills this: the page's icon, for the person's tab strip, never an agent. */
   readonly faviconDataUrl?: string;
@@ -947,12 +962,14 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     BrowserSurfaceViewPort,
     {
       readonly contexts: Map<number, { readonly uniqueId: string; readonly document: object }>;
+      readonly mainWorlds: Map<string, { readonly uniqueId: string; readonly document: object }>;
       readonly worlds: Map<string, { readonly uniqueId: string; readonly document: object }>;
       readonly contents: BrowserSurfaceViewPort["webContents"];
       readonly client: BrowserSurfaceViewPort["webContents"]["debugger"];
       readonly listener: SurfaceProtocolListener;
     }
   >();
+  const scriptPlanMainWorld = new Map<string, boolean>();
   const pairedControls = new BrowserPairedControl({
     onReclaim: (contextId) => {
       for (const listener of pairedControlReclaimedListeners) {
@@ -1153,23 +1170,23 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     let state = scriptWorlds.get(view);
     if (state !== undefined) return state;
     const contexts = new Map<number, { readonly uniqueId: string; readonly document: object }>();
+    const mainWorlds = new Map<string, { readonly uniqueId: string; readonly document: object }>();
     const worlds = new Map<string, { readonly uniqueId: string; readonly document: object }>();
     const listener: SurfaceProtocolListener = (_event, method, params) => {
       if (!scriptRecord(params)) return;
       if (method === "Runtime.executionContextCreated" && scriptRecord(params.context)) {
         const context = params.context;
-        if (
-          context.name !== "octant-page-scripts" ||
-          typeof context.id !== "number" ||
-          typeof context.uniqueId !== "string"
-        )
-          return;
+        if (typeof context.id !== "number" || typeof context.uniqueId !== "string") return;
+        const aux = scriptRecord(context.auxData) ? context.auxData : undefined;
+        const isMain = aux?.isDefault === true && typeof aux.frameId === "string";
+        if (context.name !== "octant-page-scripts" && !isMain) return;
         const known = worlds.get(context.uniqueId);
         if (known === undefined && worlds.size >= 32) return;
         const world = known ?? { uniqueId: context.uniqueId, document: {} };
         worlds.set(context.uniqueId, world);
         for (const [id, previous] of contexts) if (previous === world) contexts.delete(id);
         contexts.set(context.id, world);
+        if (isMain && typeof aux.frameId === "string") mainWorlds.set(aux.frameId, world);
       }
       if (
         method === "Runtime.executionContextDestroyed" &&
@@ -1180,10 +1197,11 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         pageScripts.documentDestroyed(world.document);
         worlds.delete(world.uniqueId);
         for (const [id, known] of contexts) if (known === world) contexts.delete(id);
+        for (const [frameId, known] of mainWorlds) if (known === world) mainWorlds.delete(frameId);
       }
     };
     const contents = view.webContents;
-    state = { contexts, worlds, listener, contents, client: contents.debugger };
+    state = { contexts, mainWorlds, worlds, listener, contents, client: contents.debugger };
     scriptWorlds.set(view, state);
     state.client.on?.("message", listener);
     return state;
@@ -1241,7 +1259,10 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     signal: AbortSignal,
   ): Promise<BrowserPageScriptPreparation> => {
     const ownerKey = scriptOwnerKey(command);
-    if (command.operation === "cancel") return pageScripts.cancel(command.planId, ownerKey);
+    if (command.operation === "cancel") {
+      scriptPlanMainWorld.delete(String(command.planId));
+      return pageScripts.cancel(command.planId, ownerKey);
+    }
     const owned = surfaces.get(command.contextId);
     if (
       owned === undefined ||
@@ -1297,15 +1318,31 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
           !current()
         )
           return { status: "refused", effect: "none", reason: "stale" };
-        const created = await send("Page.createIsolatedWorld", {
-          frameId: tree.frameTree.frame.id,
-          worldName: "octant-page-scripts",
-          grantUniveralAccess: false,
-        });
-        const world =
-          scriptRecord(created) && typeof created.executionContextId === "number"
-            ? state.contexts.get(created.executionContextId)
-            : undefined;
+        const wantsMainWorld =
+          command.operation === "prepare"
+            ? command.mainWorld === true && command.requiresClearPage !== true
+            : scriptPlanMainWorld.get(String(command.planId)) === true &&
+              command.requiresClearPage !== true;
+        const frameId = tree.frameTree.frame.id;
+        let world: { readonly uniqueId: string; readonly document: object } | undefined;
+        if (wantsMainWorld) {
+          world = state.mainWorlds.get(frameId);
+          if (world === undefined) {
+            await send("Runtime.disable").catch(() => undefined);
+            await send("Runtime.enable");
+            world = state.mainWorlds.get(frameId);
+          }
+        } else {
+          const created = await send("Page.createIsolatedWorld", {
+            frameId,
+            worldName: "octant-page-scripts",
+            grantUniveralAccess: false,
+          });
+          world =
+            scriptRecord(created) && typeof created.executionContextId === "number"
+              ? state.contexts.get(created.executionContextId)
+              : undefined;
+        }
         if (world === undefined || !current())
           return { status: "refused", effect: "none", reason: "stale" };
         const target: PageScriptTarget = {
@@ -1339,9 +1376,18 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             };
           },
         };
-        return command.operation === "prepare"
-          ? pageScripts.prepare(target, command.source, ownerKey, signal)
-          : pageScripts.execute(command.planId, target, ownerKey, signal);
+        if (command.operation === "prepare") {
+          const prepared = await pageScripts.prepare(target, command.source, ownerKey, signal, {
+            ...(command.awaitPromise === undefined ? {} : { awaitPromise: command.awaitPromise }),
+            ...(command.timeoutMs === undefined ? {} : { timeoutMs: command.timeoutMs }),
+          });
+          if (prepared.status === "prepared" && wantsMainWorld) {
+            scriptPlanMainWorld.set(String(prepared.planId), true);
+          }
+          return prepared;
+        }
+        scriptPlanMainWorld.delete(String(command.planId));
+        return pageScripts.execute(command.planId, target, ownerKey, signal);
       });
     });
   };
@@ -1741,7 +1787,35 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     // same loopback host, including for subresource requests that never reach
     // the navigation guard below, so this surface leaves Chromium's own
     // verification in force and installs no trust root.
-    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    view.webContents.setWindowOpenHandler((details) => {
+      const targetUrl = typeof details?.url === "string" ? details.url : "";
+      // Page-created popups never earn the named-load exception or exact-origin
+      // local continuation: apply `refusesPageNavigation` up front and load via
+      // plain `loadURL` without setting `namedLoad` so redirects stay guarded.
+      if (
+        targetUrl !== "" &&
+        originAllowed(targetUrl, owned.policy.allowedOrigins) &&
+        !refusesPageNavigation(targetUrl, owned.policy.allowedOrigins) &&
+        owned.tabs.length < owned.policy.maxConcurrentTabs &&
+        surfaces.get(contextId) === owned
+      ) {
+        const nextTabId = `${String(contextId)}:${owned.nextTabOrdinal}`;
+        owned.nextTabOrdinal += 1;
+        const opened = openTabView(contextId, owned, nextTabId);
+        showTab(owned, opened);
+        const load: Promise<void> = opened.view.webContents
+          .loadURL(targetUrl)
+          .then(
+            () => undefined,
+            () => undefined,
+          )
+          .finally(() => {
+            if (opened.pendingPopupLoad === load) opened.pendingPopupLoad = undefined;
+          });
+        opened.pendingPopupLoad = load;
+      }
+      return { action: "deny" };
+    });
     for (const event of [
       "did-start-loading",
       "did-stop-loading",
@@ -3436,9 +3510,24 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         const carriedDialogs = dialogs.length;
         const diagnosticsAtStart = owned.diagnosticSeq;
         let withheld = false;
+        const usingArmedAnswer =
+          request.dialog === undefined &&
+          request.kind !== "dialog" &&
+          owned.armedDialogAnswer !== undefined;
+        const dialogAnswer =
+          request.dialog ?? (request.kind === "dialog" ? undefined : owned.armedDialogAnswer);
         let releaseDialogs: () => Promise<void>;
         try {
-          releaseDialogs = await guardDialogs(contentsView(owned), dialogs, request.dialog);
+          releaseDialogs = await guardDialogs(
+            contentsView(owned),
+            dialogs,
+            dialogAnswer,
+            usingArmedAnswer
+              ? () => {
+                  owned.armedDialogAnswer = undefined;
+                }
+              : undefined,
+          );
         } catch (error) {
           // The action never began, so the `finally` below never runs: nothing
           // may be left reading the next hops as the person's.
@@ -3501,7 +3590,15 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                 break;
               }
               case "click":
-                await clickTarget(contentsView(owned), owned.policy, request.target, request.point);
+                await clickTarget(
+                  contentsView(owned),
+                  owned.policy,
+                  request.target,
+                  request.point,
+                  request.pixelPoint,
+                  request.button,
+                  request.clickCount,
+                );
                 break;
               case "type":
                 await typeIntoTarget(
@@ -3510,6 +3607,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                   request.target,
                   request.value,
                   owned.policy.credentialFieldProtection,
+                  request.clear !== false,
                 );
                 break;
               case "press":
@@ -3520,12 +3618,32 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                 );
                 break;
               case "scroll":
-                await execute(
-                  contentsView(owned),
-                  `window.scrollBy({ left: ${request.deltaX ?? 0}, top: ${request.deltaY ?? 500}, behavior: 'smooth' });`,
-                  true,
-                );
+                if (request.target !== undefined) {
+                  await scrollTarget(
+                    contentsView(owned),
+                    owned.policy,
+                    request.target,
+                    request.deltaX ?? 0,
+                    request.deltaY ?? 500,
+                  );
+                } else {
+                  await execute(
+                    contentsView(owned),
+                    `window.scrollBy({ left: ${request.deltaX ?? 0}, top: ${request.deltaY ?? 500}, behavior: 'instant' });`,
+                    true,
+                  );
+                }
                 break;
+              case "dialog":
+                owned.armedDialogAnswer = request.dialog;
+                return {
+                  ...(contents.getURL() === ""
+                    ? {}
+                    : { url: redactedObservationUrl(contents.getURL()).slice(0, 4_096) }),
+                  ...(contents.getTitle() === ""
+                    ? {}
+                    : { title: contents.getTitle().slice(0, 1_024) }),
+                };
               case "extract-text":
                 break;
               case "wait":
@@ -3551,7 +3669,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                   contentsView(owned),
                   owned.policy,
                   request.target,
-                  request.value,
+                  request.values ?? (request.value === undefined ? undefined : [request.value]),
                 );
                 break;
               case "drag":
@@ -3624,10 +3742,29 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                 break;
               case "record-stop":
                 break;
-              case "snapshot":
-                // The outline is the whole answer: no picture and no page text,
-                // and a credential field in it is named, never valued.
+              case "snapshot": {
                 refuseUnapprovedPage(owned, contents);
+                const includeParts = new Set(request.include ?? []);
+                const wantsPicture = includeParts.has("screenshot");
+                const wantsText = includeParts.has("text");
+                const sensitive =
+                  wantsPicture || wantsText
+                    ? await hasSensitiveDocument(
+                        contentsView(owned),
+                        owned.policy.credentialFieldProtection,
+                      )
+                    : false;
+                const screenshotDataUrl =
+                  wantsPicture && !sensitive
+                    ? await captureScreenshot(contentsView(owned))
+                    : undefined;
+                const bodyText =
+                  wantsText && !sensitive
+                    ? await execute(
+                        contentsView(owned),
+                        "document.body?.innerText?.slice(0, 65536) ?? ''",
+                      )
+                    : undefined;
                 return {
                   ...(contents.getURL() === ""
                     ? {}
@@ -3636,7 +3773,10 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                     ? {}
                     : { title: contents.getTitle().slice(0, 1_024) }),
                   ...(await snapshotOf(owned)),
+                  ...(screenshotDataUrl === undefined ? {} : { screenshotDataUrl }),
+                  ...(typeof bodyText === "string" ? { extractedText: bodyText } : {}),
                 };
+              }
               case "observe-diagnostics":
                 // Handed over and cleared before any renderer work: a page that
                 // never committed has no document to evaluate, and that is when
@@ -3686,7 +3826,26 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                 await contents.loadURL("about:blank");
                 break;
             }
-            if (SETTLING_ACTIONS.has(request.kind)) await settlePage(contentsView(owned));
+            if (activeTab(owned).pendingPopupLoad !== undefined) {
+              await activeTab(owned).pendingPopupLoad;
+              throwIfAborted(signal);
+            }
+            if (SETTLING_ACTIONS.has(request.kind)) {
+              const beforeSettle = activeTab(owned);
+              await settlePage(beforeSettle.view);
+              if (activeTab(owned) !== beforeSettle) {
+                if (activeTab(owned).pendingPopupLoad !== undefined) {
+                  await activeTab(owned).pendingPopupLoad;
+                  throwIfAborted(signal);
+                }
+                await settlePage(contentsView(owned));
+              }
+            }
+            // Rebind to the currently active tab in case the action adopted a popup
+            // via `showTab`, so URL, title, content, and snapshot come from one tab.
+            const activeView = contentsView(owned);
+            const activeContents = activeView.webContents;
+            const tabChanged = activeContents !== contents;
             // The typed address has loaded. What the page does from here on is
             // nobody's action, so a move it makes during the reads below
             // grants no site.
@@ -3697,42 +3856,38 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             // from: no address, title, text, hash or picture.
             if (
               personNavigation &&
-              !originAllowed(contents.getURL(), owned.policy.allowedOrigins)
+              !originAllowed(activeContents.getURL(), owned.policy.allowedOrigins)
             ) {
               withheld = true;
               return {};
             }
-            refuseUnapprovedPage(owned, contents);
+            refuseUnapprovedPage(owned, activeContents);
             const include = new Set(request.include ?? []);
             const wantsText = request.kind === "extract-text" || include.has("text");
             // The body's text is always read, for the hash the server compares to
             // say what changed; it is returned only when asked for.
             const bodyText = await execute(
-              contentsView(owned),
+              activeView,
               "document.body?.innerText?.slice(0, 65536) ?? ''",
             );
             const text = typeof bodyText === "string" ? bodyText : "";
             const selectedText =
               wantsText && request.kind === "extract-text" && request.target !== undefined
-                ? await inTargetDocument(
-                    contentsView(owned),
-                    owned.policy,
-                    request.target,
-                    (target) =>
-                      target.run(
-                        `${elementExpression(target.element)}?.innerText?.slice(0, 65536) ?? ''`,
-                      ),
+                ? await inTargetDocument(activeView, owned.policy, request.target, (target) =>
+                    target.run(
+                      `${elementExpression(target.element)}?.innerText?.slice(0, 65536) ?? ''`,
+                    ),
                   )
                 : text;
             const measuredViewport = await execute(
-              contentsView(owned),
+              activeView,
               "({ width: Math.round(window.innerWidth), height: Math.round(window.innerHeight) })",
             );
             const viewport = viewportSize(measuredViewport);
             const emulation =
-              request.kind === "resize" ? await measureEmulation(contentsView(owned)) : undefined;
+              request.kind === "resize" ? await measureEmulation(activeView) : undefined;
             const sensitiveDocument = await hasSensitiveDocument(
-              contentsView(owned),
+              activeView,
               owned.policy.credentialFieldProtection,
             );
             // A picture only when one is asked for. The person's activity
@@ -3741,24 +3896,26 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             const screenshotDataUrl =
               sensitiveDocument || (request.kind !== "screenshot" && !include.has("screenshot"))
                 ? undefined
-                : await captureScreenshot(contentsView(owned));
+                : await captureScreenshot(activeView);
             const outline = include.has("snapshot") ? await snapshotOf(owned) : {};
             // The reads above await, and a page can move itself meanwhile to a
             // site only the person's view may show (one they reached before).
             // What was read may describe that page, so none of it goes back.
-            if (!originAllowed(contents.getURL(), owned.policy.allowedOrigins)) {
+            if (!originAllowed(activeContents.getURL(), owned.policy.allowedOrigins)) {
               if (personNavigation) {
                 withheld = true;
                 return {};
               }
-              refuseUnapprovedPage(owned, contents);
+              refuseUnapprovedPage(owned, activeContents);
             }
             return {
               ...outline,
-              ...(contents.getURL() === ""
+              ...(activeContents.getURL() === ""
                 ? {}
-                : { url: redactedObservationUrl(contents.getURL()).slice(0, 4_096) }),
-              ...(contents.getTitle() === "" ? {} : { title: contents.getTitle().slice(0, 1_024) }),
+                : { url: redactedObservationUrl(activeContents.getURL()).slice(0, 4_096) }),
+              ...(activeContents.getTitle() === ""
+                ? {}
+                : { title: activeContents.getTitle().slice(0, 1_024) }),
               ...(sensitiveDocument
                 ? {}
                 : { contentHash: createHash("sha256").update(text, "utf8").digest("hex") }),
@@ -3770,6 +3927,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               ...(emulation === undefined ? {} : { emulation }),
               ...(recording === undefined ? {} : { recording }),
               ...(pageToolCall === undefined ? {} : { pageToolCall }),
+              ...(tabChanged ? { tabChanged: true } : {}),
             };
           })();
           // A dialog's text is the page's own words, so none this load raised
@@ -3807,6 +3965,9 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
           if (personNavigation) dropDiagnosticsAfter(owned, diagnosticsAtStart);
           throw error;
         } finally {
+          if (request.kind !== "dialog" && dialogs.length > carriedDialogs) {
+            owned.armedDialogAnswer = undefined;
+          }
           // Released before the surface is handed back, whatever the action did;
           // a page that went away with its tab has nothing left to detach.
           await releaseDialogs().catch(() => undefined);
@@ -4318,6 +4479,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       ownerNavigationRestricted: false,
       shellWindow: undefined,
       unreportedDialogs: [],
+      armedDialogAnswer: undefined,
       consoleErrors: [],
       consoleWarnings: [],
       failedRequests: [],
@@ -4882,6 +5044,8 @@ async function targetGeometry(
   editable: boolean,
   protectCredentials: boolean,
 ): Promise<{ readonly x: number; readonly y: number }> {
+  const nonTextTypes = JSON.stringify(BROWSER_NON_TEXT_INPUT_TYPES);
+  const hintPattern = JSON.stringify(BROWSER_CREDENTIAL_HINT_SOURCE);
   if (point !== undefined) {
     const result = await execute(
       view,
@@ -4889,10 +5053,14 @@ async function targetGeometry(
       const x = ${point.x} * window.innerWidth;
       const y = ${point.y} * window.innerHeight;
       const element = document.elementFromPoint(x, y);
-      if (!(element instanceof HTMLElement)) throw new Error("Browser target was not found.");
-      if (${editable ? "true" : "false"} && !(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element.isContentEditable)) throw new Error("Browser target is not editable.");
+      if (!(element instanceof Element)) throw new Error("Browser target was not found.");
+      const tag = element.tagName.toLowerCase();
+      const nonText = new Set(${nonTextTypes});
+      const inputType = (element.getAttribute("type") ?? "text").toLowerCase();
+      const isEditable = tag === "input" ? !nonText.has(inputType) : (tag === "textarea" || (element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false");
+      if (${editable ? "true" : "false"} && !isEditable) throw new Error("Browser target is not editable.");
       const hint = [element.getAttribute("type"), element.getAttribute("autocomplete"), element.getAttribute("name"), element.id, element.getAttribute("aria-label")].join(" ").toLowerCase();
-      if (${protectCredentials ? "true" : "false"} && /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|card|ssn|secret|token|api.?key)/.test(hint)) throw new Error("Octant will not type into a sensitive or credential field.");
+      if (${protectCredentials ? "true" : "false"} && isEditable && (inputType === "password" || new RegExp(${hintPattern}).test(hint))) throw new Error("Octant will not type into a sensitive or credential field.");
       return { x, y };
     })()`,
     );
@@ -4905,10 +5073,14 @@ async function targetGeometry(
     const point = validPoint(
       await target.run(`(() => {
     const element = ${elementExpression(target.element)};
-    if (!(element instanceof HTMLElement)) throw new Error("Browser target was not found.");
-    if (${editable ? "true" : "false"} && !(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element.isContentEditable)) throw new Error("Browser target is not editable.");
+    if (!(element instanceof Element)) throw new Error("Browser target was not found.");
+    const tag = element.tagName.toLowerCase();
+    const nonText = new Set(${nonTextTypes});
+    const inputType = (element.getAttribute("type") ?? "text").toLowerCase();
+    const isEditable = tag === "input" ? !nonText.has(inputType) : (tag === "textarea" || (element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false");
+    if (${editable ? "true" : "false"} && !isEditable) throw new Error("Browser target is not editable.");
     const hint = [element.getAttribute("type"), element.getAttribute("autocomplete"), element.getAttribute("name"), element.id, element.getAttribute("aria-label")].join(" ").toLowerCase();
-    if (${protectCredentials ? "true" : "false"} && /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|card|ssn|secret|token|api.?key)/.test(hint)) {
+    if (${protectCredentials ? "true" : "false"} && isEditable && (inputType === "password" || new RegExp(${hintPattern}).test(hint))) {
       throw new Error("Octant will not type into a sensitive or credential field.");
     }
     element.scrollIntoView({ block: "center", inline: "center" });
@@ -4929,15 +5101,39 @@ async function clickTarget(
   policy: BrowserContextPolicy,
   selector: string | undefined,
   point: { readonly x: number; readonly y: number } | undefined,
+  pixelPoint?: { readonly x: number; readonly y: number },
+  button: "left" | "right" | "middle" = "left",
+  clickCount = 1,
 ): Promise<void> {
-  const target = await targetGeometry(view, policy, selector, point, false, false);
-  // A touch-emulated page is tapped, as a finger would, not clicked.
+  const target =
+    pixelPoint !== undefined
+      ? pixelPoint
+      : await targetGeometry(view, policy, selector, point, false, false);
+  // A touch-emulated page is tapped, as a finger would, not clicked (for ordinary single left clicks).
   const touch = emulationOf(view.webContents.debugger).touch;
   await withDebugger(view, async (send) => {
-    if (touch) await dispatchTap(send, target);
-    else await dispatchTrustedClick(send, target);
+    if (touch && button === "left" && clickCount === 1) await dispatchTap(send, target);
+    else await dispatchTrustedClick(send, target, button, clickCount);
   });
   await waitForPageSettled(view);
+}
+
+async function scrollTarget(
+  view: BrowserSurfaceViewPort,
+  policy: BrowserContextPolicy,
+  selector: string,
+  deltaX: number,
+  deltaY: number,
+): Promise<void> {
+  const scrolled = await inTargetDocument(view, policy, selector, (target) =>
+    target.run(`(() => {
+    const element = ${elementExpression(target.element)};
+    if (!(element instanceof Element)) return "not-found";
+    element.scrollBy({ left: ${deltaX}, top: ${deltaY}, behavior: "instant" });
+    return "scrolled";
+  })()`),
+  );
+  if (scrolled !== "scrolled") throw new Error("Browser target was not found.");
 }
 
 async function typeIntoTarget(
@@ -4946,15 +5142,65 @@ async function typeIntoTarget(
   selector: string | undefined,
   value: string | undefined,
   protectCredentials: boolean,
+  clear = true,
 ): Promise<void> {
   if (value === undefined) throw new Error("Type requires a selector and value.");
   const point = await targetGeometry(view, policy, selector, undefined, true, protectCredentials);
+  // On macOS Chromium, Cmd+A only selects all in a text control when CDP
+  // carries the `selectAll` editing command; other platforms use Control+A.
+  const selectAllModifier =
+    process.platform === "darwin" ? MODIFIER_BITS.Meta : MODIFIER_BITS.Control;
   await withDebugger(view, async (send) => {
     await dispatchTrustedClick(send, point);
-    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", modifiers: 4 });
-    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", modifiers: 4 });
-    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace" });
-    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace" });
+    if (clear) {
+      await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "a",
+        code: "KeyA",
+        windowsVirtualKeyCode: 65,
+        modifiers: selectAllModifier,
+        ...(process.platform === "darwin" ? { commands: ["selectAll"] } : {}),
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "a",
+        code: "KeyA",
+        windowsVirtualKeyCode: 65,
+        modifiers: selectAllModifier,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "Backspace",
+        code: "Backspace",
+        windowsVirtualKeyCode: 8,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "Backspace",
+        code: "Backspace",
+        windowsVirtualKeyCode: 8,
+      });
+    } else {
+      // Clicking a populated control places the caret at the click point
+      // (often the middle of existing text). Move it to the end so append
+      // (`clear: false`) always inserts after the existing value.
+      const moveEndModifier = process.platform === "darwin" ? 0 : MODIFIER_BITS.Control;
+      await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "End",
+        code: "End",
+        windowsVirtualKeyCode: 35,
+        modifiers: moveEndModifier,
+        commands: ["moveToEndOfDocument", "moveToEndOfLine"],
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "End",
+        code: "End",
+        windowsVirtualKeyCode: 35,
+        modifiers: moveEndModifier,
+      });
+    }
     await send("Input.insertText", { text: value });
   });
 }
@@ -4976,9 +5222,15 @@ async function pressFocusedTarget(
       let element = document.activeElement;
       while (element instanceof HTMLElement && element.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
       if (element instanceof HTMLIFrameElement || element instanceof HTMLFrameElement) return "frame";
-      if (!(element instanceof HTMLElement) || element === document.body) return false;
+      if (!(element instanceof Element) || element === document.body) return false;
+      const tag = element.tagName.toLowerCase();
+      const nonText = new Set(${JSON.stringify(BROWSER_NON_TEXT_INPUT_TYPES)});
+      const inputType = (element.getAttribute("type") ?? "text").toLowerCase();
+      const editable = tag === "input" ? !nonText.has(inputType) : (tag === "textarea" || (element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false");
+      if (!editable) return false;
+      if (tag === "input" && inputType === "password") return true;
       const hint = [element.getAttribute("type"), element.getAttribute("autocomplete"), element.getAttribute("name"), element.id, element.getAttribute("aria-label")].join(" ").toLowerCase();
-      return element.getAttribute("type") === "password" || /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|card|ssn|secret|token|api.?key)/.test(hint);
+      return new RegExp(${JSON.stringify(BROWSER_CREDENTIAL_HINT_SOURCE)}).test(hint);
     })()`;
     let sensitive = await execute(view, focusedProbe);
     if (sensitive === "frame") {
@@ -5106,19 +5358,29 @@ async function selectOption(
   view: BrowserSurfaceViewPort,
   policy: BrowserContextPolicy,
   selector: string | undefined,
-  choice: string | undefined,
+  choices: ReadonlyArray<string> | undefined,
 ) {
-  if (selector === undefined || choice === undefined) {
+  if (selector === undefined || choices === undefined || choices.length === 0) {
     throw new Error("Select requires a list and an option.");
   }
   const chosen = await inTargetDocument(view, policy, selector, (target) =>
     target.run(`(() => {
     const element = ${elementExpression(target.element)};
     if (!(element instanceof HTMLSelectElement)) return "not-a-list";
-    const choice = ${JSON.stringify(choice)};
-    const option = Array.from(element.options).find((candidate) => candidate.value === choice || candidate.label === choice);
-    if (option === undefined) return "no-option";
-    element.value = option.value;
+    const wanted = ${JSON.stringify(choices)};
+    const options = Array.from(element.options);
+    const matched = wanted.map((choice) =>
+      options.find((candidate) => candidate.value === choice || candidate.label === choice)
+    );
+    if (matched.some((option) => option === undefined)) return "no-option";
+    if (element.multiple) {
+      const selectedSet = new Set(matched);
+      for (const option of options) option.selected = selectedSet.has(option);
+    } else {
+      const first = matched[0];
+      if (first === undefined) return "no-option";
+      element.value = first.value;
+    }
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
     return "chosen";
@@ -5307,21 +5569,28 @@ function viewportSize(
 async function dispatchTrustedClick(
   send: (method: string, parameters?: Record<string, unknown>) => Promise<unknown>,
   point: { readonly x: number; readonly y: number },
+  button: "left" | "right" | "middle" = "left",
+  clickCount = 1,
 ): Promise<void> {
-  await send("Input.dispatchMouseEvent", {
-    type: "mousePressed",
-    button: "left",
-    clickCount: 1,
-    x: point.x,
-    y: point.y,
-  });
-  await send("Input.dispatchMouseEvent", {
-    type: "mouseReleased",
-    button: "left",
-    clickCount: 1,
-    x: point.x,
-    y: point.y,
-  });
+  const buttons = button === "right" ? 2 : button === "middle" ? 4 : 1;
+  for (let count = 1; count <= clickCount; count += 1) {
+    await send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      button,
+      buttons,
+      clickCount: count,
+      x: point.x,
+      y: point.y,
+    });
+    await send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      button,
+      buttons: 0,
+      clickCount: count,
+      x: point.x,
+      y: point.y,
+    });
+  }
 }
 
 async function dispatchTap(
@@ -5875,6 +6144,7 @@ async function guardDialogs(
   view: BrowserSurfaceViewPort,
   reports: DialogReport[],
   agentAnswer?: BrowserDialogAnswer,
+  onAnswerConsumed?: () => void,
 ): Promise<() => Promise<void>> {
   let stated = agentAnswer;
   const client = view.webContents.debugger;
@@ -5904,7 +6174,9 @@ async function guardDialogs(
     const type = dialogType(typeof opened.type === "string" ? opened.type : "alert");
     const message = typeof opened.message === "string" ? opened.message : "";
     const { promptText, ...decision } = answerBrowserDialog(type, message, stated);
+    const consumedStated = stated !== undefined;
     stated = undefined;
+    if (consumedStated) onAnswerConsumed?.();
     if (reports.length < 8) reports.push({ type, message: message.slice(0, 512), ...decision });
     void client
       .sendCommand("Page.handleJavaScriptDialog", {
@@ -6074,6 +6346,8 @@ async function hasSensitiveDocument(
   // script evaluation would settle (see execute).
   if (view.webContents.getURL() === "") return false;
   const probe = `(() => {
+    const nonText = new Set(${JSON.stringify(BROWSER_NON_TEXT_INPUT_TYPES)});
+    const pattern = new RegExp(${JSON.stringify(BROWSER_CREDENTIAL_HINT_SOURCE)});
     const roots = [document];
     for (let index = 0; index < roots.length; index += 1) {
       for (const element of roots[index].querySelectorAll("*")) {
@@ -6081,9 +6355,14 @@ async function hasSensitiveDocument(
       }
     }
     return roots.some((root) =>
-      Array.from(root.querySelectorAll("input, textarea, [contenteditable=true]")).some((element) => {
+      Array.from(root.querySelectorAll("input, textarea, [contenteditable]")).some((element) => {
+        const tag = element.tagName.toLowerCase();
+        const inputType = (element.getAttribute("type") ?? "text").toLowerCase();
+        const editable = tag === "input" ? !nonText.has(inputType) : (tag === "textarea" || (element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false");
+        if (!editable) return false;
+        if (tag === "input" && inputType === "password") return true;
         const hint = [element.getAttribute("type"), element.getAttribute("autocomplete"), element.getAttribute("name"), element.id, element.getAttribute("aria-label")].join(" ").toLowerCase();
-        return /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|card|ssn|secret|token|api.?key)/.test(hint);
+        return pattern.test(hint);
       })
     );
   })()`;
@@ -6208,19 +6487,18 @@ function credentialFieldScan(
       }
       return undefined;
     };
-    const editable = attribute("contenteditable") === "true";
-    if (name === "INPUT" || name === "TEXTAREA" || editable) {
-      const hint = ["type", "autocomplete", "name", "id", "aria-label"]
-        .map((key) => attribute(key) ?? "")
-        .join(" ")
-        .toLowerCase();
-      if (
-        /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|card|ssn|secret|token|api.?key)/.test(
-          hint,
-        )
-      )
-        return { status: "holds" };
-    }
+    if (
+      isBrowserCredentialFieldAttributes({
+        tagName: name,
+        type: attribute("type") ?? null,
+        autocomplete: attribute("autocomplete") ?? null,
+        name: attribute("name") ?? null,
+        id: attribute("id") ?? null,
+        ariaLabel: attribute("aria-label") ?? null,
+        contentEditable: attribute("contenteditable") ?? null,
+      })
+    )
+      return { status: "holds" };
     // Any element that owns a frame, whatever its tag, is followed into it.
     if (scriptRecord(node.contentDocument)) pending.push(node.contentDocument);
     else if (node.nodeType === 1 && typeof node.frameId === "string")
@@ -6404,22 +6682,20 @@ async function waitForSelector(
 }
 
 /** What the observation contract carries for a picture, data URL included. */
-const MAX_SCREENSHOT_DATA_URL = 54 * 1_024;
+const MAX_SCREENSHOT_DATA_URL = MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS;
 /** The widths a picture steps down through, unscaled when absent, and its size limit. */
 interface PictureSize {
   readonly widths: ReadonlyArray<number | undefined>;
   readonly maxDataUrl: number;
 }
 /**
- * The steps a picture is shrunk through to fit. A full Retina frame of a busy
- * page (a news front page) was several times the limit at quality 70, and the
- * picture was then dropped whole: the Browser preview showed only the page
- * title over an empty frame. A preview needs a recognisable page, not every
- * pixel, so the frame steps down in width and quality until it fits.
+ * The steps a picture is shrunk through to fit. High-quality frames fit
+ * directly inside the observation envelope, stepping down only when an
+ * unusually large or Retina frame exceeds the budget.
  */
-const SCREENSHOT_QUALITIES = [70, 55] as const;
+const SCREENSHOT_QUALITIES = [90, 75, 60] as const;
 const OBSERVATION_PICTURE: PictureSize = {
-  widths: [undefined, 1_280, 960, 720, 480],
+  widths: [undefined, 1_920, 1_440, 1_280, 960, 720],
   maxDataUrl: MAX_SCREENSHOT_DATA_URL,
 };
 
@@ -6541,12 +6817,22 @@ function scriptPageIsClear(value: unknown): boolean {
     )
       return false;
     const attributes = node.attributes;
-    const editable =
-      Array.isArray(attributes) &&
-      attributes.some(
-        (name, index) =>
-          index % 2 === 0 && name === "contenteditable" && attributes[index + 1] !== "false",
-      );
+    const rawContentEditable = Array.isArray(attributes)
+      ? (() => {
+          for (let index = 0; index + 1 < attributes.length; index += 2) {
+            const attrName: unknown = attributes[index];
+            const attrValue: unknown = attributes[index + 1];
+            if (
+              typeof attrName === "string" &&
+              attrName.toLowerCase() === "contenteditable" &&
+              typeof attrValue === "string"
+            )
+              return attrValue;
+          }
+          return null;
+        })()
+      : null;
+    const editable = rawContentEditable !== null && rawContentEditable.toLowerCase() !== "false";
     if (["INPUT", "TEXTAREA"].includes(node.nodeName.toUpperCase()) || editable) {
       if (
         !Array.isArray(attributes) ||
@@ -6554,18 +6840,31 @@ function scriptPageIsClear(value: unknown): boolean {
         attributes.length % 2 !== 0
       )
         return false;
-      for (let index = 0; index < attributes.length; index += 2) {
-        const name: unknown = attributes[index];
-        const hint: unknown = attributes[index + 1];
-        if (typeof name !== "string" || typeof hint !== "string") return false;
-        if (
-          ["type", "autocomplete", "name", "id", "aria-label"].includes(name.toLowerCase()) &&
-          /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|card|ssn|secret|token|api.?key)/i.test(
-            hint,
+      const attr = (wanted: string): string | null => {
+        for (let index = 0; index + 1 < attributes.length; index += 2) {
+          const attrName: unknown = attributes[index];
+          const attrValue: unknown = attributes[index + 1];
+          if (
+            typeof attrName === "string" &&
+            attrName.toLowerCase() === wanted &&
+            typeof attrValue === "string"
           )
-        )
-          return false;
-      }
+            return attrValue;
+        }
+        return null;
+      };
+      if (
+        isBrowserCredentialFieldAttributes({
+          tagName: node.nodeName,
+          type: attr("type"),
+          autocomplete: attr("autocomplete"),
+          name: attr("name"),
+          id: attr("id"),
+          ariaLabel: attr("aria-label"),
+          contentEditable: rawContentEditable,
+        })
+      )
+        return false;
     }
     for (const field of ["children", "shadowRoots"]) {
       const children = node[field];

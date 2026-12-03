@@ -1,11 +1,18 @@
 import type { BrowserDownloadDestinationReceipt } from "@octant/contracts/browser-download";
 import { Schema } from "effect";
 import { BrowserProfileChoice } from "@octant/contracts/project-browser";
-import type { BrowserPageScriptReceipt } from "@octant/contracts/browser-page-script";
+import {
+  DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
+  MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES,
+  MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES,
+  MAX_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
+  type BrowserPageScriptReceipt,
+} from "@octant/contracts/browser-page-script";
 import type {
   BrowserActionRequest,
   BrowserAutomationSnapshot,
   BrowserContextRecord,
+  BrowserMouseButton,
   ProviderToolImage,
 } from "@octant/contracts";
 import {
@@ -39,8 +46,9 @@ import { browserToolImage } from "./browserToolImage";
  * what an operation means, so both read and answer it here.
  */
 
-const MAX_TOOL_INPUT_BYTES = 16 * 1024;
+const MAX_TOOL_INPUT_BYTES = 64 * 1024;
 const MAX_TEXT_RESULT_BYTES = 24 * 1024;
+const MAX_SCRIPT_TOOL_RESULT_BYTES = MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES + 2_048;
 const REF_PATTERN = /^e[1-9][0-9]{0,3}$/;
 const TAB_PATTERN = /^t[1-9][0-9]{0,3}$/;
 const DOWNLOAD_PATTERN = /^d[1-9][0-9]{0,5}$/;
@@ -49,6 +57,15 @@ const DOWNLOAD_PATTERN = /^d[1-9][0-9]{0,5}$/;
 export type BrowserToolTarget =
   | { readonly selector: string; readonly ref?: undefined }
   | { readonly ref: string; readonly selector?: undefined };
+
+/** One click target: an element (ref/selector) or CSS pixel viewport coordinates. */
+export type BrowserToolClickTarget =
+  | BrowserToolTarget
+  | {
+      readonly pixelPoint: { readonly x: number; readonly y: number };
+      readonly ref?: undefined;
+      readonly selector?: undefined;
+    };
 
 /** What an action may bring back besides what changed; see the contract. */
 export type BrowserToolInclude = ReadonlyArray<"text" | "screenshot" | "snapshot">;
@@ -76,10 +93,9 @@ export type BrowserToolStep = Exclude<
 >;
 
 /**
- * The two operations that start and end a recording around a call that asked
- * for one with `record`. The model never writes them: the parser accepts
- * neither, and only `runRecordedBrowserCall` issues them, through the same
- * admission path as any single operation.
+ * The two operations that start and end a recording: available both as direct
+ * multi-turn operations (`record-start` / `record-stop`) and around a `steps`
+ * or `flow-run` call with `record: true`.
  */
 export type BrowserToolRecordingOperation = "record-start" | "record-stop";
 
@@ -123,6 +139,8 @@ export type BrowserToolOperationName =
  * `screenshot` is takes their row, `reads`.
  */
 export const BROWSER_OPERATION_EFFECT = {
+  // Lightweight inspection of the thread's open browser context and tabs.
+  status: "reads",
   // The page's outline and refs, read from the open page.
   snapshot: "reads",
   // The text of the page or of one element.
@@ -162,6 +180,8 @@ export const BROWSER_OPERATION_EFFECT = {
   resize: "changes",
   // Sends files from the workspace.
   upload: "changes",
+  // Pre-arms an answer for the next page dialog.
+  dialog: "changes",
   // Writes a file into the workspace.
   "download-save": "changes",
   // Opens a page, closes one, or changes which one is shown.
@@ -206,6 +226,7 @@ export type BrowserToolInput = {
   /** The answer for the first dialog this action raises; see `BrowserDialogAnswer`. */
   readonly dialog?: BrowserDialogAnswer;
 } & (
+  | { readonly operation: "status" }
   | {
       readonly operation: "navigate";
       readonly url: string;
@@ -218,8 +239,16 @@ export type BrowserToolInput = {
   | { readonly operation: "audit"; readonly kind: BrowserAuditKind }
   | { readonly operation: "page-tools" }
   | { readonly operation: "page-tool-call"; readonly call: BrowserPageToolCall }
-  | { readonly operation: "scroll"; readonly deltaX?: number; readonly deltaY?: number }
-  | ({ readonly operation: "click" } & BrowserToolTarget)
+  | ({
+      readonly operation: "scroll";
+      readonly deltaX?: number;
+      readonly deltaY?: number;
+    } & Partial<BrowserToolTarget>)
+  | ({
+      readonly operation: "click";
+      readonly button?: BrowserMouseButton;
+      readonly clickCount?: number;
+    } & BrowserToolClickTarget)
   | ({ readonly operation: "wait" } & BrowserToolTarget)
   | { readonly operation: "wait"; readonly waitFor: BrowserWaitFor }
   | {
@@ -231,9 +260,17 @@ export type BrowserToolInput = {
       readonly colorScheme?: BrowserColorScheme;
     }
   | { readonly operation: "press"; readonly key: string }
-  | ({ readonly operation: "type"; readonly text: string } & BrowserToolTarget)
+  | ({
+      readonly operation: "type";
+      readonly text: string;
+      readonly clear?: boolean;
+    } & BrowserToolTarget)
   | ({ readonly operation: "hover" } & BrowserToolTarget)
-  | ({ readonly operation: "select"; readonly value: string } & BrowserToolTarget)
+  | ({
+      readonly operation: "select";
+      readonly value?: string;
+      readonly values?: ReadonlyArray<string>;
+    } & BrowserToolTarget)
   | ({
       readonly operation: "drag";
       readonly to: { readonly selector: string } | { readonly ref: string };
@@ -243,6 +280,7 @@ export type BrowserToolInput = {
       readonly files: ReadonlyArray<string>;
       readonly uploadPermissionId?: string;
     } & BrowserToolTarget)
+  | { readonly operation: "dialog"; readonly answer: BrowserDialogAnswer }
   | { readonly operation: "tab-list" }
   | { readonly operation: "tab-open"; readonly url?: string }
   | { readonly operation: "tab-switch" | "tab-close"; readonly tabId: string }
@@ -265,7 +303,10 @@ export type BrowserToolInput = {
   | {
       readonly operation: "run-script";
       readonly source: string;
-      readonly expectedObservationRevision: number;
+      readonly expectedObservationRevision?: number;
+      readonly awaitPromise?: boolean;
+      readonly timeoutMs?: number;
+      readonly mainWorld?: boolean;
     }
   /** Save a download the page started, named by the id an answer reported. */
   | {
@@ -283,6 +324,83 @@ export type BrowserToolInput = {
   | { readonly operation: "flow-list" }
 );
 
+export type ParsedBrowserToolInput =
+  | { readonly ok: true; readonly input: BrowserToolInput }
+  | { readonly ok: false; readonly message: string };
+
+const fail = (message: string): ParsedBrowserToolInput => ({ ok: false, message });
+
+/**
+ * Read one call's arguments, returning either the typed input or an actionable
+ * validation message naming the invalid or missing field.
+ */
+export function parseBrowserToolInputDetailed(
+  value: string,
+  options: {
+    readonly allowProfile: boolean;
+    readonly allowUploadPermission?: boolean;
+    readonly allowDownloadPermission?: boolean;
+  },
+): ParsedBrowserToolInput {
+  if (Buffer.byteLength(value, "utf8") > MAX_TOOL_INPUT_BYTES) {
+    return fail(`Browser input exceeds ${String(MAX_TOOL_INPUT_BYTES)} bytes.`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return fail("Browser input must be valid JSON.");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return fail("Browser input must be a JSON object.");
+  }
+  const record = parsed as Record<string, unknown>;
+  if (record.operation !== "steps") return parseBrowserToolRecord(record, options);
+  // A batch is a list of ordinary operations, each read exactly as it would be
+  // alone. It never opens a signed-in page, nests, uploads, or stops: those
+  // need a call, and a question to the person, of their own.
+  const steps = record.steps;
+  const recorded = parseRecord(record.record);
+  const extraKeys = Object.keys(record).filter(
+    (key) => key !== "operation" && key !== "steps" && key !== "record",
+  );
+  if (extraKeys.length > 0) {
+    return fail(`Unexpected parameter(s) for steps: ${extraKeys.join(", ")}.`);
+  }
+  if (recorded === null) return fail("steps record must be a boolean.");
+  if (!Array.isArray(steps) || steps.length === 0 || steps.length > MAX_BROWSER_TOOL_STEPS) {
+    return fail(`steps requires an array of 1 to ${String(MAX_BROWSER_TOOL_STEPS)} operations.`);
+  }
+  const parsedSteps: BrowserToolStep[] = [];
+  for (const [index, step] of steps.entries()) {
+    if (typeof step !== "object" || step === null || Array.isArray(step)) {
+      return fail(`steps[${String(index)}] must be an object.`);
+    }
+    const one = parseBrowserToolRecord(step as Record<string, unknown>, { allowProfile: false });
+    if (!one.ok) return fail(`steps[${String(index)}]: ${one.message}`);
+    if (
+      one.input.operation === "steps" ||
+      one.input.operation === "page-tool-call" ||
+      one.input.operation === "upload" ||
+      one.input.operation === "stop" ||
+      one.input.operation === "sign-in" ||
+      one.input.operation === "run-script" ||
+      one.input.operation === "download-save" ||
+      isBrowserToolRecordingInput(one.input) ||
+      isBrowserToolFlowInput(one.input)
+    ) {
+      return fail(
+        `steps[${String(index)}] cannot run operation "${one.input.operation}" inside a batch.`,
+      );
+    }
+    parsedSteps.push(one.input);
+  }
+  return {
+    ok: true,
+    input: { operation: "steps", steps: parsedSteps, ...(recorded ? { record: true } : {}) },
+  };
+}
+
 /**
  * Read one call's arguments, or nothing when they are malformed. A mode
  * without signed-in pages refuses the `profile` argument rather than ignoring
@@ -296,55 +414,65 @@ export function parseBrowserToolInput(
     readonly allowDownloadPermission?: boolean;
   },
 ): BrowserToolInput | undefined {
-  if (Buffer.byteLength(value, "utf8") > MAX_TOOL_INPUT_BYTES) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(value);
-  } catch {
-    return undefined;
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
-  const record = parsed as Record<string, unknown>;
-  if (record.operation !== "steps") return parseBrowserToolRecord(record, options);
-  // A batch is a list of ordinary operations, each read exactly as it would be
-  // alone. It never opens a signed-in page, nests, uploads, or stops: those
-  // need a call, and a question to the person, of their own.
-  const steps = record.steps;
-  const recorded = parseRecord(record.record);
-  if (
-    Object.keys(record).some((key) => key !== "operation" && key !== "steps" && key !== "record") ||
-    recorded === null ||
-    !Array.isArray(steps) ||
-    steps.length === 0 ||
-    steps.length > MAX_BROWSER_TOOL_STEPS
-  )
-    return undefined;
-  const parsedSteps: BrowserToolStep[] = [];
-  for (const step of steps) {
-    if (typeof step !== "object" || step === null || Array.isArray(step)) return undefined;
-    const one = parseBrowserToolRecord(step as Record<string, unknown>, { allowProfile: false });
-    if (
-      one === undefined ||
-      one.operation === "steps" ||
-      one.operation === "page-tool-call" ||
-      one.operation === "upload" ||
-      one.operation === "stop" ||
-      one.operation === "sign-in" ||
-      one.operation === "run-script" ||
-      one.operation === "download-save" ||
-      isBrowserToolRecordingInput(one) ||
-      isBrowserToolFlowInput(one)
-    )
-      return undefined;
-    parsedSteps.push(one);
-  }
-  return { operation: "steps", steps: parsedSteps, ...(recorded ? { record: true } : {}) };
+  const result = parseBrowserToolInputDetailed(value, options);
+  return result.ok ? result.input : undefined;
 }
 
 /** `record` is a boolean; absent and false both mean no recording. Anything else is null. */
 function parseRecord(value: unknown): boolean | null {
   if (value === undefined) return false;
   return typeof value === "boolean" ? value : null;
+}
+
+/** Build a loopback URL when `port` is given instead of `url`. */
+function resolveUrlOrPort(record: Record<string, unknown>):
+  | {
+      readonly ok: true;
+      readonly url: string | undefined;
+    }
+  | {
+      readonly ok: false;
+      readonly message: string;
+    } {
+  const hasUrl = record.url !== undefined;
+  const hasPort = record.port !== undefined;
+  if (hasUrl && hasPort) {
+    return { ok: false, message: "Provide either url or port, not both." };
+  }
+  if (!hasPort && (record.path !== undefined || record.protocol !== undefined)) {
+    return { ok: false, message: "path and protocol require port." };
+  }
+  if (hasUrl) {
+    if (typeof record.url !== "string" || record.url === "" || record.url.length > 4096) {
+      return { ok: false, message: "url must be a non-empty string up to 4096 characters." };
+    }
+    return { ok: true, url: record.url };
+  }
+  if (!hasPort) return { ok: true, url: undefined };
+  const port = record.port;
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65_535) {
+    return { ok: false, message: "port must be an integer between 1 and 65535." };
+  }
+  const protocol = record.protocol ?? "http";
+  if (protocol !== "http" && protocol !== "https") {
+    return { ok: false, message: 'protocol must be "http" or "https".' };
+  }
+  const rawPath = record.path ?? "/";
+  if (typeof rawPath !== "string" || rawPath.length > 2048) {
+    return { ok: false, message: "path must be a string up to 2048 characters." };
+  }
+  if (
+    rawPath !== "" &&
+    !rawPath.startsWith("/") &&
+    !rawPath.startsWith("?") &&
+    !rawPath.startsWith("#")
+  ) {
+    return { ok: false, message: 'path must start with "/", "?", or "#".' };
+  }
+  if (rawPath.startsWith("//")) {
+    return { ok: false, message: 'path cannot start with "//".' };
+  }
+  return { ok: true, url: `${protocol}://127.0.0.1:${String(port)}${rawPath}` };
 }
 
 function parseBrowserToolRecord(
@@ -354,104 +482,172 @@ function parseBrowserToolRecord(
     readonly allowUploadPermission?: boolean;
     readonly allowDownloadPermission?: boolean;
   },
-): BrowserToolInput | undefined {
+): ParsedBrowserToolInput {
   const operation = record.operation;
+  if (typeof operation !== "string" || operation === "") {
+    return fail("operation is required and must be a non-empty string.");
+  }
   const revision = record.expectedObservationRevision;
   if (
     revision !== undefined &&
     (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0)
-  )
-    return undefined;
+  ) {
+    return fail("expectedObservationRevision must be a non-negative integer.");
+  }
   const include = parseInclude(record.include);
-  if (include === null) return undefined;
-  // Reading operations are the thing `include` would add, so only an action
-  // that changes the page takes it.
-  const acts = ACTING_OPERATIONS.has(String(operation));
-  if (include !== undefined && !acts) return undefined;
-  // Only an action can raise a dialog of its own, so only one takes an answer.
-  if (record.dialog !== undefined && (!acts || !Schema.is(BrowserDialogAnswer)(record.dialog)))
-    return undefined;
+  if (include === null) {
+    return fail(
+      'include must be an array of unique values from ["snapshot", "text", "screenshot"].',
+    );
+  }
+  const acts = ACTING_OPERATIONS.has(operation);
+  const allowsInclude = acts || operation === "snapshot";
+  if (include !== undefined && !allowsInclude) {
+    return fail(`include is not supported on operation "${operation}".`);
+  }
+  // Only an action can raise a dialog of its own, so only one takes an inline dialog answer.
+  if (record.dialog !== undefined && (!acts || !Schema.is(BrowserDialogAnswer)(record.dialog))) {
+    return fail(
+      acts
+        ? 'dialog must be { action: "accept" | "dismiss", text?: string }.'
+        : `dialog is not supported on operation "${operation}".`,
+    );
+  }
   const common = {
     ...(revision === undefined ? {} : { expectedObservationRevision: revision }),
     ...(include === undefined ? {} : { include }),
     ...(record.dialog === undefined ? {} : { dialog: record.dialog }),
   };
   const keys = Object.keys(record);
-  const only = (...allowed: ReadonlyArray<string>) =>
-    keys.every(
+  const unexpectedKeys = (...allowed: ReadonlyArray<string>): string[] =>
+    keys.filter(
       (key) =>
-        key === "operation" ||
-        key === "expectedObservationRevision" ||
-        ((key === "include" || key === "dialog") && acts) ||
-        allowed.includes(key),
+        key !== "operation" &&
+        key !== "expectedObservationRevision" &&
+        !(key === "include" && allowsInclude) &&
+        !(key === "dialog" && acts) &&
+        !allowed.includes(key),
     );
+  const checkKeys = (...allowed: ReadonlyArray<string>): ParsedBrowserToolInput | undefined => {
+    const extra = unexpectedKeys(...allowed);
+    return extra.length === 0
+      ? undefined
+      : fail(`Unexpected parameter(s) for ${operation}: ${extra.join(", ")}.`);
+  };
   const text = (key: string, max: number) =>
     typeof record[key] === "string" && record[key] !== "" && record[key].length <= max;
-  // Exactly one of a selector and a ref names the element; neither is a
-  // malformed call for every operation that acts on one.
-  const target = (): BrowserToolTarget | undefined => {
-    if (record.selector !== undefined && record.ref !== undefined) return undefined;
+  // Exactly one of a selector and a ref names the element.
+  const target = ():
+    | { readonly ok: true; readonly value: BrowserToolTarget }
+    | { readonly ok: false; readonly message: string } => {
+    if (record.selector !== undefined && record.ref !== undefined) {
+      return { ok: false, message: `${operation} accepts ref or selector, not both.` };
+    }
     if (record.ref !== undefined) {
       return typeof record.ref === "string" && REF_PATTERN.test(record.ref)
-        ? { ref: record.ref }
-        : undefined;
+        ? { ok: true, value: { ref: record.ref } }
+        : { ok: false, message: 'ref must match an element ref from snapshot (for example "e1").' };
     }
-    return text("selector", 4096) ? { selector: record.selector as string } : undefined;
+    return text("selector", 4096)
+      ? { ok: true, value: { selector: record.selector as string } }
+      : { ok: false, message: `${operation} requires a valid ref or non-empty selector.` };
   };
-  if (operation === "read-page") {
-    if (!only("selector", "ref")) return undefined;
-    if (record.selector === undefined && record.ref === undefined) return { ...common, operation };
-    const named = target();
-    return named === undefined ? undefined : { ...common, operation, ...named };
+  if (operation === "status") {
+    const bad = checkKeys();
+    if (bad !== undefined) return bad;
+    return { ok: true, input: { ...common, operation } };
   }
-  if (operation === "navigate" && only("url", "profile") && text("url", 4096)) {
+  if (operation === "read-page") {
+    const bad = checkKeys("selector", "ref");
+    if (bad !== undefined) return bad;
+    if (record.selector === undefined && record.ref === undefined) {
+      return { ok: true, input: { ...common, operation } };
+    }
+    const named = target();
+    return named.ok
+      ? { ok: true, input: { ...common, operation, ...named.value } }
+      : fail(named.message);
+  }
+  if (operation === "navigate") {
+    const bad = checkKeys("url", "port", "path", "protocol", "profile");
+    if (bad !== undefined) return bad;
+    const resolved = resolveUrlOrPort(record);
+    if (!resolved.ok) return fail(resolved.message);
+    if (resolved.url === undefined) {
+      return fail("navigate requires either url or port.");
+    }
     if (record.profile !== undefined) {
-      if (!options.allowProfile) return undefined;
-      if (!Schema.is(BrowserProfileChoice)(record.profile)) return undefined;
+      if (!options.allowProfile) return fail("profile is not allowed in this mode.");
+      if (!Schema.is(BrowserProfileChoice)(record.profile)) {
+        return fail('profile must be "private", "project", "personal", or "account:<uuid>".');
+      }
     }
     return {
-      ...common,
-      operation,
-      url: record.url as string,
-      ...(record.profile === undefined ? {} : { profile: record.profile }),
+      ok: true,
+      input: {
+        ...common,
+        operation,
+        url: resolved.url,
+        ...(record.profile === undefined ? {} : { profile: record.profile }),
+      },
     };
   }
-  if (operation === "wait" && only("selector", "ref", "conditions", "match", "timeoutMs")) {
+  if (operation === "wait") {
+    const bad = checkKeys("selector", "ref", "conditions", "match", "timeoutMs");
+    if (bad !== undefined) return bad;
     const waitFor = parseWaitFor(record);
-    if (waitFor === null) return undefined;
-    if (waitFor !== undefined) return { ...common, operation, waitFor };
+    if (waitFor === null) {
+      return fail(
+        "wait requires valid selector/ref or conditions (1-5 entries) with optional match (all|any) and positive integer timeoutMs.",
+      );
+    }
+    if (waitFor !== undefined) return { ok: true, input: { ...common, operation, waitFor } };
+    const named = target();
+    return named.ok
+      ? { ok: true, input: { ...common, operation, ...named.value } }
+      : fail(named.message);
   }
-  if (operation === "resize" && only("preset", "width", "height", "touch", "colorScheme")) {
+  if (operation === "resize") {
+    const bad = checkKeys("preset", "width", "height", "touch", "colorScheme");
+    if (bad !== undefined) return bad;
     const { preset, width, height, touch, colorScheme } = record;
-    if (touch !== undefined && typeof touch !== "boolean") return undefined;
+    if (touch !== undefined && typeof touch !== "boolean")
+      return fail("resize touch must be a boolean.");
     if (
       colorScheme !== undefined &&
       !(BrowserColorScheme.literals as ReadonlyArray<unknown>).includes(colorScheme)
-    )
-      return undefined;
+    ) {
+      return fail('resize colorScheme must be "light", "dark", or "default".');
+    }
     const emulated = {
       ...(touch === undefined ? {} : { touch }),
       ...(colorScheme === undefined ? {} : { colorScheme: colorScheme as BrowserColorScheme }),
     };
     if (preset !== undefined) {
-      // A name stands for a whole device; a size beside it would be a second,
-      // conflicting answer to the same question.
-      if (width !== undefined || height !== undefined) return undefined;
-      if (typeof preset !== "string" || !Object.hasOwn(BROWSER_DEVICE_PRESETS, preset))
-        return undefined;
+      if (width !== undefined || height !== undefined) {
+        return fail("resize accepts preset or width/height, not both.");
+      }
+      if (typeof preset !== "string" || !Object.hasOwn(BROWSER_DEVICE_PRESETS, preset)) {
+        return fail('resize preset must be "phone", "phone-landscape", "tablet", or "desktop".');
+      }
       const device = BROWSER_DEVICE_PRESETS[preset as BrowserDevicePreset];
       return {
-        ...common,
-        operation,
-        viewport: { width: device.width, height: device.height },
-        deviceScaleFactor: device.deviceScaleFactor,
-        mobile: device.mobile,
-        // A mobile device is a touch device unless the call says otherwise.
-        touch: device.mobile,
-        ...emulated,
+        ok: true,
+        input: {
+          ...common,
+          operation,
+          viewport: { width: device.width, height: device.height },
+          deviceScaleFactor: device.deviceScaleFactor,
+          mobile: device.mobile,
+          // A mobile device is a touch device unless the call says otherwise.
+          touch: device.mobile,
+          ...emulated,
+        },
       };
     }
-    if (width === undefined && height === undefined) return { ...common, operation, ...emulated };
+    if (width === undefined && height === undefined) {
+      return { ok: true, input: { ...common, operation, ...emulated } };
+    }
     if (
       typeof width !== "number" ||
       typeof height !== "number" ||
@@ -461,145 +657,354 @@ function parseBrowserToolRecord(
       width > BROWSER_RESIZE_BOUNDS.maxWidth ||
       height < BROWSER_RESIZE_BOUNDS.minHeight ||
       height > BROWSER_RESIZE_BOUNDS.maxHeight
-    )
-      return undefined;
-    return { ...common, operation, viewport: { width, height }, ...emulated };
+    ) {
+      return fail(
+        `resize width and height must be integers within ${String(BROWSER_RESIZE_BOUNDS.minWidth)}-${String(BROWSER_RESIZE_BOUNDS.maxWidth)} x ${String(BROWSER_RESIZE_BOUNDS.minHeight)}-${String(BROWSER_RESIZE_BOUNDS.maxHeight)}.`,
+      );
+    }
+    return { ok: true, input: { ...common, operation, viewport: { width, height }, ...emulated } };
   }
-  if ((operation === "click" || operation === "wait") && only("selector", "ref")) {
+  if (operation === "click") {
+    const bad = checkKeys("selector", "ref", "x", "y", "button", "clickCount");
+    if (bad !== undefined) return bad;
+    const rawButton = record.button;
+    const button: "left" | "right" | "middle" | undefined =
+      rawButton === undefined
+        ? undefined
+        : rawButton === "left" || rawButton === "right" || rawButton === "middle"
+          ? rawButton
+          : undefined;
+    if (rawButton !== undefined && button === undefined) {
+      return fail('click button must be "left", "right", or "middle".');
+    }
+    const clickCount = record.clickCount;
+    if (
+      clickCount !== undefined &&
+      (typeof clickCount !== "number" ||
+        !Number.isInteger(clickCount) ||
+        clickCount < 1 ||
+        clickCount > 3)
+    ) {
+      return fail("click clickCount must be 1, 2, or 3.");
+    }
+    const clickExtras = {
+      ...(button === undefined ? {} : { button }),
+      ...(clickCount === undefined ? {} : { clickCount }),
+    };
+    const hasCoords = record.x !== undefined || record.y !== undefined;
+    if (hasCoords) {
+      if (record.ref !== undefined || record.selector !== undefined) {
+        return fail("click accepts ref/selector or x/y coordinates, not both.");
+      }
+      if (
+        typeof record.x !== "number" ||
+        typeof record.y !== "number" ||
+        !Number.isFinite(record.x) ||
+        !Number.isFinite(record.y) ||
+        record.x < 0 ||
+        record.x > 8192 ||
+        record.y < 0 ||
+        record.y > 8192
+      ) {
+        return fail("click coordinates require finite numbers x and y between 0 and 8192.");
+      }
+      return {
+        ok: true,
+        input: { ...common, operation, pixelPoint: { x: record.x, y: record.y }, ...clickExtras },
+      };
+    }
     const named = target();
-    return named === undefined ? undefined : { ...common, operation, ...named };
+    return named.ok
+      ? { ok: true, input: { ...common, operation, ...named.value, ...clickExtras } }
+      : fail(named.message);
   }
-  if (operation === "type" && only("selector", "ref", "text") && text("text", 65536)) {
+  if (operation === "type") {
+    const bad = checkKeys("selector", "ref", "text", "clear");
+    if (bad !== undefined) return bad;
+    if (!text("text", 65536)) {
+      return fail("type requires a non-empty text string up to 65536 characters.");
+    }
+    if (record.clear !== undefined && typeof record.clear !== "boolean") {
+      return fail("type clear must be a boolean.");
+    }
     const named = target();
-    return named === undefined
-      ? undefined
-      : { ...common, operation, ...named, text: record.text as string };
+    return named.ok
+      ? {
+          ok: true,
+          input: {
+            ...common,
+            operation,
+            ...named.value,
+            text: record.text as string,
+            ...(record.clear === undefined ? {} : { clear: record.clear }),
+          },
+        }
+      : fail(named.message);
   }
-  if (operation === "press" && only("key") && text("key", 64))
-    return { ...common, operation, key: record.key as string };
-  if (operation === "hover" && only("selector", "ref")) {
-    const named = target();
-    return named === undefined ? undefined : { ...common, operation, ...named };
+  if (operation === "press") {
+    const bad = checkKeys("key");
+    if (bad !== undefined) return bad;
+    if (!text("key", 64)) return fail("press requires a non-empty key string up to 64 characters.");
+    return { ok: true, input: { ...common, operation, key: record.key as string } };
   }
-  if (operation === "select" && only("selector", "ref", "value") && text("value", 1024)) {
+  if (operation === "hover") {
+    const bad = checkKeys("selector", "ref");
+    if (bad !== undefined) return bad;
     const named = target();
-    return named === undefined
-      ? undefined
-      : { ...common, operation, ...named, value: record.value as string };
+    return named.ok
+      ? { ok: true, input: { ...common, operation, ...named.value } }
+      : fail(named.message);
   }
-  if (operation === "drag" && only("selector", "ref", "toSelector", "toRef")) {
+  if (operation === "select") {
+    const bad = checkKeys("selector", "ref", "value", "values");
+    if (bad !== undefined) return bad;
     const named = target();
-    if (named === undefined || (record.toSelector === undefined) === (record.toRef === undefined))
-      return undefined;
+    if (!named.ok) return fail(named.message);
+    if (record.value !== undefined && record.values !== undefined) {
+      return fail("select accepts value or values, not both.");
+    }
+    if (record.values !== undefined) {
+      const values = record.values;
+      if (
+        !Array.isArray(values) ||
+        values.length === 0 ||
+        values.length > 64 ||
+        !values.every((item) => typeof item === "string" && item !== "" && item.length <= 1024)
+      ) {
+        return fail("select values must be a non-empty array of up to 64 option strings.");
+      }
+      return {
+        ok: true,
+        input: { ...common, operation, ...named.value, values: values as ReadonlyArray<string> },
+      };
+    }
+    if (!text("value", 1024)) {
+      return fail("select requires value (non-empty string) or values (non-empty string array).");
+    }
+    return {
+      ok: true,
+      input: { ...common, operation, ...named.value, value: record.value as string },
+    };
+  }
+  if (operation === "drag") {
+    const bad = checkKeys("selector", "ref", "toSelector", "toRef");
+    if (bad !== undefined) return bad;
+    const named = target();
+    if (!named.ok) return fail(named.message);
+    if ((record.toSelector === undefined) === (record.toRef === undefined)) {
+      return fail("drag requires exactly one of toRef or toSelector.");
+    }
     if (record.toRef !== undefined) {
       return typeof record.toRef === "string" && REF_PATTERN.test(record.toRef)
-        ? { ...common, operation, ...named, to: { ref: record.toRef } }
-        : undefined;
+        ? { ok: true, input: { ...common, operation, ...named.value, to: { ref: record.toRef } } }
+        : fail('drag toRef must match a snapshot element ref (for example "e2").');
     }
     return text("toSelector", 4096)
-      ? { ...common, operation, ...named, to: { selector: record.toSelector as string } }
-      : undefined;
+      ? {
+          ok: true,
+          input: {
+            ...common,
+            operation,
+            ...named.value,
+            to: { selector: record.toSelector as string },
+          },
+        }
+      : fail("drag toSelector must be a non-empty string up to 4096 characters.");
   }
-  if (operation === "upload" && only("selector", "ref", "files", "uploadPermissionId")) {
+  if (operation === "upload") {
+    const bad = checkKeys("selector", "ref", "files", "uploadPermissionId");
+    if (bad !== undefined) return bad;
     const named = target();
+    if (!named.ok) return fail(named.message);
     const files = record.files;
     if (
-      named === undefined ||
       !Array.isArray(files) ||
       files.length === 0 ||
-      // The most a person may choose; the count they chose is checked with the files.
       files.length > MAX_BROWSER_UPLOAD_FILE_COUNT_LIMIT ||
       !files.every((file) => typeof file === "string" && file !== "" && file.length <= 4096)
-    )
-      return undefined;
+    ) {
+      return fail(
+        `upload files must be an array of 1 to ${String(MAX_BROWSER_UPLOAD_FILE_COUNT_LIMIT)} non-empty relative paths.`,
+      );
+    }
     const permissionId = record.uploadPermissionId;
     if (
       permissionId !== undefined &&
       (options.allowUploadPermission !== true ||
         typeof permissionId !== "string" ||
         !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(permissionId))
-    )
-      return undefined;
+    ) {
+      return fail("uploadPermissionId is invalid or not permitted for this turn.");
+    }
     return {
-      ...common,
-      operation,
-      ...named,
-      files: files as ReadonlyArray<string>,
-      ...(permissionId === undefined ? {} : { uploadPermissionId: permissionId }),
+      ok: true,
+      input: {
+        ...common,
+        operation,
+        ...named.value,
+        files: files as ReadonlyArray<string>,
+        ...(permissionId === undefined ? {} : { uploadPermissionId: permissionId }),
+      },
     };
   }
-  if (operation === "download-save" && only("downloadId", "downloadPermissionId")) {
+  if (operation === "dialog") {
+    const bad = checkKeys("action", "text");
+    if (bad !== undefined) return bad;
+    const answerCandidate = {
+      action: record.action,
+      ...(record.text === undefined ? {} : { text: record.text }),
+    };
+    if (!Schema.is(BrowserDialogAnswer)(answerCandidate)) {
+      return fail(
+        'dialog requires action ("accept" or "dismiss") and optional text up to 1024 characters.',
+      );
+    }
+    return { ok: true, input: { ...common, operation, answer: answerCandidate } };
+  }
+  if (operation === "download-save") {
+    const bad = checkKeys("downloadId", "downloadPermissionId");
+    if (bad !== undefined) return bad;
     const permissionId = record.downloadPermissionId;
     if (
       permissionId !== undefined &&
       (options.allowDownloadPermission !== true ||
         typeof permissionId !== "string" ||
         !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(permissionId))
-    )
-      return undefined;
+    ) {
+      return fail("downloadPermissionId is invalid or not permitted for this turn.");
+    }
     return typeof record.downloadId === "string" && DOWNLOAD_PATTERN.test(record.downloadId)
       ? {
-          ...common,
-          operation,
-          downloadId: record.downloadId,
-          ...(permissionId === undefined ? {} : { downloadPermissionId: permissionId }),
+          ok: true,
+          input: {
+            ...common,
+            operation,
+            downloadId: record.downloadId,
+            ...(permissionId === undefined ? {} : { downloadPermissionId: permissionId }),
+          },
         }
-      : undefined;
+      : fail('download-save requires a valid downloadId (for example "d1").');
   }
-  if (operation === "tab-list" && only()) return { ...common, operation };
-  if (operation === "flow-list" && only()) return { ...common, operation };
   if (
-    (operation === "flow-save" && only("name")) ||
-    (operation === "flow-run" && only("name", "record"))
+    operation === "tab-list" ||
+    operation === "flow-list" ||
+    operation === "record-start" ||
+    operation === "record-stop"
   ) {
-    // The stored name is trimmed, so the call must already be: a name that
-    // differs from itself once saved could never be run again.
+    const bad = checkKeys();
+    if (bad !== undefined) return bad;
+    return { ok: true, input: { ...common, operation } };
+  }
+  if (operation === "flow-save" || operation === "flow-run") {
+    const bad = operation === "flow-run" ? checkKeys("name", "record") : checkKeys("name");
+    if (bad !== undefined) return bad;
     const name = record.name;
     const recorded = parseRecord(record.record);
     if (
       typeof name !== "string" ||
       name === "" ||
       name !== name.trim() ||
-      name.length > MAX_BROWSER_FLOW_NAME_LENGTH ||
-      recorded === null
-    )
-      return undefined;
-    return operation === "flow-run"
-      ? { ...common, operation, name, ...(recorded ? { record: true } : {}) }
-      : { ...common, operation, name };
+      name.length > MAX_BROWSER_FLOW_NAME_LENGTH
+    ) {
+      return fail(
+        `${operation} requires a trimmed non-empty name up to ${String(MAX_BROWSER_FLOW_NAME_LENGTH)} characters.`,
+      );
+    }
+    if (recorded === null) return fail("flow-run record must be a boolean.");
+    return {
+      ok: true,
+      input:
+        operation === "flow-run"
+          ? { ...common, operation, name, ...(recorded ? { record: true } : {}) }
+          : { ...common, operation, name },
+    };
   }
-  if (
-    operation === "run-script" &&
-    only("source") &&
-    revision !== undefined &&
-    text("source", 8192)
-  ) {
+  if (operation === "run-script") {
+    const bad = checkKeys("source", "awaitPromise", "timeoutMs", "mainWorld");
+    if (bad !== undefined) return bad;
+    if (!text("source", MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES)) {
+      return fail(
+        `run-script requires a non-empty source string up to ${String(MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES)} bytes.`,
+      );
+    }
     const source = record.source;
-    if (typeof source !== "string" || Buffer.byteLength(source, "utf8") > 8192) return undefined;
-    return { operation, source, expectedObservationRevision: revision };
-  }
-  if (operation === "sign-in" && only("reason")) {
-    if (record.reason !== undefined && !text("reason", 300)) return undefined;
+    if (
+      typeof source !== "string" ||
+      Buffer.byteLength(source, "utf8") > MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES
+    ) {
+      return fail(
+        `run-script source exceeds ${String(MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES)} UTF-8 bytes.`,
+      );
+    }
+    if (record.awaitPromise !== undefined && typeof record.awaitPromise !== "boolean") {
+      return fail("run-script awaitPromise must be a boolean.");
+    }
+    if (record.mainWorld !== undefined && typeof record.mainWorld !== "boolean") {
+      return fail("run-script mainWorld must be a boolean.");
+    }
+    const timeoutMs = record.timeoutMs;
+    if (
+      timeoutMs !== undefined &&
+      (typeof timeoutMs !== "number" ||
+        !Number.isInteger(timeoutMs) ||
+        timeoutMs < 50 ||
+        timeoutMs > MAX_BROWSER_PAGE_SCRIPT_TIMEOUT_MS)
+    ) {
+      return fail(
+        `run-script timeoutMs must be an integer between 50 and ${String(MAX_BROWSER_PAGE_SCRIPT_TIMEOUT_MS)}.`,
+      );
+    }
     return {
-      ...common,
-      operation,
-      ...(typeof record.reason === "string" ? { reason: record.reason } : {}),
+      ok: true,
+      input: {
+        operation,
+        source,
+        ...(revision === undefined ? {} : { expectedObservationRevision: revision }),
+        awaitPromise: record.awaitPromise !== false,
+        timeoutMs: timeoutMs ?? DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
+        ...(record.mainWorld === true ? { mainWorld: true } : {}),
+      },
     };
   }
-  if (operation === "tab-open" && only("url")) {
-    if (record.url !== undefined && !text("url", 4096)) return undefined;
+  if (operation === "sign-in") {
+    const bad = checkKeys("reason");
+    if (bad !== undefined) return bad;
+    if (record.reason !== undefined && !text("reason", 300)) {
+      return fail("sign-in reason must be a non-empty string up to 300 characters.");
+    }
     return {
-      ...common,
-      operation,
-      ...(typeof record.url === "string" ? { url: record.url } : {}),
+      ok: true,
+      input: {
+        ...common,
+        operation,
+        ...(typeof record.reason === "string" ? { reason: record.reason } : {}),
+      },
     };
   }
-  if ((operation === "tab-switch" || operation === "tab-close") && only("tabId")) {
+  if (operation === "tab-open") {
+    const bad = checkKeys("url", "port", "path", "protocol");
+    if (bad !== undefined) return bad;
+    const resolved = resolveUrlOrPort(record);
+    if (!resolved.ok) return fail(resolved.message);
+    return {
+      ok: true,
+      input: {
+        ...common,
+        operation,
+        ...(resolved.url === undefined ? {} : { url: resolved.url }),
+      },
+    };
+  }
+  if (operation === "tab-switch" || operation === "tab-close") {
+    const bad = checkKeys("tabId");
+    if (bad !== undefined) return bad;
     return typeof record.tabId === "string" && TAB_PATTERN.test(record.tabId)
-      ? { ...common, operation, tabId: record.tabId }
-      : undefined;
+      ? { ok: true, input: { ...common, operation, tabId: record.tabId } }
+      : fail(`${operation} requires a valid tabId (for example "t1").`);
   }
-  if (operation === "scroll" && only("deltaX", "deltaY")) {
+  if (operation === "scroll") {
+    const bad = checkKeys("deltaX", "deltaY", "selector", "ref");
+    if (bad !== undefined) return bad;
     const deltaX = record.deltaX;
     const deltaY = record.deltaY;
     if (
@@ -607,50 +1012,85 @@ function parseBrowserToolRecord(
         (typeof deltaX !== "number" || !Number.isInteger(deltaX) || Math.abs(deltaX) > 2000)) ||
       (deltaY !== undefined &&
         (typeof deltaY !== "number" || !Number.isInteger(deltaY) || Math.abs(deltaY) > 2000))
-    )
-      return undefined;
+    ) {
+      return fail("scroll deltaX and deltaY must be integers between -2000 and 2000.");
+    }
+    let container: BrowserToolTarget | undefined;
+    if (record.selector !== undefined || record.ref !== undefined) {
+      const named = target();
+      if (!named.ok) return fail(named.message);
+      container = named.value;
+    }
     return {
-      ...common,
-      operation,
-      ...(typeof deltaX === "number" ? { deltaX } : {}),
-      ...(typeof deltaY === "number" ? { deltaY } : {}),
+      ok: true,
+      input: {
+        ...common,
+        operation,
+        ...(container ?? {}),
+        ...(typeof deltaX === "number" ? { deltaX } : {}),
+        ...(typeof deltaY === "number" ? { deltaY } : {}),
+      },
     };
   }
-  if (operation === "diagnostics" && only("since", "warnings")) {
+  if (operation === "diagnostics") {
+    const bad = checkKeys("since", "warnings");
+    if (bad !== undefined) return bad;
     const { since, warnings } = record;
     if (
       since !== undefined &&
       (typeof since !== "number" || !Number.isSafeInteger(since) || since < 0)
-    )
-      return undefined;
-    if (warnings !== undefined && typeof warnings !== "boolean") return undefined;
+    ) {
+      return fail("diagnostics since must be a non-negative integer.");
+    }
+    if (warnings !== undefined && typeof warnings !== "boolean") {
+      return fail("diagnostics warnings must be a boolean.");
+    }
     return {
-      ...common,
-      operation,
-      ...(typeof since === "number" ? { since } : {}),
-      ...(typeof warnings === "boolean" ? { warnings } : {}),
+      ok: true,
+      input: {
+        ...common,
+        operation,
+        ...(typeof since === "number" ? { since } : {}),
+        ...(typeof warnings === "boolean" ? { warnings } : {}),
+      },
     };
   }
-  if (operation === "audit" && only("kind")) {
+  if (operation === "audit") {
+    const bad = checkKeys("kind");
+    if (bad !== undefined) return bad;
     return record.kind === "accessibility" || record.kind === "performance"
-      ? { ...common, operation, kind: record.kind }
-      : undefined;
+      ? { ok: true, input: { ...common, operation, kind: record.kind } }
+      : fail('audit requires kind "accessibility" or "performance".');
   }
-  if (operation === "page-tools" && only()) return { ...common, operation };
-  if (operation === "page-tool-call" && only("name", "arguments")) {
+  if (operation === "page-tools") {
+    const bad = checkKeys();
+    if (bad !== undefined) return bad;
+    return { ok: true, input: { ...common, operation } };
+  }
+  if (operation === "page-tool-call") {
+    const bad = checkKeys("name", "arguments");
+    if (bad !== undefined) return bad;
     const call = { name: record.name, arguments: record.arguments ?? {} };
     if (
       !Schema.is(BrowserPageToolCall)(call) ||
       Object.keys(call.arguments).length > MAX_BROWSER_PAGE_TOOL_ARGUMENTS ||
       // The person's question shows the arguments whole, so they must fit it.
       JSON.stringify(call.arguments).length > MAX_BROWSER_PAGE_TOOL_ARGUMENT_CHARACTERS
-    )
-      return undefined;
-    return { ...common, operation, call };
+    ) {
+      return fail(
+        "page-tool-call requires a valid declared tool name and bounded arguments object.",
+      );
+    }
+    return { ok: true, input: { ...common, operation, call } };
   }
-  if ((operation === "snapshot" || operation === "screenshot" || operation === "stop") && only())
-    return { ...common, operation };
-  return undefined;
+  if (operation === "snapshot" || operation === "screenshot" || operation === "stop") {
+    const bad = checkKeys();
+    if (bad !== undefined) return bad;
+    return { ok: true, input: { ...common, operation } };
+  }
+  return fail(
+    `Unknown browser operation "${operation}". Call operation "help" for available operations.`,
+  );
 }
 
 /** As many arguments as a declared tool may have parameters. */
@@ -801,9 +1241,27 @@ export function browserToolAction(
     case "snapshot":
       return { ...base, kind: "snapshot" };
     case "click":
-      return { ...base, kind: "click", ...element(input) };
+      return {
+        ...base,
+        kind: "click",
+        ...("pixelPoint" in input && input.pixelPoint !== undefined
+          ? { pixelPoint: input.pixelPoint }
+          : "ref" in input && input.ref !== undefined
+            ? { ref: input.ref }
+            : "selector" in input && input.selector !== undefined
+              ? { target: input.selector }
+              : {}),
+        ...(input.button === undefined ? {} : { button: input.button }),
+        ...(input.clickCount === undefined ? {} : { clickCount: input.clickCount }),
+      };
     case "type":
-      return { ...base, kind: "type", ...element(input), value: input.text };
+      return {
+        ...base,
+        kind: "type",
+        ...element(input),
+        value: input.text,
+        ...(input.clear === undefined ? {} : { clear: input.clear }),
+      };
     case "press":
       return { ...base, kind: "press", value: input.key };
     case "resize":
@@ -825,6 +1283,7 @@ export function browserToolAction(
       return {
         ...base,
         kind: "scroll",
+        ...element(input),
         ...(input.deltaX === undefined ? {} : { deltaX: input.deltaX }),
         ...(input.deltaY === undefined ? {} : { deltaY: input.deltaY }),
       };
@@ -846,7 +1305,13 @@ export function browserToolAction(
     case "hover":
       return { ...base, kind: "hover", ...element(input) };
     case "select":
-      return { ...base, kind: "select", ...element(input), value: input.value };
+      return {
+        ...base,
+        kind: "select",
+        ...element(input),
+        ...(input.value === undefined ? {} : { value: input.value }),
+        ...(input.values === undefined ? {} : { values: input.values }),
+      };
     case "drag":
       return {
         ...base,
@@ -858,6 +1323,8 @@ export function browserToolAction(
       };
     case "upload":
       return { ...base, kind: "upload", ...element(input), files: input.files };
+    case "dialog":
+      return { ...base, kind: "dialog", dialog: input.answer };
     case "tab-list":
       return { ...base, kind: "tab-list" };
     case "tab-open":
@@ -874,6 +1341,7 @@ export function browserToolAction(
       return { ...base, kind: "record-start" };
     case "record-stop":
       return { ...base, kind: "record-stop" };
+    case "status":
     case "stop":
     case "steps":
     case "run-script":
@@ -1460,7 +1928,7 @@ export function browserDownloadSavedResult(saved: {
 
 export function browserPageScriptToolResult(receipt: BrowserPageScriptReceipt): BrowserToolAnswer {
   const result = { script: receipt };
-  if (Buffer.byteLength(JSON.stringify(result), "utf8") > MAX_TEXT_RESULT_BYTES)
+  if (Buffer.byteLength(JSON.stringify(result), "utf8") > MAX_SCRIPT_TOOL_RESULT_BYTES)
     return { result: { script: { status: "truncated", effect: receipt.effect } }, isError: false };
   return { result, isError: receipt.status !== "completed" && receipt.status !== "truncated" };
 }

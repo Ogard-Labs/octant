@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 // Above this length every reveal step re-parses a large Markdown document, so
 // the steps come less often.
 const LONG_ANSWER_LENGTH = 16_000;
-const STEP_MS = 32;
-const LONG_STEP_MS = 100;
+const STEP_MS = 16;
+const LONG_STEP_MS = 80;
 // How much arrived text the reveal holds back, in arrival intervals, bounded so
 // a slow provider adds no visible lag and a bursty one still has text to pace.
 const MIN_BUFFER_MS = 50;

@@ -349,7 +349,7 @@ describe("BrowserRuntimeBroker", () => {
       expect(
         (
           await broker.fetchForTest(
-            request(broker.url, broker.token, { ...command, source: "😀".repeat(2049) }, path),
+            request(broker.url, broker.token, { ...command, source: "😀".repeat(8193) }, path),
           )
         ).status,
       ).toBe(400);
@@ -372,16 +372,34 @@ describe("BrowserRuntimeBroker", () => {
         ).status,
       ).toBe(400);
       expect(surface.runPageScript).not.toHaveBeenCalled();
-      const valid = await broker.fetchForTest(request(broker.url, broker.token, command, path));
-      expect(await valid.json()).toEqual({
+      // Accepts sources up to the 32 KiB contract (beyond the former 8 KiB cap).
+      const largeSource = await broker.fetchForTest(
+        request(broker.url, broker.token, { ...command, source: `"${"x".repeat(12_000)}"` }, path),
+      );
+      expect(largeSource.status).toBe(200);
+      expect(await largeSource.json()).toEqual({
         status: "completed",
         effect: "possible",
         valueJson: "42",
       });
+      // Preserves full 64 KiB-contract results (beyond the former 32 KiB envelope cap).
+      const largeValueJson = JSON.stringify({ data: "a".repeat(50_000) });
       surface.runPageScript.mockResolvedValue({
         status: "completed",
         effect: "possible",
-        valueJson: "\u0000".repeat(6000),
+        valueJson: largeValueJson,
+      });
+      const preserved = await broker.fetchForTest(request(broker.url, broker.token, command, path));
+      expect(await preserved.json()).toEqual({
+        status: "completed",
+        effect: "possible",
+        valueJson: largeValueJson,
+      });
+      // Still truncates replies whose JSON-escaped envelope exceeds the broker safety bound.
+      surface.runPageScript.mockResolvedValue({
+        status: "completed",
+        effect: "possible",
+        valueJson: "\u0000".repeat(23_000),
       });
       const bounded = await broker.fetchForTest(request(broker.url, broker.token, command, path));
       expect(await bounded.json()).toEqual({ status: "truncated", effect: "possible" });

@@ -297,6 +297,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
     case "chat":
       return [
         ...EVERYWHERE,
+        BROWSER_TOOL_DEFINITION,
         ...mediaTools("chat", ALL_MEDIA),
         canvasTool("chat", "thread"),
         sideTaskDefinition(false, false),

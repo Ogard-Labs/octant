@@ -10,6 +10,7 @@ import type {
  * recording operations; a call with `record` makes the host issue them.
  */
 export const BROWSER_CALL_OF_EACH_OPERATION = {
+  status: { operation: "status" },
   snapshot: { operation: "snapshot" },
   "read-page": { operation: "read-page", selector: "h1" },
   screenshot: { operation: "screenshot" },
@@ -31,6 +32,7 @@ export const BROWSER_CALL_OF_EACH_OPERATION = {
   scroll: { operation: "scroll", deltaY: 200 },
   resize: { operation: "resize", preset: "phone" },
   upload: { operation: "upload", ref: "e1", files: ["notes.txt"] },
+  dialog: { operation: "dialog", action: "accept" },
   "download-save": { operation: "download-save", downloadId: "d1" },
   "tab-open": { operation: "tab-open" },
   "tab-close": { operation: "tab-close", tabId: "t1" },
@@ -41,8 +43,8 @@ export const BROWSER_CALL_OF_EACH_OPERATION = {
   "page-tool-call": { operation: "page-tool-call", name: "search", arguments: { q: "shoes" } },
   "flow-save": { operation: "flow-save", name: "Order check" },
   "flow-run": { operation: "flow-run", name: "Order check" },
-  "record-start": { operation: "steps", record: true, steps: [{ operation: "snapshot" }] },
-  "record-stop": { operation: "flow-run", name: "Order check", record: true },
+  "record-start": { operation: "record-start" },
+  "record-stop": { operation: "record-stop" },
 } as const satisfies Record<
   BrowserToolOperationName | BrowserToolRecordingOperation,
   { readonly operation: string; readonly [field: string]: unknown }

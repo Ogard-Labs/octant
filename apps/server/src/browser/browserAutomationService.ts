@@ -17,9 +17,10 @@ import type { BrowserPageCloseReason, EventActor, UtcTimestamp } from "@octant/c
 import { isBrowserFaviconDataUrl } from "@octant/contracts/browser-automation";
 import type { PersistentBrowserLeaseBinding } from "@octant/contracts/persistent-browser-owner";
 import type { PairedBrowserHost } from "./pairedBrowserControl";
-import type {
-  BrowserPageScriptReceipt,
-  BrowserPageScriptRefusalReason,
+import {
+  MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES,
+  type BrowserPageScriptReceipt,
+  type BrowserPageScriptRefusalReason,
 } from "@octant/contracts/browser-page-script";
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import { clampTurnAccessPosture, evaluateBrowserPageScriptPolicy } from "@octant/domain";
@@ -150,7 +151,10 @@ export interface BrowserPageScriptInput {
   readonly threadId: BrowserThreadId;
   readonly contextId: BrowserContextId;
   readonly source: string;
-  readonly expectedObservationRevision: number;
+  readonly expectedObservationRevision?: number;
+  readonly awaitPromise?: boolean;
+  readonly timeoutMs?: number;
+  readonly mainWorld?: boolean;
   readonly turnExecutionPolicy: ProviderExecutionPolicy;
   /** A server-owned turn/model binding check; it may only narrow persisted authority. */
   readonly callerIsCurrent: () => boolean;
@@ -388,6 +392,7 @@ const REF_ACTIONS: ReadonlySet<BrowserActionRequest["kind"]> = new Set([
   "select",
   "drag",
   "upload",
+  "scroll",
 ]);
 /**
  * The actions that put a key or a click into the page, which may be a field
@@ -1105,9 +1110,13 @@ export class BrowserAutomationService {
       String(owned.threadId) !== String(input.threadId)
     )
       return refused("stale");
-    if (native === undefined || Buffer.byteLength(input.source, "utf8") > 8192)
+    if (
+      native === undefined ||
+      Buffer.byteLength(input.source, "utf8") > MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES
+    )
       return refused("unavailable");
     const epoch = owned.credentialEpoch;
+    const pinnedRevision = input.expectedObservationRevision ?? owned.observation?.revision;
     const current = (): BrowserPageScriptReceipt | undefined => {
       if (
         !input.callerIsCurrent() ||
@@ -1117,7 +1126,8 @@ export class BrowserAutomationService {
         !this.#authorityIsActive(owned) ||
         this.#expired(owned) ||
         owned.observation?.stale !== false ||
-        owned.observation?.revision !== input.expectedObservationRevision ||
+        pinnedRevision === undefined ||
+        owned.observation?.revision !== pinnedRevision ||
         owned.personInputs > owned.snapshotPersonInputs
       )
         return refused("stale");
@@ -1175,6 +1185,11 @@ export class BrowserAutomationService {
             source: input.source,
             expectedUrl,
             ...(input.scriptPermissionIsCurrent === undefined ? {} : { requiresClearPage: true }),
+            ...(input.awaitPromise === undefined ? {} : { awaitPromise: input.awaitPromise }),
+            ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
+            ...(input.mainWorld === true && input.scriptPermissionIsCurrent === undefined
+              ? { mainWorld: true }
+              : {}),
           },
           signal,
         );
@@ -1884,11 +1899,15 @@ export class BrowserAutomationService {
         pageToolCall.status !== "refused"
           ? { pageToolCall: { name: input.request.pageTool.name, outcome: pageToolCall.status } }
           : {}),
-        // Reading what a page declares changes nothing on it, so a call can
-        // read the declaration before it acts without making the agent's
-        // revision stale.
+        // Reading what a page declares or listing tabs changes nothing on the
+        // page itself, so a call can inspect them before acting without making
+        // the agent's revision stale unless the tab or URL moved on.
         revision:
-          RECORDING_ACTIONS.has(input.request.kind) || input.request.kind === "page-tools"
+          RECORDING_ACTIONS.has(input.request.kind) ||
+          input.request.kind === "page-tools" ||
+          (input.request.kind === "tab-list" &&
+            observed.tabChanged !== true &&
+            (owned.observation === undefined || observed.url === owned.observation.url))
             ? owned.observationRevision
             : ++owned.observationRevision,
         observedAt: this.#clock() as BrowserObservation["observedAt"],
@@ -1964,7 +1983,8 @@ export class BrowserAutomationService {
       } else if (
         owned.refs !== undefined &&
         (input.request.kind === "navigate" ||
-          input.request.kind.startsWith("tab-") ||
+          (input.request.kind.startsWith("tab-") && input.request.kind !== "tab-list") ||
+          observed.tabChanged === true ||
           observed.url !== owned.refs.url)
       ) {
         owned.refs = undefined;
@@ -2069,7 +2089,9 @@ export class BrowserAutomationService {
     }
     if (
       (request.ref !== undefined &&
-        (request.target !== undefined || request.point !== undefined)) ||
+        (request.target !== undefined ||
+          request.point !== undefined ||
+          request.pixelPoint !== undefined)) ||
       (request.destinationRef !== undefined && request.destination !== undefined)
     ) {
       return {

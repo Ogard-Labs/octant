@@ -4,6 +4,7 @@ import {
   type ContextSubjectRef,
 } from "@octant/contracts/context";
 import { useEffect, useState } from "react";
+import { samePollingData } from "../polling/samePollingData";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
 import { useComposerContextMeterScope } from "./composerContextMeterScope";
@@ -37,7 +38,15 @@ export function useCompactionReceipts(
     client
       .readCompaction({ aggregateType, aggregateId }, abort.signal)
       .then((state) => {
-        if (!abort.signal.aborted) setRead({ key, receipts: state.completedCompactions ?? NONE });
+        if (abort.signal.aborted) return;
+        const receipts = state.completedCompactions ?? NONE;
+        setRead((current) =>
+          current !== undefined &&
+          current.key === key &&
+          samePollingData(current.receipts, receipts)
+            ? current
+            : { key, receipts },
+        );
       })
       .catch(() => undefined);
     return () => abort.abort();

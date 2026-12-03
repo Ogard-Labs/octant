@@ -338,6 +338,7 @@ const STORED_OPERATIONS: ReadonlySet<string> = new Set([
 ]);
 /** Reads and listings: harmless, and a replay has no use for them. */
 const UNSTORED_OPERATIONS: ReadonlySet<string> = new Set([
+  "status",
   "snapshot",
   "screenshot",
   "read-page",
@@ -368,6 +369,13 @@ export function browserToolInputRecord(
     ...rest
   } = input;
   const record: Record<string, unknown> = { ...rest };
+  if ("pixelPoint" in rest) {
+    delete record.pixelPoint;
+    if (rest.pixelPoint !== undefined) {
+      record.x = rest.pixelPoint.x;
+      record.y = rest.pixelPoint.y;
+    }
+  }
   if ("to" in rest) {
     delete record.to;
     if ("ref" in rest.to) record.toRef = rest.to.ref;

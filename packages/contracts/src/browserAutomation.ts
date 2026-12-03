@@ -11,7 +11,7 @@ import { ToolActionAuthority, ToolActionId } from "./toolActions";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
-export const MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS = 54 * 1024;
+export const MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS = 1_536 * 1024;
 /**
  * How many pages one browsing context may hold open at once.
  *
@@ -190,8 +190,18 @@ export const BrowserActionKind = Schema.Literals([
   "record-stop",
   "page-tools",
   "page-tool-call",
+  "dialog",
 ]);
 export type BrowserActionKind = typeof BrowserActionKind.Type;
+
+export const BrowserMouseButton = Schema.Literals(["left", "right", "middle"]);
+export type BrowserMouseButton = typeof BrowserMouseButton.Type;
+
+export const BrowserPixelPoint = Schema.Struct({
+  x: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 8192 })),
+  y: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 8192 })),
+});
+export type BrowserPixelPoint = typeof BrowserPixelPoint.Type;
 
 export const BrowserViewportPoint = Schema.Struct({
   x: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
@@ -740,6 +750,20 @@ export const BrowserActionRequest = Schema.Struct({
   dialog: Schema.optional(BrowserDialogAnswer),
   /** The declared tool a `page-tool-call` calls, and its arguments. */
   pageTool: Schema.optional(BrowserPageToolCall),
+  /** For `click`: which mouse button and click count to dispatch. */
+  button: Schema.optional(BrowserMouseButton),
+  clickCount: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3 }))),
+  /** For `click`: CSS pixel viewport coordinates when no ref/selector is named. */
+  pixelPoint: Schema.optional(BrowserPixelPoint),
+  /** For `type`: whether to clear the field before typing (default true). */
+  clear: Schema.optional(Schema.Boolean),
+  /** For `select`: multiple option values or labels on a multi-select list. */
+  values: Schema.optional(
+    Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024))).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(64),
+    ),
+  ),
   value: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(65_536))),
   point: Schema.optional(BrowserViewportPoint),
   deltaX: Schema.optional(Schema.Number.check(Schema.isBetween({ minimum: -2000, maximum: 2000 }))),
@@ -822,12 +846,12 @@ export type BrowserCaptureNotKeptReason = typeof BrowserCaptureNotKeptReason.Typ
  * below a Canvas design asset's, so a recording can be drawn wherever a
  * screenshot can.
  */
-export const MAX_BROWSER_RECORDING_MS = 30_000;
+export const MAX_BROWSER_RECORDING_MS = 60_000;
 export const BROWSER_RECORDING_FRAME_INTERVAL_MS = 250;
 export const MAX_BROWSER_RECORDING_FRAMES =
   MAX_BROWSER_RECORDING_MS / BROWSER_RECORDING_FRAME_INTERVAL_MS;
-export const MAX_BROWSER_RECORDING_EDGE = 800;
-export const MAX_BROWSER_RECORDING_BYTES = 2 * 1024 * 1024;
+export const MAX_BROWSER_RECORDING_EDGE = 1_280;
+export const MAX_BROWSER_RECORDING_BYTES = 3 * 1024 * 1024;
 
 /** Why a recording stopped taking frames before the call it covered ended. */
 export const BrowserRecordingTruncation = Schema.Literals([

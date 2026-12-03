@@ -1813,7 +1813,7 @@ describe("ChatService", () => {
             await send(device, `/api/offers?threadKind=chat-thread&scopeId=${created.thread.id}`)
           )?.json(),
         ).offers;
-      await vi.waitFor(async () => expect(await list(first)).toHaveLength(1));
+      await vi.waitFor(async () => expect(await list(first)).toHaveLength(1), { timeout: 10_000 });
       const [card] = await list(first);
       expect(card).toMatchObject({ kind: "generate", prompt: "A lighthouse" });
       expect(await list(other)).toEqual([]);

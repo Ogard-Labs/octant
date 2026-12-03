@@ -9,6 +9,7 @@ import {
   type ChatThread,
   type ChatThreadId,
   decodeAgentRunParentThreadId,
+  decodeBrowserThreadId,
   decodeChatThreadId,
   decodeCodeThreadId,
   decodeImageGenerationScopeId,
@@ -89,6 +90,8 @@ import { resolveAvailableTools } from "../scaffold/scaffoldFilesystem";
 import { hydrateAgentMessageProjectionFromJournal } from "../agentMessage/agentMessageProjection";
 import { createSideTaskTools } from "../sideTasks/sideTaskTools";
 import { defaultShellSettings, findWorkspacePresetTarget } from "@octant/domain";
+import { createBrowserAppManagedTools } from "../browser/browserAppManagedTools";
+import type { BrowserWiring } from "./browser";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { AppManagedToolSet } from "../chat/chatTurnRunner";
@@ -177,6 +180,9 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   > &
   Pick<WorkRequestStateWiring, "workRequestRuntime"> &
   Pick<CodeWiring, "environmentService"> &
+  Partial<Pick<FoundationsWiring, "browserAuthority">> &
+  Partial<Pick<AuthorityWiring, "browserModelBindings">> &
+  Partial<Pick<BrowserWiring, "browserAutomationService" | "browserToolApprovalService">> &
   Pick<
     ProvidersWiring,
     | "agentPluginMcpSessionManager"
@@ -230,6 +236,10 @@ export function wireChat(deps: ChatDependencies) {
     agentRunPersistence,
     agentsManagedToolsFor,
     browserCaptures,
+    browserAuthority,
+    browserModelBindings,
+    browserAutomationService,
+    browserToolApprovalService,
     canvasAgentToolPort,
     capacityScheduler,
     chatAttachmentStore,
@@ -696,6 +706,32 @@ export function wireChat(deps: ChatDependencies) {
                 tools: () =>
                   combineAppManagedToolSets(
                     ...chatToolContributors.map((contribute) => contribute(windowId, thread)),
+                    browserAutomationService === undefined ||
+                      browserAuthority === undefined ||
+                      browserModelBindings === undefined
+                      ? undefined
+                      : createBrowserAppManagedTools({
+                          windowId,
+                          threadId: decodeBrowserThreadId(String(thread.id)),
+                          mode: "chat",
+                          modelId: String(thread.modelId),
+                          resolveModelId: (threadId) => {
+                            const current = persistence.readChatThread(
+                              decodeChatThreadId(String(threadId)),
+                            );
+                            return current === undefined ? undefined : String(current.modelId);
+                          },
+                          resolveAuthority: (threadId, mode) =>
+                            browserAuthority.resolve(threadId, mode),
+                          modelBindings: browserModelBindings,
+                          executionPolicy: "approval-gated",
+                          allowProfile: false,
+                          ...(browserToolApprovalService === undefined
+                            ? {}
+                            : { approvals: browserToolApprovalService }),
+                          browser: browserAutomationService,
+                          uuid: randomUUID,
+                        }),
                     threadDialogueService?.forThread({
                       windowId,
                       sourceThreadId: thread.id,

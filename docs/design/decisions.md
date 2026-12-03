@@ -797,7 +797,7 @@ Status: Built. Detail: [Architecture: Process topology](provider-runtimes.md#man
 
 Browser and Computer are tools, not mentions. The host offers them on every eligible turn, and authority comes from the person's approval at the moment of action.
 
-- Browser is offered in Work and Code, never in Chat. In Plan it admits only reads of the page already open and stop.
+- Browser is offered in Work, Code, and Private-only Chat (never stored profiles in Chat). In Plan it admits only reads of the page already open (`status`, `snapshot`, `read-page`, `screenshot`, `diagnostics`, `audit`, `tab-list`, `wait`, `flow-list`, `help`) and `stop`.
 - Computer is never offered in Plan. Outside Strict, Full access needs no first-action approval (maintainer decision, 2026-11-19); otherwise the first action in each application asks once.
 - Under Strict below Full access, outside content makes every Computer action ask again; outside Strict the mark adds no ask.
 - Only the person approves and stops control of this Mac, at a local window or a device the host's own person paired; a hub-introduced or restricted device is refused.

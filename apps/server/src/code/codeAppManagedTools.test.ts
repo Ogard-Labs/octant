@@ -751,14 +751,14 @@ describe("Code app-managed tools", () => {
     runScript.mockResolvedValue({
       status: "completed",
       effect: "possible",
-      valueJson: JSON.stringify("\u0000".repeat(4000)),
+      valueJson: JSON.stringify("\u0000".repeat(12000)),
     });
     const bounded = await tools.execute(input);
     expect(bounded).toMatchObject({
       isError: false,
       result: { script: { status: "truncated", effect: "possible" } },
     });
-    expect(Buffer.byteLength(JSON.stringify(bounded.result))).toBeLessThanOrEqual(24576);
+    expect(Buffer.byteLength(JSON.stringify(bounded.result))).toBeLessThanOrEqual(67584);
     runScript.mockImplementation(async () => {
       current = thread({ executionPolicy: "plan" });
       return { status: "completed", effect: "possible", valueJson: '"late-private-result"' };
@@ -855,7 +855,7 @@ describe("Code app-managed tools", () => {
     runScript.mockResolvedValue({
       status: "completed",
       effect: "possible",
-      valueJson: JSON.stringify("\u0000".repeat(4000)),
+      valueJson: JSON.stringify("\u0000".repeat(12000)),
     });
     expect(runScript.mock.calls[0]?.[0].scriptPermissionIsCurrent?.()).toBe(true);
     const bounded = await tools.execute(input);
@@ -863,7 +863,7 @@ describe("Code app-managed tools", () => {
       isError: false,
       result: { script: { status: "truncated", effect: "possible" } },
     });
-    expect(Buffer.byteLength(JSON.stringify(bounded.result))).toBeLessThanOrEqual(24576);
+    expect(Buffer.byteLength(JSON.stringify(bounded.result))).toBeLessThanOrEqual(67584);
     runScript.mockImplementation(async () => {
       current = thread({ executionPolicy: "plan" });
       return { status: "completed", effect: "possible", valueJson: '"late-private-result"' };
@@ -1856,10 +1856,7 @@ describe("Code app-managed tools", () => {
         // recording would start.
         const refusal = { error: "plan-mode-read-only" };
         expect(answer).toEqual({
-          result:
-            operation === "record-start"
-              ? { error: "recording-refused", answer: refusal }
-              : refusal,
+          result: refusal,
           isError: true,
         });
         expect(act).not.toHaveBeenCalled();
@@ -4404,7 +4401,9 @@ describe("Code tool families", () => {
     // added about 60 bytes; what a page declares and who is asked is in help.
     // The Browser wait's maximum became the Settings limit, up to 3600000 (an
     // hour), one more digit.
-    expect(JSON.stringify(families).length).toBeLessThanOrEqual(7_084);
+    // The Browser status, dialog, record-start/stop operations and click/type/
+    // select/port/script options added about 305 bytes; their usage is in help.
+    expect(JSON.stringify(families).length).toBeLessThanOrEqual(7_400);
   });
 
   it.each([

@@ -24,19 +24,18 @@ const ContentDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 /**
  * How many captures a thread keeps unless the person chose another number.
  * 200, because a long Browser task passed the earlier 32 in one sitting and
- * lost the screenshots its first steps named. A screenshot is at most about
- * 40 KiB, so 200 hold about 8 MiB beside the recordings' 16 MiB.
+ * lost the screenshots its first steps named.
  */
 export const DEFAULT_BROWSER_CAPTURES_PER_THREAD = 200;
 /**
  * The most a person may choose, and the bound every listing and save is
- * sized for: 500 screenshots are about 20 MiB of bytes per thread.
+ * sized for.
  */
 export const MAX_BROWSER_CAPTURES_PER_THREAD = 500;
 /**
- * How many of those captures may be recordings. A recording is up to 2 MiB,
- * fifty times a screenshot, so eight bound a thread's recordings at about
- * 16 MiB; past eight the oldest recording goes, never a screenshot.
+ * How many of those captures may be recordings. A recording is up to 3 MiB,
+ * so eight bound a thread's recordings at about 24 MiB; past eight the oldest
+ * recording goes, never a screenshot.
  */
 export const MAX_BROWSER_RECORDINGS_PER_THREAD = 8;
 export const MAX_BROWSER_CAPTURE_BYTES = Math.floor(

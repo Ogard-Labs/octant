@@ -6174,4 +6174,48 @@ describe("useCodeController moveThread choices", () => {
       { kind: "set-code-thread-coordinator-done-when", expectedVersion: 2 },
     ]);
   });
+
+  it("restores the cleared draft when dispatch is aborted while putEvidence is pending", async () => {
+    let rejectEvidence: ((reason: unknown) => void) | undefined;
+    const putEvidence = vi.fn(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectEvidence = reject;
+        }),
+    );
+    const executeOperation = vi.fn();
+    const client = fakeClient({
+      putEvidence: putEvidence as never,
+      executeOperation: executeOperation as never,
+    });
+    const { result, rerender } = renderHook(
+      ({ activeThreadId }: { activeThreadId: CodeThreadId | undefined }) =>
+        useCodeController({
+          ...(activeThreadId === undefined ? {} : { activeThreadId }),
+          client,
+        }),
+      { initialProps: { activeThreadId: ids.thread as CodeThreadId | undefined } },
+    );
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+    act(() => result.current.setPendingDraft("keep my draft"));
+    expect(result.current.pendingDraft).toBe("keep my draft");
+
+    let sendPromise: Promise<boolean> | undefined;
+    act(() => {
+      sendPromise = result.current.sendFollowUp("keep my draft");
+    });
+    expect(result.current.pendingDraft).toBe("");
+    await waitFor(() => expect(putEvidence).toHaveBeenCalledOnce());
+
+    rerender({ activeThreadId: undefined });
+    await act(async () => {
+      rejectEvidence?.(new DOMException("Aborted", "AbortError"));
+      expect(await sendPromise).toBe(false);
+    });
+    expect(executeOperation).not.toHaveBeenCalled();
+
+    rerender({ activeThreadId: ids.thread });
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+    expect(result.current.pendingDraft).toBe("keep my draft");
+  });
 });
