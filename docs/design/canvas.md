@@ -32,7 +32,14 @@ comparison (a CI timing review, a benchmark, a cost breakdown) lead with an
 inline Canvas summary, a few metrics and one to three charts, drawn above the
 reply; the reply then says only what the summary does not (the reasons, what
 to do, the caveats) and does not describe it, and a longer report may still
-sit in the sidebar beside it. A revision's result says instead that the
+sit in the sidebar beside it. A visual review leads the same way with its
+screenshots: image blocks in a columns block under the numbers, each with its
+finding as a badge, a title, and a caption. A benchmark draws its readings
+against its budget: metrics with a target, and bars with the budget as a
+reference line, on a log scale when the readings span orders of magnitude
+(see [Charts and dashboards](#charts-and-dashboards)). This parity with an
+agent workspace that draws such a summary as its own page was a maintainer
+request (2026-12-03), met with typed blocks rather than agent-written HTML. A revision's result says instead that the
 Canvas is redrawn in place, in the turn that created it, and that a reply in
 a later turn says what changed: the thread keeps a Canvas where it was first
 placed, so the summary is not above the reviser's reply. The same trigger is in the turn's delivery
@@ -258,10 +265,18 @@ version 26, the `choice` block at version 27, a document's `designSystem`
 at version 28 (the design system its typed blocks draw their colours from; see
 [Project design systems](design-systems.md#where-it-is-used)), and a choice
 block's `sections` and per-question `allowNote` at version 29 (see
-[Decision forms](#decision-forms)), and an image block's `generatedImageId`
-at version 30 (see [Image block](#image-block)), so a document that
-declares an earlier version and carries one is refused as a declared future
-version. Version 20 adds no block or field a share carries, so a share names a
+[Decision forms](#decision-forms)), an image block's `generatedImageId`
+at version 30 (see [Image block](#image-block)), and at version 33 a chart's
+`orientation`, `scale`, `unit`, `referenceLines`, and `valueLabels` and a
+callout on a grouped bar (see [Charts and dashboards](#charts-and-dashboards)),
+a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
+`title`, and `badge`, so a document that declares an earlier version and
+carries one is refused as a declared future version. A share keeps share
+version 20 and names a version 33 block as 32: it drops the chart and metric
+fields, so a shared benchmark draws its readings upright on a linear axis,
+and it carries an image block's picture as one of its images with the badge
+and title leading the caption as text, so the share service needs no change
+before this ships. Version 20 adds no block or field a share carries, so a share names a
 block authored at 20 as 19 under share version 10. Version 21 adds the
 following, all optional, so every version 20 document still decodes:
 
@@ -379,9 +394,10 @@ writes freely would be an outside-content surface inside the thread, outside
 the [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md).
 Typed blocks also keep what a picture cannot: the reader's theme, the
 disclosed data table, tooltips, revision, share, and export. The typed
-catalogue already draws such a summary (metric tiles, a stacked bar, a bar
-list), and a static document design carries a bespoke look when the blocks
-cannot.
+catalogue already draws such a summary (metric tiles judged against their
+targets, bars on their side on a log scale with the budget drawn across them,
+a bar list, and the review's screenshots), and a static document design
+carries a bespoke look when the blocks cannot.
 
 ## Preview and placement in the thread
 
@@ -433,7 +449,7 @@ warning rather than being left out as if it were clean. A design with a frame
 that did not answer gets the same warning, beside the warnings of its frames
 that did. The budget is checked before each frame, so a frame it does not
 reach counts as one that did not answer. An inline Canvas drawn taller than
-the thread shows whole (1,200 px, `CANVAS_INLINE_SHOWN_WHOLE_HEIGHT`) gets an
+the thread shows whole (2,000 px, `CANVAS_INLINE_SHOWN_WHOLE_HEIGHT`) gets an
 `inline-past-cap` warning with its drawn height and the cap, measured in the
 drawn page, so a summary is not cut off behind **Show the whole Canvas**
 unseen; a model shown no picture of a Canvas without a design gets no such
@@ -528,8 +544,30 @@ sentence) and a `subtitle` (what was measured and over which span), each at
 most 160 characters. On a line, area, scatter, bar, or distribution chart a
 point may also carry a `note` of at most 40 characters, drawn as a callout
 beside it, and `emphasis: true` on the reading the chart is about; a chart
-holds at most 12 notes. Other chart types refuse both, since a slice, stage,
-axis spoke, or stacked segment has no single point to label.
+holds at most 12 notes. From Canvas schema version 33 a grouped bar may carry
+them too. Other chart types refuse both, since a slice, stage, axis spoke, or
+stacked segment has no single point to label.
+From Canvas schema version 33 a chart can carry a benchmark against its
+budget, all optional:
+
+| Field            | Chart types                                         | Meaning                                                                                                                            |
+| ---------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `unit`           | line, area, scatter, bar, grouped bar, distribution | At most 16 characters, written after every reading, in the tooltip, and in the table, and once on the largest gridline             |
+| `orientation`    | bar, grouped bar                                    | `horizontal` lays the bars on their side, categories down the left                                                                 |
+| `scale`          | line, scatter, bar, grouped bar                     | `log` gives each power of ten equal room; every reading and reference value is positive                                            |
+| `referenceLines` | line, area, scatter, bar, grouped bar               | One to four `{ value, label, tone?, flags? }`; a label is at most 40 characters and `tone` a status role                           |
+| `flags`          | bar, grouped bar                                    | `above` or `below`: a bar past the line on that side takes the line's tone; the last listed line that flags a bar decides its tone |
+| `valueLabels`    | bar, grouped bar                                    | `true` writes each bar's reading at its end                                                                                        |
+
+A field on a type the table does not list is refused with the rule it broke
+(the chart's decode message names it), as is a log scale over a reading or a
+reference value that is not positive. A bar exactly on a flagging line is
+within it. The pure layout in `packages/domain` (`canvasChartReadings`)
+computes the value axis (linear, or log by decades with the 2 and 5 between
+them when it spans two decades or fewer), the flag a bar takes, a reading with
+its unit, and a horizontal chart's rows, so the screen and the static export
+draw the same picture. A vertical grouped bar draws at the figure's measured
+width on the same value axis as a bar chart, with labelled gridlines.
 A `dashboard` block is a KPI layout: a title that names its region, an
 optional `columns` of 1 to 4 (four when absent), and 1 to 24 `cells`, each
 naming the `blockId` of a metric, progress, status, chart, or table block in the
@@ -612,6 +650,12 @@ blocks are gathered into one responsive row of two to four tiles. The bar list
 and the metric's direction, sparkline, and caption arrive with Canvas schema
 version 7, so a document declaring an older version that carries any of them is
 refused as a future version; a static export carries the same metric fields.
+From version 33 a metric may name a `target` in its own format and unit; with
+a `goodDirection` of `up` or `down`, `canvasMetricTargetStanding` judges the
+value met (on the good side, or exactly on the target) or missed, and the
+tile, the HTML export, and the Markdown reading say which in words, as a
+budget where lower is better and a goal where higher is (see
+[Canvas visuals](canvas-visuals.md#data-visualisation)).
 
 ## Comparison matrix, math, and mockup
 
@@ -1640,17 +1684,49 @@ the route refuses it.
 An `image` block is a picture with its `alt` text and an optional `caption`.
 It names exactly one of a manifest `sourceId`, which draws as its description,
 or, from Canvas version 30, a `generatedImageId`: the attachment id of a
-completed generated image, which it draws. The generated image resolves
-exactly as a design's `generated-image` asset does (see
+completed generated image, which it draws. From version 33 it may instead name
+a `keptImage` or a `browserCaptureId` (a screenshot the Browser kept for the
+Canvas's own thread), which is how a visual review shows the screenshots it
+took. Each resolves exactly as a design's asset does (see
 [Design block](#design-block)): through `GET /api/canvas/design-assets` for
 that version and block, as one asset named `image`, under the window
-authorization `get` runs and the version's own provenance, only when the
-image job's thread belongs to the Canvas's Project, or is the Canvas's own
-thread when a Chat thread owns it. Nothing is cached and the definition holds
-only the reference, so a replayed version keeps it and a reader is asked again
-each time the block is drawn. The image is named on the block rather than in
-the source manifest because a manifest entry names a Project, and a Canvas its
-Chat thread owns has none.
+authorization `get` runs and the version's own provenance. A generated image
+resolves only when the image job's thread belongs to the Canvas's Project, or
+is the Canvas's own thread when a Chat thread owns it. A kept copy and a
+capture are refused in Chat (`image-source-refused`), and a design never names
+a kept copy (`design-asset-refused`). The definition holds only the reference,
+so a replayed version keeps it and a reader is asked again each time the block
+is drawn. The image is named on the block rather than in the source manifest
+because a manifest entry names a Project, and a Canvas its Chat thread owns
+has none.
+
+**Kept copies** (maintainer decision, 2026-12-03). An agent writes a
+screenshot as `file`, a path inside its thread's folder or checkout. When it
+creates or revises the Canvas, the host reads the file through the same
+confined read a design's Project image uses (no `..`, absolute path, link that
+leaves the folder, or protected secret file; a raster image up to 3 MiB) and
+keeps a copy with the Canvas's Project, outside the journal, named by its
+SHA-256; the block is written with `keptImage` { `sha256`, `byteLength` } and
+never holds the path. A file that cannot be kept refuses the whole call with
+its reason before anything is written. Every read checks the bytes against
+the digest and size, so a version shows exactly the picture it was written
+with, and the copy outlives the file and a removed worktree. This replaced
+reading a Project file each time the block was drawn: in a Code thread that
+file either got committed or, left untracked, kept the worktree from being
+cleaned up, and once the worktree went the block said "Image unavailable". The
+host copies only from the thread's own folder: Octant gives a thread no other
+folder it may write to, and reading another folder for a confined agent would
+widen what it can reach, so a screenshot taken elsewhere is copied into the
+folder first. A sweep at start and after a purge removes every copy no version
+of any Canvas of its Project names, sparing one kept in the last ten minutes
+for a write still on its way to the journal, so a purged Canvas's screenshots
+go with it.
+
+From version 33 an image may also carry a `title` of at most 120 characters
+and a `badge` (a label of at most 32 characters and a status tone), drawn
+before the caption as the design system's badge and the title in the reading
+ink, so a gallery of review screenshots reads as a list of findings. A gallery
+is image blocks in a `columns` block; nothing new lays them out.
 
 The block shows "Loading image" until the host answers, then the picture, or
 "Image unavailable" when the image job is gone, belongs to another Project,
@@ -1666,10 +1742,11 @@ The **HTML file** writes the picture in as a `data:` image under the file's
 image budget (`CANVAS_HTML_FILE_IMAGES_MAX_BYTES`), or the labelled placeholder
 when it did not resolve for that reader or would pass the budget. Markdown
 export and the destination's Markdown and HTML exports write the block as its
-`alt` and caption, as they write a design's declared images as placeholders. A share, public or authenticated, carries the
+badge, title, `alt`, and caption, as they write a design's declared images as placeholders. A share, public or authenticated, carries the
 picture itself (maintainer decision, 2026-11-22): the host resolves it under
 the version's provenance when the share is made, the block names it by the
-share's own `imageRef`, and `generatedImageId` never leaves. A shared image
+share's own `imageRef`, and `generatedImageId`, `keptImage`, and
+`browserCaptureId` never leave. A shared image
 whose job is gone when the share is made is not carried, and the block reads
 as its description.
 

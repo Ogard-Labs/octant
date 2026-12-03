@@ -422,7 +422,7 @@ export type RemoteDependencies = {
     | "canvasPublicShareService"
     | "canvasService"
     | "canvasVersionImages"
-    | "forgetCanvasShareImages"
+    | "forgetPurgedCanvasImages"
   > &
   Pick<
     AutomationWiring,
@@ -548,7 +548,7 @@ export function wireRemote(deps: RemoteDependencies) {
     canvasPublicShareService,
     canvasRoutes,
     canvasVersionImages,
-    forgetCanvasShareImages,
+    forgetPurgedCanvasImages,
     chatAttachmentStore,
     codeAttachments,
     codeProjectAccess,
@@ -3470,8 +3470,9 @@ export function wireRemote(deps: RemoteDependencies) {
       // Drop cached per-version image digests for purged Canvases.
       canvasVersionImages.evict(canvasIds);
       // So do the image bytes its shared snapshots kept, which no revoke can
-      // reach once the Canvas is gone.
-      void forgetCanvasShareImages(canvasIds);
+      // reach once the Canvas is gone, and the screenshots its image blocks
+      // kept that no other Canvas names.
+      void forgetPurgedCanvasImages(canvasIds);
     },
     purgeCanvasFiles: (canvasIds) => removeMirrorFiles(persistence.connection, canvasIds),
     forgetProjectData: (projectId) => {

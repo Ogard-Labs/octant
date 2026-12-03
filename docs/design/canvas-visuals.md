@@ -17,7 +17,9 @@ rather than inventing a second chart language.
 
 **Hue is for marks only.** Data colour appears on the mark — a bar, a line, a
 slice, a scale cell — never on the chrome. A chart draws its series in the palette hues in every
-style, Mono included, because the series are the data. Every mark pairs its hue
+style, Mono included, because the series are the data; the one exception is a
+bar past a flagging reference line, which takes the line's status tone (see
+Budgets and reference lines below). Every mark pairs its hue
 with a second channel: a dash pattern on a line, a label in the legend, a value
 in the disclosed table. Colour alone never carries a distinction, and under
 forced colours the marks fall to system colours while the dash pattern and the
@@ -87,6 +89,42 @@ note and emphasis are always read aloud with the mark and listed in a Note
 column of the disclosed table, so neither the halo, the position, nor the hue
 carries the reading alone. Under forced colours a note is CanvasText and a
 receded bar GrayText.
+
+**Budgets and reference lines.** A reference line is a budget, a target, or a
+limit the readings are judged against. It is a 1px hairline dashed 4/3 across
+the plot, in its tone (a status role: `--oct-success`, `--oct-warn`,
+`--oct-danger`, `--oct-accent` for info, or `--oct-fg-2` for neutral), never
+an authored colour, with its label in the same role at `--oct-text-xs` and the
+callout's surface halo. On an upright chart the label sits just above the line
+at the right edge, and one within 14px of the line before it moves to the left
+edge; on a chart on its side the labels sit above the plot at the line's
+value, reading inward near either edge, and a label that would overlap the one
+before it takes a row higher. A line that flags a side draws every bar past it
+in its tone. The tone never carries the judgement alone: the bar crosses the
+dashed line, its accessible reading and tooltip end with "above" or "below"
+and the line's label, the legend keys the tone in words ("Above 16.7 ms
+budget"), and the disclosed data table writes the same beside the reading and
+lists every reference line with its value. Under forced colours a flagged bar
+is hollow with a 3px CanvasText edge, the dash keeps a reference line apart
+from a gridline, and every label is CanvasText.
+
+**Log scale.** A log axis runs whole powers of ten, with the 2 and 5 between
+them when it spans two decades or fewer; a gridline on a whole decade always
+keeps its label, and another is dropped when it would sit closer to the last
+one kept than a label's width. Bars measure from the axis floor, since a log
+axis has no zero. A chart's unit is written after every reading, and once on
+the largest gridline.
+
+**Bars on their side.** A horizontal bar or grouped bar chart lists its
+categories down a left gutter in the order the first series lists them, each
+name whole up to 38% of the figure and cut with an ellipsis past it, in
+`--oct-fg-2`. A category's bars stack one per series, 14px for one series and
+10px each for several, with the 2px gap, and the figure grows taller with its
+categories rather than thinning its bars. The value axis runs along the bottom.
+A bar's written value follows its end in `--oct-fg-2` and tabular numerals, and
+its note follows the value at the callout weight. An upright bar writes its
+value just above its end (below for a negative bar) only when the value fits
+its share of the category slot; otherwise the tooltip and the table carry it.
 
 **Path labels.** A file label is read from the right: the directory is dimmed and
 the file name is at full ink, in the code font.
@@ -178,6 +216,14 @@ delta's tone is never guessed: a direction that agrees with the change reads in
 carry the reading. It may also carry a `sparkline` of at most 256 recent
 readings, drawn as a glance with no axis, and a short `caption`. The value, the
 delta, and the caption are the accessible numbers; the sparkline is decorative.
+A metric judged against a `target` with a direction draws its value in
+`--oct-success` when it is on the good side or exactly on the target and in
+`--oct-danger` when it is not, and a line under the value says so in the same
+tone. The interface never says "target" ([DESIGN.md: Voice](../../DESIGN.md)),
+so where lower is better the line names a budget ("Within the 8.33 ms budget",
+"Over the 16.67 ms budget") and where higher is better a goal ("Meets the
+1,000 req/s goal", "Short of the 1,000 req/s goal"); with no direction the
+line states the goal in the meta ink and the value keeps the reading ink.
 
 **KPI dashboards.** A `dashboard` block lays the document's own metric,
 progress, status, chart, and table blocks on a grid. It names each placed block
@@ -335,13 +381,23 @@ scrolls sideways. The legend toggles nodes.
 Under forced colours the washes fall away: radar areas and funnel necks become
 outlines, and sankey bands become system-ink outlines told apart by their dash.
 
+**Review screenshots.** An image block that carries a finding leads its
+caption with a badge (the design system's badge in the status tone, label in
+the code font) and a title at the detail size and strong weight in the
+reading ink; the caption follows in the meta ink. The badge's words carry its
+meaning, so a reader without colour reads "P1" or "Fixed" all the same. Two
+screenshots side by side are image blocks in a `columns` block, which folds to
+one track in a narrow column.
+
 **In the thread.** A visualization the agent asks to show inline (any chart,
-a dashboard, a table, math, a diagram, or a document-size design, including one
-that runs script) is drawn by the same blocks in the reply's card, as wide as
-the transcript column at any window width down to 390 px. Nothing in it widens
+a dashboard, a table, math, a diagram, an image, or a document-size design,
+including one that runs script) is drawn by the same blocks in the reply's
+card, as wide as the transcript column at any window width down to 390 px. Nothing in it widens
 the page: a wide table, a long formula, and a board scroll or pan inside their
-own block. It shows whole up to 1,200 px, tall enough for a few metric tiles
-and charts to read without a click, and the part past it fades into
+own block. It shows whole up to 2,000 px, tall enough for a few metric tiles,
+charts, and a review's screenshots to read without a click (a benchmark with
+its screenshots is about 1,480 px at the thread's width; maintainer decision,
+2026-12-03, raised from 1,200 px), and the part past it fades into
 **Show the whole Canvas** and the Canvas's open control, and the wheel stays
 with the thread until the person focuses the expanded Canvas. A board drawn
 there has no layout runtime, so it pans and zooms but its nodes do not move. A
@@ -465,8 +521,12 @@ motion of its own.
   `packages/theme/src/chartScales.test.ts`, and
   `packages/domain/src/canvasNumberFormat.test.ts`.
 - Deterministic layouts shared by the renderer and the static export: the
-  treemap, heatmap, bar-list, comparison-matrix, and flow tests and snapshots
-  beside their layouts in `packages/domain/src/`.
+  treemap, heatmap, bar-list, comparison-matrix, chart-readings (value axis,
+  flags, horizontal bars), and flow tests and snapshots beside their layouts in
+  `packages/domain/src/`.
+- Reference lines, flagged bars, horizontal and log charts, metric targets, and
+  review screenshots on screen: `apps/web/src/canvas/blocks/ChartBlock.test.tsx`,
+  `DataBlocks.test.tsx`, and `ImageBlock.test.tsx`.
 - Palette and context-tone contracts: `apps/web/src/theme/visualLanguageContract.test.ts`.
 - Frame kit: `packages/domain/src/canvasDesignFrameKit.ts`.
 - Flow board: `apps/web/src/canvas/blocks/FlowBoard.test.tsx` and

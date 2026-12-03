@@ -129,7 +129,7 @@ const SIDEBAR_WIDTH = 720;
  * How tall the thread draws an inline Canvas whole before it fades the rest
  * (`.thread-canvas__body` in `apps/web/src/styles/canvas-inline.css`).
  */
-export const CANVAS_INLINE_SHOWN_WHOLE_HEIGHT = 1_200;
+export const CANVAS_INLINE_SHOWN_WHOLE_HEIGHT = 2_000;
 /** A preview is at least a phone and never wider than the image ceiling allows. */
 const MIN_WIDTH = 320;
 const MAX_WIDTH = 1_200;

@@ -40,7 +40,7 @@ import {
 } from "@octant/domain/canvas-dashboard-layout";
 import type { CanvasDeckBlock, CanvasFlowBlock } from "@octant/contracts/canvas";
 import { CanvasBlockRenderer } from "./blocks/CanvasBlock";
-import { GeneratedImageBlock } from "./blocks/GeneratedImageBlock";
+import { ImageBlock } from "./blocks/ImageBlock";
 import type { DesignAssetRuntime } from "./blocks/designDocument";
 import { designDrawnInHere, type DesignRunRuntime } from "./blocks/designRunningFrame";
 import { CanvasLayoutGroup } from "./blocks/LayoutGroups";
@@ -618,7 +618,7 @@ function SnapshotBlock(props: {
   return (
     <section className="canvas-block" data-block-kind={block.kind}>
       {block.kind === "image" && block.imageRef !== undefined ? (
-        <GeneratedImageBlock block={block} runtime={props.designAssets} />
+        <ImageBlock block={block} runtime={props.designAssets} />
       ) : (
         <CanvasBlockRenderer
           block={block as CanvasBlock}

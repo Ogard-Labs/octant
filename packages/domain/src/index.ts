@@ -66,6 +66,7 @@ export * from "./canvasChartReadings";
 export * from "./canvasComparisonMatrix";
 export * from "./canvasDiagramExamples";
 export * from "./canvasChartExamples";
+export * from "./canvasImageExamples";
 export * from "./canvasTreemapExamples";
 export * from "./canvasHeatmapExamples";
 export * from "./canvasBarListExamples";

@@ -2,6 +2,7 @@ import katex from "katex";
 import {
   CANVAS_IMAGE_BLOCK_ASSET_ID,
   canvasImageBlockAssets,
+  canvasImageBlockDrawsPicture,
   canvasTableRowCells,
   type CanvasBlock,
   type CanvasDefinition,
@@ -19,6 +20,12 @@ import {
 } from "@octant/contracts/canvas-export";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
 import { formatCanvasNumber } from "@octant/domain/canvas-number-format";
+import {
+  canvasChartFlagReading,
+  canvasChartFlaggingLine,
+  canvasMetricTargetStanding,
+  formatCanvasChartReading,
+} from "@octant/domain/canvas-chart-readings";
 import {
   layoutCanvasFlow,
   type CanvasFlowScreenSourceBlock,
@@ -475,10 +482,10 @@ function renderDocument(
       : block.kind === "mockup" && format === "html" && options.pictures !== "reading"
         ? mockupPagePieces(block)
         : block.kind === "image" &&
-            block.generatedImageId !== undefined &&
+            canvasImageBlockDrawsPicture(block) &&
             format === "html" &&
             options.images !== undefined
-          ? generatedImagePieces(block, options.images)
+          ? pictureImagePieces(block, options.images)
           : piecesFor(block, palette);
   // A dashboard reads where it sits: its title, then each placed block in
   // cell order, which is the order the screen's grid reads at one column. A
@@ -745,7 +752,9 @@ function piecesFor(
       );
     case "metric": {
       const value = `${reading(block.label)}: ${scalar(block.value, block.format)}${block.unit === undefined ? "" : ` ${reading(block.unit)}`}`;
-      const text = block.caption === undefined ? value : `${value} — ${reading(block.caption)}`;
+      const target = metricTargetReading(block);
+      const judged = target === undefined ? value : `${value} (${target})`;
+      const text = block.caption === undefined ? judged : `${judged} — ${reading(block.caption)}`;
       return text.length === 0
         ? []
         : [{ kind: "styled", text, html: metricTile(block), tile: true }];
@@ -793,15 +802,24 @@ function piecesFor(
               (link) =>
                 `${reading(link.source)} → ${reading(link.target)} = ${scalar(link.value, block.format)}`,
             )
-          : block.series.flatMap((series) =>
-              series.points.map((point) =>
-                [
-                  `${reading(series.label)}: ${scalar(point.x, block.format)} = ${scalar(point.y, block.format)}`,
-                  point.note === undefined ? "" : ` — ${reading(point.note)}`,
-                  point.emphasis === true ? " (highlighted)" : "",
-                ].join(""),
+          : [
+              ...block.series.flatMap((series) =>
+                series.points.map((point) => {
+                  const flag = canvasChartFlaggingLine(block.referenceLines, point.y);
+                  return [
+                    `${reading(series.label)}: ${scalar(point.x, block.format)} = ${chartReading(point.y, block)}`,
+                    point.note === undefined ? "" : ` — ${reading(point.note)}`,
+                    point.emphasis === true ? " (highlighted)" : "",
+                    flag === undefined ? "" : ` (${reading(canvasChartFlagReading(flag))})`,
+                  ].join("");
+                }),
               ),
-            );
+              // A budget or a limit reads as its own line after the readings.
+              ...(block.referenceLines ?? []).map(
+                (line) =>
+                  `${reading(line.label)}: ${chartReading(line.value, block)} (reference line)`,
+              ),
+            ];
       const heading: ReadonlyArray<Piece> = [
         ...(block.title === undefined
           ? []
@@ -957,11 +975,7 @@ function piecesFor(
           .join(" — "),
       );
     case "image":
-      return paragraph(
-        [reading(block.alt), block.caption === undefined ? "" : reading(block.caption)]
-          .filter((part) => part.length > 0)
-          .join(" — "),
-      );
+      return paragraph(imageReading(block));
     case "mockup":
       return mockupPieces(block);
     case "treemap": {
@@ -1413,25 +1427,74 @@ function asReading(pieces: ReadonlyArray<Piece>): ReadonlyArray<Piece> {
 }
 
 /**
- * An image block that draws a generated image, in the HTML file a reader
- * saves: the picture written in as a `data:` image under the file's image
- * budget, or the labelled placeholder when it did not resolve for this reader
- * or would pass that budget. Every other form reads it as its description.
+ * An image block as text: its badge and title (the finding), then its
+ * description and caption, so a review screenshot reads the same in a file
+ * that cannot draw it.
  */
-function generatedImagePieces(
+function imageReading(block: Extract<CanvasBlock, { readonly kind: "image" }>): string {
+  const heading = [
+    block.badge === undefined ? "" : `[${reading(block.badge.label)}]`,
+    block.title === undefined ? "" : reading(block.title),
+  ]
+    .filter((part) => part.length > 0)
+    .join(" ");
+  return [heading, reading(block.alt), block.caption === undefined ? "" : reading(block.caption)]
+    .filter((part) => part.length > 0)
+    .join(" — ");
+}
+
+/** A chart reading with the chart's unit, through the export's text filter. */
+function chartReading(
+  value: number,
+  block: Extract<CanvasBlock, { readonly kind: "chart" }>,
+): string {
+  return reading(formatCanvasChartReading(value, block));
+}
+
+/** Which side of its target a metric's value is on, in words, or undefined without a target. */
+function metricTargetReading(
+  block: Extract<CanvasBlock, { readonly kind: "metric" }>,
+): string | undefined {
+  if (block.target === undefined) return undefined;
+  // The words the tile uses: a budget where lower is better, a goal where higher is.
+  const target = `${formatCanvasNumber(block.target, block.format)}${block.unit === undefined ? "" : ` ${reading(block.unit)}`}`;
+  const standing = canvasMetricTargetStanding(block);
+  if (block.goodDirection === "down" && standing !== undefined) {
+    return `${standing === "met" ? "within" : "over"} the ${target} budget`;
+  }
+  if (block.goodDirection === "up" && standing !== undefined) {
+    return `${standing === "met" ? "meets" : "short of"} the ${target} goal`;
+  }
+  return `goal ${target}`;
+}
+
+/**
+ * An image block that draws a picture the host resolves (a generated image,
+ * a Project file, or a capture), in the HTML file a reader saves: the picture
+ * written in as a `data:` image under the file's image budget, or the
+ * labelled placeholder when it did not resolve for this reader or would pass
+ * that budget. Every other form reads it as its description.
+ */
+function pictureImagePieces(
   block: Extract<CanvasBlock, { readonly kind: "image" }>,
   images: CanvasExportImages,
 ): ReadonlyArray<Piece> {
   const assets = canvasImageBlockAssets(block);
   const alt = reading(block.alt);
   const caption = block.caption === undefined ? "" : reading(block.caption);
-  const text = [alt, caption].filter((part) => part.length > 0).join(" — ");
+  const badge =
+    block.badge === undefined
+      ? ""
+      : `<span class="status status--${block.badge.tone}"><strong>${escapeXml(reading(block.badge.label))}</strong></span> `;
+  const title =
+    block.title === undefined ? "" : `<strong>${escapeXml(reading(block.title))}</strong>`;
+  const heading = badge === "" && title === "" ? "" : `<span>${badge}${title}</span><br>`;
   const source = images
     .forDesign({ blockId: block.blockId, assets })
     .address(String(CANVAS_IMAGE_BLOCK_ASSET_ID));
   return styled(
-    text,
-    `<figure class="image"><img src="${escapeXml(source)}" alt="${escapeXml(alt)}">${caption === "" ? "" : `<figcaption>${escapeXml(caption)}</figcaption>`}</figure>`,
+    imageReading(block),
+    `<figure class="image"><img src="${escapeXml(source)}" alt="${escapeXml(alt)}">${heading === "" && caption === "" ? "" : `<figcaption>${heading}${escapeXml(caption)}</figcaption>`}</figure>`,
   );
 }
 
@@ -1465,7 +1528,15 @@ function metricTile(block: Extract<CanvasBlock, { readonly kind: "metric" }>): s
     block.caption === undefined
       ? ""
       : `<span class="muted">${escapeXml(reading(block.caption))}</span>`;
-  return `<div class="metric"><span class="muted">${escapeXml(reading(block.label))}</span><span class="value">${escapeXml(scalar(block.value, block.format))}${unit}</span>${deltaHtml}${sparkline(block.sparkline)}${caption}</div>`;
+  // A target tones the value by the side it is on, as on screen, and says so in words.
+  const standing = canvasMetricTargetStanding(block);
+  const valueTone = standing === "met" ? " good" : standing === "missed" ? " bad" : "";
+  const targetText = metricTargetReading(block);
+  const target =
+    targetText === undefined
+      ? ""
+      : `<span class="delta${valueTone === "" ? " flat" : valueTone}">${escapeXml(targetText.charAt(0).toUpperCase() + targetText.slice(1))}</span>`;
+  return `<div class="metric"><span class="muted">${escapeXml(reading(block.label))}</span><span class="value${valueTone}">${escapeXml(scalar(block.value, block.format))}${unit}</span>${target}${deltaHtml}${sparkline(block.sparkline)}${caption}</div>`;
 }
 
 function sparkline(values: ReadonlyArray<number> | undefined): string {
@@ -1645,7 +1716,7 @@ const DOCUMENT_STYLE = [
   ".metric .value{font-size:24px;font-weight:600;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}",
   ".metric .unit{font-size:14px;font-weight:500;letter-spacing:0}",
   ".delta{font-size:12px;font-variant-numeric:tabular-nums}",
-  `.delta.good{color:${color("success-text", "#0f6144")}}.delta.bad{color:${color("danger-text", "#a8102f")}}`,
+  `.delta.good,.metric .value.good{color:${color("success-text", "#0f6144")}}.delta.bad,.metric .value.bad{color:${color("danger-text", "#a8102f")}}`,
   ".sparkline{display:block;width:100%;max-width:160px;height:24px}",
   `.muted{color:${color("text-muted", "#666666")};font-size:12px}`,
   ".progress{display:flex;flex-direction:column;gap:4px;margin:0 0 16px}",

@@ -277,13 +277,14 @@ describe("createCanvasPreviewService", () => {
         renderer: rendererStub({ kind: "rendered", png: new Uint8Array([1]), height, designs: [] }),
       }).preview(request({ width: "inline" }), context, project);
 
-    const tall = await preview(1_480);
+    const tall = await preview(2_100);
     expect(tall.kind === "preview" ? tall.warnings : []).toContainEqual({
       kind: "inline-past-cap",
-      height: 1_480,
-      cap: 1_200,
+      height: 2_100,
+      cap: 2_000,
     });
-    const fits = await preview(1_200);
+    // A benchmark summary with a review's screenshots is about 1,480px at the thread's width.
+    const fits = await preview(2_000);
     expect(fits.kind === "preview" ? fits.warnings : []).toEqual([]);
   });
 

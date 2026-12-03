@@ -126,6 +126,9 @@ describe("appToolHostLines", () => {
     expect(canvas?.text).toContain("findings carry numbers, a trend, or a comparison");
     expect(canvas?.text).toContain("above your reply");
     expect(canvas?.text).not.toMatch(/below/);
+    // A visual review's screenshots lead the same summary on every surface.
+    expect(canvas?.text).toContain("screenshots");
+    expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("screenshots from a visual review");
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("inline Canvas summary drawn above your reply");
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("reply with only what it does not already say");
   });
