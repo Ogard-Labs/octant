@@ -2280,10 +2280,10 @@ Surface (measure 880px, or wide)
   - A card's label, its rows' glyphs and text, and its notes stand on one inset
     (16px), and its trailing items (counts, statuses, times, menus) end on the
     inset's other side, 16px in.
-  - The page tables (Agents, Artifacts, Automations) share one toolbar: the
-    search field 20rem wide on the left edge and the rest ending on the right
-    edge, so the search ends at one x on all three, and each view switch is in
-    words.
+  - The page tables (Agents, Artifacts, Automations, Projects) share one
+    toolbar: the search field 20rem wide on the left edge and the rest ending
+    on the right edge, so the search ends at one x on all four, and each view
+    switch is in words.
   - Sibling destinations end their content on the same right edge, so the
     Inbox and To-dos open to the same width, and a list page whose header holds
     an icon cluster ends it on the search field's right edge (Issues as Pull
@@ -2532,7 +2532,7 @@ of its rows is here.
 ### Lists and rows
 
 Two row families share this section, each used the same way everywhere. A
-**page row** (Projects, Inbox, Settings, a Project's thread list, an
+**page row** (Inbox, Settings, a Project's thread list, an
 automation card) has the row label (14/500) over a detail or meta line (13
 secondary or 12 meta). A **list row** (the sidebar, Home's lists, the pull
 request list, the work lists) has a 13/400 title over a 12px meta line, a state
@@ -2546,7 +2546,7 @@ are the one borderless 28px chip, and Code Home's prompt suggestions are the
 suggestion card (see Start screen).
 
 **Page table.** A page that lists things with several facts each (Agents,
-Artifacts, Automations) draws them as one table, `surface-table` in
+Artifacts, Automations, Projects) draws them as one table, `surface-table` in
 `styles/surface-table.css`, which those pages import so the window's first
 paint does not carry it. A 32px head in the Meta role names the columns once, and
 each row is a hairline rail on the head's own columns. The page sets
@@ -2559,8 +2559,8 @@ Meta line, each cut to one line, and a row is as tall as those two lines with
 stand under the head's; where it spans several columns (`--cells`) it lays its
 cells on the row's columns, and `--top` starts cells of one line and of two on
 one line. In a narrow pane the page drops its least important columns first,
-so the name keeps the room: Agents lets run time and usage go at 840px, and
-Artifacts the edited time at 800px. A page names its columns and draws its
+so the name keeps the room: Agents lets run time and usage go at 840px,
+Artifacts the edited time at 800px, and Projects the mode at 520px. A page names its columns and draws its
 cells; it never redraws the head, the rail, the hover or the open button.
 Until 2026-11-25 the three pages each drew this by hand: three row heights, a
 15px and a 14px label, and on Artifacts a name 9px right of its head, a 34px

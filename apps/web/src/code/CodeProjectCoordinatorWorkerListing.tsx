@@ -5,6 +5,9 @@ import { CoordinatorWorkerListingChecks } from "./CodeSettingsView";
 import { workerListingFor } from "./coordinatorWorkerListing";
 import type { CodeController } from "./useCodeController";
 
+const LISTING_RULE =
+  "Where this Project's coordinators' workers are listed besides the coordinator itself. Requests from workers always reach Needs you.";
+
 /**
  * A Code Project's own Show workers choice, beside Starting workers
  * (docs/design/workspace.md#coordinators). **Use Settings** removes the
@@ -59,9 +62,22 @@ export function CodeProjectCoordinatorWorkerListing(props: {
       <header className="code-project-overview__section-header">
         <h2>Show workers</h2>
       </header>
-      <p className="oct-row-detail">
-        Where this Project's coordinators' workers are listed besides the coordinator itself.
-        Requests from workers always reach Needs you.
+      {/* One line, with the full rule as its tooltip and description, like the
+          cards beside it; a refusal takes the line's place. */}
+      <p
+        aria-live="polite"
+        className="oct-row-detail code-project-planner__help"
+        data-refused={refused ? "true" : undefined}
+        title={LISTING_RULE}
+      >
+        {refused ? (
+          "This choice could not be saved."
+        ) : (
+          <>
+            Where coordinators&apos; workers are listed.
+            <span className="sr-only"> {LISTING_RULE}</span>
+          </>
+        )}
       </p>
       <div className="coordinator-worker-listing">
         <label className="coordinator-worker-listing__choice">
@@ -81,11 +97,6 @@ export function CodeProjectCoordinatorWorkerListing(props: {
         onChange={(next) => void save(next)}
         value={shown}
       />
-      {refused ? (
-        <p className="oct-row-detail" role="status">
-          This choice could not be saved.
-        </p>
-      ) : null}
     </section>
   );
 }

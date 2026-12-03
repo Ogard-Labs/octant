@@ -441,6 +441,48 @@ export class PullRequestGuideService {
     return this.#start(resolved, thread, { kind: "agent", threadId }, signal);
   }
 
+  /**
+   * Starts a guide run on an explicit pull request target in the thread's
+   * Project, sharing the same authority, model, and concurrency guardrails as
+   * `writeForThread`.
+   */
+  async writeForTarget(
+    windowId: WindowId,
+    threadId: CodeThreadId,
+    target: PullRequestReviewTarget,
+    confirm: ((target: PullRequestReviewTarget) => Promise<boolean>) | undefined,
+    signal?: AbortSignal,
+  ): Promise<
+    | PullRequestGuideStartResult
+    | { readonly status: "refused"; readonly reason: string }
+    | { readonly status: "not-confirmed" }
+  > {
+    const authority = await this.#options.authority.authorizePullRequest(windowId, target);
+    if (authority.status !== "authorized") {
+      return {
+        status: "refused",
+        reason: authority.status === "disconnected" ? "unavailable" : "not-authorized",
+      };
+    }
+    const resolved = this.#resolveIdentity(target, authority);
+    const thread = this.#options.readThread(threadId);
+    if (thread === undefined) return { status: "refused", reason: "no-thread" };
+    if (this.#options.writers.resolve() === undefined) {
+      return { status: "refused", reason: "not-effective" };
+    }
+    if (this.#options.guideRoute(resolved.target.projectId) === undefined) {
+      return { status: "refused", reason: "no-model" };
+    }
+    if (this.#running.has(resolved.bucketKey)) {
+      return { status: "refused", reason: "running" };
+    }
+    if (confirm !== undefined && !(await confirm(resolved.target))) {
+      return { status: "not-confirmed" };
+    }
+    if (signal?.aborted === true) return { status: "refused", reason: "cancelled" };
+    return this.#start(resolved, thread, { kind: "agent", threadId }, signal);
+  }
+
   dispose(): void {
     for (const controller of this.#running.values()) controller.abort();
     this.#running.clear();

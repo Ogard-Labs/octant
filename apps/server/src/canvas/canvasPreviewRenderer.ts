@@ -88,10 +88,24 @@ export type CanvasPreviewRenderOutcome =
       readonly reason: "no-browser" | "no-renderer" | "failed";
     };
 
+export type StandaloneHtmlPreviewOutcome =
+  | {
+      readonly kind: "rendered";
+      readonly png: Uint8Array;
+      readonly height: number;
+      readonly consoleOutput: ReadonlyArray<string>;
+    }
+  | { readonly kind: "unavailable"; readonly reason: "no-browser" | "failed" };
+
 export interface CanvasPreviewRenderer {
   /** Whether a Chromium executable the host may drive was found. */
   available(): Promise<boolean>;
   render(request: CanvasPreviewRenderRequest): Promise<CanvasPreviewRenderOutcome>;
+  previewStandaloneHtml?(input: {
+    readonly html: string;
+    readonly width: number;
+    readonly appearance: "dark" | "light";
+  }): Promise<StandaloneHtmlPreviewOutcome>;
 }
 
 /**
@@ -409,6 +423,80 @@ export function createPlaywrightCanvasPreviewRenderer(
         });
         await context.close();
         return { kind: "rendered", png, height, designs };
+      } catch {
+        return { kind: "unavailable", reason: "failed" };
+      } finally {
+        await browser?.close().catch(() => undefined);
+      }
+    },
+    previewStandaloneHtml: async (input) => {
+      const executable = await resolveExecutable();
+      if (executable === undefined) return { kind: "unavailable", reason: "no-browser" };
+      const width = Math.min(
+        CANVAS_PREVIEW_MAX_IMAGE_WIDTH,
+        Math.max(240, Math.round(input.width)),
+      );
+      const consoleOutput: string[] = [];
+      let browser: Browser | undefined;
+      try {
+        browser = await launch(executable);
+        const context = await browser.newContext({
+          viewport: { width, height: 600 },
+          deviceScaleFactor: 1,
+          colorScheme: input.appearance,
+          serviceWorkers: "block",
+          acceptDownloads: false,
+        });
+        await context.route("**/*", async (route) => {
+          const url = route.request().url();
+          if (url === `${CANVAS_PREVIEW_ORIGIN}/inline-visual.html`) {
+            await route.fulfill({
+              status: 200,
+              headers: canvasDesignPageHeaders("text/html; charset=utf-8"),
+              body: input.html,
+            });
+            return;
+          }
+          await route.abort();
+        });
+        const tab = await context.newPage();
+        tab.on("console", (msg) => {
+          if (consoleOutput.length < 50) {
+            consoleOutput.push(`${msg.type()}: ${msg.text().slice(0, 500)}`);
+          }
+        });
+        tab.on("pageerror", (error) => {
+          if (consoleOutput.length < 50) {
+            consoleOutput.push(`pageerror: ${String(error).slice(0, 500)}`);
+          }
+        });
+        await tab.goto(`${CANVAS_PREVIEW_ORIGIN}/inline-visual.html`, {
+          waitUntil: "load",
+          timeout: SETTLE_TIMEOUT_MS,
+        });
+        await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
+        const measured = await tab.evaluate(() => {
+          const body = document.body;
+          const doc = document.documentElement;
+          return Math.max(
+            body?.scrollHeight ?? 0,
+            body?.offsetHeight ?? 0,
+            doc?.scrollHeight ?? 0,
+            80,
+          );
+        });
+        const height = Math.min(
+          CANVAS_PREVIEW_MAX_IMAGE_HEIGHT,
+          Math.max(80, Math.ceil(Number.isFinite(measured) ? measured : 400)),
+        );
+        await tab.setViewportSize({ width, height });
+        const png = await tab.screenshot({
+          type: "png",
+          clip: { x: 0, y: 0, width, height },
+          timeout: SETTLE_TIMEOUT_MS,
+        });
+        await context.close();
+        return { kind: "rendered", png, height, consoleOutput };
       } catch {
         return { kind: "unavailable", reason: "failed" };
       } finally {

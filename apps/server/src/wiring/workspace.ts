@@ -497,6 +497,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       shipRoutes,
       spendCeilingService,
       themeRoutes,
+      themeService,
       workProjectStatusFiles,
       workProjectStatusReader,
     };

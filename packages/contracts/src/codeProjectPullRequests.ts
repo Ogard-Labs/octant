@@ -189,12 +189,21 @@ export type CodeProjectPullRequestMergeability = typeof CodeProjectPullRequestMe
 export const CodeProjectPullRequestMergeMethod = Schema.Literals(["merge", "squash", "rebase"]);
 export type CodeProjectPullRequestMergeMethod = typeof CodeProjectPullRequestMergeMethod.Type;
 
+export const CodeProjectPullRequestDirectMergeMethod = Schema.Literals([
+  "merge",
+  "squash",
+  "rebase",
+  "fast-forward",
+]);
+export type CodeProjectPullRequestDirectMergeMethod =
+  typeof CodeProjectPullRequestDirectMergeMethod.Type;
+
 export const CodeProjectPullRequestMergeCommand = Schema.Struct({
   projectId: ProjectId,
   repositoryOwner: GithubRepositoryOwner,
   repositoryName: GithubRepositoryName,
   number: PositiveInt,
-  method: CodeProjectPullRequestMergeMethod,
+  method: CodeProjectPullRequestDirectMergeMethod,
   /**
    * The head commit the person reviewed. The server refuses with `stale`
    * when the pull request's head no longer matches, so an approval cannot
@@ -285,7 +294,7 @@ export const CodeProjectPullRequestMergeOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("merged"),
     number: PositiveInt,
-    method: CodeProjectPullRequestMergeMethod,
+    method: CodeProjectPullRequestDirectMergeMethod,
     mergedAt: UtcTimestamp,
   }),
   Schema.Struct({
@@ -315,7 +324,7 @@ export const CodeProjectPullRequestMergeRecorded = Schema.Struct({
   repositoryOwner: GithubRepositoryOwner,
   repositoryName: GithubRepositoryName,
   number: PositiveInt,
-  method: CodeProjectPullRequestMergeMethod,
+  method: CodeProjectPullRequestDirectMergeMethod,
   headSha: boundedNonEmptyText(64),
   /** Set for a merge confirmed on a paired phone or web client; absent for the local window. */
   caller: Schema.optional(Schema.Literals(["local-window", "remote-device"])),
@@ -451,8 +460,13 @@ export const CodeProjectPullRequestReviewLineComment = Schema.Struct({
   ),
   side: Schema.Literals(["LEFT", "RIGHT"]),
   line: PositiveInt,
+  startLine: Schema.optional(PositiveInt),
   body: boundedNonEmptyText(65_536),
-});
+}).check(
+  Schema.makeFilter(
+    (comment) => comment.startLine === undefined || comment.startLine <= comment.line,
+  ),
+);
 export type CodeProjectPullRequestReviewLineComment =
   typeof CodeProjectPullRequestReviewLineComment.Type;
 

@@ -15,6 +15,7 @@ import { boundedToolResultJson } from "../providers/toolResultJson";
 import { HOST_DRAINING_REFUSAL } from "../hostDrain";
 import type { RemoteDelegationPort } from "./agentRunDelegation";
 import { createAgentsManagedTools, type AgentsToolTarget } from "./agentRunManagedTools";
+import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
 import type { AgentRunParentSummaryEntry } from "./agentRunProjection";
@@ -92,6 +93,7 @@ function tool(
       admit?: (command: unknown) => ReturnType<AgentRunOrchestrationService["admit"]>;
       start?: () => ReturnType<AgentRunOrchestrationService["start"]>;
     };
+    resume?: AgentRunOrchestrationService["resume"];
     runs?: ReadonlyArray<AgentRun>;
     summary?: ReadonlyArray<AgentRunParentSummaryEntry>;
     authorizeCancel?: (run: AgentRun) => boolean;
@@ -103,6 +105,7 @@ function tool(
     drainRefusal?: () => string | undefined;
     resultTexts?: Readonly<Record<string, string>>;
     sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
+    structuredOutputs?: StructuredOutputStore;
   } = {},
 ) {
   const calls: string[] = [];
@@ -156,6 +159,7 @@ function tool(
             { kind: "run-updated", run: queuedRun({ lifecycleStatus: "cancelled" }) },
           ] as never;
         },
+        ...(options.resume === undefined ? {} : { resume: options.resume }),
       },
       persistence: {
         parentSummary: () => options.summary ?? [],
@@ -180,6 +184,9 @@ function tool(
       parentThreadId: ids.thread,
       projectId: ids.project,
       ...(options.remote === undefined ? {} : { remote: options.remote }),
+      ...(options.structuredOutputs === undefined
+        ? {}
+        : { structuredOutputs: options.structuredOutputs }),
       listTargets: () => options.targets ?? TARGETS,
       isTainted: () => options.tainted ?? false,
       ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
@@ -1078,5 +1085,469 @@ describe("agents managed tools", () => {
       message: HOST_DRAINING_REFUSAL,
     });
     expect(calls).toEqual(["authorize"]);
+  });
+
+  it("registers outputSchema before orchestration.start builds child tools and clears it if start fails", async () => {
+    const schema = {
+      type: "object",
+      required: ["ok"],
+      properties: { ok: { type: "boolean" } },
+    };
+    const store = new StructuredOutputStore();
+    let expectedDuringStart = false;
+    const { set } = tool({
+      structuredOutputs: store,
+      admitted: {
+        start: () => {
+          expectedDuringStart = store.hasExpectedSchema(ids.run);
+          return {
+            kind: "run-updated",
+            run: queuedRun({ lifecycleStatus: "running" }),
+          } as never;
+        },
+      },
+    });
+    const delegated = await call(set, {
+      operation: "delegate",
+      role: "research",
+      task: "Return structured result",
+      outputSchema: schema,
+    });
+    expect(delegated.result).toMatchObject({ status: "accepted", runId: ids.run });
+    expect(expectedDuringStart).toBe(true);
+    expect(store.hasExpectedSchema(ids.run)).toBe(true);
+
+    // If orchestration.start fails, the pre-registered expectation is cleaned up.
+    const failingStore = new StructuredOutputStore();
+    const failing = tool({
+      structuredOutputs: failingStore,
+      admitted: {
+        start: () =>
+          ({
+            kind: "run-command-failed",
+            reason: "unavailable",
+            message: "Provider unavailable",
+          }) as never,
+      },
+    });
+    const refused = await call(failing.set, {
+      operation: "delegate",
+      role: "research",
+      task: "Return structured result",
+      outputSchema: schema,
+    });
+    expect(refused.result).toMatchObject({ status: "refused", reason: "unavailable" });
+    expect(failingStore.hasExpectedSchema(ids.run)).toBe(false);
+  });
+
+  it("returns structured outputs from multi-run waits, honors untilOutput, and budgets output bytes", async () => {
+    const second = "00000000-0000-4000-8000-0000000000a2";
+    const schema = {
+      type: "object",
+      required: ["summary"],
+      properties: { summary: { type: "string" } },
+    };
+    const done = (id: string) =>
+      queuedRun({ id: id as never, lifecycleStatus: "completed", result: { text: "ok" } as never });
+
+    // 1. Multi-run wait with untilOutput waits for delayed output submission and returns it.
+    const asyncStore = new StructuredOutputStore();
+    asyncStore.expect(ids.run, schema);
+    const { set: asyncSet } = tool({
+      runs: [done(ids.run)],
+      resultTexts: { [ids.run]: "done" },
+      structuredOutputs: asyncStore,
+    });
+    setTimeout(() => {
+      asyncStore.submit(ids.run, JSON.stringify({ summary: "ready" }));
+    }, 15);
+    const waited = await call(asyncSet, {
+      operation: "wait",
+      runIds: [ids.run],
+      untilOutput: true,
+      timeoutMs: 500,
+    });
+    expect(waited.isError).toBeUndefined();
+    expect(waited.result).toMatchObject({
+      status: "settled",
+      waitFor: "all",
+      settled: [{ runId: ids.run, status: "completed", output: { summary: "ready" } }],
+      pending: [],
+    });
+
+    // 2. When untilOutput times out before submission, both single-run and multi-run waits leave the child uncollected.
+    const pendingStore = new StructuredOutputStore();
+    pendingStore.expect(ids.run, schema);
+    const { set: pendingSet, settlements: pendingSettlements } = tool({
+      runs: [done(ids.run)],
+      resultTexts: { [ids.run]: "done" },
+      structuredOutputs: pendingStore,
+    });
+    const singleTimedOut = await call(pendingSet, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(singleTimedOut.result).toMatchObject({
+      status: "still-running",
+      lifecycleStatus: "completed",
+      awaitingOutput: true,
+    });
+    expect(pendingSettlements).toEqual([]);
+
+    const timedOut = await call(pendingSet, {
+      operation: "wait",
+      runIds: [ids.run],
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(timedOut.result).toMatchObject({
+      status: "still-running",
+      waitFor: "all",
+      settled: [],
+      pending: [ids.run],
+    });
+    expect(pendingSettlements).toEqual([]);
+
+    // Once output arrives, a subsequent single-run wait collects the child with its structured output.
+    pendingStore.submit(ids.run, JSON.stringify({ summary: "submitted-later" }));
+    const collectedLater = await call(pendingSet, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(collectedLater.result).toMatchObject({
+      status: "completed",
+      runId: ids.run,
+      output: { summary: "submitted-later" },
+    });
+    expect(pendingSettlements).toHaveLength(1);
+
+    // 3. Large structured outputs count toward the tool response budget and withhold overflow runs.
+    const largeStore = new StructuredOutputStore();
+    largeStore.expect(ids.run, schema);
+    largeStore.expect(second, schema);
+    largeStore.submit(ids.run, JSON.stringify({ summary: "a".repeat(40_000) }));
+    largeStore.submit(second, JSON.stringify({ summary: "b".repeat(40_000) }));
+    const { set: budgetSet, settlements: budgetSettlements } = tool({
+      runs: [done(ids.run), done(second)],
+      resultTexts: { [ids.run]: "ok", [second]: "ok" },
+      structuredOutputs: largeStore,
+    });
+    const budgeted = await call(budgetSet, {
+      operation: "wait",
+      runIds: [ids.run, second],
+      timeoutMs: 0,
+    });
+    expect(budgeted.isError).toBeUndefined();
+    expect(budgeted.result).toMatchObject({
+      status: "settled",
+      settled: [{ runId: ids.run, status: "completed", output: { summary: "a".repeat(40_000) } }],
+      withheld: [second],
+      pending: [],
+    });
+    expect(Buffer.byteLength(JSON.stringify(budgeted.result), "utf8")).toBeLessThanOrEqual(65_536);
+    expect(
+      budgetSettlements.map((command) => ("runId" in command ? String(command.runId) : "")),
+    ).toEqual([ids.run]);
+  });
+
+  it("refuses outputSchema when delegating to a remote member without calling remote.start", async () => {
+    let remoteCalls = 0;
+    const store = new StructuredOutputStore();
+    const { set } = tool({
+      structuredOutputs: store,
+      remote: {
+        start: async () => {
+          remoteCalls += 1;
+          return {
+            status: "accepted" as const,
+            runId: ids.run,
+            lifecycleStatus: "running" as const,
+            target: { providerInstanceId: ids.provider, modelId: "claude-opus-4-6" },
+          };
+        },
+        listTargets: async () => [],
+      },
+    });
+    const refused = await call(set, {
+      operation: "delegate",
+      task: "Analyze on remote host",
+      targetMemberId: "member-remote-1",
+      targetProjectId: "project-remote-1",
+      outputSchema: {
+        type: "object",
+        required: ["ok"],
+        properties: { ok: { type: "boolean" } },
+      },
+    });
+    expect(refused.result).toMatchObject({
+      status: "refused",
+      reason: "remote-delegation-options-unsupported",
+    });
+    expect(remoteCalls).toBe(0);
+    expect(store.hasExpectedSchema(ids.run)).toBe(false);
+  });
+
+  it("records outside-content provenance before returning structured output from a failed or cancelled child", async () => {
+    const second = "00000000-0000-4000-8000-0000000000a2";
+    const schema = {
+      type: "object",
+      required: ["summary"],
+      properties: { summary: { type: "string" } },
+    };
+    const makeStore = () => {
+      const store = new StructuredOutputStore();
+      store.expect(ids.run, schema, 1);
+      store.expect(second, schema, 1);
+      store.submit(ids.run, JSON.stringify({ summary: "from-failed" }));
+      store.submit(second, JSON.stringify({ summary: "from-cancelled" }));
+      return store;
+    };
+
+    // 1. Marked failed/cancelled runs record ingestion before returning structured output.
+    const recorded = tool({
+      runs: [
+        queuedRun({ id: ids.run as never, lifecycleStatus: "failed" }),
+        queuedRun({ id: second as never, lifecycleStatus: "cancelled" }),
+      ],
+      strict: true,
+      childMarked: true,
+      structuredOutputs: makeStore(),
+    });
+    const singleRecorded = await call(recorded.set, {
+      operation: "wait",
+      runId: ids.run,
+      timeoutMs: 0,
+    });
+    expect(singleRecorded.isError).toBeUndefined();
+    expect(singleRecorded.result).toMatchObject({
+      status: "failed",
+      runId: ids.run,
+      output: { summary: "from-failed" },
+    });
+    expect(recorded.ingested).toEqual([ids.run]);
+
+    const multiRecorded = await call(recorded.set, {
+      operation: "wait",
+      runIds: [ids.run, second],
+      timeoutMs: 0,
+    });
+    expect(multiRecorded.isError).toBeUndefined();
+    expect(multiRecorded.result).toMatchObject({
+      status: "settled",
+      settled: [
+        { runId: ids.run, status: "failed", output: { summary: "from-failed" } },
+        { runId: second, status: "cancelled", output: { summary: "from-cancelled" } },
+      ],
+    });
+    expect(recorded.ingested).toEqual([ids.run, ids.run, second]);
+
+    // 2. When ingestion recording is refused, both single-run and multi-run waits withhold output.
+    const refused = tool({
+      runs: [
+        queuedRun({ id: ids.run as never, lifecycleStatus: "failed" }),
+        queuedRun({ id: second as never, lifecycleStatus: "cancelled" }),
+      ],
+      strict: true,
+      childMarked: true,
+      ingestion: "refused",
+      structuredOutputs: makeStore(),
+    });
+    const singleRefused = await call(refused.set, {
+      operation: "wait",
+      runId: ids.run,
+      timeoutMs: 0,
+    });
+    expect(singleRefused.isError).toBe(true);
+    expect(singleRefused.result).toMatchObject({
+      status: "error",
+      error: "result-delivery-unavailable",
+    });
+    expect(singleRefused.result).not.toHaveProperty("output");
+
+    const multiRefused = await call(refused.set, {
+      operation: "wait",
+      runIds: [ids.run, second],
+      timeoutMs: 0,
+    });
+    expect(multiRefused.result).toMatchObject({
+      status: "settled",
+      settled: [
+        { runId: ids.run, status: "error", error: "result-delivery-unavailable" },
+        { runId: second, status: "error", error: "result-delivery-unavailable" },
+      ],
+    });
+    for (const entry of (multiRefused.result as { settled: Array<Record<string, unknown>> })
+      .settled) {
+      expect(entry).not.toHaveProperty("output");
+    }
+
+    // 3. Under Strict, an unmarked failed child does not mark the parent and still returns output.
+    const unmarked = tool({
+      runs: [queuedRun({ id: ids.run as never, lifecycleStatus: "failed" })],
+      strict: true,
+      childMarked: false,
+      structuredOutputs: makeStore(),
+    });
+    const unmarkedWait = await call(unmarked.set, {
+      operation: "wait",
+      runId: ids.run,
+      timeoutMs: 0,
+    });
+    expect(unmarkedWait.isError).toBeUndefined();
+    expect(unmarkedWait.result).toMatchObject({
+      status: "failed",
+      runId: ids.run,
+      output: { summary: "from-failed" },
+    });
+    expect(unmarked.ingested).toEqual([]);
+  });
+
+  it("binds structured outputs to the active child generation across follow-up resumes", async () => {
+    const schema = {
+      type: "object",
+      required: ["rev"],
+      properties: { rev: { type: "number" } },
+    };
+    const store = new StructuredOutputStore();
+    let clearedBeforeResumeReturned = false;
+    const childAuthority: AgentRunAuthority = { ...authority, subagents: false };
+    const routingReceipt = {
+      mode: "chat" as const,
+      selectedProviderInstanceId: ids.provider,
+      selectedModelId: decodeProviderModelId("gpt-4o"),
+    };
+    const gen1Completed = queuedRun({
+      role: "research",
+      authority: childAuthority,
+      routingReceipt: routingReceipt as never,
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      version: 2 as never,
+      generation: 1 as never,
+      result: { text: "gen1" } as never,
+    });
+    const { set, currentRuns } = tool({
+      runs: [gen1Completed],
+      resultTexts: { [ids.run]: "reply" },
+      structuredOutputs: store,
+      resume: async (_runId, _expectedVersion, _liveAuthority, resumeOptions) => {
+        const gen2Starting = queuedRun({
+          role: "research",
+          authority: childAuthority,
+          routingReceipt: routingReceipt as never,
+          lifecycleStatus: "starting",
+          executionKind: "octant-managed",
+          version: 3 as never,
+          generation: 2 as never,
+        });
+        currentRuns()[0] = gen2Starting;
+        resumeOptions?.onExecutionAccepted?.(gen2Starting);
+        clearedBeforeResumeReturned =
+          store.readForGeneration(ids.run, 2)?.submittedAt === undefined;
+        return { kind: "run-updated", run: gen2Starting } as never;
+      },
+    });
+
+    // Generation 1 submits structured output.
+    store.expect(ids.run, schema, 1);
+    expect(store.submit(ids.run, JSON.stringify({ rev: 1 })).status).toBe("accepted");
+
+    // Accepted follow-up resets the structured output store for generation 2 synchronously.
+    const followedUp = await call(set, {
+      operation: "follow-up",
+      runId: ids.run,
+      expectedVersion: 2,
+      message: "Compute revision 2",
+    });
+    expect(followedUp.result).toMatchObject({
+      status: "accepted",
+      runId: ids.run,
+      generation: 2,
+    });
+    expect(clearedBeforeResumeReturned).toBe(true);
+    expect(store.hasExpectedSchema(ids.run)).toBe(true);
+    expect(store.readForGeneration(ids.run, 2)?.submittedAt).toBeUndefined();
+
+    // Generation 2 completes before submitting output: wait must not return generation 1's output.
+    currentRuns()[0] = queuedRun({
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      version: 4 as never,
+      generation: 2 as never,
+      result: { text: "gen2" } as never,
+    });
+    const singleUntilOutput = await call(set, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(singleUntilOutput.result).toMatchObject({
+      status: "still-running",
+      lifecycleStatus: "completed",
+      awaitingOutput: true,
+    });
+
+    const multiUntilOutput = await call(set, {
+      operation: "wait",
+      runIds: [ids.run],
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(multiUntilOutput.result).toMatchObject({
+      status: "still-running",
+      settled: [],
+      pending: [ids.run],
+    });
+
+    // Submitting generation 2 output delivers only the new revision.
+    expect(store.submit(ids.run, JSON.stringify({ rev: 2 })).status).toBe("accepted");
+    const gen2Collected = await call(set, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(gen2Collected.result).toMatchObject({
+      status: "completed",
+      runId: ids.run,
+      generation: 2,
+      output: { rev: 2 },
+    });
+
+    // Even if generation advances externally without calling resetForGeneration, stale output is ignored.
+    currentRuns()[0] = queuedRun({
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      version: 6 as never,
+      generation: 3 as never,
+      result: { text: "gen3" } as never,
+    });
+    const externalUntilOutput = await call(set, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 10,
+    });
+    expect(externalUntilOutput.result).toMatchObject({
+      status: "still-running",
+      lifecycleStatus: "completed",
+      awaitingOutput: true,
+    });
+    const externalPlainWait = await call(set, {
+      operation: "wait",
+      runId: ids.run,
+      timeoutMs: 0,
+    });
+    expect(externalPlainWait.result).toMatchObject({
+      status: "completed",
+      runId: ids.run,
+      generation: 3,
+    });
+    expect(externalPlainWait.result).not.toHaveProperty("output");
   });
 });

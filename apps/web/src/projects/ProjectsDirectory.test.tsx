@@ -34,7 +34,7 @@ describe("ProjectsDirectory", () => {
     expect(within(directory).getByRole("button", { name: /Octant, Code Project/ })).toBeVisible();
   });
 
-  it("shows how many threads a Project holds instead of the word Available", () => {
+  it("shows where each Project lives and how many threads it holds, naming only a state that needs the person", () => {
     const project = {
       id: "20000000-0000-4000-8000-000000000003",
       name: "Harbor",
@@ -48,15 +48,29 @@ describe("ProjectsDirectory", () => {
       binding: { canonicalRoot: "/opaque/harbor" },
       codeAccessPersistence: "current-session",
     } as unknown as ProjectSummary;
+    const moved = {
+      ...project,
+      id: "20000000-0000-4000-8000-000000000004",
+      name: "Moved",
+      binding: { canonicalRoot: "/opaque/moved" },
+    } as unknown as ProjectSummary;
     render(
       <ProjectsDirectory
+        availabilityByProject={
+          new Map([[moved.id, { status: "unavailable", reason: "Folder moved" } as never]])
+        }
         onOpenProject={vi.fn()}
-        projects={[project]}
+        projects={[project, moved]}
         threadCountByProject={new Map([[String(project.id), 3]])}
       />,
     );
-    expect(screen.getByText("3 threads")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /^Harbor, Code Project/ }),
+    ).toHaveAccessibleDescription("/opaque/harbor 3 threads");
     expect(screen.queryByText("Available")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Moved, Code Project, Relink required" }),
+    ).toHaveAccessibleDescription("/opaque/moved · Relink required");
   });
 
   it("leaves the page through the same Back to workspace control as the other destinations", async () => {
@@ -89,7 +103,7 @@ describe("ProjectsDirectory icons", () => {
     name: "Plain",
   } as unknown as ProjectSummary;
 
-  it("shows a Project's own icon when the host has one and the folder glyph when it does not", async () => {
+  it("shows a Project's own icon when the host has one and its letter tile when it does not", async () => {
     URL.createObjectURL = vi.fn(() => "blob:harbor-icon");
     const fetcher = vi.fn(async (input: URL | RequestInfo) => {
       const hasIcon = String(input).includes(String(withIcon.id));
@@ -112,7 +126,7 @@ describe("ProjectsDirectory icons", () => {
 
     await waitFor(() => expect(container.querySelectorAll("img.project-icon")).toHaveLength(1));
     expect(container.querySelector("img.project-icon")).toHaveAttribute("src", "blob:harbor-icon");
-    expect(container.querySelectorAll("svg.octant-icon-folder")).toHaveLength(1);
+    expect(container.querySelectorAll(".project-tile")).toHaveLength(1);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });

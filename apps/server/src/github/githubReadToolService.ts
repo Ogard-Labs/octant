@@ -62,7 +62,7 @@ export const githubUpdateDefinition = {
   ...githubReadDefinition,
   description: githubReadDefinition.description.replace(
     "and it changes nothing on GitHub.",
-    "and it changes only issues linked to this thread: comment comments on one and close closes one as completed; below Full access each asks the person unless the Project allows it, and Plan refuses both.",
+    "and supports issue management: create files an issue (and links it), link/unlink/linked manage thread-linked issues, comment posts on an issue, and close closes one as completed. Plan refuses writes (linked is read-only); below Full access writes ask the person unless Project settings cover linked updates.",
   ),
   inputSchema: {
     ...githubReadDefinition.inputSchema,
@@ -76,18 +76,25 @@ export const githubUpdateDefinition = {
           "projects",
           "issue",
           "search",
+          "create",
           "comment",
           "close",
+          "link",
+          "unlink",
+          "linked",
           "help",
         ],
       },
-      body: { type: "string", minLength: 1, maxLength: 4096 },
+      title: { type: "string", minLength: 1, maxLength: 512 },
+      body: { type: "string", minLength: 1, maxLength: 16384 },
+      labels: { type: "array", items: { type: "string" } },
+      assignees: { type: "array", items: { type: "string" } },
     },
   },
 } as const;
 
 const GITHUB_UPDATE_HELP =
-  "comment takes number (an issue of this repository linked to this thread) and body (up to 4 KB; credential-shaped text is redacted) and posts under the person's GitHub name. close takes number and closes that linked issue as completed; nothing reopens, relabels or reassigns. Both reach only this thread's linked issues; Plan refuses them, Full access does not ask, and below it the person is asked unless the Project lets agents update linked issues and the thread has read no outside content.";
+  "create takes title and optional body, labels, and assignees to file a new GitHub issue in this repository and automatically link it to this thread. link and unlink take number to attach or detach a repository issue on this thread; linked lists issues linked to this thread (Plan-safe). comment takes number and body (up to 4 KB; credential-shaped text is redacted) and posts under the person's GitHub name. close takes number and closes the issue as completed. Plan refuses writes; below Full access writes ask the person (Project settings may skip asks on linked issues).";
 
 const GITHUB_READ_HELP = [
   "Every operation reads this Code Project's delivery repository; none takes a repository, host, or endpoint.",
@@ -119,6 +126,32 @@ export interface GithubIssueUpdatePort {
     readonly action:
       | { readonly kind: "set-state"; readonly state: string }
       | { readonly kind: "comment"; readonly body: string };
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  readonly create?: (input: {
+    readonly turnThread: CodeThread;
+    readonly current: CodeThread | undefined;
+    readonly issue: {
+      readonly forge: "github";
+      readonly owner: string;
+      readonly repository: string;
+      readonly title: string;
+      readonly body?: string;
+      readonly labels?: ReadonlyArray<string>;
+      readonly assignees?: ReadonlyArray<string>;
+    };
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  readonly link?: (input: {
+    readonly turnThread: CodeThread;
+    readonly current: CodeThread | undefined;
+    readonly issue: LinkedIssueRef;
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  readonly unlink?: (input: {
+    readonly turnThread: CodeThread;
+    readonly current: CodeThread | undefined;
+    readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
 }
@@ -191,11 +224,24 @@ export class GithubReadToolService {
         if (profileConstraint.status === "refused") {
           return failure("profile-tool-refused", profileConstraint.reason);
         }
-        const update =
-          context.issueUpdates === undefined ? undefined : parseGithubUpdateInput(inputJson);
-        if (update !== undefined && context.issueUpdates !== undefined) {
-          // A write is authorized on every call as a read of the same issue
-          // is: the thread must be live and the integration effective.
+        const management =
+          context.issueUpdates === undefined ? undefined : parseGithubManagementInput(inputJson);
+        if (management !== undefined && context.issueUpdates !== undefined) {
+          if (management.kind === "linked") {
+            const items = context.issueUpdates
+              .linked()
+              .filter(
+                (entry): entry is Extract<LinkedIssueRef, { readonly forge: "github" }> =>
+                  entry.forge === "github",
+              )
+              .map((entry) => ({
+                owner: entry.owner,
+                repository: entry.repository,
+                number: entry.number,
+                label: `${entry.owner}/${entry.repository}#${entry.number}`,
+              }));
+            return { result: { operation: "linked", issues: items }, isError: false };
+          }
           const writeDecision = decideGithubAgentRead({
             operation: "issues-read",
             mode: "code",
@@ -210,18 +256,54 @@ export class GithubReadToolService {
             return failure(writeDecision.code, writeDecision.remediation);
           }
           const repository = writeDecision.repository;
-          return context.issueUpdates.update({
-            turnThread: context.thread,
-            current,
-            issue: {
-              forge: "github",
-              owner: repository.owner,
-              repository: repository.name,
-              number: update.number,
-            },
-            action: update.action,
-            ...(signal === undefined ? {} : { signal }),
-          });
+          if (management.kind === "link" || management.kind === "unlink") {
+            const fn =
+              management.kind === "link" ? context.issueUpdates.link : context.issueUpdates.unlink;
+            if (fn === undefined) return failure("tool-unavailable");
+            return await fn({
+              turnThread: context.thread,
+              current,
+              issue: {
+                forge: "github",
+                owner: repository.owner,
+                repository: repository.name,
+                number: management.number,
+              },
+              ...(signal === undefined ? {} : { signal }),
+            });
+          }
+          if (management.kind === "create") {
+            if (context.issueUpdates.create === undefined) return failure("tool-unavailable");
+            return context.issueUpdates.create({
+              turnThread: context.thread,
+              current,
+              issue: {
+                forge: "github",
+                owner: repository.owner,
+                repository: repository.name,
+                title: management.title,
+                ...(management.body === undefined ? {} : { body: management.body }),
+                ...(management.labels === undefined ? {} : { labels: management.labels }),
+                ...(management.assignees === undefined ? {} : { assignees: management.assignees }),
+              },
+              ...(signal === undefined ? {} : { signal }),
+            });
+          }
+          if (management.kind === "update") {
+            return context.issueUpdates.update({
+              turnThread: context.thread,
+              current,
+              issue: {
+                forge: "github",
+                owner: repository.owner,
+                repository: repository.name,
+                number: management.number,
+              },
+              action: management.action,
+              ...(signal === undefined ? {} : { signal }),
+            });
+          }
+          return failure("invalid-github-input");
         }
         const input = parseGithubReadInput(inputJson);
         if (input === undefined) return failure("invalid-github-input");
@@ -472,10 +554,20 @@ function threadAuthority(
   return "current";
 }
 
-function parseGithubUpdateInput(
-  value: string,
-): { readonly number: number; readonly action: IssueUpdateAction } | undefined {
-  if (Buffer.byteLength(value, "utf8") > 2 * MAX_TOOL_INPUT_BYTES) return undefined;
+type GithubManagementInput =
+  | { readonly kind: "linked" }
+  | { readonly kind: "link" | "unlink"; readonly number: number }
+  | {
+      readonly kind: "create";
+      readonly title: string;
+      readonly body?: string;
+      readonly labels?: ReadonlyArray<string>;
+      readonly assignees?: ReadonlyArray<string>;
+    }
+  | { readonly kind: "update"; readonly number: number; readonly action: IssueUpdateAction };
+
+function parseGithubManagementInput(value: string): GithubManagementInput | undefined {
+  if (Buffer.byteLength(value, "utf8") > 5 * MAX_TOOL_INPUT_BYTES) return undefined;
   let parsed: unknown;
   try {
     parsed = JSON.parse(value);
@@ -485,13 +577,53 @@ function parseGithubUpdateInput(
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
   const record: Record<string, unknown> = { ...parsed };
   const { operation, number } = record;
+  if (operation === "linked") {
+    return Object.keys(record).length === 1 ? { kind: "linked" } : undefined;
+  }
+  if (operation === "link" || operation === "unlink") {
+    if (Object.keys(record).some((key) => key !== "operation" && key !== "number")) {
+      return undefined;
+    }
+    if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) return undefined;
+    return { kind: operation, number };
+  }
+  if (operation === "create") {
+    const allowed = ["operation", "title", "body", "labels", "assignees"];
+    if (Object.keys(record).some((key) => !allowed.includes(key))) return undefined;
+    if (typeof record.title !== "string" || record.title.trim().length === 0) return undefined;
+    if (record.body !== undefined && typeof record.body !== "string") return undefined;
+    if (
+      record.labels !== undefined &&
+      (!Array.isArray(record.labels) || !record.labels.every((entry) => typeof entry === "string"))
+    ) {
+      return undefined;
+    }
+    if (
+      record.assignees !== undefined &&
+      (!Array.isArray(record.assignees) ||
+        !record.assignees.every((entry) => typeof entry === "string"))
+    ) {
+      return undefined;
+    }
+    return {
+      kind: "create",
+      title: record.title,
+      ...(typeof record.body === "string" ? { body: record.body } : {}),
+      ...(Array.isArray(record.labels) ? { labels: record.labels as ReadonlyArray<string> } : {}),
+      ...(Array.isArray(record.assignees)
+        ? { assignees: record.assignees as ReadonlyArray<string> }
+        : {}),
+    };
+  }
   if (operation !== "comment" && operation !== "close") return undefined;
   const allowed = operation === "close" ? ["operation", "number"] : ["operation", "number", "body"];
   if (Object.keys(record).some((key) => !allowed.includes(key))) return undefined;
   if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) return undefined;
-  if (operation === "close") return { number, action: { kind: "set-state", state: "closed" } };
+  if (operation === "close") {
+    return { kind: "update", number, action: { kind: "set-state", state: "closed" } };
+  }
   return typeof record.body === "string"
-    ? { number, action: { kind: "comment", body: record.body } }
+    ? { kind: "update", number, action: { kind: "comment", body: record.body } }
     : undefined;
 }
 

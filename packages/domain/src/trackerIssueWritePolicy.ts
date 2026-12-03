@@ -96,10 +96,16 @@ export function decideAgentIssueUpdate(input: {
   readonly linked: ReadonlyArray<LinkedIssueRef>;
   readonly projectAllowsUpdates: boolean;
   readonly readOutsideContent: boolean;
+  /** When true, allows updating an unlinked issue in the bound repo/team (always asking below Full access). */
+  readonly allowUnlinked?: boolean;
 }): AgentIssueUpdateDecision {
   if (input.posture === "plan") return { decision: "refuse", reason: "plan" };
-  if (!input.linked.some((linked) => sameLinkedIssue(linked, input.issue))) {
-    return { decision: "refuse", reason: "not-linked" };
+  const isLinked = input.linked.some((linked) => sameLinkedIssue(linked, input.issue));
+  if (!isLinked) {
+    if (input.allowUnlinked !== true) {
+      return { decision: "refuse", reason: "not-linked" };
+    }
+    return input.posture === "full-access" ? { decision: "write" } : { decision: "ask" };
   }
   const comment = decidePullRequestComment({
     fullAccess: input.posture === "full-access",

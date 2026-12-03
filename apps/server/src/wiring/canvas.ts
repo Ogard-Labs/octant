@@ -1561,6 +1561,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     artifactLibraryService,
     artifactMirrorRoutes,
     canvasAgentToolPort,
+    canvasPreviewRenderer,
     canvasChoiceAnswerService,
     canvasCommentService,
     canvasNetworkAccess,

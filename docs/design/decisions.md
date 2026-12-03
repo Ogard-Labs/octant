@@ -811,7 +811,7 @@ A Code thread's agent reads its Project's delivery repository through one family
 
 - The host fixes the repository to the thread's delivery target; no input names a repository or host.
 - Every call re-checks the thread's authority; reads change nothing on GitHub.
-- On a thread linked to issues it may comment on and close a linked issue of the delivery repository. Plan refuses, below Full access it asks unless the Project's switch allows it on a thread that read no outside content, and a write fails closed without issue-write permission on the repository (maintainer decision, 2026-11-26).
+- A Code thread's `octant_github` may read, create, comment on, close, link, and unlink issues of the delivery repository. Plan refuses writes; Full access does not ask; below Full access writes ask unless the Project switch allows them without outside content, failing closed without repository write permission.
 - Every cut is stated, and a size outside bounds is refused, not clamped.
 - A read is journaled as outside content before the model sees it, and withheld when it cannot be.
 
@@ -824,7 +824,7 @@ A host may connect more than one Linear account, and a Work or Code Project may 
 - Each connected Linear account keeps its own vault secret id, isolated plugin runtime, origin-pinned `authorizedFetch` (`https://api.linear.app` only), and per-account routine `connectionRevision` indexed in `integrations/linear-accounts.json` (`0600`); failed identity or index writes delete newly stored secrets and a damaged index fails closed (maintainer decision, 2026-11-28).
 - Existing single-account hosts migrate lazily with `legacyRef` without moving tokens or making startup calls; omitting `accountRef` resolves only to `legacyRef` and never falls back to another account.
 - Only a local window sets or clears a Project binding, journaled on `project.linear-target-changed@1` with optional `accountRef`.
-- `octant_linear` uses the Project's bound account (never a model-supplied account), writes only to the thread's linked issues, stays inside the bound scope, and journals outside content before returning data.
+- `octant_linear` uses the Project's bound account (never a model-supplied account), reads, creates, updates, comments on, links, and unlinks issues inside the bound scope, and journals outside content before returning data.
 - A Code thread is linked to the issue it was created from and to the issues the person links; links change only from a local window or a host-person-paired device (maintainer decision, 2026-11-26).
 - Under the Project's Keep linked issues up to date switch, off by default, the host moves linked issues forward to In Progress, In Review and Done, never backwards, and host-started turns move nothing. Every write attempt is journaled, and a token without write access fails closed.
 - A live check against a Linear workspace with write access, a real GitHub issue, and two real Linear workspaces (revoking one while the other keeps reading) is a maintainer check still owed.

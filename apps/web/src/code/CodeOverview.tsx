@@ -397,14 +397,16 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
       />
     </>
   );
-  // On the Project page (no quick start) the planner and Starting workers are
-  // the side column's cards. The page floats them beside the list, and a float
-  // sits no higher than the content before it, so they come first in the source.
+  // On the Project page (no quick start) the planner, Starting workers and Show
+  // workers are one card in the side column, a section each. The page floats
+  // it beside the list, and a float sits no higher than the content before it,
+  // so it comes first in the source. As three cards of their own they read as
+  // three loose boxes under the Repository card (December 2026).
   const sideFirst = props.showQuickStart === false;
 
   return (
     <section aria-label="Code Project Overview" className="code-project-overview">
-      {sideFirst ? side : null}
+      {sideFirst ? <div className="code-project-overview__side">{side}</div> : null}
       {sessions}
       {sideFirst ? null : side}
       {props.showQuickStart === false ? null : (
@@ -629,8 +631,15 @@ function CodeProjectThreadRow(props: {
         ) : null}
         {pinned ? <span className="tag">Pinned</span> : null}
       </div>
+      {/* On the Project page the disclosure is a chevron at the row's end, so
+          a thread is two lines, not three with "Details" under every one. */}
       {detail.length === 0 ? null : (
-        <OctantCollapsible className="code-project-thread__more" summary="Details">
+        <OctantCollapsible
+          chevron="end"
+          className="code-project-thread__more"
+          summary={<span className="code-project-thread__more-label">Details</span>}
+          summaryProps={{ "aria-label": `Details for ${row.title}`, title: "Details" }}
+        >
           <dl className="kv">
             {detail.map((fact) => (
               <Fragment key={fact.label}>

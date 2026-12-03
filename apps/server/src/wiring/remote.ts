@@ -432,6 +432,7 @@ export type RemoteDependencies = {
     | "heldSecretValues"
     | "hubPushHandoffSlot"
     | "webhookEventSourceSlot"
+    | "webhookEndpointSlot"
     | "pushNotificationTokenStore"
     | "pushSenderService"
   > &
@@ -536,6 +537,7 @@ export function wireRemote(deps: RemoteDependencies) {
     octantInstructions,
     hubPushHandoffSlot,
     webhookEventSourceSlot,
+    webhookEndpointSlot,
     pairedMergeUnlockSlot,
     hubActScopeSlot,
     nativeHarnessSessions,
@@ -1512,6 +1514,19 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   webhookEventSourceSlot.bind(spokeWebhooks.eventSources());
+  webhookEndpointSlot.bind({
+    view: () => spokeWebhooks.view(),
+    create: (input) => spokeWebhooks.create(input),
+    remove: (endpointId) => spokeWebhooks.remove(endpointId),
+    publicOrigin: () =>
+      hubService.status().enabled
+        ? hubPublicOrigin(
+            hubStateStore.load(),
+            hubService.hubMemberId(),
+            publicEntrance.funnelName(),
+          )
+        : undefined,
+  });
   // Visitor links (decisions H31 and H32): the spoke that owns a thread signs
   // each link and decides every fetch; the acting hub checks the grant and the
   // browser's proof, then asks the spoke. Send taints the thread as the
