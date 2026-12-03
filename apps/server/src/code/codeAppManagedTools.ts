@@ -23,7 +23,7 @@ import {
   browserToolResult,
   landHeldDownloads,
   browserToolWantsScreenshot,
-  parseBrowserToolInput,
+  parseBrowserToolInputDetailed,
   askWhilePageLives,
   admitBrowserPageToolCall,
   browserPageToolCallArguments,
@@ -32,6 +32,7 @@ import {
   takenBack,
   heldWhileQueued,
   isBrowserToolFlowInput,
+  isBrowserToolRecordingInput,
   runBrowserToolSteps,
   runRecordedBrowserCall,
   signInPageRefusal,
@@ -806,12 +807,11 @@ export function createCodeAppManagedTools(options: CodeAppManagedToolsOptions): 
         : withRoutineBrowserProfiles({
             privateTools: {
               definitions: [BROWSER_TOOL_DEFINITION],
-              execute: ({ inputJson, signal }) =>
-                browserTool(
-                  options,
-                  parseBrowserToolInput(inputJson, { allowProfile: true }),
-                  signal,
-                ),
+              execute: async ({ inputJson, signal }) => {
+                const parsed = parseBrowserToolInputDetailed(inputJson, { allowProfile: true });
+                if (!parsed.ok) return failure("invalid-browser-input", parsed.message);
+                return browserTool(options, parsed.input, signal);
+              },
             },
             profileTools: options.delegatedBrowserTools,
           });
@@ -848,13 +848,13 @@ export function createCodeAppManagedTools(options: CodeAppManagedToolsOptions): 
         return failure("profile-tool-refused", profileFailure);
       }
       if (name === CODE_BROWSER_TOOL_NAME && routineBrowser !== undefined) {
-        const operation = parseBrowserToolInput(inputJson, {
+        const parsed = parseBrowserToolInputDetailed(inputJson, {
           allowProfile: true,
           allowUploadPermission: true,
           allowDownloadPermission: true,
         });
-        if (operation === undefined) return failure("invalid-browser-input");
-        const refused = browserAuthorityFailure(options, operation.operation);
+        if (!parsed.ok) return failure("invalid-browser-input", parsed.message);
+        const refused = browserAuthorityFailure(options, parsed.input.operation);
         if (refused !== undefined) return failure(refused);
         return routineBrowser.execute({
           name,
@@ -863,11 +863,9 @@ export function createCodeAppManagedTools(options: CodeAppManagedToolsOptions): 
         });
       }
       if (name === CODE_BROWSER_TOOL_NAME && options.browser !== undefined) {
-        return browserTool(
-          options,
-          parseBrowserToolInput(inputJson, { allowProfile: true }),
-          signal,
-        );
+        const parsed = parseBrowserToolInputDetailed(inputJson, { allowProfile: true });
+        if (!parsed.ok) return failure("invalid-browser-input", parsed.message);
+        return browserTool(options, parsed.input, signal);
       }
       // The device tools decide per operation: reads run under any posture,
       // effects ask the person under an approval-gated one. See
@@ -1947,6 +1945,9 @@ async function browserTool(
       runBrowserToolSteps(input.steps, (step) => browserTool(options, step, signal, replaying));
     return input.record === true ? runRecordedBrowserCall(batch, record) : batch();
   }
+  if (isBrowserToolRecordingInput(input)) {
+    return record(input.operation);
+  }
   const browser = options.browser;
   const threadId = browserThreadIdOf(options);
   const flows = browser.snapshotRefs === undefined ? undefined : options.browserFlows;
@@ -2031,6 +2032,44 @@ async function browserToolOne(
   if (snapshot.waitingForPerson !== undefined) {
     return heldForPersonAnswer(snapshot.waitingForPerson);
   }
+  if (input.operation === "status") {
+    const current = browser.inspectThread(options.windowId, threadId);
+    const active = current.context?.state === "active" ? current.context : undefined;
+    let tabs: ReadonlyArray<unknown> | undefined;
+    if (active !== undefined) {
+      const listRequest = browserToolAction({ operation: "tab-list" }, active);
+      if (listRequest !== undefined) {
+        const listed = await browser.act({
+          windowId: options.windowId,
+          threadId,
+          request: listRequest,
+          capturedBy: "agent",
+        });
+        tabs = listed.observation?.tabs;
+      }
+    }
+    return {
+      result: {
+        open: active !== undefined,
+        status: current.status,
+        ...(active?.presentation === undefined ? {} : { presentation: active.presentation }),
+        ...(active === undefined ? {} : { profile: active.policy.profile?.kind ?? "private" }),
+        ...(current.waitingForPerson === undefined
+          ? {}
+          : { waitingForPerson: current.waitingForPerson }),
+        ...(current.observation?.url === undefined ? {} : { url: current.observation.url }),
+        ...(current.observation?.title === undefined ? {} : { title: current.observation.title }),
+        ...(current.observation?.viewport === undefined
+          ? {}
+          : { viewport: current.observation.viewport }),
+        ...(current.observation?.revision === undefined
+          ? {}
+          : { observationRevision: current.observation.revision }),
+        ...(tabs === undefined ? {} : { tabs }),
+      },
+      isError: false,
+    };
+  }
   if (input.operation === "run-script") {
     const refusal = currentThreadIdentityFailure(options);
     if (refusal !== undefined) return failure(refusal);
@@ -2040,8 +2079,7 @@ async function browserToolOne(
     )
       return failure("script-needs-a-local-person");
     const context = snapshot.context;
-    if (context?.state !== "active" || context.presentation !== "native-live")
-      return failure("script-needs-the-app-browser");
+    if (context?.state !== "active") return failure("script-needs-the-app-browser");
     const run = options.browser.runScript;
     if (run === undefined) return failure("script-unavailable");
     const posture = currentPosture(options);
@@ -2082,7 +2120,9 @@ async function browserToolOne(
         profile,
         expectedUrl,
         source: input.source,
-        expectedObservationRevision: input.expectedObservationRevision,
+        ...(input.expectedObservationRevision === undefined
+          ? {}
+          : { expectedObservationRevision: input.expectedObservationRevision }),
         bindingIsCurrent: scriptBindingIsCurrent,
         callerIsCurrent,
         observe: () => options.browser?.inspectThread(options.windowId, threadId).observation,
@@ -2099,7 +2139,12 @@ async function browserToolOne(
       threadId,
       contextId: context.contextId,
       source: input.source,
-      expectedObservationRevision: input.expectedObservationRevision,
+      ...(input.expectedObservationRevision === undefined
+        ? {}
+        : { expectedObservationRevision: input.expectedObservationRevision }),
+      ...(input.awaitPromise === undefined ? {} : { awaitPromise: input.awaitPromise }),
+      ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
+      ...(posture === "full-access" && input.mainWorld === true ? { mainWorld: true } : {}),
       turnExecutionPolicy: currentPosture(options),
       callerIsCurrent,
       ...(scriptPermissionIsCurrent === undefined ? {} : { scriptPermissionIsCurrent }),

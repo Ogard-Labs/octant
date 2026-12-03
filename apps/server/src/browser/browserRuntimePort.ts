@@ -272,6 +272,11 @@ export type BrowserRuntimeAction = Pick<BrowserActionRequest, "kind"> &
       | "auditKind"
       | "dialog"
       | "pageTool"
+      | "button"
+      | "clickCount"
+      | "pixelPoint"
+      | "clear"
+      | "values"
     >
   > & {
     /**

@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { crc32 } from "@octant/domain";
-import type { BrowserActionRequest, BrowserContextId } from "@octant/contracts";
+import {
+  MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
+  type BrowserActionRequest,
+  type BrowserContextId,
+} from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   PlaywrightBrowserRuntime,
@@ -619,7 +623,7 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(pages[0]!.screenshot).toHaveBeenCalledOnce();
     expect(pages[0]!.screenshot).toHaveBeenCalledWith({
       type: "jpeg",
-      quality: 35,
+      quality: 85,
       scale: "css",
     });
     expect(observed.screenshotDataUrl).toBe("data:image/jpeg;base64,AQID");
@@ -628,43 +632,52 @@ describe("PlaywrightBrowserRuntime", () => {
   it("recompresses screenshots against the provider-visible data URL envelope", async () => {
     const { pages, runtime } = harness();
     vi.mocked(pages[0]!.screenshot)
-      .mockResolvedValueOnce(new Uint8Array(42 * 1024))
-      .mockResolvedValueOnce(new Uint8Array(30 * 1024));
+      .mockResolvedValueOnce(new Uint8Array(1_200 * 1024))
+      .mockResolvedValueOnce(new Uint8Array(400 * 1024));
     await runtime.createContext(firstId, policy, new AbortController().signal);
 
     const observed = await runtime.act(firstId, action("screenshot"), new AbortController().signal);
 
     expect(pages[0]!.screenshot).toHaveBeenNthCalledWith(1, {
       type: "jpeg",
-      quality: 35,
+      quality: 85,
       scale: "css",
     });
     expect(pages[0]!.screenshot).toHaveBeenNthCalledWith(2, {
       type: "jpeg",
-      quality: 8,
+      quality: 65,
       scale: "css",
     });
-    expect(observed.screenshotDataUrl?.length).toBeLessThanOrEqual(54 * 1024);
+    expect(observed.screenshotDataUrl?.length).toBeLessThanOrEqual(
+      MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
+    );
   });
 
-  it("shrinks an oversized screenshot before giving up the shared envelope", async () => {
+  it("shrinks an oversized screenshot and restores the page viewport afterwards", async () => {
     const { pages, runtime } = harness();
     vi.mocked(pages[0]!.screenshot)
-      .mockResolvedValueOnce(new Uint8Array(48 * 1024))
-      .mockResolvedValueOnce(new Uint8Array(44 * 1024))
-      .mockResolvedValueOnce(new Uint8Array(30 * 1024));
+      .mockResolvedValueOnce(new Uint8Array(1_300 * 1024))
+      .mockResolvedValueOnce(new Uint8Array(1_250 * 1024))
+      .mockResolvedValueOnce(new Uint8Array(1_200 * 1024))
+      .mockResolvedValueOnce(new Uint8Array(400 * 1024));
     await runtime.createContext(firstId, policy, new AbortController().signal);
 
     const observed = await runtime.act(firstId, action("screenshot"), new AbortController().signal);
 
-    expect(observed.screenshotDataUrl?.length).toBeLessThanOrEqual(54 * 1024);
+    expect(observed.screenshotDataUrl?.length).toBeLessThanOrEqual(
+      MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
+    );
     expect(pages[0]!.setViewportSize).toHaveBeenNthCalledWith(1, {
       width: 960,
       height: 540,
     });
-    expect(pages[0]!.viewportSize()).toEqual({ width: 960, height: 540 });
-    expect(observed.viewport).toEqual({ width: 960, height: 540 });
-    expect(pages[0]!.screenshot).toHaveBeenCalledTimes(3);
+    expect(pages[0]!.setViewportSize).toHaveBeenNthCalledWith(2, {
+      width: 1280,
+      height: 720,
+    });
+    expect(pages[0]!.viewportSize()).toEqual({ width: 1280, height: 720 });
+    expect(observed.viewport).toEqual({ width: 1280, height: 720 });
+    expect(pages[0]!.screenshot).toHaveBeenCalledTimes(4);
   });
 
   it("suppresses provider-visible evidence when any frame contains a sensitive field", async () => {

@@ -98,7 +98,7 @@ describe("RoutingBrowserRuntime", () => {
     ).toThrow("stale or unknown");
     expect(headless.createContext).not.toHaveBeenCalled();
   });
-  it("refuses native-only control for a headless fallback instead of borrowing the native owner's page", async () => {
+  it("routes page scripts to the owning headless backend while refusing native-only paired control", async () => {
     const native = runtime();
     native.available.mockResolvedValue(false);
     const headless = runtime("headless");
@@ -112,11 +112,11 @@ describe("RoutingBrowserRuntime", () => {
       expectedUrl: "https://example.com/",
     });
     expect(await router.runPageScript(command, new AbortController().signal)).toMatchObject({
-      status: "refused",
-      effect: "none",
+      status: "completed",
+      effect: "possible",
     });
     expect(native.runPageScript).not.toHaveBeenCalled();
-    expect(headless.runPageScript).not.toHaveBeenCalled();
+    expect(headless.runPageScript).toHaveBeenCalledOnce();
     expect(
       await router.pairedControl(
         decodePairedBrowserNativeCommand({ operation: "inspect", contextId, owner }),

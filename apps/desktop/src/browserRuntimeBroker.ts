@@ -741,6 +741,11 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
     "downloadLimits",
     "pageTool",
     "startedBy",
+    "button",
+    "clickCount",
+    "pixelPoint",
+    "clear",
+    "values",
   ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (!(BrowserActionKind.literals as ReadonlyArray<unknown>).includes(value.kind)) return false;
@@ -749,6 +754,23 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
       (typeof value.target === "string" && value.target.length <= 4096)) &&
     (value.value === undefined ||
       (typeof value.value === "string" && value.value.length <= 65_536)) &&
+    (value.button === undefined ||
+      value.button === "left" ||
+      value.button === "right" ||
+      value.button === "middle") &&
+    (value.clickCount === undefined ||
+      (Number.isInteger(value.clickCount) &&
+        (value.clickCount as number) >= 1 &&
+        (value.clickCount as number) <= 3)) &&
+    (value.pixelPoint === undefined || isPixelPoint(value.pixelPoint)) &&
+    (value.clear === undefined || typeof value.clear === "boolean") &&
+    (value.values === undefined ||
+      (Array.isArray(value.values) &&
+        value.values.length >= 1 &&
+        value.values.length <= 64 &&
+        value.values.every(
+          (entry) => typeof entry === "string" && entry.length >= 1 && entry.length <= 1024,
+        ))) &&
     (value.point === undefined || isViewportPoint(value.point)) &&
     (value.deltaX === undefined || isBoundedDelta(value.deltaX)) &&
     (value.deltaY === undefined || isBoundedDelta(value.deltaY)) &&
@@ -831,6 +853,21 @@ function isExpectedElement(value: unknown): value is { role: string; name: strin
     value.role.length <= 64 &&
     typeof value.name === "string" &&
     value.name.length <= 512
+  );
+}
+
+function isPixelPoint(value: unknown): value is { readonly x: number; readonly y: number } {
+  return (
+    isRecord(value) &&
+    Object.keys(value).every((key) => key === "x" || key === "y") &&
+    typeof value.x === "number" &&
+    Number.isFinite(value.x) &&
+    value.x >= 0 &&
+    value.x <= 8192 &&
+    typeof value.y === "number" &&
+    Number.isFinite(value.y) &&
+    value.y >= 0 &&
+    value.y <= 8192
   );
 }
 

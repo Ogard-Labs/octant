@@ -4,7 +4,7 @@ import {
   onThisComputerOrNetwork,
   refusesPageNavigation,
 } from "@octant/host-runtime";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   awaitQuietPage,
   BrowserRecordingFrames,
@@ -48,6 +48,17 @@ import type {
   BrowserEmulationReport,
 } from "@octant/contracts/browser-automation";
 import {
+  DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
+  MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES,
+  MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES,
+  MAX_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
+  decodeBrowserPageScriptPlanId,
+  type BrowserPageScriptNativeCommand,
+  type BrowserPageScriptPlanId,
+  type BrowserPageScriptPreparation,
+  type BrowserPageScriptReceipt,
+} from "@octant/contracts/browser-page-script";
+import {
   DEFAULT_BROWSER_WAIT_MS,
   MAX_BROWSER_AUDIT_FINDINGS_PER_RULE,
   MAX_BROWSER_RECORDING_EDGE,
@@ -86,14 +97,27 @@ import type { ProviderProcessStartedListener } from "../providers/providerRuntim
 
 export interface PlaywrightPagePort {
   goto(url: string): Promise<unknown>;
-  click(selector: string): Promise<unknown>;
+  click(
+    selector: string,
+    options?: {
+      readonly button?: "left" | "right" | "middle";
+      readonly clickCount?: number;
+    },
+  ): Promise<unknown>;
   fill(selector: string, value: string): Promise<unknown>;
   hover(selector: string): Promise<unknown>;
-  selectOption(selector: string, value: string): Promise<unknown>;
+  selectOption(selector: string, value: string | ReadonlyArray<string>): Promise<unknown>;
   dragAndDrop(source: string, target: string): Promise<unknown>;
   setInputFiles(selector: string, files: ReadonlyArray<string>): Promise<unknown>;
   readonly mouse: {
-    click(x: number, y: number): Promise<unknown>;
+    click(
+      x: number,
+      y: number,
+      options?: {
+        readonly button?: "left" | "right" | "middle";
+        readonly clickCount?: number;
+      },
+    ): Promise<unknown>;
     wheel(deltaX: number, deltaY: number): Promise<unknown>;
   };
   readonly keyboard: {
@@ -145,7 +169,10 @@ export interface PlaywrightPagePort {
   /** The page closed; the navigation guard's protocol session ends with it. */
   on?(event: "close", listener: () => void): void;
   locator(selector: string): {
-    evaluate<T>(expression: (element: Element) => T): Promise<T>;
+    evaluate<T, Argument = void>(
+      expression: (element: Element, argument: Argument) => T,
+      argument?: Argument,
+    ): Promise<T>;
     waitFor(options?: { readonly timeout: number }): Promise<void>;
   };
   /** Optional, like the event listeners: a test double need not model loading. */
@@ -353,6 +380,8 @@ interface OwnedRuntimeContext {
    * dialog of a later action.
    */
   dialogAnswer: BrowserDialogAnswer | undefined;
+  /** One-shot dialog answer pre-armed by an explicit `dialog` action. */
+  armedDialogAnswer: BrowserDialogAnswer | undefined;
   failedRequests: Array<{ url: string; method?: string; failure: string; seq: number }>;
   /**
    * Pages already carrying diagnostic listeners.
@@ -421,6 +450,20 @@ export const DEFAULT_BROWSER_EXECUTABLE_CANDIDATES = [
 export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   readonly #options: PlaywrightBrowserRuntimeOptions;
   readonly #contexts = new Map<BrowserContextId, OwnedRuntimeContext>();
+  readonly #preparedScripts = new Map<
+    BrowserPageScriptPlanId,
+    {
+      readonly contextId: BrowserContextId;
+      readonly ownerKey: string;
+      readonly page: PlaywrightPagePort;
+      readonly expectedUrl: string;
+      readonly source: string;
+      readonly awaitPromise: boolean;
+      readonly timeoutMs: number;
+      readonly expiresAt: number;
+      readonly timer: ReturnType<typeof setTimeout>;
+    }
+  >();
   /** Measures the browser's one download folder for every context; see the class. */
   readonly #downloadWatch: DownloadFolderWatch;
   readonly #emulation = new WeakMap<PlaywrightPagePort, PageEmulation>();
@@ -486,6 +529,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       diagnosticSeq: 0,
       dialogs: [],
       dialogAnswer: undefined,
+      armedDialogAnswer: undefined,
       failedRequests: [],
       instrumentedPages: new WeakSet(),
       downloads: new PlaywrightDownloadHold(this.#downloadWatch),
@@ -570,7 +614,14 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           this.#adoptTab(owned, candidate);
           return;
         }
-        if (candidate !== owned.page) void candidate.close().catch(() => undefined);
+        if (candidate !== owned.page) {
+          if (owned.tabs.length < owned.maxTabs) {
+            this.#adoptTab(owned, candidate);
+            owned.page = candidate;
+            return;
+          }
+          void candidate.close().catch(() => undefined);
+        }
       });
       // The document guard must be live before the page may be driven; a
       // context whose first tab cannot be guarded is no context.
@@ -581,6 +632,255 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     } catch (error) {
       await context.close().catch(() => undefined);
       throw error;
+    }
+  }
+
+  async runPageScript(
+    command: BrowserPageScriptNativeCommand,
+    signal: AbortSignal,
+  ): Promise<BrowserPageScriptPreparation> {
+    const ownerKey = JSON.stringify([
+      command.contextId,
+      command.owner.windowId,
+      command.owner.threadId,
+    ]);
+    if (command.operation === "cancel") {
+      const plan = this.#preparedScripts.get(command.planId);
+      if (plan?.ownerKey === ownerKey) {
+        clearTimeout(plan.timer);
+        this.#preparedScripts.delete(command.planId);
+        return { status: "cancelled", effect: "none" };
+      }
+      return { status: "refused", effect: "none" };
+    }
+    const owned = this.#contexts.get(command.contextId);
+    const page = owned?.page;
+    if (owned === undefined || page === undefined || signal.aborted) {
+      return { status: "refused", effect: "none", reason: "stale" };
+    }
+    const currentUrl =
+      page.url() === "" || page.url() === "about:blank"
+        ? "about:blank"
+        : bounded(redactedBrowserUrl(page.url()), 4096);
+    if (!originAllowed(page.url(), owned.allowedOrigins)) {
+      return { status: "refused", effect: "none", reason: "stale" };
+    }
+    if (command.requiresClearPage === true) {
+      if (page.frames().length > 1 || (await sensitiveDocument(page))) {
+        return { status: "refused", effect: "none", reason: "credential-or-frame-protected" };
+      }
+    }
+    if (command.operation === "prepare") {
+      if (
+        currentUrl !== command.expectedUrl ||
+        Buffer.byteLength(command.source, "utf8") > MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES ||
+        this.#preparedScripts.size >= 32
+      ) {
+        return { status: "refused", effect: "none", reason: "stale" };
+      }
+      const planId = decodeBrowserPageScriptPlanId(randomUUID());
+      const timer = setTimeout(() => this.#preparedScripts.delete(planId), 5_000);
+      timer.unref();
+      const timeoutMs =
+        command.timeoutMs === undefined
+          ? DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS
+          : Math.max(50, Math.min(MAX_BROWSER_PAGE_SCRIPT_TIMEOUT_MS, command.timeoutMs));
+      this.#preparedScripts.set(planId, {
+        contextId: command.contextId,
+        ownerKey,
+        page,
+        expectedUrl: page.url(),
+        source: command.source,
+        awaitPromise: command.awaitPromise !== false,
+        timeoutMs,
+        expiresAt: performance.now() + 5_000,
+        timer,
+      });
+      return { status: "prepared", planId };
+    }
+    const plan = this.#preparedScripts.get(command.planId);
+    if (
+      plan === undefined ||
+      plan.ownerKey !== ownerKey ||
+      plan.contextId !== command.contextId ||
+      plan.page !== page ||
+      plan.expectedUrl !== page.url() ||
+      performance.now() >= plan.expiresAt
+    ) {
+      if (plan !== undefined) {
+        clearTimeout(plan.timer);
+        this.#preparedScripts.delete(command.planId);
+      }
+      return { status: "refused", effect: "none", reason: "stale" };
+    }
+    clearTimeout(plan.timer);
+    this.#preparedScripts.delete(command.planId);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const evaluated = page.evaluate(
+        async (arg: {
+          readonly source: string;
+          readonly awaitPromise: boolean;
+          readonly maxBytes: number;
+        }): Promise<string> => {
+          const stringify = JSON.stringify;
+          const keys = Object.keys;
+          const descriptor = Object.getOwnPropertyDescriptor;
+          const prototype = Object.getPrototypeOf;
+          const create = Object.create;
+          const finite = Number.isFinite;
+          const min = Math.min;
+          const objectPrototype = Object.prototype;
+          const arrayPrototype = Array.prototype;
+          const isArray = Array.isArray;
+          const encode = (text: string) => new TextEncoder().encode(text).length;
+          const serialize = (value: unknown): string => {
+            const seen = new WeakSet<object>();
+            let remaining = 56_000;
+            let nodes = 0;
+            let truncated = false;
+            let unsupported = false;
+            const visit = (current: unknown, depth: number): unknown => {
+              if (++nodes > 1024 || depth > 8) {
+                truncated = true;
+                return "[limit]";
+              }
+              if (current === undefined) return undefined;
+              if (current === null || typeof current === "boolean") return current;
+              if (typeof current === "number") return finite(current) ? current : "[nonfinite]";
+              if (typeof current === "string") {
+                const text = current.slice(0, min(remaining, 32_768));
+                remaining -= text.length;
+                if (text.length !== current.length) truncated = true;
+                return text;
+              }
+              if (typeof current !== "object") {
+                unsupported = true;
+                return "[unsupported]";
+              }
+              const proto = prototype(current);
+              if (proto !== objectPrototype && proto !== arrayPrototype && proto !== null) {
+                unsupported = true;
+                return "[unsupported-object]";
+              }
+              if (seen.has(current)) return "[cycle]";
+              seen.add(current);
+              if (isArray(current)) {
+                const out: unknown[] = [];
+                for (let i = 0; i < current.length && i < 256 && remaining > 0; i += 1) {
+                  const field = descriptor(current, String(i));
+                  if (field === undefined) {
+                    out.push(null);
+                    continue;
+                  }
+                  if (Object.prototype.hasOwnProperty.call(field, "value")) {
+                    const item = visit(field.value, depth + 1);
+                    out.push(item === undefined ? null : item);
+                  } else {
+                    unsupported = true;
+                    out.push("[accessor]");
+                  }
+                }
+                if (current.length > 256 || remaining <= 0) truncated = true;
+                return out;
+              }
+              const names = keys(current);
+              const output = create(null) as Record<string, unknown>;
+              for (let i = 0; i < names.length && i < 128 && remaining > 0; i += 1) {
+                const key = names[i] ?? "";
+                const shortKey = key.slice(0, min(remaining, 256));
+                remaining -= shortKey.length;
+                if (shortKey.length !== key.length) truncated = true;
+                if (Object.prototype.hasOwnProperty.call(output, shortKey)) {
+                  truncated = true;
+                  continue;
+                }
+                const field = descriptor(current, key);
+                if (field === undefined) continue;
+                if (Object.prototype.hasOwnProperty.call(field, "value")) {
+                  const item = visit(field.value, depth + 1);
+                  if (item !== undefined) output[shortKey] = item;
+                } else {
+                  unsupported = true;
+                  output[shortKey] = "[accessor]";
+                }
+              }
+              if (names.length > 128 || remaining <= 0) truncated = true;
+              return output;
+            };
+            try {
+              const envelope = create(null) as Record<string, unknown>;
+              const serialized = visit(value, 0);
+              if (serialized !== undefined) envelope.value = serialized;
+              envelope.status = unsupported
+                ? "unsupported-result"
+                : truncated
+                  ? "truncated"
+                  : "completed";
+              const json = stringify(envelope);
+              return encode(json) <= arg.maxBytes ? json : '{"status":"truncated"}';
+            } catch {
+              return '{"status":"unsupported-result"}';
+            }
+          };
+          let raw: unknown;
+          try {
+            raw = (0, eval)(arg.source);
+          } catch {
+            return '{"status":"script-failed"}';
+          }
+          if (
+            arg.awaitPromise &&
+            raw !== null &&
+            (typeof raw === "object" || typeof raw === "function") &&
+            typeof (raw as { then?: unknown }).then === "function"
+          ) {
+            try {
+              raw = await Promise.resolve(raw);
+            } catch {
+              return '{"status":"script-failed"}';
+            }
+          }
+          return serialize(raw);
+        },
+        {
+          source: plan.source,
+          awaitPromise: plan.awaitPromise,
+          maxBytes: MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES,
+        },
+      );
+      const rawJson = await Promise.race([
+        evaluated,
+        new Promise<string>((resolve) => {
+          timer = setTimeout(() => resolve('{"status":"timed-out"}'), plan.timeoutMs);
+          timer.unref();
+        }),
+        new Promise<string>((resolve) => {
+          if (signal.aborted) resolve('{"status":"cancelled"}');
+          else
+            signal.addEventListener("abort", () => resolve('{"status":"cancelled"}'), {
+              once: true,
+            });
+        }),
+      ]);
+      const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+      const status = parsed.status;
+      if (status === "timed-out") return { status: "timed-out", effect: "possible" };
+      if (status === "cancelled") return { status: "cancelled", effect: "possible" };
+      if (status === "script-failed") return { status: "script-failed", effect: "possible" };
+      if (status === "completed" || status === "truncated" || status === "unsupported-result") {
+        const valueJson = parsed.value === undefined ? undefined : JSON.stringify(parsed.value);
+        return {
+          status,
+          effect: "possible",
+          ...(valueJson === undefined ? {} : { valueJson }),
+        } as BrowserPageScriptReceipt;
+      }
+      return { status: "unsupported-result", effect: "possible" };
+    } catch {
+      return { status: "script-failed", effect: "possible" };
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
   }
 
@@ -686,12 +986,20 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     // A download is held only while an agent action that was allowed to
     // download runs; at any other time the context cancels it.
     if (request.downloads === "hold") owned?.downloads.begin(request.downloadLimits);
-    if (owned !== undefined) owned.dialogAnswer = request.dialog;
+    if (owned !== undefined) {
+      owned.dialogAnswer =
+        request.dialog ?? (request.kind === "dialog" ? undefined : owned.armedDialogAnswer);
+    }
     let observed: BrowserRuntimeObservation;
     try {
       observed = await this.#act(contextId, request, signal);
     } finally {
-      if (owned !== undefined) owned.dialogAnswer = undefined;
+      if (owned !== undefined) {
+        if (request.kind !== "dialog" && owned.dialogAnswer === undefined) {
+          owned.armedDialogAnswer = undefined;
+        }
+        owned.dialogAnswer = undefined;
+      }
       // The reports wait for the next answer if this action failed.
       if (request.downloads === "hold") await owned?.downloads.finish();
     }
@@ -753,9 +1061,18 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         }
         break;
       }
-      case "click":
+      case "click": {
+        const clickOptions =
+          request.button !== undefined || request.clickCount !== undefined
+            ? {
+                ...(request.button === undefined ? {} : { button: request.button }),
+                ...(request.clickCount === undefined ? {} : { clickCount: request.clickCount }),
+              }
+            : undefined;
         if (
           this.#emulation.get(page)?.touch === true &&
+          clickOptions === undefined &&
+          request.pixelPoint === undefined &&
           (request.point !== undefined ||
             splitBrowserFrameTarget(request.target ?? "").frames.length === 0)
         ) {
@@ -763,14 +1080,23 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           // and the click a tap ends in, as it would from a finger. An element
           // inside a frame is still clicked: the tap's point is the page's.
           await this.#tap(page, request);
+        } else if (request.pixelPoint !== undefined) {
+          await (clickOptions === undefined
+            ? page.mouse.click(request.pixelPoint.x, request.pixelPoint.y)
+            : page.mouse.click(request.pixelPoint.x, request.pixelPoint.y, clickOptions));
         } else if (request.point === undefined) {
           const target = await at(request.target, "Click actions require a selector or point.");
-          await target.document.click(target.selector);
+          await (clickOptions === undefined
+            ? target.document.click(target.selector)
+            : target.document.click(target.selector, clickOptions));
         } else {
           const point = viewportPoint(page, request.point);
-          await page.mouse.click(point.x, point.y);
+          await (clickOptions === undefined
+            ? page.mouse.click(point.x, point.y)
+            : page.mouse.click(point.x, point.y, clickOptions));
         }
         break;
+      }
       case "type": {
         const value = required(request.value, "Type actions require a value.");
         if (request.target === undefined) {
@@ -785,7 +1111,12 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         if (await sensitiveTarget(target.document, target.selector)) {
           throw new Error("Octant will not type into a sensitive or credential field.");
         }
-        await target.document.fill(target.selector, value);
+        if (request.clear === false) {
+          await target.document.click(target.selector);
+          await page.keyboard.insertText(value);
+        } else {
+          await target.document.fill(target.selector, value);
+        }
         break;
       }
       case "press":
@@ -797,8 +1128,28 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         );
         break;
       case "scroll":
-        await page.mouse.wheel(request.deltaX ?? 0, request.deltaY ?? 500);
+        if (request.target !== undefined) {
+          const target = await at(request.target, "Scroll actions require a valid selector.");
+          const deltaX = request.deltaX ?? 0;
+          const deltaY = request.deltaY ?? 500;
+          await target.document.locator(target.selector).evaluate(
+            (element, delta) => {
+              element.scrollBy({ left: delta.x, top: delta.y, behavior: "instant" });
+            },
+            { x: deltaX, y: deltaY },
+          );
+        } else {
+          await page.mouse.wheel(request.deltaX ?? 0, request.deltaY ?? 500);
+        }
         break;
+      case "dialog":
+        if (owned !== undefined) owned.armedDialogAnswer = request.dialog;
+        return {
+          ...(page.url() === "about:blank" ? {} : { url: bounded(page.url(), 4096) }),
+          ...((await page.title().catch(() => "")).trim() === ""
+            ? {}
+            : { title: bounded(await page.title().catch(() => ""), 1024) }),
+        };
       case "screenshot":
         break;
       case "extract-text":
@@ -861,7 +1212,14 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           request.target,
           "Select actions require an element.",
         );
-        const choice = required(request.value, "Select actions require an option.");
+        const choices =
+          request.values ??
+          (request.value === undefined
+            ? undefined
+            : [required(request.value, "Select actions require an option.")]);
+        if (choices === undefined || choices.length === 0) {
+          throw new Error("Select actions require an option.");
+        }
         // Playwright waits for a missing option until its timeout; a page with
         // no such option is the agent's mistake to hear about now.
         const exists = await document
@@ -871,10 +1229,18 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
               ? Array.from(element.options).map((option) => [option.value, option.label])
               : [],
           );
-        if (!exists.some((pair) => pair.includes(choice))) {
-          throw new Error("The list has no option with that value or label.");
+        const resolvedValues: string[] = [];
+        for (const choice of choices) {
+          const matched = exists.find((pair) => pair.includes(choice));
+          if (matched === undefined) {
+            throw new Error("The list has no option with that value or label.");
+          }
+          resolvedValues.push(matched[0] ?? choice);
         }
-        await document.selectOption(selector, choice);
+        await document.selectOption(
+          selector,
+          resolvedValues.length === 1 ? (resolvedValues[0] ?? choices[0] ?? "") : resolvedValues,
+        );
         break;
       }
       case "drag": {
@@ -965,7 +1331,28 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     if (owned !== undefined) await leaveUnapprovedLanding(page, owned.allowedOrigins);
     throwIfAborted(signal);
     if (request.kind === "snapshot") {
-      return this.#snapshot(page, owned?.protectCredentials ?? true, allowedOrigins);
+      const snap = await this.#snapshot(page, owned?.protectCredentials ?? true, allowedOrigins);
+      const includeParts = new Set(request.include ?? []);
+      if (!includeParts.has("screenshot") && !includeParts.has("text")) return snap;
+      const extra = await this.#observe(
+        page,
+        owned?.protectCredentials ?? true,
+        allowedOrigins,
+        {
+          text: includeParts.has("text"),
+          screenshot: includeParts.has("screenshot"),
+          snapshot: false,
+        },
+        undefined,
+      );
+      return {
+        ...snap,
+        ...(extra.screenshotDataUrl === undefined
+          ? {}
+          : { screenshotDataUrl: extra.screenshotDataUrl }),
+        ...(extra.extractedText === undefined ? {} : { extractedText: extra.extractedText }),
+        ...(extra.viewport === undefined ? {} : { viewport: extra.viewport }),
+      };
     }
     if (request.kind === "audit") return this.#audit(page, request);
     const include = new Set(request.include ?? []);
@@ -2055,7 +2442,11 @@ async function sensitiveTarget(
   const frames = selector === ":focus" && page.frames !== undefined ? page.frames() : [page];
   for (const frame of frames) {
     try {
-      if (await frame.locator(selector).evaluate(isSensitiveElement)) return true;
+      const locator = frame.locator(selector);
+      const hit = await (
+        locator as { readonly evaluate: <T>(fn: (el: Element) => T) => Promise<T> }
+      ).evaluate(isSensitiveElement);
+      if (hit) return true;
     } catch {
       if (selector !== ":focus") return true;
     }
@@ -2065,19 +2456,33 @@ async function sensitiveTarget(
 
 function isSensitiveElement(element: Element): boolean {
   const tag = element.tagName.toLowerCase();
+  const nonTextTypes = new Set([
+    "hidden",
+    "submit",
+    "button",
+    "reset",
+    "image",
+    "checkbox",
+    "radio",
+    "range",
+    "file",
+    "color",
+  ]);
   const type = (element.getAttribute("type") ?? "").toLowerCase();
+  const contentEditable = (element.getAttribute("contenteditable") ?? "false").toLowerCase();
+  const editable =
+    tag === "input"
+      ? !nonTextTypes.has(type === "" ? "text" : type)
+      : tag === "textarea" || contentEditable !== "false";
+  if (!editable) return false;
+  if (tag === "input" && type === "password") return true;
   const autocomplete = (element.getAttribute("autocomplete") ?? "").toLowerCase();
   const name = (element.getAttribute("name") ?? "").toLowerCase();
   const id = (element.getAttribute("id") ?? "").toLowerCase();
   const ariaLabel = (element.getAttribute("aria-label") ?? "").toLowerCase();
-  const contentEditable = (element.getAttribute("contenteditable") ?? "false").toLowerCase();
   const hint = `${type} ${autocomplete} ${name} ${id} ${ariaLabel}`;
-  return (
-    (tag === "input" || tag === "textarea" || contentEditable !== "false") &&
-    (type === "password" ||
-      /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|card|ssn|secret|token|api.?key)/.test(
-        hint,
-      ))
+  return /(?:password|passcode|one-time-code|(?<![a-z])otp(?![a-z])|webauthn|cc-|credit|(?<![a-z])cards?(?![a-z])|(?<![a-z])ssn(?![a-z])|(?<![a-z])secret(?![a-z])|(?<![a-z])token(?![a-z])|api.?key)/.test(
+    hint,
   );
 }
 
@@ -2101,6 +2506,20 @@ async function sensitiveDocument(page: PlaywrightPagePort): Promise<boolean> {
   for (const frame of page.frames()) {
     try {
       const sensitive = await frame.evaluate(() => {
+        const nonTextTypes = new Set([
+          "hidden",
+          "submit",
+          "button",
+          "reset",
+          "image",
+          "checkbox",
+          "radio",
+          "range",
+          "file",
+          "color",
+        ]);
+        const pattern =
+          /(?:password|passcode|one-time-code|(?<![a-z])otp(?![a-z])|webauthn|cc-|credit|(?<![a-z])cards?(?![a-z])|(?<![a-z])ssn(?![a-z])|(?<![a-z])secret(?![a-z])|(?<![a-z])token(?![a-z])|api.?key)/;
         const roots: Array<Document | ShadowRoot> = [document];
         for (let index = 0; index < roots.length; index += 1) {
           const root = roots[index];
@@ -2112,6 +2531,15 @@ async function sensitiveDocument(page: PlaywrightPagePort): Promise<boolean> {
         return roots.some((root) =>
           Array.from(root.querySelectorAll("input, textarea, [contenteditable]")).some(
             (element) => {
+              const tag = element.tagName.toLowerCase();
+              const inputType = (element.getAttribute("type") ?? "text").toLowerCase();
+              const editable =
+                tag === "input"
+                  ? !nonTextTypes.has(inputType)
+                  : tag === "textarea" ||
+                    (element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false";
+              if (!editable) return false;
+              if (tag === "input" && inputType === "password") return true;
               const hint = [
                 element.getAttribute("type"),
                 element.getAttribute("autocomplete"),
@@ -2121,9 +2549,7 @@ async function sensitiveDocument(page: PlaywrightPagePort): Promise<boolean> {
               ]
                 .join(" ")
                 .toLowerCase();
-              return /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|card|ssn|secret|token|api.?key)/.test(
-                hint,
-              );
+              return pattern.test(hint);
             },
           ),
         );
@@ -2523,35 +2949,31 @@ function viewportPoint(
 }
 
 async function boundedScreenshotDataUrl(page: PlaywrightPagePort): Promise<string | undefined> {
-  const initialUrl = jpegDataUrl(
-    await page.screenshot({ type: "jpeg", quality: 35, scale: "css" }),
-  );
-  if (initialUrl.length <= MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS) return initialUrl;
-  const compressedUrl = jpegDataUrl(
-    await page.screenshot({ type: "jpeg", quality: 8, scale: "css" }),
-  );
-  if (compressedUrl.length <= MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS) return compressedUrl;
+  for (const quality of [85, 65, 40] as const) {
+    const candidate = jpegDataUrl(await page.screenshot({ type: "jpeg", quality, scale: "css" }));
+    if (candidate.length <= MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS) return candidate;
+  }
 
   const originalViewport = page.viewportSize();
   if (originalViewport === null) return undefined;
-  let restored = false;
+  let resized = false;
   try {
     for (const scale of [0.75, 0.5, 0.375]) {
+      resized = true;
       await page.setViewportSize({
         width: Math.max(320, Math.floor(originalViewport.width * scale)),
         height: Math.max(200, Math.floor(originalViewport.height * scale)),
       });
       const resizedUrl = jpegDataUrl(
-        await page.screenshot({ type: "jpeg", quality: 8, scale: "css" }),
+        await page.screenshot({ type: "jpeg", quality: 40, scale: "css" }),
       );
       if (resizedUrl.length <= MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS) {
-        restored = true;
         return resizedUrl;
       }
     }
     return undefined;
   } finally {
-    if (!restored) await page.setViewportSize(originalViewport).catch(() => undefined);
+    if (resized) await page.setViewportSize(originalViewport).catch(() => undefined);
   }
 }
 

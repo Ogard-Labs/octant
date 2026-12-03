@@ -777,7 +777,7 @@ describe("browser diagnostics reach the provider-facing result", () => {
   it.each([
     "data:text/html;base64,aGVsbG8=",
     "data:image/png;base64,%%%",
-    `data:image/png;base64,${"A".repeat(55 * 1024)}`,
+    `data:image/png;base64,${"A".repeat(1_600 * 1024)}`,
   ])(
     "refuses an invalid or oversized screenshot without returning image bytes",
     async (screenshotDataUrl) => {
@@ -888,12 +888,14 @@ describe("browser diagnostics reach the provider-facing result", () => {
     // The least input each operation accepts, so a refusal can only come from
     // the operation itself rather than a missing field.
     const minimalInput: Readonly<Record<string, unknown>> = {
+      status: {},
       navigate: { url: "https://example.com/" },
       snapshot: {},
       hover: { selector: "#go" },
       select: { selector: "#size", value: "L" },
       drag: { selector: "#card", toSelector: "#done" },
       upload: { selector: "#file", files: ["report.pdf"] },
+      dialog: { action: "accept" },
       "tab-list": {},
       "tab-open": {},
       "tab-switch": { tabId: "t1" },
@@ -902,6 +904,8 @@ describe("browser diagnostics reach the provider-facing result", () => {
       "flow-save": { name: "Check the form" },
       "flow-list": {},
       "flow-run": { name: "Check the form" },
+      "record-start": {},
+      "record-stop": {},
       resize: { width: 390, height: 844 },
       "sign-in": { reason: "The dashboard needs your account." },
       "run-script": { source: "42", expectedObservationRevision: 1 },
@@ -984,7 +988,10 @@ describe("browser diagnostics reach the provider-facing result", () => {
         name: "octant_browser",
         inputJson: JSON.stringify(input),
       });
-      expect(result.result).toEqual({ error: "invalid-browser-input" });
+      expect(result.result).toMatchObject({
+        error: "invalid-browser-input",
+        message: expect.any(String),
+      });
     }
     expect(act).not.toHaveBeenCalled();
   });
@@ -2173,7 +2180,10 @@ describe("octant_browser resize and device emulation", () => {
     ["a mobile flag the agent picks", { width: 400, height: 800, mobile: true }],
   ])("refuses %s before any page is touched", async (_label, input) => {
     const { act, result } = resizeWith(input);
-    expect((await result).result).toEqual({ error: "invalid-browser-input" });
+    expect((await result).result).toMatchObject({
+      error: "invalid-browser-input",
+      message: expect.any(String),
+    });
     expect(act).not.toHaveBeenCalled();
   });
 
@@ -2327,7 +2337,7 @@ describe("octant_browser flow operations", () => {
 });
 
 describe("bounded page script input", () => {
-  it("requires an observed revision and bounds source bytes while refusing script batches", () => {
+  it("supports optional observed revision, async defaults, and 32 KB source bounds while refusing script batches", () => {
     const parse = (input: unknown) =>
       parseBrowserToolInput(JSON.stringify(input), { allowProfile: true });
     expect(
@@ -2336,10 +2346,20 @@ describe("bounded page script input", () => {
       operation: "run-script",
       source: "document.title",
       expectedObservationRevision: 1,
+      awaitPromise: true,
+      timeoutMs: 5000,
+    });
+    expect(
+      parse({ operation: "run-script", source: "42", mainWorld: true, timeoutMs: 12_000 }),
+    ).toEqual({
+      operation: "run-script",
+      source: "42",
+      awaitPromise: true,
+      timeoutMs: 12_000,
+      mainWorld: true,
     });
     for (const input of [
-      { operation: "run-script", source: "42" },
-      { operation: "run-script", source: "😀".repeat(2049), expectedObservationRevision: 1 },
+      { operation: "run-script", source: "😀".repeat(8193), expectedObservationRevision: 1 },
       {
         operation: "run-script",
         source: "42",
@@ -2562,7 +2582,6 @@ describe("a Work thread's bounded page script", () => {
       { profileCaller: "terminal-grant" as const },
       "script-needs-a-local-person",
     ],
-    ["on a headless page", { presentation: "headless" as const }, "script-needs-the-app-browser"],
     ["where the host lends no script runner", { lent: false }, "script-unavailable"],
     ["in Chat, which has no Full access", { mode: "chat" as const }, "script-unavailable"],
   ])("refuses %s and runs nothing", async (_name, overrides, error) => {
@@ -2797,7 +2816,7 @@ describe("octant_browser recording", () => {
     expect(act).not.toHaveBeenCalled();
   });
 
-  it("reads record only as a boolean on steps and flow-run, and never as an operation", () => {
+  it("reads record as a boolean on steps and flow-run, accepts direct record-start/stop, and keeps them out of steps", () => {
     const parse = (input: unknown) =>
       parseBrowserToolInput(JSON.stringify(input), { allowProfile: true });
     expect(
@@ -2809,13 +2828,13 @@ describe("octant_browser recording", () => {
     expect(parse({ operation: "flow-run", name: "Check", record: true })).toMatchObject({
       record: true,
     });
+    expect(parse({ operation: "record-start" })).toEqual({ operation: "record-start" });
+    expect(parse({ operation: "record-stop" })).toEqual({ operation: "record-stop" });
     for (const input of [
       { operation: "steps", record: "yes", steps: [{ operation: "snapshot" }] },
       { operation: "steps", steps: [{ operation: "snapshot", record: true }] },
       { operation: "flow-save", name: "Check", record: true },
       { operation: "screenshot", record: true },
-      { operation: "record-start" },
-      { operation: "record-stop" },
       { operation: "steps", steps: [{ operation: "record-start" }] },
     ])
       expect(parse(input), JSON.stringify(input)).toBeUndefined();
@@ -2929,9 +2948,7 @@ describe("octant_browser in Plan mode", () => {
       // A recording is refused at its start, so the call it wraps never runs.
       const refusal = { error: "plan-mode-read-only" };
       expect(answer).toEqual({
-        result: operation.startsWith("record-")
-          ? { error: "recording-refused", answer: refusal }
-          : refusal,
+        result: refusal,
         isError: true,
       });
       expect(act).not.toHaveBeenCalled();
@@ -3233,6 +3250,154 @@ describe("real BrowserToolApprovalService receiver binding on paired devices", (
     expect(await signInPromise).toMatchObject({
       isError: true,
       result: { error: "browser-approval-denied" },
+    });
+  });
+});
+
+describe("enhanced browser control capabilities", () => {
+  it("parses coordinate clicks, button/clickCount, non-clearing type, multi-select, container scroll, port navigation, dialog pre-arm, and snapshot screenshot include", () => {
+    const parse = (input: unknown, allowProfile = true) =>
+      parseBrowserToolInput(JSON.stringify(input), { allowProfile });
+
+    expect(parse({ operation: "click", x: 120, y: 240, button: "right", clickCount: 2 })).toEqual({
+      operation: "click",
+      pixelPoint: { x: 120, y: 240 },
+      button: "right",
+      clickCount: 2,
+    });
+    expect(parse({ operation: "type", ref: "e2", text: " world", clear: false })).toEqual({
+      operation: "type",
+      ref: "e2",
+      text: " world",
+      clear: false,
+    });
+    expect(parse({ operation: "select", ref: "e3", values: ["a", "b"] })).toEqual({
+      operation: "select",
+      ref: "e3",
+      values: ["a", "b"],
+    });
+    expect(parse({ operation: "scroll", ref: "e4", deltaY: 300 })).toEqual({
+      operation: "scroll",
+      ref: "e4",
+      deltaY: 300,
+    });
+    expect(parse({ operation: "navigate", port: 3000, path: "/settings?tab=1" })).toEqual({
+      operation: "navigate",
+      url: "http://127.0.0.1:3000/settings?tab=1",
+    });
+    expect(parse({ operation: "tab-open", port: 8443, protocol: "https", path: "/app" })).toEqual({
+      operation: "tab-open",
+      url: "https://127.0.0.1:8443/app",
+    });
+    expect(parse({ operation: "dialog", action: "accept", text: "confirmed" })).toEqual({
+      operation: "dialog",
+      answer: { action: "accept", text: "confirmed" },
+    });
+    expect(parse({ operation: "snapshot", include: ["screenshot"] })).toEqual({
+      operation: "snapshot",
+      include: ["screenshot"],
+    });
+    // Chat disallows stored profiles when allowProfile is false.
+    expect(
+      parse({ operation: "navigate", url: "https://example.com", profile: "personal" }, false),
+    ).toBeUndefined();
+    expect(parse({ operation: "navigate", url: "https://example.com" }, false)).toEqual({
+      operation: "navigate",
+      url: "https://example.com",
+    });
+  });
+
+  it("reports browser status with live tabs when open and open:false when closed", async () => {
+    const activeContext = {
+      contextId: "50000000-0000-4000-8000-000000000099" as never,
+      threadId,
+      actionId: "60000000-0000-4000-8000-000000000099" as never,
+      correlationId: "70000000-0000-4000-8000-000000000099" as never,
+      authority,
+      policy: {
+        profileMode: "isolated" as const,
+        allowedOrigins: ["*"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 8,
+        sessionTimeoutMs: 600_000,
+      },
+      presentation: "native-live" as const,
+      state: "active" as const,
+      createdAt: "2026-09-09T10:00:00.000Z" as never,
+    };
+    let open = false;
+    const act = vi.fn(async () =>
+      snapshot({
+        status: "running",
+        context: activeContext,
+        observation: {
+          revision: 2,
+          url: "http://127.0.0.1:3000/home",
+          title: "Home",
+          tabs: [{ tabId: "t1", url: "http://127.0.0.1:3000/home", title: "Home", active: true }],
+        } as never,
+      }),
+    );
+    const tools = createBrowserAppManagedTools({
+      windowId,
+      threadId,
+      mode: "chat",
+      modelId,
+      resolveModelId: () => modelId,
+      modelBindings: new Map(),
+      executionPolicy: "approval-gated",
+      allowProfile: false,
+      resolveAuthority: () => authority,
+      browser: {
+        inspectThread: () =>
+          open
+            ? snapshot({
+                status: "running",
+                context: activeContext,
+                observation: {
+                  revision: 2,
+                  url: "http://127.0.0.1:3000/home",
+                  title: "Home",
+                  viewport: { width: 1280, height: 800 },
+                } as never,
+              })
+            : snapshot(),
+        create: vi.fn(),
+        act,
+        releaseThread: vi.fn(),
+      },
+      uuid: () => crypto.randomUUID(),
+    });
+
+    expect(
+      await tools.execute({
+        name: "octant_browser",
+        inputJson: JSON.stringify({ operation: "status" }),
+      }),
+    ).toEqual({
+      isError: false,
+      result: { open: false, status: "ready" },
+    });
+
+    open = true;
+    expect(
+      await tools.execute({
+        name: "octant_browser",
+        inputJson: JSON.stringify({ operation: "status" }),
+      }),
+    ).toEqual({
+      isError: false,
+      result: {
+        open: true,
+        status: "running",
+        presentation: "native-live",
+        profile: "private",
+        url: "http://127.0.0.1:3000/home",
+        title: "Home",
+        viewport: { width: 1280, height: 800 },
+        observationRevision: 2,
+        tabs: [{ tabId: "t1", url: "http://127.0.0.1:3000/home", title: "Home", active: true }],
+      },
     });
   });
 });

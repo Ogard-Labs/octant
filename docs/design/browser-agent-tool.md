@@ -27,9 +27,22 @@ the headless Browser ([Page-declared tools](#page-declared-tools)).
 ## One tool for every provider
 
 - Every provider that carries Octant's tools gets the same `octant_browser`
-  definition in Work and Code, through the transport its adapter verified. A
-  Code thread and a Work thread read an operation's arguments and shape its
-  answer the same way; they differ only in who approves and how a page opens.
+  definition in Work, Code, and (Private pages only) Chat, through the transport
+  its adapter verified. Work, Code, and Chat threads read an operation's
+  arguments and shape its answer the same way; Chat admits only Private pages
+  and never stored profiles.
+- Local dev-server navigation accepts `port` (with optional `path` and
+  `protocol`) as shorthand for loopback URLs (`http://127.0.0.1:<port><path>`).
+- `status` reports current page state, open tabs, active viewport, pending
+  dialog/file-picker state, and ownership without mutating the page. `dialog`
+  pre-arms acceptance or dismissal (with optional prompt text) for native JS
+  dialogs. `click` accepts `button` (`left`/`right`/`middle`), `clickCount`
+  (1–3), or explicit `x`/`y` coordinates; `type` accepts `clear: true`; `select`
+  accepts single `value` or multi-select `values`; `scroll` targets the page or
+  a specific container element; `record-start` and `record-stop` record
+  arbitrary multi-turn flows (up to 60s, 1280px, 3 MiB) alongside `record: true`
+  on `steps` and `flow-run`. Invalid inputs return an actionable `message`
+  alongside `error: "invalid-browser-input"`.
 - The always-visible description tells the model to take a snapshot after it
   navigates and to act by ref, and, to show a reviewer a UI change, to run the
   short flow as `steps` with `record: true`. The full usage stays behind `help`.
@@ -51,19 +64,19 @@ already open in the thread's own Browser, or the Project's saved flows, and
 sends no request; it refuses every other one as `plan-mode-read-only` before
 the page, the workspace, or the person is reached.
 
-| Verdict in Plan   | Operations                                                                                                           | Why                                                                                                                                                                                                                                                                                                          |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Admitted: reads   | `snapshot`, `read-page`, `screenshot`, `diagnostics`, `audit`, `page-tools`, `tab-list`, `wait`, `flow-list`, `help` | Each reads what the open page or the Project already holds: the outline, text, pixels (kept as this thread's own capture), what the page already logged, accessibility findings or the browser's own record of the load, the tab list, a state the page reaches by itself, the saved flows, or static usage. |
-| Admitted          | `stop`                                                                                                               | It closes only this thread's own Browser.                                                                                                                                                                                                                                                                    |
-| Each step         | `steps`                                                                                                              | Each step is admitted as a call of its own, so a batch of reads runs and the first step that would change something ends it.                                                                                                                                                                                 |
-| Refused           | `navigate`, `tab-open`                                                                                               | A request, a new page.                                                                                                                                                                                                                                                                                       |
-| Refused           | `click`, `type`, `press`, `select`, `drag`, `hover`                                                                  | Input reaches the page; hover runs its handlers and opens menus.                                                                                                                                                                                                                                             |
-| Refused           | `scroll`, `resize`                                                                                                   | The page moves or changes size and emulation, which it may answer with requests (more of the page, other images).                                                                                                                                                                                            |
-| Refused           | `tab-switch`, `tab-close`                                                                                            | Which page is shown changes, or a page closes.                                                                                                                                                                                                                                                               |
-| Refused           | `upload`, `download-save`, `sign-in`, `run-script`, `page-tool-call`                                                 | Files leave the workspace or enter it, the person acts on the page, arbitrary JavaScript runs, or a declared form is filled and submitted.                                                                                                                                                                   |
-| Refused           | `flow-save`, `flow-run`                                                                                              | A save writes the Project's flows; a replay acts.                                                                                                                                                                                                                                                            |
-| Refused           | `record-start` (host-issued for `record: true`)                                                                      | A recording is an artifact the thread keeps, and Plan only reads, so a `steps` with `record: true` answers `recording-refused` and runs nothing; a recorded `flow-run` is refused as a replay.                                                                                                               |
-| Admitted: cleanup | `record-stop` (host-issued)                                                                                          | It ends a recording a call started before Plan began. It reaches the runtime in every posture, so the screencast never runs on to its own bound, and in Plan it keeps nothing: the answer says `recordingNotKept: plan-mode-read-only`.                                                                      |
+| Verdict in Plan   | Operations                                                                                                                     | Why                                                                                                                                                                                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admitted: reads   | `status`, `snapshot`, `read-page`, `screenshot`, `diagnostics`, `audit`, `page-tools`, `tab-list`, `wait`, `flow-list`, `help` | Each reads what the open page or the Project already holds: tab/dialog status, the outline, text, pixels (kept as this thread's own capture), what the page already logged, accessibility findings or the browser's own record of the load, the tab list, a state the page reaches by itself, the saved flows, or static usage. |
+| Admitted          | `stop`                                                                                                                         | It closes only this thread's own Browser.                                                                                                                                                                                                                                                                                       |
+| Each step         | `steps`                                                                                                                        | Each step is admitted as a call of its own, so a batch of reads runs and the first step that would change something ends it.                                                                                                                                                                                                    |
+| Refused           | `navigate`, `tab-open`                                                                                                         | A request, a new page.                                                                                                                                                                                                                                                                                                          |
+| Refused           | `click`, `type`, `press`, `select`, `drag`, `hover`                                                                            | Input reaches the page; hover runs its handlers and opens menus.                                                                                                                                                                                                                                                                |
+| Refused           | `scroll`, `resize`                                                                                                             | The page moves or changes size and emulation, which it may answer with requests (more of the page, other images).                                                                                                                                                                                                               |
+| Refused           | `tab-switch`, `tab-close`                                                                                                      | Which page is shown changes, or a page closes.                                                                                                                                                                                                                                                                                  |
+| Refused           | `upload`, `download-save`, `sign-in`, `run-script`, `page-tool-call`                                                           | Files leave the workspace or enter it, the person acts on the page, arbitrary JavaScript runs, or a declared form is filled and submitted.                                                                                                                                                                                      |
+| Refused           | `flow-save`, `flow-run`                                                                                                        | A save writes the Project's flows; a replay acts.                                                                                                                                                                                                                                                                               |
+| Refused           | `record-start` (host-issued for `record: true`)                                                                                | A recording is an artifact the thread keeps, and Plan only reads, so a `steps` with `record: true` answers `recording-refused` and runs nothing; a recorded `flow-run` is refused as a replay.                                                                                                                                  |
+| Admitted: cleanup | `record-stop` (host-issued)                                                                                                    | It ends a recording a call started before Plan began. It reaches the runtime in every posture, so the screencast never runs on to its own bound, and in Plan it keeps nothing: the answer says `recordingNotKept: plan-mode-read-only`.                                                                                         |
 
 - Every other gate applies to an admitted read unchanged: the thread's
   authority and model binding, the origin approval (a page this model or
@@ -1751,17 +1764,14 @@ is separate from fixed-reader/fill world `1001`. Page main-world CSP does not
 constrain isolated-world evaluation; no CSP preservation guarantee is made.
 No browser CSP bypass or universal-access setting is enabled.
 
-Execution and fixed serialization have a native 150ms deadline. Only
-synchronous results are supported. Promises, functions, DOM and remote-object
-handles are unsupported results, not asynchronous work that was stopped.
-Callbacks and page changes may survive the call. Source is at most 8KiB UTF-8;
-fixed traversal bounds depth 5, 128 nodes, 64 keys, 2048 code units per string
-and 6000 content units, with explicit truncation including shortened or colliding
-keys. Returned value JSON is at most 24KiB UTF-8, the actual private broker
-response is at most 32KiB, and the provider tool result is at most 24KiB after
-escaping. These are return bounds, not renderer allocation or memory bounds.
-Pristine serializer intrinsics stay in a private closure across calls; source
-runs through indirect evaluation outside that closure.
+Execution and serialization support asynchronous Promises (`awaitPromise: true`
+by default) with a 5s default / 15s maximum timeout, 32 KiB UTF-8 source limit,
+and 64 KiB plain JSON return limit in both desktop and headless Chromium
+runtimes (with optional `mainWorld: true` on desktop pages). Non-JSON-serializable
+handles are rejected cleanly. Credential detection uses word-bounded token
+matching and skips non-text `<input>` types (`hidden`, `submit`, `button`,
+`checkbox`, `radio`, `file`, `image`, `reset`) so harmless controls are never
+misclassified as password fields.
 
 The private native path prepares the exact source/document/owner without
 executing source, expires that one-use preparation after 2s on a monotonic

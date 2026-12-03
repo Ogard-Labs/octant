@@ -3398,12 +3398,12 @@ describe("BrowserSurfaceHost", () => {
     const small = {
       isEmpty: () => false,
       toJPEG: () => Uint8Array.from([1, 2, 3]),
-      getSize: () => ({ width: 1_280, height: 800 }),
+      getSize: () => ({ width: 1_920, height: 1_200 }),
     };
     const resize = vi.fn(() => small);
     vi.mocked(created.webContents.capturePage).mockResolvedValue({
       isEmpty: () => false,
-      toJPEG: () => new Uint8Array(80 * 1_024),
+      toJPEG: () => new Uint8Array(1_200 * 1_024),
       getSize: () => ({ width: 2_560, height: 1_600 }),
       resize,
     });
@@ -3422,7 +3422,7 @@ describe("BrowserSurfaceHost", () => {
 
     const observation = await host.act(contextId, { kind: "screenshot" });
 
-    expect(resize).toHaveBeenCalledWith({ width: 1_280 });
+    expect(resize).toHaveBeenCalledWith({ width: 1_920 });
     expect(observation.screenshotDataUrl).toBe("data:image/jpeg;base64,AQID");
   });
 

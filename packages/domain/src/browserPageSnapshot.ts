@@ -119,6 +119,25 @@ export type BrowserPageReadResult =
   | { readonly mode: "performance"; readonly reading: BrowserPerformanceReading };
 
 /**
+ * Input types that do not accept typed user secrets. Skipping them prevents
+ * hidden CSRF tokens (`<input type="hidden" name="authenticity_token">`) and
+ * submit/checkbox controls from masking an entire page's screenshots, text, or
+ * snapshots.
+ */
+export const BROWSER_NON_TEXT_INPUT_TYPES = [
+  "hidden",
+  "submit",
+  "button",
+  "reset",
+  "image",
+  "checkbox",
+  "radio",
+  "range",
+  "file",
+  "color",
+] as const;
+
+/**
  * What marks a field as holding a secret, matched against its type,
  * autocomplete, name, id, and accessible label. `readBrowserPage` cannot reach
  * this constant once its source is in the page, so it spells the same pattern
@@ -126,7 +145,7 @@ export type BrowserPageReadResult =
  * such as `readBrowserPageTools`, is handed this source instead.
  */
 export const BROWSER_CREDENTIAL_HINT_SOURCE =
-  "(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|\\bcards?\\b|ssn|secret|token|api.?key)";
+  "(?:password|passcode|one-time-code|(?<![a-z])otp(?![a-z])|webauthn|cc-|credit|(?<![a-z])cards?(?![a-z])|(?<![a-z])ssn(?![a-z])|(?<![a-z])secret(?![a-z])|(?<![a-z])token(?![a-z])|api.?key)";
 /** The attributes `BROWSER_CREDENTIAL_HINT_SOURCE` is matched against, besides `type`. */
 export const BROWSER_CREDENTIAL_HINT_ATTRIBUTES = [
   "autocomplete",
@@ -135,13 +154,59 @@ export const BROWSER_CREDENTIAL_HINT_ATTRIBUTES = [
   "aria-label",
 ] as const;
 
+const BROWSER_CREDENTIAL_HINT_REGEX = new RegExp(BROWSER_CREDENTIAL_HINT_SOURCE);
+const BROWSER_NON_TEXT_INPUT_SET: ReadonlySet<string> = new Set(BROWSER_NON_TEXT_INPUT_TYPES);
+
+/**
+ * Pure check of whether an element's tag and attributes describe a text-entry
+ * credential field. Shared by host-side DOM scans so they match `readBrowserPage`.
+ */
+export function isBrowserCredentialFieldAttributes(input: {
+  readonly tagName: string;
+  readonly type?: string | null;
+  readonly autocomplete?: string | null;
+  readonly name?: string | null;
+  readonly id?: string | null;
+  readonly ariaLabel?: string | null;
+  readonly contentEditable?: string | null;
+}): boolean {
+  const tag = input.tagName.toLowerCase();
+  const type = (input.type ?? "").toLowerCase();
+  const editable =
+    tag === "input"
+      ? !BROWSER_NON_TEXT_INPUT_SET.has(type === "" ? "text" : type)
+      : tag === "textarea" ||
+        (input.contentEditable !== undefined &&
+          input.contentEditable !== null &&
+          input.contentEditable.toLowerCase() !== "false");
+  if (!editable) return false;
+  if (tag === "input" && type === "password") return true;
+  const hint = [type, input.autocomplete, input.name, input.id, input.ariaLabel]
+    .filter((value): value is string => value !== undefined && value !== null)
+    .join(" ")
+    .toLowerCase();
+  return BROWSER_CREDENTIAL_HINT_REGEX.test(hint);
+}
+
 /**
  * Runs inside the page. See the module comment: nothing outside this body is
  * reachable once the source is handed to the page.
  */
 export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageReadResult {
   const credentialHint =
-    /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|\bcards?\b|ssn|secret|token|api.?key)/;
+    /(?:password|passcode|one-time-code|(?<![a-z])otp(?![a-z])|webauthn|cc-|credit|(?<![a-z])cards?(?![a-z])|(?<![a-z])ssn(?![a-z])|(?<![a-z])secret(?![a-z])|(?<![a-z])token(?![a-z])|api.?key)/;
+  const nonTextInputTypes = new Set([
+    "hidden",
+    "submit",
+    "button",
+    "reset",
+    "image",
+    "checkbox",
+    "radio",
+    "range",
+    "file",
+    "color",
+  ]);
   const clip = (value: string, limit: number): string => {
     const flat = value.replace(/\s+/g, " ").trim();
     return flat.length <= limit ? flat : `${flat.slice(0, limit - 1)}…`;
@@ -167,8 +232,11 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
   ]);
   const isEditable = (element: Element): boolean => {
     const tag = element.tagName.toLowerCase();
+    if (tag === "input") {
+      const type = (element.getAttribute("type") ?? "text").toLowerCase();
+      return !nonTextInputTypes.has(type);
+    }
     return (
-      tag === "input" ||
       tag === "textarea" ||
       (element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false"
     );
@@ -372,10 +440,56 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
     return { mode: "check", met };
   }
 
+  const interactiveDescendantSelector =
+    'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [role="textbox"], [role="combobox"], [role="listbox"], [role="slider"]';
+  const nonClickableContainers = new Set([
+    "body",
+    "html",
+    "main",
+    "section",
+    "article",
+    "nav",
+    "header",
+    "footer",
+    "aside",
+    "form",
+    "label",
+    "ul",
+    "ol",
+    "dl",
+    "table",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+  ]);
+  const snapshotRoleOf = (element: Element): string | undefined => {
+    const semantic = roleOf(element);
+    if (semantic !== undefined) return semantic;
+    const tag = element.tagName.toLowerCase();
+    if (nonClickableContainers.has(tag)) return undefined;
+    const explicitClick = element.hasAttribute("onclick");
+    const focusable = element.getAttribute("tabindex") === "0";
+    const pointer =
+      !explicitClick && !focusable && window.getComputedStyle(element).cursor === "pointer";
+    if (!explicitClick && !focusable && !pointer) return undefined;
+    if (element.querySelector(interactiveDescendantSelector) !== null) return undefined;
+    if (
+      readableText(element).trim() === "" &&
+      (element.getAttribute("aria-label") ?? "").trim() === ""
+    ) {
+      return undefined;
+    }
+    return "button";
+  };
+
   if (request.mode === "verify") {
     const element = resolve(request.selector);
     if (element === null) return { mode: "verify", element: null };
-    return { mode: "verify", element: { role: roleOf(element) ?? "", name: nameOf(element) } };
+    return {
+      mode: "verify",
+      element: { role: snapshotRoleOf(element) ?? "", name: nameOf(element) },
+    };
   }
 
   const hidden = (element: Element): boolean => {
@@ -1146,13 +1260,37 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
   const refs: BrowserPageSnapshotRef[] = [];
   const refOffset = request.refOffset ?? 0;
   let truncated = false;
+  const textBlockTags = new Set([
+    "p",
+    "li",
+    "blockquote",
+    "figcaption",
+    "dt",
+    "dd",
+    "td",
+    "th",
+    "pre",
+  ]);
+  const leafContainerTags = new Set(["div", "span"]);
+  const blockStructureSelector =
+    'a[href], button, input:not([type="hidden"]), select, textarea, iframe, frame, h1, h2, h3, h4, h5, h6, p, li, ul, ol, table, tr, td, th, blockquote, pre, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [role="textbox"], [role="combobox"], [role="listbox"], [role="slider"], [role="heading"], [role="alert"], [role="status"], [onclick], [tabindex="0"]';
+  const emitText = (depth: number, text: string, role = "text"): boolean => {
+    const clipped = clip(text, 160);
+    if (clipped === "") return true;
+    if (nodes.length >= request.maxNodes) {
+      truncated = true;
+      return false;
+    }
+    nodes.push({ depth, role, name: clipped });
+    return true;
+  };
   const visit = (element: Element, depth: number): void => {
     if (truncated) return;
     if (["script", "style", "noscript", "template", "svg", "head"].includes(element.localName)) {
       return;
     }
     if (hidden(element)) return;
-    const role = roleOf(element);
+    const role = snapshotRoleOf(element);
     let childDepth = depth;
     if (role !== undefined && (interactiveRoles.has(role) || role === "heading")) {
       if (nodes.length >= request.maxNodes) {
@@ -1186,16 +1324,24 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
       // A control's own text is its name; listing it again would double it.
       if (role !== "listbox" && role !== "combobox") return;
       childDepth = depth + 1;
-    } else if (element.localName === "p" || element.localName === "li") {
-      const text = clip(readableText(element), 80);
-      if (text !== "" && !element.querySelector("a[href], button, input, select, textarea")) {
-        if (nodes.length >= request.maxNodes) {
-          truncated = true;
-          return;
-        }
-        nodes.push({ depth, role: "text", name: text });
+    } else if (role === "alert" || role === "status") {
+      if (element.querySelector(blockStructureSelector) === null) {
+        if (!emitText(depth, readableText(element), role)) return;
         return;
       }
+    } else if (textBlockTags.has(element.localName)) {
+      if (element.querySelector(blockStructureSelector) === null) {
+        if (!emitText(depth, readableText(element))) return;
+        return;
+      }
+    } else if (
+      leafContainerTags.has(element.localName) &&
+      element.shadowRoot === null &&
+      element.querySelector(blockStructureSelector) === null &&
+      element.querySelector("div") === null
+    ) {
+      if (!emitText(depth, readableText(element))) return;
+      return;
     } else if (element.localName === "iframe" || element.localName === "frame") {
       if (nodes.length >= request.maxNodes) {
         truncated = true;
@@ -1210,7 +1356,16 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
       });
       return;
     }
-    for (const child of shownChildren(element)) visit(child, childDepth);
+    const skipDirectText =
+      element.localName === "label" || element.localName === "select" || isEditable(element);
+    for (const child of shownNodes(element)) {
+      if (truncated) return;
+      if (child instanceof Element) {
+        visit(child, childDepth);
+      } else if (!skipDirectText && child.nodeType === Node.TEXT_NODE) {
+        if (!emitText(childDepth, child.textContent ?? "")) return;
+      }
+    }
   };
   if (document.body !== null) visit(document.body, 0);
   return { mode: "snapshot", snapshot: { nodes, refs, truncated } };

@@ -1214,7 +1214,10 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
       [{ operation: "navigate", url: `${origin}/form`, profile: "personal" }],
     ]) {
       const refused = await tool.call({ operation: "steps", steps });
-      expect(refused.result).toEqual({ error: "invalid-browser-input" });
+      expect(refused.result).toMatchObject({
+        error: "invalid-browser-input",
+        message: expect.any(String),
+      });
     }
     await tool.stop();
   });
@@ -1259,7 +1262,10 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(inherited.isError).toBe(false);
     const invalidWait = await tool.call({ operation: "wait", selector: "#go", timeoutMs: 0 });
-    expect(invalidWait.result).toEqual({ error: "invalid-browser-input" });
+    expect(invalidWait.result).toMatchObject({
+      error: "invalid-browser-input",
+      message: expect.any(String),
+    });
     await tool.stop();
   });
 
@@ -1317,13 +1323,19 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     expect(later.result.page?.title).toBe("Kept");
     // A read raises no dialog of its own, so it takes no answer.
     const read = await tool.call({ operation: "snapshot", dialog: { action: "accept" } });
-    expect(read.result).toEqual({ error: "invalid-browser-input" });
+    expect(read.result).toMatchObject({
+      error: "invalid-browser-input",
+      message: expect.any(String),
+    });
     const malformed = await tool.call({
       operation: "click",
       selector: "#ask",
       dialog: { action: "maybe" },
     });
-    expect(malformed.result).toEqual({ error: "invalid-browser-input" });
+    expect(malformed.result).toMatchObject({
+      error: "invalid-browser-input",
+      message: expect.any(String),
+    });
     await tool.stop();
   });
 
@@ -1369,7 +1381,7 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     const actl = bytes.indexOf("acTL");
     expect(actl).toBeGreaterThan(0);
     expect(bytes.readUInt32BE(actl + 4)).toBe(recording?.frames);
-    expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(800);
+    expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(1_280);
     // The revision the batch answered with is still current after the stop.
     const after = await tool.call({
       operation: "click",
@@ -1502,7 +1514,10 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(narrow.result.page?.text).toContain("Width 390");
     const tooWide = await tool.call({ operation: "resize", width: 9000, height: 800 });
-    expect(tooWide.result).toEqual({ error: "invalid-browser-input" });
+    expect(tooWide.result).toMatchObject({
+      error: "invalid-browser-input",
+      message: expect.any(String),
+    });
     const restored = await tool.call({ operation: "resize", include: ["text"] });
     expect(restored.result.page?.text).toContain("Width 1280");
     await tool.stop();

@@ -26,21 +26,35 @@ describe("bounded page scripts", () => {
     ).toBe("completed");
     expect(run("({answer:42})")).toMatchObject({
       status: "completed",
-      value: { type: "object", entries: { answer: 42 } },
+      value: { answer: 42 },
     });
   });
 
-  it("bounds escaped Unicode results and refuses promises and getters without invoking them", () => {
+  it("bounds escaped Unicode results, awaits promises when enabled, and refuses getters without invoking them", async () => {
     const run = realm();
     const large = run('"\\u0000😀".repeat(100000)');
-    expect(run("({['x'.repeat(200)]:1})").status).toBe("truncated");
-    expect(run("({['x'.repeat(200)+'a']:1,['x'.repeat(200)+'b']:2})").status).toBe("truncated");
+    expect(run("({['x'.repeat(300)]:1})").status).toBe("truncated");
+    expect(run("({['x'.repeat(300)+'a']:1,['x'.repeat(300)+'b']:2})").status).toBe("truncated");
     expect(large.status).toBe("truncated");
-    expect(Buffer.byteLength(JSON.stringify(large))).toBeLessThanOrEqual(24 * 1024);
+    expect(Buffer.byteLength(JSON.stringify(large))).toBeLessThanOrEqual(64 * 1024);
     expect(run("new Promise(()=>{})").status).toBe("unsupported-result");
     expect(run('throw new Error("Execution was terminated")').status).toBe("script-failed");
     expect(run("({get value(){while(true){}}})").status).toBe("unsupported-result");
     expect(run("42")).toMatchObject({ status: "completed", value: 42 });
+    expect(run("[1, 2, { ok: true }]")).toMatchObject({
+      status: "completed",
+      value: [1, 2, { ok: true }],
+    });
+    const asyncContext = createContext({ TextEncoder });
+    runInContext(pageScriptKernel, asyncContext, { timeout: 500 });
+    const resolved = JSON.parse(
+      await runInContext(
+        `this.__octantBoundedScript(${JSON.stringify("Promise.resolve({ asyncOk: 7 })")}, true)`,
+        asyncContext,
+        { timeout: 500 },
+      ),
+    );
+    expect(resolved).toMatchObject({ status: "completed", value: { asyncOk: 7 } });
   });
 
   it("does not start cancelled or stale attempts and keeps its hold until native execution settles", async () => {
@@ -76,7 +90,7 @@ describe("bounded page scripts", () => {
     expect(release).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[1]?.[1]).toMatchObject({
       uniqueContextId: target.uniqueContextId,
-      timeout: 150,
+      timeout: 5000,
       awaitPromise: false,
       returnByValue: true,
       userGesture: false,
@@ -108,7 +122,7 @@ describe("bounded page scripts", () => {
       "document.body.dataset.effect='ran'",
       new AbortController().signal,
     );
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(7000);
     expect(await run).toEqual({ status: "execution-uncertain", effect: "none" });
     expect(release).not.toHaveBeenCalled();
     initialize?.({ result: { value: true } });

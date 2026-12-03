@@ -101,6 +101,7 @@ export function readBrowserPageTools(request: BrowserPageToolsRequest): BrowserP
   const credentialHint = new RegExp(request.credentialHint);
   const skippedTypes = new Set(["hidden", "submit", "button", "reset", "image", "file"]);
   const isCredential = (element: Element): boolean => {
+    if (element instanceof HTMLInputElement && skippedTypes.has(element.type)) return false;
     if (element instanceof HTMLInputElement && element.type === "password") return true;
     const words = [
       element.getAttribute("type"),

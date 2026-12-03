@@ -25,7 +25,7 @@ import {
   browserToolResult,
   landHeldDownloads,
   browserToolWantsScreenshot,
-  parseBrowserToolInput,
+  parseBrowserToolInputDetailed,
   askWhilePageLives,
   admitBrowserPageToolCall,
   browserPageToolCallArguments,
@@ -34,6 +34,7 @@ import {
   takenBack,
   heldWhileQueued,
   isBrowserToolFlowInput,
+  isBrowserToolRecordingInput,
   runBrowserToolSteps,
   runRecordedBrowserCall,
   signInPageRefusal,
@@ -251,6 +252,8 @@ export interface BrowserAppManagedToolsOptions {
    * folder. Absent, both are refused.
    */
   readonly uploadRoot?: () => string | undefined;
+  /** Whether stored profiles are allowed on `navigate`; defaults to true (false in Chat). */
+  readonly allowProfile?: boolean;
   /** The person's per-file upload limit in bytes, read for each upload; absent, the default. */
   readonly uploadFileLimitBytes?: () => number;
   /** The person's files-per-upload count, read for each upload; absent, the default. */
@@ -318,6 +321,45 @@ export function createBrowserAppManagedTools(
     if (initialAuthority !== undefined && !sameToolActionAuthority(initialAuthority, authority)) {
       return failure("browser-authority-stale");
     }
+    if (input.operation === "status") {
+      if (!modelIsCurrent(options)) return failure("browser-model-stale");
+      const current = options.browser.inspectThread(options.windowId, options.threadId);
+      const active = current.context?.state === "active" ? current.context : undefined;
+      let tabs: ReadonlyArray<unknown> | undefined;
+      if (active !== undefined) {
+        const listRequest = browserToolAction({ operation: "tab-list" }, active);
+        if (listRequest !== undefined) {
+          const listed = await options.browser.act({
+            windowId: options.windowId,
+            threadId: options.threadId,
+            request: listRequest,
+            capturedBy: "agent",
+          });
+          tabs = listed.observation?.tabs;
+        }
+      }
+      return {
+        result: {
+          open: active !== undefined,
+          status: current.status,
+          ...(active?.presentation === undefined ? {} : { presentation: active.presentation }),
+          ...(active === undefined ? {} : { profile: active.policy.profile?.kind ?? "private" }),
+          ...(current.waitingForPerson === undefined
+            ? {}
+            : { waitingForPerson: current.waitingForPerson }),
+          ...(current.observation?.url === undefined ? {} : { url: current.observation.url }),
+          ...(current.observation?.title === undefined ? {} : { title: current.observation.title }),
+          ...(current.observation?.viewport === undefined
+            ? {}
+            : { viewport: current.observation.viewport }),
+          ...(current.observation?.revision === undefined
+            ? {}
+            : { observationRevision: current.observation.revision }),
+          ...(tabs === undefined ? {} : { tabs }),
+        },
+        isError: false,
+      };
+    }
     if (input.operation === "run-script") {
       if (options.executionPolicy === "plan") return failure("plan-mode-read-only");
       const script = options.pageScript;
@@ -341,8 +383,7 @@ export function createBrowserAppManagedTools(
         return heldForPersonAnswer(opened.waitingForPerson);
       }
       const context = opened.context;
-      if (context?.state !== "active" || context.presentation !== "native-live")
-        return failure("script-needs-the-app-browser");
+      if (context?.state !== "active") return failure("script-needs-the-app-browser");
       const profileKey = JSON.stringify(context.policy.profile ?? null);
       const bindingIsCurrent = () => {
         const binding = options.modelBindings.get(String(context.contextId));
@@ -377,7 +418,9 @@ export function createBrowserAppManagedTools(
           profile: storedBrowserProfile(context.policy.profile),
           expectedUrl: opened.observation?.url,
           source: input.source,
-          expectedObservationRevision: input.expectedObservationRevision,
+          ...(input.expectedObservationRevision === undefined
+            ? {}
+            : { expectedObservationRevision: input.expectedObservationRevision }),
           bindingIsCurrent,
           callerIsCurrent,
           observe: () =>
@@ -397,7 +440,12 @@ export function createBrowserAppManagedTools(
         threadId: options.threadId,
         contextId: context.contextId,
         source: input.source,
-        expectedObservationRevision: input.expectedObservationRevision,
+        ...(input.expectedObservationRevision === undefined
+          ? {}
+          : { expectedObservationRevision: input.expectedObservationRevision }),
+        ...(input.awaitPromise === undefined ? {} : { awaitPromise: input.awaitPromise }),
+        ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
+        ...(!scoped && input.mainWorld === true ? { mainWorld: true } : {}),
         turnExecutionPolicy: level,
         callerIsCurrent,
         // The service checks the exact observation before dispatch, then
@@ -999,12 +1047,13 @@ export function createBrowserAppManagedTools(
         return failure("tool-unavailable");
       }
       if (signal?.aborted) return failure("tool-interrupted");
-      const input = parseBrowserToolInput(inputJson, {
-        allowProfile: true,
+      const parsed = parseBrowserToolInputDetailed(inputJson, {
+        allowProfile: options.allowProfile !== false,
         allowUploadPermission: options.uploadPermission !== undefined,
         allowDownloadPermission: options.downloadPermission !== undefined,
       });
-      if (input === undefined) return failure("invalid-browser-input");
+      if (!parsed.ok) return failure("invalid-browser-input", parsed.message);
+      const input = parsed.input;
       // The stop runs without the turn's signal, so a turn that ends mid-call
       // still ends its recording and keeps what was recorded. It runs in Plan
       // too, keeping nothing, so a recording started before Plan never runs
@@ -1015,6 +1064,9 @@ export function createBrowserAppManagedTools(
         const stopped = await runOne({ operation, discard: true }, undefined);
         return stopped.isError ? stopped : failure("plan-mode-read-only");
       };
+      if (isBrowserToolRecordingInput(input)) {
+        return record(input.operation);
+      }
       if (isBrowserToolFlowInput(input)) {
         // A flow's steps are one sequence, recording starts and stops
         // included, so an approval after an earlier step ran is not marked
@@ -1100,6 +1152,9 @@ function actionRequest(
   };
 }
 
-function failure(reason: string) {
-  return { result: { error: reason }, isError: true };
+function failure(reason: string, message?: string) {
+  return {
+    result: message === undefined ? { error: reason } : { error: reason, message },
+    isError: true,
+  };
 }

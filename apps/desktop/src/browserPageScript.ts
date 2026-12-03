@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
+  DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
+  MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES,
+  MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES,
+  MAX_BROWSER_PAGE_SCRIPT_TIMEOUT_MS,
   decodeBrowserPageScriptPlanId,
   type BrowserPageScriptPlanId,
   type BrowserPageScriptPreparation,
@@ -14,61 +18,106 @@ export const pageScriptKernel = String.raw`(() => {
   const finite = Number.isFinite, min = Math.min, Weak = WeakSet;
   const objectPrototype = Object.prototype, arrayPrototype = Array.prototype;
   const array = Array.isArray, evaluate = (0, eval);
+  const resolvePromise = Promise.resolve.bind(Promise);
   const slice = Function.call.bind(String.prototype.slice);
   const has = Function.call.bind(Object.prototype.hasOwnProperty);
   const seenHas = Function.call.bind(WeakSet.prototype.has);
   const seenAdd = Function.call.bind(WeakSet.prototype.add);
   const encode = Function.call.bind(TextEncoder.prototype.encode, new TextEncoder());
-  const execute = source => {
+  const serialize = value => {
     const seen = new Weak();
-    let remaining = 6000, nodes = 0, truncated = false, unsupported = false;
-    function visit(value, depth) {
-      if (++nodes > 128 || depth > 5) { truncated = true; return '[limit]'; }
-      if (value === null || typeof value === 'boolean') return value;
-      if (typeof value === 'number') return finite(value) ? value : '[nonfinite]';
-      if (typeof value === 'string') {
-        const text = slice(value, 0, min(remaining, 2048));
+    let remaining = 56000, nodes = 0, truncated = false, unsupported = false;
+    function visit(current, depth) {
+      if (++nodes > 1024 || depth > 8) { truncated = true; return '[limit]'; }
+      if (current === undefined) return undefined;
+      if (current === null || typeof current === 'boolean') return current;
+      if (typeof current === 'number') return finite(current) ? current : '[nonfinite]';
+      if (typeof current === 'string') {
+        const text = slice(current, 0, min(remaining, 32768));
         remaining -= text.length;
-        if (text.length !== value.length) truncated = true;
+        if (text.length !== current.length) truncated = true;
         return text;
       }
-      if (typeof value !== 'object') { unsupported = true; return '[unsupported]'; }
-      const proto = prototype(value);
+      if (typeof current !== 'object') { unsupported = true; return '[unsupported]'; }
+      const proto = prototype(current);
       if (proto !== objectPrototype && proto !== arrayPrototype && proto !== null) {
         unsupported = true; return '[unsupported-object]';
       }
-      if (seenHas(seen, value)) return '[cycle]';
-      seenAdd(seen, value);
-      const names = keys(value), output = create(null);
-      for (let i = 0; i < names.length && i < 64 && remaining > 0; i++) {
-        const key = names[i], shortKey = slice(key, 0, min(remaining, 128));
+      if (seenHas(seen, current)) return '[cycle]';
+      seenAdd(seen, current);
+      if (array(current)) {
+        const out = [];
+        for (let i = 0; i < current.length && i < 256 && remaining > 0; i++) {
+          const field = descriptor(current, String(i));
+          if (field === undefined) { out.push(null); continue; }
+          if (has(field, 'value')) {
+            const item = visit(field.value, depth + 1);
+            out.push(item === undefined ? null : item);
+          } else {
+            unsupported = true;
+            out.push('[accessor]');
+          }
+        }
+        if (current.length > 256 || remaining <= 0) truncated = true;
+        return out;
+      }
+      const names = keys(current), output = create(null);
+      for (let i = 0; i < names.length && i < 128 && remaining > 0; i++) {
+        const key = names[i], shortKey = slice(key, 0, min(remaining, 256));
         remaining -= shortKey.length;
         if (shortKey.length !== key.length) truncated = true;
         if (has(output, shortKey)) { truncated = true; continue; }
-        const field = descriptor(value, key);
+        const field = descriptor(current, key);
         if (field === undefined) continue;
-        if (has(field, 'value')) output[shortKey] = visit(field.value, depth + 1);
-        else { unsupported = true; output[shortKey] = '[accessor]'; }
+        if (has(field, 'value')) {
+          const item = visit(field.value, depth + 1);
+          if (item !== undefined) output[shortKey] = item;
+        } else { unsupported = true; output[shortKey] = '[accessor]'; }
       }
-      if (names.length > 64 || remaining <= 0) truncated = true;
-      const node = create(null);
-      node.type = array(value) ? 'array' : 'object'; node.entries = output;
-      return node;
+      if (names.length > 128 || remaining <= 0) truncated = true;
+      return output;
     }
+    try {
+      const envelope = create(null);
+      const serialized = visit(value, 0);
+      if (serialized !== undefined) envelope.value = serialized;
+      envelope.status = unsupported ? 'unsupported-result' : truncated ? 'truncated' : 'completed';
+      const result = stringify(envelope);
+      return encode(result).length <= 65536 ? result : '{"status":"truncated"}';
+    } catch { return '{"status":"unsupported-result"}'; }
+  };
+  const execute = (source, awaitPromise) => {
     let value;
     try { value = evaluate(source); }
     catch { return '{"status":"script-failed"}'; }
-    try {
-      const envelope = create(null);
-      envelope.value = visit(value, 0);
-      envelope.status = unsupported ? 'unsupported-result' : truncated ? 'truncated' : 'completed';
-      const result = stringify(envelope);
-      return encode(result).length <= 24576 ? result : '{"status":"truncated"}';
-    } catch { return '{"status":"unsupported-result"}'; }
+    if (awaitPromise === true && value !== null && (typeof value === 'object' || typeof value === 'function')) {
+      let thenFn;
+      try {
+        const proto = prototype(value);
+        const field = descriptor(value, 'then') ?? (proto !== null ? descriptor(proto, 'then') : undefined);
+        if (field !== undefined && has(field, 'value') && typeof field.value === 'function') {
+          thenFn = field.value;
+        }
+      } catch {
+        return '{"status":"script-failed"}';
+      }
+      if (thenFn !== undefined) {
+        return resolvePromise(value).then(
+          resolved => serialize(resolved),
+          () => '{"status":"script-failed"}'
+        );
+      }
+    }
+    return serialize(value);
   };
   define(this, '__octantBoundedScript', {value: execute, writable: false, configurable: false});
   return true;
 })()`;
+
+export interface PageScriptExecutionOptions {
+  readonly awaitPromise?: boolean;
+  readonly timeoutMs?: number;
+}
 
 export type NativePageScriptReceipt = BrowserPageScriptReceipt;
 
@@ -85,7 +134,7 @@ export interface PageScriptTarget {
   readonly reserve: () => (() => void) | undefined;
 }
 
-/** Owns one synchronous attempt; the document owner owns its realm and custody lifetime. */
+/** Owns one bounded script attempt; the document owner owns its realm and custody lifetime. */
 export class BrowserPageScript {
   readonly #prepared = new Map<
     BrowserPageScriptPlanId,
@@ -95,6 +144,8 @@ export class BrowserPageScript {
       readonly ownerKey: string;
       readonly expires: number;
       readonly timer: ReturnType<typeof setTimeout>;
+      readonly awaitPromise: boolean;
+      readonly timeoutMs: number;
     }
   >();
   readonly #running = new Map<
@@ -151,6 +202,7 @@ export class BrowserPageScript {
     source: string,
     ownerKey: string,
     signal: AbortSignal,
+    options?: PageScriptExecutionOptions,
   ): Promise<BrowserPageScriptPreparation> {
     if (
       signal.aborted ||
@@ -158,9 +210,11 @@ export class BrowserPageScript {
       this.#destroyed.has(target.document) ||
       this.#active.has(target.document) ||
       this.#prepared.size + this.#running.size >= 32 ||
-      Buffer.byteLength(source, "utf8") > 8192
+      Buffer.byteLength(source, "utf8") > MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES
     )
       return { status: "refused", effect: "none" };
+    const timeoutMs = normalizeTimeoutMs(options?.timeoutMs);
+    const awaitPromise = options?.awaitPromise === true;
     try {
       if (
         !(await this.#initialize(target)) ||
@@ -179,6 +233,8 @@ export class BrowserPageScript {
         ownerKey,
         timer,
         expires: performance.now() + 2000,
+        awaitPromise,
+        timeoutMs,
       });
       return { status: "prepared", planId };
     } catch {
@@ -217,6 +273,7 @@ export class BrowserPageScript {
         () => {
           run.dispatched = true;
         },
+        { awaitPromise: plan.awaitPromise, timeoutMs: plan.timeoutMs },
       );
     } finally {
       this.#running.delete(planId);
@@ -243,15 +300,18 @@ export class BrowserPageScript {
     source: string,
     signal: AbortSignal,
     onDispatch?: () => void,
+    options?: PageScriptExecutionOptions,
   ): Promise<NativePageScriptReceipt> {
     if (signal.aborted) return { status: "cancelled", effect: "none" };
     if (
       !target.current() ||
       this.#destroyed.has(target.document) ||
-      Buffer.byteLength(source, "utf8") > 8192 ||
+      Buffer.byteLength(source, "utf8") > MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES ||
       this.#active.has(target.document)
     )
       return { status: "refused", effect: "none" };
+    const timeoutMs = normalizeTimeoutMs(options?.timeoutMs);
+    const awaitPromise = options?.awaitPromise === true;
     const release = target.reserve();
     if (release === undefined) return { status: "refused", effect: "none" };
     this.#active.add(target.document);
@@ -269,7 +329,11 @@ export class BrowserPageScript {
         onDispatch?.();
         const answer = await target.send(
           "Runtime.evaluate",
-          parameters(target, `this.__octantBoundedScript(${JSON.stringify(source)})`),
+          parameters(
+            target,
+            `this.__octantBoundedScript(${JSON.stringify(source)}, ${awaitPromise ? "true" : "false"})`,
+            { awaitPromise, timeoutMs },
+          ),
         );
         if (signal.aborted) return { status: "cancelled", effect: "possible" };
         if (!target.current()) return { status: "refused", effect: "possible" };
@@ -294,7 +358,7 @@ export class BrowserPageScript {
           timer = setTimeout(() => {
             expired = true;
             resolve({ status: "execution-uncertain", effect: dispatched ? "possible" : "none" });
-          }, 2000);
+          }, timeoutMs + 2000);
           timer.unref();
         }),
       ]);
@@ -310,7 +374,7 @@ function decode(answer: unknown): NativePageScriptReceipt {
   if (
     !record(answer.result) ||
     typeof answer.result.value !== "string" ||
-    Buffer.byteLength(answer.result.value) > 24576
+    Buffer.byteLength(answer.result.value) > MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES
   )
     return { status: "truncated", effect: "possible" };
   try {
@@ -336,12 +400,23 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parameters(target: PageScriptTarget, expression: string) {
+function normalizeTimeoutMs(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isInteger(value)) {
+    return DEFAULT_BROWSER_PAGE_SCRIPT_TIMEOUT_MS;
+  }
+  return Math.max(50, Math.min(MAX_BROWSER_PAGE_SCRIPT_TIMEOUT_MS, value));
+}
+
+function parameters(
+  target: PageScriptTarget,
+  expression: string,
+  options?: PageScriptExecutionOptions,
+) {
   return {
     expression,
     uniqueContextId: target.uniqueContextId,
-    timeout: 150,
-    awaitPromise: false,
+    timeout: normalizeTimeoutMs(options?.timeoutMs),
+    awaitPromise: options?.awaitPromise === true,
     returnByValue: true,
     userGesture: false,
     allowUnsafeEvalBlockedByCSP: false,

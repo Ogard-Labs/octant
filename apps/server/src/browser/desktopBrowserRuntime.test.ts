@@ -138,7 +138,7 @@ describe("DesktopBrowserRuntime", () => {
             ? {
                 status: "completed",
                 effect: "possible",
-                valueJson: "private-marker" + "x".repeat(24577),
+                valueJson: "private-marker" + "x".repeat(65_537),
               }
             : body.operation === "prepare"
               ? { status: "prepared", planId: contextId }
