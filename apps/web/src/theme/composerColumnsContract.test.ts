@@ -52,8 +52,12 @@ describe("the composer's columns", () => {
   it("makes the box's one line a whole number of pixels, so its cells centre on whole pixels", () => {
     // 28px cell + two 8px insets is the 44px box; the prompt's line is rounded to
     // an even pixel so the centring margin is whole at any transcript size.
-    expect(rule(".composer-input")).toMatch(/round\(\s*nearest,[^;]*2px\s*\)/);
-    expect(rule(".composer-field")).toMatch(/--oct-composer-line:\s*round\(/);
+    // The line is the meta leading of the transcript size: 14px gives a 20px
+    // line, so the box is still 44px at the default.
+    const line =
+      /--oct-composer-line:\s*round\(\s*nearest,\s*calc\(var\(--oct-transcript-font-size\) \* var\(--oct-leading-meta\)\),\s*2px\s*\)/;
+    expect(rule(".composer-input")).toMatch(line);
+    expect(rule(".composer-field")).toMatch(line);
   });
 
   it("stands a thread's composer and its text column the same gutter from a phone's edges", () => {

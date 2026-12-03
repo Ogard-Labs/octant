@@ -175,7 +175,7 @@
   --octant-terminal-font-ligatures: none;
   font-family: var(--octant-ui-font-family);
   font-size: var(--octant-ui-font-size);
-  font-weight: calc(var(--octant-ui-font-weight) + var(--oct-weight-smooth-lift, 0));
+  font-weight: var(--octant-ui-font-weight);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -1666,8 +1666,9 @@ html[data-octant-native-host="true"]
   white-space: nowrap;
 }
 
-/* The breadcrumb's first step: the Project the pane runs in, as plain meta
-   text before a slash and the title. The title gives up room first (it
+/* The breadcrumb's first step: the Project the pane runs in, at the text
+   size in the secondary ink before a slash and the title, so the three read
+   as one line told apart by ink and weight. The title gives up room first (it
    shrinks eight times as fast), so the Project truncates only once the title
    is mostly gone or past its own cap. The cap is in ch because the handle
    shrink-wraps its content: a share of it clipped short Project names. */
@@ -1680,7 +1681,7 @@ html[data-octant-native-host="true"]
   gap: var(--oct-space-2);
   overflow: hidden;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-meta);
   text-overflow: ellipsis;
@@ -1695,8 +1696,8 @@ html[data-octant-native-host="true"]
 
 .workspace-pane__crumb {
   flex: none;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  color: color-mix(in oklab, var(--oct-meta) 60%, transparent);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-meta);
 }
@@ -3693,7 +3694,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
-  letter-spacing: var(--oct-tracking-snug);
   line-height: 1.3;
 }
 
@@ -4698,8 +4698,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 
 /* Panel tabs (Files, Browser pages, the dock's tool row) share one recipe: a
-   28px tab in the control radius with a 14px leading mark, a 13px label, and a
-   16px close that always keeps its slot. The open tab has the raised control
+   28px tab in the control radius with a 14px leading mark, a label at the text
+   size in the regular weight, and a 16px close that always keeps its slot. The open tab has the raised control
    fill and the primary ink; the others are secondary ink with a hover fill. */
 .content-tab,
 .panel-tabs {
@@ -4745,7 +4745,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   gap: var(--oct-tab-gap);
   padding: 0 var(--oct-tab-gap) 0 var(--oct-tab-pad);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   transform: none;
 }
 .content-tab > .content-tab__close {
@@ -4852,7 +4852,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 .workspace-content-tabs .content-tab > .content-tab__select {
   padding: 0 var(--oct-space-8) 0 8px;
-  font-size: var(--oct-text-xs);
 }
 .workspace-content-tabs .content-tab > .content-tab__close {
   width: 22px;

@@ -444,11 +444,12 @@ describe("WindowChrome", () => {
     expect(cssRule(".workspace-pane__provider")).toContain("width: 14px;");
   });
 
-  it("keeps the Project tree readable and reserves status ink for active work", () => {
+  it("names a Project in the primary ink and reserves status ink for active work", () => {
     const projectName = cssRule(".project-row__copy > span");
     expect(projectName).toContain("font-family: var(--oct-font-display);");
-    // A Project name is the 13px row label (DESIGN.md "Scale"), one step
-    // heavier than the 400 thread titles filed under it.
+    // A Project's name is the text size at medium weight in the primary ink,
+    // the same weight as the thread titles filed under it.
+    expect(projectName).toContain("color: var(--oct-fg);");
     expect(projectName).toContain("font-weight: var(--oct-weight-medium);");
     expect(projectName).not.toMatch(/text-transform|letter-spacing|mono/);
     // A thread row spends colour on its state mark and the Project's mark only:
@@ -477,7 +478,8 @@ describe("WindowChrome", () => {
     expect(sectionLabel).toContain("letter-spacing: 0;");
     expect(sectionLabel).toContain("text-transform: none;");
     expect(sectionLabel).not.toContain("mono");
-    expect(cssRule(".sidebar-navigation__thread-state")).toContain("color: var(--oct-fg-2);");
+    // A resting row's state is a fact about it, in the muted ink.
+    expect(cssRule(".sidebar-navigation__thread-state")).toContain("color: var(--oct-meta);");
   });
 
   it("shows an empty Project section's add control without waiting for a hover", () => {

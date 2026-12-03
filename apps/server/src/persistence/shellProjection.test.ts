@@ -1389,6 +1389,20 @@ describe("ShellProjection", () => {
     connection.close();
   });
 
+  it("keeps the transcript size a person's store already holds, and Small for a row older than the setting", () => {
+    // A new install reads Medium, but a store that predates the setting was
+    // drawn at Small: its rows keep the look they had.
+    expect(
+      decodePersistedShellSettings({ ...legacySettings(), transcriptTextSize: "small" })
+        .transcriptTextSize,
+    ).toBe("small");
+    expect(
+      decodePersistedShellSettings({ ...legacySettings(), transcriptTextSize: "large" })
+        .transcriptTextSize,
+    ).toBe("large");
+    expect(decodePersistedShellSettings(legacySettings()).transcriptTextSize).toBe("small");
+  });
+
   it("drops stored environment presentation defaults from a settings row", () => {
     const connection = openConnection();
     appendShellEvents(connection);

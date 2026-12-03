@@ -415,7 +415,15 @@ export function evaluateCalc(call: string): string | undefined {
   }
 }
 
-/** Replaces every `calc()` and `color-mix()` that can be computed without a browser. */
+/**
+ * `round(<length in px>, 1px)`: the nearest whole pixel, a half going up as a
+ * browser rounds it. The interface scale is written this way, and its sizes
+ * stay dimensions only if the export can compute them. A length in `em` is
+ * left alone: it is the using element's own size, which only a browser knows.
+ */
+const WHOLE_PIXEL_ROUND = /(?<![\w-])round\(\s*(-?\d*\.?\d+)px\s*,\s*1px\s*\)/g;
+
+/** Replaces every `calc()`, `color-mix()` and whole-pixel `round()` that can be computed without a browser. */
 export function foldStatic(value: string): string {
   let result = "";
   let index = 0;
@@ -434,7 +442,10 @@ export function foldStatic(value: string): string {
       index += 1;
     }
   }
-  return result;
+  return result.replace(
+    WHOLE_PIXEL_ROUND,
+    (_, length: string) => `${String(Math.round(parseFloat(length)))}px`,
+  );
 }
 
 // ─── reference resolution ──────────────────────────────────────────────────
@@ -636,6 +647,8 @@ export const TYPE_ROLE_CLASSES: ReadonlyArray<{
   { selector: ".oct-row-detail", role: "row-detail" },
   { selector: ".oct-meta", role: "meta" },
   { selector: ".oct-meta--mono", role: "meta-mono" },
+  // The identifier's size is set where it stands in a meta line.
+  { selector: ".oct-meta.oct-meta--mono", role: "meta-mono" },
 ];
 
 const ROLE_PROPERTIES: ReadonlyArray<readonly [string, string]> = [

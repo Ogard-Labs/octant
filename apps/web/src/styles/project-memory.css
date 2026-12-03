@@ -97,7 +97,6 @@
   margin: 2px 0 0;
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-medium);
-  letter-spacing: -0.025em;
 }
 
 .project-memory-inspector__header p {

@@ -114,7 +114,7 @@ describe("the shell's edges and gaps", () => {
     expect(rule(settings, ".setrow-label")).toContain("var(--oct-line-label)");
     expect(rule(settings, ".setrow-hint")).toContain("var(--oct-line-detail)");
     // A thread row is up to three whole-pixel lines: the title (20, 18
-    // compact), the quiet line (16, 14 compact) and the detail line.
+    // compact), the quiet line (18, 16 compact) and the detail line.
     expect(rule(shell, ".sidebar-navigation__thread-title")).toContain(
       "line-height: var(--thread-line-title);",
     );
@@ -124,16 +124,25 @@ describe("the shell's edges and gaps", () => {
     expect(rule(projectThreads, ".move-thread__title")).toContain("var(--oct-line-label)");
   });
 
-  it("gives a two-line thread row 48px (44 compact) with 6px above and below, and a heading 12px of clearance", () => {
-    // 6 + 16 + 20 + 6 = 48; compact lines of 14 and 18 make 6 + 14 + 18 + 6 = 44.
+  it("gives a two-line thread row 46px (42 compact) with 4px above and below, and a heading 12px of clearance", () => {
+    // 4 + 20 + 18 + 4 = 46; compact lines of 18 and 16 make 4 + 18 + 16 + 4 = 42.
     expect(rule(shell, ".sidebar-navigation__thread")).toContain(
-      "padding-block: calc(var(--oct-space-1) * 1.5);",
+      "padding-block: var(--oct-space-1);",
     );
-    expect(rule(shell, ".sidebar-navigation__thread")).toContain("--thread-line-context: 16px;");
+    expect(rule(shell, ".sidebar-navigation__thread")).toContain("--thread-line-context: 18px;");
     expect(rule(shell, ".sidebar-navigation__thread")).toContain("--thread-line-title: 20px;");
-    expect(
-      rule(shell, 'html[data-octant-density="compact"] .sidebar-navigation__thread'),
-    ).toContain("--thread-line-title: 18px;");
+    const compact = rule(shell, 'html[data-octant-density="compact"] .sidebar-navigation__thread');
+    expect(compact).toContain("--thread-line-title: 18px;");
+    expect(compact).toContain("--thread-line-context: 16px;");
+    // Settings draws the same row as a preview, on the same lines.
+    expect(rule(read("sidebar-row-layout.css"), ".sidebar-row-layout-preview__row")).toContain(
+      "--thread-line-context: 18px;",
+    );
+    // The preview follows the density too: it drew comfortable rows beside a
+    // compact sidebar.
+    expect(read("sidebar-row-layout.css")).toMatch(
+      /html\[data-octant-density="compact"\] \.sidebar-row-layout-preview__row \{\s*--thread-line-context: 16px;\s*--thread-line-title: 18px;/,
+    );
     // The heading's clearance is the list's own 12px gap; a margin on top of it
     // made 16px between groups.
     expect(root).not.toMatch(/\.activity-nav__group:not\(:first-child\) > h2 \{/);
@@ -332,7 +341,10 @@ describe("the shell's edges and gaps", () => {
     expect(badge).not.toMatch(/border:|outline/);
     expect(badge).toContain("border-radius: var(--oct-radius-pill);");
     expect(badge).toContain("background: var(--sidebar-tile-hue, var(--oct-fg-2));");
-    expect(badge).toContain("font-size: var(--oct-text-xs);");
+    // A numeral on a filled ground: the smallest step, in the strong weight
+    // so it holds against the fill.
+    expect(badge).toContain("font-size: var(--oct-text-2xs);");
+    expect(badge).toContain("font-weight: var(--oct-weight-strong);");
     expect(badge).toContain("font-variant-numeric: tabular-nums;");
   });
 

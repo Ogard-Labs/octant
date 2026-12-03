@@ -1455,7 +1455,7 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.sync(() => [...DEFAULT_OPEN_IN_APPLICATIONS])),
   ),
   transcriptTextSize: TranscriptTextSize.pipe(
-    Schema.withDecodingDefaultType(Effect.succeed("small" as const)),
+    Schema.withDecodingDefaultType(Effect.succeed("medium" as const)),
   ),
   transcriptWidth: TranscriptWidth.pipe(
     Schema.withDecodingDefaultType(Effect.succeed("medium" as const)),

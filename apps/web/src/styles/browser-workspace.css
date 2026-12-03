@@ -154,6 +154,7 @@
   top: 50%;
   right: 0;
   left: 0;
+  color: var(--oct-fg-2);
   pointer-events: none;
   transform: translateY(-50%);
 }
@@ -181,7 +182,7 @@
   outline: 0;
   background: transparent;
   box-shadow: none;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   text-overflow: ellipsis;
 }
 
@@ -237,9 +238,9 @@
 }
 
 .browser-workspace__local-header h2 {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
 }
 
 .browser-workspace__servers {
@@ -283,7 +284,7 @@
 .browser-workspace__server-name {
   overflow: hidden;
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -291,7 +292,7 @@
 
 .browser-workspace__server-meta {
   overflow: hidden;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -299,10 +300,11 @@
 
 .browser-workspace__server-address {
   font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-2xs);
 }
 
 .browser-workspace__local-note {
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 

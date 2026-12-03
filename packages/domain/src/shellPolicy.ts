@@ -256,7 +256,7 @@ export function defaultShellSettings(): ShellSettings {
     toolingCommandConfirmMinutes: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
     agentRoutinesStartActiveAtFullAccess: true,
     openInApplications: [...DEFAULT_OPEN_IN_APPLICATIONS],
-    transcriptTextSize: "small",
+    transcriptTextSize: "medium",
     transcriptWidth: "medium",
     usageBars: "smooth",
     replyDetail: "low",

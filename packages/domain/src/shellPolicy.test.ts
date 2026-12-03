@@ -166,7 +166,7 @@ describe("shell settings policy", () => {
       workspaceMaterial: "opaque",
       modeSwitcherPresentation: "buttons",
       projectViewSwitcherPresentation: "dropdown",
-      transcriptTextSize: "small",
+      transcriptTextSize: "medium",
       transcriptWidth: "medium",
       usageBars: "smooth",
       replyDetail: "low",

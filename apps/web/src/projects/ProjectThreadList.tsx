@@ -558,7 +558,7 @@ export interface ProjectThreadRowsProps {
 }
 
 const THREAD_VIRTUALIZATION_THRESHOLD = 40;
-const THREAD_ROW_ESTIMATE = 32;
+const THREAD_ROW_ESTIMATE = 28;
 const THREAD_ROW_OVERSCAN = 6;
 
 function nearestScrollableAncestor(element: HTMLElement | null): HTMLElement | null {

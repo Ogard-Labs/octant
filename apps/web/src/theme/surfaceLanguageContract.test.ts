@@ -181,16 +181,16 @@ describe("surface language", () => {
     const title = surface.match(/\.oct-page-title \{[^}]*\}/)?.[0] ?? "";
     expect(title).toContain("font-size: var(--oct-text-2xl);");
     expect(title).toContain("font-weight: var(--oct-weight-strong);");
-    expect(title).toContain("letter-spacing: var(--oct-tracking-sf-26);");
+    expect(title).not.toContain("letter-spacing");
     expect(read("surface/SurfaceHeader.tsx")).toContain('className="oct-page-title"');
     expect(read("shell/SettingsView.tsx")).toContain('<h1 className="oct-page-title"');
   });
 
-  it("sets the title band's facts as Meta, and names, group labels, activity lines and menu options as their own roles", () => {
+  it("sets the breadcrumb at the text size, and names, group labels, activity lines and menu options as their own roles", () => {
     const app = read("styles.css");
     for (const selector of [".workspace-pane__context", ".workspace-pane__crumb"]) {
       const rule = app.match(new RegExp(`${selector.replace(".", "\\.")} \\{[^}]*\\}`))?.[0] ?? "";
-      expect(rule).toContain("font-size: var(--oct-text-xs);");
+      expect(rule).toContain("font-size: var(--oct-text-detail);");
       expect(rule).toContain("font-weight: var(--oct-weight-regular);");
     }
     const surface = read("styles/surface.css");
@@ -201,15 +201,16 @@ describe("surface language", () => {
     const name = role("oct-nav-name");
     expect(name).toContain("font-size: var(--oct-text-detail);");
     expect(name).toContain("font-weight: var(--oct-weight-medium);");
-    expect(name).toContain("letter-spacing: var(--oct-tracking-sf-14);");
+    expect(name).not.toContain("--oct-tracking-");
     // A group label: a quiet 12px caption, not a Section label.
     const group = role("oct-nav-group");
     expect(group).toContain("font-size: var(--oct-text-xs);");
     expect(group).toContain("font-weight: var(--oct-weight-regular);");
     expect(group).toContain("color: var(--oct-muted);");
-    // A thread's activity line is the text's size, told apart by ink.
+    // A thread's activity line is Meta: a step under the text it sits
+    // between, in the muted ink.
     const activity = role("oct-activity-line");
-    expect(activity).toContain("font-size: var(--oct-text-detail);");
+    expect(activity).toContain("font-size: var(--oct-text-xs);");
     expect(activity).toContain("color: var(--oct-meta);");
     // A menu option: the interface size at medium weight.
     const option = role("oct-menu-option");
@@ -235,12 +236,12 @@ describe("surface language", () => {
     );
   });
 
-  it("gives a reply's running text a 1.6 leading and a 16px list indent without touching its size", () => {
+  it("gives a reply's running text a 1.55 leading on a whole pixel and a 16px list indent without touching its size", () => {
     const chat = read("styles/chat.css");
-    const text = chat.match(/\.chat-rich-text :is\(p, li, td, th\) \{[^}]*\}/)?.[0] ?? "";
-    expect(text).toContain("line-height: var(--oct-leading-reading);");
+    const text = chat.match(/\.chat-rich-text :is\(p, li\) \{[^}]*\}/)?.[0] ?? "";
+    expect(text).toContain("line-height: var(--oct-line-reading);");
     expect(text).not.toContain("font-size");
-    expect(read("styles/octant.css")).toMatch(/--oct-leading-reading:\s*1\.6;/);
+    expect(read("styles/octant.css")).toMatch(/--oct-leading-reading:\s*1\.55;/);
     const lists =
       chat.match(/\.chat-rich-text ul,\n\.chat-rich-text ol \{[^}]*padding-left[^}]*\}/)?.[0] ?? "";
     expect(lists).toContain("padding-left: 16px;");

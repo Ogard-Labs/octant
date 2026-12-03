@@ -292,9 +292,9 @@ describe("shell bootstrap contracts", () => {
     }
   });
 
-  it("defaults transcript text to the compact reading size", () => {
+  it("reads Medium as the transcript size of a new install", () => {
     const { transcriptTextSize: _omitted, ...withoutTranscriptTextSize } = settings;
-    expect(decodeShellSettings(withoutTranscriptTextSize).transcriptTextSize).toBe("small");
+    expect(decodeShellSettings(withoutTranscriptTextSize).transcriptTextSize).toBe("medium");
   });
 
   it("reads settings saved before the Browser transfer limits as the former fixed limits", () => {

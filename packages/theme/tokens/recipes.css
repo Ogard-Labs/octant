@@ -58,7 +58,6 @@
   font-family: var(--oct-role-page-title-family);
   font-size: var(--oct-role-page-title-size);
   font-weight: var(--oct-role-page-title-weight);
-  letter-spacing: var(--oct-role-page-title-tracking);
   line-height: var(--oct-role-page-title-leading);
 }
 .oct-type-section-label {
@@ -67,7 +66,6 @@
   font-family: var(--oct-role-section-label-family);
   font-size: var(--oct-role-section-label-size);
   font-weight: var(--oct-role-section-label-weight);
-  letter-spacing: var(--oct-role-section-label-tracking);
   line-height: var(--oct-role-section-label-leading);
 }
 .oct-type-row-label {
@@ -88,7 +86,7 @@
 .oct-type-meta-mono {
   color: var(--oct-meta);
   font-family: var(--oct-role-meta-mono-family);
-  font-size: var(--oct-role-meta-size);
+  font-size: var(--oct-role-meta-mono-size);
   letter-spacing: var(--oct-role-meta-mono-tracking);
   line-height: var(--oct-role-meta-leading);
 }

@@ -86,7 +86,6 @@
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-snug);
 }
 
 .library__count,
@@ -271,7 +270,6 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 .library__monogram {
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-snug);
   line-height: 1;
 }
 
@@ -338,7 +336,6 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   overflow-wrap: anywhere;
   font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
-  letter-spacing: var(--oct-tracking-snug);
 }
 
 .library-detail__meta,

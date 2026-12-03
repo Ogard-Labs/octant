@@ -192,6 +192,27 @@ describe("choosing what to export", () => {
     expect(dtcgValue("ease")).toEqual({ type: "cubicBezier", value: [0.25, 0.1, 0.25, 1] });
   });
 
+  it("exports a rounded scale step as a whole-pixel dimension", () => {
+    // The interface scale rounds each step to a whole pixel. Left as text the
+    // sizes would leave the dimension tokens and reach a design tool only as
+    // CSS; unrounded, the 14px default exported 13.9997px for the text size.
+    const resolver = new TokenResolver(
+      model(
+        ":root { --size: 14px; --step: calc(var(--size) / 13); --xs: round(calc(12 * var(--step)), 1px); --detail: round(calc(13 * var(--step)), 1px); --half: round(calc(1.5 * var(--xs)), 1px); --line: round(calc(1.23 * 1em), 1px); }",
+      ),
+    );
+    expect(resolver.resolve("--xs", "dark")).toBe("13px");
+    expect(resolver.resolve("--detail", "dark")).toBe("14px");
+    expect(dtcgValue(resolver.resolve("--detail", "dark"))).toEqual({
+      type: "dimension",
+      value: { value: 14, unit: "px" },
+    });
+    // A half rounds up, as a browser rounds it.
+    expect(resolver.resolve("--half", "dark")).toBe("20px");
+    // A line in `em` is the using element's own size: only a browser knows it.
+    expect(resolver.resolve("--line", "dark")).toBe("round(1.23em, 1px)");
+  });
+
   it("writes a layered shadow as shadow objects and leaves a value the format cannot express out", () => {
     const shadow = dtcgValue("inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px #000000");
     expect(shadow?.type).toBe("shadow");
