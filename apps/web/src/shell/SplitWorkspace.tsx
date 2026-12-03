@@ -38,11 +38,8 @@ import type { WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { workspaceSurfaceTitle } from "./workspaceTabLifecycle";
 import { PullRequestChip } from "../code/PullRequestChip";
-import {
-  releasePaneActionsHost,
-  setPaneActionsHost,
-  type PaneActionsSlot,
-} from "./paneActionsHost";
+import { PaneActionsPlaces } from "./PaneActionsPlaces";
+import { usePaneNameFold } from "./usePaneNameFold";
 import type { ThreadProviderIdentity } from "./navigationModel";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -499,36 +496,6 @@ function layoutHoldsAnotherProject(layout: WorkspaceLayoutNode): boolean {
     : layout.context !== undefined && layout.surface.kind !== "welcome";
 }
 
-/**
- * The places Open in and the Project actions are drawn into, in the active
- * pane's header and no other's. Each place is handed to the window as the
- * header mounts, and released only while it is still that header's own, so two
- * panes trading focus in one commit leave the new header's places in force.
- */
-function PaneActionsPlaces() {
-  const refs = useMemo(() => {
-    const place = (slot: PaneActionsSlot) => {
-      let mounted: HTMLElement | null = null;
-      return (element: HTMLElement | null) => {
-        if (element !== null) {
-          mounted = element;
-          setPaneActionsHost(slot, element);
-        } else if (mounted !== null) {
-          releasePaneActionsHost(slot, mounted);
-          mounted = null;
-        }
-      };
-    };
-    return { openIn: place("open-in"), projectActions: place("project-actions") };
-  }, []);
-  return (
-    <span className="workspace-pane__actions">
-      <span ref={refs.openIn} />
-      <span ref={refs.projectActions} />
-    </span>
-  );
-}
-
 function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: WorkspacePane }) {
   const pane = props.pane;
   const surface = pane.surface;
@@ -685,6 +652,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     paneTools.model.buttons.length + paneTools.model.more.length > 0 &&
     (active || TOOL_OWNER_SURFACE_KINDS.has(surface.kind));
   const title = workspaceSurfaceTitle(surface, props.liveThreadTitles);
+  const lead = useRef<HTMLDivElement>(null);
+  const nameFolded = usePaneNameFold(
+    lead,
+    `${String(active)}|${String(showTabs)}|${String(projectName !== undefined)}`,
+  );
   const startedBy = useAgentThreadName(
     "threadId" in surface && surface.threadId !== undefined ? String(surface.threadId) : undefined,
   );
@@ -746,12 +718,13 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
               className="workspace-pane__header"
               data-header-kind={showTabs ? "tabs" : showHeader ? "title" : "tools"}
               data-mixed-projects={mixedProjects ? "true" : undefined}
+              data-name-folded={nameFolded ? "true" : undefined}
               render={<div />}
             >
               {/* The lead ends where the thread box ends at its narrowest, so
                   the tool buttons at its end stay put whatever opens beside
                   the thread (styles.css, .workspace-pane__lead). */}
-              <div className="workspace-pane__lead">
+              <div className="workspace-pane__lead" ref={lead}>
                 {showHeader || showTabs ? (
                   <span
                     className="workspace-pane__grip window-no-drag"
@@ -953,7 +926,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                   </OctantTabs>
                 ) : null}
                 {props.threadHeader?.(surface)}
-                {active && (showHeader || showTabs) ? <PaneActionsPlaces /> : null}
+                {active &&
+                (showHeader || showTabs) &&
+                TOOL_OWNER_SURFACE_KINDS.has(surface.kind) ? (
+                  <PaneActionsPlaces />
+                ) : null}
                 <span aria-hidden="true" className="workspace-pane__window-drag-space" />
                 {showTools ? (
                   <PaneDockToolGroup

@@ -129,12 +129,14 @@ describe("Project action buttons", () => {
 describe("Project actions in a narrow header", () => {
   const widths = new Map<string, number>();
   let observers: Array<() => void> = [];
+  const observed = new Map<() => void, Element[]>();
   let free = 200;
   let truncated = false;
 
   beforeEach(() => {
     widths.clear();
     observers = [];
+    observed.clear();
     free = 200;
     truncated = false;
     vi.stubGlobal(
@@ -147,6 +149,7 @@ describe("Project actions in a narrow header", () => {
         // Only the header's own observer: menus keep theirs, and take entries.
         observe(element: Element) {
           if (element.matches(".workspace-pane__lead")) observers.push(this.#callback);
+          observed.set(this.#callback, [...(observed.get(this.#callback) ?? []), element]);
         }
         unobserve() {}
         disconnect() {}
@@ -251,5 +254,24 @@ describe("Project actions in a narrow header", () => {
     free = 80 + 4 + 12;
     act(() => observers.forEach((notify) => notify()));
     expect(inline(host)).toEqual(["Run", "Test", "More"]);
+  });
+
+  it("brings a folded action back when a sibling goes and only the free run grows", () => {
+    const host = header();
+    render(<ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />);
+    truncated = true;
+    act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual(["Run", "Test", "More"]);
+
+    // The status chip goes: the lead, the group and the title keep their size,
+    // and only the drag space widens, so only it signals.
+    truncated = false;
+    free = 200;
+    act(() => {
+      for (const [notify, elements] of observed)
+        if (elements.some((element) => element.matches(".workspace-pane__window-drag-space")))
+          notify();
+    });
+    expect(inline(host)).toEqual(["Run", "Test", "Dev"]);
   });
 });

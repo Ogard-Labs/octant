@@ -6,6 +6,12 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenuIconSlot } from "../ui/base/OctantMenuIconSlot";
 import { usePaneActionsHost } from "../shell/paneActionsHost";
 import {
+  RETURN_MARGIN,
+  headerIsSqueezed,
+  headerRoomWatchers,
+  headerSpareRoom,
+} from "../shell/paneHeaderRoom";
+import {
   OctantMenuGroup,
   OctantMenuGroupLabel,
   OctantMenuItem,
@@ -23,13 +29,6 @@ import {
 const INLINE_ACTIONS = 3;
 /** The gap between buttons (`--oct-space-1`), which a returning button needs besides its own width. */
 const ACTION_GAP = 4;
-/**
- * Room a folded action needs beyond its own width and the gap before it comes
- * back. Without a margin an action that fits to the pixel returns, the header
- * is squeezed again by a sub-pixel, and it folds again in a loop.
- */
-const RETURN_MARGIN = 8;
-
 export interface ProjectActionButtonsProps {
   readonly onSetup?: () => void;
   readonly actions: ReadonlyArray<ProjectAction>;
@@ -56,8 +55,8 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
   const host = usePaneActionsHost("project-actions");
   // How many actions stand inline. A header that runs out of room folds them
   // into the menu from the last, one at a time, and brings them back one at a
-  // time when the next one fits: the title truncates only after every action
-  // has gone (the container query in styles.css then drops the Project name).
+  // time when the next one fits. The Project's name drops to its mark only after
+  // every action has gone, and the title truncates after that.
   const [inlineCount, setInlineCount] = useState(INLINE_ACTIONS);
   const group = useRef<HTMLDivElement>(null);
   const widths = useRef(new Map<string, number>());
@@ -77,29 +76,26 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
         const id = button.dataset["actionId"];
         if (id !== undefined) widths.current.set(id, button.getBoundingClientRect().width);
       }
-      const title = lead.querySelector(".workspace-pane__title");
-      const squeezed =
-        (title !== null && title.scrollWidth > title.clientWidth) ||
-        lead.scrollWidth > lead.clientWidth;
-      if (squeezed) {
+      if (headerIsSqueezed(lead)) {
         if (standing.current > 0) setInlineCount(standing.current - 1);
         return;
       }
+      // The Project's name comes back before any action does: an action
+      // returns only while the name is shown.
+      if (lead.closest(".workspace-pane__header")?.getAttribute("data-name-folded") === "true")
+        return;
       const next = actionIds[standing.current];
-      const space = lead.querySelector(".workspace-pane__window-drag-space");
-      if (next === undefined || space === null) return;
-      const spare = space.clientWidth - (Number.parseFloat(getComputedStyle(space).minWidth) || 0);
+      if (next === undefined) return;
       const width = widths.current.get(next);
-      if (width === undefined || spare >= width + ACTION_GAP + RETURN_MARGIN)
+      if (width === undefined || headerSpareRoom(lead) >= width + ACTION_GAP + RETURN_MARGIN)
         setInlineCount(standing.current + 1);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
-    observer.observe(lead);
+    // The drag space too: a status chip that goes frees room for nothing else.
+    for (const watched of headerRoomWatchers(lead)) observer.observe(watched);
     observer.observe(row);
-    const title = lead.querySelector(".workspace-pane__title");
-    if (title !== null) observer.observe(title);
     return () => observer.disconnect();
     // The ids, not the array: a parent that rebuilds the list each render
     // would otherwise reconnect the observer every time.
@@ -114,7 +110,7 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
       : "";
   const run = (action: ProjectAction) =>
     folder === "" ? props.onRun(action) : props.onRun(action, folder);
-  // With nothing to run no control stands here at the sheet's corner: worktree
+  // With nothing to run no control stands here in the header: worktree
   // setup alone was a text button there, and it is a row of Environment now.
   if (host === null || props.actions.length === 0) return null;
   const inline = props.actions.slice(0, standing.current);

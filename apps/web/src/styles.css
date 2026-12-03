@@ -1656,21 +1656,17 @@ html[data-octant-native-host="true"]
   }
 }
 
-/* A narrow pane, as in a split, does the same: the breadcrumb cut both parts
-   to "auroradocs-… / please open w…", and neither could be read. The title
-   keeps the whole room and names the Project in its tooltip. */
 .workspace-pane__lead {
   container-name: pane-header;
   container-type: inline-size;
 }
 
-@container pane-header (max-width: 520px) {
-  /* Only where the title is shown: a pane showing content tabs has no title
-     to carry the Project in its tooltip, so its breadcrumb keeps the step. */
-  .workspace-pane__header:has(.workspace-pane__title) .workspace-pane__context,
-  .workspace-pane__header:has(.workspace-pane__title) .workspace-pane__crumb {
-    display: none;
-  }
+/* The third step of a narrow header, after the free run and the Project
+   actions: the name drops and its mark stays. The header sets the attribute
+   (usePaneNameFold) only once no action stands inline, and takes it off before
+   an action returns. */
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__context-name {
+  display: none;
 }
 
 /* A window showing several Projects keeps each pane's Project at every width,
@@ -1683,15 +1679,6 @@ html[data-octant-native-host="true"]
    the narrow header has no room to spare. */
 @media (max-width: 680px) {
   .workspace-pane__header[data-mixed-projects="true"] .workspace-pane__context {
-    display: inline;
-    flex-shrink: 0;
-    max-width: 10ch;
-  }
-}
-
-@container pane-header (max-width: 520px) {
-  .workspace-pane__header[data-mixed-projects="true"]:has(.workspace-pane__title)
-    .workspace-pane__context {
     display: inline;
     flex-shrink: 0;
     max-width: 10ch;
