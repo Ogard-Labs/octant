@@ -1251,4 +1251,41 @@ describe("agents managed tools", () => {
       budgetSettlements.map((command) => ("runId" in command ? String(command.runId) : "")),
     ).toEqual([ids.run]);
   });
+
+  it("refuses outputSchema when delegating to a remote member without calling remote.start", async () => {
+    let remoteCalls = 0;
+    const store = new StructuredOutputStore();
+    const { set } = tool({
+      structuredOutputs: store,
+      remote: {
+        start: async () => {
+          remoteCalls += 1;
+          return {
+            status: "accepted" as const,
+            runId: ids.run,
+            lifecycleStatus: "running" as const,
+            target: { providerInstanceId: ids.provider, modelId: "claude-opus-4-6" },
+          };
+        },
+        listTargets: async () => [],
+      },
+    });
+    const refused = await call(set, {
+      operation: "delegate",
+      task: "Analyze on remote host",
+      targetMemberId: "member-remote-1",
+      targetProjectId: "project-remote-1",
+      outputSchema: {
+        type: "object",
+        required: ["ok"],
+        properties: { ok: { type: "boolean" } },
+      },
+    });
+    expect(refused.result).toMatchObject({
+      status: "refused",
+      reason: "remote-delegation-options-unsupported",
+    });
+    expect(remoteCalls).toBe(0);
+    expect(store.hasExpectedSchema(ids.run)).toBe(false);
+  });
 });

@@ -266,7 +266,7 @@ describe("extended routine proposals and management", () => {
     } as unknown as AutomationDefinition;
 
     let posture: "full-access" | "approval-gated" | "plan" = "full-access";
-    const askConfirm = vi.fn(async () => "denied" as const);
+    const askConfirm = vi.fn(async (_summary: string) => "denied" as const);
     const management = {
       update: vi.fn(async () => ({ status: "updated" as const })),
       resume: vi.fn(async () => ({ status: "resumed" as const })),
@@ -338,6 +338,49 @@ describe("extended routine proposals and management", () => {
       }),
     ).toMatchObject({ isError: true, result: { reason: "routine-run-now-denied" } });
     expect(askConfirm).toHaveBeenCalledTimes(1);
+
+    // Invalid update fields fail before prompting.
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "update", routineId }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "invalid-input" } });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
+
+    // Routine update below Full access shows actual changed values and refuses oversized payloads.
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          routineId,
+          name: "Morning check",
+          prompt: "Audit build artifacts and report failures.",
+          enabled: true,
+          everyMinutes: 15,
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "routine-update-denied" } });
+    expect(askConfirm).toHaveBeenCalledTimes(2);
+    const updatePrompt = String(askConfirm.mock.calls[1]?.[0] ?? "");
+    expect(updatePrompt).toContain("Nightly check");
+    expect(updatePrompt).toContain("Name: Morning check");
+    expect(updatePrompt).toContain("Enabled: yes");
+    expect(updatePrompt).toContain("Interval: every 15 minute(s)");
+    expect(updatePrompt).toContain("Audit build artifacts and report failures.");
+
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          routineId,
+          prompt: "p".repeat(2_200),
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "approval-too-large" } });
+    expect(askConfirm).toHaveBeenCalledTimes(2);
 
     posture = "plan";
     expect(

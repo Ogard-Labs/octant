@@ -3,7 +3,10 @@ import {
   decodeAutomationRunReportedResult,
   decodeAutomationThreadId,
   decodeProjectId,
+  MAX_AUTOMATION_DISPLAY_NAME_LENGTH,
   MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES,
+  MAX_AUTOMATION_TASK_PROMPT_LENGTH,
+  MAX_CODE_OPERATION_SUMMARY_BYTES,
   ROUTINES_TOOL_NAME,
   type AutomationDefinition,
   type AutomationId,
@@ -358,6 +361,55 @@ export function createRoutineTools(input: {
           if (routine === undefined) {
             return refused("routine-unavailable", "No routine with that id is in this Project.");
           }
+          let updateFields:
+            | {
+                readonly name?: string;
+                readonly prompt?: string;
+                readonly enabled?: boolean;
+                readonly everyMinutes?: number;
+              }
+            | undefined;
+          if (op === "update") {
+            const rawName = fields.get("name");
+            const rawPrompt = fields.get("prompt");
+            const rawEnabled = fields.get("enabled");
+            const rawEvery = fields.get("everyMinutes");
+            if (
+              (rawName !== undefined &&
+                (typeof rawName !== "string" ||
+                  rawName.trim() === "" ||
+                  rawName.trim().length > MAX_AUTOMATION_DISPLAY_NAME_LENGTH)) ||
+              (rawPrompt !== undefined &&
+                (typeof rawPrompt !== "string" ||
+                  rawPrompt.trim() === "" ||
+                  rawPrompt.trim().length > MAX_AUTOMATION_TASK_PROMPT_LENGTH)) ||
+              (rawEnabled !== undefined && typeof rawEnabled !== "boolean") ||
+              (rawEvery !== undefined &&
+                (typeof rawEvery !== "number" ||
+                  !Number.isInteger(rawEvery) ||
+                  rawEvery < 1 ||
+                  rawEvery > 43_200))
+            ) {
+              return refused("invalid-input", "Invalid update fields for routine.");
+            }
+            if (
+              rawName === undefined &&
+              rawPrompt === undefined &&
+              rawEnabled === undefined &&
+              rawEvery === undefined
+            ) {
+              return refused(
+                "invalid-input",
+                "update requires at least one of name, prompt, enabled, or everyMinutes.",
+              );
+            }
+            updateFields = {
+              ...(typeof rawName === "string" ? { name: rawName.trim() } : {}),
+              ...(typeof rawPrompt === "string" ? { prompt: rawPrompt.trim() } : {}),
+              ...(typeof rawEnabled === "boolean" ? { enabled: rawEnabled } : {}),
+              ...(typeof rawEvery === "number" ? { everyMinutes: rawEvery } : {}),
+            };
+          }
           const posture = input.readPosture?.();
           if (posture !== "full-access") {
             if (management.askConfirm === undefined) {
@@ -366,15 +418,43 @@ export function createRoutineTools(input: {
                 "Human confirmation is required for this routine action.",
               );
             }
-            const answer = await management.askConfirm(
-              `Run "${op}" on routine "${routine.displayName}"?`,
-              signal,
-            );
+            let summary: string;
+            if (op === "update" && updateFields !== undefined) {
+              const lines: string[] = [`Update routine "${routine.displayName}"?`];
+              if (updateFields.name !== undefined) lines.push(`Name: ${updateFields.name}`);
+              if (updateFields.enabled !== undefined) {
+                lines.push(`Enabled: ${updateFields.enabled ? "yes" : "no"}`);
+              }
+              if (updateFields.everyMinutes !== undefined) {
+                lines.push(`Interval: every ${updateFields.everyMinutes} minute(s)`);
+              }
+              if (updateFields.prompt !== undefined) {
+                lines.push("Prompt:", updateFields.prompt);
+              }
+              summary = lines.join("\n");
+            } else {
+              summary = `Run "${op}" on routine "${routine.displayName}"?`;
+            }
+            if (
+              new TextEncoder().encode(summary.trim()).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES
+            ) {
+              return refused(
+                "approval-too-large",
+                "The routine update is too long to show whole in the approval. Shorten the prompt (about 1.5 KB together) and ask again.",
+              );
+            }
+            const answer = await management.askConfirm(summary, signal);
             if (answer !== "approved") {
               return refused(
                 `routine-${op}-${answer}`,
                 answer === "denied" ? "The person declined. Nothing changed." : "Not approved.",
               );
+            }
+            if (signal?.aborted) {
+              return refused("tool-interrupted", "The turn was cancelled.");
+            }
+            if (input.readPosture?.() === "plan") {
+              return refused("plan-mode-read-only", `Plan mode cannot ${op} a routine.`);
             }
           }
           if (op === "resume") {
@@ -414,41 +494,10 @@ export function createRoutineTools(input: {
                 }
               : refused("not-started", res.message);
           }
-          const rawName = fields.get("name");
-          const rawPrompt = fields.get("prompt");
-          const rawEnabled = fields.get("enabled");
-          const rawEvery = fields.get("everyMinutes");
-          if (
-            (rawName !== undefined && (typeof rawName !== "string" || rawName.trim() === "")) ||
-            (rawPrompt !== undefined &&
-              (typeof rawPrompt !== "string" || rawPrompt.trim() === "")) ||
-            (rawEnabled !== undefined && typeof rawEnabled !== "boolean") ||
-            (rawEvery !== undefined &&
-              (typeof rawEvery !== "number" ||
-                !Number.isInteger(rawEvery) ||
-                rawEvery < 1 ||
-                rawEvery > 43_200))
-          ) {
-            return refused("invalid-input", "Invalid update fields for routine.");
-          }
-          if (
-            rawName === undefined &&
-            rawPrompt === undefined &&
-            rawEnabled === undefined &&
-            rawEvery === undefined
-          ) {
-            return refused(
-              "invalid-input",
-              "update requires at least one of name, prompt, enabled, or everyMinutes.",
-            );
-          }
           const updated = await management.update({
             windowId: input.windowId,
             routine,
-            ...(typeof rawName === "string" ? { name: rawName.trim() } : {}),
-            ...(typeof rawPrompt === "string" ? { prompt: rawPrompt.trim() } : {}),
-            ...(typeof rawEnabled === "boolean" ? { enabled: rawEnabled } : {}),
-            ...(typeof rawEvery === "number" ? { everyMinutes: rawEvery } : {}),
+            ...(updateFields ?? {}),
             ...(signal === undefined ? {} : { signal }),
           });
           return updated.status === "updated"

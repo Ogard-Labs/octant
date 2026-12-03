@@ -626,6 +626,14 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
       if (input.operation === "delegate") {
         if (input.task === undefined) return failure("invalid-agents-input");
         const outputSchema = input.outputSchema;
+        if (input.targetMemberId !== undefined && outputSchema !== undefined) {
+          return answer({
+            status: "refused",
+            reason: "remote-delegation-options-unsupported",
+            message:
+              "A helper on another member takes only a task: it cannot name a model, wait on siblings, request structured output, or receive this thread's conversation.",
+          });
+        }
         const taskText =
           outputSchema === undefined
             ? input.task

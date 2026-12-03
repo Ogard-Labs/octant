@@ -357,13 +357,14 @@ export async function startAgentRunDelegation(
       input.after !== undefined ||
       input.compareGroup !== undefined ||
       input.includeParentContext === true ||
-      input.contextInputPolicy !== undefined
+      input.contextInputPolicy !== undefined ||
+      input.beforeStart !== undefined
     )
       return {
         status: "refused",
         reason: "remote-delegation-options-unsupported",
         message:
-          "A helper on another member takes only a task: it cannot name a model, wait on siblings, or receive this thread's conversation.",
+          "A helper on another member takes only a task: it cannot name a model, wait on siblings, request structured output, or receive this thread's conversation.",
       };
     if (options.remote === undefined)
       return {
