@@ -1151,8 +1151,8 @@ its controls centred on y 18: the thread's title row, a top tile's bar, Navigato
 head, and over them the window's controls at the left and the actions at the right.
 A header of the top row draws no fill and no rule, because the pane's fill already
 runs under it. A lower tile's bar and the bottom panel's toolbar are the same 32px
-on the bar surface with their hairline. A second row (the Browser's address row)
-is 32px too, centred on y 50 under a top header.
+on the bar surface with their hairline. A tool's own row under its bar (the Browser's
+address row) keeps the 36px of a tool's bar, so it centres on y 52 under a top header.
 
 A title (the Project mark and name, the thread title, the device chip) is
 left-aligned and vertically centred, starting 20px after the sheet's left edge,

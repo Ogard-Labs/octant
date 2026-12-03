@@ -36,7 +36,8 @@
   min-height: var(--oct-pane-header-h);
   box-sizing: border-box;
   /* A pixel less under the controls than over them, where the hairline is, so
-     28px controls keep the row at the header's height. */
+     28px controls make the row 36px: a tool's own bar, 4px taller than a header
+     on the sheet. */
   padding: var(--oct-space-1) var(--oct-space-1) var(--oct-rail-pad-end) var(--browser-row-inset);
   --browser-row-inset: calc(
     var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
