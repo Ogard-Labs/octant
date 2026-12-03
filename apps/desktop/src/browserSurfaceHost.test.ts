@@ -5905,6 +5905,91 @@ describe("the native execution owner boundary", () => {
       await host.closeAll();
     }
   });
+
+  it("refuses loopback popups in an any-site context and rebinds act observations to an allowed popup tab", async () => {
+    const opener = view();
+    const popup = view();
+    vi.mocked(opener.webContents.getURL).mockReturnValue("https://example.com/opener");
+    vi.mocked(opener.webContents.getTitle).mockReturnValue("Opener");
+    vi.mocked(popup.webContents.getURL).mockReturnValue("https://example.com/popup");
+    vi.mocked(popup.webContents.getTitle).mockReturnValue("Popup");
+    vi.mocked(opener.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValue({
+      x: 15,
+      y: 15,
+    });
+    vi.mocked(popup.webContents.executeJavaScriptInIsolatedWorld).mockImplementation(
+      async (_world, source) => {
+        const code = typeof source === "string" ? source : JSON.stringify(source);
+        if (code.includes("innerText")) return "Popup body text";
+        if (code.includes("innerWidth")) return { width: 1280, height: 800 };
+        return false;
+      },
+    );
+
+    const createdViews = [opener, popup];
+    let createdCount = 0;
+    const host = createBrowserSurfaceHost({
+      createView: () => {
+        const next = createdViews[createdCount];
+        createdCount += 1;
+        if (next === undefined) throw new Error("Unexpected extra view");
+        return next;
+      },
+    });
+    const policy = {
+      profileMode: "isolated" as const,
+      allowedOrigins: ["*"],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 4,
+      sessionTimeoutMs: 60_000,
+    };
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy,
+    });
+    try {
+      const openHandler = vi.mocked(opener.webContents.setWindowOpenHandler).mock.calls[0]?.[0];
+      expect(openHandler).toBeDefined();
+
+      // 1. A page-created popup to localhost in an any-site Private context is refused up front
+      // without opening a second tab or promoting it to a host-named load.
+      expect(openHandler?.({ url: "http://127.0.0.1:8080/admin" })).toEqual({ action: "deny" });
+      expect(createdCount).toBe(1);
+
+      // 2. An allowed public popup opened during a click rebinds the ongoing act's URL/title/body
+      // to the popup tab and reports tabChanged: true, while keeping redirects to localhost refused.
+      let openedOnce = false;
+      vi.mocked(opener.webContents.debugger.sendCommand).mockImplementation(async (method) => {
+        if (method === "Input.dispatchMouseEvent" && !openedOnce) {
+          openedOnce = true;
+          openHandler?.({ url: "https://example.com/popup" });
+        }
+        return {};
+      });
+      const observed = await host.act(contextId, {
+        kind: "click",
+        target: "#open-popup",
+        include: ["text"],
+      });
+      expect(createdCount).toBe(2);
+      expect(observed.url).toBe("https://example.com/popup");
+      expect(observed.title).toBe("Popup");
+      expect(observed.extractedText).toBe("Popup body text");
+      expect(observed.tabChanged).toBe(true);
+
+      // Verify the popup did not earn a namedLoad exception: a redirect to loopback is prevented.
+      const redirectHandler = vi
+        .mocked(popup.webContents.on)
+        .mock.calls.find(([event]) => event === "will-redirect")?.[1];
+      expect(redirectHandler).toBeDefined();
+      const preventDefault = vi.fn();
+      redirectHandler?.({ preventDefault, isMainFrame: true }, "http://127.0.0.1:8080/secret");
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+    } finally {
+      await host.closeAll();
+    }
+  });
 });
 
 describe("app shortcuts from a focused page", () => {

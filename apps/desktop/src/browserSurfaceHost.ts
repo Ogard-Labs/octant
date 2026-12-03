@@ -495,6 +495,8 @@ interface OwnedTab {
   openedLocalOrigin?: string | undefined;
   /** Local renderer load that has not left its starting origin. */
   pageLocalRedirectOrigin?: string | undefined;
+  /** In-flight popup load started by a page's `window.open`; never grants `namedLoad`. */
+  pendingPopupLoad?: Promise<void> | undefined;
   /**
    * The page's declared icon and the address it came from, in memory only. An
    * address already fetched is not fetched again; a failed fetch keeps the
@@ -838,6 +840,8 @@ export interface BrowserSurfaceRuntimeObservation {
     readonly title?: string;
     readonly active: boolean;
   }>;
+  /** True when the action switched the context's active tab (for example, adopting a popup). */
+  readonly tabChanged?: boolean;
   readonly screenshotDataUrl?: string;
   /** Only a peek fills this: the page's icon, for the person's tab strip, never an agent. */
   readonly faviconDataUrl?: string;
@@ -1785,9 +1789,13 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
     // verification in force and installs no trust root.
     view.webContents.setWindowOpenHandler((details) => {
       const targetUrl = typeof details?.url === "string" ? details.url : "";
+      // Page-created popups never earn the named-load exception or exact-origin
+      // local continuation: apply `refusesPageNavigation` up front and load via
+      // plain `loadURL` without setting `namedLoad` so redirects stay guarded.
       if (
         targetUrl !== "" &&
         originAllowed(targetUrl, owned.policy.allowedOrigins) &&
+        !refusesPageNavigation(targetUrl, owned.policy.allowedOrigins) &&
         owned.tabs.length < owned.policy.maxConcurrentTabs &&
         surfaces.get(contextId) === owned
       ) {
@@ -1795,11 +1803,16 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         owned.nextTabOrdinal += 1;
         const opened = openTabView(contextId, owned, nextTabId);
         showTab(owned, opened);
-        void loadNamedBrowserUrl(
-          opened,
-          targetUrl,
-          owned.control === "user" ? "person" : "agent",
-        ).catch(() => undefined);
+        const load: Promise<void> = opened.view.webContents
+          .loadURL(targetUrl)
+          .then(
+            () => undefined,
+            () => undefined,
+          )
+          .finally(() => {
+            if (opened.pendingPopupLoad === load) opened.pendingPopupLoad = undefined;
+          });
+        opened.pendingPopupLoad = load;
       }
       return { action: "deny" };
     });
@@ -3813,7 +3826,26 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                 await contents.loadURL("about:blank");
                 break;
             }
-            if (SETTLING_ACTIONS.has(request.kind)) await settlePage(contentsView(owned));
+            if (activeTab(owned).pendingPopupLoad !== undefined) {
+              await activeTab(owned).pendingPopupLoad;
+              throwIfAborted(signal);
+            }
+            if (SETTLING_ACTIONS.has(request.kind)) {
+              const beforeSettle = activeTab(owned);
+              await settlePage(beforeSettle.view);
+              if (activeTab(owned) !== beforeSettle) {
+                if (activeTab(owned).pendingPopupLoad !== undefined) {
+                  await activeTab(owned).pendingPopupLoad;
+                  throwIfAborted(signal);
+                }
+                await settlePage(contentsView(owned));
+              }
+            }
+            // Rebind to the currently active tab in case the action adopted a popup
+            // via `showTab`, so URL, title, content, and snapshot come from one tab.
+            const activeView = contentsView(owned);
+            const activeContents = activeView.webContents;
+            const tabChanged = activeContents !== contents;
             // The typed address has loaded. What the page does from here on is
             // nobody's action, so a move it makes during the reads below
             // grants no site.
@@ -3824,42 +3856,38 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             // from: no address, title, text, hash or picture.
             if (
               personNavigation &&
-              !originAllowed(contents.getURL(), owned.policy.allowedOrigins)
+              !originAllowed(activeContents.getURL(), owned.policy.allowedOrigins)
             ) {
               withheld = true;
               return {};
             }
-            refuseUnapprovedPage(owned, contents);
+            refuseUnapprovedPage(owned, activeContents);
             const include = new Set(request.include ?? []);
             const wantsText = request.kind === "extract-text" || include.has("text");
             // The body's text is always read, for the hash the server compares to
             // say what changed; it is returned only when asked for.
             const bodyText = await execute(
-              contentsView(owned),
+              activeView,
               "document.body?.innerText?.slice(0, 65536) ?? ''",
             );
             const text = typeof bodyText === "string" ? bodyText : "";
             const selectedText =
               wantsText && request.kind === "extract-text" && request.target !== undefined
-                ? await inTargetDocument(
-                    contentsView(owned),
-                    owned.policy,
-                    request.target,
-                    (target) =>
-                      target.run(
-                        `${elementExpression(target.element)}?.innerText?.slice(0, 65536) ?? ''`,
-                      ),
+                ? await inTargetDocument(activeView, owned.policy, request.target, (target) =>
+                    target.run(
+                      `${elementExpression(target.element)}?.innerText?.slice(0, 65536) ?? ''`,
+                    ),
                   )
                 : text;
             const measuredViewport = await execute(
-              contentsView(owned),
+              activeView,
               "({ width: Math.round(window.innerWidth), height: Math.round(window.innerHeight) })",
             );
             const viewport = viewportSize(measuredViewport);
             const emulation =
-              request.kind === "resize" ? await measureEmulation(contentsView(owned)) : undefined;
+              request.kind === "resize" ? await measureEmulation(activeView) : undefined;
             const sensitiveDocument = await hasSensitiveDocument(
-              contentsView(owned),
+              activeView,
               owned.policy.credentialFieldProtection,
             );
             // A picture only when one is asked for. The person's activity
@@ -3868,24 +3896,26 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             const screenshotDataUrl =
               sensitiveDocument || (request.kind !== "screenshot" && !include.has("screenshot"))
                 ? undefined
-                : await captureScreenshot(contentsView(owned));
+                : await captureScreenshot(activeView);
             const outline = include.has("snapshot") ? await snapshotOf(owned) : {};
             // The reads above await, and a page can move itself meanwhile to a
             // site only the person's view may show (one they reached before).
             // What was read may describe that page, so none of it goes back.
-            if (!originAllowed(contents.getURL(), owned.policy.allowedOrigins)) {
+            if (!originAllowed(activeContents.getURL(), owned.policy.allowedOrigins)) {
               if (personNavigation) {
                 withheld = true;
                 return {};
               }
-              refuseUnapprovedPage(owned, contents);
+              refuseUnapprovedPage(owned, activeContents);
             }
             return {
               ...outline,
-              ...(contents.getURL() === ""
+              ...(activeContents.getURL() === ""
                 ? {}
-                : { url: redactedObservationUrl(contents.getURL()).slice(0, 4_096) }),
-              ...(contents.getTitle() === "" ? {} : { title: contents.getTitle().slice(0, 1_024) }),
+                : { url: redactedObservationUrl(activeContents.getURL()).slice(0, 4_096) }),
+              ...(activeContents.getTitle() === ""
+                ? {}
+                : { title: activeContents.getTitle().slice(0, 1_024) }),
               ...(sensitiveDocument
                 ? {}
                 : { contentHash: createHash("sha256").update(text, "utf8").digest("hex") }),
@@ -3897,6 +3927,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               ...(emulation === undefined ? {} : { emulation }),
               ...(recording === undefined ? {} : { recording }),
               ...(pageToolCall === undefined ? {} : { pageToolCall }),
+              ...(tabChanged ? { tabChanged: true } : {}),
             };
           })();
           // A dialog's text is the page's own words, so none this load raised
