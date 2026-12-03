@@ -17,7 +17,7 @@
 
 .projects-workspace--detail-only > .project-overview[data-project-type] {
   --project-overview-card-fill: color-mix(in oklab, var(--oct-fg) 2%, var(--oct-bg));
-  --project-overview-side: 300px;
+  --project-overview-side: 320px;
   --project-overview-gap: var(--oct-space-6);
 
   display: grid;
@@ -67,11 +67,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .project-overview[data-project-type] .project-overview__repo {
   order: 5;
 }
-.project-overview[data-project-type] .code-project-planner {
+.project-overview[data-project-type] .code-project-overview__side {
   order: 6;
-}
-.project-overview[data-project-type] .code-project-planner + .code-project-planner {
-  order: 7;
 }
 
 .project-overview[data-project-type]
@@ -84,7 +81,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     .code-project-overview__quick-start,
     .project-overview__group,
     .project-overview__repo,
-    .code-project-planner
+    .code-project-overview__side
   ) {
   min-width: 0;
   margin-block-end: var(--project-overview-gap);
@@ -154,6 +151,18 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ---- cards ----------------------------------------------------------- */
 
+.project-overview[data-project-type] :is(.project-overview__repo, .code-project-overview__side) {
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--project-overview-card-fill);
+}
+
+/* Nothing to show (no planner on this computer, settings not read yet): no
+   empty card. */
+.project-overview[data-project-type] .code-project-overview__side:empty {
+  display: none;
+}
+
 .project-overview[data-project-type] :is(.project-overview__repo, .code-project-planner) {
   display: grid;
   /* One column that may shrink under its content: a planner thread's long
@@ -163,9 +172,21 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   /* One rhythm for every card: title row, one-line help, control. */
   gap: var(--oct-space-3);
   padding: var(--oct-space-4);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--project-overview-card-fill);
+}
+
+/* The planner, Starting workers and Show workers are sections of one card,
+   divided by a hairline inset from its edges. */
+.project-overview[data-project-type] .code-project-planner {
+  position: relative;
+}
+
+.project-overview[data-project-type] .code-project-planner + .code-project-planner::before {
+  position: absolute;
+  top: 0;
+  right: var(--oct-space-4);
+  left: var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
+  content: "";
 }
 
 .project-overview[data-project-type] .project-overview__card-title {
@@ -231,11 +252,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
+/* A card's notes wrap rather than stop at an ellipsis: cut at the side
+   column's width, "Extra folders share the main folder's acce…" was all a
+   person could read of the rule. */
 .project-overview[data-project-type] :is(.project-overview__description, .project-folders__note) {
   grid-column: 1 / -1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .project-overview[data-project-type] .project-folders {
@@ -259,16 +281,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .project-overview[data-project-type]
   :is(.code-project-planner__help, .code-project-planner .oct-row-detail) {
   margin: 0;
-  overflow: hidden;
   font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--oct-leading-snug);
 }
 
-/* A refusal fills a line the card already holds, so the card never grows. */
-.project-overview[data-project-type] .code-project-planner__status {
-  min-height: 1lh;
-  margin-block-start: calc(var(--oct-space-2) * -1);
+/* A refusal takes the help line's place, in the warning ink. */
+.project-overview[data-project-type] .code-project-planner__help[data-refused="true"] {
+  color: var(--oct-warn-fg);
+}
+
+.project-overview[data-project-type] .code-project-planner .coordinator-worker-listing {
+  gap: var(--oct-space-2) var(--oct-space-4);
 }
 
 .project-overview[data-project-type] .code-project-planner__proposals:empty {
@@ -302,12 +325,46 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .project-overview[data-project-type] .code-project-thread {
+  position: relative;
   gap: 2px;
   padding: var(--oct-space-3) var(--oct-space-4);
 }
 
+/* The title line keeps a slot at its end for the Details chevron, so every
+   row's status stands in one column whether it has details or not. */
 .project-overview[data-project-type] .code-project-thread__row {
   gap: var(--oct-space-3);
+  padding-inline-end: calc(28px + var(--oct-space-1));
+}
+
+/* Details opens from a chevron at the end of the title line; its facts open
+   under the row's quiet line. */
+.project-overview[data-project-type] .code-project-thread__more > summary {
+  position: absolute;
+  top: var(--oct-space-3);
+  right: var(--oct-space-4);
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+}
+
+.project-overview[data-project-type] .code-project-thread__more > summary:hover,
+.project-overview[data-project-type] .code-project-thread__more > summary:focus-visible {
+  background: var(--oct-fill-4);
+  color: var(--oct-fg-2);
+}
+
+.project-overview[data-project-type] .code-project-thread__more-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The status is a small dot and a word in a column of its own, so a list of
@@ -422,7 +479,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 
   .project-overview[data-project-type]:not([data-project-type="chat"])
-    :is(.project-overview__repo, .code-project-planner) {
+    :is(.project-overview__repo, .code-project-overview__side) {
     float: right;
     clear: right;
     width: var(--project-overview-side);

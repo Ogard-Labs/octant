@@ -179,6 +179,18 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
     props.project.type === "code" &&
     discoveredRepos.length > 0 &&
     !discoveredRepos.some((repo) => repo.source === "main-folder");
+  // When the main folder is the one repository found, the list under it would
+  // name the same folder a second time; its branch joins the main row instead.
+  const [onlyRepository] = discoveredRepos;
+  const mainIsTheOneRepository =
+    discoveredRepos.length === 1 &&
+    discovered?.truncated !== true &&
+    onlyRepository?.source === "main-folder" &&
+    (onlyRepository.submodules ?? []).length === 0;
+  const mainBranch =
+    mainIsTheOneRepository && onlyRepository !== undefined
+      ? repositoryHeadLabel(onlyRepository)
+      : undefined;
 
   return (
     <div className="project-folders">
@@ -192,6 +204,9 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
               : "Main directory"
           }
           path={props.project.binding.canonicalRoot}
+          {...(mainBranch === undefined
+            ? {}
+            : { trailing: <OctantBadge variant="secondary">{mainBranch}</OctantBadge> })}
         />
         {extras.map((folder) => (
           <FolderRow
@@ -218,7 +233,7 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
           />
         ))}
       </ul>
-      {discoveredRepos.length > 0 ? (
+      {discoveredRepos.length > 0 && !mainIsTheOneRepository ? (
         <div className="project-folders__repositories">
           <p className="project-folders__subheading">
             Repositories ({discoveredRepos.length}
@@ -345,14 +360,17 @@ function FolderRow(props: {
   );
 }
 
+function repositoryHeadLabel(repository: DiscoveredProjectRepository): string | undefined {
+  return repository.head.kind === "branch"
+    ? String(repository.head.name)
+    : repository.head.kind === "detached"
+      ? "Detached HEAD"
+      : undefined;
+}
+
 function RepositoryRow(props: { readonly repository: DiscoveredProjectRepository }) {
   const { repository } = props;
-  const headLabel =
-    repository.head.kind === "branch"
-      ? String(repository.head.name)
-      : repository.head.kind === "detached"
-        ? "Detached HEAD"
-        : undefined;
+  const headLabel = repositoryHeadLabel(repository);
   return (
     <li className="project-folders__row project-folders__row--repo">
       <span className="project-folders__label">{repository.name}</span>
