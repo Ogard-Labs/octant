@@ -111,8 +111,8 @@ where a mode lands with nothing chosen (its welcome tab), and a **New thread** i
 the same page with its Project named in the question. The question and the
 composer stand at one height and one width in every mode, on Home and in a
 draft, so pressing New thread, choosing a Project or switching mode moves nothing
-(a draft's pane starts under its own header, so its column starts one title
-band lower). One stylesheet rule places the column for all three. Once a thread
+(a draft's pane that has a title row starts with it over its first 36px, so its
+column starts one header lower). One stylesheet rule places the column for all three. Once a thread
 exists its composer is docked at the pane's foot. Earlier, Chat and Work put
 the question mid-page over a composer docked at the foot, and Code did not;
 that left two layouts, and a Code draft's bare question over a docked composer
@@ -804,11 +804,11 @@ says "Pick a project, or just start typing"; Chat's start screen is the
 heading alone, and its composer's placeholder carries the sentence. The start screen names no time of day
 and counts nothing: what is running and what waits for review live in the
 sidebar. A start screen, with a Project chosen or not, has no tools of its own: no
-right dock, no bottom panel, no tool row and no uncommitted-changes count in the
-title band, and nothing opens them (no switch, shortcut or menu item). It stays
+right dock, no bottom panel, no tool row and no uncommitted-changes count on the
+sheet's top row, and nothing opens them (no switch, shortcut or menu item). It stays
 clean until a thread exists, and the tools come back with it (maintainer
 request, 2026-11-18; before, a Code start screen with a Project offered the
-Project's Terminal and Browser in the dock, and the title band showed the
+Project's Terminal and Browser in the dock, and the top of the window showed the
 checkout's change count, and a press on that count opened the dock on the home
 screen). The composer never remounts when the Project is chosen, so the draft stays. Send
 on a Code start screen with no Project chosen stays live and answers with one
@@ -844,7 +844,7 @@ the person a next step. In light the card is workspace white on the
 as a sunken field. Code welcome keeps one stable question while Project and
 Environment lead the one row of controls under the composer's box
 (`.composer-tray--start`, the first child of `.composer-under`), with the
-model and the mode at its end, on the page ground with no band chrome
+model and the mode at its end, on the page ground with no bar behind it
 (maintainer request, 2026-11-29; the rule is in
 [DESIGN.md: Composer row](../../DESIGN.md#composer-row)). The **Where** chip joins that row
 once a Project is chosen, beside the Project chip and drawn the same way: a

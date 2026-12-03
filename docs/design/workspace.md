@@ -177,8 +177,8 @@ The window is mode-first: a persistent left sidebar headed by the Work and
 Code icon buttons (Work presents the Chat and Work domains together; see
 [architecture](../architecture.md#modes-chat-work-and-code)), optional count tiles, mode-aware destinations, Projects and
 threads, and settings (the sidebar's anatomy is in [Sidebar](#sidebar)); an
-integrated borderless top chrome; a central workspace; and an optional right
-dock. Mode changes alter content, authority, default composition, and density,
+a central workspace on one sheet whose top row is its columns' headers; and an
+optional right dock on the same sheet. Mode changes alter content, authority, default composition, and density,
 never the navigation grammar.
 
 **Home** leads the places: first in the icon rail, above Inbox, and among the
@@ -190,7 +190,7 @@ screen's composer scope, so its unsent text comes back with it. Before Home,
 the start screen had no way back once a person left it.
 
 **A new thread takes the whole window.** Started while the window shows a split,
-New thread (the row, the band's button, the key, the palette, a Project's own
+New thread (the row, the sidebar header's or the window controls' button, the key, the palette, a Project's own
 New thread) leaves its draft as the mode's only pane: the other panes close in
 the same server step, so nothing is drawn in between, and their threads stay
 in the list. A zoom on one pane ends with the split. Opened into one half, the
@@ -201,7 +201,7 @@ replaces one pane.
 
 **New thread** also leads the sidebar's list as a row (28px, the control radius,
 a 16px icon, the label and the `new-thread` key cap at its right in the meta ink),
-beside the band's compose button; both run the same action. The command palette
+under the sidebar header's compose button; both run the same action. The command palette
 (`command-palette`, Mod+K by default, named in the sidebar Search button's
 tooltip) lists, besides threads, the pages the rail and sidebar open (Home,
 Inbox, Agents, Artifacts, Projects, and in Work and Code Board and Automations),
@@ -236,14 +236,14 @@ replace the directory while preserving the underlying Project selection.
 **Pinning Projects to the rail.** A Project can be pinned to the icon rail from
 its row menu in the sidebar (Pin to rail, then Unpin from rail) or unpinned from
 the context menu of its tile (the context-menu key or Shift+F10 opens it from the
-keyboard). A pinned Project is a tile under the destinations, after the rail's
+keyboard). A pinned Project is a tile after Projects and More, under the rail's last
 divider, in the order it was pinned, in the rail beside the sidebar and in the
-collapsed rail; it shows the Project's icon or its initial, is named in the
+collapsed rail, where it stands at the same height; it shows the Project's icon or its initial, is named in the
 label beside the rail, and is current while that Project is the open one.
 A pinned Code Project always opens its conversation and preserves the remembered
 view. Unpinning preserves the conversation and its history. In the
-collapsed rail the pinned Projects lead and the automatic list fills what is
-left of six Project tiles without repeating a pinned one; the rail draws no more
+collapsed rail the automatic list follows them, after the mode switch, and fills
+what is left of six Project tiles without repeating a pinned one; the rail draws no more
 than six pinned tiles, so a long list of pins never pushes Settings or the usage
 rings out of the window; once six Projects are pinned, Pin to rail in another
 Project's menu is disabled with the reason "The rail holds 6 Projects" and
@@ -297,8 +297,9 @@ The icon source belongs to the window's current host and credential. Replacing
 either or unmounting its provider cancels pending icon requests and revokes its
 object URLs; a late answer cannot retain a blob after that lifetime ends.
 
-The Project overview starts below the title band. The header sits on the
-page: the Project's own icon, or its colour tile where the folder has none, at 24px (the colour picker), the name as the editable
+The Project overview starts 24px below the sheet's top row, and its page is
+clipped at that row so a card never scrolls up over the window's controls. The
+header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 24px (the colour picker), the name as the editable
 title, and one quiet line under it, the kind ("Code Project") then the folder
 read from home as `~/…`. The one visible action is **New thread** in the
 neutral solid paint; **Relink folder** and **Archive Project** (Archive on a
@@ -1043,8 +1044,9 @@ Thread titles appear once in the title row, and the row shows the thread's
 current title: a pane stores the title the thread had when it opened, so the
 shell reads the title from the navigation rows instead, and a rename made in
 any window reaches every open pane. A thread pane's title row is its
-drag handle. Its text starts 20px after the stage's left edge (see Window frame in the
-design system), the thread column's own inset, and does not move when a
+drag handle. Its text starts 20px after the sheet's left edge, or 20px after the room the
+window's controls take on that row while the sidebar is hidden (see
+[Window frame](../../DESIGN.md#window-frame)), the thread column's own inset, and does not move when a
 thread opens or the dock opens: a breadcrumb (the Project in meta text, a slash, and the
 title), then the environment mark (a small neutral tile holding a laptop glyph
 when the thread runs on this computer, a cloud glyph and the host's name when
@@ -1664,7 +1666,7 @@ Stacked, a page showed four bars and named the tool
 three times. Every tile is a flat pane that shares its edges with its neighbours and
 with the stage: no gap, no corner of its own and no shadow, one 1px line between
 two panes ([DESIGN.md](../../DESIGN.md#depth-and-material) owns the material),
-and the framed panel's outline along the top and right, which clips the tiles to
+and the sheet's outline along the top and right, which clips the tiles to
 its rounded corners. Every split between tiles, vertical or horizontal, has a divider whose hit area is 8px wide,
 centred on that line, as the sidebar's is; it is empty at rest, shows the strong border while hovered
 and the meta ink while grabbed, and keeps no accent line after a click. A drag resizes
@@ -1917,32 +1919,32 @@ return once the task has a thread (maintainer request, 2026-11-18; see
 [Start screen: Welcome screen](start-screen.md#welcome-screen)). An available empty dock opens on a stack of fact cards (Environment with
 the local window's Remote access switch, Local servers, Context, Changes,
 Outputs, Subagents, Running now; see [Right dock and bottom panel](#right-dock-and-bottom-panel));
-its header is an empty band as tall as the title rail, and the tools are opened
-from the **tool row**: at 961px and wider it stands outermost at the end of the
-title band, above the Environment section, and it is the focused thread's row.
-Before it the band keeps the window's controls: Show sidebar, Back and Forward
-while the sidebar is hidden, and the Open in and Project action slots. It has no switch for the dock or the bottom panel:
+its header is an empty row as tall as the thread's header, and the tools are opened
+from the **tool row**: at 961px and wider it stands outermost at the sheet's
+top-right corner, on the sheet's top row over whatever column is last, and it is
+the focused thread's row. Before it, in the same cluster, stand the Project
+actions and Open in. It has no switch for the dock or the bottom panel:
 every tool is a panel that its button in the thread header's row opens, and that
 a person can move between the side and the bottom, so a window-level "show the
 side" or "show the bottom" switch no longer named anything (the side one only
 opened Review, 2026-11-16). The window has one row, and nothing moves it: not
 Environment or a tool opening or closing, not a Project
 action arriving beside it, not going from a thread to a new task. The pane
-draws it (it knows the thread and its tools) into a slot the title band offers,
-last in the band's trailing cluster; whatever stands at the window's top right
+draws it (it knows the thread and its tools) into a slot that cluster offers,
+last in it; whatever stands at the sheet's top right
 (a pane's header, a tool tile's bar) already gives up the cluster's measured
-width. Under 640px of title band the row is one **Tools** menu button, read
-from the band and not from a pane's header, whose width the row itself
+width. Where the sheet's top row is under 640px wide the row is one **Tools** menu button,
+read from the sheet's width and not from a pane's header, whose width the row itself
 changes. A destination page has no thread and so no row: the controls before
-it in the cluster then stand at the band's end, a move that happens with the
+it in the cluster then stand at the corner, a move that happens with the
 page and never under a press on the row. A single pane and its Environment section are one box under one header,
 which runs on over the section and stops before the row. A split's other panes
 draw no row: the dock shows the focused thread's tools, so a press on a pane
 focuses it and the one row becomes that thread's. Until 2026-11-16 the row
 stood in the pane's header on the thread box's narrowest line, which kept it
-still but left it in the middle of the band with nothing open; each pane of a
+still but left it in the middle of the window with nothing open; each pane of a
 split had a row, and a resting one opened a tool for its own thread
-(maintainer request). A window with no title band slot (under 961px, or a pane
+(maintainer request). A window with no slot at the corner (under 961px, or a pane
 drawn by itself) keeps that older arrangement: the row at the end of the pane's
 header, and a split's other thread panes with **their own row at rest**: the
 tools that thread's mode has (a Chat thread beside a Code thread offers no
@@ -1959,7 +1961,7 @@ tool region is at its 280px the panes give and their rows fold. Measured
 (1800px window, two threads, Files open, 2026-11-16): the panes stood 409px
 each with both rows folded, and are 440px each with full rows beside a 577px
 tool region. A start screen has no title, so its header is the row alone,
-laid over the band. Closing the last open tool closes the dock, so the thread
+laid over the sheet's top row. Closing the last open tool closes the dock, so the thread
 takes the window back, and the row stays where it is, and pressing any tool's button opens the dock again. The row is one
 icon button for each of Environment, Terminal, Review, Browser, and Files, in that order,
 then **More tools**, a menu of every other tool the thread can use, grouped as the
@@ -1988,7 +1990,7 @@ shows the tool beside, the lower third below, and anywhere else replaces the
 focused tile. A tool opened from More tools has neither: it is shown beside the
 focused tile (in its place at the caps) and is then arranged, hidden and closed
 from its own tile's bar; a tool alone has no bar and is closed by picking it
-again in More tools. At 960px and under the dock is a one-tool drawer, the title band is
+again in More tools. At 960px and under the dock is a one-tool drawer, the window is
 inert behind it, and the same row stands in the drawer's header; there a press
 replaces the tool shown and a tool cannot be dragged. The dock no longer has a tab strip, Add tool, Show another tool,
 or quick tools of its own (the bottom panel keeps its tab strip and Add tool). Direct tools are Side Chat, Browser, Files,
@@ -3196,12 +3198,12 @@ the Project's root through the ordinary start and pins it in the ended card's
 place; a refused start leaves the card as it was. Authority, lifecycle,
 and the journal record follow the
 [Project terminal rule](#project-and-provider-terminals). A Code
-Project's saved actions (Run, Test, Dev) are buttons in the window header, three
+Project's saved actions (Run, Test, Dev) are buttons at the sheet's top-right corner, three
 inline and the rest under More, and entries in the command palette's Actions
-group. More is the header's one menu for this group: it also holds where the
+group. More is the one menu for this group: it also holds where the
 actions run ("Run in") and the task's Worktrees setup, which used to be text
-controls of their own in the title bar. Where to run is offered only when there
-is an action to run; with none, the header shows no control here (Worktrees setup is also an entry of Environment's Branch row, the one place it is always found); the Project overview's Actions section edits them and offers suggestions
+controls of their own beside it. Where to run is offered only when there
+is an action to run; with none, no control stands there (Worktrees setup is also an entry of Environment's Branch row, the one place it is always found); the Project overview's Actions section edits them and offers suggestions
 the person confirms. Choosing one previews its actual folder and branch,
 then starts a dedicated run beside the task. A Code thread defaults to its
 active checkout; the Project folder and approved extra folders remain explicit
@@ -3439,15 +3441,25 @@ This section is how the workspace's screens look. Shared foundations, components
 
 ### Shell grid and tool row
 
-The shell is a CSS grid: sidebar, central workspace, optional right dock, and a
-full-width status bar. A horizontal bottom panel is an optional sibling below
-the central workspace. The central pane remains the thread, board, Project
-overview, or Project-level list. An unsplit conversation uses the title band
-for the Project/thread breadcrumb and compact thread strip, so the transcript
+The shell is a CSS grid on the window's ground: the icon rail and the sidebar,
+which stand on the ground itself, then one sheet that holds the central workspace
+and the optional right dock, and beside it Navigator's own sheet while it is open.
+A horizontal bottom panel is an optional sibling below
+the central workspace, on the same sheet. The central pane remains the thread, board, Project
+overview, or Project-level list. Nothing runs across the top of the window: each
+column's header is the sheet's top row, 36px, on the Mac window buttons' line
+([Window frame](../../DESIGN.md#window-frame)). An unsplit conversation's header
+holds the Project/thread breadcrumb and compact thread strip, so the transcript
 does not repeat a second title block. Split panes and utility surfaces retain
-their own pane headers and lifecycle controls. Open in remains window chrome;
-the bottom panel and the right dock have no title-band switch, and their tools
-open from the thread header's tool row. Several Browsers are one Browser
+their own pane headers and lifecycle controls.
+
+Two clusters stand on that row and belong to the window, not to a pane. At its
+left are the window's controls ([Icon rail and window controls](#icon-rail-and-window-controls)).
+At the sheet's top-right corner are the actions of the open surface: the Project
+actions, Open in, and the tool row. The last header of the row ends before them, by
+their measured width. With Navigator open they stay at the sheet's corner, left of
+Navigator. The bottom panel and the right dock have no switch there; their tools
+open from the tool row. Several Browsers are one Browser
 tool: their pages sit in a row of their own at the top of the Browser, with a +
 for a new page, and closing the Browser closes every page. A page opened from
 a new Browser tab (an address, a local server) stays that tab, and the tab
@@ -3468,8 +3480,8 @@ dock's Browser opens nothing, where it used to open the thread's shared
 Browser tab and leave an empty "New tab" beside the page.
 The Browser's toolbar is one row of plain icon buttons, the address field and
 trailing icons, as the Browser toolbar rules above set out. The right dock's tools are opened from a **tool row** at the
-end of the title band (in the thread pane's header where the window has no
-band slot; see "Shell grid and tool row" above): icon buttons for
+sheet's top-right corner (in the thread pane's header where the window has no
+slot there; see [Tool lifecycles](#tool-lifecycles)): icon buttons for
 Environment, Terminal, Review, Browser, Files, then a **More tools** menu of
 checkbox items for every other tool the thread can use (grouped as the launcher
 groups them), then the pull requests the thread is about under "Relevant to this
@@ -3481,10 +3493,11 @@ the focused tile's place and the button says "Shows in place of <the focused
 tool>"; on a new Code task the buttons are disabled with "Available once the
 task starts". The row is a
 toolbar named "Tools" with one Tab stop and arrow-key movement. The dock's own
-header is an empty band as tall as the title rail, so its panes start below it
-whatever the width; it holds no strip, Add tool, Show another tool or quick
+header, drawn only while no tool is shown, is an empty row as tall as the thread's
+header; with a tool shown, its panes start at the sheet's top edge and their bars
+are the top row. It holds no strip, Add tool, Show another tool or quick
 tools (the bottom panel keeps its strip and Add tool). At 960px and under the
-dock is a modal drawer over an inert band, so the same row stands in the
+dock is a modal drawer over an inert window, so the same row stands in the
 drawer's header, a press replaces the one tool shown, and there is no dragging. Zen
 remains in the account menu.
 
@@ -3525,14 +3538,14 @@ canvases and a Code thread's pull requests (one tab per pull request, opened fro
 the Environment's list) retain navigation references, and selecting one uses the ordinary
 host-authorized open command. Image creation is a pane-owned view that retains
 its draft while the user switches back to the conversation. The strip occupies
-the existing pane title row rather than adding a second header.
+the existing pane title row, the 36px header, rather than adding a second header.
 
 ### Sidebar
 
 The app has three server-enforced modes—Chat, Work, and Code—shown as two:
 **Work**, which lists Chat and Work threads together and whose new-thread
 composer opens with a Chat / In a folder switch in its context tray, and
-**Code**. Work reopens on the kind last used. Mode switching is two compact icon buttons at the top of the sidebar, never in the title band, when Work
+**Code**. Work reopens on the kind last used. Mode switching is two compact icon buttons at the top of the sidebar, never on the window row above it, when Work
 and Code are both on: a conversation mark for Work and a code mark for Code.
 A tooltip names the mode on hover and keyboard focus; the label is clipped
 from view and stays the button's accessible name. The active mode carries
@@ -3549,12 +3562,14 @@ link; starting a Work Project stays on the section header. Code does not
 mirror that hint. The Projects directory and the selected Project overview
 occupy the main workspace in turn, following the
 [workspace navigation rule](#navigation-and-projects).
-The sidebar slides open and shut like a Mac sidebar: the stage's left edge moves
+The sidebar slides open and shut like a Mac sidebar: the sheet's left edge moves
 with it over `--oct-motion-panel` (300ms) on the surface spring
-(`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)), and the stage's
-left corners and clip follow without a notch (they leave at the start of an
-opening and arrive after the slide has landed when it shuts). The title band's
-drag strip and the traffic-light reserve do not move. The slide is for opening and shutting only: dragging the sidebar's edge or resizing the window follows the pointer exactly. The sidebar keeps its full width through the slide and its column clips it, so its contents travel with the edge. There is no motion under
+(`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)), and the sheet
+travels whole, round at all four corners on the way. On a Mac window the notch that
+makes room for the window's controls ([Window frame](../../DESIGN.md#window-frame))
+never travels with it: it forms after the slide has landed when the sidebar shuts,
+and is gone before the edge moves when it opens. The window's controls and the part
+of the window that drags it do not move. The slide is for opening and shutting only: dragging the sidebar's edge or resizing the window follows the pointer exactly. The sidebar keeps its full width through the slide and its column clips it, so its contents travel with the edge. There is no motion under
 the system's reduced-motion setting or the app's own.
 Dragging the sidebar's edge also hides and shows it, with the same one hidden
 state as **Hide sidebar** and **Show sidebar**, in whichever collapsed form the
@@ -3750,9 +3765,12 @@ threads are never hidden behind the primary checkout's Show more. Project View a
 Project Overview are real features, not
 decorative shortcuts.
 
-The sidebar header carries the mode switcher, Search, and New thread (New
+The sidebar starts under the window row, which holds the window's own controls and
+none of the list's. Its header carries the mode switcher, Search, and New thread (New
 chat in Chat, New thread in Work and Code), which the New thread row at the head of the list repeats
-(see above). Under the header sit four count tiles in a 2×2 grid: Inbox (what
+(see above), and Home where no rail stands beside it. In the Nightly app the sidebar's
+last row names the app, under the part that scrolls and level with the rail's account
+face; it is not drawn while the sidebar is hidden. Under the header sit four count tiles in a 2×2 grid: Inbox (what
 the Inbox marks new: the threads that need the person, that is an approval, a
 question, a follow-up that is due, or a subagent request waiting on them, plus
 the GitHub and Linear rows that still carry the unseen dot; a finished turn is
@@ -3830,7 +3848,29 @@ meta ink after the label ("Needs you 2"), the same face as the feed's folded
 Earlier count. A row whose pull request's checks pass adds a 12px check in the
 success ink after the PR number.
 
-### Icon rail and title band navigation
+### Icon rail and window controls
+
+**Window controls.** Hide sidebar (Show sidebar while it is hidden), Back and
+Forward are one group named "Window controls" at the window's top-left corner. The
+window places them, not the sidebar, the rail or the sheet, so they stand at one
+place whatever those are doing and under every Icon rail choice: after the window
+buttons on a Mac window, and at the window's inset where there are none (macOS full
+screen, Windows, Linux, a browser). While the sidebar is hidden, Search and New
+thread follow Forward, because the list that offers them is away; nothing before
+them moves. Search there opens the thread search overlay, and New thread starts one
+in the current mode. While Zen needs recovery, **Recover Zen** is the group's last
+item in both sidebar states, announced as "Zen needs recovery."; the narrow
+window's More window actions menu does not repeat it. The group comes before the
+rail and the list in the document, so Tab moves through the window in reading
+order. Positions, sizes and the reason they are one group are in
+[DESIGN.md: Window frame](../../DESIGN.md#window-frame).
+
+**Where the sheet gives them room.** With the sidebar open they stand on the
+ground, over the rail and the list. Hidden, they stand where the sheet's top-left
+corner would be. On a Mac window that draws its buttons the sheet steps aside for
+them with a notch in its own shape. Everywhere else there is no notch: they float
+over the sheet's first header, which starts after them. A destination page has no
+header there, and starts below the row.
 
 **Icon rail foot.** The rail's destinations scroll, with the same short fade at
 their edges and no scrollbar, above a foot (plan usage, then the account face)
@@ -3838,20 +3878,38 @@ that stays on screen. One column that scrolled as a whole put Settings out of re
 window and cut the last destination through its icon at the window's edge.
 
 **Icon rail.** By default (Settings › Sidebar › Icon rail: Always) an icon
-rail stands in its own column in front of the open sidebar. It is exactly as
-wide open as collapsed (52px, [DESIGN.md: Window frame](../../DESIGN.md#window-frame)).
-It stands on the window's own ground with no fill and no line of its
-own; the framed panel (the sidebar and the stage, one outline) begins at its
-right edge. In the desktop app the traffic lights sit in the title band above
-it, and the sidebar's head, or with the sidebar hidden the window chrome,
-keeps the rest of their width clear. Navigator, the first bot, leads the rail
-in both placements, before Home, in every window that has a Navigator: its
+rail stands in its own column in front of the open sidebar, and stays when the
+sidebar is hidden. It is one rail in both states: as wide (44px,
+[DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
+row, with the same places in the same order at the same heights, so a place never
+moves when the sidebar is hidden or shown. It stands on the window's own ground,
+with the list, and nothing is drawn round it or between the two; the sheet begins
+at the sidebar's right edge, or at the rail's while the sidebar is hidden.
+From the top the rail holds:
+
+1. Navigator, alone over a divider.
+2. Home, then the places.
+3. Under a divider, Projects and More.
+4. Under a divider, a tile for each Project the person pinned, in both states.
+5. Only while the sidebar is hidden: the mode switch, stood on end (with one mode
+   there is none), then the first Projects of the automatic list, up to six tiles
+   with the pinned ones.
+6. The foot: plan usage and the account face.
+
+The pinned Projects come before the mode switch because they stand in both states;
+after it they would move each time the sidebar was hidden. New thread and Search are
+not on the rail: they are in the sidebar's header, and among the window's controls
+while it is hidden. A place the person has hidden is hidden on the rail in both
+states, Projects among them.
+
+Navigator, the first bot, leads the rail
+in both states, before Home, in every window that has a Navigator: its
 icon opens and closes Navigator, shows as pressed while Navigator is open (it
 is not a place, so the current place stays marked), and focus goes back to
 where the person was when Navigator closes. Its face is round, as the person's
 own at the rail's foot is, and says what Navigator is doing in the words of
 [Bots](bots.md), one at a time in this order: the count of asks waiting on the
-person as its numeral ("Navigator, 2 waiting for you"), a breathing dot while
+person as its badge ("Navigator, 2 waiting for you"), a breathing dot while
 a reply is on its way ("Navigator, replying"), the danger dot after a reply
 failed ("Navigator, reply failed"), and the accent dot for a reply that ended
 while Navigator was closed ("Navigator, new reply"), until Navigator opens. An
@@ -3859,33 +3917,31 @@ ask's card is inside Navigator's conversation, and its turn holds until it is
 answered, so with Navigator closed nothing else would say it is waiting
 (maintainer request, 2026-12-01). The face shows only what this window saw: a
 reply is new only when the window saw it end.
-Beside the sidebar the rail otherwise
-carries the places only: Home, the Inbox as an icon with its count (under
+The places are Home, the Inbox as an icon with its count (under
 Colour the icon takes the Inbox tile's blue; the hover and current fills and
 the count stay neutral, and under Mono and increased contrast the icon stays
 grey), the Board, which stands for Running, To review and Done today (three
 look-alike count icons made the rail the busiest column in the window; they
 stay as tiles in a sidebar with no rail beside it, maintainer request,
-2026-11-17), the destination
+2026-11-17), and the destination
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
-which and in what order, for the rail as for the sidebar),
-Projects, a tile for each Project the person pinned (its icon or initial on the
-same 32px face, after the divider; a context menu on the tile unpins it; the
-collapsed rail lists pinned Projects first and draws six Project tiles at most
-so the places above them stay in the window), More (the menu-only destinations and Customize sidebar), and the
-foot. The Activity feed is not a rail place: it is one of the list's three
+which and in what order, for the rail as for the sidebar). More holds the menu-only
+destinations and Customize sidebar. A Project tile shows its icon, or its initial
+outlined at icon size in the icons' muted ink, on the rail's own 28px face; a
+context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
-maintainer request, 2026-11-25). The sidebar keeps its header (modes, search, new thread,
-hide), the Project list with its view, filter, and Activity controls, and the
+maintainer request, 2026-11-25). The sidebar keeps its header (modes, search, new
+thread), the Project list with its view, filter, and Activity controls, and the
 threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 20px on a 36px face (16px read as a column of small marks with
-more room around each glyph than glyph, maintainer request, 2026-11-30), and a
+the same control, so nothing is offered twice. Rail icons are 18px on a 28px face,
+a step over the 16px of a row's icon, which has a label beside it: at 16px the rail
+read as a column of small marks (maintainer request, 2026-11-30). A
 selected place keeps its glyph and takes the
 face's fill and the primary ink; a count is a small filled badge on the face's
-upper trailing corner (16px tall, `--oct-text-xs`, tabular figures, 99+ past
+upper trailing corner (16px tall, `--oct-text-2xs`, tabular figures, 99+ past
 99), in the destination's hue under Colour and the secondary ink under Mono,
-with the digits in the ground's colour and no border. It replaces the plain
+with the digits in the ground's colour, a 2px ring of the ground and no border. It replaces the plain
 numeral of 2026-11-28, whose two digits were drawn across the glyph's own
 strokes ("32" over the Inbox tray, maintainer request, 2026-11-30); every rail control names itself in its accessible name and in a
 label that opens beside the rail on hover or keyboard focus. Destinations
@@ -3898,9 +3954,8 @@ To-dos is a circle whose check runs out past it, so it does not read as the
 ticked circle of Done today ([To-dos](todos.md#the-to-dos-destination)).
 
 **Sidebar header width.** The mode tray never shrinks. Where the sidebar header
-(modes, Home when no rail stands beside it, Search, New thread, Hide, Back and
-Forward) cannot fit one row, which is a sidebar of 220-236px (also the width a
-1100px window leaves it beside an open dock), the actions wrap to a second row
+(modes, Home when no rail stands beside it, Search and New thread) cannot fit one
+row (at the default interface size it fits at 220px, the narrowest sidebar), the actions wrap to a second row
 under the tray instead of sliding beneath it. The tray's row stays first at the
 top of the sidebar, and the header keeps its full wrapped height however long
 the thread list is, so the list always starts under both rows.
@@ -3931,9 +3986,8 @@ was, so the menu had to be opened to find out (maintainer request, 2026-11-25).
 The reading is the host's last observation, the one the start screen's composer
 line reads, never a fresh provider call, and it survives a restart.
 
-**Back and forward.** Back and Forward sit in the title band beside the
-sidebar control (beside Show sidebar while the sidebar is hidden, with or
-without the icon rail, and in the sidebar's header in a browser). They step
+**Back and forward.** Back and Forward stand beside the sidebar control, among the
+window's controls, in every window and in both sidebar states. They step
 through the pages (Inbox, Board, Pull requests, Projects, the other sidebar
 places, Review, and the archive) and the tabs (threads, drafts, canvases) this
 window opened. A step in another mode switches to that exact mode (Chat and
@@ -3946,14 +4000,22 @@ disabled, at its end of the history.
 
 **Hiding the sidebar.** Hide sidebar, or Mod+\ (rebindable, "Show or hide
 the sidebar", answered in text fields too and leaving focus where it was),
-collapses the sidebar to the rail alone, which then also shows New thread and
-Search at the top, the modes (one tray with the same marks as the sidebar's mode switcher, so Work keeps one icon, and the mode that is on does not read as a second current place), and up to six Project letters (outlined at icon
-size in the icons' muted ink) with a Projects button for the rest; Show sidebar, Back, and Forward move into the
-title band, so the rail stays one icon wide. Icon rail: When hidden shows the
-rail only in that state; Never removes the sidebar completely when hidden and
-leaves Show sidebar and New thread in the native title rail. Neither rail
+hides the list. What is left is the Icon rail choice:
+
+- **Always**: the rail beside the open sidebar, and the rail alone while it is
+  hidden, with the mode switch and the automatic Projects added after More
+  (above).
+- **When hidden**: no rail while the sidebar is open, so the list stands alone from
+  the window's left edge with Home in its header, its own destination rows, count
+  tiles and profile row. Hidden, it is the same rail as Always.
+- **Never**: the open sidebar is the one When hidden draws. Hidden, nothing stands
+  before the sheet, which then keeps its 4px from the window's left edge too. There
+  is no mode switch in that state.
+
+The window's controls are the same in all three, so Show sidebar, Back, Forward,
+Search and New thread are always at hand while the sidebar is hidden. No rail
 appears below the narrow-window breakpoint (960px): there the width belongs to
-the page, and below the drawer breakpoint a collapsed sidebar is a closed
+the page, and below the drawer breakpoint a hidden sidebar is a closed
 drawer.
 
 ### Right dock and bottom panel
@@ -3962,9 +4024,9 @@ The right dock is two things side by side, left to right: the **Environment
 section** and the **tool columns**. Environment is not a pane. It is the thread's
 own surface continued to the right: 300px wide (`ENVIRONMENT_STRIP_WIDTH`; the
 shell sets it as `--octant-dock-env-width`), on the thread's fill, with the
-thread's one hairline on its leading edge running from under the title band to
-the window's bottom. It has no header, close button, resize handle, expand,
-arrange or pop-out control, and draws nothing in the title band; a single
+thread's one hairline on its leading edge running from under the sheet's top row to
+the sheet's foot. It has no header, close button, resize handle, expand,
+arrange or pop-out control, and draws nothing in the top row; a single
 pane's header runs on above it, the tool buttons in the header toggle it,
 and its landmark is the region named
 Environment. Closing the last tool leaves it alone at exactly 300px, and with
@@ -4043,7 +4105,7 @@ its tool row 60px.
 **A window too narrow for both.** The Environment section stands beside a tool
 column only where the workspace holds the thread's 360px, the section's 300px
 and a 280px tool column together (940px; with the sidebar open at 280px, a
-window of about 1276px). In a narrower workspace the section **gives way**
+window of about 1268px). In a narrower workspace the section **gives way**
 while a tool pane is shown: the dock draws the tool panes alone, the section's
 tab stays open, and the section is back when the last pane leaves the view or
 the window widens. Its button then reads not pressed, carries the open dot
@@ -4054,7 +4116,7 @@ nothing runs past the window's edge and no pane control meets the window's
 trailing controls. Measured before (sidebar open, Environment and Files, 2026-11-16): at
 1100px and 1000px the dock ended 112px and 212px outside the window with
 Files' Close under the toggles; at 1212px the sidebar gave 60px to make it
-fit. After: at 1000px, 1100px and 1212px the dock ends on the window's inner
+fit. After: at 1000px, 1100px and 1212px the dock ends on the sheet's right
 edge, Close stands 12px before the trailing controls, and the sidebar keeps its width.
 
 **The thread box and the tool row.** The thread and its Environment section,
@@ -4064,10 +4126,10 @@ what a tool region at its asked width (640px) leaves where that is more, up to
 the thread's minimum and the section together (860px, from a 1500px workspace
 up). The tool region takes only the room past that line, whether Environment is
 open or closed, in one column or two, and the resize handle stops there
-(`dockWidthCeiling`). The tool row itself stands at the end of the title band
+(`dockWidthCeiling`). The tool row itself stands at the sheet's top-right corner
 and is moved by none of this (measured 2026-11-16 at 1800px with the sidebar
 open: x 1604 to 1792 with nothing open, with Environment, with Review beside
-it, and on a new task). Where a window has no band slot the row is in the
+it, and on a new task). Where a window has no slot at the corner the row is in the
 pane's header and ends on the line, 8px in, measured from the pane's left
 edge, as it did everywhere before: there no click moves it either, and a pane
 narrower than the line (one of a split) ends its row at its own edge.
@@ -4086,8 +4148,8 @@ rounded plate rather than an edge-to-edge slab; under Glass the plate and
 its cells are the page colour with 12% of the ink, a grey that sits with the
 frosted panels instead of a black slab. A fresh window
 starts with it
-closed; choosing a tool or restoring an explicit prior choice opens it. The
-pane/title control rail is `--oct-title-rail-h` in the native host and the status
+closed; choosing a tool or restoring an explicit prior choice opens it. Every
+header on the sheet is `--oct-pane-header-h` on every host and the status
 bar is `--oct-statusbar-h`.
 
 The right dock follows the active pane and never leaks another pane's content.
@@ -4203,7 +4265,7 @@ window's own choice applies again (maintainer request, 2026-11-18; before, a Cod
 task's dock stayed available there, with the Project's quick tools). Restored presentation for another subject never makes unavailable
 chrome visible.
 
-The right Tools launcher starts directly beneath the window control rail, without an extra top spacer.
+The right Tools launcher starts directly beneath the sheet's top row, without an extra top spacer.
 
 ### Tool tiles
 
@@ -4213,13 +4275,14 @@ them, so open tools can also be shown together as tiles, each one live, beside
 the one tool row. At most two columns of at most three tiles are shown; a
 request past either cap is refused, except that "beside" with two columns present
 puts the tool below in the last column. A tile is a region named for its tool
-with **one bar**, the tool's own header, as tall as the title band and the
-thread's header (44px) in every pane (a tool alone has the same bar as a tiled
+with **one bar**, the tool's own header, as tall as the
+thread's header (36px) in every pane (a tool alone has the same bar as a tiled
 one), so neighbouring bars line up, the top pane's bar and the thread's header
-are one line across the window, and nothing in a pane moves when a neighbour
+are one line across the sheet, and nothing in a pane moves when a neighbour
 opens or closes. Docked, the dock has no head over its panes: they start at the
-window's top, a top pane's bar stands in the title band on the band's ground,
-and the last column's top bar ends before the window's trailing controls. Its leading edge names the tool once (the icon and name; for the
+sheet's top edge, a top pane's bar is the sheet's top row in its column, with no
+fill or rule of its own,
+and the last column's top bar ends before the actions at the sheet's corner. Its leading edge names the tool once (the icon and name; for the
 Browser the bar is its row of pages, each named for what it shows, with its close, and the new-page
 control; a shell's sessions and Files' open files lead their bars the same way) and its trailing edge
 holds the tile's controls: **Minimise <tool>** on a Browser or Terminal and a **Close
@@ -4273,7 +4336,9 @@ divider moves; only choosing another tool for a tile replaces it.
 
 **Arranging by drag.** A pane is picked up by its bar: its name, a tab's label
 or the bar's empty run, never a control in it (an action, Arrange, Close, a
-tab's close). A press becomes a drag once the pointer has travelled 6px; short
+tab's close). On a Mac window the sheet's top row is also what moves the window, so
+the empty run of a top pane's bar drags the window there and the pane is picked up
+by its name or a tab's label; a thread's pane in that row, by its breadcrumb. A press becomes a drag once the pointer has travelled 6px; short
 of that it is a click, and nothing lifts or moves. The drag follows the
 pointer itself, as the workspace's tab drags do, and uses no platform
 drag-and-drop session, so it behaves the same in the desktop window, in a
@@ -4354,8 +4419,8 @@ its button in the thread header's tool row reads open but not shown; every butto
 before a detail word or a button moves. The Browser's picture is cropped to the preview from its top left, never stretched, a neutral skeleton while stale or missing; the
 Terminal shows its last lines in the smallest terminal type, read-only, or "No
 terminal running" or "Preview unavailable". The picture and the terminal keep
-their own content fill, inside the card. A minimised tool's button in the title
-band's row is not pressed, carries the open dot, and reads "Minimised to a card";
+their own content fill, inside the card. A minimised tool's button in the tool
+row is not pressed, carries the open dot, and reads "Minimised to a card";
 pressing it shows the tool. A tile's **Arrange <tool>** menu offers **Minimise to
 card** (Browser and Terminal only, after **Hide from view**), and so does the
 context menu of the Browser and Terminal buttons; pressing a pressed Browser or
@@ -5154,8 +5219,15 @@ add menu's Mark done, preserving its confirmation flow.
 
 - The native window is transparent; the shell root paints the one window
   surface, so no column may leave its own opaque backing. Without Cover the
-  sidebar, the application ground starts at the workspace's leading edge, and
-  covers the whole window when the sidebar is collapsed.
+  sidebar, an application ground shown behind everything keeps to the sheet, in both
+  sidebar states and with its corners and its notch.
+- Whether the window draws its own window buttons can change while the app runs:
+  entering full screen takes the notch, the buttons' room and the dragging row
+  away, and leaving it brings them back, with no reload. Windows, Linux and a
+  browser never have them; Windows and Linux keep the system's own title bar above
+  the page.
+- At 220px, the narrowest sidebar, the window's controls stand whole over the open
+  list, with the rail beside it or without one.
 - Dock tab fitting subtracts window-control padding and measures actual tab
   widths. Overflow and Add tool controls must never sit under window controls.
 - A selected Project pull request may keep Review open beside its list. Other
