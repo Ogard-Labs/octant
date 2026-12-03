@@ -1,9 +1,10 @@
 import type { ProjectAction } from "@octant/contracts/projects";
 import { ChevronDown, Play } from "../ui/icons";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenuIconSlot } from "../ui/base/OctantMenuIconSlot";
+import { usePaneActionsHost } from "../shell/paneActionsHost";
 import {
   OctantMenuGroup,
   OctantMenuGroupLabel,
@@ -20,6 +21,14 @@ import {
 
 /** How many actions sit in the header before the rest move into a menu. */
 const INLINE_ACTIONS = 3;
+/** The gap between buttons (`--oct-space-1`), which a returning button needs besides its own width. */
+const ACTION_GAP = 4;
+/**
+ * Room a folded action needs beyond its own width and the gap before it comes
+ * back. Without a margin an action that fits to the pixel returns, the header
+ * is squeezed again by a sub-pixel, and it folds again in a loop.
+ */
+const RETURN_MARGIN = 8;
 
 export interface ProjectActionButtonsProps {
   readonly onSetup?: () => void;
@@ -37,21 +46,64 @@ function folderName(path: string): string {
 }
 
 /**
- * The Code Project's saved actions in the window header: up to three as
- * one-press buttons, the rest in one menu with where they run. Each one
+ * The Code Project's saved actions in the active pane's header: up to three as
+ * one-press buttons (fewer where the header is narrow), the rest in one menu with where they run. Each one
  * opens the host-resolved preview before a dedicated run; the host decides
- * which checkout and authority may run the saved line. Drawn into the header's own slot, and
- * nowhere when that slot is not on screen.
+ * which checkout and authority may run the saved line. Drawn into the header's
+ * own place, and nowhere when the pane has none.
  */
 export function ProjectActionButtons(props: ProjectActionButtonsProps) {
-  const [host, setHost] = useState<Element | null>(() =>
-    typeof document === "undefined"
-      ? null
-      : document.querySelector("[data-octant-project-actions]"),
-  );
-  useEffect(() => {
-    setHost(document.querySelector("[data-octant-project-actions]"));
-  }, []);
+  const host = usePaneActionsHost("project-actions");
+  // How many actions stand inline. A header that runs out of room folds them
+  // into the menu from the last, one at a time, and brings them back one at a
+  // time when the next one fits: the title truncates only after every action
+  // has gone (the container query in styles.css then drops the Project name).
+  const [inlineCount, setInlineCount] = useState(INLINE_ACTIONS);
+  const group = useRef<HTMLDivElement>(null);
+  const widths = useRef(new Map<string, number>());
+  const standing = useRef(0);
+  const hasActions = props.actions.length > 0;
+  const actionIds = props.actions.map((action) => String(action.id));
+  standing.current = Math.min(inlineCount, INLINE_ACTIONS, props.actions.length);
+  const actionIdsKey = actionIds.join("\n");
+  useLayoutEffect(() => {
+    const row = group.current;
+    const lead = host?.closest(".workspace-pane__lead");
+    if (row === null || !(lead instanceof HTMLElement)) return;
+    const measure = () => {
+      // A button's width is known only while it is inline, so it is kept for
+      // the time it stands in the menu.
+      for (const button of row.querySelectorAll<HTMLElement>("[data-action-id]")) {
+        const id = button.dataset["actionId"];
+        if (id !== undefined) widths.current.set(id, button.getBoundingClientRect().width);
+      }
+      const title = lead.querySelector(".workspace-pane__title");
+      const squeezed =
+        (title !== null && title.scrollWidth > title.clientWidth) ||
+        lead.scrollWidth > lead.clientWidth;
+      if (squeezed) {
+        if (standing.current > 0) setInlineCount(standing.current - 1);
+        return;
+      }
+      const next = actionIds[standing.current];
+      const space = lead.querySelector(".workspace-pane__window-drag-space");
+      if (next === undefined || space === null) return;
+      const spare = space.clientWidth - (Number.parseFloat(getComputedStyle(space).minWidth) || 0);
+      const width = widths.current.get(next);
+      if (width === undefined || spare >= width + ACTION_GAP + RETURN_MARGIN)
+        setInlineCount(standing.current + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(lead);
+    observer.observe(row);
+    const title = lead.querySelector(".workspace-pane__title");
+    if (title !== null) observer.observe(title);
+    return () => observer.disconnect();
+    // The ids, not the array: a parent that rebuilds the list each render
+    // would otherwise reconnect the observer every time.
+  }, [host, hasActions, actionIdsKey]);
   const extras = props.extraFolders ?? [];
   const [chosen, setChosen] = useState<string>("");
   // A removed folder falls back to the main one rather than staying chosen.
@@ -65,8 +117,8 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
   // With nothing to run no control stands here at the sheet's corner: worktree
   // setup alone was a text button there, and it is a row of Environment now.
   if (host === null || props.actions.length === 0) return null;
-  const inline = props.actions.slice(0, INLINE_ACTIONS);
-  const rest = props.actions.slice(INLINE_ACTIONS);
+  const inline = props.actions.slice(0, standing.current);
+  const rest = props.actions.slice(standing.current);
   const folderChoices: ReadonlyArray<{ readonly label: string; readonly value: string }> =
     // Where to run is a choice about the buttons beside it, so it is offered
     // only when there is something to run. With no saved action the header
@@ -98,10 +150,12 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
     <div
       aria-label="Project actions"
       className="project-action-buttons window-no-drag"
+      ref={group}
       role="group"
     >
       {inline.map((action) => (
         <OctantButton
+          data-action-id={String(action.id)}
           key={String(action.id)}
           onClick={() => run(action)}
           size="sm"

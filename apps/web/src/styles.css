@@ -1558,6 +1558,21 @@ html[data-octant-native-host="true"]
   flex: 1 1 auto;
 }
 
+/* Open in, then the Project actions, after the title and the thread's own
+   controls. They keep their width: the free run gives way first, then the
+   Project actions fold into their menu (ProjectActionButtons), then the title
+   truncates. A place with nothing in it takes no gap. */
+.workspace-pane__actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+.workspace-pane__actions > :empty,
+.workspace-pane__actions:not(:has(> :not(:empty))) {
+  display: none;
+}
+
 /* Where the thread runs: a quiet tile, never a hue. The 4px corner is the
    mark allowance — the 10px control radius turns a 20px tile into a disc. */
 .environment-mark {

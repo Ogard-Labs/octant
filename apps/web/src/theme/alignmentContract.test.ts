@@ -60,8 +60,14 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".sidebar__head-scope > .modeswitch")).toMatch(/flex:\s*none/);
   });
 
-  it("collapses an empty Project slot so it adds no second gap between controls", () => {
-    expect(rule(shell, ".window-chrome__open-in-action:empty")).toMatch(/display:\s*none/);
+  it("collapses an empty place in the header's actions so it adds no second gap between controls", () => {
+    expect(root).toMatch(/\.workspace-pane__actions > :empty,[^{]*\{[^}]*display:\s*none/);
+  });
+
+  it("draws Open in as a ghost button, with no border", () => {
+    const trigger = rule(shell, ".open-in-menu__trigger");
+    expect(trigger).toMatch(/border:\s*0/);
+    expect(trigger).toMatch(/height:\s*28px/);
   });
 
   it("keeps the window's controls and the sheet's corner controls on one 8px end inset, and a tile bar's end on it", () => {

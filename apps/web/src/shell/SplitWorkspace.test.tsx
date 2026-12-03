@@ -5,6 +5,7 @@ import {
   type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
 import { decodeThreadBoardPullRequestSummary } from "@octant/contracts";
+import { decodeProjectAction } from "@octant/contracts/projects";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -14,6 +15,8 @@ import { SplitWorkspace } from "./SplitWorkspace";
 import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 import { PaneDockToolsContext, type PaneDockTools } from "./PaneDockTools";
 import { setPaneToolsHost } from "./paneToolsHost";
+import { OpenInMenu } from "../environment/OpenInMenu";
+import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { useWorkspaceSurfaceDrag, type WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import type {
   WorkspaceSurfaceDragSource,
@@ -1382,6 +1385,127 @@ describe("SplitWorkspace", () => {
 
     expect(onDrop).not.toHaveBeenCalled();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  describe("the active thread's actions", () => {
+    const openInBridge = {
+      listOpenInApplications: async () => [{ id: "finder", label: "Finder", available: true }],
+      openCodeCheckoutInApplication: async () => undefined,
+    } as never;
+    const dev = decodeProjectAction({
+      id: crypto.randomUUID(),
+      name: "Dev",
+      command: "bun run dev",
+      directory: ".",
+    });
+
+    function renderSplit(children: React.ReactNode) {
+      return render(
+        <>
+          <SplitWorkspace
+            {...splitCallbacks()}
+            activePaneId={secondPaneId}
+            layout={restingSplit(codeThreadTab())}
+            mode="code"
+            renderSurface={(surface) => surface.title}
+          />
+          {children}
+        </>,
+      );
+    }
+    const openIn = (
+      <OpenInMenu
+        applications={["finder"]}
+        hostBridge={openInBridge}
+        threadId="20000000-0000-4000-8000-000000000001"
+      />
+    );
+    const projectActions = <ProjectActionButtons actions={[dev]} onRun={vi.fn()} />;
+
+    it("puts Open in and the Project actions in the active thread's header, and in no other pane's", async () => {
+      renderSplit(
+        <>
+          {openIn}
+          {projectActions}
+        </>,
+      );
+      const active = screen.getByRole("region", { name: "Workspace pane: Code task" });
+      const resting = screen.getByRole("region", { name: "Workspace pane: Chat 0" });
+      const header = active.querySelector(".workspace-pane__header")!;
+
+      const trigger = await screen.findByRole("button", {
+        name: "Open checkout in an application. Default Finder",
+      });
+      const group = screen.getByRole("group", { name: "Project actions" });
+      const actions = header.querySelector(".workspace-pane__actions");
+      expect(actions).not.toBeNull();
+      expect(actions).toContainElement(trigger);
+      expect(actions).toContainElement(group);
+      // After the title and the thread's own controls, before the drag space.
+      const title = within(header as HTMLElement).getByText("Code task");
+      expect(
+        title.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      const space = header.querySelector(".workspace-pane__window-drag-space")!;
+      expect(
+        actions!.compareDocumentPosition(space) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(resting.querySelector(".workspace-pane__actions")).toBeNull();
+    });
+
+    it("keeps Open in before the Project actions whichever mounts first", async () => {
+      const { rerender } = renderSplit(projectActions);
+      rerender(
+        <>
+          <SplitWorkspace
+            {...splitCallbacks()}
+            activePaneId={secondPaneId}
+            layout={restingSplit(codeThreadTab())}
+            mode="code"
+            renderSurface={(surface) => surface.title}
+          />
+          {projectActions}
+          {openIn}
+        </>,
+      );
+      const trigger = await screen.findByRole("button", {
+        name: "Open checkout in an application. Default Finder",
+      });
+      const group = screen.getByRole("group", { name: "Project actions" });
+      expect(
+        trigger.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("hands the places to the pane that becomes active, and takes them from the one that rests", () => {
+      const { rerender } = renderSplit(projectActions);
+      expect(
+        within(screen.getByRole("region", { name: "Workspace pane: Code task" })).getByRole(
+          "group",
+          {
+            name: "Project actions",
+          },
+        ),
+      ).toBeInTheDocument();
+      rerender(
+        <>
+          <SplitWorkspace
+            {...splitCallbacks()}
+            activePaneId={firstPaneId}
+            layout={restingSplit(codeThreadTab())}
+            mode="code"
+            renderSurface={(surface) => surface.title}
+          />
+          {projectActions}
+        </>,
+      );
+      expect(
+        within(screen.getByRole("region", { name: "Workspace pane: Chat 0" })).getByRole("group", {
+          name: "Project actions",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole("group", { name: "Project actions" })).toHaveLength(1);
+    });
   });
 });
 

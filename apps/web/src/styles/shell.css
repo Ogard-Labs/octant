@@ -899,20 +899,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   margin-right: 0;
 }
 
-.window-chrome__open-in-action {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  pointer-events: auto;
-}
-
-/* The two slots are always rendered and filled by a portal only when a Project
-   offers the action. An empty one is a zero-width flex item that still took a
-   gap, so the controls beside it stood two gaps apart. */
-.window-chrome__open-in-action:empty {
-  display: none;
-}
-
 .project-action-buttons {
   display: inline-flex;
   align-items: center;
@@ -937,10 +923,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   align-items: center;
   gap: var(--oct-space-1);
   padding: 0 var(--oct-space-2);
-  border: 1px solid var(--oct-border);
+  border: 0;
   border-radius: var(--oct-radius-sm);
-  /* Outlined, not filled. The fill named here was a token nothing defined, so
-     this control has always drawn clear; the rule now says what is rendered. */
+  /* A ghost button: no border, the muted ink, and the ghost recipe's hover. */
   background: transparent;
   color: var(--oct-fg-2);
   cursor: default;
@@ -950,10 +935,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .open-in-menu__trigger:focus-visible,
 .open-in-menu__trigger[data-popup-open] {
   color: var(--oct-fg);
-  background: var(--oct-fg-soft);
+  background: var(--oct-fill-4);
 }
 .open-in-menu__trigger:active {
-  background: var(--oct-wash-pressed);
+  background: var(--oct-fill-2);
 }
 
 /* The 28px rail control, centred on the sheet's headers' line.

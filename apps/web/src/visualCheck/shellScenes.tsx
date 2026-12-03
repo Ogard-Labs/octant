@@ -638,7 +638,7 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
     // applications, the checkout's branch in Environment, and the shell's replay.
     settled: async () => {
       if (window.glass === true) await desktopBehindGlass();
-      if (window.desktop) await drawn(".window-chrome .open-in-menu__trigger")();
+      if (window.desktop) await drawn(".workspace-pane__actions .open-in-menu__trigger")();
       if (window.navigator === true)
         await drawn(".navigator-panel__conversation [role='textbox']")();
       if (window.reader === true) return;

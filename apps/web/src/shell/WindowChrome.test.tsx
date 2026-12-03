@@ -18,6 +18,17 @@ it("offers a slot for the focused pane's tool buttons at its end in a wide windo
   expect(narrow.container.querySelector(".window-chrome__pane-tools")).toBeNull();
 });
 
+it("draws no Open in or Project actions at the sheet's corner", () => {
+  for (const isNarrow of [false, true]) {
+    const { container, unmount } = renderChrome({ isNarrow });
+    // They stand in the active thread's header; the corner holds the tools.
+    expect(container.querySelector("[data-octant-open-in-action]")).toBeNull();
+    expect(container.querySelector("[data-octant-project-actions]")).toBeNull();
+    expect(container.querySelector(".window-chrome__open-in-action")).toBeNull();
+    unmount();
+  }
+});
+
 function renderChrome(overrides: Partial<React.ComponentProps<typeof WindowChrome>> = {}) {
   const props: React.ComponentProps<typeof WindowChrome> = {
     activeSurface: "Welcome to Code",

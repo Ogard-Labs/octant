@@ -18,8 +18,8 @@ export interface WindowChromeProps {
 }
 
 /**
- * The open surface's controls at the sheet's top-right corner: the Project's
- * actions, Open in and the thread's tools. The window's own controls are
+ * The open surface's controls at the sheet's top-right corner: the thread's
+ * tools (and, in a narrow window, the window's overflow). The window's own controls are
  * `WindowControls`, at the window's other corner.
  */
 export function WindowChrome(props: WindowChromeProps) {
@@ -31,8 +31,6 @@ export function WindowChrome(props: WindowChromeProps) {
     >
       <span aria-hidden="true" className="window-chrome__drag-space" />
       <div className="window-chrome__trailing" ref={trailing}>
-        <span className="window-chrome__open-in-action" data-octant-project-actions />
-        <span className="window-chrome__open-in-action" data-octant-open-in-action />
         {props.isNarrow ? (
           <NarrowOverflow
             dockAvailable={props.dockAvailable}
@@ -42,9 +40,8 @@ export function WindowChrome(props: WindowChromeProps) {
           />
         ) : null}
         {/* The focused pane's tool buttons, outermost at the bar's end in a
-            wide window: the pane draws them into this slot. Last, so a Project
-            action that comes and goes beside them never moves them. A narrow window keeps them in the pane's own header,
-            so it has no slot. */}
+            wide window: the pane draws them into this slot. A narrow window
+            keeps them in the pane's own header, so it has no slot. */}
         {props.isNarrow ? null : (
           <span className="window-chrome__pane-tools" ref={setPaneToolsHost} />
         )}
