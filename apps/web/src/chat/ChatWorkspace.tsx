@@ -367,6 +367,11 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   // A send refused before the host saw it explains itself beside the composer,
   // since no turn exists to carry a reason.
   const [sendNotice, setSendNotice] = useState<string>();
+  const [pendingUserMessage, setPendingUserMessage] = useState<{
+    readonly threadId: string;
+    readonly text: string;
+    readonly lastTurnIdAtSend: string;
+  }>();
   // Every upload still in flight, so the composer's busy state describes the
   // whole batch a multi-image paste starts. Releasing Send when the first one
   // lands would let a later arrival join the pending list after the turn was
@@ -532,11 +537,11 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   useVisibleRefresh(
     refreshBrowserApprovals,
     browserApprovalRevision,
-    turnActive
-      ? ACTIVE_TOOL_APPROVAL_POLL_MS
-      : browserApprovalRevision === undefined
-        ? IDLE_TOOL_APPROVAL_POLL_MS
-        : THREAD_ACTIVITY_RECOVERY_MS,
+    browserApprovalRevision === undefined
+      ? turnActive
+        ? ACTIVE_TOOL_APPROVAL_POLL_MS
+        : IDLE_TOOL_APPROVAL_POLL_MS
+      : THREAD_ACTIVITY_RECOVERY_MS,
   );
   const threadMentions = useThreadMentions({
     ...(props.threadMentionClient === undefined ? {} : { client: props.threadMentionClient }),
@@ -1454,70 +1459,98 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     // report: a chip the host refuses is shown as unavailable rather
     // than silently dropped.
     const sendingThreadId = String(view.thread.id);
-    const threadMentionIds = withPageThread(await threadMentions.resolveForSend());
-    if (activeThreadIdRef.current !== sendingThreadId) return false;
-    const outgoing = (
-      draft.includes(LEGACY_RESULT_REFERENCE_MARK)
-        ? await promptWithReadableResultSources(draft)
-        : draft
-    ).trim();
-    const attachmentIds = claimedAttachments.map((attachment) => attachment.id);
-    if (outgoing.trim().length === 0 && attachmentIds.length === 0) return false;
-    const context: ChatSendContext = {
-      attachmentIds,
-      canvasSelections: canvasSelectionsForSend,
-      extensionReceipts: extensionReceiptsForSend,
-      previewSelections: previewSelectionsForSend,
-      threadMentionIds,
-      threadMentionChips: threadMentionChipsForSend,
-    };
-    let sent = false;
-    try {
-      // Behind the same queue as a model or option change: a turn sent
-      // in the same breath as one of those must run the settings the
-      // person just chose, not the ones the composer last rendered. The
-      // version the earlier command reached travels with the send, since
-      // this closure still holds the view from the render that made it.
-      // The turn moves the version itself, so it carries no base forward.
-      sent = await enqueueThreadCommand(async (previous) => {
-        const args: Parameters<typeof props.controller.sendTurn> = [
-          outgoing,
-          attachmentIds,
-          previewSelectionsForSend,
-          canvasSelectionsForSend,
-          extensionReceiptsForSend.flatMap((item) =>
-            item.selection === undefined ? [] : [item.selection],
-          ),
-          threadMentionIds,
-        ];
-        if (previous !== undefined && previous.threadId === String(thread.id))
-          args[6] = previous.version;
-        // A quote the person selected from the transcript is another party's
-        // text inside the message, so the prompt never counts a draft that
-        // carries one as typed.
-        const typed = typedClaimFor(typedScope, draft);
-        if (
-          sendingDraftRevision !== undefined ||
-          continuation.policy === "text-only" ||
-          retireStashRecovery !== undefined ||
-          typed.typedByPerson === true ||
-          onQuoteSend !== undefined
-        )
-          args[7] = {
-            composerDraft: retireStashRecovery === undefined ? "consume" : "consume-on-acceptance",
-            ...(continuation.policy === "text-only"
-              ? { contextInputPolicy: continuation.policy }
-              : {}),
-            ...(sendingDraftRevision === undefined ? {} : { draftRevision: sendingDraftRevision }),
-            ...typed,
-            ...(onQuoteSend === undefined ? {} : { onQuoteSend }),
-          };
-        if (sideChatReturns.length > 0) args[8] = sideChatReturns;
-        if (toolCatalogHandoff) args[9] = true;
-        return { value: await props.controller.sendTurn(...args) };
+    const trimmedPreview = draft.trim();
+    const lastTurnIdAtSend = String(view.turns.at(-1)?.id ?? "");
+    if (trimmedPreview.length > 0) {
+      setPendingUserMessage({
+        threadId: sendingThreadId,
+        text: trimmedPreview,
+        lastTurnIdAtSend,
       });
-    } catch (error) {
-      {
+    }
+    try {
+      const threadMentionIds = withPageThread(await threadMentions.resolveForSend());
+      if (activeThreadIdRef.current !== sendingThreadId) return false;
+      const outgoing = (
+        draft.includes(LEGACY_RESULT_REFERENCE_MARK)
+          ? await promptWithReadableResultSources(draft)
+          : draft
+      ).trim();
+      const attachmentIds = claimedAttachments.map((attachment) => attachment.id);
+      if (outgoing.trim().length === 0 && attachmentIds.length === 0) return false;
+      const context: ChatSendContext = {
+        attachmentIds,
+        canvasSelections: canvasSelectionsForSend,
+        extensionReceipts: extensionReceiptsForSend,
+        previewSelections: previewSelectionsForSend,
+        threadMentionIds,
+        threadMentionChips: threadMentionChipsForSend,
+      };
+      let sent = false;
+      try {
+        // Behind the same queue as a model or option change: a turn sent
+        // in the same breath as one of those must run the settings the
+        // person just chose, not the ones the composer last rendered. The
+        // version the earlier command reached travels with the send, since
+        // this closure still holds the view from the render that made it.
+        // The turn moves the version itself, so it carries no base forward.
+        sent = await enqueueThreadCommand(async (previous) => {
+          const args: Parameters<typeof props.controller.sendTurn> = [
+            outgoing,
+            attachmentIds,
+            previewSelectionsForSend,
+            canvasSelectionsForSend,
+            extensionReceiptsForSend.flatMap((item) =>
+              item.selection === undefined ? [] : [item.selection],
+            ),
+            threadMentionIds,
+          ];
+          if (previous !== undefined && previous.threadId === String(thread.id))
+            args[6] = previous.version;
+          // A quote the person selected from the transcript is another party's
+          // text inside the message, so the prompt never counts a draft that
+          // carries one as typed.
+          const typed = typedClaimFor(typedScope, draft);
+          if (
+            sendingDraftRevision !== undefined ||
+            continuation.policy === "text-only" ||
+            retireStashRecovery !== undefined ||
+            typed.typedByPerson === true ||
+            onQuoteSend !== undefined
+          )
+            args[7] = {
+              composerDraft:
+                retireStashRecovery === undefined ? "consume" : "consume-on-acceptance",
+              ...(continuation.policy === "text-only"
+                ? { contextInputPolicy: continuation.policy }
+                : {}),
+              ...(sendingDraftRevision === undefined
+                ? {}
+                : { draftRevision: sendingDraftRevision }),
+              ...typed,
+              ...(onQuoteSend === undefined ? {} : { onQuoteSend }),
+            };
+          if (sideChatReturns.length > 0) args[8] = sideChatReturns;
+          if (toolCatalogHandoff) args[9] = true;
+          return { value: await props.controller.sendTurn(...args) };
+        });
+      } catch (error) {
+        {
+          recoverClaimedAttachments(
+            claimedAttachments,
+            mountedRef.current,
+            view.thread.id,
+            pendingAttachmentsRef,
+            discardAttachmentRef,
+          );
+        }
+        throw error;
+      }
+      if (sent) {
+        retireStashRecovery?.();
+        continuation.reset();
+        consumeContext(context);
+      } else {
         recoverClaimedAttachments(
           claimedAttachments,
           mountedRef.current,
@@ -1526,22 +1559,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
           discardAttachmentRef,
         );
       }
-      throw error;
-    }
-    if (sent) {
-      retireStashRecovery?.();
-      continuation.reset();
-      consumeContext(context);
-    } else {
-      recoverClaimedAttachments(
-        claimedAttachments,
-        mountedRef.current,
-        view.thread.id,
-        pendingAttachmentsRef,
-        discardAttachmentRef,
+      return sent;
+    } finally {
+      setPendingUserMessage((current) =>
+        current?.threadId === sendingThreadId ? undefined : current,
       );
     }
-    return sent;
   };
 
   // The strip above the composer while the conversation's tail is parked on a
@@ -1894,6 +1917,11 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                     ),
                   })}
               busy={isSending || branchPending}
+              {...(pendingUserMessage !== undefined &&
+              pendingUserMessage.threadId === String(view.thread.id) &&
+              String(view.turns.at(-1)?.id ?? "") === pendingUserMessage.lastTurnIdAtSend
+                ? { pendingUserMessage: pendingUserMessage.text }
+                : {})}
               {...(readOnly || activeAttempt === undefined
                 ? {}
                 : {

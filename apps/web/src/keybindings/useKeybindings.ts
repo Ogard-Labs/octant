@@ -40,16 +40,24 @@ export function createKeybindingStore(
   storage: Pick<Storage, "getItem" | "setItem"> | undefined = defaultKeybindingStorage(),
 ): KeybindingStore {
   const listeners = new Set<() => void>();
-  // Held only while storage refuses the document. Reading through otherwise is
-  // what keeps the snapshot a plain string — an unchanged document compares
-  // equal and `useSyncExternalStore` stays quiet — and what picks up a document
-  // written before this store existed.
+  // Held only while storage refuses the document.
   let unpersisted: string | undefined;
+  // In-memory cache while subscribed so `useSyncExternalStore` does not invoke
+  // synchronous `localStorage.getItem` on every render.
+  let cached: string | undefined;
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== KEYBINDINGS_STORAGE_KEY) return;
+    cached = undefined;
+    for (const listener of listeners) listener();
+  };
   function read(): string {
     if (unpersisted !== undefined) return unpersisted;
+    if (listeners.size > 0 && cached !== undefined) return cached;
     if (storage === undefined) return "";
     try {
-      return storage.getItem(KEYBINDINGS_STORAGE_KEY) ?? "";
+      const value = storage.getItem(KEYBINDINGS_STORAGE_KEY) ?? "";
+      if (listeners.size > 0) cached = value;
+      return value;
     } catch {
       return "";
     }
@@ -62,6 +70,7 @@ export function createKeybindingStore(
         if (storage === undefined) throw new Error("No storage.");
         storage.setItem(KEYBINDINGS_STORAGE_KEY, document);
         unpersisted = undefined;
+        if (listeners.size > 0) cached = document;
       } catch {
         // Persistence is best-effort, but the chord still has to take effect
         // for this sitting: without the document in hand the next read would
@@ -71,8 +80,20 @@ export function createKeybindingStore(
       for (const listener of listeners) listener();
     },
     subscribe: (listener) => {
+      const first = listeners.size === 0;
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      if (first && typeof window !== "undefined") {
+        window.addEventListener("storage", onStorage);
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) {
+          cached = undefined;
+          if (typeof window !== "undefined") {
+            window.removeEventListener("storage", onStorage);
+          }
+        }
+      };
     },
   };
 }

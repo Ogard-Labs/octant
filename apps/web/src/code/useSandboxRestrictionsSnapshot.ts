@@ -5,6 +5,7 @@ import type {
   SandboxRestrictionsSnapshot,
 } from "@octant/contracts/sandbox-policy";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
+import { samePollingData } from "../polling/samePollingData";
 
 export function sandboxRestrictionsScopeKey(scope: SandboxRestrictionsScope): string {
   switch (scope.kind) {
@@ -101,6 +102,12 @@ class ScopeSnapshot {
   }
 
   #update(state: SnapshotState): void {
+    if (
+      this.state.failed === state.failed &&
+      samePollingData(this.state.snapshot, state.snapshot)
+    ) {
+      return;
+    }
     this.state = state;
     for (const listener of this.#listeners) listener();
   }

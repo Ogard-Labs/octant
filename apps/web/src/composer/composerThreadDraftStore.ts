@@ -216,7 +216,21 @@ export function createComposerThreadDraftStore(
     pendingPersistDirty = false;
     const keys = [...pendingChangedKeys];
     pendingChangedKeys.clear();
-    const persist = persistSnapshot(storage, snapshot);
+    // Merge with latest persisted storage once per debounce flush (off the typing hot path)
+    // so drafts written by another window are preserved without JSON-parsing every 250ms while typing.
+    let toPersist = snapshot;
+    if (keys.length > 0) {
+      const merged = new Map(loadSnapshot(storage));
+      lastStorageMergeAt = Date.now();
+      for (const localKey of new Set([...unpersistedKeys, ...keys])) {
+        const draft = snapshot.get(localKey);
+        if (draft === undefined) merged.delete(localKey);
+        else merged.set(localKey, draft);
+      }
+      toPersist = merged.size === 0 ? EMPTY_SNAPSHOT : merged;
+      snapshot = toPersist;
+    }
+    const persist = persistSnapshot(storage, toPersist);
     const previousError = persistError;
     if (persist.status === "ok") {
       unpersisted = false;
@@ -238,9 +252,15 @@ export function createComposerThreadDraftStore(
     mutate: (next: Map<string, ComposerThreadDraft>) => ReadonlyArray<string>,
     forceRead = false,
     immediate = false,
+    silent = false,
   ): ComposerDraftPersistResult {
     const now = Date.now();
-    const reread = forceRead || unpersisted || now - lastStorageMergeAt >= STORAGE_REREAD_WINDOW_MS;
+    // Avoid re-parsing all saved drafts from localStorage while a debounced typing burst
+    // is already buffered in memory; `flushPendingPersist` merges before writing to storage.
+    const reread =
+      forceRead ||
+      unpersisted ||
+      (!pendingPersistDirty && now - lastStorageMergeAt >= STORAGE_REREAD_WINDOW_MS);
     const next = reread ? new Map(loadSnapshot(storage)) : new Map(snapshot);
     if (reread) {
       lastStorageMergeAt = now;
@@ -264,7 +284,9 @@ export function createComposerThreadDraftStore(
         ? { status: "ok" }
         : { status: "unpersisted", reason: "write-failed" };
     }
-    for (const key of changedKeys) bump(key);
+    if (!silent) {
+      for (const key of changedKeys) bump(key);
+    }
     snapshot = next.size === 0 ? EMPTY_SNAPSHOT : next;
     if (!immediate && persistDebounceMs > 0) {
       pendingPersistDirty = true;
@@ -274,7 +296,7 @@ export function createComposerThreadDraftStore(
         pendingPersistTimer = undefined;
         flushPendingPersist();
       }, persistDebounceMs);
-      notify();
+      if (!silent) notify();
       return { status: "ok" };
     }
     if (pendingPersistTimer !== undefined) {
@@ -489,40 +511,51 @@ export function createComposerThreadDraftStore(
     write: (mode, threadId, draft) => {
       const key = composerDraftRecordKey(mode, threadId);
       const normalized = normalizeDraft(draft);
+      const existing = snapshot.get(key);
+      const sameRefs = (
+        a: ReadonlyArray<unknown> | undefined,
+        b: ReadonlyArray<unknown> | undefined,
+      ) =>
+        a === b ||
+        ((a?.length ?? 0) === 0 && (b?.length ?? 0) === 0) ||
+        (a?.length === b?.length && JSON.stringify(a) === JSON.stringify(b));
+      const sameContent =
+        existing?.text === normalized?.text &&
+        existing?.stagedDropped === normalized?.stagedDropped &&
+        sameRefs(existing?.sideChatReturns, normalized?.sideChatReturns) &&
+        existing?.sideChatReturnsInvalid === normalized?.sideChatReturnsInvalid &&
+        sameRefs(existing?.reviewFindingReferences, normalized?.reviewFindingReferences) &&
+        existing?.reviewFindingReferencesInvalid === normalized?.reviewFindingReferencesInvalid;
+      const caretOnly = existing !== undefined && normalized !== undefined && sameContent;
       const receiptSaved =
-        (snapshot.get(key)?.text === normalized?.text &&
-          JSON.stringify(snapshot.get(key)?.sideChatReturns ?? []) ===
-            JSON.stringify(normalized?.sideChatReturns ?? []) &&
-          snapshot.get(key)?.sideChatReturnsInvalid === normalized?.sideChatReturnsInvalid &&
-          JSON.stringify(snapshot.get(key)?.reviewFindingReferences ?? []) ===
-            JSON.stringify(normalized?.reviewFindingReferences ?? []) &&
-          snapshot.get(key)?.reviewFindingReferencesInvalid ===
-            normalized?.reviewFindingReferencesInvalid) ||
-        markQueueDraftChanged(mode, threadId, asQueueReceiptStorage(storage));
-      const result = persistMerged((next) => {
-        if (normalized === undefined) {
-          if (!next.has(key) && !snapshot.has(key)) return [];
-          next.delete(key);
+        sameContent || markQueueDraftChanged(mode, threadId, asQueueReceiptStorage(storage));
+      const result = persistMerged(
+        (next) => {
+          if (normalized === undefined) {
+            if (!next.has(key) && !snapshot.has(key)) return [];
+            next.delete(key);
+            return [key];
+          }
+          const previous = next.get(key);
+          if (
+            previous !== undefined &&
+            previous.text === normalized.text &&
+            previous.caretIndex === normalized.caretIndex &&
+            previous.stagedDropped === normalized.stagedDropped &&
+            sameRefs(previous.sideChatReturns, normalized.sideChatReturns) &&
+            previous.sideChatReturnsInvalid === normalized.sideChatReturnsInvalid &&
+            sameRefs(previous.reviewFindingReferences, normalized.reviewFindingReferences) &&
+            previous.reviewFindingReferencesInvalid === normalized.reviewFindingReferencesInvalid
+          ) {
+            return [];
+          }
+          next.set(key, normalized);
           return [key];
-        }
-        const previous = next.get(key);
-        if (
-          previous !== undefined &&
-          previous.text === normalized.text &&
-          previous.caretIndex === normalized.caretIndex &&
-          previous.stagedDropped === normalized.stagedDropped &&
-          JSON.stringify(previous.sideChatReturns ?? []) ===
-            JSON.stringify(normalized.sideChatReturns ?? []) &&
-          previous.sideChatReturnsInvalid === normalized.sideChatReturnsInvalid &&
-          JSON.stringify(previous.reviewFindingReferences ?? []) ===
-            JSON.stringify(normalized.reviewFindingReferences ?? []) &&
-          previous.reviewFindingReferencesInvalid === normalized.reviewFindingReferencesInvalid
-        ) {
-          return [];
-        }
-        next.set(key, normalized);
-        return [key];
-      });
+        },
+        false,
+        false,
+        caretOnly,
+      );
       if (!receiptSaved) {
         persistError = COMPOSER_DRAFT_WRITE_FAILED_NOTE;
         notify();

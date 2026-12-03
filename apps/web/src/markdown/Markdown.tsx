@@ -10,8 +10,10 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "../transcript/CodeBlock";
@@ -427,6 +429,8 @@ function CitedFileButton(props: {
  */
 function MarkdownLink(props: { readonly href: string; readonly children: ReactNode }) {
   const actions = useContext(MarkdownLinkActionsContext);
+  const [menuMounted, setMenuMounted] = useState(false);
+  const anchorRef = useRef<HTMLAnchorElement>(null);
   const openExternal = () => {
     if (actions?.openExternal !== undefined) {
       actions.openExternal(props.href);
@@ -439,8 +443,25 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
     if (writeText === undefined) return;
     void writeText.call(globalThis.navigator.clipboard, props.href).catch(() => undefined);
   };
+  const onLazyContextMenu = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    const { clientX, clientY } = event;
+    // Mount the context menu only when a link is actually right-clicked so
+    // link-heavy replies do not instantiate menu roots, portals, and icons per
+    // anchor during normal rendering.
+    flushSync(() => setMenuMounted(true));
+    anchorRef.current?.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+      }),
+    );
+  };
   const anchor = (
     <a
+      className="window-no-drag"
       href={props.href}
       onClick={(event) => {
         event.preventDefault();
@@ -450,12 +471,15 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
         }
         openExternal();
       }}
+      {...(menuMounted ? {} : { onContextMenu: onLazyContextMenu })}
+      ref={anchorRef}
       rel="noreferrer"
       target="_blank"
     >
       {props.children}
     </a>
   );
+  if (!menuMounted) return anchor;
   return (
     <OctantContextMenuRoot>
       <OctantContextMenuTrigger className="window-no-drag" render={anchor} />

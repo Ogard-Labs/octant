@@ -289,6 +289,49 @@ export function ChatTranscript(props: ChatTranscriptProps) {
   const [checkpointDraft, setCheckpointDraft] = useState<
     { readonly turnId: string; readonly kind: "mark" | "restore" } | undefined
   >(undefined);
+  // Keep settled `AttemptBlock` rows memoized across streaming deltas even when
+  // parent workspaces pass fresh inline handler closures on each render.
+  const attemptCallbacksRef = useRef({
+    onBranchTurn: props.onBranchTurn,
+    onQuoteSelection: props.onQuoteSelection,
+    onRetryAttempt: props.onRetryAttempt,
+    onStopTurn: props.onStopTurn,
+  });
+  attemptCallbacksRef.current = {
+    onBranchTurn: props.onBranchTurn,
+    onQuoteSelection: props.onQuoteSelection,
+    onRetryAttempt: props.onRetryAttempt,
+    onStopTurn: props.onStopTurn,
+  };
+  const hasBranchTurn = props.onBranchTurn !== undefined;
+  const hasQuoteSelection = props.onQuoteSelection !== undefined;
+  const hasRetryAttempt = props.onRetryAttempt !== undefined;
+  const hasStopTurn = props.onStopTurn !== undefined;
+  const stableBranchTurn = useMemo(
+    () =>
+      hasBranchTurn
+        ? (turnId: ChatTurnId) => attemptCallbacksRef.current.onBranchTurn?.(turnId)
+        : undefined,
+    [hasBranchTurn],
+  );
+  const stableQuoteSelection = useMemo<ChatTranscriptProps["onQuoteSelection"]>(
+    () =>
+      hasQuoteSelection
+        ? (selection) => attemptCallbacksRef.current.onQuoteSelection?.(selection)
+        : undefined,
+    [hasQuoteSelection],
+  );
+  const stableRetryAttempt = useMemo<ChatTranscriptProps["onRetryAttempt"]>(
+    () =>
+      hasRetryAttempt
+        ? (...args) => attemptCallbacksRef.current.onRetryAttempt?.(...args)
+        : undefined,
+    [hasRetryAttempt],
+  );
+  const stableStopTurn = useMemo<ChatTranscriptProps["onStopTurn"]>(
+    () => (hasStopTurn ? () => attemptCallbacksRef.current.onStopTurn?.() : undefined),
+    [hasStopTurn],
+  );
   const windowState = props.transcriptWindow?.state;
   // A jump to a turn far back shows the run that holds it in place of the
   // newest turns; the newest turns keep receiving live updates meanwhile.
@@ -462,7 +505,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       gap={20}
       compactionSubject={threadCompactionSubject("chat-thread", String(props.view.thread.id))}
       itemAt={turnEndedAt}
-      itemKey={(turn) => String(turn.id)}
+      itemKey={chatTurnKey}
       items={turns}
       loadResultRow={props.transcriptWindow?.loadResultRow}
       {...(props.afterTurn === undefined ? {} : { afterItem: props.afterTurn })}
@@ -716,13 +759,14 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                   serverUrl={props.serverUrl}
                   windowCapability={props.windowCapability}
                   attempt={attempt}
-                  contentById={contentById}
+                  responseBody={resolveAttemptResponseBody(attempt, contentById)}
                   key={attempt.id}
-                  onFork={forkFromReply === undefined ? undefined : () => onAction("fork-reply")}
+                  canFork={forkFromReply !== undefined}
+                  onBranchTurn={stableBranchTurn}
                   forkDisabled={props.busy === true}
-                  onQuoteSelection={props.onQuoteSelection}
-                  onRetryAttempt={props.onRetryAttempt}
-                  onStopTurn={props.onStopTurn}
+                  onQuoteSelection={stableQuoteSelection}
+                  onRetryAttempt={stableRetryAttempt}
+                  onStopTurn={stableStopTurn}
                   stoppingTurn={props.stoppingTurn}
                   previousAttempt={turn.attempts[index - 1]}
                   handoffRenderedAtTurn={index === 0 && turnHandoff !== undefined}
@@ -1025,6 +1069,24 @@ function subagentsUntil(at: string | undefined): { readonly subagentsUntil?: str
   return at === undefined ? {} : { subagentsUntil: at };
 }
 
+function chatTurnKey(turn: ChatThreadView["turns"][number]): string {
+  return String(turn.id);
+}
+
+function resolveAttemptResponseBody(
+  attempt: ChatAttempt,
+  contentById: ReadonlyMap<string, ChatContentBody>,
+): string | undefined {
+  if (attempt.responseRefs.length === 0) return undefined;
+  const parts: string[] = [];
+  for (const reference of attempt.responseRefs) {
+    const content = resolvedContent(contentById, reference, "assistant");
+    if (content === undefined) return undefined;
+    parts.push(content.body);
+  }
+  return parts.join("");
+}
+
 const AttemptBlock = memo(function AttemptBlock(props: {
   /** A viewer who may not answer reads a pending question in the reply instead. */
   readonly readOnly: boolean;
@@ -1032,12 +1094,13 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   readonly citations: ChatThreadView["citations"];
-  readonly contentById: ReadonlyMap<string, ChatContentBody>;
+  readonly responseBody: string | undefined;
   readonly onQuoteSelection: ChatTranscriptProps["onQuoteSelection"];
   readonly onRetryAttempt: ChatTranscriptProps["onRetryAttempt"];
   readonly onStopTurn: ChatTranscriptProps["onStopTurn"];
   readonly stoppingTurn: ChatTranscriptProps["stoppingTurn"];
-  readonly onFork: (() => void) | undefined;
+  readonly canFork: boolean;
+  readonly onBranchTurn: ChatTranscriptProps["onBranchTurn"];
   readonly forkDisabled: boolean;
   readonly previousAttempt: ChatAttempt | undefined;
   readonly handoffRenderedAtTurn: boolean;
@@ -1072,13 +1135,14 @@ const AttemptBlock = memo(function AttemptBlock(props: {
     props.previousAttempt.outcome === "completed" &&
     String(props.previousAttempt.providerInstanceId) === String(props.attempt.providerInstanceId) &&
     String(props.previousAttempt.modelId) === String(props.attempt.modelId);
-  const responseContents = props.attempt.responseRefs.map((reference) =>
-    resolvedContent(props.contentById, reference, "assistant"),
+  const responseBody = props.responseBody;
+  const onFork = useMemo(
+    () =>
+      props.canFork && props.onBranchTurn !== undefined
+        ? () => props.onBranchTurn?.(props.attempt.turnId)
+        : undefined,
+    [props.attempt.turnId, props.canFork, props.onBranchTurn],
   );
-  const responseBody =
-    responseContents.length === 0 || responseContents.some((content) => content === undefined)
-      ? undefined
-      : responseContents.map((content) => content!.body).join("");
   const toolActivity = toolStepsActivity(
     props.attempt.toolSteps,
     props.attempt.toolStepsTruncated,
@@ -1304,7 +1368,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           copyValue={responseBody}
           forkDisabled={props.forkDisabled}
           latest={props.tailAttempt}
-          onFork={props.onFork}
+          onFork={onFork}
           outcome={props.attempt.outcome}
           {...(canRegenerate && props.onRetryAttempt !== undefined
             ? {
@@ -1515,8 +1579,16 @@ function groupCitationsByAttempt(citations: ChatThreadView["citations"]) {
 }
 
 function turnEndedAt(turn: ChatThreadView["turns"][number]): string {
-  return turn.attempts.reduce(
-    (latest, attempt) => (attempt.updatedAt > latest ? attempt.updatedAt : latest),
-    turn.createdAt,
-  );
+  return turn.attempts.reduce((latest, attempt) => {
+    // Active attempts advance `updatedAt` on every streaming delta and tool
+    // step; hold at `createdAt` until the attempt settles so compaction checks
+    // do not re-fetch on every chunk.
+    const candidate =
+      attempt.outcome === "queued" ||
+      attempt.outcome === "streaming" ||
+      attempt.outcome === "waiting"
+        ? attempt.createdAt
+        : attempt.updatedAt;
+    return candidate > latest ? candidate : latest;
+  }, turn.createdAt);
 }

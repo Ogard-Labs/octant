@@ -172,7 +172,9 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   const liveCountRef = useRef(0);
   const lastScrollTopRef = useRef(0);
   const userDetachedRef = useRef(false);
-  const programmaticScrollRef = useRef(false);
+  const programmaticScrollTargetRef = useRef<number | null>(null);
+  const programmaticScrollRafRef = useRef<number | undefined>(undefined);
+  const highlightsPaintedRef = useRef(false);
   // True while a following list has been scrolled away from its end; the
   // floating Jump to latest control shows only then.
   const [awayFromEnd, setAwayFromEnd] = useState(false);
@@ -310,18 +312,42 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     virtualizerRef.current.measureElement(node);
   }, []);
 
+  const clearProgrammaticScroll = (): void => {
+    programmaticScrollTargetRef.current = null;
+    if (programmaticScrollRafRef.current !== undefined) {
+      cancelAnimationFrame(programmaticScrollRafRef.current);
+      programmaticScrollRafRef.current = undefined;
+    }
+  };
+
+  useLayoutEffect(() => clearProgrammaticScroll, []);
+
   const scrollEnd = (scroll: HTMLElement): void => {
-    programmaticScrollRef.current = true;
+    const beforeTop = scroll.scrollTop;
     scrollToContentEnd(scroll);
-    lastScrollTopRef.current = scroll.scrollTop;
-    programmaticScrollRef.current = false;
+    const afterTop = scroll.scrollTop;
+    lastScrollTopRef.current = afterTop;
+    // The DOM scroll event for a programmatic `scrollTop` write fires
+    // asynchronously; remember our target until that event or the next frame
+    // arrives so `onScroll` does not mistake it for a user scroll-up or
+    // detach auto-follow if content grows before the event fires.
+    if (Math.abs(afterTop - beforeTop) > 0.5) {
+      clearProgrammaticScroll();
+      programmaticScrollTargetRef.current = afterTop;
+      if (typeof requestAnimationFrame === "function") {
+        programmaticScrollRafRef.current = requestAnimationFrame(() => {
+          programmaticScrollTargetRef.current = null;
+          programmaticScrollRafRef.current = undefined;
+        });
+      }
+    }
   };
 
   useLayoutEffect(() => {
     const list = listRef.current;
     const scroll = scrollElementRef.current;
     if (list === null || scroll === null) return;
-    const update = () => {
+    const updateChrome = () => {
       setScrollMargin(computeScrollMargin(scroll, leadRef.current));
       const trail = trailRef.current;
       setTrailSize(trail === null ? 0 : trail.offsetHeight);
@@ -329,9 +355,25 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       // composer below it grows; the list stays at its end.
       if (followingRef.current && align === "end") scrollEnd(scroll);
     };
-    update();
+    updateChrome();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver((entries) => {
+      // Only recompute scrollMargin (`getComputedStyle` + `offsetHeight`) and
+      // `trailSize` when the viewport, lead, or trail actually resized; list
+      // growth during streaming only needs to keep a following viewport pinned.
+      let chromeResized = false;
+      for (const entry of entries) {
+        if (entry.target !== list) {
+          chromeResized = true;
+          break;
+        }
+      }
+      if (chromeResized) {
+        updateChrome();
+      } else if (followingRef.current && align === "end") {
+        scrollEnd(scroll);
+      }
+    });
     observer.observe(list);
     observer.observe(scroll);
     if (leadRef.current !== null) observer.observe(leadRef.current);
@@ -581,8 +623,14 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     .join(",");
 
   useLayoutEffect(() => {
+    if (!findActive || find.pending) {
+      if (highlightsPaintedRef.current) {
+        highlightsPaintedRef.current = false;
+        clearTranscriptMatches();
+      }
+      return;
+    }
     clearTranscriptMatches();
-    if (!findActive || find.pending) return;
     const root = scrollElementRef.current;
     if (root === null) return;
     const ranges = findTranscriptMatches(root, findQuery);
@@ -598,13 +646,17 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     const active =
       findRow === undefined ? undefined : currentRanges[currentFindIndex - findRow.first];
     paintTranscriptMatches(ranges, active === undefined ? -1 : ranges.indexOf(active));
+    highlightsPaintedRef.current = true;
     if (revealAfterQueryRef.current && findRow !== undefined) {
       revealAfterQueryRef.current = false;
       followingRef.current = false;
       virtualizer.scrollToIndex(findRow.row, { align: "center" });
       revealTranscriptMatch(active);
     }
-    return clearTranscriptMatches;
+    return () => {
+      highlightsPaintedRef.current = false;
+      clearTranscriptMatches();
+    };
   }, [
     findActive,
     find.pending,
@@ -797,6 +849,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   }
 
   function onWheel(event: { readonly deltaY: number }): void {
+    clearProgrammaticScroll();
     if (!follows) return;
     if (event.deltaY < 0) {
       userDetachedRef.current = true;
@@ -812,10 +865,20 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   function onScroll(): void {
     const scroll = scrollElementRef.current;
     if (scroll === null) return;
+    const programmaticTarget = programmaticScrollTargetRef.current;
+    if (programmaticTarget !== null && Math.abs(scroll.scrollTop - programmaticTarget) <= 2) {
+      clearProgrammaticScroll();
+      lastScrollTopRef.current = scroll.scrollTop;
+      if (follows && followingRef.current && !userDetachedRef.current && !isAtContentEnd(scroll)) {
+        scrollEnd(scroll);
+      }
+      return;
+    }
+    clearProgrammaticScroll();
     const distanceFromEnd = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight;
     if (distanceFromEnd <= 4) {
       userDetachedRef.current = false;
-    } else if (!programmaticScrollRef.current && scroll.scrollTop < lastScrollTopRef.current - 1) {
+    } else if (scroll.scrollTop < lastScrollTopRef.current - 1) {
       userDetachedRef.current = true;
     }
     lastScrollTopRef.current = scroll.scrollTop;
@@ -882,7 +945,9 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
         onBlur={onFocusOut}
         onFocus={onFocusIn}
         onKeyDown={onKeyDown}
+        onPointerDown={clearProgrammaticScroll}
         onScroll={onScroll}
+        onTouchStart={clearProgrammaticScroll}
         onWheel={onWheel}
         ref={scrollElementRef}
         tabIndex={-1}

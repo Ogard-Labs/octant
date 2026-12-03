@@ -585,12 +585,21 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     const reportedSelectionRef = useRef<string | undefined>(undefined);
     const findInlineRef = useRef(inlineChips?.find);
     findInlineRef.current = inlineChips?.find;
+    const lastCanonicalRef = useRef<
+      | {
+          readonly value: string;
+          readonly findInline: FindInlineChips;
+          readonly scope: string | undefined;
+          readonly chipCount: number;
+        }
+      | undefined
+    >(undefined);
 
     // React re-renders a controlled text field synchronously after each change,
     // so its caller's state is current before the next key arrives; the prompt
     // reports its changes the same way, or an Enter right after typing would
-    // send the draft as it was before. Batching `tick` inside the same
-    // `flushSync` keeps `onChange` and the local version update in one commit.
+    // send the draft as it was before. Batch `onChange` and `tick` into one
+    // `flushSync` so each keystroke triggers one commit instead of two.
     const report = (root: ComposerInputElement, typed = true, withTick = false) => {
       // Only the person's own edits come through here: typing, paste, cut, undo,
       // and dictation. A value a caller writes does not, and undoing back to one
@@ -973,18 +982,34 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         }
       }
       if (composingRef.current) return;
-      if (
-        !isCanonical(
-          root,
-          modelRef.current,
-          findInlineRef.current,
-          resultQuotePlaces(scopeRef.current, modelRef.current),
-        )
-      ) {
-        // Text can become a chip with no edit of its own (the caller chose it
-        // after writing it), and rebuilding the DOM would drop the caret.
-        pendingRef.current ??= readSelection(root);
-        rebuild(root);
+      const lastSynced = lastCanonicalRef.current;
+      const unchangedSinceSync =
+        lastSynced !== undefined &&
+        lastSynced.value === modelRef.current &&
+        lastSynced.findInline === findInlineRef.current &&
+        lastSynced.scope === scopeRef.current &&
+        lastSynced.chipCount === chipHosts.length &&
+        pendingRef.current === undefined;
+      if (!unchangedSinceSync) {
+        if (
+          !isCanonical(
+            root,
+            modelRef.current,
+            findInlineRef.current,
+            resultQuotePlaces(scopeRef.current, modelRef.current),
+          )
+        ) {
+          // Text can become a chip with no edit of its own (the caller chose it
+          // after writing it), and rebuilding the DOM would drop the caret.
+          pendingRef.current ??= readSelection(root);
+          rebuild(root);
+        }
+        lastCanonicalRef.current = {
+          value: modelRef.current,
+          findInline: findInlineRef.current,
+          scope: scopeRef.current,
+          chipCount: chipHosts.length,
+        };
       }
       const pending = pendingRef.current;
       if (pending !== undefined) {
@@ -1162,7 +1187,16 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     }, [value]);
 
     useEffect(() => {
-      if (autoFocus === true) rootRef.current?.focus();
+      if (autoFocus !== true) return;
+      const root = rootRef.current;
+      if (root === null) return;
+      // Never steal focus from the active pane when a background split pane mounts.
+      const pane = root.closest<HTMLElement>(".workspace-pane");
+      if (pane !== null && pane.dataset.active === "false") return;
+      const { start, end } = lastSelectionRef.current;
+      root.focus();
+      selectionGenerationRef.current += 1;
+      applySelection(root, start, end);
     }, []);
 
     const editable = disabled !== true && readOnly !== true;
@@ -1190,9 +1224,9 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
         if (options.tickIfUnchanged) tick();
         return;
       }
-      const chipsChanged =
-        chipsOf(next, findInlineRef.current).length !==
-        chipsOf(modelRef.current, findInlineRef.current).length;
+      lastCanonicalRef.current = undefined;
+      const nextChipCount = chipsOf(next, findInlineRef.current).length;
+      const chipsChanged = nextChipCount !== chipHosts.length;
       // Browser edits leave the surviving chips in the DOM. Read their actual
       // positions so deleting one of two identical excerpts keeps the right source.
       const resultQuotes = chipHosts.flatMap(({ chip, node }) => {

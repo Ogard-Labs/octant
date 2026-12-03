@@ -60,18 +60,36 @@ export function rankPathMentionCandidates(
   query: string,
   limit: number = MAX_PATH_MENTION_CANDIDATES,
 ): ReadonlyArray<PathMentionCandidate> {
+  if (limit <= 0 || candidates.length === 0) return [];
   const needle = query.toLocaleLowerCase();
-  return candidates
-    .map((candidate) => ({ candidate, rank: score(candidate, needle) }))
-    .filter((entry) => Number.isFinite(entry.rank))
-    .sort(
-      (left, right) =>
-        left.rank - right.rank ||
-        left.candidate.path.length - right.candidate.path.length ||
-        left.candidate.path.localeCompare(right.candidate.path),
-    )
-    .slice(0, limit)
-    .map((entry) => entry.candidate);
+  const top: Array<{ readonly candidate: PathMentionCandidate; readonly rank: number }> = [];
+  const compare = (
+    left: { readonly candidate: PathMentionCandidate; readonly rank: number },
+    right: { readonly candidate: PathMentionCandidate; readonly rank: number },
+  ) =>
+    left.rank - right.rank ||
+    left.candidate.path.length - right.candidate.path.length ||
+    (left.candidate.path < right.candidate.path
+      ? -1
+      : left.candidate.path > right.candidate.path
+        ? 1
+        : 0);
+  for (const candidate of candidates) {
+    const rank = score(candidate, needle);
+    if (!Number.isFinite(rank)) continue;
+    const entry = { candidate, rank };
+    const last = top[top.length - 1];
+    if (top.length >= limit && last !== undefined && compare(entry, last) >= 0) continue;
+    let insertAt = top.length;
+    while (insertAt > 0) {
+      const prev = top[insertAt - 1];
+      if (prev === undefined || compare(entry, prev) >= 0) break;
+      insertAt -= 1;
+    }
+    top.splice(insertAt, 0, entry);
+    if (top.length > limit) top.pop();
+  }
+  return top.map((entry) => entry.candidate);
 }
 
 export interface AppliedPathMention {

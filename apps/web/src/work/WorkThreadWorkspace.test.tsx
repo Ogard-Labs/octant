@@ -281,6 +281,61 @@ describe("Work host queue", () => {
     expect(composer).toHaveValue("Keep this");
     expect(clients.turnClient.startFirstTurn).not.toHaveBeenCalled();
   });
+
+  it("waits for all parallel attachment uploads to settle before discarding on failure", async () => {
+    const clients = queuedWorkClients("completed");
+    let resolveSlowUpload: (() => void) | undefined;
+    let slowAttachmentId: unknown;
+    vi.mocked(clients.turnClient.putAttachment).mockImplementation((input) => {
+      if (input.displayName === "fast-fail.png") {
+        return Promise.reject(new Error("Upload rejected"));
+      }
+      slowAttachmentId = input.attachmentId;
+      return new Promise((resolve) => {
+        resolveSlowUpload = () =>
+          resolve(
+            decodeWorkAttachmentReference({
+              attachmentId: input.attachmentId,
+              displayName: input.displayName,
+              mediaType: input.mediaType,
+              byteLength: input.bytes.byteLength,
+              digest: "a".repeat(64),
+            }),
+          );
+      });
+    });
+    const user = userEvent.setup();
+    render(
+      <WorkThreadWorkspace
+        initialThread={workThread()}
+        {...clients}
+        threadId={threadId}
+        title="Draft brief"
+      />,
+    );
+    const composer = await screen.findByLabelText("Work prompt");
+    await user.type(composer, "Attach both");
+    fireEvent.paste(composer, {
+      clipboardData: {
+        files: [
+          new File(["bad"], "fast-fail.png", { type: "image/png" }),
+          new File(["good"], "slow-ok.png", { type: "image/png" }),
+        ],
+        items: [],
+      },
+    });
+    await screen.findByAltText("fast-fail.png");
+    await screen.findByAltText("slow-ok.png");
+    await user.click(screen.getByRole("button", { name: "Send follow-up" }));
+
+    await waitFor(() => expect(clients.turnClient.putAttachment).toHaveBeenCalledTimes(2));
+    // Cleanup must wait until the slower sibling upload settles so it is also discarded.
+    expect(clients.turnClient.discardAttachment).not.toHaveBeenCalled();
+    resolveSlowUpload?.();
+    await waitFor(() => expect(clients.turnClient.discardAttachment).toHaveBeenCalledOnce());
+    expect(clients.turnClient.discardAttachment).toHaveBeenCalledWith(threadId, slowAttachmentId);
+    expect(clients.turnClient.startFirstTurn).not.toHaveBeenCalled();
+  });
 });
 
 describe("WorkThreadWorkspace", () => {
