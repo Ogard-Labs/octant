@@ -145,7 +145,7 @@ export const BROWSER_NON_TEXT_INPUT_TYPES = [
  * such as `readBrowserPageTools`, is handed this source instead.
  */
 export const BROWSER_CREDENTIAL_HINT_SOURCE =
-  "(?:password|passcode|one-time-code|(?<![a-z])otp(?![a-z])|webauthn|cc-|credit|(?<![a-z])cards?(?![a-z])|(?<![a-z])ssn(?![a-z])|(?<![a-z])secret(?![a-z])|(?<![a-z])token(?![a-z])|api.?key)";
+  "(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|(?<![a-z])cards?(?![a-z])|ssn|secret|token(?!s(?![a-z])|iz)|api.?key)";
 /** The attributes `BROWSER_CREDENTIAL_HINT_SOURCE` is matched against, besides `type`. */
 export const BROWSER_CREDENTIAL_HINT_ATTRIBUTES = [
   "autocomplete",
@@ -194,7 +194,7 @@ export function isBrowserCredentialFieldAttributes(input: {
  */
 export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageReadResult {
   const credentialHint =
-    /(?:password|passcode|one-time-code|(?<![a-z])otp(?![a-z])|webauthn|cc-|credit|(?<![a-z])cards?(?![a-z])|(?<![a-z])ssn(?![a-z])|(?<![a-z])secret(?![a-z])|(?<![a-z])token(?![a-z])|api.?key)/;
+    /(?:password|passcode|one-time-code|otp|webauthn|cc-|credit|(?<![a-z])cards?(?![a-z])|ssn|secret|token(?!s(?![a-z])|iz)|api.?key)/;
   const nonTextInputTypes = new Set([
     "hidden",
     "submit",

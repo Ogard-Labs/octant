@@ -183,6 +183,18 @@ describe("credential field detection", () => {
       isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "api_token" }),
     ).toBe(true);
     expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "totp" }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "accessToken" }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "clientSecret" }),
+    ).toBe(true);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "userSsn" }),
+    ).toBe(true);
+    expect(
       isBrowserCredentialFieldAttributes({
         tagName: "DIV",
         contentEditable: "true",
@@ -208,6 +220,12 @@ describe("credential field detection", () => {
     ).toBe(false);
     expect(
       isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "max_tokens" }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "maxTokens" }),
+    ).toBe(false);
+    expect(
+      isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "tokenizer" }),
     ).toBe(false);
     expect(
       isBrowserCredentialFieldAttributes({ tagName: "INPUT", type: "text", name: "postcard" }),

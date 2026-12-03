@@ -1728,6 +1728,14 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(tapped.result.page?.text).toContain("w390 coarse=true dark=true");
     expect(tapped.result.page?.text).toMatch(/touchstart click/);
+    // A coordinate click on a touch-emulated page also dispatches touch events.
+    const tappedByCoords = await tool.call({
+      operation: "click",
+      x: 60,
+      y: 24,
+      include: ["text"],
+    });
+    expect(tappedByCoords.result.page?.text).toMatch(/touchstart click touchstart click/);
     // Off screen on a smooth-scrolling page and inside a shadow root: still tapped.
     const outline = (await tool.call({ operation: "snapshot" })).result.page?.snapshot;
     const far = await tool.call({

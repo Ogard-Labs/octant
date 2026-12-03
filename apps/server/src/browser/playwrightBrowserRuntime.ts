@@ -1124,6 +1124,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         break;
       }
       case "click": {
+        const isOrdinaryLeftClick =
+          (request.button === undefined || request.button === "left") &&
+          (request.clickCount === undefined || request.clickCount === 1);
         const clickOptions =
           request.button !== undefined || request.clickCount !== undefined
             ? {
@@ -1133,9 +1136,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
             : undefined;
         if (
           this.#emulation.get(page)?.touch === true &&
-          clickOptions === undefined &&
-          request.pixelPoint === undefined &&
-          (request.point !== undefined ||
+          isOrdinaryLeftClick &&
+          (request.pixelPoint !== undefined ||
+            request.point !== undefined ||
             splitBrowserFrameTarget(request.target ?? "").frames.length === 0)
         ) {
           // A touch device is tapped, not clicked: the page gets touch events
@@ -1755,7 +1758,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   async #tap(page: PlaywrightPagePort, request: BrowserRuntimeAction): Promise<void> {
     let x: number;
     let y: number;
-    if (request.point !== undefined) {
+    if (request.pixelPoint !== undefined) {
+      ({ x, y } = request.pixelPoint);
+    } else if (request.point !== undefined) {
       ({ x, y } = viewportPoint(page, request.point));
     } else {
       const selector = required(request.target, "Click actions require a selector or point.");
