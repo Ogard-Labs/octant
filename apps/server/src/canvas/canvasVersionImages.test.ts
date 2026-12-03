@@ -205,6 +205,39 @@ describe("Canvas version Project image digests", () => {
     });
   });
 
+  it("holds an image block's Project screenshot to its digest as it holds a design's", async () => {
+    const store = new CanvasVersionImageStore({
+      journal,
+      ports: livePorts(),
+      uuid: randomUUID,
+      actor,
+    });
+    const screenshot = decodeCanvasBlock({
+      blockId: "workspace-dark",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      projectFile: "home.png",
+      alt: "The workspace in dark mode",
+    });
+    const version = versionWith({
+      canvasId: "66666666-6666-4666-8666-666666666666",
+      blocks: [screenshot],
+    });
+    await store.record(version);
+
+    const recorded = await store.forBlock(
+      String(version.canvasId),
+      String(version.versionId),
+      "workspace-dark",
+    );
+    expect(recorded?.get("image")).toEqual({
+      blockId: "workspace-dark",
+      assetId: "image",
+      status: "recorded",
+      sha256: SHA_A,
+    });
+  });
+
   it("records a file as unavailable when its change time is later than the version's createdAt", async () => {
     const createdAt = "2026-11-28T12:00:00.000Z";
     const createdAtMs = BigInt(Date.parse(createdAt));

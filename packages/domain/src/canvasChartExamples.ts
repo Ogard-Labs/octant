@@ -304,6 +304,7 @@ export const chartExamples = [
   trafficSankeyExample,
   subscriberTrendExample,
   monthlyGrowthExample,
+  latencyBudgetExample,
 ] as const;
 
 function chartBlock(value: unknown): CanvasChartBlock {

@@ -398,6 +398,11 @@ describe("createCanvasAgentTools", () => {
     ["choice", "their own next message in this thread"],
     ["design", "header, hero, features"],
     ["code-excerpt", "language mermaid"],
+    ["chart", "referenceLines"],
+    ["chart", "scale log"],
+    ["metric", "target"],
+    ["image", "projectFile"],
+    ["image", "columns block"],
   ])(
     "answers the %s guidance from describe instead of every turn's description",
     async (kind, phrase) => {
@@ -852,7 +857,7 @@ describe("createCanvasAgentTools", () => {
     );
   });
 
-  it("lets an agent create a pie, a donut, stacked and grouped bars, a bar and line chart, a funnel, a radar, a sankey, and titled charts with callouts from the examples describe returns", async () => {
+  it("lets an agent create a pie, a donut, stacked and grouped bars, a bar and line chart, a funnel, a radar, a sankey, titled charts with callouts, and a benchmark against its budget from the examples describe returns", async () => {
     const { create, set } = tools();
     const described = await set.execute({
       name: CANVAS_TOOL_NAME,
@@ -876,7 +881,14 @@ describe("createCanvasAgentTools", () => {
       "sankey",
       "line",
       "bar",
+      "grouped-bar",
     ]);
+    expect(examples.at(-1)).toMatchObject({
+      orientation: "horizontal",
+      scale: "log",
+      unit: "ms",
+      valueLabels: true,
+    });
     expect(result.blockSchema?.properties?.chartType?.enum).toEqual(
       expect.arrayContaining([
         "pie",
@@ -1163,7 +1175,7 @@ describe("createCanvasAgentTools", () => {
     );
   });
 
-  it("lets an agent create a repo-stats tile row from the metric examples describe returns", async () => {
+  it("lets an agent create a repo-stats tile row and a reading judged against its budget from the metric examples describe returns", async () => {
     const { set } = tools();
     const described = await set.execute({
       name: CANVAS_TOOL_NAME,
@@ -1179,10 +1191,12 @@ describe("createCanvasAgentTools", () => {
       "repo-file-count",
       "repo-lines",
       "repo-coverage",
+      "date-grouping",
     ]);
     const blocks = examples.map((example) => decodeCanvasBlock(example));
     expect(blocks.every((block) => block.kind === "metric")).toBe(true);
     expect(examples[1]).toMatchObject({ kind: "metric", goodDirection: "up", format: "compact" });
+    expect(examples[3]).toMatchObject({ target: 16.67, goodDirection: "down", unit: "ms" });
   });
 
   it("describes a dashboard with an ops dashboard and a release health board that validate as written", async () => {
@@ -2095,6 +2109,29 @@ describe("createCanvasAgentTools", () => {
         expect(description).toContain("reply with only what it does not already say");
         expect(description).not.toMatch(/below your reply|refer to it as below/);
       }
+    });
+
+    it("leads a visual review with its screenshots in the same inline summary", () => {
+      for (const set of [tools().set, boundTools("work").set, boundTools("code").set]) {
+        expect(set.definitions[0]?.description).toContain("screenshots from a visual review");
+      }
+    });
+
+    it("shows a benchmark, a budgeted metric, and a screenshot gallery that the host accepts", async () => {
+      const { set } = tools();
+      const outcome = await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "describe",
+          blockKinds: ["chart", "metric", "image"],
+        }),
+      });
+      const { examples } = outcome.result as { examples: ReadonlyArray<{ blockId: string }> };
+      const ids = examples.map((example) => example.blockId);
+      expect(ids).toEqual(
+        expect.arrayContaining(["latency-budget", "date-grouping", "captures", "workspace-dark"]),
+      );
+      for (const example of examples) expect(() => decodeCanvasBlock(example)).not.toThrow();
     });
 
     it("lists the thread's Canvases with the sequence a revision must name", async () => {

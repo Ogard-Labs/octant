@@ -2928,11 +2928,14 @@ function applyDiagramLayoutPositions(
         return {
           ...block,
           layout: "manual",
+          // `as const` keeps the literal the schema requires: left to
+          // inference it widened to boolean once the block union grew, and
+          // whether it did depended on the order types were first read.
           nodes: block.nodes.map((node) => {
             const position = positionMap.get(String(node.nodeId));
             return position === undefined
               ? node
-              : { ...node, x: position.x, y: position.y, positioned: true };
+              : { ...node, x: position.x, y: position.y, positioned: true as const };
           }),
         };
       }
@@ -2944,7 +2947,7 @@ function applyDiagramLayoutPositions(
             const position = positionMap.get(String(screen.screenId));
             return position === undefined
               ? screen
-              : { ...screen, x: position.x, y: position.y, positioned: true };
+              : { ...screen, x: position.x, y: position.y, positioned: true as const };
           }),
         };
       }

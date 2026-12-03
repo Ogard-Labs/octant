@@ -4,19 +4,18 @@ import { useId, useLayoutEffect, useRef, useState, type SVGAttributes } from "re
 import type {
   CanvasChartBlock,
   CanvasChartPoint,
+  CanvasChartReferenceLine,
   CanvasChartSeries,
   CanvasChartType,
   CanvasNumberFormat,
 } from "@octant/contracts/canvas";
 import { OctantButton } from "../../ui/base/OctantButton";
-import { CHART_BAR_RADIUS, CHART_DOT_RADIUS } from "@octant/theme";
+import { CHART_BAR_GAP, CHART_BAR_RADIUS, CHART_DOT_RADIUS } from "@octant/theme";
 import { ChartTooltip, type ChartTooltipAnchor } from "../ChartTooltip";
 import { gridValues } from "../chartStyle";
 import {
   categoryCenter,
-  computeYDomain,
   formatTick,
-  niceAxis,
   pieWedges,
   smoothPath,
   ringPath,
@@ -24,6 +23,17 @@ import {
   type YDomain,
 } from "../chartGeometry";
 import { formatCanvasValue } from "../canvasRuntime";
+import {
+  canvasChartAxisShare,
+  canvasChartAxisValues,
+  canvasChartBarBase,
+  canvasChartFlagReading,
+  canvasChartFlaggingLine,
+  canvasChartValueAxis,
+  formatCanvasChartReading,
+  layoutCanvasHorizontalBars,
+  type CanvasChartValueAxis,
+} from "@octant/domain/canvas-chart-readings";
 import { sankeyNodeLabels } from "@octant/domain/canvas-sankey-layout";
 import { FlowChart, FlowTable, StageTable, isFlowChart, sankeyNodeId } from "./FlowCharts";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
@@ -110,7 +120,9 @@ export function ChartBlock({ block }: { readonly block: CanvasChartBlock }) {
       ref={figureRef}
     >
       <ChartHeading block={block} />
-      {isCartesian(block.chartType) ? (
+      {block.orientation === "horizontal" ? (
+        <HorizontalBarChart block={block} hidden={hidden} width={width} />
+      ) : isCartesian(block.chartType) ? (
         <CartesianChart block={block} hidden={hidden} width={width} />
       ) : isFlowChart(block.chartType) ? (
         <FlowChart block={block} hidden={hidden} label={chartLabel(block)} width={width} />
@@ -128,12 +140,21 @@ export function ChartBlock({ block }: { readonly block: CanvasChartBlock }) {
         </div>
       )}
       {/* One series is named by the Canvas around it; a legend that can only
-          hide the whole chart is noise. A funnel is always one series. */}
-      {((isCartesian(block.chartType) || block.chartType === "radar") &&
-        block.series.length === 1) ||
-      block.chartType === "funnel" ? null : (
-        <ChartLegend block={block} hidden={hidden} onToggle={toggle} />
-      )}
+          hide the whole chart is noise. A funnel is always one series. A
+          flagging reference line still keys its tone, so a lone bar chart
+          says what its coloured bars mean. */}
+      <ChartLegend
+        block={block}
+        hidden={hidden}
+        onToggle={toggle}
+        seriesToggles={
+          !(
+            ((isCartesian(block.chartType) || block.chartType === "radar") &&
+              block.series.length === 1) ||
+            block.chartType === "funnel"
+          )
+        }
+      />
       <ChartData block={block} />
     </figure>
   );
@@ -158,16 +179,52 @@ function ChartHeading({ block }: { readonly block: CanvasChartBlock }) {
   );
 }
 
-/** What a mark reads out: its value, then the author's callout and emphasis. */
+/**
+ * What a mark reads out: its value with the chart's unit, then the author's
+ * callout and emphasis, then the reference line it is past.
+ */
 function pointReading(
   seriesLabel: string,
   point: CanvasChartPoint,
-  format: CanvasNumberFormat | undefined,
+  block: CanvasChartBlock,
 ): string {
-  const parts = [`${seriesLabel}: ${formatCanvasValue(point.y, format)}`];
+  const parts = [`${seriesLabel}: ${formatCanvasChartReading(point.y, block)}`];
   if (point.note !== undefined) parts.push(point.note);
   if (point.emphasis === true) parts.push("highlighted");
+  const flag = canvasChartFlaggingLine(block.referenceLines, point.y);
+  if (flag !== undefined) parts.push(canvasChartFlagReading(flag));
   return parts.join(", ");
+}
+
+/** A reading as the tooltip lists it: the value, and the line it is past. */
+function tooltipReading(value: number, block: CanvasChartBlock): string {
+  const flag = canvasChartFlaggingLine(block.referenceLines, value);
+  const reading = formatCanvasChartReading(value, block);
+  return flag === undefined ? reading : `${reading} · ${canvasChartFlagReading(flag)}`;
+}
+
+/** The tone a flagged bar takes, as a data attribute the stylesheet reads. */
+function flagTone(block: CanvasChartBlock, value: number): string | undefined {
+  const flag = canvasChartFlaggingLine(block.referenceLines, value);
+  return flag === undefined ? undefined : (flag.tone ?? "neutral");
+}
+
+/**
+ * A gridline's label. A log axis reads its decades through the same reading
+ * as the values it measures, so "0,1" sits beside "1,17 ms" in a locale that
+ * writes a decimal comma; a linear axis keeps the step's own precision.
+ */
+function axisTickLabels(
+  axis: CanvasChartValueAxis,
+  block: Pick<CanvasChartBlock, "format" | "unit">,
+): ReadonlyArray<string> {
+  const unit = block.unit;
+  return axis.ticks.map((tick, index) => {
+    const label =
+      axis.scale === "log" ? formatCanvasValue(tick, block.format) : formatTick(tick, axis.step);
+    // The unit is written once, on the largest gridline, so the gutter stays narrow.
+    return unit !== undefined && index === axis.ticks.length - 1 ? `${label} ${unit}` : label;
+  });
 }
 
 function markCount(block: CanvasChartBlock): number {
@@ -208,7 +265,8 @@ function isCartesian(type: CanvasChartType): boolean {
     type === "area" ||
     type === "scatter" ||
     type === "bar" ||
-    type === "distribution"
+    type === "distribution" ||
+    type === "grouped-bar"
   );
 }
 
@@ -224,10 +282,12 @@ interface CartesianFrame {
 }
 
 /**
- * Line, area, scatter, bar and distribution charts on one value axis: round
- * gridlines labelled in a left gutter, the first series' x values along the
- * bottom (thinned to what fits), and a hover readout that names the reading
- * under the pointer. The data table stays the complete, accessible record.
+ * Line, area, scatter, bar, grouped bar, and distribution charts on one value
+ * axis, linear or log: round gridlines labelled in a left gutter, the first
+ * series' x values along the bottom (thinned to what fits), the author's
+ * reference lines across the plot, and a hover readout that names the
+ * readings under the pointer. The data table stays the complete, accessible
+ * record.
  */
 function CartesianChart({
   block,
@@ -242,36 +302,33 @@ function CartesianChart({
   // useId yields characters a url(#…) reference cannot carry.
   const gradientId = `chart-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const visible = visibleSeries(block, hidden);
-  const barLike = block.chartType === "bar" || block.chartType === "distribution";
-  const axis = niceAxis(
-    computeYDomain(
-      visible.map((item) => ({
-        seriesId: item.series.seriesId,
-        label: item.series.label,
-        points: item.series.points,
-      })),
-    ),
-    barLike || block.chartType === "area",
-  );
-  const tickLabels = axis.ticks.map((tick) => formatTick(tick, axis.step));
+  const barLike =
+    block.chartType === "bar" ||
+    block.chartType === "distribution" ||
+    block.chartType === "grouped-bar";
+  const axis = canvasChartValueAxis({
+    values: canvasChartAxisValues(block, hidden),
+    scale: block.scale,
+    includeZero: barLike || block.chartType === "area",
+  });
+  const tickLabels = axisTickLabels(axis, block);
   const gutter = Math.min(
     64,
     Math.max(28, Math.max(...tickLabels.map((label) => label.length)) * 7 + 12),
   );
+  const references = block.referenceLines ?? [];
   const frame: CartesianFrame = {
     left: gutter,
     right: Math.max(gutter + 40, width - CARTESIAN_PAD.right),
-    top: CARTESIAN_PAD.top,
+    // A reference line's label sits above it, so the top line keeps room for one.
+    top: CARTESIAN_PAD.top + (references.length > 0 ? 8 : 0),
     bottom: CARTESIAN_HEIGHT - CARTESIAN_PAD.bottom,
-    domain: axis.domain,
+    domain: { min: axis.min, max: axis.max },
   };
   const count = Math.max(0, ...visible.map((item) => item.series.points.length));
   const xAt = (index: number) => pointX(frame, index, count, barLike);
-  const yAt = (value: number) => {
-    const span = frame.domain.max - frame.domain.min;
-    const share = span <= 0 ? 0.5 : (value - frame.domain.min) / span;
-    return frame.bottom - share * (frame.bottom - frame.top);
-  };
+  const yAt = (value: number) =>
+    frame.bottom - canvasChartAxisShare(axis, value) * (frame.bottom - frame.top);
   const labelSource = visible[0]?.series.points ?? block.series[0]?.points ?? [];
   const labelEvery = Math.max(
     1,
@@ -299,7 +356,7 @@ function CartesianChart({
             {
               seriesIndex: item.index,
               seriesLabel: item.series.label,
-              valueLabel: formatCanvasValue(point.y, block.format),
+              valueLabel: tooltipReading(point.y, block),
             },
           ];
     });
@@ -328,6 +385,43 @@ function CartesianChart({
     setHover(nearest);
   };
 
+  // Bars in one category stand side by side with the shared gap; a
+  // distribution's bars touch because its density is the subject.
+  const base = yAt(canvasChartBarBase(axis));
+  const barGap = visible.length > 1 && block.chartType !== "distribution" ? CHART_BAR_GAP : 0;
+  const groupWidth =
+    block.chartType === "grouped-bar"
+      ? Math.min(slot * 0.78, 24 * visible.length + barGap * (visible.length - 1))
+      : Math.min(slot * 0.64, 48);
+  const barWidth = Math.max(
+    2,
+    (groupWidth - barGap * Math.max(0, visible.length - 1)) / Math.max(1, visible.length),
+  );
+  const barX = (order: number, index: number) =>
+    xAt(index) - groupWidth / 2 + order * (barWidth + barGap);
+  // A bar's written value may use its share of the category's slot, so a
+  // value too wide for it is left to the tooltip and the table.
+  const valueRoom = slot / Math.max(1, visible.length);
+  const barLabels = barLike
+    ? visible.flatMap((item, order) =>
+        item.series.points.map((point, index) => {
+          const end = yAt(point.y);
+          const downward = end > base;
+          const text = formatCanvasChartReading(point.y, block);
+          const shown = block.valueLabels === true && text.length * 6 <= valueRoom;
+          return {
+            key: `${String(item.series.seriesId)}:${String(index)}`,
+            x: barX(order, index) + barWidth / 2,
+            top: Math.min(base, end),
+            bottom: Math.max(base, end),
+            downward,
+            text: shown ? text : undefined,
+            note: point.note,
+          };
+        }),
+      )
+    : [];
+
   return (
     <div className="canvas-chart">
       <TrendHeadline block={block} />
@@ -348,7 +442,11 @@ function CartesianChart({
             {axis.ticks.map((tick, index) => (
               <g key={tick}>
                 <line
-                  className={tick === 0 ? "canvas-chart__baseline" : "canvas-chart__grid"}
+                  className={
+                    tick === 0 || (axis.scale === "log" && tick === axis.min)
+                      ? "canvas-chart__baseline"
+                      : "canvas-chart__grid"
+                  }
                   x1={frame.left}
                   x2={frame.right}
                   y1={yAt(tick)}
@@ -402,33 +500,23 @@ function CartesianChart({
             // neutral ink so the one the chart is about keeps the hue.
             const emphasized = item.series.points.some((point) => point.emphasis === true);
             if (barLike) {
-              const groupWidth = Math.min(slot * 0.64, 48);
-              const barWidth = Math.max(2, groupWidth / Math.max(1, visible.length));
               return (
                 <g className={mark} data-series={series} key={item.series.seriesId}>
-                  {coords.map((coord, index) => {
-                    const zero = yAt(Math.max(frame.domain.min, Math.min(0, frame.domain.max)));
-                    const point = item.series.points[index];
-                    return (
-                      <rect
-                        className="canvas-block__chart-mark canvas-chart__bar"
-                        data-active={hover === index ? "true" : undefined}
-                        data-muted={emphasized && point?.emphasis !== true ? "true" : undefined}
-                        height={Math.max(1, Math.abs(zero - coord.y))}
-                        key={index}
-                        rx={2}
-                        width={barWidth}
-                        x={coord.x - groupWidth / 2 + order * barWidth}
-                        y={Math.min(zero, coord.y)}
-                        {...markProps(
-                          index,
-                          point === undefined
-                            ? `${item.series.label}: ${formatCanvasValue(coord.value, block.format)}`
-                            : pointReading(item.series.label, point, block.format),
-                        )}
-                      />
-                    );
-                  })}
+                  {coords.map((coord, index) => (
+                    <rect
+                      className="canvas-block__chart-mark canvas-chart__bar"
+                      data-active={hover === index ? "true" : undefined}
+                      data-muted={emphasized && coord.point.emphasis !== true ? "true" : undefined}
+                      data-tone={flagTone(block, coord.value)}
+                      height={Math.max(1, Math.abs(base - coord.y))}
+                      key={index}
+                      rx={CHART_BAR_RADIUS}
+                      width={barWidth}
+                      x={barX(order, index)}
+                      y={Math.min(base, coord.y)}
+                      {...markProps(index, pointReading(item.series.label, coord.point, block))}
+                    />
+                  ))}
                 </g>
               );
             }
@@ -485,37 +573,285 @@ function CartesianChart({
                       data-series={series}
                       key={index}
                       r={block.chartType === "scatter" ? 3 : 4}
-                      {...markProps(
-                        index,
-                        pointReading(item.series.label, coord.point, block.format),
-                      )}
+                      {...markProps(index, pointReading(item.series.label, coord.point, block))}
                     />
                   ) : null,
                 )}
               </g>
             );
           })}
-          <ChartNotes
-            notes={visible.flatMap((item) =>
-              item.series.points.flatMap((point, index) =>
-                point.note === undefined
-                  ? []
-                  : [
-                      {
-                        key: `${String(item.series.seriesId)}:${String(index)}`,
-                        x: xAt(index),
-                        y: yAt(barLike ? Math.max(point.y, 0) : point.y),
-                        text: point.note,
-                      },
-                    ],
+          <ReferenceLines
+            lines={references.map((line) => ({ line, y: yAt(line.value) }))}
+            frame={frame}
+          />
+          {/* A bar's value is written just past its end, so a downward bar
+              writes it below; the marks already read it aloud. */}
+          <g aria-hidden="true">
+            {barLabels.map((label) =>
+              label.text === undefined ? null : (
+                <text
+                  className="canvas-chart__value"
+                  key={label.key}
+                  textAnchor="middle"
+                  x={label.x}
+                  y={label.downward ? label.bottom + 12 : label.top - 4}
+                >
+                  {label.text}
+                </text>
               ),
             )}
+          </g>
+          <ChartNotes
+            notes={
+              barLike
+                ? barLabels.flatMap((label) =>
+                    label.note === undefined
+                      ? []
+                      : [
+                          {
+                            key: label.key,
+                            x: label.x,
+                            // Above the written value when there is one.
+                            y: label.top - (label.text === undefined ? 0 : 14),
+                            text: label.note,
+                          },
+                        ],
+                  )
+                : visible.flatMap((item) =>
+                    item.series.points.flatMap((point, index) =>
+                      point.note === undefined
+                        ? []
+                        : [
+                            {
+                              key: `${String(item.series.seriesId)}:${String(index)}`,
+                              x: xAt(index),
+                              y: yAt(point.y),
+                              text: point.note,
+                            },
+                          ],
+                    ),
+                  )
+            }
             frame={frame}
           />
         </svg>
         <ChartTooltip anchor={anchor} />
       </div>
     </div>
+  );
+}
+
+/**
+ * A bar or grouped bar chart on its side, drawn from the shared layout the
+ * static export also draws: category names read whole down the left, the
+ * value axis runs along the bottom, the author's reference lines cross the
+ * plot with their labels above it, and each bar's value and note follow its
+ * end. A bar past a flagging line takes that line's tone and says so aloud.
+ */
+function HorizontalBarChart({
+  block,
+  hidden,
+  width,
+}: {
+  readonly block: CanvasChartBlock;
+  readonly hidden: ReadonlySet<string>;
+  readonly width: number;
+}) {
+  const [hover, setHover] = useState<number | undefined>(undefined);
+  const layout = layoutCanvasHorizontalBars({ block, width, hiddenSeriesIds: hidden });
+  const { plot } = layout;
+  const tickLabels = axisTickLabels(
+    { ...layout.axis, ticks: layout.ticks.map((tick) => tick.value) },
+    block,
+  );
+  const keyboardReadable = markCount(block) <= MAX_INTERACTIVE_MARKS;
+  const anchorAt = (categoryIndex: number): ChartTooltipAnchor => {
+    const row = layout.bars.filter((bar) => bar.categoryIndex === categoryIndex);
+    const ends = row.map((bar) => bar.x + bar.width);
+    const category = layout.categories[categoryIndex];
+    return {
+      caption: category?.label ?? "",
+      readings: row.map((bar) => ({
+        seriesIndex: bar.seriesIndex,
+        seriesLabel: bar.seriesLabel,
+        valueLabel: tooltipReading(bar.point.y, block),
+      })),
+      x: width > 0 ? Math.min(1, Math.max(0, Math.max(plot.left, ...ends) / width)) : 0,
+      y: layout.height > 0 ? Math.min(1, Math.max(0, (row[0]?.y ?? plot.top) / layout.height)) : 0,
+    };
+  };
+  const anchor = hover === undefined ? undefined : anchorAt(hover);
+  const base =
+    plot.left +
+    canvasChartAxisShare(layout.axis, canvasChartBarBase(layout.axis)) * (plot.right - plot.left);
+  return (
+    <div className="canvas-chart">
+      <div className="canvas-chart__plot">
+        <svg
+          aria-label={chartLabel(block)}
+          className="canvas-chart__svg"
+          height={layout.height}
+          onPointerLeave={() => setHover(undefined)}
+          role="img"
+          viewBox={`0 0 ${String(width)} ${String(layout.height)}`}
+          width={width}
+        >
+          <g aria-hidden="true">
+            {layout.ticks.map((tick, index) => (
+              <g key={tick.value}>
+                <line
+                  className="canvas-chart__grid"
+                  x1={tick.x}
+                  x2={tick.x}
+                  y1={plot.top}
+                  y2={plot.bottom}
+                />
+                <text
+                  className="canvas-chart__tick"
+                  textAnchor={index === layout.ticks.length - 1 ? "end" : "middle"}
+                  x={index === layout.ticks.length - 1 ? Math.min(tick.x + 12, width) : tick.x}
+                  y={plot.bottom + 16}
+                >
+                  {tickLabels[index]}
+                </text>
+              </g>
+            ))}
+            <line
+              className="canvas-chart__baseline"
+              x1={base}
+              x2={base}
+              y1={plot.top}
+              y2={plot.bottom}
+            />
+            {layout.categories.map((category, index) => (
+              <text
+                className="canvas-chart__category"
+                dominantBaseline="middle"
+                key={index}
+                textAnchor="end"
+                x={plot.left - 8}
+                y={category.y}
+              >
+                {category.text}
+              </text>
+            ))}
+          </g>
+          {layout.bars.map((bar) => {
+            return (
+              <rect
+                className={`canvas-block__chart-mark canvas-chart__bar ${seriesClass(bar.seriesIndex)}`}
+                data-active={hover === bar.categoryIndex ? "true" : undefined}
+                data-muted={bar.muted ? "true" : undefined}
+                data-series={String(bar.seriesIndex % 6)}
+                data-tone={bar.flag === undefined ? undefined : (bar.flag.tone ?? "neutral")}
+                height={bar.height}
+                key={`${bar.seriesId}:${String(bar.categoryIndex)}`}
+                rx={CHART_BAR_RADIUS}
+                width={bar.width}
+                x={bar.x}
+                y={bar.y}
+                {...(keyboardReadable
+                  ? {
+                      tabIndex: 0,
+                      "aria-label": pointReading(bar.seriesLabel, bar.point, block),
+                    }
+                  : {})}
+                onBlur={() => setHover(undefined)}
+                onFocus={() => setHover(bar.categoryIndex)}
+                onPointerEnter={() => setHover(bar.categoryIndex)}
+                onPointerLeave={() => setHover(undefined)}
+              />
+            );
+          })}
+          <g aria-hidden="true">
+            {layout.referenceLines.map(({ line, x, anchor: textAnchor, labelY }, index) => (
+              <g className="canvas-chart__reference" data-tone={line.tone ?? "neutral"} key={index}>
+                <line
+                  className="canvas-chart__reference-line"
+                  x1={x}
+                  x2={x}
+                  y1={labelY + 4}
+                  y2={plot.bottom}
+                />
+                <text
+                  className="canvas-chart__reference-label"
+                  textAnchor={textAnchor}
+                  x={x}
+                  y={labelY}
+                >
+                  {line.label}
+                </text>
+              </g>
+            ))}
+            {layout.bars.map((bar) => {
+              const written = block.valueLabels === true ? bar.reading : undefined;
+              if (written === undefined && bar.point.note === undefined) return null;
+              return (
+                <text
+                  className="canvas-chart__value"
+                  dominantBaseline="middle"
+                  key={`${bar.seriesId}:${String(bar.categoryIndex)}`}
+                  x={bar.labelX}
+                  y={bar.y + bar.height / 2}
+                >
+                  {written}
+                  {bar.point.note === undefined ? null : (
+                    <tspan className="canvas-chart__value-note">
+                      {written === undefined ? bar.point.note : `  ${bar.point.note}`}
+                    </tspan>
+                  )}
+                </text>
+              );
+            })}
+          </g>
+        </svg>
+        <ChartTooltip anchor={anchor} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The author's budgets and limits, dashed across the plot in their tone with
+ * the label just above the line at the right edge. A label that would sit on
+ * the one before it moves to the left edge. The data table lists every line,
+ * so the drawing is hidden from assistive technology.
+ */
+function ReferenceLines({
+  lines,
+  frame,
+}: {
+  readonly lines: ReadonlyArray<{ readonly line: CanvasChartReferenceLine; readonly y: number }>;
+  readonly frame: CartesianFrame;
+}) {
+  if (lines.length === 0) return null;
+  const sorted = [...lines].sort((a, b) => a.y - b.y);
+  return (
+    <g aria-hidden="true">
+      {sorted.map(({ line, y }, index) => {
+        const previous = sorted[index - 1];
+        const crowded = previous !== undefined && y - previous.y < 14 && index % 2 === 1;
+        return (
+          <g className="canvas-chart__reference" data-tone={line.tone ?? "neutral"} key={index}>
+            <line
+              className="canvas-chart__reference-line"
+              x1={frame.left}
+              x2={frame.right}
+              y1={y}
+              y2={y}
+            />
+            <text
+              className="canvas-chart__reference-label"
+              textAnchor={crowded ? "start" : "end"}
+              x={crowded ? frame.left + 4 : frame.right}
+              y={y - 4}
+            >
+              {line.label}
+            </text>
+          </g>
+        );
+      })}
+    </g>
   );
 }
 
@@ -620,14 +956,13 @@ function ChartMarks({
       return <PieMarks block={block} hidden={hidden} hole interaction={interaction} />;
     case "stacked-bar":
       return <StackedMarks block={block} hidden={hidden} interaction={interaction} />;
-    case "grouped-bar":
-      return <GroupedMarks block={block} hidden={hidden} interaction={interaction} />;
     case "bar-line":
       return <ComboMarks block={block} hidden={hidden} interaction={interaction} />;
     case "line":
     case "area":
     case "scatter":
     case "bar":
+    case "grouped-bar":
     case "distribution":
     case "funnel":
     case "radar":
@@ -788,69 +1123,6 @@ function StackedMarks({
                     item.index,
                   ),
                 `${item.series.label}: ${value}`,
-              )}
-            />
-          );
-        }),
-      )}
-    </g>
-  );
-}
-
-function GroupedMarks({
-  block,
-  hidden,
-  interaction,
-}: {
-  readonly block: CanvasChartBlock;
-  readonly hidden: ReadonlySet<string>;
-  readonly interaction: MarkInteraction;
-}) {
-  const categories = categoryLabels(block.series, interaction.format);
-  const visible = visibleSeries(block, hidden);
-  const values = visible.flatMap((item) => item.series.points.map((point) => point.y));
-  const domain = zeroDomain(values);
-  const slot = categories.length > 0 ? (PLOT_WIDTH - INSET * 2) / categories.length : 0;
-  const gap = 2;
-  const inner = Math.max(4, slot * 0.78);
-  const barWidth =
-    visible.length > 0 ? Math.max(2, (inner - gap * (visible.length - 1)) / visible.length) : 2;
-  return (
-    <g>
-      <ChartGrid domain={domain} zero={domain.min < 0 ? plotY(0, domain) : undefined} />
-      <AxisLine />
-      <Axis categories={categories} />
-      {categories.map((_, category) =>
-        visible.map((item, visibleIndex) => {
-          const value = item.series.points[category]?.y ?? 0;
-          const used = barWidth * visible.length + gap * Math.max(0, visible.length - 1);
-          const x = INSET + slot * category + (slot - used) / 2 + visibleIndex * (barWidth + gap);
-          const yValue = plotY(value, domain);
-          const yBase = plotY(0, domain);
-          const top = Math.min(yBase, yValue);
-          const reading = formatCanvasValue(value, interaction.format);
-          return (
-            <rect
-              key={`${item.series.seriesId}-${String(category)}`}
-              className={`canvas-block__chart-mark ${seriesClass(item.index)}`}
-              data-series={String(item.index % 6)}
-              height={Math.max(1, Math.abs(yBase - yValue))}
-              width={barWidth}
-              x={x}
-              y={top}
-              rx={CHART_BAR_RADIUS}
-              {...markInteraction(
-                interaction,
-                () =>
-                  anchorFor(
-                    x + barWidth / 2,
-                    top,
-                    item.series.label,
-                    value,
-                    interaction.format,
-                    item.index,
-                  ),
-                `${item.series.label}: ${reading}`,
               )}
             />
           );
@@ -1023,13 +1295,18 @@ function ChartLegend({
   block,
   hidden,
   onToggle,
+  seriesToggles,
 }: {
   readonly block: CanvasChartBlock;
   readonly hidden: ReadonlySet<string>;
   readonly onToggle: (id: string) => void;
+  readonly seriesToggles: boolean;
 }) {
-  const items = legendItems(block);
-  if (items.length === 0) return null;
+  const items = seriesToggles ? legendItems(block) : [];
+  // A flagging line keys the tone its bars take beside the series, as text,
+  // so the tone is never the only thing that says a bar is past it.
+  const flags = (block.referenceLines ?? []).filter((line) => line.flags !== undefined);
+  if (items.length === 0 && flags.length === 0) return null;
   return (
     <ul className="chart-legend">
       {items.map((item) => (
@@ -1044,6 +1321,16 @@ function ChartLegend({
             <span aria-hidden="true" className={item.keyClass} data-series={item.seriesAttr} />
             {item.label}
           </OctantButton>
+        </li>
+      ))}
+      {flags.map((line, index) => (
+        <li className="canvas-chart__flag-key" key={`flag-${String(index)}`}>
+          <span
+            aria-hidden="true"
+            className="chart-key is-block canvas-chart__flag-swatch"
+            data-tone={line.tone ?? "neutral"}
+          />
+          {`${line.flags === "below" ? "Below" : "Above"} ${line.label}`}
         </li>
       ))}
     </ul>
@@ -1063,9 +1350,53 @@ function ChartData({ block }: { readonly block: CanvasChartBlock }) {
         ) : (
           <SeriesTable block={block} />
         )}
+        <ReferenceLineTable block={block} />
       </div>
     </OctantCollapsible>
   );
+}
+
+/** The budgets and limits drawn across the plot, as the reader's record of them. */
+function ReferenceLineTable({ block }: { readonly block: CanvasChartBlock }) {
+  const lines = block.referenceLines ?? [];
+  if (lines.length === 0) return null;
+  return (
+    <table aria-label="Reference lines" className="ds-table">
+      <thead>
+        <tr>
+          <th scope="col">Reference line</th>
+          <th scope="col">Value</th>
+          <th scope="col">Flags</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((line, index) => (
+          <tr key={index}>
+            <th scope="row">{line.label}</th>
+            <td>{formatCanvasChartReading(line.value, block)}</td>
+            <td>
+              {line.flags === undefined
+                ? "—"
+                : `Bars ${line.flags === "below" ? "below" : "above"} it`}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** A reading's cell: the value, then its callout, emphasis, and the line it is past. */
+function readingCell(point: CanvasChartPoint, block: CanvasChartBlock): string {
+  const flag = canvasChartFlaggingLine(block.referenceLines, point.y);
+  return [
+    formatCanvasChartReading(point.y, block),
+    point.note,
+    point.emphasis === true ? "Highlighted" : undefined,
+    flag === undefined ? undefined : canvasChartFlagReading(flag),
+  ]
+    .filter((part) => part !== undefined)
+    .join(" · ");
 }
 
 function SliceTable({ block }: { readonly block: CanvasChartBlock }) {
@@ -1121,11 +1452,16 @@ function SeriesTable({ block }: { readonly block: CanvasChartBlock }) {
           {categories.map((category) => (
             <tr key={category.key}>
               <th scope="row">{category.label}</th>
-              {block.series.map((series) => (
-                <td key={series.seriesId}>
-                  {formatCanvasValue(valueAt(series, category.key), block.format)}
-                </td>
-              ))}
+              {block.series.map((series) => {
+                const point = pointAt(series, category.key);
+                return (
+                  <td key={series.seriesId}>
+                    {point === undefined
+                      ? formatCanvasValue(undefined, block.format)
+                      : readingCell(point, block)}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
@@ -1135,9 +1471,17 @@ function SeriesTable({ block }: { readonly block: CanvasChartBlock }) {
   // Scatter, line, area, bar, and distribution can repeat or skip categories,
   // so the disclosed table lists every reading instead of a matrix that would
   // collapse duplicates to their first y.
-  const called = block.series.some((series) =>
-    series.points.some((point) => point.note !== undefined || point.emphasis === true),
-  );
+  const noteOf = (point: CanvasChartPoint) => {
+    const flag = canvasChartFlaggingLine(block.referenceLines, point.y);
+    return [
+      point.note,
+      point.emphasis === true ? "Highlighted" : undefined,
+      flag === undefined ? undefined : canvasChartFlagReading(flag),
+    ]
+      .filter((part) => part !== undefined)
+      .join(" · ");
+  };
+  const called = block.series.some((series) => series.points.some((point) => noteOf(point) !== ""));
   return (
     <table aria-label="Chart readings" className="ds-table">
       <thead>
@@ -1154,14 +1498,8 @@ function SeriesTable({ block }: { readonly block: CanvasChartBlock }) {
             <tr key={`${String(series.seriesId)}:${String(index)}`}>
               <th scope="row">{series.label}</th>
               <td>{formatCanvasValue(point.x, block.format)}</td>
-              <td>{formatCanvasValue(point.y, block.format)}</td>
-              {called ? (
-                <td>
-                  {[point.note, point.emphasis === true ? "Highlighted" : undefined]
-                    .filter((part) => part !== undefined)
-                    .join(" · ")}
-                </td>
-              ) : null}
+              <td>{formatCanvasChartReading(point.y, block)}</td>
+              {called ? <td>{noteOf(point)}</td> : null}
             </tr>
           )),
         )}
@@ -1242,8 +1580,8 @@ function categoryLabels(
   return labels;
 }
 
-function valueAt(series: CanvasChartSeries, key: string): number | undefined {
-  return series.points.find((point) => categoryKey(point.x) === key)?.y;
+function pointAt(series: CanvasChartSeries, key: string): CanvasChartPoint | undefined {
+  return series.points.find((point) => categoryKey(point.x) === key);
 }
 
 function seriesClass(index: number): string {

@@ -114,6 +114,57 @@ describe("metric delta tone", () => {
   });
 });
 
+describe("metric target", () => {
+  function tile(overrides: Record<string, unknown>) {
+    const { container } = render(
+      <CanvasDocument
+        definition={doc([
+          metric({
+            label: "Date grouping",
+            value: 33.3,
+            format: "number",
+            unit: "ms",
+            ...overrides,
+          }),
+        ])}
+      />,
+    );
+    return {
+      value: container.querySelector(".cmetric-value"),
+      target: container.querySelector(".cmetric-target"),
+    };
+  }
+
+  it("tones a reading over a budget where lower is better as missed, and says so in words", () => {
+    const { value, target } = tile({ target: 16.67, goodDirection: "down" });
+    expect(value).toHaveAttribute("data-standing", "missed");
+    expect(target).toHaveTextContent("Over the 16.67 ms budget");
+  });
+
+  it("tones a reading within its budget as met, on the budget included", () => {
+    const { value, target } = tile({ value: 16.67, target: 16.67, goodDirection: "down" });
+    expect(value).toHaveAttribute("data-standing", "met");
+    expect(target).toHaveTextContent("Within the 16.67 ms budget");
+  });
+
+  it("reads a target where higher is better as a goal", () => {
+    const { value, target } = tile({
+      value: 900,
+      unit: "req/s",
+      target: 1000,
+      goodDirection: "up",
+    });
+    expect(value).toHaveAttribute("data-standing", "missed");
+    expect(target).toHaveTextContent("Short of the 1,000 req/s goal");
+  });
+
+  it("states the goal without a tone when the block does not say which side is good", () => {
+    const { value, target } = tile({ target: 16.67 });
+    expect(value).not.toHaveAttribute("data-standing");
+    expect(target).toHaveTextContent("Goal 16.67 ms");
+  });
+});
+
 describe("metric sparkline and caption", () => {
   it("draws a sparkline from the metric's readings and shows its caption", () => {
     const { container } = render(

@@ -57,3 +57,40 @@ describe("an image block that draws a generated image", () => {
     expect(screen.getByText("Image unavailable")).toBeInTheDocument();
   });
 });
+
+describe("an image block that draws a review screenshot", () => {
+  afterEach(cleanup);
+
+  it("asks the host for a Project file and leads its caption with the badge and title", async () => {
+    const screenshot = decodeCanvasBlock({
+      blockId: "workspace-dark",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      projectFile: "review/workspace-dark.png",
+      alt: "The full workspace in dark mode",
+      title: "Full workspace (dark)",
+      badge: { label: "P1", tone: "danger" },
+      caption: "Toolbar pills break after late width-based insertion.",
+    });
+    const resolve = vi.fn<DesignAssetRuntime["resolve"]>(async () => [
+      { assetId: "image" as never, status: "resolved", mediaType: "image/png", data: PIXEL },
+    ]);
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [screenshot] }}
+        designAssetRuntime={{ resolve }}
+      />,
+    );
+    await waitFor(() => expect(screen.queryByText("Loading image")).toBeNull());
+    expect(screen.getByRole("img", { name: "The full workspace in dark mode" })).toHaveAttribute(
+      "src",
+      `data:image/png;base64,${PIXEL}`,
+    );
+    expect(resolve).toHaveBeenCalledWith("workspace-dark");
+    const caption = screen.getByText("Full workspace (dark)").closest("figcaption");
+    expect(caption).toHaveTextContent(
+      "P1Full workspace (dark)Toolbar pills break after late width-based insertion.",
+    );
+    expect(screen.getByText("P1")).toHaveClass("badge-danger");
+  });
+});

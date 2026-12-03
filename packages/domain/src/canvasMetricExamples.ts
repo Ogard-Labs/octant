@@ -71,7 +71,7 @@ export const frameBudgetExample = {
   caption: "3,033 rows",
 } as const;
 
-export const metricExamples = repoStatsTileRowExamples;
+export const metricExamples = [...repoStatsTileRowExamples, frameBudgetExample] as const;
 
 function metricBlock(value: unknown): CanvasMetricBlock {
   const block = decodeCanvasBlock(value);

@@ -1,4 +1,13 @@
-import type { CanvasBlock } from "@octant/contracts/canvas";
+import type { CanvasBlock, CanvasStatusTone } from "@octant/contracts/canvas";
+import {
+  canvasChartAxisShare,
+  canvasChartAxisValues,
+  canvasChartBarBase,
+  canvasChartFlaggingLine,
+  canvasChartValueAxis,
+  formatCanvasChartReading,
+  layoutCanvasHorizontalBars,
+} from "@octant/domain/canvas-chart-readings";
 import { canvasDesignSystemSeries } from "@octant/domain/canvas-design-system-policy";
 import { formatCanvasNumber } from "@octant/domain/canvas-number-format";
 import { layoutCanvasSankey } from "@octant/domain/canvas-sankey-layout";
@@ -67,6 +76,19 @@ export const EXPORT_INK = token("text-primary", "#141414");
 export const EXPORT_MUTED = token("text-muted", "#666666");
 const AXIS = token("border-strong", "#bdbdbb");
 const GRID = token("border", "#e0e0de");
+/** A reference line's tone and the bars it flags, as the light scheme's text roles. */
+const TONE_INK: Readonly<Record<CanvasStatusTone, string>> = {
+  neutral: token("text-secondary", "#45454a"),
+  info: token("accent-text", "#8a6218"),
+  success: token("success-text", "#0f6144"),
+  warning: token("warning-text", "#8a5a00"),
+  danger: token("danger-text", "#a8102f"),
+};
+
+function flagInk(block: ChartBlock, value: number): string | undefined {
+  const flag = canvasChartFlaggingLine(block.referenceLines, value);
+  return flag === undefined ? undefined : TONE_INK[flag.tone ?? "neutral"];
+}
 
 const WIDTH = 560;
 const PLOT_HEIGHT = 220;
@@ -194,7 +216,9 @@ export function drawCanvasExportChart(
     case "stacked-bar":
     case "grouped-bar":
     case "bar-line":
-      return cartesian(block, label, palette);
+      return block.orientation === "horizontal"
+        ? horizontalBars(block, label, palette)
+        : cartesian(block, label, palette);
     default: {
       const unhandled: never = block.chartType;
       return unhandled;
@@ -202,13 +226,34 @@ export function drawCanvasExportChart(
   }
 }
 
+/** A gridline's label; the unit is written once, on the largest gridline. */
+function tickLabel(tick: number, last: boolean, block: ChartBlock): string {
+  const reading = formatCanvasNumber(tick, block.format);
+  return last && block.unit !== undefined ? `${reading} ${block.unit}` : reading;
+}
+
 function legendFor(
   block: ChartBlock,
   label: Label,
   palette: ExportPalette,
 ): ReadonlyArray<CanvasExportLegendEntry> {
+  // A flagging line keys the tone its bars take, in words, as on screen.
+  const flags = (block.referenceLines ?? [])
+    .filter((line) => line.flags !== undefined)
+    .map((line) => ({
+      label: label(`${line.flags === "below" ? "Below" : "Above"} ${line.label}`),
+      color: TONE_INK[line.tone ?? "neutral"],
+    }));
   // One series is named by the Canvas around it, as on screen.
-  if (block.series.length < 2) return [];
+  if (block.series.length < 2) return flags;
+  return [...seriesLegend(block, label, palette), ...flags];
+}
+
+function seriesLegend(
+  block: ChartBlock,
+  label: Label,
+  palette: ExportPalette,
+): ReadonlyArray<CanvasExportLegendEntry> {
   return block.series.map((series, index) => {
     const line =
       block.chartType === "line" ||
@@ -246,15 +291,28 @@ function cartesian(
     high = Math.max(...totals);
   }
   // Lines and areas run edge to edge; bars and categorical points sit in the
-  // middle of their band. Bars and areas measure from zero.
+  // middle of their band. Bars and areas measure from zero. The value axis is
+  // the one the screen reads, log or linear, and keeps every reference line
+  // in view.
   const edgeToEdge = block.chartType === "line" || block.chartType === "area";
-  const axis = niceAxis(low, high, block.chartType !== "line" && block.chartType !== "scatter");
+  const axis = stacked
+    ? canvasChartValueAxis({
+        values: [low, high],
+        includeZero: true,
+        target: CHART_GRID_LINE_COUNT,
+      })
+    : canvasChartValueAxis({
+        values: canvasChartAxisValues(block),
+        scale: block.scale,
+        includeZero: block.chartType !== "line" && block.chartType !== "scatter",
+        target: CHART_GRID_LINE_COUNT,
+      });
+  const references = block.referenceLines ?? [];
   const left = GUTTER_LEFT;
   const right = WIDTH - GUTTER_RIGHT;
-  const top = GUTTER_TOP;
-  const bottom = GUTTER_TOP + PLOT_HEIGHT;
-  const y = (value: number) =>
-    bottom - ((value - axis.min) / (axis.max - axis.min || 1)) * (bottom - top);
+  const top = GUTTER_TOP + (references.length > 0 || block.valueLabels === true ? 12 : 0);
+  const bottom = top + PLOT_HEIGHT;
+  const y = (value: number) => bottom - canvasChartAxisShare(axis, value) * (bottom - top);
   const xs = numericX ? block.series.flatMap((s) => s.points.map((p) => Number(p.x))) : [];
   const xAxis = numericX ? niceAxis(Math.min(...xs), Math.max(...xs), false) : undefined;
   const band = (right - left) / Math.max(1, count);
@@ -268,11 +326,14 @@ function cartesian(
     return left + band * (index + 0.5);
   };
   const parts: string[] = [];
-  for (const tick of axis.ticks) {
+  const floor = canvasChartBarBase(axis);
+  for (const [index, tick] of axis.ticks.entries()) {
     const at = y(tick);
     parts.push(
-      `<line x1="${round(left)}" x2="${round(right)}" y1="${round(at)}" y2="${round(at)}" stroke="${tick === 0 ? AXIS : GRID}" stroke-width="1"/>`,
-      svgText(left - 6, at + 4, formatCanvasNumber(tick, block.format), { anchor: "end" }),
+      `<line x1="${round(left)}" x2="${round(right)}" y1="${round(at)}" y2="${round(at)}" stroke="${tick === floor ? AXIS : GRID}" stroke-width="1"/>`,
+      svgText(left - 6, at + 4, tickLabel(tick, index === axis.ticks.length - 1, block), {
+        anchor: "end",
+      }),
     );
   }
   // Category labels along the bottom, thinned so neighbours never overlap.
@@ -314,6 +375,8 @@ function cartesian(
         : block.chartType === "line" || block.chartType === "area",
     );
 
+  // Where each single bar's end sits, so its value and callout follow it.
+  const barEnds = new Map<string, { readonly x: number; readonly top: number }>();
   if (bars.length > 0) {
     // A distribution's bars touch because the density is the subject; every
     // other bar keeps the shared gap.
@@ -321,7 +384,7 @@ function cartesian(
     const inner = block.chartType === "distribution" ? band : band * 0.6;
     const groups = stacked ? 1 : bars.length;
     const width = Math.max(1, (inner - gap * (groups - 1)) / groups);
-    const base = y(Math.max(axis.min, Math.min(axis.max, 0)));
+    const base = y(floor);
     for (let index = 0; index < count; index += 1) {
       let stackTop = base;
       bars.forEach(({ series, index: seriesIndex }, position) => {
@@ -346,11 +409,30 @@ function cartesian(
         const muted =
           series.points.some((point) => point.emphasis === true) &&
           series.points[index]?.emphasis !== true;
+        // A bar past a flagging reference line takes the line's tone.
+        const fill = flagInk(block, value) ?? (muted ? AXIS : seriesColor(seriesIndex, palette));
         parts.push(
-          `<rect x="${round(x)}" y="${round(from)}" width="${round(width)}" height="${round(height)}" rx="${String(Math.min(CHART_BAR_RADIUS, width / 2))}" fill="${muted ? AXIS : seriesColor(seriesIndex, palette)}"/>`,
+          `<rect x="${round(x)}" y="${round(from)}" width="${round(width)}" height="${round(height)}" rx="${String(Math.min(CHART_BAR_RADIUS, width / 2))}" fill="${fill}"/>`,
         );
+        barEnds.set(`${String(seriesIndex)}:${String(index)}`, { x: x + width / 2, top: from });
+        const written = formatCanvasChartReading(value, block);
+        if (block.valueLabels === true && written.length * 6 <= band / groups) {
+          parts.push(
+            svgText(x + width / 2, from - 4, label(written), { anchor: "middle", size: 11 }),
+          );
+        }
       });
     }
+  }
+
+  // Budgets and limits, dashed across the plot with the label at the right end.
+  for (const line of references) {
+    const at = y(line.value);
+    const ink = TONE_INK[line.tone ?? "neutral"];
+    parts.push(
+      `<line x1="${round(left)}" x2="${round(right)}" y1="${round(at)}" y2="${round(at)}" stroke="${ink}" stroke-width="1" stroke-dasharray="4 3"/>`,
+      svgText(right, at - 4, label(line.label), { anchor: "end", fill: ink, size: 11 }),
+    );
   }
 
   for (const { series, index } of lines) {
@@ -393,27 +475,29 @@ function cartesian(
     });
   }
 
-  // The author's callouts, in the text ink just above the point they name.
+  // The author's callouts, in the text ink just above the point or bar they
+  // name, and above a bar's written value when it has one.
   if (
     block.chartType === "line" ||
     block.chartType === "area" ||
     block.chartType === "scatter" ||
     block.chartType === "bar" ||
-    block.chartType === "distribution"
+    block.chartType === "distribution" ||
+    block.chartType === "grouped-bar"
   ) {
-    const barred = block.chartType === "bar" || block.chartType === "distribution";
-    for (const series of block.series) {
+    for (const [seriesIndex, series] of block.series.entries()) {
       series.points.forEach((point, position) => {
         if (point.note === undefined) return;
-        const x = xAt(position, point.x);
+        const end = barEnds.get(`${String(seriesIndex)}:${String(position)}`);
+        const x = end?.x ?? xAt(position, point.x);
         const anchor = x > right - 48 ? "end" : x < left + 48 ? "start" : "middle";
+        const rise = end !== undefined && block.valueLabels === true ? 22 : 8;
         parts.push(
-          svgText(
-            x,
-            Math.max(top + 10, y(barred ? Math.max(0, point.y) : point.y) - 8),
-            label(point.note),
-            { anchor, fill: EXPORT_INK, weight: 600 },
-          ),
+          svgText(x, Math.max(top + 10, (end?.top ?? y(point.y)) - rise), label(point.note), {
+            anchor,
+            fill: EXPORT_INK,
+            weight: 600,
+          }),
         );
       });
     }
@@ -424,6 +508,85 @@ function cartesian(
     label: chartLabel(block, label),
     width: WIDTH,
     height: bottom + GUTTER_BOTTOM,
+    markup: parts.join(""),
+    ...(legend.length === 0 ? {} : { legend }),
+  };
+}
+
+/**
+ * A bar or grouped bar chart on its side, drawn from the same layout the
+ * screen draws: category names in the gutter, the value axis along the
+ * bottom, reference lines with their labels above the plot, and each bar's
+ * value and note at its end.
+ */
+function horizontalBars(
+  block: ChartBlock,
+  label: Label,
+  palette: ExportPalette,
+): CanvasExportDrawing | undefined {
+  if (block.series[0] === undefined) return undefined;
+  const layout = layoutCanvasHorizontalBars({ block, width: WIDTH });
+  const { plot } = layout;
+  const parts: string[] = [];
+  for (const [index, tick] of layout.ticks.entries()) {
+    const last = index === layout.ticks.length - 1;
+    parts.push(
+      `<line x1="${round(tick.x)}" x2="${round(tick.x)}" y1="${round(plot.top)}" y2="${round(plot.bottom)}" stroke="${GRID}" stroke-width="1"/>`,
+      svgText(
+        last ? Math.min(tick.x + 12, WIDTH) : tick.x,
+        plot.bottom + 16,
+        tickLabel(tick.value, last, block),
+        { anchor: last ? "end" : "middle" },
+      ),
+    );
+  }
+  const base =
+    plot.left +
+    canvasChartAxisShare(layout.axis, canvasChartBarBase(layout.axis)) * (plot.right - plot.left);
+  parts.push(
+    `<line x1="${round(base)}" x2="${round(base)}" y1="${round(plot.top)}" y2="${round(plot.bottom)}" stroke="${AXIS}" stroke-width="1"/>`,
+  );
+  for (const category of layout.categories) {
+    parts.push(
+      svgText(plot.left - 8, category.y + 4, label(category.text), {
+        anchor: "end",
+        fill: EXPORT_INK,
+      }),
+    );
+  }
+  for (const bar of layout.bars) {
+    const fill =
+      bar.flag !== undefined
+        ? TONE_INK[bar.flag.tone ?? "neutral"]
+        : bar.muted
+          ? AXIS
+          : seriesColor(bar.seriesIndex, palette);
+    parts.push(
+      `<rect x="${round(bar.x)}" y="${round(bar.y)}" width="${round(bar.width)}" height="${round(bar.height)}" rx="${String(Math.min(CHART_BAR_RADIUS, bar.height / 2))}" fill="${fill}"/>`,
+    );
+    const written = block.valueLabels === true ? label(bar.reading) : "";
+    const note = bar.point.note === undefined ? "" : label(bar.point.note);
+    const middle = bar.y + bar.height / 2 + 4;
+    if (written !== "") parts.push(svgText(bar.labelX, middle, written, { size: 11 }));
+    if (note !== "") {
+      const after = written === "" ? 0 : (written.length + 2) * 6.5;
+      parts.push(
+        svgText(bar.labelX + after, middle, note, { fill: EXPORT_INK, size: 11, weight: 600 }),
+      );
+    }
+  }
+  for (const { line, x, anchor, labelY } of layout.referenceLines) {
+    const ink = TONE_INK[line.tone ?? "neutral"];
+    parts.push(
+      `<line x1="${round(x)}" x2="${round(x)}" y1="${round(labelY + 4)}" y2="${round(plot.bottom)}" stroke="${ink}" stroke-width="1" stroke-dasharray="4 3"/>`,
+      svgText(x, labelY, label(line.label), { anchor, fill: ink, size: 11 }),
+    );
+  }
+  const legend = legendFor(block, label, palette);
+  return {
+    label: chartLabel(block, label),
+    width: WIDTH,
+    height: layout.height,
     markup: parts.join(""),
     ...(legend.length === 0 ? {} : { legend }),
   };

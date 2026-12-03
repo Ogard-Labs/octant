@@ -9,7 +9,10 @@ import {
   CorrelationId,
   EventActor,
   EventId,
+  canvasImageBlockAssets,
   decodeCanvasVersionImagesRecorded,
+  type CanvasBlockId,
+  type CanvasDesignAsset,
   type CanvasVersion,
   type CanvasVersionImageDigest,
 } from "@octant/contracts";
@@ -29,6 +32,12 @@ const RECORD_PAGE = 1_000;
 
 export function registerCanvasVersionImagesEvents(registry: EventRegistry): EventRegistry {
   return registry.register(CANVAS_VERSION_IMAGES_RECORDED, 1, CanvasVersionImagesRecorded);
+}
+
+/** A block that declares images the host resolves: a design, or an image block's one picture. */
+interface ImageDeclaringBlock {
+  readonly blockId: CanvasBlockId;
+  readonly assets: ReadonlyArray<CanvasDesignAsset>;
 }
 
 export type CanvasVersionImageAssetPorts = Pick<CanvasDesignAssetPorts, "projectFile"> &
@@ -79,18 +88,23 @@ export class CanvasVersionImageStore {
 
   /**
    * Read and hash every `project-file` asset declared by `version`'s designs
-   * and append one `canvas.version-images-recorded@1` event. Appends nothing
-   * when no design in the version declares a `project-file`, so Canvases
-   * without Project images never write the new event.
+   * and image blocks, and append one `canvas.version-images-recorded@1`
+   * event. Appends nothing when no block in the version declares a
+   * `project-file`, so Canvases without Project images never write the event.
    */
   record(version: CanvasVersion): Promise<void> {
-    const designs = version.definition.blocks.filter(
-      (
-        block,
-      ): block is Extract<CanvasVersion["definition"]["blocks"][number], { kind: "design" }> =>
-        block.kind === "design" &&
-        (block.assets ?? []).some((asset) => asset.source.kind === "project-file"),
-    );
+    // An image block declares its one picture as a design declares an asset,
+    // so an older version of a review screenshot is held to its digest too.
+    const designs = version.definition.blocks
+      .flatMap((block): ReadonlyArray<ImageDeclaringBlock> => {
+        if (block.kind === "design")
+          return [{ blockId: block.blockId, assets: block.assets ?? [] }];
+        if (block.kind === "image") {
+          return [{ blockId: block.blockId, assets: canvasImageBlockAssets(block) }];
+        }
+        return [];
+      })
+      .filter((block) => block.assets.some((asset) => asset.source.kind === "project-file"));
     if (designs.length === 0) return Promise.resolve();
 
     const canvasId = String(version.canvasId);
@@ -193,9 +207,7 @@ export class CanvasVersionImageStore {
 
   async #recordDesigns(
     version: CanvasVersion,
-    designs: ReadonlyArray<
-      Extract<CanvasVersion["definition"]["blocks"][number], { kind: "design" }>
-    >,
+    designs: ReadonlyArray<ImageDeclaringBlock>,
   ): Promise<void> {
     const provenance = version.definition.provenance;
     const createdAtMs = Date.parse(version.createdAt);
@@ -204,7 +216,7 @@ export class CanvasVersionImageStore {
     try {
       for (const block of designs) {
         let spent = 0;
-        for (const asset of block.assets ?? []) {
+        for (const asset of block.assets) {
           const remaining = CANVAS_DESIGN_ASSETS_MAX_BYTES - spent;
           const maximumBytes = Math.min(CANVAS_DESIGN_ASSET_MAX_BYTES, remaining);
 
