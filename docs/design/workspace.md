@@ -1931,23 +1931,22 @@ Outputs, Subagents, Running now; see [Right dock and bottom panel](#right-dock-a
 its header is an empty row as tall as the thread's header, and the tools are opened
 from the **tool row**: at 961px and wider it stands outermost at the sheet's
 top-right corner, on the sheet's top row over whatever column is last, and it is
-the focused thread's row. Before it, in the same cluster, stand the Project
-actions and Open in. It has no switch for the dock or the bottom panel:
+the focused thread's row. Only the focused pane's tray is drawn. It has no switch for the dock or the bottom panel:
 every tool is a panel that its button in the thread header's row opens, and that
 a person can move between the side and the bottom, so a window-level "show the
 side" or "show the bottom" switch no longer named anything (the side one only
 opened Review, 2026-11-16). The window has one row, and nothing moves it: not
 Environment or a tool opening or closing, not a Project
-action arriving beside it, not going from a thread to a new task. The pane
-draws it (it knows the thread and its tools) into a slot that cluster offers,
-last in it; whatever stands at the sheet's top right
+action arriving in the header, not going from a thread to a new task. The pane
+draws it (it knows the thread and its tools) into the one place the shell owns at
+the corner; whatever stands at the sheet's top right
 (a pane's header, a tool tile's bar) already gives up the cluster's measured
 width. Where the sheet's top row is under 640px wide the row is one **Tools** menu button,
 read from the sheet's width and not from a pane's header, whose width the row itself
 changes. A destination page has no thread and so no row: the controls before
 it in the cluster then stand at the corner, a move that happens with the
-page and never under a press on the row. A single pane and its Environment section are one box under one header,
-which runs on over the section and stops before the row. A split's other panes
+page and never under a press on the row. A single pane's header stops before the row, and
+the Environment card floats over the stage under it. A split's other panes
 draw no row: the dock shows the focused thread's tools, so a press on a pane
 focuses it and the one row becomes that thread's. Until 2026-11-16 the row
 stood in the pane's header on the thread box's narrowest line, which kept it
@@ -2518,7 +2517,7 @@ the bottom panel. Every
 subagent of the thread is one row in the same list, whether Octant started it
 through `octant_agents` or the thread's provider runtime started it itself, and
 every row in the Agents tool names its provider and its model ("Model unknown"
-when the runtime does not report one); the Environment strip's narrower rows
+when the runtime does not report one); the Environment card's narrower rows
 carry them in the tooltip and accessible name. Each list row also leads with the provider's logo beside
 its status mark, when the "Provider icons in thread list" setting is on, and
 names the model as the picker does; a run that reports no provider or model
@@ -3467,11 +3466,18 @@ their own pane headers and lifecycle controls.
 
 Two clusters stand on that row and belong to the window, not to a pane. At its
 left are the window's controls ([Icon rail and window controls](#icon-rail-and-window-controls)).
-At the sheet's top-right corner are the actions of the open surface: the Project
-actions, Open in, and the tool row. The last header of the row ends before them, by
-their measured width, and a thread's title has all the room up to there
-([Window frame](../../DESIGN.md#window-frame)). With Navigator open they stay at the sheet's corner, left of
-Navigator. The bottom panel and the right dock have no switch there; their tools
+At the sheet's top-right corner stands the **tool row**, drawn as one tray of 28 by
+24px segments 2px apart, with More window actions beside it in a window 960px wide
+or narrower. The last header of the row ends before it, by its measured width, and
+a thread's title has all the room up to there
+([Window frame](../../DESIGN.md#window-frame)). With Navigator open the tray stays
+at the sheet's corner, left of Navigator. Open in and the Project actions are not in
+the corner: the active thread's pane header holds them, after its breadcrumb and the
+thread's own controls, in two places the header owns, so Open in always comes first
+(a pane at rest in a split has neither). In a narrow header the free run gives way
+first, then the Project actions fold into their More menu one at a time from the
+last, then the Project name drops to its mark, then the title truncates; Open in
+and the status chip never fold. The bottom panel and the right dock have no switch there; their tools
 open from the tool row. Several Browsers are one Browser
 tool: their pages sit in a row of their own at the top of the Browser, with a +
 for a new page, and closing the Browser closes every page. A page opened from
@@ -3494,7 +3500,9 @@ Browser tab and leave an empty "New tab" beside the page.
 The Browser's toolbar is one row of plain icon buttons, the address field and
 trailing icons, as the Browser toolbar rules above set out. The right dock's tools are opened from a **tool row** at the
 sheet's top-right corner (in the thread pane's header where the window has no
-slot there; see [Tool lifecycles](#tool-lifecycles)): icon buttons for
+slot there; see [Tool lifecycles](#tool-lifecycles)), drawn as one tray of 28 by
+24px segments 2px apart on a faint track, the open tool lifted with a hairline
+rather than filled: icon buttons for
 Environment, Terminal, Review, Browser, Files, then a **More tools** menu of
 checkbox items for every other tool the thread can use (grouped as the launcher
 groups them), then the pull requests the thread is about under "Relevant to this
@@ -4040,21 +4048,30 @@ drawer.
 
 ### Right dock and bottom panel
 
-The right dock is two things side by side, left to right: the **Environment
-section** and the **tool columns**. Environment is not a pane. It is the thread's
-own surface continued to the right: 300px wide (`ENVIRONMENT_STRIP_WIDTH`; the
-shell sets it as `--octant-dock-env-width`), on the thread's fill, with the
-thread's one hairline on its leading edge running from under the sheet's top row to
-the sheet's foot. It has no header, close button, resize handle, expand,
-arrange or pop-out control, and draws nothing in the top row; a single
-pane's header runs on above it, the tool buttons in the header toggle it,
-and its landmark is the region named
-Environment. Closing the last tool leaves it alone at exactly 300px, and with
-only Environment open the dock is exactly its width. It is hidden in the narrow
-layout (`isNarrow`: windows 960px wide or less, where the dock becomes a sheet), where the
-thread would otherwise drop below its minimum.
+The right dock is its **tool columns**. Environment is not part of it: it is a
+card that floats over the stage's top-right corner and takes no width from the
+thread or the dock. With only Environment open the dock draws no column or handle
+and reserves nothing, and with tools open it is exactly the tool columns.
 
-Its content is a flat list that takes its own height (the section scrolls as
+The card (`ENVIRONMENT_CARD_WIDTH`) is 308px wide, its right edge 10px inside the
+sheet's right edge and its top 8px under the sheet's top row. It is as tall as its
+content, down to 12px above the sheet's foot, and its body scrolls past that under a
+head that stays. The shell owns the place it stands in and the dock portals the card
+there, so it overlays whatever column is beneath it. It stands above pane content and
+below menus, popovers, tooltips and dialogs. It draws the floating level
+([DESIGN.md: Depth](../../DESIGN.md#depth)) with the sheet's 12px corners, so Glass,
+reduced transparency and increased contrast treat it as every floating surface.
+Its head is one row: the word "Environment" (13px, the muted ink, 12px from the
+card's edge) as its only heading, and a **Close Environment** icon button at its
+end; its landmark is the region named Environment. The card stays open, pinned, until
+it is closed: by Close, by the tool row's Environment button, or by Escape while
+focus is inside it (unless a menu inside handled the key first). Opening it moves no
+focus; closing it by Close or Escape hands focus to the tool row's Environment button
+when that is on screen. A press in the thread does not dismiss it, it traps no
+focus, and no listener stands on the document. It is hidden in the narrow
+layout (`isNarrow`: windows 960px wide or less, where the dock becomes a sheet).
+
+Its content is a flat list that takes its own height (the card's body scrolls as
 one). The first section ("Environment") carries the thread's place as rows:
 the computer it runs on (and, where a thread can move, the row that moves it),
 the Project (folder icon, its name, then its folder
@@ -4063,7 +4080,7 @@ branch with its checkout kind (Worktree, Main folder or Shared folder), then
 the checkout's state. The computer was a section of its own, a label over one
 row and a hairline, 68px for one fact. An unavailable checkout is one muted warning row whose
 short text has the full reason as tooltip and description. "Changes" follows,
-with Commit or push and Create pull request as plain action rows only where they could do something (see "What the strip shows at rest"). A section is a
+with Commit or push and Create pull request as plain action rows only where they could do something (see "What the card shows at rest"). A section is a
 muted 12px sentence-case label over rows; a row is a 16px muted icon, a 14px
 medium label in body ink and an optional right-aligned detail in muted ink as plain
 text (no chip, no border), 28px tall, filled across its width by the pointer
@@ -4073,21 +4090,21 @@ hairline sets sections apart and rows have none. Minimised Browsers and
 terminals appear after the last section, set off by the same hairline, as live
 previews that flow with the list: a head row (the page's mark or the tool's
 icon, its title, then show and close), and a rounded 16:10 picture below with no
-box around the head. Minimising a tool opens the section when it is closed, so a
-card always stands in it; only in the drawer, which has no section, do the cards
-keep their place at the foot of the dock. The list used to be as tall as the
-section, which put the cards under the fold: a minimised Browser stood 944px
-down a 952px section and read as missing (measured 2026-11-15).
+box around the head. Minimising a tool opens the Environment card when it is closed, so a
+card always stands in it; only in the drawer, which has no card, do the cards
+keep their place at the foot of the dock. The list used to be as tall as its
+column, which put the cards under the fold: a minimised Browser stood 944px
+down a 952px column and read as missing (measured 2026-11-15).
 
 Environment is never a tile. The dock keeps it apart from the tool tiles in
 every state (`environmentApart`): it does not count toward the tile caps, a
 tool placed beside it makes no second column, and no press can replace it. Its
-button opens and closes the section and arranges nothing. As a tile it could
-be the one a press replaced, which took the section off screen while its tab
+button opens and closes the card and arranges nothing. As a tile it could
+be the one a press replaced, which took it off screen while its tab
 stayed open.
 
 Every tool has one of two size classes (`rightUtilityDockModel.ts`). **Fixed**
-tools are Environment (300px) and the panel tools (Vitals, Plan, Tasks, Agents,
+tools are the panel tools (Vitals, Plan, Tasks, Agents,
 Delivery, Side Chat, Artifacts, Pull requests, Tests and Debug) at 360px
 (`COMPACT_DOCK_WIDTH`): they never change width whatever opens or closes beside
 them and have no resize handle. **Flexible** tools (Browser, Terminal, Review,
@@ -4096,61 +4113,47 @@ Canvas, Document, Files, iOS Simulator, Android Emulator and Desktop;
 (`FLEXIBLE_DOCK_MIN_WIDTH`) and the dock's ceiling, and carry the handle on
 their column's edge. When a flexible and a fixed tool share the tool column, the
 column follows the flexible rules; when only fixed tools are open it is fixed at
-360px with no handle. Opening or closing any tool never changes the Environment
-section's width, and the section stays on the thread's right edge.
+360px with no handle. Opening or closing any tool never moves the Environment
+card, which stays at the stage's top-right corner.
 
 **How the width is shared.** One rule, in this order. The thread keeps its
 minimum whatever is open: 560px from 1100px up, 360px below
 (`--octant-wide-primary-min`, `WIDE_PRIMARY_MIN`); there is no smaller minimum
-beside two columns. Environment keeps 300px. The tool columns take what is
-left, up to the one width they ask for (640px, the width a person dragged to,
+beside two columns. Environment asks for none of it, since it floats. The tool
+columns take what is left, up to the one width they ask for (640px, the width a person dragged to,
 or 360px for fixed tools) and, for one column, half the workspace; however
 many tools are open, that width does not change. Tools stack in one column:
 a press opens a tool under the focused tile, and only a column at its cap of
 three sends the next one beside. A second column is the person's own
 arrangement (Move right, or a drop on the right), and its columns stand side
 by side only where the tool columns can be 960px (`TILED_DOCK_WIDTH`, two
-columns at the flexible minimum) beside the thread's minimum and Environment;
+columns at the flexible minimum) beside the thread's minimum;
 the dock then takes 960px (or a wider dragged width), and elsewhere it keeps
 the one-column width and the second column's tiles stack under the first's.
-When the window cannot hold even the dock's own minimum (Environment and one
+When the window cannot hold even the dock's own minimum (one
 280px tool column) beside the thread's 560px, the thread gives first, never
 under 360px, and only then the sidebar, down to its 220px minimum. Navigator's panel
 is part of what the window holds: it was left out of that sum, and at 1280px with
-the sidebar and Navigator open Environment ran 46px under the sheet's edge
-(2026-12-03). Measured before
+the sidebar and Navigator open the dock ran 46px under the sheet's edge
+(2026-12-03). Measured before, when Environment was a column
 (1600px window, 2026-11-15): a second tool took the thread from 560px to 440px
 and moved Environment 120px, and the two tools then stacked anyway; at 1280px
 the sidebar was drawn 88px wide. With the sidebar giving first (1400px window,
 2026-11-16), opening Environment beside a tool moved the thread, its title and
-its tool row 60px.
+its tool row 60px. As a card it moves none of them.
 
-**A window too narrow for both.** The Environment section stands beside a tool
-column only where the workspace holds the thread's 360px, the section's 300px
-and a 280px tool column together (940px; with the sidebar open at 280px, a
-window of about 1268px). In a narrower workspace the section **gives way**
-while a tool pane is shown: the dock draws the tool panes alone, the section's
-tab stays open, and the section is back when the last pane leaves the view or
-the window widens. Its button then reads not pressed, carries the open dot
-when the section is open behind the pane, and is disabled with the reason ("No
-room beside a tool in this window. Close the tool, hide the sidebar or widen
-the window."). Alone, the section opens at any width above the drawer's. So
-nothing runs past the window's edge and no pane control meets the window's
-trailing controls. Measured before (sidebar open, Environment and Files, 2026-11-16): at
-1100px and 1000px the dock ended 112px and 212px outside the window with
-Files' Close under the toggles; at 1212px the sidebar gave 60px to make it
-fit. After: at 1000px, 1100px and 1212px the dock ends on the sheet's right
-edge, Close stands clear of the trailing controls (24px before the first of them,
-measured 2026-12-03), and the sidebar keeps its width.
+**A window too narrow for both.** The card takes no room, so no window is too
+narrow for Environment beside a tool, and its button is never disabled for want
+of room. The dock's tool columns keep the rules above, so nothing runs past the
+window's edge and no pane control meets the window's trailing controls (Close
+stands 24px before the first of them, measured 2026-12-03).
 
-**The thread box and the tool row.** The thread and its Environment section,
-open or not, are one box, and that box has a narrowest width for a window
-(`threadBoxMinimum`, `--octant-thread-box-min`): the thread's own minimum, or
-what a tool region at its asked width (640px) leaves where that is more, up to
-the thread's minimum and the section together (860px, from a 1500px workspace
-up). The tool region takes only the room past that line, whether Environment is
-open or closed, in one column or two, and the resize handle stops there
-(`dockWidthCeiling`). The tool row itself stands at the sheet's top-right corner
+**The thread box and the tool row.** The thread has a narrowest width for a
+window (`threadBoxMinimum`, `--octant-thread-box-min`): its own minimum, or what a
+tool region at its asked width (640px) leaves where that is more, up to the
+thread's minimum. The tool region takes only the room past that line, in one
+column or two, and the resize handle stops there (`dockWidthCeiling`). The
+Environment card floats over the stage and adds nothing to the line. The tool row itself stands at the sheet's top-right corner
 and is moved by none of this (measured 2026-11-16 at 1800px with the sidebar
 open: x 1604 to 1792 with nothing open, with Environment, with Review beside
 it, and on a new task). Where a window has no slot at the corner the row is in the
@@ -4163,9 +4166,7 @@ Environment beside it, and is 960 in every state; at 1400px it was 1132, 696
 and 920, and is 696 in every state; at 2400px it is 996 with nothing open, one
 tool, two stacked, two columns, and two columns beside Environment.
 
-The tool columns' handle stands on the seam between the strip and
-the tools, and with Environment closed on the dock's own edge (and the shelf stays
-at the foot of the dock body, as before). Opening a flexible tool
+The tool columns' handle stands on the dock's own edge. Opening a flexible tool
 widens a narrower tool column to 640px once (the person can drag it back; the
 next such opening widens it again). A terminal in the dock is an inset,
 rounded plate rather than an edge-to-edge slab; under Glass the plate and
@@ -4185,7 +4186,7 @@ with the thread, and their toggle leaves the reader rather than closing a
 region that was only stepped aside.
 On wide windows it may use at most half of the workspace beside the sidebar
 (`dockWidthCeiling`, never under the sidebar minimum or over its maximum; the
-Environment strip is not part of that half, so the tool columns shrink first),
+Environment card is not part of that half),
 which keeps the thread readable beside any tool, and the resize handle stops there
 too; with two columns of tool tiles shown side by side it may take all the thread's own
 minimum leaves (560px from 1100px up and 360px below, the same minimum one column keeps); the bottom panel may use at most 38 percent of the
@@ -4418,9 +4419,9 @@ cards in the dock, so a page or a shell can be watched while another
 tool, or only the overview, is in front. A floating preview drawn over the thread
 covered the thread's own text and could not show a shell at all, so it is gone;
 the cards replace it. The shelf is a group named **Minimised tools**. Where the
-dock draws the Environment section, the shelf flows inside it after its last
+dock draws the Environment card, the shelf flows inside it after its last
 list section, rather than standing pinned to the foot. Where the dock draws no
-Environment section, the shelf stands at the foot of the dock body, under the
+Environment card, the shelf stands at the foot of the dock body, under the
 overview when no tool is shown and under the tiles when tools are shown (the
 tiles measure what is left and keep their floors). It
 takes its natural height and holds at most two cards (Browser, then Terminal),
@@ -4459,8 +4460,9 @@ rules, reads and limits are in [Workspace](#tool-lifecycles).
 
 ### Environment tool
 
-Environment is a right-dock tool, opened from the thread header's tool row and
-nowhere else. It reads
+Environment is opened from the thread header's tool row and nowhere else, and
+floats as a card over the stage's top-right corner rather than standing as a dock
+column (see [Right dock and bottom panel](#right-dock-and-bottom-panel)). It reads
 top to bottom as cards in the Settings kit's grouped-card look: one header card,
 then two captioned cards of rows. A card is a faint wash of the ink over the
 dock with no ring (increased contrast adds one), so it never paints the opaque
@@ -4502,7 +4504,7 @@ Environment, and hiding one never stops its session. Computer-use approval and
 stop controls stay with its card. It does not duplicate the Agents dock. Missing checkout context
 is neutral explanatory text rather than a warning callout.
 
-**Folding sections, and Context.** Every section title of the strip (Environment,
+**Folding sections, and Context.** Every section title of the card (Environment,
 Context, Changes, Running, Delivery) is a button that folds its rows away. Folded,
 the section is one row: the title, a small right-pointing chevron straight after
 it, and at the right edge a short summary in the meta ink: the Project's name
@@ -4512,7 +4514,7 @@ changes the host has not counted, or "Unavailable"; "N running"
 (servers serving this checkout, working subagents, a live computer-use session)
 or "Nothing running"; and the pull request state ("N pull requests", "Not on
 GitHub"). A summary appears only when something true is already known, so
-nothing is claimed before a read answers. Open, the strip looks as it did and
+nothing is claimed before a read answers. Open, the card looks as it did and
 the chevron (pointing down) shows only while the title row is pointed at or
 holds the keyboard, and always on touch. The title row keeps one height. The
 rows stay mounted while folded, so a summary keeps following them, but they
@@ -4541,12 +4543,12 @@ row per running subagent, at most five and then "+N more": the provider's logo
 (the status mark when the host reported no provider), the title on one line,
 and at the right edge how long it has run, or its state word when the host
 does not say when it began. The model is in the row's tooltip and name, not
-its text, because the strip is 300px wide. Under the rows stand "N to review"
+its text, because the card is 308px wide. Under the rows stand "N to review"
 and "N finished", each on a line of its own. A row opens that subagent in the
-Agents tool and the lines open the tool; the strip has no Stop, and reading and
+Agents tool and the lines open the tool; the card has no Stop, and reading and
 steering a subagent belong in Agents (maintainer request, 2026-11-16).
 
-**What the strip shows at rest.** A thread with nothing running, no pull
+**What the card shows at rest.** A thread with nothing running, no pull
 request and no changes shows only what is true and what can be started
 (maintainer request, 2026-11-16). Local servers is a row only while a server
 runs on this computer, and Computer use only while a session exists; Running's
@@ -4690,7 +4692,7 @@ was refused. Only a person may unlink (maintainer decision,
 routine, an agent grant, a device paired at a narrower level and a device only
 the hub introduced are refused (maintainer decision, 2026-11-25). A "…" menu beside the row (More for pull request
 #N), shown on hover and keyboard focus and always on touch, offers Open on
-GitHub and Copy link. The list is the host's cached reading: opening the strip
+GitHub and Copy link. The list is the host's cached reading: opening the card
 reaches no forge, and the link is built from the repository and number, never
 taken as text. The host sends at most 50 and a count of the rest, which the
 list says as "N more not shown". A thread with no pull request shows no caption

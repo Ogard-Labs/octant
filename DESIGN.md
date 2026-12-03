@@ -437,7 +437,7 @@ under the fill).
   the sheet from the ground.
 - **Text keeps a calm ground.** Where the application ground runs behind the
   panes, every surface that holds running text (the thread's reading plate, the
-  sidebar's lists on the window's ground, the Environment section, and in the opaque window the dock
+  sidebar's lists on the window's ground, the Environment card, and in the opaque window the dock
   tiles and the bottom panel, which are opaque) keeps at least 94% of its own
   surface colour over it: `--octant-reading-surface-keep`, one variable on the
   shell. A thread's surface is a feathered plate behind its text column only
@@ -904,14 +904,14 @@ fetched, never emoji.
 
 ### Depth
 
-| Level      | What                                                                          | Fill                                                       | Edge and shadow                                   |
-| ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
-| 0 Ground   | The rail and the thread list                                                  | the window's ground (the Glass ground under Glass)         | none                                              |
-| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel        | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
-| 2 Card     | A card, a Settings group, a bubble, an approval card                          | card or wash                                               | one hairline; no shadow                           |
-| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                    | control fill or wash                                       | none; an outline button or a field has one border |
-| 3 Well     | A segmented track, a history capsule, a command block, a stepper              | `--octant-well` or the field paint                         | one hairline at most                              |
-| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card | `--octant-float-glass` (see [Translucency](#translucency)) | `--octant-shadow-pop`                             |
+| Level      | What                                                                                                | Fill                                                       | Edge and shadow                                   |
+| ---------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| 0 Ground   | The rail and the thread list                                                                        | the window's ground (the Glass ground under Glass)         | none                                              |
+| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel                              | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
+| 2 Card     | A card, a Settings group, a bubble, an approval card                                                | card or wash                                               | one hairline; no shadow                           |
+| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                                          | control fill or wash                                       | none; an outline button or a field has one border |
+| 3 Well     | A segmented track, a history capsule, a command block, a stepper                                    | `--octant-well` or the field paint                         | one hairline at most                              |
+| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card, the Environment card | `--octant-float-glass` (see [Translucency](#translucency)) | `--octant-shadow-pop`                             |
 
 | Shadow token               | Dark                                                                                            | Light                                                                                           | Use                                                                                                 |
 | -------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -1254,13 +1254,18 @@ stepped.
   Full screen changes this while the app runs, so entering and leaving it switches
   between the two at once.
 
-**The actions at the sheet's corner.** The open thread's tool buttons, Open in, the
-Project's actions and, in a window 960px wide or narrower, More window actions
-stand together at the sheet's top-right corner, on its top row: 28px controls 4px
-apart, the last one ending 8px from the window's edge. Their width is measured and
-published (`--octant-window-chrome-reserved-width`), and the last header of the top
-row ends before them. A slot a Project fills only sometimes takes no room while
-empty.
+**The actions at the sheet's corner.** The open thread's tool row stands at the
+sheet's top-right corner, on its top row, and, in a window 960px wide or narrower,
+More window actions stand beside it. The tool row is one tray: a faint track
+(`--oct-fill-3`) 2px around 28 by 24px segments 2px apart, the way the sidebar's
+mode switch draws its own. A segment's corner is the control corner less the
+track's 2px, its resting ink is muted, and the open tool is lifted, not filled: the
+ink at 14% with a hairline and the primary ink. The tray's last segment ends 8px
+from the window's edge. Only the focused pane's tray is drawn. Its width is
+measured and published (`--octant-window-chrome-reserved-width`), and the last
+header of the top row ends before it. Open in and the Project's actions are not
+here: they stand in the active thread's header (see
+[Window row and sheet headers](#window-row-and-sheet-headers)).
 
 **Dragging the window.** Electron's native frame has `titleBarStyle: hiddenInset`,
 and a transparent page does not drag by itself. One drag layer, the shell's first
@@ -1403,7 +1408,9 @@ A status group's heading ("Idle 6", "Working 7") is 13px in the secondary ink wi
 its count in the muted ink, and keeps its fold. A thread's pane header is the
 same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
-thread's title at medium weight in the primary ink.
+thread's title at medium weight in the primary ink. The active thread's header
+goes on with Open in and the Project's actions, after the breadcrumb and the thread's
+own controls; a pane at rest in a split has neither.
 
 **Hiding the sidebar.** Hidden, the sheet starts at the rail's right edge, or 4px
 from the window's left edge where no rail shows. The sidebar slides over
@@ -1420,18 +1427,27 @@ own. The tiles start at the sheet's top edge, and their bars are its top row bes
 the thread's header; with no tool open the dock's own header is an empty spacer of
 the same height. The tool row stands at the sheet's corner. Divider hit areas are 8px centred on the line (`margin-left: -4px`).
 Every dock tool has a size class, declared once in `rightUtilityDockModel.ts`.
-**Fixed** tools (Environment at 300px, and panel tools such as Vitals, Plan,
+**Fixed** tools (panel tools such as Vitals, Plan,
 Agents and Delivery at 360px) always have that width and no resize handle,
 whatever opens or closes beside them. **Flexible** tools (Browser, Terminal,
 device and simulator, desktop, Canvas, Review, Document, Files) open at 640px
 and resize between 480px and the dock's ceiling (half the workspace, or what
 the thread's minimum leaves for two columns); the handle stands only on a
 flexible column's edge. A flexible tool beside a fixed one gives the column the
-flexible rules. Environment is not a pane: it is the thread's own surface
-continued to the right, on the thread's fill, 300px wide, with no header, close button or handle. The
-thread's header runs on over its first 32px, so the thread's hairline on its
-leading edge, and its list, start under that row. It is a
-flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
+flexible rules. Environment is not a pane and takes no column: it floats as one
+card over the stage's top-right corner, 308px wide, its right edge 10px inside
+the sheet's right edge and its top 8px under the sheet's top row. The card is as
+tall as its content, down to 12px above the sheet's foot, and its body scrolls
+under a head that stays. It lies over whatever column stands beneath it (the
+thread, or the last tool column), above the panes and below every menu, popover,
+tooltip and dialog, so the thread keeps the sheet's whole width and nothing moves
+when the card opens or closes. The head is one 32px row: the word "Environment"
+(13px, the muted ink, 12px from the card's edge) as the card's only heading, and
+a Close icon button at its end. The card draws the floating level (see
+[Depth](#depth)) with the sheet's 12px corners. It stays open until it is closed,
+by Close, by the tool row's Environment button or by Escape while focus is inside
+it; a press in the thread leaves it open, and opening it moves no focus. Its body
+is a flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
 and a right-aligned muted plain-text detail (28px tall, filled only by the
 pointer, a chevron only on hover), and a hairline between sections and none
 between rows. A minimised Browser or terminal flows after the last section as a
@@ -2110,8 +2126,12 @@ cut (maintainer request, 2026-11-16).
 
 The top of the window is two things on one line: the window's controls, placed by
 the window, and the headers of whatever the sheet shows, 32px each and centred on
-y 18 ([Window frame](#window-frame)). Open in is the one control of that row with an
-edge (outline, 28px, control corner). A header on the sheet reads
+y 18 ([Window frame](#window-frame)). The active thread's header ends with Open in,
+a ghost button (no border, 28px, control corner, the muted ink), then the Project's
+actions, 28px ghost buttons with the Play glyph and a More menu. When the header
+runs short the free run gives way first, then the Project's actions fold into their
+More menu one at a time from the last, then the Project name drops to its mark, and
+only then does the title truncate. Open in and the status chip never fold. A header on the sheet reads
 `--oct-pane-header-h`, whatever stands below the window's controls starts at
 `--oct-window-row-h`, and a header that is not on the sheet reads
 `--oct-toolbar-h`; none of them writes a height of its own. In native full screen
@@ -2131,7 +2151,7 @@ sheet a step toward the ground) with its hairline drawn inside it. The
 dock has no head of its own over its panes: a top pane's bar is the sheet's top
 row in its column, on the thread header's line, with no fill or
 rule of its own, and the pane's fill starts at the sheet's top edge under it; the
-last column's top bar ends 12px before the room the actions at the sheet's corner keep (their measured
+last column's top bar ends 12px before the room the tray at the sheet's corner keeps (its measured
 width, `--octant-window-chrome-reserved-width`), which puts Close 24px before the first of them. Controls are 24px with 16px glyphs; a view
 choice is a 28px word tray of 24px segments; an action everyone knows is an icon
 button with a tooltip. A bar carries no Arrange button: a pane is arranged by
@@ -2592,7 +2612,7 @@ search field and view switch beside the others' 28px, and underlined tabs
 latest line) starts from no width and takes what the name leaves
 (`flex: 1 1 0`). Letting it start from its own width with a large shrink factor
 still takes a fraction of a pixel from the name, and an ellipsis needs a whole
-letter's room: the Environment section showed "Octa…" beside 190px of path.
+letter's room: the Environment card showed "Octa…" beside 190px of path.
 
 Rows are hairline rails, never cards. They reserve stable gutters for marks;
 hover actions fade in over a slot already kept for them (a thread row's slot
@@ -2633,7 +2653,7 @@ application ground; every other page covers it with the reading veil.
   surface that shows text or information lies under the reading veil (the sheet
   colour at 94%), a thread's only behind its text column, so the ground shows at
   its own strength beside a conversation and Home, faintly through the sidebar
-  and the Environment section, and only the start screens stay open on it.
+  and the Environment card, and only the start screens stay open on it.
   Under Glass the ground keeps its strength behind a thread and Home; it steps
   down to an eighth only while a destination page is up (v7, maintainer
   decision 2026-11-28).
@@ -2662,7 +2682,7 @@ application ground; every other page covers it with the reading veil.
   opaque on an opaque window, Home masks or dims behind its text, lifts the
   lines it sets on the ground (question, hint, context tray, list headers) with
   a stroke-wide glow in the sheet's colour and holds its list on cards, a tool's pane (a dock tile, the bottom panel) is solid wherever
-  a ground is on, the Environment section keeps the sidebar's 94%, a thread
+  a ground is on, the Environment card keeps the sidebar's 94%, a thread
   reads on its plate, every other
   page lies under the veil. The Home ground fades to the stage colour over the lower 45% in both modes. Reduced
   motion holds a still frame. Increased contrast turns the ground off. Under
@@ -2778,7 +2798,7 @@ Glass scene is drawn as the desktop app whose host confirmed its glass, over a
 fixed stand-in picture where the native material shows the person's desktop.
 Each scene is drawn in light and
 dark at 1280 by 800 (the shell scenes with everything open and with Navigator's panel
-at 1600 by 1000, because a tool's column beside Environment is narrower than the actions
+at 1600 by 1000, because a tool's column under the Environment card is narrower than the tray
 at the sheet's corner at 1280), and the tables, the side panel, the subagent progress,
 the transcript and the four panes again at 760 wide, from fixed data, a fixed clock, a fixed sequence of random
 numbers for the character field, bundled fonts and no motion, with no host
