@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeAggregateVersion,
   decodeCodeCheckoutId,
   decodeCodeThreadId,
@@ -715,6 +716,102 @@ describe("extended pull-request forge actions", () => {
       expect.objectContaining({ repositoryOwner: "octant", repositoryName: "core", number: 55 }),
       expect.anything(),
     );
+  });
+
+  it("bounds large PR read diff, body, and comment sections within the 64 KiB tool response budget", async () => {
+    const thread = makeThread();
+    const hugeDiff = `diff --git a/big.ts b/big.ts\n${"+const line = 'x';\n".repeat(12_000)}`;
+    const hugeBody = "Detailed context paragraph.\n".repeat(4_000);
+    const hugeComments = Array.from({ length: 40 }, (_, index) => ({
+      id: `c-${index}`,
+      author: "alice",
+      body: `Review note ${index}: ${"details ".repeat(500)}`,
+      createdAt: "2026-11-01T00:00:00.000Z",
+    }));
+    const files = Array.from({ length: 20 }, (_, index) => ({
+      path: `src/file-${index}.ts`,
+      status: "modified",
+      additions: 100,
+      deletions: 10,
+    }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      refreshBoard: async () => ({ rows: [] }) as never,
+      refreshDetail: async () =>
+        ({
+          detail: {
+            state: "observed",
+            number: 42,
+            url: "https://github.com/octant/core/pull/42",
+            title: "Large PR",
+            pullRequestState: "open",
+            author: "alice",
+            baseRepository: "octant/core",
+            baseBranch: "main",
+            headBranch: "feature/large",
+            headSha: "a".repeat(40),
+            description: hugeBody,
+            checks: [{ name: "CI", status: "completed", conclusion: "success" }],
+            files,
+            commits: [{ sha: "a".repeat(40), message: "big change" }],
+            reviews: [{ id: "r-1", author: "bob", state: "COMMENTED", body: "Looks big" }],
+            comments: hugeComments,
+            diff: hugeDiff,
+            diffTruncated: false,
+          },
+        }) as never,
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      actions: undefined,
+    });
+
+    // 1. Reading diff alone fits under 64 KiB, preserves files, and marks diffTruncated: true.
+    const diffOnly = await service.read({
+      windowId,
+      threadId: thread.id,
+      number: 42,
+      include: ["diff"],
+    });
+    expect(diffOnly.isError).toBe(false);
+    expect(Buffer.byteLength(JSON.stringify(diffOnly.result), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
+    expect(diffOnly.result).toMatchObject({
+      status: "read",
+      number: 42,
+      diffTruncated: true,
+      truncated: true,
+    });
+    expect((diffOnly.result as { files: unknown[] }).files.length).toBeGreaterThan(0);
+    expect((diffOnly.result as { diff: string }).diff.length).toBeGreaterThan(10_000);
+
+    // 2. Reading body, comments, checks, and diff together stays under 64 KiB and marks truncated sections.
+    const allSections = await service.read({
+      windowId,
+      threadId: thread.id,
+      number: 42,
+      include: ["body", "checks", "comments", "diff"],
+    });
+    expect(allSections.isError).toBe(false);
+    expect(Buffer.byteLength(JSON.stringify(allSections.result), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
+    expect(allSections.result).toMatchObject({
+      status: "read",
+      number: 42,
+      bodyTruncated: true,
+      commentsTruncated: true,
+      diffTruncated: true,
+      truncated: true,
+    });
+    expect((allSections.result as { body: string }).body.length).toBeGreaterThan(0);
+    expect((allSections.result as { comments: unknown[] }).comments.length).toBeGreaterThan(0);
+    expect((allSections.result as { diff: string }).diff.length).toBeGreaterThan(0);
   });
 });
 

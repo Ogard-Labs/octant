@@ -1,6 +1,7 @@
 import {
   GithubRepositoryName,
   GithubRepositoryOwner,
+  MAX_PROVIDER_TOOL_RESULT_BYTES,
   type CodeProjectPullRequestDetailView,
   type CodeProjectPullRequestMergeCommand,
   type CodeProjectPullRequestMergeMethod,
@@ -37,6 +38,13 @@ const decodeName = Schema.decodeUnknownSync(GithubRepositoryName);
 const MAX_LIST_LIMIT = 50;
 const DEFAULT_LIST_LIMIT = 20;
 const MAX_GUIDE_BATCH = 20;
+/**
+ * Leave 1 KiB headroom below `MAX_PROVIDER_TOOL_RESULT_BYTES` (64 KiB) so
+ * Code-turn wrappers such as repeat-call notices never push a PR read or list
+ * response over `boundedToolAnswer`'s hard event limit.
+ */
+const MAX_PR_TOOL_RESPONSE_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 1_024;
+const PR_READ_FLAGS_HEADROOM_BYTES = 384;
 
 export interface PullRequestExtendedServiceDeps {
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
@@ -234,11 +242,11 @@ export function createPullRequestExtendedPort(
               : ctx.reviewThreads.filter((entry) => !entry.resolved);
         }
       }
-      return ok({
+      const payload: Record<string, unknown> = {
         status: "read",
         number: d.number,
         url: d.url,
-        title: d.title,
+        title: truncateStringToJsonBytes(d.title, 2_048).text,
         state: d.pullRequestState,
         author: d.author,
         baseRepository: d.baseRepository,
@@ -252,14 +260,91 @@ export function createPullRequestExtendedPort(
         commitCount: d.commits.length,
         reviewCount: d.reviews.length,
         commentCount: d.comments.length,
-        ...(include.has("body") ? { body: d.description } : {}),
-        ...(include.has("checks") ? { checkRuns: d.checks } : {}),
-        ...(include.has("threads") ? { reviewThreads: threads ?? [] } : {}),
-        ...(include.has("comments") ? { comments: d.comments, reviews: d.reviews } : {}),
-        ...(include.has("diff")
-          ? { diff: d.diff, diffTruncated: d.diffTruncated, files: d.files }
-          : {}),
-      });
+      };
+      const remainingRoom = () =>
+        Math.max(0, MAX_PR_TOOL_RESPONSE_BYTES - PR_READ_FLAGS_HEADROOM_BYTES - jsonBytes(payload));
+      const requestedSections = (["checks", "threads", "body", "comments", "diff"] as const).filter(
+        (section) => include.has(section),
+      );
+      let anyTruncated = false;
+
+      for (let index = 0; index < requestedSections.length; index += 1) {
+        const section = requestedSections[index];
+        const sectionsLeft = requestedSections.length - index;
+        const budget = Math.floor(remainingRoom() / sectionsLeft);
+
+        if (section === "checks") {
+          const bounded = boundArrayToJsonBytes(d.checks, budget);
+          payload.checkRuns = bounded.items;
+          if (bounded.truncated) {
+            payload.checkRunsTruncated = true;
+            anyTruncated = true;
+          }
+          continue;
+        }
+        if (section === "threads") {
+          const bounded = boundArrayToJsonBytes(threads ?? [], budget);
+          payload.reviewThreads = bounded.items;
+          if (bounded.truncated) {
+            payload.reviewThreadsTruncated = true;
+            anyTruncated = true;
+          }
+          continue;
+        }
+        if (section === "body") {
+          const bounded = truncateStringToJsonBytes(d.description, budget);
+          payload.body = bounded.text;
+          if (bounded.truncated) {
+            payload.bodyTruncated = true;
+            anyTruncated = true;
+          }
+          continue;
+        }
+        if (section === "comments") {
+          const reviewsNatural = jsonBytes(d.reviews);
+          const commentsNatural = jsonBytes(d.comments);
+          const commentsShare = Math.min(commentsNatural, Math.floor(budget * 0.6));
+          const reviewsBudget = Math.min(reviewsNatural, Math.max(0, budget - commentsShare - 32));
+          const boundedReviews = boundArrayToJsonBytes(d.reviews, reviewsBudget, clipBodyField);
+          const commentsBudget = Math.max(0, budget - jsonBytes(boundedReviews.items) - 32);
+          const boundedComments = boundArrayToJsonBytes(d.comments, commentsBudget, clipBodyField);
+          payload.comments = boundedComments.items;
+          payload.reviews = boundedReviews.items;
+          if (boundedComments.truncated) {
+            payload.commentsTruncated = true;
+            anyTruncated = true;
+          }
+          if (boundedReviews.truncated) {
+            payload.reviewsTruncated = true;
+            anyTruncated = true;
+          }
+          continue;
+        }
+        if (section === "diff") {
+          const filesNatural = jsonBytes(d.files);
+          const diffNatural = jsonBytes(d.diff);
+          const filesCap = Math.floor(budget * 0.3);
+          const diffReserve = Math.min(diffNatural, Math.max(0, budget - filesCap - 64));
+          const filesBudget = Math.min(filesNatural, Math.max(0, budget - diffReserve - 64));
+          const boundedFiles = boundArrayToJsonBytes(d.files, filesBudget);
+          const diffBudget = Math.max(0, budget - jsonBytes(boundedFiles.items) - 64);
+          const boundedDiff = truncateStringToJsonBytes(d.diff, diffBudget);
+          payload.files = boundedFiles.items;
+          payload.diff = boundedDiff.text;
+          payload.diffTruncated = d.diffTruncated || boundedDiff.truncated;
+          if (boundedFiles.truncated) {
+            payload.filesTruncated = true;
+            anyTruncated = true;
+          }
+          if (payload.diffTruncated === true) {
+            anyTruncated = true;
+          }
+        }
+      }
+      if (anyTruncated) {
+        payload.truncated = true;
+      }
+      return ok(payload);
     },
 
     list: async (input, signal) => {
@@ -411,23 +496,26 @@ export function createPullRequestExtendedPort(
         }
         return true;
       });
+      const mappedRows = filtered.slice(0, limit).map((row) => ({
+        number: row.number,
+        title: row.title,
+        url: row.url,
+        draft: row.draft,
+        state: row.state,
+        author: row.author,
+        headBranch: row.headBranch,
+        baseBranch: row.baseBranch,
+        ...(row.headSha === undefined ? {} : { headSha: row.headSha }),
+        ...(row.checks === undefined ? {} : { checks: row.checks }),
+        ...(row.review === undefined ? {} : { review: row.review }),
+        updatedAt: row.updatedAt,
+      }));
+      const boundedList = boundArrayToJsonBytes(mappedRows, MAX_PR_TOOL_RESPONSE_BYTES - 256);
       return ok({
         status: "listed",
         total: filtered.length,
-        pullRequests: filtered.slice(0, limit).map((row) => ({
-          number: row.number,
-          title: row.title,
-          url: row.url,
-          draft: row.draft,
-          state: row.state,
-          author: row.author,
-          headBranch: row.headBranch,
-          baseBranch: row.baseBranch,
-          ...(row.headSha === undefined ? {} : { headSha: row.headSha }),
-          ...(row.checks === undefined ? {} : { checks: row.checks }),
-          ...(row.review === undefined ? {} : { review: row.review }),
-          updatedAt: row.updatedAt,
-        })),
+        pullRequests: boundedList.items,
+        ...(boundedList.truncated ? { truncated: true } : {}),
       });
     },
 
@@ -1248,4 +1336,77 @@ function summarizeCheckCounts(
     }
   }
   return { total: checks.length, passed, failed, pending };
+}
+
+function jsonBytes(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value), "utf8");
+}
+
+function truncateStringToJsonBytes(
+  value: string,
+  maxJsonBytes: number,
+): { readonly text: string; readonly truncated: boolean } {
+  if (jsonBytes(value) <= maxJsonBytes) return { text: value, truncated: false };
+  if (maxJsonBytes <= 2) return { text: "", truncated: value.length > 0 };
+  let lo = 0;
+  let hi = value.length;
+  while (lo < hi) {
+    let mid = Math.ceil((lo + hi) / 2);
+    // Avoid splitting a UTF-16 surrogate pair at the truncation boundary.
+    if (mid < value.length) {
+      const code = value.charCodeAt(mid - 1);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        mid -= 1;
+      }
+    }
+    if (mid <= lo) break;
+    if (jsonBytes(value.slice(0, mid)) <= maxJsonBytes) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return { text: value.slice(0, lo), truncated: lo < value.length };
+}
+
+function clipBodyField<T extends { readonly body?: string }>(
+  item: T,
+  maxJsonBytes: number,
+): T | undefined {
+  if (typeof item.body !== "string") return undefined;
+  const overhead = jsonBytes({ ...item, body: "" });
+  const bodyBudget = maxJsonBytes - overhead + 2;
+  if (bodyBudget <= 2) return undefined;
+  const clipped = truncateStringToJsonBytes(item.body, bodyBudget);
+  return { ...item, body: clipped.text };
+}
+
+function boundArrayToJsonBytes<T>(
+  items: ReadonlyArray<T>,
+  maxJsonBytes: number,
+  clipItem?: (item: T, maxItemBytes: number) => T | undefined,
+): { readonly items: ReadonlyArray<T>; readonly truncated: boolean } {
+  if (maxJsonBytes < 2) return { items: [], truncated: items.length > 0 };
+  const kept: T[] = [];
+  let bytes = 2;
+  let clippedAny = false;
+  for (const item of items) {
+    const itemBytes = jsonBytes(item);
+    const separator = kept.length > 0 ? 1 : 0;
+    if (bytes + separator + itemBytes <= maxJsonBytes) {
+      kept.push(item);
+      bytes += separator + itemBytes;
+      continue;
+    }
+    if (clipItem !== undefined && kept.length === 0) {
+      const available = maxJsonBytes - bytes - separator;
+      const clipped = clipItem(item, available);
+      if (clipped !== undefined && bytes + separator + jsonBytes(clipped) <= maxJsonBytes) {
+        kept.push(clipped);
+        clippedAny = true;
+      }
+    }
+    break;
+  }
+  return { items: kept, truncated: kept.length < items.length || clippedAny };
 }
