@@ -500,7 +500,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
   });
 
   it("ends a waiting thread's second line with what it waits for, in place of the provider's mark, and adds no line", () => {
-    const { container, rerender } = render(
+    const { container } = render(
       <SidebarThreadRowContent
         awaits="Permission"
         projectName="Octant"
@@ -513,34 +513,79 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(context?.lastElementChild).toHaveTextContent("Permission");
     expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
     expect(container.querySelector(".sidebar-navigation__thread-detail")).toBeNull();
-
-    // A thread with nothing for a second line still gets one for the word, so
-    // a waiting row is as tall as its neighbours.
-    rerender(
-      <SidebarThreadRowContent
-        awaits="Input"
-        state={{ status: "attention", text: "Needs you", age: "2m" }}
-        title="Release cleanup"
-      />,
-    );
-    expect(container.querySelector(".sidebar-navigation__thread-context")).toHaveTextContent(
-      "Input",
-    );
   });
 
-  it("puts the waiting word on the second line of a custom layout that has one", () => {
+  it("keeps a one-line row one line when its thread starts waiting, with the word where the provider's mark was", () => {
+    const quiet = {
+      state: { status: "attention" as const, text: "Needs you", age: "2m" },
+      provider: { displayName: "Codex", driverKind: "codex" },
+      title: "Release cleanup",
+    };
+    const { container, rerender } = render(<SidebarThreadRowContent {...quiet} />);
+    const linesBefore = container.querySelectorAll(
+      ".sidebar-navigation__thread-main, .sidebar-navigation__thread-context",
+    ).length;
+    expect(linesBefore).toBe(1);
+
+    rerender(<SidebarThreadRowContent {...quiet} awaits="Input" />);
+    expect(
+      container.querySelectorAll(
+        ".sidebar-navigation__thread-main, .sidebar-navigation__thread-context",
+      ),
+    ).toHaveLength(linesBefore);
+    expect(container.querySelector(".sidebar-navigation__thread-main")).toHaveTextContent("Input");
+    expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
+  });
+
+  it("keeps a custom layout's line count when its thread starts waiting, even when its middle line holds nothing for this thread", () => {
+    const layout = {
+      lines: {
+        top: [{ kind: "field" as const, field: "title" as const, display: "one-line" as const }],
+        middle: [{ kind: "field" as const, field: "provider" as const }],
+        bottom: [],
+      },
+      rowHeight: "fit" as const,
+    };
+    const quiet = {
+      layout,
+      state: { status: "attention" as const, text: "Needs you", age: "2m" },
+      title: "Release cleanup",
+    };
+    const { container, rerender } = render(<SidebarThreadRowContent {...quiet} />);
+    expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
+
+    rerender(<SidebarThreadRowContent {...quiet} awaits="Permission" />);
+    expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
+    expect(screen.getByText("Permission").closest("[data-line]")).toHaveAttribute(
+      "data-line",
+      "top",
+    );
+
+    // A provider that folds onto the first line gives way to the word.
+    rerender(
+      <SidebarThreadRowContent
+        {...quiet}
+        awaits="Permission"
+        provider={{ displayName: "Codex", driverKind: "codex" }}
+      />,
+    );
+    expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
+    expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
+  });
+
+  it("puts the waiting word on the second line of a custom layout whose second line holds something for the thread", () => {
     render(
       <SidebarThreadRowContent
         awaits="Input"
         layout={{
           lines: {
             top: [{ kind: "field", field: "title", display: "one-line" }],
-            middle: [{ kind: "field", field: "provider" }],
+            middle: [{ kind: "field", field: "project-name" }],
             bottom: [],
           },
           rowHeight: "fit",
         }}
-        provider={{ displayName: "Codex", driverKind: "codex" }}
+        projectName="Octant"
         state={{ status: "attention", text: "Needs you", age: "2m" }}
         title="Release cleanup"
       />,

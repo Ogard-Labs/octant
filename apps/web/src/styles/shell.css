@@ -1004,6 +1004,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .dock-tool-buttons .dock-tool-buttons__button {
   position: relative;
   height: var(--oct-tray-segment-h);
+  min-height: var(--oct-tray-segment-h);
   border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
 }
 
@@ -1014,6 +1015,22 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-color: var(--oct-hairline);
 }
 
+.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"]:hover {
+  background: color-mix(
+    in oklab,
+    var(--oct-fg) calc(18% * var(--oct-contrast-scale, 1)),
+    transparent
+  );
+}
+
+.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"]:active {
+  background: color-mix(
+    in oklab,
+    var(--oct-fg) calc(22% * var(--oct-contrast-scale, 1)),
+    transparent
+  );
+}
+
 /* The context-menu wrapper takes no box of its own, so the buttons keep their
    spacing in the row. */
 .dock-tool-buttons__item {
@@ -1022,11 +1039,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .dock-tool-buttons__button[data-dock-open="true"]::after {
   position: absolute;
-  bottom: 2px;
+  bottom: 0;
   left: 50%;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
   content: "";
   background: var(--oct-muted);
   border-radius: 50%;

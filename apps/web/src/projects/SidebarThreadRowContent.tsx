@@ -670,20 +670,20 @@ export function SidebarThreadRowContent(props: {
     // for this thread, keep the row compact by folding the provider onto the
     // end of the top line instead of opening a second line for one glyph.
     const middlePopulatedFields = prunedMiddle.filter((item) => item.kind === "field");
-    // The waiting word ends the second line where the layout has one, and the
-    // first where it has not; it keeps that line drawn.
-    const awaitsOn: SidebarRowLineKey | undefined =
-      awaitsNode === null
-        ? undefined
-        : layout.lines.middle.some((item) => item.kind === "field")
-          ? "middle"
-          : "top";
     const foldProviderOntoTop =
-      awaitsOn !== "middle" &&
       layout.rowHeight === "fit" &&
       middlePopulatedFields.length === 1 &&
       middlePopulatedFields[0]?.field === "provider" &&
       prunedTop.some((item) => item.kind === "field" && item.field === "title");
+    // The waiting word ends the second line only where that line is drawn
+    // without it, and the first otherwise. It never opens or keeps a line, so
+    // a thread that starts or stops waiting does not change its row's height.
+    const awaitsOn: SidebarRowLineKey | undefined =
+      awaitsNode === null
+        ? undefined
+        : prunedMiddle.length > 0 && !foldProviderOntoTop
+          ? "middle"
+          : "top";
 
     // Guardrail: when Time and status is hidden, active statuses (Working,
     // Needs you, Input, Limited, Waiting, Woke), snooze wake times, and unread
@@ -714,7 +714,9 @@ export function SidebarThreadRowContent(props: {
         {resolvedLines.map(({ key, configured, items }) => {
           const hasConfiguredFields = configured.some((item) => item.kind === "field");
           const hasPinnedStatus = key === "top" && pinnedStatusOnTop;
-          const hasFoldedProvider = key === "top" && foldProviderOntoTop && provider !== null;
+          // The waiting word stands in for the provider's folded mark.
+          const hasFoldedProvider =
+            key === "top" && foldProviderOntoTop && provider !== null && awaitsOn !== "top";
           const hasAwaits = key === awaitsOn;
           const isEmpty =
             items.length === 0 && !hasPinnedStatus && !hasFoldedProvider && !hasAwaits;
@@ -765,9 +767,9 @@ export function SidebarThreadRowContent(props: {
         <span className="oct-nav-name sidebar-navigation__thread-title">{props.title}</span>
         {props.workerCounts}
         {trailing}
-        {hasQuietLine || awaitsNode !== null ? null : provider}
+        {hasQuietLine ? null : (awaitsNode ?? provider)}
       </span>
-      {hasQuietLine || awaitsNode !== null ? (
+      {hasQuietLine ? (
         <span className="sidebar-navigation__thread-context">
           {props.projectName === undefined ? null : (
             <span className="sidebar-navigation__thread-project" title={props.projectName}>

@@ -11,6 +11,13 @@ describe("the settings Navigator may manage", () => {
     expect(Object.values(shown).every((value) => value !== undefined)).toBe(true);
   });
 
+  it("leaves out the removed Thread filter setting, which nothing reads, while its stored field stays", () => {
+    expect(isNavigatorManagedSetting("sidebarSearchPresentation")).toBe(false);
+    const shown = navigatorManagedSettings(defaultShellSettings());
+    expect(Object.keys(shown)).not.toContain("sidebarSearchPresentation");
+    expect(defaultShellSettings().sidebarSearchPresentation).toBe("icon");
+  });
+
   it("keeps grants, agent limits, provider launch settings, the profile, and its own model out of reach", () => {
     for (const key of [
       "rememberedBrowserOrigins",

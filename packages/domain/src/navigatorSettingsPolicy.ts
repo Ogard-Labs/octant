@@ -25,7 +25,6 @@ export const NAVIGATOR_MANAGED_SETTINGS = [
   "sidebarMoreEnabled",
   "sidebarCountTiles",
   "spendCeilingShown",
-  "sidebarSearchPresentation",
   "sidebarCollapsedPresentation",
   "environmentPresentationByMode",
   "quitShortcutNeedsSecondPress",

@@ -51,6 +51,8 @@ describe("the shell's edges and gaps", () => {
     expect(tray).toMatch(/background:\s*var\(--oct-fill-3\)/);
     const segment = rule(shell, ".dock-tool-buttons .dock-tool-buttons__button");
     expect(segment).toMatch(/height:\s*var\(--oct-tray-segment-h\)/);
+    // The shared icon button's 28px min-height held every segment at 28 tall.
+    expect(segment).toMatch(/min-height:\s*var\(--oct-tray-segment-h\)/);
     expect(segment).toMatch(/border-radius:\s*max\(2px,\s*calc\(var\(--oct-radius-sm\) - 2px\)\)/);
     expect(octant).toMatch(/--oct-tray-segment-h:\s*24px;/);
     expect(octant).toMatch(/--oct-rail-button-h:\s*28px;/);
@@ -62,6 +64,25 @@ describe("the shell's edges and gaps", () => {
     expect(lifted).toMatch(/background:\s*var\(--oct-fill-1\)/);
     expect(lifted).toMatch(/border-color:\s*var\(--oct-hairline\)/);
     expect(lifted).toMatch(/color:\s*var\(--oct-fg\)/);
+  });
+
+  it("answers hover and press on the lifted segment with its own steps over its fill", () => {
+    const pressed = '.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"]';
+    const hover = rule(shell, `${pressed}:hover`);
+    const active = rule(shell, `${pressed}:active`);
+    expect(hover).toMatch(/background:/);
+    expect(active).toMatch(/background:/);
+    expect(hover).not.toBe(active);
+    // They come after the lifted rule, which has the same specificity.
+    expect(shell.indexOf(`\n${pressed}:hover`)).toBeGreaterThan(shell.indexOf(`\n${pressed},`));
+  });
+
+  it("keeps the open dot below the 16px glyph in a 24px segment", () => {
+    const dot = rule(shell, '.dock-tool-buttons__button[data-dock-open="true"]::after');
+    const px = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)(?:px)?`).exec(dot)?.[1]);
+    // The glyph is centred in the segment's 22px inside the 1px border.
+    const glyphBottom = (22 + 16) / 2;
+    expect(22 - px("bottom") - px("height")).toBeGreaterThanOrEqual(glyphBottom);
   });
 
   it("draws the list's head as two rows: 36px for the filter field and New thread, 32px for the scope and the mode switch", () => {

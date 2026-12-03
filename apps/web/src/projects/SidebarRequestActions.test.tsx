@@ -1,5 +1,7 @@
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type { PendingRequest } from "@octant/contracts/pending-requests";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -172,6 +174,39 @@ describe("answering a Needs-you row from the sidebar", () => {
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual(["Open thread", "Deny", "Allow once"]);
+  });
+
+  it("draws the card's answers as an outline Deny and a solid Allow once, no smaller than 72 by 28, in no accent", async () => {
+    render(<Sidebar source={source([approval])} />);
+    const group = await answersOnceRead();
+    const deny = within(group).getByRole("button", { name: "Deny" });
+    const allow = within(group).getByRole("button", { name: "Allow once" });
+    expect(deny).toHaveAttribute("data-variant", "outline");
+    expect(allow).toHaveAttribute("data-variant", "solid");
+    for (const button of [deny, allow]) {
+      expect(button).toHaveAttribute("data-size", "default");
+      expect(button.className).not.toMatch(/accent/);
+    }
+    // jsdom lays nothing out, so the width is read from the stylesheet.
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../styles/thread-row-info-card.css"),
+      "utf8",
+    );
+    expect(css).toMatch(/\.sidebar-request__actions > button \{[^}]*min-width: 72px;/);
+    expect(css).not.toMatch(/\.sidebar-request[^{]*\{[^}]*accent/);
+  });
+
+  it("offers both answers in the row's overflow menu, for the keyboard and the pointer alike", async () => {
+    const user = userEvent.setup();
+    const clients = answerClients();
+    render(<Sidebar source={source([approval], clients)} />);
+    await rowSays("Wants to set a repository secret");
+    await user.click(await screen.findByRole("button", { name: "Thread actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Allow once" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Deny" }));
+    expect(clients.codeClient.executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "answer-provider-approval", decision: "denied" }),
+    );
   });
 
   it("offers the same two answers in the row's menu, for the keyboard", async () => {

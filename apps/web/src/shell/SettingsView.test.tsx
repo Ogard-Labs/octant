@@ -328,6 +328,15 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("slider", { name: "Sidebar width" })).not.toBeInTheDocument();
   });
 
+  it("offers no Thread filter row on the Sidebar page, since the filter is always a field", () => {
+    renderSettings();
+    navigateTo("Sidebar");
+
+    expect(screen.getByRole("slider", { name: "Sidebar width" })).toBeInTheDocument();
+    expect(screen.queryByText(/thread filter/i)).toBeNull();
+    expect(screen.queryByRole("group", { name: /thread filter/i })).toBeNull();
+  });
+
   it("opens a page on one compact heading, with no breadcrumb and no section index under four sections", () => {
     renderSettings();
     navigateTo("Sidebar");
