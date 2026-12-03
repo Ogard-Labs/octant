@@ -85,6 +85,17 @@ export interface CanvasDesignAssetPorts {
     readonly path: string;
     readonly maximumBytes: number;
   }) => Promise<CanvasDesignAssetRead>;
+  /**
+   * A copy kept with `projectId` when an image block was written, checked
+   * against its digest and size. Never called for Chat. A host that keeps no
+   * copies leaves it out, and every kept image reads as refused.
+   */
+  readonly keptImage?: (input: {
+    readonly projectId: string;
+    readonly sha256: string;
+    readonly byteLength: number;
+    readonly maximumBytes: number;
+  }) => Promise<CanvasDesignAssetRead>;
 }
 
 /**
@@ -118,8 +129,18 @@ async function readCanvasDesignAssetSource(
         });
   }
   if (provenance.mode === "chat" || provenance.projectId === null) {
-    // A Chat Project is virtual: it has no folder for a path to name.
+    // A Chat Project is virtual: it has no folder for a path to name, and so
+    // nothing was ever kept from one.
     return { status: "unavailable", reason: "refused" };
+  }
+  if (source.kind === "kept-image") {
+    if (ports.keptImage === undefined) return { status: "unavailable", reason: "refused" };
+    return ports.keptImage({
+      projectId: String(provenance.projectId),
+      sha256: source.sha256,
+      byteLength: source.byteLength,
+      maximumBytes,
+    });
   }
   return ports.projectFile({
     mode: provenance.mode,

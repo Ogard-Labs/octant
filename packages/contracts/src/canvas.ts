@@ -103,6 +103,17 @@ export const CANVAS_MAX_MOCKUP_ANNOTATIONS = 12;
 export const CANVAS_MAX_CHART_NOTES = 12;
 export const CANVAS_MAX_CHART_NOTE_LENGTH = 40;
 export const CANVAS_MAX_CHART_TITLE_LENGTH = 160;
+// A reference line is a budget, a target, or a limit the readings are judged
+// against. Past four, their labels crowd the top of the plot and the reader
+// stops knowing which line a bar crossed.
+export const CANVAS_MAX_CHART_REFERENCE_LINES = 4;
+export const CANVAS_MAX_CHART_REFERENCE_LABEL_LENGTH = 40;
+// A unit follows every reading ("ms", "req/s", "MB"), so it is a symbol, not a phrase.
+export const CANVAS_MAX_CHART_UNIT_LENGTH = 16;
+// An image's title names what the picture shows in a line; its badge is a
+// status or a severity, a word or two.
+export const CANVAS_MAX_IMAGE_TITLE_LENGTH = 120;
+export const CANVAS_MAX_IMAGE_BADGE_LENGTH = 32;
 // A mockup table shows what a table holds, not its data: a few columns and a
 // handful of rows are enough to read the shape.
 export const CANVAS_MAX_MOCKUP_TABLE_COLUMNS = 6;
@@ -315,6 +326,11 @@ export const CANVAS_ARTIFACTS_WORKSPACE_SCHEMA_VERSION = 31;
 // Version 32 adds Design Studio custom frame sizes and declarative design fonts
 // (confined Project .woff2 files and host-cached Google Fonts).
 export const CANVAS_DESIGN_STUDIO_SCHEMA_VERSION = 32;
+// Version 33 adds what a benchmark or a visual review needs in an inline
+// summary: a chart's orientation, log scale, unit, reference lines, and value
+// labels (and callouts on grouped bars), a metric's target, and an image
+// block's kept copy, Browser capture, title, and badge.
+export const CANVAS_REVIEW_READINGS_SCHEMA_VERSION = 33;
 // The metric's sparkline, goodDirection, and caption arrived with the bar list.
 export const CANVAS_METRIC_TREND_SCHEMA_VERSION = 7;
 
@@ -364,6 +380,47 @@ export function canvasChartUsesCallouts(block: {
           anyItemCarries((series as Record<string, unknown>)["points"], ["note", "emphasis"]),
       ))
   );
+}
+
+/**
+ * Whether a block uses a field introduced at the review-readings version: a
+ * chart's orientation, scale, unit, reference lines, value labels, or a
+ * callout on a grouped bar; a metric's target; or an image block's kept
+ * copy, Browser capture, title, or badge. Reads loose fields so the domain's
+ * declared-version check can ask before the document decodes.
+ */
+export function canvasBlockUsesReviewReadings(block: Record<string, unknown>): boolean {
+  if (block.kind === "chart") {
+    if (
+      block.orientation !== undefined ||
+      block.scale !== undefined ||
+      block.unit !== undefined ||
+      block.referenceLines !== undefined ||
+      block.valueLabels !== undefined
+    ) {
+      return true;
+    }
+    return (
+      block.chartType === "grouped-bar" &&
+      Array.isArray(block.series) &&
+      block.series.some(
+        (series) =>
+          typeof series === "object" &&
+          series !== null &&
+          anyItemCarries((series as Record<string, unknown>)["points"], ["note", "emphasis"]),
+      )
+    );
+  }
+  if (block.kind === "metric") return block.target !== undefined;
+  if (block.kind === "image") {
+    return (
+      block.keptImage !== undefined ||
+      block.browserCaptureId !== undefined ||
+      block.title !== undefined ||
+      block.badge !== undefined
+    );
+  }
+  return false;
 }
 
 // The version-3 mockup components and devices; everything else in the catalog
@@ -724,6 +781,12 @@ export const CanvasMetricBlock = Schema.Struct({
   goodDirection: Schema.optional(CanvasMetricDirection),
   /** A short note under the value, e.g. "since last release". */
   caption: Schema.optional(CanvasText),
+  /**
+   * The budget or goal a numeric value is judged against, read in the same
+   * format and unit. With a goodDirection of up or down the value takes the
+   * tone of which side of it the value is on, and the tile says so in words.
+   */
+  target: Schema.optional(FiniteNumber),
 });
 export type CanvasMetricBlock = typeof CanvasMetricBlock.Type;
 
@@ -922,6 +985,38 @@ export type CanvasChartPoint = typeof CanvasChartPoint.Type;
 export const CanvasChartMark = Schema.Literals(["bar", "line"]);
 export type CanvasChartMark = typeof CanvasChartMark.Type;
 
+/**
+ * Which way a bar chart's bars run. `horizontal` lists the categories down the
+ * side, where a long label such as "Gmail index rebuild" reads whole, and runs
+ * the value axis across. Absent reads as vertical.
+ */
+export const CanvasChartOrientation = Schema.Literals(["vertical", "horizontal"]);
+export type CanvasChartOrientation = typeof CanvasChartOrientation.Type;
+
+/**
+ * How the value axis spaces its readings. `log` gives each power of ten the
+ * same room, for readings that span orders of magnitude (0.1 ms beside 190 ms);
+ * every reading and reference value is then positive. Absent reads as linear.
+ */
+export const CanvasChartScale = Schema.Literals(["linear", "log"]);
+export type CanvasChartScale = typeof CanvasChartScale.Type;
+
+/**
+ * A budget, target, or limit drawn across the plot at its value. `tone` is a
+ * theme role for the line and its label, never a colour. `flags` names the
+ * side a bar is judged past the line on (`above` for a ceiling such as a
+ * frame budget, `below` for a floor such as a throughput goal); a bar past a
+ * flagging line takes its tone, and its reading names the line, so the tone
+ * never carries the judgement alone.
+ */
+export const CanvasChartReferenceLine = Schema.Struct({
+  value: FiniteNumber,
+  label: boundedNonEmptyText(CANVAS_MAX_CHART_REFERENCE_LABEL_LENGTH),
+  tone: Schema.optional(CanvasStatusTone),
+  flags: Schema.optional(Schema.Literals(["above", "below"])),
+});
+export type CanvasChartReferenceLine = typeof CanvasChartReferenceLine.Type;
+
 export const CanvasChartSeries = Schema.Struct({
   seriesId: boundedToken("CanvasSeriesId"),
   label: CanvasLabel,
@@ -949,7 +1044,87 @@ const CHART_TYPES_WITH_CALLOUTS: ReadonlySet<string> = new Set([
   "scatter",
   "bar",
   "distribution",
+  "grouped-bar",
 ]);
+// Bars that each stand for one reading, so they can lie on their side and
+// carry their own value at their end.
+const CHART_TYPES_WITH_SINGLE_BARS: ReadonlySet<string> = new Set(["bar", "grouped-bar"]);
+// A log axis spaces readings by ratio: a stack's segments, an area's floor,
+// and a density's bins all measure from zero, which a log axis has no room for.
+const CHART_TYPES_WITH_LOG_SCALE: ReadonlySet<string> = new Set([
+  "line",
+  "scatter",
+  "bar",
+  "grouped-bar",
+]);
+// A reference line crosses the one value axis these charts draw at the
+// figure's width; the others have no shared axis to draw it on.
+const CHART_TYPES_WITH_REFERENCE_LINES: ReadonlySet<string> = new Set([
+  "line",
+  "area",
+  "scatter",
+  "bar",
+  "grouped-bar",
+]);
+// The charts whose every reading is written on one value axis, so a unit
+// follows each of them; a share of a whole or a flow reads as its own parts.
+const CHART_TYPES_WITH_UNIT: ReadonlySet<string> = new Set([
+  "line",
+  "area",
+  "scatter",
+  "bar",
+  "distribution",
+  "grouped-bar",
+]);
+
+/**
+ * Why a chart's orientation, scale, reference lines, or value labels do not
+ * fit its type or readings, or undefined when they do.
+ */
+function chartReadingsIssue(block: {
+  readonly chartType: string;
+  readonly series: ReadonlyArray<{ readonly points: ReadonlyArray<{ readonly y: number }> }>;
+  readonly orientation?: CanvasChartOrientation | undefined;
+  readonly scale?: CanvasChartScale | undefined;
+  readonly referenceLines?:
+    | ReadonlyArray<{ readonly value: number; readonly flags?: "above" | "below" | undefined }>
+    | undefined;
+  readonly valueLabels?: true | undefined;
+  readonly unit?: string | undefined;
+}): string | undefined {
+  const singleBars = CHART_TYPES_WITH_SINGLE_BARS.has(block.chartType);
+  if (block.unit !== undefined && !CHART_TYPES_WITH_UNIT.has(block.chartType)) {
+    return "Only a line, area, scatter, bar, grouped bar, or distribution chart writes a unit after its readings.";
+  }
+  if (block.orientation === "horizontal" && !singleBars) {
+    return "Only a bar or grouped bar chart lies horizontally.";
+  }
+  if (block.valueLabels !== undefined && !singleBars) {
+    return "Only a bar or grouped bar chart writes each value at its bar.";
+  }
+  const lines = block.referenceLines ?? [];
+  if (lines.length > 0 && !CHART_TYPES_WITH_REFERENCE_LINES.has(block.chartType)) {
+    return "Only a line, area, scatter, bar, or grouped bar chart draws reference lines.";
+  }
+  if (lines.length > CANVAS_MAX_CHART_REFERENCE_LINES) {
+    return `A chart draws at most ${String(CANVAS_MAX_CHART_REFERENCE_LINES)} reference lines.`;
+  }
+  if (lines.some((line) => line.flags !== undefined) && !singleBars) {
+    return "Only a bar or grouped bar chart flags the bars past a reference line.";
+  }
+  if (block.scale === "log") {
+    if (!CHART_TYPES_WITH_LOG_SCALE.has(block.chartType)) {
+      return "Only a line, scatter, bar, or grouped bar chart reads on a log scale.";
+    }
+    const positive =
+      block.series.every((item) => item.points.every((point) => point.y > 0)) &&
+      lines.every((line) => line.value > 0);
+    if (!positive) {
+      return "A log scale reads only positive values, so every reading and reference line is above zero.";
+    }
+  }
+  return undefined;
+}
 
 export function canvasChartSeriesIssue(block: {
   readonly chartType: string;
@@ -963,7 +1138,16 @@ export function canvasChartSeriesIssue(block: {
     readonly mark?: CanvasChartMark | undefined;
   }>;
   readonly links?: ReadonlyArray<{ readonly source: string; readonly target: string }> | undefined;
+  readonly orientation?: CanvasChartOrientation | undefined;
+  readonly scale?: CanvasChartScale | undefined;
+  readonly referenceLines?:
+    | ReadonlyArray<{ readonly value: number; readonly flags?: "above" | "below" | undefined }>
+    | undefined;
+  readonly valueLabels?: true | undefined;
+  readonly unit?: string | undefined;
 }): string | undefined {
+  const readings = chartReadingsIssue(block);
+  if (readings !== undefined) return readings;
   const marked = block.series.some((item) => item.mark !== undefined);
   if (block.chartType !== "bar-line" && marked) {
     return "Only a bar and line chart names a mark on its series.";
@@ -972,7 +1156,7 @@ export function canvasChartSeriesIssue(block: {
     item.points.filter((point) => point.note !== undefined || point.emphasis !== undefined),
   );
   if (called.length > 0 && !CHART_TYPES_WITH_CALLOUTS.has(block.chartType)) {
-    return "Only a line, area, scatter, bar, or distribution chart notes or emphasizes a point.";
+    return "Only a line, area, scatter, bar, grouped bar, or distribution chart notes or emphasizes a point.";
   }
   if (called.filter((point) => point.note !== undefined).length > CANVAS_MAX_CHART_NOTES) {
     return `A chart carries at most ${String(CANVAS_MAX_CHART_NOTES)} point notes.`;
@@ -1166,15 +1350,36 @@ export const CanvasChartBlock = Schema.Struct({
   format: Schema.optional(CanvasNumberFormat),
   /** Optional binding to a spreadsheet block's sheet and ranges inside this artifact. */
   sourceSheet: Schema.optional(CanvasChartSourceSheet),
+  /** Which way a bar or grouped bar chart's bars run; absent is vertical. */
+  orientation: Schema.optional(CanvasChartOrientation),
+  /** How the value axis spaces readings; absent is linear. */
+  scale: Schema.optional(CanvasChartScale),
+  /** Written after every value reading, such as "ms". */
+  unit: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHART_UNIT_LENGTH)),
+  /** Budgets, targets, or limits drawn across the plot. */
+  referenceLines: Schema.optional(
+    Schema.Array(CanvasChartReferenceLine).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_CHART_REFERENCE_LINES),
+    ),
+  ),
+  /** Writes each bar's reading at its end. */
+  valueLabels: Schema.optional(Schema.Literal(true)),
 })
 
   .check(
-    Schema.makeFilter(
-      (block) => block.sourceSheet !== undefined || canvasChartSeriesIssue(block) === undefined,
-      {
-        message: "Chart series do not match the chart type.",
-      },
-    ),
+    // The message names the rule the chart broke, so an author can fix it
+    // rather than guess. A sheet-bound chart's series are read from its sheet
+    // later, so only the rules that do not read them apply here.
+    Schema.makeFilter((block) => {
+      const readings = chartReadingsIssue(
+        block.sourceSheet === undefined ? block : { ...block, series: [] },
+      );
+      if (readings !== undefined) return readings;
+      if (block.sourceSheet !== undefined) return true;
+      const issue = canvasChartSeriesIssue(block);
+      return issue === undefined ? true : `Chart series do not match the chart type. ${issue}`;
+    }),
   );
 export type CanvasChartBlock = typeof CanvasChartBlock.Type;
 
@@ -2588,6 +2793,27 @@ export const CanvasDesignAssetId = Schema.String.pipe(
 );
 export type CanvasDesignAssetId = typeof CanvasDesignAssetId.Type;
 
+// A kept image is named by its SHA-256 and its size, which the host checks on
+// every read, so a definition names exactly one set of bytes.
+const CanvasKeptImageDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+const CanvasKeptImageByteLength = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: CANVAS_DESIGN_ASSET_MAX_BYTES }),
+);
+
+/**
+ * A picture the host copied when an agent wrote an image block naming a file
+ * in its thread's folder or checkout, kept with the Canvas's Project rather
+ * than read from the file each time: a review screenshot then outlives the
+ * file, a removed worktree, and a later edit, and the file can be deleted so
+ * it is never committed. The definition names the copy by digest and size;
+ * the bytes are never journaled. A purge erases copies no Canvas still names.
+ */
+export const CanvasKeptImage = Schema.Struct({
+  sha256: CanvasKeptImageDigest,
+  byteLength: CanvasKeptImageByteLength,
+});
+export type CanvasKeptImage = typeof CanvasKeptImage.Type;
+
 /**
  * Where a declared image comes from. A `generated-image` is a completed image
  * an image job made in a thread of the Canvas's own Project, named by its
@@ -2597,7 +2823,9 @@ export type CanvasDesignAssetId = typeof CanvasDesignAssetId.Type;
  * the reference: the host resolves it under the thread's authority each time
  * the design is drawn, and the bytes are never journaled. A `browser-capture`
  * names a screenshot the Browser kept for the Canvas's own thread; the Browser
- * is a Work and Code tool, so a Chat Canvas refuses it.
+ * is a Work and Code tool, so a Chat Canvas refuses it. A `kept-image` is a
+ * copy the host kept with its Project when an image block was written (see
+ * `CanvasKeptImage`); only an image block names one, so a design refuses it.
  */
 export const CanvasDesignAssetSource = Schema.Union([
   Schema.Struct({
@@ -2611,6 +2839,11 @@ export const CanvasDesignAssetSource = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("browser-capture"),
     captureId: BrowserCaptureId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("kept-image"),
+    sha256: CanvasKeptImageDigest,
+    byteLength: CanvasKeptImageByteLength,
   }),
 ]);
 export type CanvasDesignAssetSource = typeof CanvasDesignAssetSource.Type;
@@ -3318,52 +3551,88 @@ export const CanvasEvidenceReferenceBlock = Schema.Struct({
 export type CanvasEvidenceReferenceBlock = typeof CanvasEvidenceReferenceBlock.Type;
 
 /**
- * A picture with its description. It names either a manifest source, which
- * draws as its description, or a completed generated image
- * (`generatedImageId`, its attachment id), which the host resolves under the
- * Canvas version's own provenance each time a reader draws it, exactly as a
- * design's `generated-image` asset resolves. A generated image is named on the
- * block rather than in the source manifest because a manifest entry names a
- * Project, and a Canvas its Chat thread owns has none. The definition holds
- * only the reference; the bytes are never journaled.
+ * A short status beside an image's title, such as "P1" or "Fixed". The tone is
+ * a theme role, never a colour, and the label always says what it means.
+ */
+export const CanvasImageBadge = Schema.Struct({
+  label: boundedNonEmptyText(CANVAS_MAX_IMAGE_BADGE_LENGTH),
+  tone: CanvasStatusTone,
+});
+export type CanvasImageBadge = typeof CanvasImageBadge.Type;
+
+/**
+ * A picture with its description. It names exactly one of a manifest source,
+ * which draws as its description; a completed generated image
+ * (`generatedImageId`, its attachment id); a copy the host kept with the
+ * Project when the block was written from a file in the thread's folder or
+ * checkout (`keptImage`, see `CanvasKeptImage`); or a screenshot the Browser
+ * kept for the Canvas's own thread (`browserCaptureId`). The host resolves the
+ * picture under the Canvas version's own provenance each time a reader draws
+ * it, exactly as a design's asset of the same kind resolves, so a kept copy
+ * and a capture are refused in Chat. A picture is named on the block rather
+ * than in the source manifest because a manifest entry names a Project, and a
+ * Canvas its Chat thread owns has none. The definition holds only the
+ * reference; the bytes are never journaled.
  */
 export const CanvasImageBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("image"),
   sourceId: Schema.optional(CanvasSourceId),
   generatedImageId: Schema.optional(ImageArtifactId),
+  keptImage: Schema.optional(CanvasKeptImage),
+  browserCaptureId: Schema.optional(BrowserCaptureId),
   alt: CanvasNonEmptyText,
+  /** What the picture shows, in a line, set above the caption. */
+  title: Schema.optional(boundedNonEmptyText(CANVAS_MAX_IMAGE_TITLE_LENGTH)),
+  badge: Schema.optional(CanvasImageBadge),
   caption: Schema.optional(CanvasText),
 })
 
   .check(
     Schema.makeFilter(
-      (block) => (block.sourceId === undefined) !== (block.generatedImageId === undefined),
-      { message: "An image block names exactly one of sourceId or generatedImageId." },
+      (block) =>
+        [block.sourceId, block.generatedImageId, block.keptImage, block.browserCaptureId].filter(
+          (reference) => reference !== undefined,
+        ).length === 1,
+      {
+        message:
+          "An image block names exactly one of sourceId, generatedImageId, keptImage, or browserCaptureId.",
+      },
     ),
   );
 export type CanvasImageBlock = typeof CanvasImageBlock.Type;
 
 /**
- * The asset id an image block's generated image travels under when the host
- * resolves it through the design asset read, so a reader and an export draw
- * it with the same authority, budget, and placeholders a design's images use.
+ * The asset id an image block's picture travels under when the host resolves
+ * it through the design asset read, so a reader and an export draw it with
+ * the same authority, budget, and placeholders a design's images use.
  */
 export const CANVAS_IMAGE_BLOCK_ASSET_ID: CanvasDesignAssetId =
   Schema.decodeSync(CanvasDesignAssetId)("image");
 
-/** The one asset an image block declares: its generated image, or none. */
+/**
+ * The one asset an image block declares: its generated image, kept copy, or
+ * Browser capture, or none for a block that names a manifest source.
+ */
 export function canvasImageBlockAssets(
-  block: Pick<CanvasImageBlock, "generatedImageId">,
+  block: Pick<CanvasImageBlock, "generatedImageId" | "keptImage" | "browserCaptureId">,
 ): ReadonlyArray<CanvasDesignAsset> {
-  return block.generatedImageId === undefined
-    ? []
-    : [
-        {
-          assetId: CANVAS_IMAGE_BLOCK_ASSET_ID,
-          source: { kind: "generated-image", imageId: block.generatedImageId },
-        },
-      ];
+  const source: CanvasDesignAssetSource | undefined =
+    block.generatedImageId !== undefined
+      ? { kind: "generated-image", imageId: block.generatedImageId }
+      : block.keptImage !== undefined
+        ? { kind: "kept-image", ...block.keptImage }
+        : block.browserCaptureId !== undefined
+          ? { kind: "browser-capture", captureId: block.browserCaptureId }
+          : undefined;
+  return source === undefined ? [] : [{ assetId: CANVAS_IMAGE_BLOCK_ASSET_ID, source }];
+}
+
+/** Whether an image block draws a picture the host resolves, rather than a description. */
+export function canvasImageBlockDrawsPicture(
+  block: Pick<CanvasImageBlock, "generatedImageId" | "keptImage" | "browserCaptureId">,
+): boolean {
+  return canvasImageBlockAssets(block).length > 0;
 }
 
 /**
@@ -3939,6 +4208,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_DESIGN_STUDIO_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesStudioFields),
     requirement: `Design Studio custom frame sizes and declarative design fonts require Canvas schema version ${String(CANVAS_DESIGN_STUDIO_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasBlockUsesReviewReadings),
+    requirement: `A chart's orientation, scale, unit, reference lines, value labels, or grouped-bar callouts, a metric's target, and an image block's kept copy, Browser capture, title, or badge require Canvas schema version ${String(CANVAS_REVIEW_READINGS_SCHEMA_VERSION)}.`,
   },
 ];
 

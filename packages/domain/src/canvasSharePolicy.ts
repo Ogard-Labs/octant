@@ -15,6 +15,7 @@ import {
   type CanvasStaticExportSourceEntry,
 } from "@octant/contracts/canvas-share";
 import {
+  canvasImageBlockAssets,
   canvasTableRowCells,
   type CanvasBarListRow,
   type CanvasChartPoint,
@@ -221,15 +222,17 @@ export function canvasShareImageKey(source: CanvasShareImageSource): string {
       return `browser-capture:${String(source.captureId)}`;
     case "project-file":
       return `project-file:${source.path}`;
+    case "kept-image":
+      return `kept-image:${source.sha256}`;
   }
 }
 
 /**
  * The images a document displays, which a share carries (maintainer
- * decision, 2026-11-22): each image block's generated image, and every image
- * a design declares (generated images, Project files, Browser captures). An
- * image is carried only when the document shows it; nothing else on this
- * computer leaves.
+ * decision, 2026-11-22): each image block's picture (a generated image, a
+ * Project file, or a Browser capture), and every image a design declares and
+ * shows. An image is carried only when the document shows it; nothing else on
+ * this computer leaves.
  */
 export function canvasShareImageSources(
   definition: Pick<CanvasDefinition, "blocks">,
@@ -240,8 +243,8 @@ export function canvasShareImageSources(
     if (!sources.has(key)) sources.set(key, source);
   };
   for (const block of definition.blocks) {
-    if (block.kind === "image" && block.generatedImageId !== undefined) {
-      add({ kind: "generated-image", imageId: block.generatedImageId });
+    if (block.kind === "image") {
+      for (const asset of canvasImageBlockAssets(block)) add(asset.source);
     }
     if (block.kind === "design") {
       const shown = designAssetsShown(block);
@@ -402,15 +405,33 @@ function sanitizeBlock(
       return rest as CanvasStaticExportBlock;
     }
     case "image": {
-      // A generated image's id is host identity like a source id, so it never
-      // leaves; the picture itself does, as one of the share's images.
-      const { sourceId: _sourceId, generatedImageId, ...rest } = block;
-      assertNoSecretShape(rest, `block.${block.blockId}`);
-      const imageRef =
-        generatedImageId === undefined
-          ? undefined
-          : images.refFor({ kind: "generated-image", imageId: generatedImageId });
-      return (imageRef === undefined ? rest : { ...rest, imageRef }) as CanvasStaticExportBlock;
+      // A generated image's id, a kept copy's digest, and a capture id are
+      // host identity like a source id, so they never leave; the picture itself
+      // does, as one of the share's images. The share service predates an
+      // image's title and badge, so they lead the caption as text instead.
+      const {
+        sourceId: _sourceId,
+        generatedImageId: _generatedImageId,
+        keptImage: _keptImage,
+        browserCaptureId: _browserCaptureId,
+        title,
+        badge,
+        caption,
+        ...rest
+      } = block;
+      const sharedCaption = [
+        [badge === undefined ? undefined : `[${badge.label}]`, title]
+          .filter((part) => part !== undefined)
+          .join(" "),
+        caption,
+      ]
+        .filter((part) => part !== undefined && part !== "")
+        .join(": ");
+      const shared = sharedCaption === "" ? rest : { ...rest, caption: sharedCaption };
+      assertNoSecretShape(shared, `block.${block.blockId}`);
+      const [asset] = canvasImageBlockAssets(block);
+      const imageRef = asset === undefined ? undefined : images.refFor(asset.source);
+      return (imageRef === undefined ? shared : { ...shared, imageRef }) as CanvasStaticExportBlock;
     }
     case "video": {
       // A generated video's job id is host authority and raw video bytes never
@@ -465,9 +486,22 @@ function sanitizeBlock(
       // Share version 11 predates a chart's title, subtitle, and point
       // callouts, and the share service refuses a format it does not know, so
       // a shared chart leaves as its readings and the Canvas around it names it.
+      // An orientation, scale, unit, reference lines, and value labels
+      // arrived after the share service last changed, so they stay behind
+      // too and the shared chart draws its readings upright on a linear axis.
       const withoutCallout = ({ note: _note, emphasis: _emphasis, ...point }: CanvasChartPoint) =>
         point;
-      const { title: _title, subtitle: _subtitle, sourceSheet: _sourceSheet, ...rest } = block;
+      const {
+        title: _title,
+        subtitle: _subtitle,
+        sourceSheet: _sourceSheet,
+        orientation: _orientation,
+        scale: _scale,
+        unit: _unit,
+        referenceLines: _referenceLines,
+        valueLabels: _valueLabels,
+        ...rest
+      } = block;
       const shared = {
         ...rest,
         series: rest.series.map((series) => {
@@ -478,6 +512,13 @@ function sanitizeBlock(
           };
         }),
       };
+      assertNoSecretShape(shared, `block.${block.blockId}`);
+      return shared;
+    }
+    case "metric": {
+      // A target arrived after the share service last changed, so a shared
+      // metric reads its value and caption without the target's tone.
+      const { target: _target, ...shared } = block;
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared;
     }

@@ -62,6 +62,7 @@ export * from "./canvasKindLayout";
 export * from "./canvasTreemapLayout";
 export * from "./canvasHeatmapLayout";
 export * from "./canvasBarListLayout";
+export * from "./canvasChartReadings";
 export * from "./canvasComparisonMatrix";
 export * from "./canvasDiagramExamples";
 export * from "./canvasChartExamples";
