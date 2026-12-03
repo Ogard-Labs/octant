@@ -1513,14 +1513,12 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).not.toBeInTheDocument();
     const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
-    expect(within(rail).getByRole("button", { name: "New thread" })).toBeVisible();
     expect(within(rail).getByRole("button", { name: /^Inbox, \d+$/ })).toBeVisible();
-    // Show sidebar sits in the title band, not the rail, and only once.
+    // Show sidebar is one of the window's own controls, not the rail's, and only once.
     expect(within(rail).queryByRole("button", { name: "Show sidebar" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Show sidebar" })).toHaveLength(1);
     expect(globalThis.localStorage.getItem("octant.shell.sidebar-collapsed.v1")).toBe("true");
-    // The activated control is unmounted by its own state change, so focus
-    // moves to the control that replaced it instead of the document body.
+    // One control with two names: it stays where it was and keeps the focus.
     expect(screen.getByRole("button", { name: "Show sidebar" })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Show sidebar" }));
     expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
@@ -1543,6 +1541,51 @@ describe("App", () => {
     expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
     expect(globalThis.localStorage.getItem("octant.shell.sidebar-collapsed.v1")).toBeNull();
   });
+
+  it.each([
+    { iconRail: "always" as const, rail: true },
+    { iconRail: "rail" as const, rail: true },
+    { iconRail: "hidden" as const, rail: false },
+  ])(
+    "shows Search and New thread beside Forward when the sidebar is hidden, under every Icon rail choice, and never twice: $iconRail",
+    async ({ iconRail, rail }) => {
+      const user = userEvent.setup();
+      const shell = codeShellBootstrap();
+      render(
+        <App
+          chatClient={chats()}
+          codeClient={codes()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client({
+            ...shell,
+            settings: { ...shell.settings, sidebarCollapsedPresentation: iconRail },
+          })}
+        />,
+      );
+
+      expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+      const cluster = screen.getByRole("group", { name: "Window controls" });
+      const names = () =>
+        within(cluster)
+          .getAllByRole("button")
+          .map((button) => button.getAttribute("aria-label"));
+      expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
+
+      await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
+      expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+      expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
+      for (const name of ["Show sidebar", "Back", "Forward", "Search", "New thread"]) {
+        expect(screen.getAllByRole("button", { name }), name).toHaveLength(1);
+      }
+      await user.click(within(cluster).getByRole("button", { name: "Search" }));
+      expect(await screen.findByRole("dialog", { name: "Search threads" })).toBeVisible();
+    },
+  );
 
   it("lets the narrow sidebar overlay be dismissed and restored", async () => {
     const user = userEvent.setup();
@@ -1600,6 +1643,15 @@ describe("App", () => {
       if (frame === null) throw new Error("the shell frame did not render");
       await user.pointer({ keys: "[MouseLeft]", target: frame });
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+
+      // The window's controls stand over the page, not in the drawer. A press
+      // on Hide sidebar is not a tap on the page behind: closed by the press,
+      // the same click then opened the drawer again.
+      await user.click(screen.getByRole("button", { name: "Show sidebar" }));
+      expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Show sidebar" })).toHaveFocus();
     } finally {
       window.matchMedia = originalMatchMedia;
     }
@@ -6511,7 +6563,8 @@ describe("App", () => {
 
     await screen.findAllByRole("banner");
     expect(document.documentElement.dataset.octantNativeHost).toBeUndefined();
-    expect(document.querySelector(".sidebar__native-leading")).not.toBeInTheDocument();
+    const cluster = screen.getByRole("group", { name: "Window controls" });
+    expect(cluster).toContainElement(screen.getByRole("button", { name: "Hide sidebar" }));
 
     rerender(
       <App
@@ -6522,9 +6575,9 @@ describe("App", () => {
     );
 
     await waitFor(() => expect(document.documentElement.dataset.octantNativeHost).toBe("true"));
-    expect(document.querySelector(".sidebar__native-leading")).toContainElement(
-      screen.getByRole("button", { name: "Hide sidebar" }),
-    );
+    // The same cluster on both: only the room before it follows the mark above.
+    expect(screen.getByRole("group", { name: "Window controls" })).toBe(cluster);
+    expect(screen.getAllByRole("button", { name: "Hide sidebar" })).toHaveLength(1);
   });
 
   it("keeps the desktop window mark in macOS full screen, where the titlebar inset is released", async () => {
@@ -6961,19 +7014,20 @@ describe("App", () => {
     const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
     expect(sidebar).toHaveClass("sidebar");
     expect(document.querySelectorAll(".shell-frame")).toHaveLength(1);
-    expect(document.querySelector(".shell-frame")?.children[1]).toBe(sidebar);
-    expect(document.querySelector(".shell-frame")?.children[2]).toHaveClass(
+    const controls = screen.getByRole("group", { name: "Window controls" });
+    expect(document.querySelector(".shell-frame")?.children[1]).toBe(controls);
+    expect(document.querySelector(".shell-frame")?.children[2]).toBe(sidebar);
+    expect(document.querySelector(".shell-frame")?.children[3]).toHaveClass(
       "shell-frame__sidebar-resize",
     );
-    expect(document.querySelector(".shell-frame")?.children[3]).toBe(
+    expect(document.querySelector(".shell-frame")?.children[4]).toBe(
       screen.getAllByRole("banner")[0],
     );
-    expect(document.querySelector(".shell-frame")?.children[4]).toHaveClass("workspace-layer");
+    expect(document.querySelector(".shell-frame")?.children[5]).toHaveClass("workspace-layer");
     expect(sidebar).not.toHaveClass("window-drag-region");
     expect(sidebar.querySelector(".sidebar__drag-surface")).not.toBeInTheDocument();
-    expect(sidebar.querySelector(".sidebar__chrome-actions")).toContainElement(
-      within(sidebar).getByRole("button", { name: "Hide sidebar" }),
-    );
+    expect(controls).toContainElement(screen.getByRole("button", { name: "Hide sidebar" }));
+    expect(within(sidebar).queryByRole("button", { name: "Hide sidebar" })).toBeNull();
     expect(sidebar.querySelector(".sidebar__content")).not.toHaveClass("window-no-drag");
     expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",

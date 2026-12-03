@@ -53,8 +53,8 @@ describe("the shell's edges and gaps", () => {
   it("keeps the band's 8px inset at both ends and a tile bar's end on it", () => {
     const trailing = rule(shell, ".window-chrome__trailing");
     expect(trailing).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
-    const leading = rule(shell, ".window-chrome__leading--browser");
-    expect(leading).toMatch(/padding:\s*2px 4px 2px var\(--oct-space-2\)/);
+    const leading = rule(shell, ".shell-frame > .window-controls");
+    expect(leading).toMatch(/padding-left:\s*var\(--oct-space-2\)/);
     const bar = rule(dock, ".dock-tile__bar");
     expect(bar).toMatch(/padding:\s*0 var\(--oct-space-2\) 0 var\(--oct-space-3\)/);
     // The hairline is inside the 32px: a border would put the controls' centre
@@ -64,20 +64,39 @@ describe("the shell's edges and gaps", () => {
     expect(rule(dock, ".dock-tile__control > svg")).toContain("var(--oct-icon-md)");
   });
 
-  it("makes each rail button its 36px face, and starts the first face 4px down, under the window row where there is one", () => {
+  it("draws a 44px rail of 28px faces that start 4px under the window row, on every host", () => {
+    expect(octant).toMatch(/--oct-rail-w:\s*44px;/);
+    expect(octant).toMatch(/--oct-rail-button-h:\s*28px;/);
+    const face = rule(shell, ".sidebar-rail__face");
+    expect(face).toContain("width: var(--oct-rail-button-h);");
+    expect(face).toContain("height: var(--oct-rail-button-h);");
     // The rail variant of the button draws no border, so the button is its
     // face and no negative margin gives a border back.
     expect(rule(shell, ".sidebar-rail__button")).not.toMatch(/margin/);
     expect(source("ui/shadcn/button.tsx")).toMatch(/rail:\s*"[^"]*border-0/);
-    const scroll = rule(shell, ".sidebar-rail__scroll");
-    // In the desktop window the traffic lights' row stands over the rail, so
-    // the first face starts 4px under it (y 44). With no lights the same 4px
-    // centres a 36px face on y 22, the sheet's header line.
-    expect(scroll).toMatch(/--sidebar-rail-top:\s*var\(--oct-space-1\)/);
-    expect(scroll).toMatch(/padding:\s*var\(--sidebar-rail-top\) 0/);
-    expect(rule(shell, ".sidebar-rail__traffic-lights")).toMatch(
-      /flex:\s*0 0 var\(--oct-window-row-h\)/,
+    // The scrolling column starts 8px inside the window row and gives those
+    // 8px back, so the first face stands 4px under the row (y 44) and its
+    // badge, 4px over the face, is clear of the edge the column fades at.
+    expect(rule(shell, ".sidebar-rail")).toContain(
+      "padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));",
     );
+    const scroll = rule(shell, ".sidebar-rail__scroll");
+    expect(scroll).toContain(
+      "padding: calc(var(--oct-space-2) + var(--oct-space-1)) 0 var(--oct-space-3);",
+    );
+    expect(scroll).toMatch(/gap:\s*var\(--oct-space-1\)/);
+    // No host keeps a row of its own for the window's buttons.
+    expect(shell).not.toMatch(/sidebar-rail__traffic-lights|--sidebar-rail-top/);
+  });
+
+  it("parts the rail's groups with a 16px rule in an 8px box, so every face stays on the 4px grid", () => {
+    const box = rule(shell, ".sidebar-rail__divider");
+    expect(box).toContain("width: var(--oct-space-4);");
+    expect(box).toContain("height: var(--oct-space-2);");
+    expect(box).not.toMatch(/margin|background/);
+    const line = rule(shell, ".sidebar-rail__divider::after");
+    expect(line).toContain("height: 1px;");
+    expect(line).toContain("top: var(--oct-space-1);");
   });
 
   it("keeps the dock bar's content box at the dock's width less 16px, from the 280px minimum up", () => {
@@ -241,21 +260,20 @@ describe("the shell's edges and gaps", () => {
     expect(header).toMatch(
       /--pane-title-start:\s*calc\(var\(--oct-space-5\) - var\(--oct-space-1\) - 1px\);/,
     );
-    expect(header).toMatch(/--pane-header-start:\s*var\(--pane-title-start\);/);
+    expect(header).toMatch(/--pane-header-inset:\s*var\(--pane-title-start\);/);
     // A header with content tabs keeps the insets it had: the tabs lead it.
     // The start is a variable so the lead can take it off its own width.
-    expect(rule(root, ".workspace-pane__header")).toMatch(/--pane-header-start:\s*4px;/);
+    expect(rule(root, ".workspace-pane__header")).toMatch(/--pane-header-inset:\s*4px;/);
     expect(rule(root, ".workspace-pane__header")).toMatch(
       /padding:\s*2px 0 2px var\(--pane-header-start\);/,
     );
     expect(splitWorkspace).toContain(
       'data-header-kind={showTabs ? "tabs" : showHeader ? "title" : "tools"}',
     );
-    expect(root).toMatch(
-      /\.shell--sidebar-collapsed \.workspace-pane__header\[data-header-kind="title"\] \{\s*--pane-header-start: calc\(\s*var\(--octant-window-chrome-leading-width, 148px\) \+ var\(--pane-title-start\)\s*\);/,
-    );
-    expect(root).toMatch(
-      /\.shell--sidebar-collapsed \.workspace-pane__header \{\s*--pane-header-start: var\(--octant-window-chrome-leading-width, 148px\);/,
+    // With the sidebar hidden the window's controls stand over the same row,
+    // and the title keeps its 20px from where they end.
+    expect(rule(root, ".workspace-pane__header")).toMatch(
+      /--pane-header-start:\s*calc\(\s*var\(--octant-window-controls-reach, 0px\) \+ var\(--pane-header-inset\)\s*\);/,
     );
     const title = splitWorkspace.indexOf('className="oct-nav-name workspace-pane__title"');
     const afterTitle = splitWorkspace.indexOf("{gripMark}", title);
@@ -324,9 +342,11 @@ describe("the shell's edges and gaps", () => {
     expect(body).toContain("line-height: var(--oct-line-detail)");
   });
 
-  it("draws the title band's mark and the rail's divider in the one hairline", () => {
+  it("draws a header's environment mark and the rail's divider in the one hairline", () => {
     expect(rule(root, ".environment-mark")).toMatch(/border:\s*1px solid var\(--oct-hairline\)/);
-    expect(rule(shell, ".sidebar-rail__divider")).toMatch(/background:\s*var\(--oct-hairline\)/);
+    expect(rule(shell, ".sidebar-rail__divider::after")).toMatch(
+      /background:\s*var\(--oct-hairline\)/,
+    );
   });
 
   it("parts a turn's steps by their row height alone, with no line between them", () => {
@@ -352,10 +372,26 @@ describe("the shell's edges and gaps", () => {
     expect(badge).toContain("font-variant-numeric: tabular-nums;");
   });
 
-  it("draws a rail destination's glyph at 20px in its 36px face", () => {
+  it("seats a rail badge on its face's top-right corner, ringed in the ground", () => {
+    const badge = rule(shell, ".sidebar-rail__badge");
+    expect(badge).toContain("top: -4px;");
+    expect(badge).toContain("right: -6px;");
+    expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));");
+    // The ring ends on the rail's own edge (8 + 28 + 6 + 2), so nothing clips it.
+    expect(8 + 28 + 6 + 2).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
+  });
+
+  it("draws a rail glyph at its own 18px in the 28px face, and a mode's at 16px in the tray", () => {
+    expect(octant).toMatch(/--oct-icon-rail:\s*18px;/);
     const glyph = rule(shell, ".sidebar-rail__face > svg");
-    expect(glyph).toContain("width: var(--oct-icon-lg);");
-    expect(glyph).toContain("height: var(--oct-icon-lg);");
+    expect(glyph).toContain("width: var(--oct-icon-rail);");
+    expect(glyph).toContain("height: var(--oct-icon-rail);");
+    const segment = rule(shell, ".sidebar-rail__modes .sidebar-rail__face");
+    expect(segment).toContain("width: var(--oct-tray-segment-h);");
+    expect(segment).toContain("height: var(--oct-tray-segment-h);");
+    expect(rule(shell, ".sidebar-rail__modes .sidebar-rail__face > svg")).toContain(
+      "width: var(--oct-icon-md);",
+    );
   });
 
   it("heads a start screen section on its rows' glyph column and ends its count on their status chip", () => {
@@ -389,10 +425,13 @@ describe("the shell's edges and gaps", () => {
     expect(hoverRows).toContain("margin-bottom: calc(var(--oct-space-5) * -1);");
   });
 
-  it("heads the sidebar's icon column with the app's name", () => {
-    expect(rule(shell, ".sidebar__primary > .sidebar__application-identity")).toContain(
-      "padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset));",
-    );
+  it("ends the list with the app's name, on its rows' text line and level with the rail's account face", () => {
+    const foot = rule(shell, ".sidebar__primary > .sidebar__application-identity");
+    expect(foot).toContain("padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset));");
+    // 28px, 8px off the window's bottom edge: the account face's own box.
+    expect(foot).toContain("flex-basis: var(--oct-rail-button-h);");
+    expect(foot).toContain("margin-bottom: var(--oct-space-2);");
+    expect(rule(shell, ".sidebar-rail__column")).toContain("padding: 0 0 var(--oct-space-2);");
   });
 
   it("draws the rule beside reasoning at 1px in the strong border, which reads where the hairline did not", () => {

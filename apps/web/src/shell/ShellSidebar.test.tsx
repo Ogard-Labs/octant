@@ -18,26 +18,40 @@ function bandButton(name: string): HTMLElement {
 }
 
 describe("ShellSidebar", () => {
-  it("names Nightly quietly beside its application name below the native controls", () => {
-    const { container } = render(
+  it("names the app at the foot of the list", () => {
+    const sidebar = (railBeside: boolean) => (
       <ShellSidebar
         applicationIdentity={{ flavor: "nightly", productName: "Octant Nightly" }}
-        nativeHost
         onAddFolder={vi.fn()}
-        onCollapseSidebar={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
-        projectSection={null}
+        projectSection={<nav aria-label="Project threads">Project threads</nav>}
+        railBeside={railBeside}
         settings={defaultShellSettings()}
         workspace={defaultWindowWorkspace(windowId)}
-      />,
+      />
     );
-    const identity = screen.getByLabelText("Octant Nightly");
+    const { rerender } = render(sidebar(true));
+    const list = screen.getByRole("complementary", { name: "Octant sidebar" });
+    const identity = within(list).getByLabelText("Octant Nightly");
     expect(identity).toHaveTextContent("Octant");
     expect(within(identity).getByText("Nightly")).toHaveAttribute("data-variant", "secondary");
-    expect(container.querySelector(".sidebar__native-leading")).not.toContainElement(identity);
     expect(identity.querySelector("button, a, [tabindex]")).toBeNull();
+    const isLast = (element: HTMLElement) =>
+      element.closest(".sidebar__application-identity")?.nextElementSibling === null &&
+      list.querySelector(".sidebar__primary")?.lastElementChild ===
+        element.closest(".sidebar__application-identity");
+    // Outside the part that scrolls, so a long list never pushes it away.
+    expect(isLast(identity)).toBe(true);
+    expect(list.querySelector(".sidebar__content")).not.toContainElement(identity);
+
+    // With no rail beside it the list ends with the person's own row, and the name still follows.
+    rerender(sidebar(false));
+    const account = screen.getByRole("button", { name: "Account menu, Set your name" });
+    const named = screen.getByLabelText("Octant Nightly");
+    expect(isLast(named)).toBe(true);
+    expect(account.compareDocumentPosition(named)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("shows no data label beside the Nightly label when Nightly runs on its own data", () => {
@@ -48,9 +62,7 @@ describe("ShellSidebar", () => {
           productName: "Octant Nightly",
           data: "test-data",
         }}
-        nativeHost
         onAddFolder={vi.fn()}
-        onCollapseSidebar={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
@@ -115,36 +127,10 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("navigation", { name: "Project threads" })).toBeNull();
   });
 
-  it("keeps the native leading row unbranded while preserving window affordances", () => {
-    const { container } = render(
-      <ShellSidebar
-        nativeHost
-        onAddFolder={vi.fn()}
-        onCollapseSidebar={vi.fn()}
-        onOpenNavigator={vi.fn()}
-        onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
-        projectSection={null}
-        settings={defaultShellSettings()}
-        workspace={defaultWindowWorkspace(windowId)}
-      />,
-    );
-
-    expect(container.querySelector(".sidebar__brand-mark")).toBeNull();
-    expect(screen.queryByLabelText("Octant Nightly")).not.toBeInTheDocument();
-    expect(container.querySelector(".sidebar__brand")).toBeNull();
-    expect(container.querySelector("[data-traffic-light-safe-space]")).toBeInTheDocument();
-    expect(container.querySelector(".window-drag-region")).toBeNull();
-    expect(container.querySelector(".sidebar__native-leading")).toContainElement(
-      screen.getByRole("button", { name: "Hide sidebar" }),
-    );
-  });
-
-  it("places browser collapse beside sidebar search instead of reserving traffic-light space", () => {
+  it("leaves the window's own controls to the window and starts with the list's head", () => {
     const { container } = render(
       <ShellSidebar
         onAddFolder={vi.fn()}
-        onCollapseSidebar={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSearch={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -155,14 +141,20 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    expect(container.querySelector(".sidebar__native-leading")).not.toBeInTheDocument();
-    expect(container.querySelector("[data-traffic-light-safe-space]")).not.toBeInTheDocument();
-    const cluster = container.querySelector(".sidebar__primary-actions");
-    const search = screen.getByRole("button", { name: "Search" });
-    const collapse = screen.getByRole("button", { name: "Hide sidebar" });
-    expect(cluster).toContainElement(search);
-    expect(cluster).toContainElement(collapse);
-    expect(search.compareDocumentPosition(collapse)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The window draws Hide sidebar, Back and Forward at one place in both
+    // sidebar states, so a copy here would draw them twice.
+    for (const name of ["Hide sidebar", "Show sidebar", "Back", "Forward"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(container.querySelector(".sidebar__primary")?.firstElementChild).toBe(
+      container.querySelector(".sidebar__content"),
+    );
+    expect(container.querySelector(".window-drag-region")).toBeNull();
+    // A release build has no second name to give, so nothing is kept for it.
+    expect(container.querySelector(".sidebar__application-identity")).toBeNull();
+    expect(container.querySelector(".sidebar__primary-actions")).toContainElement(
+      screen.getByRole("button", { name: "Search" }),
+    );
   });
 
   it("exposes Work destinations backed by exact actions, including the Board", async () => {
@@ -1147,10 +1139,11 @@ describe("ShellSidebar", () => {
     expect(within(rail).getByRole("button", { name: "Inbox, 3" })).toHaveTextContent("3");
     await user.click(within(rail).getByRole("button", { name: "octant" }));
     expect(openProject).toHaveBeenCalledOnce();
-    // Show sidebar, Back, and Forward sit in the title band, so the rail
-    // stays one icon wide.
-    expect(within(rail).queryByRole("button", { name: "Show sidebar" })).toBeNull();
-    expect(within(rail).queryByRole("button", { name: "Back" })).toBeNull();
+    // Show sidebar, Back, Forward, Search and New thread stand in the window's
+    // own row over the rail.
+    for (const name of ["Show sidebar", "Back", "Search", "New thread"]) {
+      expect(within(rail).queryByRole("button", { name })).toBeNull();
+    }
     // How the list is arranged is the list's own choice, not a place to go.
     expect(within(rail).queryByRole("button", { name: "Activity feed" })).toBeNull();
     // The menu-only destinations have left the account menu, so the collapsed
@@ -1342,7 +1335,6 @@ describe("ShellSidebar", () => {
   it("draws the What's new card above the profile row, and not on the collapsed icon rail", () => {
     const common = {
       onAddFolder: vi.fn(),
-      onCollapseSidebar: vi.fn(),
       onOpenNavigator: vi.fn(),
       onOpenSettings: vi.fn(),
       onSelectMode: vi.fn(),

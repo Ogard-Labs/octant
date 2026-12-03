@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH } from "@octant/contracts/shell";
 import { describe, expect, it } from "vitest";
 
 const shellStyles = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8").replace(
@@ -30,7 +29,10 @@ describe("native titlebar hit-test boundary", () => {
     expect(cssRule(shellStyles, ".shell-frame > .window-chrome")).toContain(
       "pointer-events: none;",
     );
-    expect(cssRule(shellStyles, ".window-chrome__leading")).toContain("pointer-events: auto;");
+    expect(cssRule(shellStyles, ".shell-frame > .window-controls")).toContain(
+      "pointer-events: none;",
+    );
+    expect(cssRule(shellStyles, ".window-controls button")).toContain("pointer-events: auto;");
     expect(cssRule(shellStyles, ".window-chrome__trailing")).toContain("pointer-events: auto;");
     expect(shellStyles).not.toContain("window-chrome__environment-action");
     expect(cssRule(shellStyles, ".window-chrome__open-in-action")).toContain(
@@ -57,15 +59,18 @@ describe("native titlebar hit-test boundary", () => {
     expect(chrome).toContain("height: var(--oct-pane-header-h);");
   });
 
-  it("uses one traffic-light reserve so collapsed recovery lines up with Hide sidebar", () => {
-    const leading = cssRule(shellStyles, ".window-chrome__traffic-light-space");
-    const sidebar = cssRule(shellStyles, ".sidebar__traffic-light-space");
-    expect(leading).toContain(
-      `flex: 0 0 var(--octant-native-traffic-light-leading-width, ${NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH}px);`,
-    );
-    expect(sidebar).toContain(
-      `flex: 0 0 var(--octant-native-traffic-light-leading-width, ${NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH}px);`,
-    );
+  it("keeps the window buttons' room once, in front of the one cluster beside them", () => {
+    // It was kept once by the open sidebar and once by the hidden one's
+    // cluster, and Hide sidebar stood 2px from Show sidebar beside a rail and
+    // 14px from it without one.
+    const readers = [
+      ...`${shellStyles}\n${workspaceStyles}`.matchAll(
+        /([^{}]+)\{[^{}]*--octant-native-traffic-light-leading-width[^{}]*\}/gs,
+      ),
+    ].map((match) => match[1]?.trim().replace(/\s+/g, " "));
+    expect(readers).toEqual([
+      'html[data-octant-native-host="true"] .shell-frame > .window-controls',
+    ]);
   });
 
   it("drags the window by one layer over the whole window row, which ends where the pane bodies start", () => {
@@ -91,13 +96,14 @@ describe("native titlebar hit-test boundary", () => {
       "src/shell/RightUtilityDock.tsx",
       "src/shell/RightUtilityDockSurface.tsx",
       "src/shell/WindowChrome.tsx",
+      "src/shell/WindowControls.tsx",
     ];
     const wide = [
       "sidebar__content",
       "sidebar__projects-pane",
       "sidebar-rail__column",
       "sidebar__primary",
-      "sidebar__native-leading",
+      "window-controls",
       "right-utility-dock",
     ];
     for (const file of files) {
@@ -111,6 +117,6 @@ describe("native titlebar hit-test boundary", () => {
       }
     }
     // The chrome root is not no-drag either; only its clusters and controls are.
-    expect(shellStyles).not.toMatch(/\.window-chrome\s*\{[^}]*app-region/u);
+    expect(shellStyles).not.toMatch(/\.window-(?:chrome|controls)\s*\{[^}]*app-region/u);
   });
 });

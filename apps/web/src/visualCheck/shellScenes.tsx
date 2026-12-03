@@ -4,6 +4,7 @@ import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { resolveSidebarRowLayouts } from "@octant/domain";
 import { useMemo, useState, type ReactNode } from "react";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
+import { WindowControlsContainer } from "../app/WindowControlsContainer";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import EnvironmentModule from "../dockModules/EnvironmentModule";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
@@ -40,7 +41,6 @@ import { SplitWorkspace } from "../shell/SplitWorkspace";
 import { dockTerminalSlot, TerminalSlot } from "../shell/terminalSlot";
 import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import { describeUtilityTabs } from "../shell/utilityTabs";
-import type { WindowHistory } from "../shell/windowHistory";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
   CODE_PROJECT,
@@ -60,6 +60,7 @@ import {
   SHELL_THREAD,
   SHELL_THREAD_ID,
   SHELL_THREADS,
+  SHELL_WINDOW_CONTROLS,
   SHELL_WORKSPACE,
 } from "./shellFixtures";
 import {
@@ -174,14 +175,6 @@ const CLIENTS = {
   usage: threadUsageClient(),
 };
 
-/** A window that has been somewhere: Back leads to it, and nothing lies ahead. */
-const HISTORY = {
-  canGoBack: true,
-  canGoForward: false,
-  goBack: noop,
-  goForward: noop,
-} as WindowHistory;
-
 const STORED_SETTINGS = {
   ...defaultShellSettings(),
   userProfile: { ...defaultShellSettings().userProfile, displayName: "Ada Lovelace" },
@@ -202,6 +195,7 @@ const DESTINATIONS = {
 };
 
 const CHROME_ACTIONS = {
+  openThreadSearch: noop,
   recoverZen: async () => undefined,
   startNewThreadDraft: noop,
   toggleDock: noop,
@@ -367,19 +361,21 @@ function ShellWindowScene(props: {
         <ShellFrame
           chrome={
             <WindowChromeContainer
-              {...bridge}
               actions={CHROME_ACTIONS}
-              activeMode="code"
               activeSurface={SHELL_THREAD.title}
               dockAvailable
               dockPresentedOpen={dockOnScreen}
-              hostReservesTitlebarInset={desktop}
               isNarrow={false}
               material="opaque"
+            />
+          }
+          windowControls={
+            <WindowControlsContainer
+              actions={CHROME_ACTIONS}
+              activeMode="code"
               presentedSidebarCollapsed={sidebarHidden}
               setSidebarCollapsed={noop}
-              sidebarRail={sidebarRail}
-              windowHistory={HISTORY}
+              windowHistory={SHELL_WINDOW_CONTROLS.history}
               zenRecoveryNeeded={false}
             />
           }
@@ -408,10 +404,8 @@ function ShellWindowScene(props: {
                 onOpenDone: noop,
                 onOpenReview: noop,
               }}
-              history={HISTORY}
               home={{ onOpen: noop, active: false }}
               inboxCount={SHELL_INBOX_ITEMS.length}
-              nativeHost={desktop}
               navigatorAvailable
               navigatorRail={{
                 open: false,
@@ -419,7 +413,6 @@ function ShellWindowScene(props: {
                 onToggle: noop,
               }}
               onAddFolder={noop}
-              onCollapseSidebar={noop}
               onOpenArchive={noop}
               onOpenNavigator={noop}
               onOpenSearch={noop}

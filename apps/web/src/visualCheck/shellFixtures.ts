@@ -13,6 +13,7 @@ import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { buildInboxAttentionItems } from "../inbox/inboxModel";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { ThreadUtilityDockState } from "../shell/rightUtilityDockSelection";
+import type { WindowControlsProps } from "../shell/WindowControls";
 import { CODE_PROJECT, CODE_TAB, SIDEBAR_THREADS } from "./fixtures";
 
 /**
@@ -21,6 +22,21 @@ import { CODE_PROJECT, CODE_TAB, SIDEBAR_THREADS } from "./fixtures";
  */
 
 const PANE_ID = decodePaneId("00000000-0000-4000-8000-000000000612");
+
+const noop = (): void => undefined;
+
+/**
+ * The window's own controls over an open sidebar, in a window that has been
+ * somewhere: Back leads to it, and nothing lies ahead.
+ */
+export const SHELL_WINDOW_CONTROLS: WindowControlsProps = {
+  history: { canGoBack: true, canGoForward: false, goBack: noop, goForward: noop },
+  newThreadLabel: "New thread",
+  onNewThread: noop,
+  onOpenSearch: noop,
+  onToggleSidebar: noop,
+  sidebarHidden: false,
+};
 
 /** The open thread, named as its sidebar row, its pane and the Environment name it. */
 export const SHELL_THREAD = { ...CODE_TAB, title: "Fix composer focus after send" };

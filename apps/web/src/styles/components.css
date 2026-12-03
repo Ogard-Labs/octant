@@ -563,7 +563,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
   )
   .shell-frame
-  > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
+  > :is(.window-controls, .sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
   opacity: 0.92;
   filter: blur(5px);
 }
@@ -577,7 +577,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
     )
     .shell-frame
-    > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
+    > :is(.window-controls, .sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
     opacity: 1;
     filter: none;
   }
@@ -594,7 +594,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       [data-octant-reduced-motion="true"]
     ):is([data-octant-native-host="true"], :has(.octant-sheet__popup))
     .shell-frame
-    > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
+    > :is(.window-controls, .sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
     transition:
       opacity var(--oct-motion-fast) var(--oct-ease-motion),
       filter var(--oct-motion-fast) var(--oct-ease-motion);

@@ -298,8 +298,8 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 52px, so its 36px faces have 8px either side. */
-  --oct-rail-w: 52px;
+  /* The icon rail is 44px, so its 28px faces have 8px either side. */
+  --oct-rail-w: 44px;
   --oct-rail-tab-h: 30px;
   --oct-rail-button-h: 28px;
   /* A segment in a tray: the small control step. A tray is the segment plus
@@ -339,6 +339,9 @@
   --oct-icon-xs: 12px;
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
+  /* The icon rail's alone: a glyph that stands by itself in a 28px face, with
+     no label beside it, is a step larger than the 16px one that has one. */
+  --oct-icon-rail: 18px;
   --oct-icon-lg: 20px;
   /* The composer's columns. The box's attach and send buttons are one cell, the
      row under it repeats that cell, and the prompt's text and the row's first

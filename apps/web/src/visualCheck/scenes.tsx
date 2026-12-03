@@ -26,6 +26,7 @@ import { RailAccount } from "../shell/SidebarProfile";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
 import { SidebarRail } from "../shell/SidebarRail";
+import { WindowControls } from "../shell/WindowControls";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { FirstRunOnboarding } from "../onboarding/FirstRunOnboarding";
 import type { ThemeController } from "../theme/useThemeController";
@@ -77,6 +78,7 @@ import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
+import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
 import { HomeCardsDashboard, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
@@ -427,10 +429,12 @@ function RailScene() {
           ]}
           home={{ onOpen: noop, active: true }}
           modes={["chat", "work", "code"]}
-          nativeHost={false}
-          newThread={{ label: "New task", onSelect: noop }}
+          navigator={{
+            activity: { asks: 2, replying: false, failed: false, unread: false },
+            onToggle: noop,
+            open: false,
+          }}
           onOpenProjects={noop}
-          onOpenSearch={noop}
           onOpenSettings={noop}
           onSelectMode={noop}
           pinnedProjects={[
@@ -503,6 +507,7 @@ function RailBesideScene() {
         sidebarResizable={false}
         sidebarWidth={280}
         wideContextOpen={false}
+        windowControls={<WindowControls {...SHELL_WINDOW_CONTROLS} />}
         workspace={<main className="workspace-layer" />}
       />
     </PlanUsageProvider>

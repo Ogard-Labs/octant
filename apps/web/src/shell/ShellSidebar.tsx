@@ -7,7 +7,7 @@ import type { SettingsDeepLink } from "@octant/contracts";
 import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
-import { House, PanelLeftClose, Search, SquarePen, X } from "../ui/icons";
+import { House, Search, SquarePen, X } from "../ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AUTOMATION_CENTER_NAVIGATION_ENABLED } from "../automation/automationCenterGate";
 import { AGENTS_CENTER_NAVIGATION_ENABLED } from "../agents/agentsCenterGate";
@@ -23,8 +23,6 @@ import { useFirstPartyPluginsEffective } from "./firstPartyPluginsEffective";
 import { IconButton } from "./IconButton";
 import { ApplicationIdentity } from "./ApplicationIdentity";
 import type { OctantHostBridge } from "./hostBridge";
-import type { WindowHistory } from "./windowHistory";
-import { WindowHistoryButtons } from "./WindowHistoryButtons";
 import { ModeSwitcher } from "./ModeSwitcher";
 import { SidebarBackgroundLayer, type BackgroundFetcher } from "./SidebarBackgroundLayer";
 import { SidebarCountTiles, type SidebarTile } from "./SidebarCountTiles";
@@ -91,16 +89,11 @@ export interface ShellSidebarProps {
     readonly activity: BotActivity;
     readonly onToggle: () => void;
   };
-  readonly nativeHost?: boolean;
   readonly onOpenSettings: (deepLink?: SettingsDeepLink) => void;
   /** Opens the App-level thread Search overlay. */
   readonly onOpenSearch?: () => void;
   /** Absent on a window that cannot enter Zen, which keeps the row off the menu. */
   readonly onOpenZen?: () => void;
-  /** Hides the sidebar; the window chrome then offers the matching Show control. */
-  readonly onCollapseSidebar?: () => void;
-  /** Back and forward through this window's pages and tabs, in the title band. */
-  readonly history?: WindowHistory;
   readonly onRetryChat?: () => void;
   /** Chat and Work show as one Work mode; App resolves which kind it opens. */
   readonly onSelectMode: (mode: VisibleMode) => void;
@@ -142,16 +135,6 @@ export interface ShellSidebarProps {
     readonly onSearchEverywhere?: (query: string) => void;
   };
   /**
-   * Present while the sidebar is collapsed to its icon rail: the sidebar then
-   * draws the rail instead of the full column, from the same destinations,
-   * counts, and modes.
-   */
-  /**
-   * Present while the icon rail stands beside the open sidebar: the rail then
-   * carries the destinations and counts, and the sidebar keeps the header,
-   * search, threads, Projects, and profile.
-   */
-  /**
    * The way back to the mode's start screen. It leads the places in either
    * rail and the sidebar's own actions, because the start screen has no row
    * of its own and leaving it used to strand the person.
@@ -168,8 +151,17 @@ export interface ShellSidebarProps {
     readonly projects: ReadonlyArray<SidebarRailProject>;
     readonly onUnpin: (projectId: string) => void;
   };
-  /** Whether the rail stands beside the open sidebar. */
+  /**
+   * Whether the rail stands beside the open sidebar. It then carries the
+   * destinations and counts, and the sidebar keeps its head, the threads and
+   * the Projects.
+   */
   readonly railBeside?: boolean;
+  /**
+   * Present while the sidebar is hidden and the rail stays: the rail is then
+   * all that is drawn, from the same destinations and counts, with these
+   * Projects after it.
+   */
   readonly rail?: {
     readonly projects: ReadonlyArray<SidebarRailProject>;
   };
@@ -361,8 +353,8 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const customizeSidebar = () =>
     props.onOpenSettings({ section: "appearance", setting: "sidebar-destinations" });
   // Projects is a rail place like the others when the person keeps it shown;
-  // its own action stays out of the destination list so it sits after
-  // the pinned tiles, where the rail keeps its Project controls.
+  // its own action stays out of the destination list so it sits under the
+  // rule after them, with More.
   const projectsShown =
     destinationRows.includes("projects") && navigationActions.projects !== undefined;
   // The More menu is the only way to the menu-only destinations once they have
@@ -405,68 +397,39 @@ export function ShellSidebar(props: ShellSidebarProps) {
           },
         }
       : {};
-  const besideRail =
-    props.railBeside !== true ? null : (
-      <SidebarRail
-        activeMode={activeMode}
-        {...railNavigator}
-        destinations={railDestinations}
-        {...(props.home === undefined ? {} : { home: props.home })}
-        modes={modes}
-        nativeHost={props.nativeHost === true}
-        {...(projectsShown && navigationActions.projects !== undefined
-          ? {
-              onOpenProjects: navigationActions.projects,
-              projectsActive: props.activeDestination === "projects",
-            }
-          : {})}
-        {...(railMore === undefined ? {} : { more: railMore })}
-        onOpenSettings={() => props.onOpenSettings()}
-        account={railAccount}
-        usage={railUsage}
-        onSelectMode={props.onSelectMode}
-        placement="beside"
-        projects={[]}
-        {...railPinProps}
-        tiles={railTiles}
-      />
-    );
+  // One rail, whichever way the sidebar is: only what follows More differs.
+  const rail = (
+    <SidebarRail
+      activeMode={activeMode}
+      {...railNavigator}
+      destinations={railDestinations}
+      {...(props.home === undefined ? {} : { home: props.home })}
+      modes={modes}
+      {...(projectsShown && navigationActions.projects !== undefined
+        ? {
+            onOpenProjects: navigationActions.projects,
+            projectsActive: props.activeDestination === "projects",
+          }
+        : {})}
+      {...(railMore === undefined ? {} : { more: railMore })}
+      onOpenSettings={() => props.onOpenSettings()}
+      account={railAccount}
+      usage={railUsage}
+      onSelectMode={props.onSelectMode}
+      placement={props.rail === undefined ? "beside" : "collapsed"}
+      projects={props.rail?.projects ?? []}
+      {...railPinProps}
+      tiles={railTiles}
+    />
+  );
+  if (props.rail !== undefined) return rail;
+  const besideRail = props.railBeside === true ? rail : null;
   // Beside the rail the sidebar would repeat what the rail already shows:
   // the places, Projects, and More all live in the rail, and the sidebar keeps
   // the threads and the Project list (which rides on the Projects entry).
   const sidebarTiles = besideRail === null ? tiles : [];
   const sidebarRows =
     besideRail === null ? destinationRows : destinationRows.filter((id) => id === "projects");
-  if (props.rail !== undefined) {
-    return (
-      <SidebarRail
-        activeMode={activeMode}
-        {...railNavigator}
-        {...(props.home === undefined ? {} : { home: props.home })}
-        destinations={railDestinations}
-        modes={modes}
-        nativeHost={props.nativeHost === true}
-        {...(newThread === undefined || newThreadLabel === undefined
-          ? {}
-          : { newThread: { label: newThreadLabel, onSelect: () => newThread() } })}
-        {...(navigationActions.projects === undefined
-          ? {}
-          : {
-              onOpenProjects: navigationActions.projects,
-              projectsActive: props.activeDestination === "projects",
-            })}
-        {...(props.onOpenSearch === undefined ? {} : { onOpenSearch: props.onOpenSearch })}
-        {...(railMore === undefined ? {} : { more: railMore })}
-        onOpenSettings={() => props.onOpenSettings()}
-        account={railAccount}
-        usage={railUsage}
-        onSelectMode={props.onSelectMode}
-        projects={props.rail.projects}
-        {...railPinProps}
-        tiles={railTiles}
-      />
-    );
-  }
   return (
     <>
       {besideRail}
@@ -484,34 +447,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
           />
         ) : null}
         <div className="sidebar__primary">
-          {props.nativeHost === true ? (
-            <div className="sidebar__native-leading">
-              <span
-                aria-hidden="true"
-                className="sidebar__traffic-light-space"
-                data-traffic-light-safe-space
-              />
-              {props.onCollapseSidebar === undefined ? null : (
-                <IconButton
-                  className="sidebar__native-collapse"
-                  icon={PanelLeftClose}
-                  label="Hide sidebar"
-                  onClick={props.onCollapseSidebar}
-                />
-              )}
-              {props.history === undefined ? null : (
-                <WindowHistoryButtons
-                  className="sidebar__native-collapse"
-                  history={props.history}
-                />
-              )}
-            </div>
-          ) : null}
-          {props.applicationIdentity !== undefined ? (
-            <div className="sidebar__application-identity">
-              <ApplicationIdentity productName={props.applicationIdentity.productName} />
-            </div>
-          ) : null}
           <div className="sidebar__content" data-octant-sidebar-content>
             {props.environments === undefined || props.environments.hostStates.length < 2 ? null : (
               <EnvironmentFilter
@@ -573,17 +508,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
                           title=""
                         />
                       </OctantTooltip>
-                    )}
-                    {props.nativeHost === true || props.onCollapseSidebar === undefined ? null : (
-                      <IconButton
-                        className="sidebar__browser-collapse"
-                        icon={PanelLeftClose}
-                        label="Hide sidebar"
-                        onClick={props.onCollapseSidebar}
-                      />
-                    )}
-                    {props.nativeHost === true || props.history === undefined ? null : (
-                      <WindowHistoryButtons history={props.history} />
                     )}
                   </span>
                 </>
@@ -694,6 +618,13 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 one here said the same thing twice. */}
             {besideRail === null ? <SidebarProfile {...accountProps} /> : null}
           </div>
+          {/* The list's last row, and outside the part that scrolls: which app
+              this is never moves, and heads nothing. */}
+          {props.applicationIdentity === undefined ? null : (
+            <div className="sidebar__application-identity">
+              <ApplicationIdentity productName={props.applicationIdentity.productName} />
+            </div>
+          )}
         </div>
         {props.projectsDirectory === undefined ? null : (
           <section aria-label="Projects sidebar" className="sidebar__projects-pane">

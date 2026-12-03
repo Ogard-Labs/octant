@@ -12,10 +12,11 @@
      (data-octant-sidebar-sliding), so dragging the sidebar's edge or resizing
      the window never trails the pointer. */
   --octant-rendered-sidebar-width: var(--octant-sidebar-target-width);
-  /* Published by WindowChrome from each cluster's measured width. The literals
-     are only the pre-measurement fallback: both clusters' real widths swing
-     with which controls a thread renders, so no constant is right for every
-     thread. The leading one exists only while the sidebar is collapsed. */
+  /* Published from each cluster's measured width: the actions at the sheet's
+     corner (WindowChrome) and the window's own controls (WindowControls), whose
+     box starts at the window's left edge, so its width is also where they end.
+     The literals are only the pre-measurement fallback: the controls come and
+     go with the thread, the sidebar and Zen, so no constant is always right. */
   --octant-window-chrome-reserved-width: 148px;
   --octant-window-chrome-leading-width: 148px;
   display: grid;
@@ -400,20 +401,20 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   app-region: no-drag;
 }
 
-/* The chrome shares the sheet's top row with the drag layer, the pane header,
-   and whatever the workspace column paints under it; its controls explicitly
-   opt out of dragging and the empty stretch stays draggable underneath. The
-   chrome must outrank every one of them outright — while it
-   merely tied the pane header, the header won on document order and covered
-   every control in this row, and at 4 it lost outright to the rail reader
-   layers (Board, Inbox, pull requests, issues, Archive), which take z-index 5
-   from a positioned parent that is not a stacking context. Pointer clicks on
-   the dock and bottom-panel toggles then landed on the reader, so the one
-   documented way back out of a reader was keyboard-only. The box is the
-   headers' own, the inset down and one header tall, so its controls centre on
-   AppKit's default hiddenInset lights; a further downward shift was once
-   compensating for a custom trafficLightPosition that enlarged the native
-   overlay and ate the whole row. */
+/* The chrome, the open surface's actions at the sheet's corner, shares the
+   sheet's top row with the drag layer, the pane header, and whatever the
+   workspace column paints under it; its controls explicitly opt out of dragging
+   and the empty stretch stays draggable underneath. The chrome must outrank
+   every one of them outright — while it merely tied the pane header, the header
+   won on document order and covered every control in this row, and at 4 it lost
+   outright to the rail reader layers (Board, Inbox, pull requests, issues,
+   Archive), which take z-index 5 from a positioned parent that is not a stacking
+   context. Pointer clicks on the dock and bottom-panel toggles then landed on
+   the reader, so the one documented way back out of a reader was keyboard-only.
+   The box is the headers' own, the inset down and one header tall, so its
+   controls centre on AppKit's default hiddenInset lights; a further downward
+   shift was once compensating for a custom trafficLightPosition that enlarged
+   the native overlay and ate the whole row. */
 .shell-frame > .window-chrome {
   position: relative;
   top: var(--octant-panel-gap, 0px);
@@ -430,19 +431,56 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   pointer-events: none;
 }
 
+/* The window's own controls: Hide or Show sidebar, Back and Forward, then
+   Search and New thread while the list that offers them is hidden. They hang
+   from the window's corner and read nothing of the sidebar or the rail, so they
+   stand at one place in the window while everything under them opens, shuts and
+   slides. On the same line as the headers (y 22), 28px each and touching, as
+   the design draws them. With the sidebar open they stand on the ground over
+   the rail and the list; hidden, over the sheet's first header, which starts
+   after them (--octant-window-controls-reach). One step above the chrome, which
+   paints a row of its own at phone width. */
+.shell-frame > .window-controls {
+  position: absolute;
+  z-index: 8;
+  top: var(--octant-panel-gap, 0px);
+  left: 0;
+  display: flex;
+  height: var(--oct-pane-header-h);
+  align-items: center;
+  /* The window's inset, as the actions at the other corner keep it. */
+  padding-left: var(--oct-space-2);
+  pointer-events: none;
+}
+
+/* Only a Mac window draws its own buttons over the page, and only out of full
+   screen; the page carries this mark for exactly as long as it does. Every
+   other host starts at the inset. */
+html[data-octant-native-host="true"] .shell-frame > .window-controls {
+  padding-left: var(--octant-native-traffic-light-leading-width, 80px);
+}
+
+.window-controls button {
+  pointer-events: auto;
+}
+
+.window-controls .window-chrome__button {
+  color: var(--oct-fg-2);
+}
+
+.window-controls__zen {
+  display: flex;
+}
+
+.window-controls__zen > .window-chrome__button {
+  color: var(--oct-warn-fg);
+}
+
 .shell.shell-frame.shell--sidebar-collapsed {
   --octant-sidebar-target-width: 0px;
 }
 
-/* The chrome spans both columns while the sidebar is shut so its leading
-   cluster stays where it is as the stage slides; the stage keeps column 2,
-   whose start is the sidebar's shrinking width. */
-.shell--sidebar-collapsed.shell-frame > .window-chrome {
-  grid-column: 1 / -1;
-}
-
-/* A collapsed sidebar can stay as an icon rail. It keeps the sidebar's
-   column and material, and the chrome and workspace return to the second
+/* A hidden sidebar can leave its icon rail, which then takes the sidebar's
    column. The rail is one icon wide, `--oct-rail-w`. */
 .shell.shell-frame.shell--sidebar-rail {
   --octant-sidebar-target-width: var(--oct-rail-w);
@@ -450,21 +488,6 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
 
 .shell--sidebar-rail.shell-frame > .sidebar-rail {
   width: var(--oct-rail-w);
-}
-
-/* In the desktop app the traffic lights sit in the window row across the
-   rail and the chrome's start, not in the rail: a rail widened to 76px to hold
-   them was wider than the rail beside the open sidebar. The chrome keeps the
-   rest of their width clear, before Show sidebar, Back, and Forward. */
-.shell--sidebar-rail.shell-frame > .window-chrome .window-chrome__traffic-light-space {
-  flex-basis: calc(
-    var(--octant-native-traffic-light-leading-width, 74px) - var(--octant-rendered-sidebar-width)
-  );
-}
-
-.shell--sidebar-rail.shell-frame > .window-chrome,
-.shell--sidebar-rail.shell-frame > .workspace-layer {
-  grid-column: 2;
 }
 
 /* The rail beside the open sidebar takes a column of its own in front of it.
@@ -477,17 +500,6 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   --octant-rail-bound: var(--oct-rail-w);
 }
 
-/* Beside the open sidebar the rail stays one narrow icon column in the desktop
-   app too: the traffic lights sit in the window row, which runs on over the
-   sidebar's head, so that head keeps the rest of their width clear instead of
-   the whole rail widening for them. */
-.shell--rail-beside.shell-frame > .sidebar .sidebar__native-leading {
-  padding-left: max(
-    var(--oct-space-3),
-    calc(var(--octant-native-traffic-light-leading-width, 74px) - var(--octant-rail-offset))
-  );
-}
-
 .shell--rail-beside.shell-frame > .sidebar-rail {
   width: var(--oct-rail-w);
 }
@@ -495,17 +507,6 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
 .shell--rail-beside.shell-frame > .sidebar {
   grid-column: 1;
   margin-left: var(--octant-rail-offset);
-}
-
-.shell--rail-beside.shell-frame > .window-chrome,
-.shell--rail-beside.shell-frame > .workspace-layer {
-  grid-column: 2;
-}
-
-/* The traffic lights sit over the rail, so the sidebar beside it does not
-   hold their space open a second time. */
-.shell--rail-beside.shell-frame > .sidebar .sidebar__traffic-light-space {
-  display: none;
 }
 
 /* Navigator's own panel takes a third column at the window's right edge,
@@ -520,13 +521,6 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
     calc(var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width))
     minmax(0, 1fr)
     var(--octant-navigator-width);
-}
-
-/* With the sidebar shut and no rail the chrome spans the first two columns,
-   so its trailing controls stay over the workspace they belong to. */
-.shell--navigator-open.shell--sidebar-collapsed:not(.shell--sidebar-rail).shell-frame
-  > .window-chrome {
-  grid-column: 1 / 3;
 }
 
 /* A sheet of its own beside the stage's: the same fill, line, corner and inset
@@ -559,9 +553,13 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   background: transparent;
 }
 
-.sidebar-rail__traffic-lights {
-  display: block;
-  flex: 0 0 var(--oct-window-row-h);
+/* The rail starts under the window row on every host: that row holds the
+   window's controls, and on a Mac the window buttons over the rail itself. The
+   column under it starts 8px early and gives the 8px back as padding, so the
+   first face stands at y 44 and the edge its icons fade at lies clear of the
+   badge on that face. */
+.sidebar-rail {
+  padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
 }
 
 .sidebar-rail__column {
@@ -570,8 +568,8 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 0 0 var(--oct-space-3);
+  gap: var(--oct-space-1);
+  padding: 0 0 var(--oct-space-2);
   overflow: hidden;
 }
 
@@ -579,7 +577,7 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
    column scrolled as a whole, so in a short window the foot was out of reach
    and the last destination was cut through its icon by the window's bottom
    edge. Now the list ends in a short fade rather than a half icon, and the
-   foot is always on screen. The rail is only a little wider than its 32px
+   foot is always on screen. The rail is only 16px wider than its 28px
    faces: a classic scrollbar took 10px of that once the list overflowed and
    clipped every face, so it scrolls without drawing one. */
 .sidebar-rail__scroll {
@@ -589,19 +587,15 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  /* One step above the first face, where the edge fade ends instead of dimming
-     it. Under the traffic lights' row that is y 44; where there is none the
-     face stands on the window row itself, centred on the headers' line. */
-  --sidebar-rail-top: var(--oct-space-1);
-  padding: var(--sidebar-rail-top) 0 var(--oct-space-3);
+  gap: var(--oct-space-1);
+  padding: calc(var(--oct-space-2) + var(--oct-space-1)) 0 var(--oct-space-3);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
   mask-image: linear-gradient(
     to bottom,
     transparent,
-    var(--oct-fg) var(--sidebar-rail-top),
+    var(--oct-fg) var(--oct-space-1),
     var(--oct-fg) calc(100% - var(--oct-space-3)),
     transparent
   );
@@ -617,17 +611,20 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   flex: none;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: var(--oct-space-1);
 }
 
 /* The sidebar's mode tray, stood on end. Its two faces are one switch, so they
    share the tray's ground; drawn bare between dividers, the chosen mode read as
    a second current place beside the one that was showing. The rail's own
    selected wash is fainter than that ground, so the chosen face takes the
-   tray's step. */
+   tray's step. It is the same tray: 24px segments 2px apart inside 2px, with
+   the 16px glyph. Two of them are 54px, so 2px under it puts the Projects after
+   it back on the faces' grid. */
 .sidebar-rail__modes {
   --oct-wash-selected: color-mix(in srgb, var(--oct-fg) 12%, transparent);
-  margin: var(--oct-space-1) 0;
+  gap: 2px;
+  margin-bottom: 2px;
   padding: 2px;
   border-radius: var(--oct-radius-sm);
   background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
@@ -635,7 +632,14 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
 
 /* Two pixels inside the tray's corner, as a segment of the sidebar's tray is. */
 .sidebar-rail__modes .sidebar-rail__face {
+  width: var(--oct-tray-segment-h);
+  height: var(--oct-tray-segment-h);
   border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
+}
+
+.sidebar-rail__modes .sidebar-rail__face > svg {
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
 }
 
 .sidebar-rail__button {
@@ -651,8 +655,8 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   --sidebar-rail-fill: transparent;
   position: relative;
   display: flex;
-  width: 36px;
-  height: 36px;
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
   align-items: center;
   justify-content: center;
   border-radius: var(--oct-radius-sm);
@@ -661,13 +665,13 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
 }
 
 /* The shared button recipe sizes every glyph inside a button to 1rem, which
-   drew the rail's icons at 13px; the rail keeps the size it asks for. A
-   destination's glyph is 20px in its 36px face: at 16px the rail read as a
-   column of small marks beside the rows' own 16px icons, with more room
-   around each glyph than glyph (maintainer request, 2026-11-30). */
+   drew the rail's icons at 13px; the rail keeps the size it asks for: 18px in
+   its 28px face. At 16px the rail read as a column of small marks beside the
+   rows' own 16px icons (maintainer request, 2026-11-30), and 20px was for the
+   36px face it had then. */
 .sidebar-rail__face > svg {
-  width: var(--oct-icon-lg);
-  height: var(--oct-icon-lg);
+  width: var(--oct-icon-rail);
+  height: var(--oct-icon-rail);
 }
 
 .sidebar-rail__button:hover .sidebar-rail__face,
@@ -688,21 +692,24 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   color: var(--oct-fg);
 }
 
-/* A count is a small filled badge on the face's corner, covering the glyph's
-   shoulder as a Dock badge does. As a plain numeral there, two digits were
-   drawn across the glyph's own strokes ("32" over the Inbox tray, maintainer
-   request, 2026-11-30). The fill is the destination's hue in the colour style
-   and the ink in Mono; the digits take the ground's colour, which reads on
-   both. */
+/* A count is a small filled badge on the face's top-right corner, covering the
+   glyph's shoulder as a Dock badge does. As a plain numeral there, two digits
+   were drawn across the glyph's own strokes ("32" over the Inbox tray,
+   maintainer request, 2026-11-30). It hangs 6px past the face and grows inward,
+   and a ring of the ground parts it from the glyph, so the ring ends on the
+   rail's edge whatever the count is. The fill is the destination's hue in the
+   colour style and the ink in Mono; the digits take the ground's colour, which
+   reads on both. */
 .sidebar-rail__badge {
   position: absolute;
-  top: 0;
-  inset-inline-start: 50%;
+  top: -4px;
+  right: -6px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
   border-radius: var(--oct-radius-pill);
   background: var(--sidebar-tile-hue, var(--oct-fg-2));
+  box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));
   color: var(--octant-ground-opaque, var(--oct-bg));
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
@@ -729,8 +736,8 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
    numeral at the upper one does not cover it. */
 .sidebar-rail__face > .bot-status-mark {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
+  right: 2px;
+  bottom: 2px;
 }
 
 /* The account menu's Plan usage rows, in the same two steps as the rings. */
@@ -749,7 +756,7 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
 
 /* A Project letter is drawn at icon size, as an outline in the icons' muted
    ink. Filled 28px tiles in full ink were the loudest thing in the rail, five
-   bright blocks that outweighed the places above them. */
+   bright blocks that outweighed the places beside them. */
 .sidebar-rail__project {
   display: flex;
   width: 16px;
@@ -778,49 +785,25 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   flex: 0 0 auto;
 }
 
+/* A 16px rule centred in an 8px box. With the 4px either side of it the box
+   takes 16px between two faces, so every face under a rule stays on the grid
+   the ones over it stand on. */
 .sidebar-rail__divider {
+  position: relative;
   display: block;
-  width: 28px;
+  width: var(--oct-space-4);
+  height: var(--oct-space-2);
+  flex: 0 0 auto;
+}
+
+.sidebar-rail__divider::after {
+  position: absolute;
+  top: var(--oct-space-1);
+  right: 0;
+  left: 0;
   height: 1px;
-  flex: 0 0 auto;
-  margin: var(--oct-space-1) 0;
+  content: "";
   background: var(--oct-hairline);
-}
-
-.window-chrome__leading {
-  display: flex;
-  flex: 0 0 auto;
-  height: 100%;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding-right: 4px;
-  pointer-events: auto;
-}
-
-.window-chrome__leading--browser {
-  position: relative;
-  z-index: 7;
-  /* The band's end inset (8px) at both ends: the trailing controls keep 8px
-     from the right edge, so the leading ones keep 8px from the left. */
-  padding: 2px 4px 2px var(--oct-space-2);
-  pointer-events: auto;
-}
-
-.window-chrome__leading .window-chrome__button {
-  position: relative;
-  top: 0;
-  width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-  min-width: var(--oct-rail-button-h);
-  min-height: var(--oct-rail-button-h);
-  color: var(--oct-fg-2);
-}
-
-/* Same reserve the sidebar keeps for the macOS traffic lights (see
-   .sidebar__traffic-light-space); it moves here while the sidebar is hidden. */
-.window-chrome__traffic-light-space {
-  flex: 0 0 var(--octant-native-traffic-light-leading-width, 74px);
-  height: 100%;
 }
 
 .window-chrome__drag-space {
@@ -828,32 +811,6 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   flex: 1 1 auto;
   min-width: 12px;
   pointer-events: none;
-}
-
-.window-chrome__zen-recovery {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
-  padding: 2px var(--oct-space-2);
-  color: var(--oct-warn-fg);
-  background: var(--oct-warn-soft);
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
-}
-
-.window-chrome__text-button {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: var(--oct-weight-medium);
-  text-decoration: underline;
-  cursor: default;
-  padding: 0;
 }
 
 .window-chrome__trailing {
@@ -939,10 +896,6 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   background: var(--oct-wash-pressed);
 }
 
-.window-chrome__zen-recovery {
-  pointer-events: auto;
-}
-
 /* The 28px rail control, centred on the sheet's headers' line.
    Paint stays on the owned icon-button recipe. */
 .window-chrome__button {
@@ -957,21 +910,6 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
   cursor: default;
-}
-
-.window-chrome__new-thread {
-  color: var(--oct-fg-2);
-  border-color: var(--oct-border);
-}
-
-.window-chrome__new-thread:hover,
-.window-chrome__new-thread:focus-visible {
-  color: var(--oct-fg);
-  background: var(--oct-fg-soft);
-}
-
-.window-chrome__new-thread:active {
-  background: var(--oct-wash-pressed);
 }
 
 .window-chrome__button:hover {
@@ -1077,14 +1015,15 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
 
 /* The container recipe (flex column, min-width, border, base surface) comes
    from octant.css's .sidebar. Residual here is app plumbing only: shell grid
-   placement, the material backgrounds the vibrancy modes swap, and zeroed
-   padding/scrolling — the traffic-light drag row must reach the edges, so
-   .sidebar__content carries the padding and the scroll instead. */
+   placement, the material backgrounds the vibrancy modes swap, and a list that
+   starts under the window row, which holds the window's own controls and
+   nothing of the list. .sidebar__content carries the side padding and the
+   scroll. */
 .shell-frame > .sidebar {
   min-height: 0;
   grid-column: 1;
   grid-row: 1 / -1;
-  padding: 0;
+  padding: var(--oct-window-row-h) 0 0;
   overflow: hidden;
   background: transparent;
 }
@@ -1106,44 +1045,35 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   padding: 0 var(--oct-space-3);
 }
 
-/* In the sidebar the name heads the rows' icon column: the content column's
-   8px and a row's 12px. At 12px alone it stood 8px left of every icon under
-   it. */
+/* Which app this is stands at the list's foot: the last row, level with the
+   rail's account face (28px, 8px over the window's edge), and on the rows' own
+   text line (the content column's 8px and a row's 12px). It sits over a picture
+   behind the list, as the rows do. The chip's fill is the control's, which in
+   light was mixed for a lighter surface and is all but the ground's own colour
+   here (1.03:1), so on the ground it takes the soft ink. */
 .sidebar__primary > .sidebar__application-identity {
+  --secondary: var(--oct-fg-soft);
+  position: relative;
+  z-index: 2;
+  flex-basis: var(--oct-rail-button-h);
+  margin-bottom: var(--oct-space-2);
   padding-inline: calc(var(--oct-space-2) + var(--oct-nav-inset));
+}
+
+/* The name's own row holds the 8px the list ends with; kept twice, they took a
+   row from a list in a short window and parted the name from the person's row
+   it stands under with no rail. */
+.shell-frame
+  > .sidebar
+  > .sidebar__primary
+  > .sidebar__content:has(+ .sidebar__application-identity) {
+  padding-bottom: 0;
 }
 
 /* Settings' rail the same way: its content's 8px and its title's 8px, so the
    name stands over "Settings" and the page icons under it. */
 .settings-view__sidebar > .sidebar__application-identity {
   padding-inline: calc(var(--oct-space-2) + var(--oct-space-2));
-}
-
-.sidebar__native-leading {
-  display: flex;
-  min-width: 0;
-  height: var(--oct-window-row-h);
-  flex: 0 0 var(--oct-window-row-h);
-  align-items: center;
-  gap: var(--oct-space-1);
-  /* The inset above the controls puts them on the sheet's headers' line. */
-  padding: var(--octant-panel-gap, 0px) var(--oct-space-3) 0;
-}
-
-.sidebar__traffic-light-space {
-  flex: 0 0 var(--octant-native-traffic-light-leading-width, 74px);
-  height: 100%;
-}
-
-.sidebar__native-collapse {
-  position: relative;
-  top: 0;
-  width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-  min-width: var(--oct-rail-button-h);
-  min-height: var(--oct-rail-button-h);
-  flex: 0 0 auto;
-  margin-left: 2px;
 }
 
 .sidebar__primary {
@@ -1281,12 +1211,14 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
   min-width: 0;
 }
 
-/* In the desktop window the row holds the mode tray, Search and New task with
-   room to spare, so its first and last glyphs stand on the rows' icon column
-   and right edge: a 16px glyph sits 6px inside its button, and seen in the
-   real window both stood that 6px outside the grid. The browser client's row
-   is full (the tray and five buttons take all 264px), and there it stays. */
-html[data-octant-native-host="true"] .sidebar__chrome {
+/* The row holds the mode tray, Search and New thread (and Home with no rail)
+   with room to spare, so its first and last glyphs stand on the rows' icon
+   column and right edge: a 16px glyph sits 6px inside its button, and seen in
+   the real window both stood that 6px outside the grid. One rule for every
+   host: while a browser's row also held Hide sidebar, Back and Forward it was
+   full and kept the 6px, and a Mac window entering full screen would have
+   moved the row by it. */
+.sidebar__chrome {
   padding-inline: calc(var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
 }
 
@@ -1308,9 +1240,7 @@ html[data-octant-native-host="true"] .sidebar__chrome {
 
 /* The icon tray cannot shrink, so it keeps its own width and the actions wrap
    below it when the row is too narrow for both. Shrinking the tray let Code
-   slide under Home: the narrow desktop sidebar is 220-236px, the browser
-   header carries Home, Search, New, Hide and history beside the tray, and
-   together they need about 244px. */
+   slide under Home in the narrowest sidebar (220px). */
 .sidebar__chrome .modeswitch {
   flex: 1 0 auto;
   min-width: min-content;
@@ -2577,6 +2507,17 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
       var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width) +
         var(--octant-stage-gap-left)
     );
+    /* How far the window's controls reach over the sheet, from its left edge
+       to 8px after the last of them: what its first header keeps clear.
+       Nothing while the sidebar is open, because the sheet then starts past
+       them, so it follows the edge as the sidebar slides and needs no word
+       about which state the sidebar is in. */
+    --octant-window-controls-reach: max(
+      0px,
+      calc(
+        var(--octant-window-chrome-leading-width) + var(--oct-space-2) - var(--octant-sheet-left)
+      )
+    );
     isolation: isolate;
   }
 
@@ -2606,8 +2547,8 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      to the pointer. The width the grid, the ground and the stage read glides,
      and they move together. The sheet is round at all four corners in both
      states, so its shape travels whole and no corner changes on the way. The
-     window row's drag layer and traffic-light reserve are placed by measured
-     widths, not by this column. The width travels on the surface spring; the
+     window row's drag layer and the window's controls are placed by the window,
+     not by this column. The width travels on the surface spring; the
      shell never sets the attribute under either Reduce motion, and the guards
      below say so again in the cascade. */
   @media (prefers-reduced-motion: no-preference) {
@@ -2944,6 +2885,10 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     grid-template-rows: var(--oct-toolbar-h) minmax(0, 1fr);
   }
 
+  .shell-frame > .window-controls {
+    height: var(--oct-toolbar-h);
+  }
+
   .shell-frame > .window-chrome {
     height: var(--oct-toolbar-h);
     grid-column: 1;
@@ -2967,7 +2912,12 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     width: min(var(--octant-sidebar-width, 232px), calc(100vw - 56px));
     max-height: none;
     grid-column: 1;
-    grid-row: 2;
+    /* No row of its own: the inset counts from the window's top, and in the
+       second row it was added to that row's start, so the drawer began 44px low
+       with the page's title left over it. */
+    grid-row: auto;
+    /* The window's controls stand in the row over the drawer. */
+    padding: 0;
     border-right: 1px solid var(--octant-border-strong);
     border-bottom: 0;
     box-shadow: var(--octant-shadow-overlay);
@@ -3000,15 +2950,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   .projects-directory__dismiss {
     display: inline-flex;
-  }
-
-  .sidebar__native-leading {
-    height: 30px;
-    flex-basis: 30px;
-  }
-
-  .sidebar__traffic-light-space {
-    display: none;
   }
 
   .sidebar-navigation {

@@ -1382,9 +1382,12 @@ strong {
   align-items: center;
   gap: 4px;
   margin-right: var(--octant-window-chrome-reserved-width, 148px);
-  /* Where the header's content starts. A variable, because the lead's width
-     is measured from the pane's edge and has to take it off. */
-  --pane-header-start: 4px;
+  /* Where the header's content starts: its own inset, after the window's
+     controls where those stand over this header (shell.css says how far they
+     reach, and it is nothing with the sidebar open). A variable, because the
+     lead's width is measured from the pane's edge and has to take it off. */
+  --pane-header-inset: 4px;
+  --pane-header-start: calc(var(--octant-window-controls-reach, 0px) + var(--pane-header-inset));
   padding: 2px 0 2px var(--pane-header-start);
 }
 
@@ -1399,7 +1402,7 @@ strong {
    own insets: the tabs lead it, and no title is there to line up. */
 .workspace-pane__header[data-header-kind="title"] {
   --pane-title-start: calc(var(--oct-space-5) - var(--oct-space-1) - 1px);
-  --pane-header-start: var(--pane-title-start);
+  --pane-header-inset: var(--pane-title-start);
 }
 
 /* Only the top-right pane shares its edge with window controls. Reserving
@@ -1502,10 +1505,10 @@ strong {
    exists. */
 html[data-octant-native-host="true"] .workspace-pane__header {
   z-index: 6;
-  --pane-header-start: var(--oct-space-3);
+  --pane-header-inset: var(--oct-space-3);
 }
 html[data-octant-native-host="true"] .workspace-pane__header[data-header-kind="title"] {
-  --pane-header-start: var(--pane-title-start);
+  --pane-header-inset: var(--pane-title-start);
 }
 
 /* Reader rails replace the pane rather than opening beside it. Their opaque
@@ -1529,51 +1532,11 @@ html[data-octant-native-host="true"]
   pointer-events: none;
 }
 
-/* Published by WindowChrome from the leading cluster's measured width. The
-   browser has no traffic-light reserve, but it still needs the Show sidebar
-   and New thread cluster kept clear of the pane tab. */
-.shell--sidebar-collapsed .workspace-pane__header {
-  --pane-header-start: var(--octant-window-chrome-leading-width, 148px);
-}
-.shell--sidebar-collapsed .workspace-pane__header[data-header-kind="title"] {
-  --pane-header-start: calc(
-    var(--octant-window-chrome-leading-width, 148px) + var(--pane-title-start)
-  );
-}
-
-/* Native header padding must not cover the leading controls when navigation
-   is collapsed. Only the top-left pane shares that part of the title bar. */
-html[data-octant-native-host="true"] .shell--sidebar-collapsed .workspace-pane__header {
-  --pane-header-start: var(--octant-window-chrome-leading-width, 148px);
-}
-html[data-octant-native-host="true"]
-  .shell--sidebar-collapsed
-  .workspace-pane__header[data-header-kind="title"] {
-  --pane-header-start: calc(
-    var(--octant-window-chrome-leading-width, 148px) + var(--pane-title-start)
-  );
-}
-.shell--sidebar-collapsed
-  .workspace-split[data-orientation="horizontal"]
-  > :last-child
-  .workspace-pane__header {
-  --pane-header-start: var(--oct-space-3);
-}
-.shell--sidebar-collapsed
-  .workspace-split[data-orientation="vertical"]
-  > :last-child
-  .workspace-pane__header {
-  --pane-header-start: var(--oct-space-3);
-}
-.shell--sidebar-collapsed
-  .workspace-split[data-orientation="horizontal"]
-  > :last-child
-  .workspace-pane__header[data-header-kind="title"],
-.shell--sidebar-collapsed
-  .workspace-split[data-orientation="vertical"]
-  > :last-child
-  .workspace-pane__header[data-header-kind="title"] {
-  --pane-header-start: var(--pane-title-start);
+/* The window's controls stand over the pane at the sheet's top-left only. The
+   second pane of a split stands beside or under it, so it and everything in it
+   keep no room for them. */
+.workspace-split > :last-child {
+  --octant-window-controls-reach: 0px;
 }
 
 /* The grip is the pane's one drag handle: the environment mark, the title,

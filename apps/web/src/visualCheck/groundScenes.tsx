@@ -18,6 +18,7 @@ import { ENVIRONMENT_STRIP_WIDTH } from "../shell/rightUtilityDockModel";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
 import { usePrefersReducedMotion } from "../shell/useShellPresentation";
+import { WindowControls } from "../shell/WindowControls";
 import { AppBackdrop } from "../theme/AppBackdrop";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
@@ -28,6 +29,7 @@ import {
   SIDEBAR_THREADS,
   VISUAL_NOW,
 } from "./fixtures";
+import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 
 /**
  * The application ground under a slice of the shell: the sidebar column and
@@ -401,7 +403,7 @@ function hostGlass(ground: Ground): boolean {
 
 const PROFILE = { ...defaultShellSettings().userProfile, displayName: "Ada Lovelace" };
 
-function Sidebar(props: { readonly nativeHost: boolean; readonly coveredByWorkspace: boolean }) {
+function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
   const actions = {
     "new-code-thread": noop,
     inbox: noop,
@@ -415,7 +417,6 @@ function Sidebar(props: { readonly nativeHost: boolean; readonly coveredByWorksp
       backgroundCoveredByWorkspace={props.coveredByWorkspace}
       codeNavigation={{ actions }}
       inboxCount={3}
-      nativeHost={props.nativeHost}
       onAddFolder={noop}
       onOpenArchive={noop}
       onOpenNavigator={noop}
@@ -575,16 +576,12 @@ function GroundScene(props: {
         material={glass ? "translucent" : "opaque"}
         onCommitSidebarWidth={noop}
         onPreviewSidebarWidth={noop}
-        sidebar={
-          <Sidebar
-            coveredByWorkspace={behindEverything && resolved.coversSidebar}
-            nativeHost={props.ground.glass !== "off"}
-          />
-        }
+        sidebar={<Sidebar coveredByWorkspace={behindEverything && resolved.coversSidebar} />}
         sidebarResizable={false}
         sidebarVibrancyMode={accessibleTheme(props.ground).sidebarBackground.vibrancyMode}
         sidebarWidth={280}
         wideContextOpen={props.ground.environment === true}
+        windowControls={<WindowControls {...SHELL_WINDOW_CONTROLS} />}
         workspace={
           <Column
             ground={props.ground}

@@ -41,7 +41,7 @@ export function SidebarMore(props: SidebarMoreProps) {
             className="sidebar-rail__button window-no-drag"
           >
             <span aria-hidden="true" className="sidebar-rail__face">
-              <Ellipsis aria-hidden="true" size={20} />
+              <Ellipsis aria-hidden="true" size={18} />
             </span>
           </OctantMenuTrigger>
         </OctantTooltip>

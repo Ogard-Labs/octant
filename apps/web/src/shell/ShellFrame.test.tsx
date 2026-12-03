@@ -300,7 +300,7 @@ describe("ShellFrame", () => {
     expect(band).toContain("height: var(--oct-window-row-h);");
   });
 
-  it("puts the navigation sidebar ahead of the window chrome in tab order", () => {
+  it("moves focus through the window in reading order: its controls, the sidebar, the workspace's actions, the stage", () => {
     render(
       <ShellFrame
         chrome={
@@ -319,6 +319,7 @@ describe("ShellFrame", () => {
         }
         sidebarResizable={false}
         sidebarWidth={232}
+        windowControls={<button type="button">Hide sidebar</button>}
         wideContextOpen={false}
         workspace={
           <main>
@@ -329,7 +330,7 @@ describe("ShellFrame", () => {
     );
 
     const order = screen.getAllByRole("button").map((button) => button.textContent);
-    expect(order).toEqual(["New task", "Open bottom panel", "Send"]);
+    expect(order).toEqual(["Hide sidebar", "New task", "Open bottom panel", "Send"]);
   });
 
   it("owns one edge-to-edge landmark composition without an outer client frame", () => {
@@ -344,6 +345,7 @@ describe("ShellFrame", () => {
         sidebarResizable
         sidebarVibrancyMode="strong"
         sidebarWidth={244}
+        windowControls={<div aria-label="Window controls" role="group" />}
         wideContextOpen={false}
         workspace={<main>Workspace</main>}
       />,
@@ -359,12 +361,14 @@ describe("ShellFrame", () => {
       "--octant-sidebar-width": "244px",
     });
     expect(shell).not.toHaveAttribute("data-client-frame");
-    expect(shell?.children).toHaveLength(5);
+    expect(shell?.children).toHaveLength(6);
     expect(shell?.children[0]).toHaveClass("shell-frame__title-band-drag");
-    expect(shell?.children[1]).toBe(screen.getByRole("complementary", { name: "Octant sidebar" }));
-    expect(shell?.children[2]).toHaveClass("shell-frame__sidebar-resize");
-    expect(shell?.children[3]).toBe(screen.getByRole("banner", { name: "Workspace actions" }));
-    expect(shell?.children[4]).toHaveClass("workspace-layer");
+    // After the drag layer, so each control subtracts itself from it.
+    expect(shell?.children[1]).toBe(screen.getByRole("group", { name: "Window controls" }));
+    expect(shell?.children[2]).toBe(screen.getByRole("complementary", { name: "Octant sidebar" }));
+    expect(shell?.children[3]).toHaveClass("shell-frame__sidebar-resize");
+    expect(shell?.children[4]).toBe(screen.getByRole("banner", { name: "Workspace actions" }));
+    expect(shell?.children[5]).toHaveClass("workspace-layer");
     expect(screen.getAllByRole("banner")).toHaveLength(1);
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });
@@ -642,8 +646,18 @@ describe("ShellFrame", () => {
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.sidebar\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*var\(--oct-toolbar-h\) auto 0 0;[^}]*box-shadow:\s*var\(--octant-shadow-overlay\);/,
     );
+    // Its inset counts from the window's top, so it is not placed in a grid row:
+    // in the second one the inset was added to the row and the drawer started
+    // 44px low, with the page's title left over it (seen at 600px, 2026-12-03).
+    expect(shellStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.sidebar\s*\{[^}]*grid-row:\s*auto;/,
+    );
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.window-chrome\s*\{[^}]*height:\s*var\(--oct-toolbar-h\);/,
+    );
+    // The window's controls keep their place in that row too, over the drawer's head.
+    expect(shellStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.window-controls\s*\{[^}]*height:\s*var\(--oct-toolbar-h\);/,
     );
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.workspace-layer\s*\{[\s\S]*grid-column:\s*1;/,

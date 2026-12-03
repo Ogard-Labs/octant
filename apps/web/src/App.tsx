@@ -125,6 +125,7 @@ import { ThreadPaneContainer } from "./app/ThreadPaneContainer";
 import { useStableActions } from "./app/useStableActions";
 import { PaneDockToolsContext, type PaneDockTools } from "./shell/PaneDockTools";
 import { WindowChromeContainer } from "./app/WindowChromeContainer";
+import { WindowControlsContainer } from "./app/WindowControlsContainer";
 import { ZenContainer } from "./app/ZenContainer";
 import {
   decodeChatAttachmentId,
@@ -1597,9 +1598,10 @@ function LaunchedShell(
   // Presentation-only: whether the person hid the navigation sidebar. Kept in
   // local storage so a reload does not surprise them with it back.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readSidebarCollapsed(globalThis));
-  // Toggling unmounts the button that was activated, so a keyboard user would
-  // otherwise be dropped on the document body. Remember which control replaces
-  // it and focus that one once the new layout has rendered.
+  // Hiding or showing the sidebar can unmount what had focus (a row of the list,
+  // the phone drawer's own controls), and a keyboard user would be dropped on
+  // the document body. The window's one sidebar control takes the focus once
+  // the new layout has rendered; pressed itself, it already has it.
   const sidebarToggleFocusRef = useRef<"Hide sidebar" | "Show sidebar" | undefined>(undefined);
   // At phone width the sidebar is a drawer over the page. It opened on every
   // load and covered the whole screen with no way out but its own small hide
@@ -1621,8 +1623,7 @@ function LaunchedShell(
     !sidebarIsDrawer && !isNarrow && !sidebarCollapsed && railPresentation === "always";
   const setSidebarCollapsedPersistent = useCallback(
     (collapsed: boolean, options?: { readonly keepFocus?: boolean }) => {
-      // A keyboard shortcut leaves focus where it was (often the composer);
-      // only a clicked control that unmounts needs its replacement focused.
+      // A keyboard shortcut leaves focus where it was (often the composer).
       if (options?.keepFocus !== true) {
         sidebarToggleFocusRef.current = collapsed ? "Show sidebar" : "Hide sidebar";
       }
@@ -1670,9 +1671,12 @@ function LaunchedShell(
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
+      // The window's own controls stand over the page rather than in the
+      // drawer: closed by the press on Hide sidebar, the drawer was opened
+      // again by the same click on what had become Show sidebar.
       if (
         target.closest(
-          ".shell-frame > .sidebar, [role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox'], .octant-popover__popup, .octant-dialog__viewport, .octant-dialog__backdrop, [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
+          ".shell-frame > .sidebar, .window-controls, [role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox'], .octant-popover__popup, .octant-dialog__viewport, .octant-dialog__backdrop, [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
         ) !== null
       ) {
         return;
@@ -10269,19 +10273,21 @@ function LaunchedShell(
           {...(themeController.draft === undefined ? {} : { theme: themeController.draft })}
           chrome={
             <WindowChromeContainer
-              windowHistory={windowHistory}
               actions={actions}
-              activeMode={activeMode}
               activeSurface={activeSurface}
               dockAvailable={dockAvailable}
               dockPresentedOpen={dockPresentedOpen}
-              {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-              hostReservesTitlebarInset={hostReservesTitlebarInset}
               isNarrow={isNarrow}
               material={material}
+            />
+          }
+          windowControls={
+            <WindowControlsContainer
+              actions={actions}
+              activeMode={activeMode}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
-              sidebarRail={sidebarRail}
+              windowHistory={windowHistory}
               zenRecoveryNeeded={zen.recoveryNeeded}
             />
           }
@@ -10342,7 +10348,6 @@ function LaunchedShell(
               >
                 <SidebarContainer
                   zenEnabled={zen.enabled}
-                  windowHistory={windowHistory}
                   actions={actions}
                   {...(activeChatThreadId === undefined ? {} : { activeChatThreadId })}
                   {...(activeCodeThreadId === undefined ? {} : { activeCodeThreadId })}
@@ -10375,7 +10380,6 @@ function LaunchedShell(
                   federatedHostStates={federatedHostStates}
                   githubIssuesReadAvailable={githubIssuesReadAvailable}
                   {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                  hostReservesTitlebarInset={hostReservesTitlebarInset}
                   hosts={hosts}
                   imageLibraryAvailable={imageGenerationClient !== undefined}
                   inboxCount={inboxCount}
@@ -10392,7 +10396,6 @@ function LaunchedShell(
                   projects={projectController.projects}
                   resolvedSidebarBackground={resolvedSidebarBackground}
                   setEnvironmentSelection={setEnvironmentSelection}
-                  setSidebarCollapsed={setSidebarCollapsedPersistent}
                   setSidebarFilterQuery={setSidebarFilterQuery}
                   settings={presentedShellSettings ?? controller.settings}
                   shellBackdropCoversSidebar={shellBackdropCoversSidebar}

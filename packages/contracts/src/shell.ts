@@ -147,11 +147,14 @@ export const MAX_CONTEXT_SIDEBAR_WIDTH = 960;
 export const NATIVE_HIDDEN_INSET_TITLEBAR_HEIGHT = 24;
 
 /**
- * Horizontal reserve for macOS traffic lights in the native leading row.
- * Shared by the sidebar and the collapsed-sidebar chrome so Show sidebar sits
- * where Hide sidebar was, rather than jumping after a wider spacer.
+ * Where the window's own controls start under macOS `hiddenInset`: the design
+ * draws the traffic lights from x 19 to x 71 and the first control (Hide
+ * sidebar) 9px after them. One reserve for one cluster, at the same place
+ * whether the sidebar is open or hidden. Where a packaged window really draws
+ * its lights is not stated anywhere in this repository: read it there before
+ * this number is relied on.
  */
-export const NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH = 74;
+export const NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH = 80;
 export const MIN_SPLIT_RATIO = 0.2;
 export const MAX_SPLIT_RATIO = 0.8;
 

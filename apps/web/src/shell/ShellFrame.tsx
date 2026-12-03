@@ -20,7 +20,14 @@ import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 
 export interface ShellFrameProps {
   readonly children?: ReactNode;
+  /** The open surface's actions, at the sheet's top-right corner. */
   readonly chrome: ReactNode;
+  /**
+   * The window's own controls, at its top-left corner in both sidebar states.
+   * The shell holds them rather than the sidebar or the sheet, so neither
+   * moves them.
+   */
+  readonly windowControls?: ReactNode;
   readonly contextSidebarWidth: number;
   readonly material: ResolvedSidebarMaterial;
   readonly onCommitSidebarWidth: (width: number) => void;
@@ -369,6 +376,9 @@ export function ShellFrame(props: ShellFrameProps) {
             />
             {props.backdrop}
             {props.welcomeGround}
+            {/* Placed by the window, not by the grid, so this order is the focus
+                order: the window's controls, the rail, the list, the stage. */}
+            {props.windowControls}
             {props.sidebarCollapsed && props.sidebarRail !== true ? null : props.sidebar}
             {/*
               One element through a drag that hides or shows the sidebar: a
@@ -398,9 +408,8 @@ export function ShellFrame(props: ShellFrameProps) {
             ) : null}
             {/*
               The chrome is placed by the grid and stacked by z-index, so where
-              it sits in the document only decides tab order. After the sidebar,
-              the first Tab stop on load is the left-hand navigation rather than
-              the window controls at the right edge.
+              it sits in the document only decides tab order: after the sidebar,
+              because it stands at the sheet's far corner.
             */}
             {props.chrome}
             <div

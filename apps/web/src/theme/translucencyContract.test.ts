@@ -313,7 +313,13 @@ describe("window glass", () => {
     const softened = String.raw`html:not\(([^)]*)\):is\(\s*:has\(\.octant-sheet__popup\[data-open\]\),\s*\[data-octant-native-host="true"\]:has\(\.octant-dialog__popup\[data-open\]\)\s*\)\s*\.shell-frame\s*>\s*:is\(([^)]*)\)\s*\{([^}]*)\}`;
     const modalFade = new RegExp(String.raw`\n${softened}`).exec(css);
     // The content layers blur past reading; the ground and frame stay.
-    for (const layer of [".sidebar-rail", ".sidebar", ".window-chrome", ".workspace-layer"]) {
+    for (const layer of [
+      ".window-controls",
+      ".sidebar-rail",
+      ".sidebar",
+      ".window-chrome",
+      ".workspace-layer",
+    ]) {
       expect(modalFade?.[2]).toContain(layer);
     }
     expect(Number(/blur\((\d+)px\)/.exec(modalFade?.[3] ?? "")?.[1])).toBeGreaterThanOrEqual(4);
