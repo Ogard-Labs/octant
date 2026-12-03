@@ -181,11 +181,14 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 const EMPTY_LINEAGE_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
 
@@ -1024,7 +1027,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
               The row stands in the same place in every arrangement: when the
               Project tree moved it into its heading, pressing the switch threw
               the switch itself 62px left and 20px down from under the pointer. */}
-            {listTools}
+            {listTools === null ? null : <SidebarHeadScope>{listTools}</SidebarHeadScope>}
             {showPinSlot ? <SidebarRowDropSlot label="Pinned" zone="pinned" /> : null}
             <OctantDialogPresence>
               {projectViewEditor === undefined || projectViewState === undefined ? null : (
@@ -1845,6 +1848,31 @@ function ActivityThreadList(props: {
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Hands the list's own controls, the Project scope and the view button, up into
+ * the second row of the sidebar's head when the list stands in a sidebar that
+ * has one, and leaves them at the list's start otherwise (a list drawn alone).
+ * The slot is looked for before the first paint, so the controls are never seen
+ * in one place and then in the other.
+ */
+function SidebarHeadScope(props: { readonly children: ReactNode }) {
+  const anchor = useRef<HTMLDivElement>(null);
+  const [slot, setSlot] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    setSlot(
+      anchor.current
+        ?.closest("[data-octant-sidebar]")
+        ?.querySelector("[data-octant-sidebar-scope]") ?? null,
+    );
+  }, []);
+  if (slot !== null) return createPortal(props.children, slot);
+  return (
+    <div className="project-nav__toolbar-home" ref={anchor}>
+      {props.children}
     </div>
   );
 }

@@ -1652,22 +1652,21 @@ describe("the public-block visual language", () => {
     });
   });
 
-  it("never lets the sidebar header's mode tray shrink under its action buttons", () => {
-    // jsdom has no layout, so the rule is pinned in the CSS. The tray shrank to
-    // 38px in a 220-236px sidebar while Home, Search, New, Hide and history
-    // kept their width, and Code painted 18px under Home. The row must wrap
-    // the actions below a tray that keeps its own width instead.
+  it("never lets the list's head shrink its mode switch or lose a row to a long list", () => {
+    // jsdom has no layout, so the rule is pinned in the CSS. The tray once
+    // shrank to 38px in a 220-236px sidebar and Code painted under its
+    // neighbour. In the two-row head the switch keeps its own width at the end
+    // of the second row and the Project scope beside it gives way.
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rule = (selector: string) =>
       shell.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-    expect(rule("\\.sidebar__chrome")).toMatch(/flex-wrap:\s*wrap/);
-    const tray = rule("\\.sidebar__chrome \\.modeswitch");
-    expect(tray).toMatch(/flex:\s*1 0 auto/);
-    expect(tray).toMatch(/min-width:\s*min-content/);
-    // The row sits in a scrolling column: a long thread list shrank it to its
-    // min-height and left the wrapped second row of buttons under the list.
-    expect(rule("\\.sidebar__chrome")).toMatch(/flex:\s*0 0 auto/);
+    expect(rule("\\.sidebar__head-scope > \\.modeswitch")).toMatch(/flex:\s*none/);
+    expect(rule("\\.sidebar__head-scope \\.mode-trigger")).toMatch(/flex:\s*none/);
+    expect(rule("\\.sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
+    // The head sits in a scrolling column: a long thread list must not shrink
+    // it under its two rows.
+    expect(rule("\\.sidebar__head")).toMatch(/flex:\s*0 0 auto/);
   });
 
   it("lets the Review tool's heads wrap instead of overlapping or clipping at the dock's 280px minimum", () => {

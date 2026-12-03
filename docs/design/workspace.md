@@ -3826,10 +3826,12 @@ row's end; a browser has no such key and names none), Usage, Providers and
 Customize sidebar, then the destinations that wait in it, then Navigator,
 Archive, Zen desk and the tour. It opens beside the rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
-row’s leading edge. Search is a compact in-place filter for the current mode's visible
-threads: the header's Search icon opens a Filter threads field under the
-header, Escape or its close control clears and hides it, and Settings ›
-Sidebar › Thread filter can keep the field always shown. Enter in the field
+row’s leading edge. Search is an in-place filter for the current mode's visible
+threads: the Filter threads field is the first control of the list's head and is
+always shown, and Escape empties it. The setting that once chose between an icon
+and a field (`sidebarSearchPresentation`) stays in the stored settings and is no
+longer read, because removing it would change what a stored settings event
+decodes to; its Settings row is gone. Enter in the field
 hands its text to the command-style overlay; the overlay also stays in the
 command palette. The overlay searches every mode at once by default, with an
 All, Chat, Work, and Code filter under its field, through the host's search
@@ -3944,8 +3946,9 @@ outlined at icon size in the icons' muted ink, on the rail's own 32px face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
-maintainer request, 2026-11-25). The sidebar keeps its header (modes, search, new
-thread), the Project list with its view, filter, and Activity controls, and the
+maintainer request, 2026-11-25). The sidebar keeps its two-row head (the filter
+field and New thread; then the Project scope, the view-and-filter control and the
+mode switch, [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the
 threads; its profile row is not drawn beside the rail, whose account face is
 the same control, so nothing is offered twice. Rail icons are 20px on a 32px face,
 larger than the 16px of a row's icon, which has a label beside it: at 16px the rail

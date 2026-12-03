@@ -3560,29 +3560,6 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               />
             </SettingRow>
           ) : null}
-          {isAvailable("sidebar-search") ? (
-            <SettingRow
-              description="A filter icon, or a filter that is always visible."
-              focused={focusedSetting === settingId("sidebar-search")}
-              label="Thread filter"
-              scope="app"
-              settingId="sidebar-search"
-            >
-              <OctantToggleGroup<ShellSettings["sidebarSearchPresentation"]>
-                aria-label="Thread filter"
-                onValueChange={(value) => {
-                  const selected = value[0];
-                  if (selected !== undefined) {
-                    props.onSettingsChange({ sidebarSearchPresentation: selected });
-                  }
-                }}
-                value={[props.settings.sidebarSearchPresentation]}
-              >
-                <OctantToggleGroupItem value="icon">Icon</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="field">Always shown</OctantToggleGroupItem>
-              </OctantToggleGroup>
-            </SettingRow>
-          ) : null}
           {isAvailable("sidebar-collapsed") ? (
             <SettingRow
               description="A narrow column of destinations beside the sidebar, only when the sidebar is hidden, or never."

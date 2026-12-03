@@ -41,9 +41,23 @@ describe("the shell's edges and gaps", () => {
     for (const selector of [".window-chrome__trailing", ".dock-tool-buttons"]) {
       expect(rule(shell, selector), selector).toMatch(/gap:\s*var\(--oct-space-1\)/);
     }
-    expect(rule(shell, ".sidebar__chrome-actions,\n.sidebar__primary-actions")).toMatch(
-      /gap:\s*var\(--oct-space-1\)/,
-    );
+    expect(rule(shell, ".sidebar__primary-actions")).toMatch(/gap:\s*var\(--oct-space-1\)/);
+  });
+
+  it("draws the list's head as two rows: 36px for the filter field and New thread, 32px for the scope and the mode switch", () => {
+    const row = rule(shell, ".sidebar__head-row");
+    expect(row).toMatch(/min-height:\s*36px/);
+    expect(row).toMatch(/gap:\s*var\(--oct-space-1\)/);
+    expect(rule(shell, ".sidebar__head-scope")).toMatch(/min-height:\s*var\(--oct-nav-row-h\)/);
+    expect(octant).toMatch(/--oct-nav-row-h:\s*32px;/);
+    // The field and New thread are the head's 28px controls, and the field
+    // takes the room New thread leaves.
+    expect(rule(shell, ".sidebar-search__field")).toMatch(/height:\s*var\(--oct-rail-button-h\)/);
+    expect(rule(shell, ".sidebar-search")).toMatch(/flex:\s*1 1 0/);
+    // The list's own controls fill the second row up to the mode switch, which
+    // keeps its width at the row's end.
+    expect(rule(shell, ".sidebar__head-scope-slot")).toMatch(/flex:\s*1 1 0/);
+    expect(rule(shell, ".sidebar__head-scope > .modeswitch")).toMatch(/flex:\s*none/);
   });
 
   it("collapses an empty Project slot so it adds no second gap between controls", () => {

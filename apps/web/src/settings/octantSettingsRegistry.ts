@@ -513,12 +513,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "sidebar count tiles inbox running review done today cards counts",
         },
         {
-          id: settingId("sidebar-search"),
-          label: "Thread filter",
-          scope: "app",
-          keywords: "sidebar search filter field icon always shown threads find",
-        },
-        {
           id: settingId("sidebar-collapsed"),
           label: "When collapsed",
           scope: "app",

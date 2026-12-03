@@ -151,20 +151,4 @@ describe("ModeSwitcher", () => {
     expect(screen.getByText("Code")).toBeVisible();
     expect(screen.getByText("Octant")).toBeVisible();
   });
-
-  it("places optional chrome actions beside the mode switcher", () => {
-    render(
-      <ModeSwitcher
-        actions={<button type="button">Search</button>}
-        activeMode="code"
-        modes={["code", "chat"]}
-        onSelectMode={vi.fn()}
-        presentation="buttons"
-      />,
-    );
-
-    const chrome = screen.getByRole("group", { name: "Workspace mode" }).parentElement;
-    expect(chrome).toHaveClass("sidebar__chrome");
-    expect(chrome).toContainElement(screen.getByRole("button", { name: "Search" }));
-  });
 });

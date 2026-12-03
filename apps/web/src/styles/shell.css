@@ -1233,80 +1233,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   overflow-x: hidden;
 }
 
-/* The list's head stands on the ground, not on the sheet, so it keeps the 44px
-   toolbar. */
-.sidebar__chrome {
-  display: flex;
-  /* The content column scrolls, so a long thread list would otherwise shrink
-     the row to its min-height while a wrapped second row of actions
-     overflowed it and sat under the list. */
-  flex: 0 0 auto;
-  min-height: var(--oct-toolbar-h);
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--oct-space-1);
-  /* The 32px tray row sits centred in the toolbar, and keeps that
-     centreline when the actions wrap to a second row beneath it. */
-  padding-block: calc((var(--oct-toolbar-h) - 32px) / 2);
-  min-width: 0;
-}
-
-/* The row holds the mode tray, Search and New thread (and Home with no rail)
-   with room to spare, so its first and last glyphs stand on the rows' icon
-   column and right edge: a 16px glyph sits 6px inside its button, and seen in
-   the real window both stood that 6px outside the grid. One rule for every
-   host: while a browser's row also held Hide sidebar, Back and Forward it was
-   full and kept the 6px, and a Mac window entering full screen would have
-   moved the row by it. */
-.sidebar__chrome {
-  padding-inline: calc(var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
-}
-
-/* The header names the app on the same 12px inset every row icon keeps, so
-   "Octant" heads the icon column. The system trigger keeps its compact 4px
-   padding for the narrowest sidebar; this row has the room. */
-.sidebar__chrome .mode-trigger {
-  padding-inline: var(--oct-nav-inset);
-}
-
-/* Both presentations fill the row so the action icons keep to its far edge.
-   The name shrinks (it ellipsizes) and never forces a wrap: a zero basis keeps
-   it out of the wrap decision. */
-.sidebar__chrome .mode-trigger,
-.sidebar__chrome .mode-switcher__solo {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-/* The icon tray cannot shrink, so it keeps its own width and the actions wrap
-   below it when the row is too narrow for both. Shrinking the tray let Code
-   slide under Home in the narrowest sidebar (220px). */
-.sidebar__chrome .modeswitch {
-  flex: 1 0 auto;
-  min-width: min-content;
-}
-
-.sidebar__chrome > .sidebar__chrome-actions {
-  margin-left: auto;
-}
-
-.sidebar__chrome-actions .shell-icon-button {
-  width: var(--oct-rail-button-h);
-  min-width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-  min-height: var(--oct-rail-button-h);
-}
-
-.sidebar__chrome-actions,
 .sidebar__primary-actions {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   gap: var(--oct-space-1);
-}
-
-.sidebar__primary-actions {
-  order: 2;
 }
 
 /* Space separates the navigation actions from the Project tree. A rule here
@@ -1507,16 +1438,81 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    otherwise grey marks carried a blue, an orange, a purple and a green one;
    the tile faces above keep their hue, where it is a fill and not a glyph. */
 
-/* The thread filter opens under the header when the Search icon asks for
-   it, or stays there when Settings › Sidebar keeps it shown. The input keeps
-   the field recipe; only its leading room for the glyph is set here. */
+/* The list's head: two rows on the ground. The first, 36px, finds and starts:
+   the filter field and New thread, from the rows' own left edge to their right
+   one. The second, 32px, says what the list shows: the Project scope and the
+   view control at its start, the mode switch at its end. Nothing in it comes or
+   goes with what the list holds, so the first row under it never moves. */
+.sidebar__head {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-width: 0;
+  margin-bottom: var(--oct-space-1);
+}
+
+.sidebar__head-row {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.sidebar__head-row > .sidebar__primary-actions {
+  margin-inline-start: auto;
+}
+
+.sidebar__head-row .shell-icon-button {
+  width: var(--oct-rail-button-h);
+  min-width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
+}
+
+.sidebar__head-scope {
+  min-height: var(--oct-nav-row-h);
+}
+
+.sidebar__head-scope-slot {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+}
+
+.sidebar__head-scope-slot > .project-nav__toolbar {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline-end: 0;
+}
+
+/* The switch keeps its own width at the row's end and the scope gives way: a
+   tray that shrank let Code slide under its neighbour in the narrowest sidebar
+   (220px). The dropdown's trigger names the mode and stands in the same place. */
+.sidebar__head-scope > .modeswitch {
+  flex: none;
+}
+
+.sidebar__head-scope .mode-trigger {
+  flex: none;
+}
+
+/* A list drawn outside a sidebar keeps its controls at its own start. */
+.project-nav__toolbar-home {
+  display: contents;
+}
+
+/* The thread filter is the head's field, always shown. The input keeps the
+   field recipe at the head's 28px control height; only its leading room for
+   the glyph is set here. */
 .sidebar-search {
   position: relative;
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
   align-items: center;
   gap: var(--oct-space-1);
-  margin-bottom: var(--oct-space-2);
 }
 
 .sidebar-search__icon {
@@ -1529,11 +1525,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar-search__field {
   flex: 1 1 auto;
   min-width: 0;
+  height: var(--oct-rail-button-h);
   padding-inline-start: calc(var(--oct-space-3) + 20px);
-}
-
-.sidebar-search__close {
-  flex: 0 0 auto;
 }
 
 /* Project views and the Projects/Activity switch share one row. */

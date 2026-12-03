@@ -1,7 +1,6 @@
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ModeSwitcherPresentation } from "@octant/contracts/shell";
 import { ChevronDown, CodeXml, FolderOpen, MessageSquare, type IconComponent } from "../ui/icons";
-import type { ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -25,7 +24,6 @@ export const modeIcons: Readonly<Record<OctantMode, IconComponent>> = {
 const SEPARATE_MODE_ORDER: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
 
 export interface ModeSwitcherProps {
-  readonly actions?: ReactNode;
   /** The server's active mode; Chat and Work both show as Work. */
   readonly activeMode: OctantMode;
   /** The server modes Settings leaves enabled. */
@@ -73,13 +71,7 @@ export function ModeSwitcher(props: ModeSwitcherProps) {
         <span className="mode-switcher__context">{modeLabels[activeMode]}</span>
       </p>
     );
-    if (props.actions === undefined) return switcher;
-    return (
-      <div className="sidebar__chrome">
-        {switcher}
-        <div className="sidebar__chrome-actions">{props.actions}</div>
-      </div>
-    );
+    return switcher;
   }
 
   const switcher =
@@ -135,13 +127,7 @@ export function ModeSwitcher(props: ModeSwitcherProps) {
       />
     );
 
-  if (props.actions === undefined) return switcher;
-  return (
-    <div className="sidebar__chrome">
-      {switcher}
-      <div className="sidebar__chrome-actions">{props.actions}</div>
-    </div>
-  );
+  return switcher;
 }
 
 /**

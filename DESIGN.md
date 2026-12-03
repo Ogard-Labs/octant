@@ -822,7 +822,7 @@ token.
 | 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                    |
 | 36     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                      |
 | 40     | `--oct-window-row-h`                                                                                 | The window row: the sheet's inset and one header, where the rail, the list and every pane body start                                |
-| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: the list's head, Settings, the design studio, the one row of a window 680px wide or narrower     |
+| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                      |
 | 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                               |
 
 Recipe heights are rem rounded to a whole 2px (`h-[round(2rem,2px)]` is 28
@@ -1101,14 +1101,14 @@ Geometry lives in `shell.css` and
 the tokens in `octant.css`; what each region holds is in
 [Workspace: Presentation](docs/design/workspace.md#presentation).
 
-| Token                 | Value                  | What it measures                                                                                                                     |
-| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `--octant-panel-gap`  | 4px (`--oct-space-1`)  | The sheet's inset from the window's right and bottom edges                                                                           |
-| `--oct-sheet-top`     | 2px                    | The sheet's inset from the window's top edge                                                                                         |
-| `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                                            |
-| `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                                    |
-| `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (the list's head, Settings, the design studio), and the one row of a window 680px wide or narrower |
-| `--oct-rail-w`        | 44px                   | The icon rail                                                                                                                        |
+| Token                 | Value                  | What it measures                                                                                                    |
+| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--octant-panel-gap`  | 4px (`--oct-space-1`)  | The sheet's inset from the window's right and bottom edges                                                          |
+| `--oct-sheet-top`     | 2px                    | The sheet's inset from the window's top edge                                                                        |
+| `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                           |
+| `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                   |
+| `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (Settings, the design studio), and the one row of a window 680px wide or narrower |
+| `--oct-rail-w`        | 44px                   | The icon rail                                                                                                       |
 
 _Why three numbers at the top._ One 44px token used to mean a header's height,
 where a pane starts and how far the window drags. With the sheet's top edge 2px
@@ -1294,6 +1294,19 @@ account (a 2px arc in ink 50% on an ink 12% track, the provider's mark at
 face holding their 24px avatar
 ([Workspace: Account face](docs/design/workspace.md#icon-rail-and-window-controls)).
 What the rail holds, in which order and in which state, is in the same section.
+
+**The list's head.** Two rows on the ground, from under the window row, as wide
+as the thread rows under them. The first is 36px and finds and starts: the
+Filter threads field (28px, always shown) and New thread, 4px after it; a
+sidebar with no rail beside it keeps Home before New thread, because the start
+screen has no row of its own. The second is 32px and says what the list shows:
+the Project scope with its chevron and the view-and-filter control at its start,
+which the list hands up into the row, and the mode switch at its end (the tray,
+or its trigger where the person chose the dropdown). With one mode there is no
+switch and nothing stands in its place. Nothing in the head comes or goes with
+what the list holds, so the first row under it does not move. It replaces a
+44px row that held the mode tray, a Search icon and New thread, with the filter
+opening under it and the scope starting the list.
 
 **New thread.** Mod+N by default and bindable; every New thread button shows
 the chord as a quiet key cap in its tooltip.

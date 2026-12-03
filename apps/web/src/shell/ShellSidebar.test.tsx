@@ -12,8 +12,8 @@ const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 
 /** The compose button in the sidebar's head. */
 function bandButton(name: string): HTMLElement {
-  const band = document.querySelector<HTMLElement>(".sidebar__chrome");
-  if (band === null) throw new Error("the sidebar band is missing");
+  const band = document.querySelector<HTMLElement>(".sidebar__head");
+  if (band === null) throw new Error("the list's head is missing");
   return within(band).getByRole("button", { name });
 }
 
@@ -152,7 +152,7 @@ describe("ShellSidebar", () => {
     expect(container.querySelector(".window-drag-region")).toBeNull();
     // A release build has no second name to give, so nothing is kept for it.
     expect(container.querySelector(".sidebar__application-identity")).toBeNull();
-    expect(container.querySelector(".sidebar__primary-actions")).toContainElement(
+    expect(container.querySelector(".sidebar__head")).toContainElement(
       screen.getByRole("button", { name: "Search" }),
     );
   });
@@ -453,8 +453,9 @@ describe("ShellSidebar", () => {
       // of the places their own row leads to.
       const profile = screen.getByRole("button", { name: "Account menu, Set your name" });
 
-      expect(modes.compareDocumentPosition(search)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(search.compareDocumentPosition(projects)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      // The head's first row finds and starts; the mode switch ends its second.
+      expect(search.compareDocumentPosition(modes)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(modes.compareDocumentPosition(projects)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(projects.compareDocumentPosition(profile)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(container.querySelector(".sidebar__utility--filled")).toBeNull();
       expect(search).toHaveClass("shell-icon-button");
@@ -486,7 +487,9 @@ describe("ShellSidebar", () => {
 
     expect(screen.queryByRole("group", { name: "Workspace mode" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Workspace mode, Code" })).not.toBeInTheDocument();
-    expect(screen.getByText("Code")).toBeVisible();
+    // With one mode there is nothing to switch, so the head draws no switch and
+    // no label in its place.
+    expect(screen.queryByText("Code")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Chat" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Work" })).not.toBeInTheDocument();
   });
@@ -536,7 +539,7 @@ describe("ShellSidebar", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("puts Search and New chat in the header and the Projects/Activity switch over the list", () => {
+  it("puts Search and New chat on the head's first row and the list's view control on its second", () => {
     window.localStorage.clear();
     const newChat = vi.fn();
     const { container } = render(
@@ -565,7 +568,7 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    const chrome = container.querySelector(".sidebar__chrome");
+    const chrome = container.querySelector(".sidebar__head");
     const search = screen.getByRole("button", { name: "Search" });
     const create = bandButton("New chat");
     expect(chrome).toContainElement(search);
@@ -576,9 +579,14 @@ describe("ShellSidebar", () => {
     expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(1);
     fireEvent.click(create);
     expect(newChat).toHaveBeenCalledOnce();
-    // With no Project views to filter, the arrangement choice sits behind its own glyph.
+    // With no Project views to filter, the arrangement choice sits behind its
+    // own glyph. The list hands it up into the head's second row, before the
+    // mode switch, so the list itself starts with its rows.
     const listView = screen.getByRole("button", { name: "Thread list view" });
-    expect(chrome).not.toContainElement(listView);
+    expect(container.querySelector(".sidebar__head-scope-slot")).toContainElement(listView);
+    expect(
+      listView.compareDocumentPosition(screen.getByRole("group", { name: "Workspace mode" })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("offers no Projects/Activity switch before there is a Project or thread to arrange", () => {
@@ -715,7 +723,7 @@ describe("ShellSidebar", () => {
     }
   });
 
-  it("opens the thread filter from Search, and keeps it shown when Settings asks", async () => {
+  it("always shows the thread filter at the head, whatever the stored presentation says", async () => {
     const user = userEvent.setup();
     const onQueryChange = vi.fn();
     const onOpenSearch = vi.fn();
@@ -735,22 +743,27 @@ describe("ShellSidebar", () => {
     );
     const { rerender } = render(sidebar(defaultShellSettings()));
 
-    expect(screen.queryByRole("searchbox", { name: "Filter threads" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Search" }));
+    // The field is the head's first control; no icon opens or closes it.
     const field = screen.getByRole("searchbox", { name: "Filter threads" });
-    expect(field).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Search" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close search" })).not.toBeInTheDocument();
     await user.type(field, "p");
     expect(onQueryChange).toHaveBeenLastCalledWith("p");
+    // Escape empties a filter and leaves the field where it is.
+    rerender(sidebar(defaultShellSettings(), "plan"));
+    field.focus();
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("searchbox", { name: "Filter threads" })).not.toBeInTheDocument();
     expect(onQueryChange).toHaveBeenLastCalledWith("");
-    expect(screen.getByRole("button", { name: "Search" })).toHaveFocus();
-    // The command overlay stays on its own shortcut; the icon now filters in place.
+    expect(screen.getByRole("searchbox", { name: "Filter threads" })).toHaveFocus();
+    // The command overlay stays on its own shortcut.
     expect(onOpenSearch).not.toHaveBeenCalled();
 
-    rerender(sidebar({ ...defaultShellSettings(), sidebarSearchPresentation: "field" }, "plan"));
-    expect(screen.getByRole("searchbox", { name: "Filter threads" })).toHaveValue("plan");
-    expect(screen.queryByRole("button", { name: "Search" })).not.toBeInTheDocument();
+    // The setting that once chose between an icon and a field is stored still
+    // and read no more.
+    for (const sidebarSearchPresentation of ["icon", "field"] as const) {
+      rerender(sidebar({ ...defaultShellSettings(), sidebarSearchPresentation }, "plan"));
+      expect(screen.getByRole("searchbox", { name: "Filter threads" })).toHaveValue("plan");
+    }
   });
 
   it("offers the environments filter once at least two hosts are known", async () => {
