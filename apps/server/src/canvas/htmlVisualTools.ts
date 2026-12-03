@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
 import type {
@@ -89,7 +89,21 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
         };
       }
       try {
-        const content = await readFile(resolved, "utf8");
+        const [canonicalRoot, canonicalFile] = await Promise.all([
+          realpath(root),
+          realpath(resolved),
+        ]);
+        if (
+          canonicalFile !== canonicalRoot &&
+          !canonicalFile.startsWith(`${canonicalRoot}${path.sep}`)
+        ) {
+          return {
+            ok: false,
+            error: "invalid-input",
+            message: "path must stay inside this thread's workspace folder.",
+          };
+        }
+        const content = await readFile(canonicalFile, "utf8");
         if (content.trim().length === 0 || Buffer.byteLength(content, "utf8") > MAX_HTML_BYTES) {
           return {
             ok: false,

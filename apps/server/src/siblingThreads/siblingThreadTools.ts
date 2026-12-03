@@ -1520,6 +1520,10 @@ export function createThreadsTools(input: {
         if (posture === "plan" && !isReadOnlySubAction) {
           return policy(`Plan mode is read-only; operation "${operation}" is refused.`);
         }
+        if (operation === "attach") {
+          const sendGrantRefusal = profileRefusal(THREADS_TOOL_SEND_ALLOWLIST_ENTRY);
+          if (sendGrantRefusal !== undefined) return policy(sendGrantRefusal);
+        }
         const isContentReadLifecycle =
           (operation === "queue" && (fields.action === "list" || fields.action === "read")) ||
           (operation === "pending-requests" &&
@@ -1570,6 +1574,8 @@ export function createThreadsTools(input: {
         ) {
           const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
           if (profile !== undefined) return policy(profile);
+          const sendGrantRefusal = profileRefusal(THREADS_TOOL_SEND_ALLOWLIST_ENTRY);
+          if (sendGrantRefusal !== undefined) return policy(sendGrantRefusal);
           const posture = currentPosture();
           if (posture === "plan") return policy(PLAN_REFUSAL);
           if (typeof fields.message !== "string" || fields.message.trim().length === 0) {

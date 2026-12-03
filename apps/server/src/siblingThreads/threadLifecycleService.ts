@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   AggregateVersion,
@@ -362,9 +362,6 @@ export function createCodeThreadLifecyclePort(
       );
       if (gate !== undefined) return gate;
 
-      if (input.outputSchema !== undefined) {
-        deps.structuredOutputs?.expect(String(target.id), input.outputSchema);
-      }
       const promptText =
         input.outputSchema === undefined
           ? input.message
@@ -407,9 +404,16 @@ export function createCodeThreadLifecyclePort(
         });
       }
 
+      const prompt = await deps.stagePrompt(input.windowId, target.id, promptText);
+      const previousStructuredOutput =
+        input.outputSchema !== undefined
+          ? deps.structuredOutputs?.read(String(target.id))
+          : undefined;
+      if (input.outputSchema !== undefined) {
+        deps.structuredOutputs?.expect(String(target.id), input.outputSchema);
+      }
       let started: CodeOperationResult;
       try {
-        const prompt = await deps.stagePrompt(input.windowId, target.id, promptText);
         // Requesting structured output adds `octant_submit_output` to the target
         // thread's tool catalog. Pass `toolCatalogHandoff: true` when reusing
         // prior context so immutable-catalog providers (e.g. Codex) perform an
@@ -429,13 +433,13 @@ export function createCodeThreadLifecyclePort(
         });
       } catch (error) {
         if (input.outputSchema !== undefined) {
-          deps.structuredOutputs?.clear(String(target.id));
+          deps.structuredOutputs?.restore(String(target.id), previousStructuredOutput);
         }
         throw error;
       }
       if (started.kind === "operation-failed") {
         if (input.outputSchema !== undefined) {
-          deps.structuredOutputs?.clear(String(target.id));
+          deps.structuredOutputs?.restore(String(target.id), previousStructuredOutput);
         }
         // When mode is auto and a turn is already active, fall back to enqueueing
         // unless freshContext or outputSchema was requested (queued messages do not
@@ -958,6 +962,12 @@ export function createCodeThreadLifecyclePort(
       const root = checkout?.path ?? deps.readProjectRoot(target.projectId);
       if (root === undefined) return fail("workspace-unavailable");
       const resolvedRoot = path.resolve(root);
+      let canonicalRoot: string;
+      try {
+        canonicalRoot = await realpath(resolvedRoot);
+      } catch {
+        return fail("workspace-unavailable");
+      }
       const attached: Array<{
         readonly path: string;
         readonly bytes: number;
@@ -974,13 +984,23 @@ export function createCodeThreadLifecyclePort(
           );
         }
         try {
-          const info = await stat(candidate);
+          const canonicalCandidate = await realpath(candidate);
+          if (
+            canonicalCandidate !== canonicalRoot &&
+            !canonicalCandidate.startsWith(`${canonicalRoot}${path.sep}`)
+          ) {
+            return fail(
+              "path-outside-workspace",
+              `Path "${rawPath}" is outside this thread's workspace.`,
+            );
+          }
+          const info = await stat(canonicalCandidate);
           if (!info.isFile() || info.size > MAX_ATTACHMENT_BYTES) {
             return fail("invalid-attachment", `File "${rawPath}" is unreadable or exceeds 10 MiB.`);
           }
-          const bytes = await readFile(candidate);
+          const bytes = await readFile(canonicalCandidate);
           attached.push({
-            path: path.relative(resolvedRoot, candidate),
+            path: path.relative(canonicalRoot, canonicalCandidate),
             bytes: bytes.byteLength,
           });
         } catch {
@@ -992,7 +1012,7 @@ export function createCodeThreadLifecyclePort(
         ...attached.map((entry) => `- ${entry.path} (${entry.bytes} bytes)`),
       ].join("\n");
       const prompt = await deps.stagePrompt(input.windowId, target.id, note);
-      await deps.executeCodeOperation(input.windowId, {
+      const started = await deps.executeCodeOperation(input.windowId, {
         kind: "start-provider-turn",
         operationId: decodeCodeOperationId(deps.uuid()),
         threadId: target.id,
@@ -1000,6 +1020,9 @@ export function createCodeThreadLifecyclePort(
         sessionId: decodeProviderSessionId(deps.uuid()),
         prompt,
       });
+      if (started.kind === "operation-failed") {
+        return fail(started.failure.category, started.failure.message);
+      }
       void signal;
       return ok({
         status: "attached",

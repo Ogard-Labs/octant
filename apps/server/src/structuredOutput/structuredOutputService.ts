@@ -309,6 +309,14 @@ export class StructuredOutputStore {
       : { submitted: false };
   }
 
+  restore(targetId: string, previous: StoredStructuredOutput | undefined): void {
+    if (previous === undefined) {
+      this.#entries.delete(targetId);
+      return;
+    }
+    this.#entries.set(targetId, previous);
+  }
+
   clear(targetId: string): void {
     this.#entries.delete(targetId);
     this.#waiters.delete(targetId);

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_THEME_SETTINGS,
@@ -488,5 +491,39 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       }),
     ).toMatchObject({ isError: false, result: { status: "rendered", canvasId: "canvas-1" } });
     expect(renderInlineHtml).toHaveBeenCalledTimes(1);
+
+    // File reads resolve symlinks and refuse any .html link pointing outside workspaceRoot.
+    const wsDir = mkdtempSync(path.join(tmpdir(), "octant-html-ws-"));
+    const outsideDir = mkdtempSync(path.join(tmpdir(), "octant-html-out-"));
+    try {
+      writeFileSync(path.join(wsDir, "chart.html"), "<div>Safe</div>", "utf8");
+      writeFileSync(path.join(outsideDir, "secret.html"), "<div>Outside</div>", "utf8");
+      symlinkSync(path.join(outsideDir, "secret.html"), path.join(wsDir, "leak.html"));
+      const fileTools = createHtmlVisualTools({
+        workspaceRoot: wsDir,
+        previewHtml: async ({ html, width, appearance }) => ({
+          status: "previewed",
+          width,
+          appearance,
+          contentHeight: html.length,
+        }),
+        renderInlineHtml,
+      });
+      expect(
+        await fileTools.execute({
+          name: HTML_VISUAL_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "preview", path: "chart.html" }),
+        }),
+      ).toMatchObject({ isError: false, result: { status: "previewed" } });
+      expect(
+        await fileTools.execute({
+          name: HTML_VISUAL_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "preview", path: "leak.html" }),
+        }),
+      ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+    } finally {
+      rmSync(wsDir, { recursive: true, force: true });
+      rmSync(outsideDir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -1127,6 +1127,9 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       });
       expect(outputs.hasExpectedSchema(String(threadId))).toBe(true);
 
+      // When a target already has an active structured-output expectation and waiter,
+      // a refused second send restores the original expectation instead of clearing it.
+      const originalWait = outputs.waitForOutput(String(threadId), 1_000);
       failTurnStart = true;
       expect(
         await run({
@@ -1134,10 +1137,108 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
           reference: `${String(threadId)}@${String(projectId)}`,
           message: "Busy target",
           mode: "auto",
-          outputSchema: { type: "object" },
+          outputSchema: { type: "object", required: ["other"] },
+        }),
+      ).toMatchObject({ isError: true, result: { error: "conflict" } });
+      expect(outputs.submit(String(threadId), JSON.stringify({ ok: true }))).toMatchObject({
+        status: "accepted",
+      });
+      expect(await originalWait).toEqual({ submitted: true, output: { ok: true } });
+
+      // When a target had no prior expectation, a refused send leaves none behind.
+      outputs.clear(String(threadId));
+      failTurnStart = true;
+      expect(
+        await run({
+          operation: "send",
+          reference: `${String(threadId)}@${String(projectId)}`,
+          message: "Busy target without prior schema",
+          mode: "auto",
+          outputSchema: { type: "object", required: ["fresh"] },
         }),
       ).toMatchObject({ isError: true, result: { error: "conflict" } });
       expect(outputs.hasExpectedSchema(String(threadId))).toBe(false);
+
+      // A profile that allows octant_threads read-only (without octant_threads.send) refuses direct send and attach.
+      const readOnlyTools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service,
+        source,
+        callerThreadId: String(threadId),
+        toolConstraints: [SIBLING_THREADS_TOOL_NAME],
+        profileDisplayName: "Read-only",
+        readPosture: () => "full-access",
+        lifecycle,
+      });
+      expect(
+        await readOnlyTools.execute({
+          name: SIBLING_THREADS_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "send",
+            reference: `${String(threadId)}@${String(projectId)}`,
+            message: "Should be refused",
+          }),
+        }),
+      ).toMatchObject({ isError: true, result: { status: "refused", reason: "policy" } });
+      expect(
+        await readOnlyTools.execute({
+          name: SIBLING_THREADS_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "attach",
+            paths: ["note.txt"],
+          }),
+        }),
+      ).toMatchObject({ isError: true, result: { status: "refused", reason: "policy" } });
+
+      // attach propagates operation-failed instead of claiming success, and refuses symlinks escaping the workspace.
+      const attachWorkspace = mkdtempSync(join(tmpdir(), "octant-attach-ws-"));
+      const outsideDir = mkdtempSync(join(tmpdir(), "octant-attach-out-"));
+      try {
+        writeFileSync(join(attachWorkspace, "ok.txt"), "hello", "utf8");
+        writeFileSync(join(outsideDir, "secret.txt"), "top-secret", "utf8");
+        symlinkSync(join(outsideDir, "secret.txt"), join(attachWorkspace, "escape.txt"));
+        const attachLifecycle = createCodeThreadLifecyclePort({
+          uuid: () => "80000000-0000-4000-8000-000000000098",
+          clock: () => "2026-11-01T00:00:00.000Z",
+          readThread: (id) => (String(id) === String(threadId) ? callerThread : undefined),
+          listThreads: () => [callerThread],
+          readProjectRoot: () => attachWorkspace,
+          readCheckoutPath: async () => ({ path: attachWorkspace, branch: "main" }),
+          executeCodeCommand: async () =>
+            ({ kind: "thread-updated", thread: callerThread }) as never,
+          executeCodeOperation: async (_w, cmd) =>
+            ({
+              kind: "operation-failed",
+              operationId: cmd.operationId,
+              failure: { category: "conflict", message: "Target turn is already running." },
+            }) as never,
+          stagePrompt: async (_w, _t, text) => ({ text }) as never,
+          readTranscript: () => [],
+        });
+        expect(
+          await attachLifecycle.attach({
+            windowId,
+            callerThreadId: String(threadId),
+            posture: "full-access",
+            paths: ["escape.txt"],
+          }),
+        ).toMatchObject({ isError: true, result: { error: "path-outside-workspace" } });
+        expect(
+          await attachLifecycle.attach({
+            windowId,
+            callerThreadId: String(threadId),
+            posture: "full-access",
+            paths: ["ok.txt"],
+          }),
+        ).toMatchObject({
+          isError: true,
+          result: { error: "conflict", message: "Target turn is already running." },
+        });
+      } finally {
+        rmSync(attachWorkspace, { recursive: true, force: true });
+        rmSync(outsideDir, { recursive: true, force: true });
+      }
 
       // regenerate-title refuses BEFORE asking approval when no regenerator is wired.
       askApproval.mockClear();
