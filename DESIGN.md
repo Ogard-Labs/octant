@@ -2253,9 +2253,11 @@ Surface (measure 880px, or wide)
   the page.
 - The header stands over the page's scroller (`Surface`'s `header`), so it never has a
   fill and never moves: rows are cut where it ends and fade out over the 12px gap under
-  it ([Window frame](#window-frame)). Only a header inside a scroller of its own, on a
-  page outside the window's sheet, pins and takes the page's opaque colour once a row
-  passes beneath.
+  it ([Window frame](#window-frame)). Where the system draws scroll bars in the layout,
+  the header and the scroller both keep a bar's room at all times (10px for a thin bar),
+  so the header's edges stay on the content's and a page does not shift when it first
+  has enough to scroll. Only a header inside a scroller of its own, on a page outside
+  the window's sheet, pins and takes the page's opaque colour once a row passes beneath.
 - Back is a 28px ghost icon control at the leading edge.
 - A destination's cards are the card fill with no hairline, in two columns
   where the pane allows;

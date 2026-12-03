@@ -6043,34 +6043,43 @@ describe("App", () => {
       const pin = await within(rail).findByRole("button", { name: "Octant, unread" });
       pin.focus();
       await user.keyboard("{Enter}");
-      await waitFor(() =>
-        expect(codeApi.execute).toHaveBeenCalledWith(
-          expect.objectContaining({
-            kind: "open-code-project-conversation",
-            model: { providerInstanceId: observed.instanceId, modelId: allowed.id },
-          }),
-        ),
+      // Opening a pinned Project's conversation is three round trips and a
+      // render of the thread. On a loaded runner the first had not been asked
+      // for after the default second (2026-12-03), and under local load the
+      // thread's text had not arrived after another.
+      const slow = { timeout: 5_000 };
+      await waitFor(
+        () =>
+          expect(codeApi.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              kind: "open-code-project-conversation",
+              model: { providerInstanceId: observed.instanceId, modelId: allowed.id },
+            }),
+          ),
+        slow,
       );
-      const views = await screen.findByRole("navigation", { name: "Project views" });
-      await waitFor(() =>
-        expect(within(views).getByRole("button", { name: "Conversation" })).toHaveAttribute(
-          "aria-current",
-          "page",
-        ),
+      const views = await screen.findByRole("navigation", { name: "Project views" }, slow);
+      await waitFor(
+        () =>
+          expect(within(views).getByRole("button", { name: "Conversation" })).toHaveAttribute(
+            "aria-current",
+            "page",
+          ),
+        slow,
       );
       expect(
-        await screen.findByText("Retry coverage now includes interrupted downloads."),
+        await screen.findByText("Retry coverage now includes interrupted downloads.", {}, slow),
       ).toBeVisible();
-      await waitFor(() => expect(pin).toHaveAccessibleName("Octant"));
+      await waitFor(() => expect(pin).toHaveAccessibleName("Octant"), slow);
       expect(screen.getByText(/Needs you \(1\)/)).toBeVisible();
       await user.click(within(views).getByRole("button", { name: "Overview" }));
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByDisplayValue("Octant", {}, slow)).toBeVisible();
       await user.click(pin);
       expect(
-        await screen.findByText("Retry coverage now includes interrupted downloads."),
+        await screen.findByText("Retry coverage now includes interrupted downloads.", {}, slow),
       ).toBeVisible();
       await openSidebarProject(user, "Octant");
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByDisplayValue("Octant", {}, slow)).toBeVisible();
       expect(localStorage.getItem(key)).toBe("overview");
     } finally {
       localStorage.removeItem(key);
