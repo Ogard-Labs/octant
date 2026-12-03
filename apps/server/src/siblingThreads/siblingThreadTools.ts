@@ -1528,6 +1528,9 @@ export function createThreadsTools(input: {
           (operation === "queue" && (fields.action === "list" || fields.action === "read")) ||
           (operation === "pending-requests" &&
             (fields.action === "list" || fields.action === "read"));
+        const isMetadataReadLifecycle =
+          (operation === "configure" && fields.modelSelection === undefined) ||
+          (operation === "transfer" && fields.action === "status");
         const lifecycleRef = typeof fields.reference === "string" ? fields.reference : undefined;
         let admittedLifecycleRead:
           | {
@@ -1535,6 +1538,27 @@ export function createThreadsTools(input: {
               readonly connectorSource?: ConnectorHistoryHandoffSource;
             }
           | undefined;
+        if (
+          isMetadataReadLifecycle &&
+          lifecycleRef !== undefined &&
+          !isSelfReference(lifecycleRef)
+        ) {
+          const admitCandidateFn = input.service.admitSearchCandidate;
+          if (admitCandidateFn === undefined) {
+            return policy("Thread read authorization is unavailable.");
+          }
+          if (
+            !admitCandidateFn.call(input.service, {
+              callerThreadId,
+              source: input.source,
+              reference: lifecycleRef,
+              connectorHistory: input.connectorHistory,
+              signal,
+            })
+          ) {
+            return answered(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
+          }
+        }
         if (
           isContentReadLifecycle &&
           lifecycleRef !== undefined &&

@@ -2691,6 +2691,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                         },
                       }),
                   structuredOutputs: deps.structuredOutputs,
+                  recordExternalContentIngestion: (mark) =>
+                    externalContentIngestionStore.record(mark),
                   ...(askPerson === undefined
                     ? {}
                     : {
