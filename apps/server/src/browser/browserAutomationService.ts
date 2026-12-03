@@ -1980,6 +1980,7 @@ export class BrowserAutomationService {
         owned.refs !== undefined &&
         (input.request.kind === "navigate" ||
           input.request.kind.startsWith("tab-") ||
+          observed.tabChanged === true ||
           observed.url !== owned.refs.url)
       ) {
         owned.refs = undefined;

@@ -1390,15 +1390,42 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         return {};
       }
     }
-    if (SETTLING_ACTIONS.has(request.kind)) await settle(page);
-    if (owned !== undefined) await leaveUnapprovedLanding(page, owned.allowedOrigins);
+    let activePage = owned?.page ?? page;
+    const syncAdoptedActivePage = async (): Promise<void> => {
+      if (owned === undefined || owned.page === undefined || owned.page === activePage) return;
+      activePage = owned.page;
+      const adoptedTab = owned.tabs.find((tab) => tab.page === activePage);
+      await adoptedTab?.navigation.guardReady.catch(() => undefined);
+      await this.#leaveRecordedTab(owned, activePage);
+    };
+    if (activePage !== page) {
+      const adoptedTab = owned?.tabs.find((tab) => tab.page === activePage);
+      await adoptedTab?.navigation.guardReady.catch(() => undefined);
+      await this.#leaveRecordedTab(owned, activePage);
+    }
+    if (SETTLING_ACTIONS.has(request.kind)) {
+      await settle(activePage);
+      const beforeSettle = activePage;
+      await syncAdoptedActivePage();
+      if (activePage !== beforeSettle) await settle(activePage);
+    } else {
+      await syncAdoptedActivePage();
+    }
+    const tabChanged = activePage !== page;
+    if (owned !== undefined) await leaveUnapprovedLanding(activePage, owned.allowedOrigins);
     throwIfAborted(signal);
     if (request.kind === "snapshot") {
-      const snap = await this.#snapshot(page, owned?.protectCredentials ?? true, allowedOrigins);
+      const snap = await this.#snapshot(
+        activePage,
+        owned?.protectCredentials ?? true,
+        allowedOrigins,
+      );
       const includeParts = new Set(request.include ?? []);
-      if (!includeParts.has("screenshot") && !includeParts.has("text")) return snap;
+      if (!includeParts.has("screenshot") && !includeParts.has("text")) {
+        return tabChanged ? { ...snap, tabChanged: true } : snap;
+      }
       const extra = await this.#observe(
-        page,
+        activePage,
         owned?.protectCredentials ?? true,
         allowedOrigins,
         {
@@ -1415,12 +1442,16 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           : { screenshotDataUrl: extra.screenshotDataUrl }),
         ...(extra.extractedText === undefined ? {} : { extractedText: extra.extractedText }),
         ...(extra.viewport === undefined ? {} : { viewport: extra.viewport }),
+        ...(tabChanged ? { tabChanged: true } : {}),
       };
     }
-    if (request.kind === "audit") return this.#audit(page, request);
+    if (request.kind === "audit") {
+      const audited = await this.#audit(activePage, request);
+      return tabChanged ? { ...audited, tabChanged: true } : audited;
+    }
     const include = new Set(request.include ?? []);
     const observed = await this.#observe(
-      page,
+      activePage,
       owned?.protectCredentials ?? true,
       allowedOrigins,
       {
@@ -1430,11 +1461,12 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       },
       request.kind === "extract-text" ? request.target : undefined,
     );
-    if (recording !== undefined) return { ...observed, recording };
-    if (pageToolCall !== undefined) return { ...observed, pageToolCall };
-    if (request.kind !== "resize") return observed;
-    const emulation = await measureEmulation(page);
-    return emulation === undefined ? observed : { ...observed, emulation };
+    const withTabChange = tabChanged ? { ...observed, tabChanged: true } : observed;
+    if (recording !== undefined) return { ...withTabChange, recording };
+    if (pageToolCall !== undefined) return { ...withTabChange, pageToolCall };
+    if (request.kind !== "resize") return withTabChange;
+    const emulation = await measureEmulation(activePage);
+    return emulation === undefined ? withTabChange : { ...withTabChange, emulation };
   }
 
   /**

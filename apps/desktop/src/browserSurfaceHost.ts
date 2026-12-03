@@ -3497,11 +3497,24 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         const carriedDialogs = dialogs.length;
         const diagnosticsAtStart = owned.diagnosticSeq;
         let withheld = false;
+        const usingArmedAnswer =
+          request.dialog === undefined &&
+          request.kind !== "dialog" &&
+          owned.armedDialogAnswer !== undefined;
         const dialogAnswer =
           request.dialog ?? (request.kind === "dialog" ? undefined : owned.armedDialogAnswer);
         let releaseDialogs: () => Promise<void>;
         try {
-          releaseDialogs = await guardDialogs(contentsView(owned), dialogs, dialogAnswer);
+          releaseDialogs = await guardDialogs(
+            contentsView(owned),
+            dialogs,
+            dialogAnswer,
+            usingArmedAnswer
+              ? () => {
+                  owned.armedDialogAnswer = undefined;
+                }
+              : undefined,
+          );
         } catch (error) {
           // The action never began, so the `finally` below never runs: nothing
           // may be left reading the next hops as the person's.
@@ -3893,9 +3906,6 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             dropDiagnosticsAfter(owned, diagnosticsAtStart);
             return {};
           }
-          if (request.kind !== "dialog" && dialogs.length > carriedDialogs) {
-            owned.armedDialogAnswer = undefined;
-          }
           if (
             request.kind === "snapshot" ||
             request.kind === "navigate" ||
@@ -3924,6 +3934,9 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
           if (personNavigation) dropDiagnosticsAfter(owned, diagnosticsAtStart);
           throw error;
         } finally {
+          if (request.kind !== "dialog" && dialogs.length > carriedDialogs) {
+            owned.armedDialogAnswer = undefined;
+          }
           // Released before the surface is handed back, whatever the action did;
           // a page that went away with its tab has nothing left to detach.
           await releaseDialogs().catch(() => undefined);
@@ -6100,6 +6113,7 @@ async function guardDialogs(
   view: BrowserSurfaceViewPort,
   reports: DialogReport[],
   agentAnswer?: BrowserDialogAnswer,
+  onAnswerConsumed?: () => void,
 ): Promise<() => Promise<void>> {
   let stated = agentAnswer;
   const client = view.webContents.debugger;
@@ -6129,7 +6143,9 @@ async function guardDialogs(
     const type = dialogType(typeof opened.type === "string" ? opened.type : "alert");
     const message = typeof opened.message === "string" ? opened.message : "";
     const { promptText, ...decision } = answerBrowserDialog(type, message, stated);
+    const consumedStated = stated !== undefined;
     stated = undefined;
+    if (consumedStated) onAnswerConsumed?.();
     if (reports.length < 8) reports.push({ type, message: message.slice(0, 512), ...decision });
     void client
       .sendCommand("Page.handleJavaScriptDialog", {

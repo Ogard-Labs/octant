@@ -1934,4 +1934,48 @@ describe("headless scoped page script inspection", () => {
     expect(order.some((entry) => entry.startsWith("press:"))).toBe(true);
     await f.runtime.closeAll();
   });
+
+  it("observes the newly adopted popup tab and marks tabChanged when a click opens a popup", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, { ...policy, maxConcurrentTabs: 4 }, signal);
+    const opener = f.pages[0];
+    if (opener === undefined) throw new Error("No opener page");
+    await opener.goto("https://example.com/opener");
+
+    const popup = fakePage("popup");
+    await popup.goto("https://example.com/popup");
+    popup.evaluate = vi.fn(async (_expression: unknown, arg?: unknown) => {
+      if (
+        typeof arg === "object" &&
+        arg !== null &&
+        (arg as { mode?: string }).mode === "snapshot"
+      ) {
+        return {
+          mode: "snapshot",
+          snapshot: {
+            nodes: [{ kind: "element", role: "button", name: "Popup OK", ref: "e1", depth: 0 }],
+            refs: [{ ref: "e1", role: "button", name: "Popup OK", selector: "#ok", frames: [] }],
+            truncated: false,
+          },
+        } as never;
+      }
+      return false as never;
+    });
+    opener.click = vi.fn(async () => {
+      for (const listener of f.pageListeners) listener(popup);
+    });
+
+    const observed = await f.runtime.act(
+      firstId,
+      { kind: "click", target: "#open-popup", include: ["snapshot"] },
+      signal,
+    );
+    expect(observed.url).toBe("https://example.com/popup");
+    expect(observed.title).toBe("popup");
+    expect(observed.tabChanged).toBe(true);
+    expect(observed.snapshot).toContain("Popup OK");
+    expect(observed.snapshotRefs?.[0]?.name).toBe("Popup OK");
+    await f.runtime.closeAll();
+  });
 });

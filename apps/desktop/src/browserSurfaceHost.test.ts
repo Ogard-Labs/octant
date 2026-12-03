@@ -5840,6 +5840,71 @@ describe("the native execution owner boundary", () => {
       await host.closeAll();
     }
   });
+
+  it("consumes an armed one-shot dialog answer even when the action fails after the dialog fires", async () => {
+    const native = view();
+    const debuggerListeners = new Set<(...args: unknown[]) => void>();
+    Object.assign(native.webContents.debugger, {
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        if (event === "message") debuggerListeners.add(listener);
+      }),
+      removeListener: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        if (event === "message") debuggerListeners.delete(listener);
+      }),
+    });
+    const emitConfirm = (message: string) => {
+      for (const listener of debuggerListeners) {
+        listener({}, "Page.javascriptDialogOpening", { type: "confirm", message });
+      }
+    };
+    let failAction = true;
+    vi.mocked(native.webContents.executeJavaScriptInIsolatedWorld).mockImplementation(async () => {
+      if (failAction) {
+        failAction = false;
+        emitConfirm("Delete item?");
+        throw new Error("Element detached during click");
+      }
+      return { x: 10, y: 10 };
+    });
+
+    const host = createBrowserSurfaceHost({ createView: () => native });
+    const policy = {
+      profileMode: "isolated" as const,
+      profile: { kind: "personal" as const },
+      allowedOrigins: ["https://example.com"],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 4,
+      sessionTimeoutMs: 60_000,
+    };
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy,
+    });
+    try {
+      await host.act(contextId, { kind: "dialog", dialog: { action: "accept" } });
+      await expect(host.act(contextId, { kind: "click", target: "#delete" })).rejects.toThrow(
+        "Element detached during click",
+      );
+
+      // On the next action, another confirm dialog must fall back to the default dismiss policy.
+      vi.mocked(native.webContents.executeJavaScriptInIsolatedWorld).mockImplementationOnce(
+        async () => {
+          emitConfirm("Confirm unrelated action?");
+          return { x: 10, y: 10 };
+        },
+      );
+      await host.act(contextId, { kind: "click", target: "#other" });
+
+      const dialogReplies = vi
+        .mocked(native.webContents.debugger.sendCommand)
+        .mock.calls.filter(([method]) => method === "Page.handleJavaScriptDialog")
+        .map(([, params]) => params);
+      expect(dialogReplies).toEqual([{ accept: true }, { accept: false }]);
+    } finally {
+      await host.closeAll();
+    }
+  });
 });
 
 describe("app shortcuts from a focused page", () => {

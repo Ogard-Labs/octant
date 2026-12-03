@@ -68,6 +68,8 @@ export interface BrowserRuntimeObservation {
     readonly title?: string;
     readonly active: boolean;
   }>;
+  /** True when the action switched the context's active tab (for example, adopting a popup). */
+  readonly tabChanged?: boolean;
   /** Only the observe-diagnostics action fills these; see the contract. */
   readonly consoleErrors?: ReadonlyArray<{
     readonly text: string;
