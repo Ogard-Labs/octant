@@ -56,7 +56,7 @@ describe("native titlebar hit-test boundary", () => {
     expect(chromeLayer).toBeGreaterThan(headerLayer);
     // The clusters stand on the sheet's top row: the inset down, one header
     // tall, so their centre is the window buttons' line.
-    expect(chrome).toContain("top: var(--octant-panel-gap, 0px);");
+    expect(chrome).toContain("top: var(--octant-panel-gap-top, 0px);");
     expect(chrome).toContain("height: var(--oct-pane-header-h);");
   });
 
@@ -83,7 +83,7 @@ describe("native titlebar hit-test boundary", () => {
     expect(layer).toContain("top: 0;");
     expect(layer).toContain("right: 0;");
     expect(layer).toContain("left: 0;");
-    // 40px, the inset and one header: a taller layer would lie over the first
+    // 34px, the top inset and one header: a taller layer would lie over the first
     // pixels of every pane body, and a shorter one would leave a dead strip.
     expect(layer).toContain("height: var(--oct-window-row-h);");
     expect(shellStyles).not.toContain("native-drag-strip");

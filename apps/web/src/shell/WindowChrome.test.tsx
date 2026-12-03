@@ -252,12 +252,12 @@ describe("WindowChrome", () => {
   });
 
   it("keeps compact native chrome geometry and neutral tool controls", () => {
-    // The clusters stand on the sheet's top row: 4px down and one 36px header
-    // tall, so their 28px controls share the headers' centreline (y 22), which
+    // The clusters stand on the sheet's top row: 2px down and one 32px header
+    // tall, so their 28px controls share the headers' centreline (y 18), which
     // is the Mac window buttons' own.
     expect(cssRule(".shell-frame > .window-chrome")).toContain("height: var(--oct-pane-header-h);");
     expect(cssRule(".shell-frame > .window-chrome")).toContain(
-      "top: var(--octant-panel-gap, 0px);",
+      "top: var(--octant-panel-gap-top, 0px);",
     );
     expect(cssRule(".shell-frame > .window-chrome")).not.toContain(
       "top: calc(var(--oct-space-2) + 4px);",
@@ -520,7 +520,7 @@ describe("WindowChrome", () => {
     // sheet's headers do, with nothing drawn round them.
     const controls = cssRule(".shell-frame > .window-controls");
     expect(controls).not.toMatch(/background|border|box-shadow/);
-    expect(controls).toContain("top: var(--octant-panel-gap, 0px);");
+    expect(controls).toContain("top: var(--octant-panel-gap-top, 0px);");
     expect(controls).toContain("height: var(--oct-pane-header-h);");
     // The rail and the list start under that row.
     expect(cssRule(".shell-frame > .sidebar")).toContain("padding: var(--oct-window-row-h) 0 0;");

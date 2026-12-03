@@ -64,18 +64,18 @@ describe("the shell's edges and gaps", () => {
     expect(rule(dock, ".dock-tile__control > svg")).toContain("var(--oct-icon-md)");
   });
 
-  it("draws a 44px rail of 28px faces that start 4px under the window row, on every host", () => {
+  it("draws a 44px rail of 32px faces that start 4px under the window row, on every host", () => {
     expect(octant).toMatch(/--oct-rail-w:\s*44px;/);
-    expect(octant).toMatch(/--oct-rail-button-h:\s*28px;/);
+    expect(octant).toMatch(/--oct-rail-face-h:\s*32px;/);
     const face = rule(shell, ".sidebar-rail__face");
-    expect(face).toContain("width: var(--oct-rail-button-h);");
-    expect(face).toContain("height: var(--oct-rail-button-h);");
+    expect(face).toContain("width: var(--oct-rail-face-h);");
+    expect(face).toContain("height: var(--oct-rail-face-h);");
     // The rail variant of the button draws no border, so the button is its
     // face and no negative margin gives a border back.
     expect(rule(shell, ".sidebar-rail__button")).not.toMatch(/margin/);
     expect(source("ui/shadcn/button.tsx")).toMatch(/rail:\s*"[^"]*border-0/);
     // The scrolling column starts 8px inside the window row and gives those
-    // 8px back, so the first face stands 4px under the row (y 44) and its
+    // 8px back, so the first face stands 4px under the row (y 38) and its
     // badge, 4px over the face, is clear of the edge the column fades at.
     expect(rule(shell, ".sidebar-rail")).toContain(
       "padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));",
@@ -375,14 +375,14 @@ describe("the shell's edges and gaps", () => {
   it("seats a rail badge on its face's top-right corner, ringed in the ground", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
     expect(badge).toContain("top: -4px;");
-    expect(badge).toContain("right: -6px;");
+    expect(badge).toContain("right: -4px;");
     expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));");
-    // The ring ends on the rail's own edge (8 + 28 + 6 + 2), so nothing clips it.
-    expect(8 + 28 + 6 + 2).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
+    // The ring ends on the rail's own edge (6 + 32 + 4 + 2), so nothing clips it.
+    expect(6 + 32 + 4 + 2).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
-  it("draws a rail glyph at its own 18px in the 28px face, and a mode's at 16px in the tray", () => {
-    expect(octant).toMatch(/--oct-icon-rail:\s*18px;/);
+  it("draws a rail glyph at its own 20px in the 32px face, and a mode's at 16px in the tray", () => {
+    expect(octant).toMatch(/--oct-icon-rail:\s*20px;/);
     const glyph = rule(shell, ".sidebar-rail__face > svg");
     expect(glyph).toContain("width: var(--oct-icon-rail);");
     expect(glyph).toContain("height: var(--oct-icon-rail);");

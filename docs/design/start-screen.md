@@ -111,7 +111,7 @@ where a mode lands with nothing chosen (its welcome tab), and a **New thread** i
 the same page with its Project named in the question. The question and the
 composer stand at one height and one width in every mode, on Home and in a
 draft, so pressing New thread, choosing a Project or switching mode moves nothing
-(a draft's pane that has a title row starts with it over its first 36px, so its
+(a draft's pane that has a title row starts with it over its first 32px, so its
 column starts one header lower). One stylesheet rule places the column for all three. Once a thread
 exists its composer is docked at the pane's foot. Earlier, Chat and Work put
 the question mid-page over a composer docked at the foot, and Code did not;

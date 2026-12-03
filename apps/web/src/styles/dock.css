@@ -1094,7 +1094,7 @@
 }
 
 /* One bar per pane: the tool's own header, the same for a tool alone and for
-   one among tiles. As tall as the thread's header (36px), so the top pane's bar
+   one among tiles. As tall as the thread's header (32px), so the top pane's bar
    and the thread's header are one line across the sheet; on its own surface (a
    step off the pane) with the hairline inside it; the name or the tabs lead
    from the 12px inset, and the last control ends 8px from the edge. Measured

@@ -286,21 +286,28 @@
      carry no vertical padding, so changing these actually resizes them. */
   --oct-control-height: 44px;
   --oct-control-height-sm: 34px;
-  /* The window's rows. The stage is a sheet 4px inside the window, and every
-     header on it (a pane's, a tile's bar, a tool's own row, the bottom panel's)
-     is one 36px row, so a top header's 28px controls centre on y 22, the Mac
-     window buttons' line. The window row is the two together, 40px: where the
-     rail, the list and every pane body start, and the height of the layer that
-     drags the window. It is written as their sum because one number for all
-     three (44px) could not be a header's height and a pane's start at once. */
-  --oct-pane-header-h: 36px;
-  --oct-window-row-h: calc(var(--oct-space-1) + var(--oct-pane-header-h));
+  /* The window's rows. The stage is a sheet whose top edge stands 2px inside
+     the window, and every header on it (a pane's, a tile's bar, a tool's own
+     row, the bottom panel's) is one 32px row, so a top header's 28px controls
+     centre on y 18, where macOS draws a window's buttons. At 36px behind the
+     4px inset of the sheet's other edges they centred on y 22 and stood 4px
+     under those buttons (measured on a packaged build, 2026-12-03). The window
+     row is the two together, 34px: where the rail, the list and every pane
+     body start, and the height of the layer that drags the window. It is
+     written as their sum because one number for all three could not be a
+     header's height and a pane's start at once. */
+  --oct-sheet-top: 2px;
+  --oct-pane-header-h: 32px;
+  --oct-window-row-h: calc(var(--oct-sheet-top) + var(--oct-pane-header-h));
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 44px, so its 28px faces have 8px either side. */
+  /* The icon rail is 44px, so its 32px faces have 6px either side. A face is
+     a step larger than the 28px control the window's own buttons and a
+     header's actions use, which keep that name. */
   --oct-rail-w: 44px;
   --oct-rail-tab-h: 30px;
+  --oct-rail-face-h: 32px;
   --oct-rail-button-h: 28px;
   /* A segment in a tray: the small control step. A tray is the segment plus
      its 2px of padding on each side, so every tray is 28px tall. */
@@ -339,9 +346,11 @@
   --oct-icon-xs: 12px;
   --oct-icon-sm: 14px;
   --oct-icon-md: 16px;
-  /* The icon rail's alone: a glyph that stands by itself in a 28px face, with
-     no label beside it, is a step larger than the 16px one that has one. */
-  --oct-icon-rail: 18px;
+  /* The icon rail's alone: a glyph that stands by itself in a 32px face, with
+     no label beside it, is larger than the 16px one that has one. At 18px in a
+     28px face the rail read as small and thin beside the list (maintainer
+     request, 2026-12-03). */
+  --oct-icon-rail: 20px;
   --oct-icon-lg: 20px;
   /* The composer's columns. The box's attach and send buttons are one cell, the
      row under it repeats that cell, and the prompt's text and the row's first

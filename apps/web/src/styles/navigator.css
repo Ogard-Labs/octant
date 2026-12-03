@@ -24,7 +24,7 @@
 }
 
 /* At the window's right edge the panel is a sheet beside the stage, so its head
-   is a sheet's 36px header, on the line the stage's headers share. The panel's
+   is a sheet's 32px header, on the line the stage's headers share. The panel's
    own border takes the first pixel, and the head takes it back. The popover and
    Zen's assistant keep the taller head. */
 .navigator-side-panel .navigator-panel__header {

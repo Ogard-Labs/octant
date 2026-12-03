@@ -740,7 +740,7 @@ describe("ShellFrame", () => {
       [...shellStyles.matchAll(/\n\s*\.shell-frame__sidebar-resize::before \{([^}]*)\}/g)].at(
         -1,
       )?.[1] ?? "";
-    expect(line).toContain("top: calc(var(--octant-panel-gap) + var(--oct-radius-md));");
+    expect(line).toContain("top: calc(var(--octant-panel-gap-top) + var(--oct-radius-md));");
     expect(line).toContain("bottom: calc(var(--octant-panel-gap) + var(--oct-radius-md));");
     const layer = (source: string) => Number(/z-index:\s*(\d+)/.exec(source)?.[1]);
     expect(layer(handle)).toBeGreaterThan(layer(cssRule(".shell-frame::after")));

@@ -1029,7 +1029,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       color-mix(in srgb, currentColor 62%, transparent) calc(var(--oct-pane-header-h) * 2),
       currentColor calc(var(--oct-pane-header-h) * 3)
     );
-    top: var(--octant-panel-gap);
+    top: var(--octant-panel-gap-top);
     right: var(--octant-sheet-right);
     bottom: var(--octant-panel-gap);
     left: var(--octant-sheet-left);
@@ -1080,7 +1080,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
     > .app-backdrop[data-placement="shell"]::after {
     position: absolute;
-    inset: var(--octant-panel-gap) var(--octant-sheet-right) var(--octant-panel-gap)
+    inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap)
       var(--octant-sheet-left);
     border-radius: var(--oct-radius-md);
     box-shadow: 0 0 0 100vmax
@@ -1095,7 +1095,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     > .app-backdrop[data-placement="shell"]::before {
     position: absolute;
     z-index: 1;
-    inset: var(--octant-panel-gap) var(--octant-sheet-right) var(--octant-panel-gap)
+    inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap)
       var(--octant-sheet-left);
     border-radius: var(--oct-radius-md);
     background: color-mix(

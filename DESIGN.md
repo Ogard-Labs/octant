@@ -873,7 +873,7 @@ were split:
 | 12   | `--oct-icon-xs`   | Disclosure chevrons, marks inside a chip, 20px buttons                                     |
 | 14   | `--oct-icon-sm`   | Inside a 24px control, inline in 13px text, a tab's leading icon                           |
 | 16   | `--oct-icon-md`   | The default: buttons, menu rows, navigation rows, tool buttons                             |
-| 18   | `--oct-icon-rail` | The icon rail alone: a glyph that stands by itself in a 28px face, with no label beside it |
+| 20   | `--oct-icon-rail` | The icon rail alone: a glyph that stands by itself in a 32px face, with no label beside it |
 | 20   | `--oct-icon-lg`   | An empty state, a dialog header, a page's empty mark                                       |
 
 A tick inside a filled mark asks for `MARK_TICK_STROKE_WIDTH` (2.5), which the
@@ -1103,16 +1103,17 @@ the tokens in `octant.css`; what each region holds is in
 
 | Token                 | Value                  | What it measures                                                                                                                     |
 | --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `--octant-panel-gap`  | 4px (`--oct-space-1`)  | The sheet's inset from the window's top, right and bottom edges                                                                      |
-| `--oct-pane-header-h` | 36px                   | Every header on the sheet                                                                                                            |
-| `--oct-window-row-h`  | 40px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                                    |
+| `--octant-panel-gap`  | 4px (`--oct-space-1`)  | The sheet's inset from the window's right and bottom edges                                                                           |
+| `--oct-sheet-top`     | 2px                    | The sheet's inset from the window's top edge                                                                                         |
+| `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                                            |
+| `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                                    |
 | `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (the list's head, Settings, the design studio), and the one row of a window 680px wide or narrower |
 | `--oct-rail-w`        | 44px                   | The icon rail                                                                                                                        |
 
 _Why three numbers at the top._ One 44px token used to mean a header's height,
-where a pane starts and how far the window drags. With the sheet 4px inside the
-window those are three lines, so each has its own name and the window row is
-written as the sum of the other two.
+where a pane starts and how far the window drags. With the sheet's top edge 2px
+inside the window those are three lines, so each has its own name and the window
+row is written as the sum of the other two.
 
 **The ground.** It is painted once, on the shell (`--octant-window-surface`: the
 ground colour, or under Glass the Glass ground: the coat with the ground's share
@@ -1125,8 +1126,8 @@ transparency and increased contrast).
 **The sheet.**
 
 - It runs from the sidebar's right edge, or the rail's while the sidebar is
-  hidden, to 4px inside the window's top, right and bottom edges. With neither a
-  sidebar nor a rail before it, it keeps the 4px on the left too. All four
+  hidden, to 2px inside the window's top edge and 4px inside its right and bottom
+  edges. With neither a sidebar nor a rail before it, it keeps the 4px on the left too. All four
   corners are `--oct-radius-md`, in both sidebar states.
 - One 1px outline in `--octant-pane-line` runs all the way round it, drawn by the
   shell's `::after` above the content, so no pane covers it. The sheet has no
@@ -1145,13 +1146,13 @@ transparency and increased contrast).
 - The application ground lies on the sheet under its content, in the sheet's own
   box and shape ([Application ground](docs/design/application-ground.md)).
 
-**Headers on the sheet.** Every pane's and every tool's is 36px. The top row stands at y 4 to 40, with
-its controls centred on y 22: the thread's title row, a top tile's bar, Navigator's
+**Headers on the sheet.** Every pane's and every tool's is 32px. The top row stands at y 2 to 34, with
+its controls centred on y 18: the thread's title row, a top tile's bar, Navigator's
 head, and over them the window's controls at the left and the actions at the right.
 A header of the top row draws no fill and no rule, because the pane's fill already
-runs under it. A lower tile's bar and the bottom panel's toolbar are the same 36px
+runs under it. A lower tile's bar and the bottom panel's toolbar are the same 32px
 on the bar surface with their hairline. A second row (the Browser's address row)
-is 36px too, centred on y 58 under a top header.
+is 32px too, centred on y 50 under a top header.
 
 A title (the Project mark and name, the thread title, the device chip) is
 left-aligned and vertically centred, starting 20px after the sheet's left edge,
@@ -1178,14 +1179,16 @@ sheet's opaque colour: a dark bar across a see-through sheet. Stretched over the
 so that no clear strip stood above it, the bar was 80px tall with the page's title pressed
 against the row (maintainer, 2026-12-03: "hideous"). Cutting needs no colour to match.
 
-_Why 36px, and what is unmeasured._ The Mac window draws its own buttons, and the
-headers' content is put on their line: 4px and half of 36px is y 22. It is never
-done the other way round. A custom `trafficLightPosition` enlarges the native
-title-bar overlay, which then takes the clicks of the whole row. Where a packaged
-window draws its buttons is stated nowhere in this repository, so y 22 is the
-design's line and not a measurement. If a packaged window shows them more than
-1px off, the header's height token moves, not the buttons; their position is not
-set without a click test in the packaged app and the maintainer's yes.
+_Why 32px behind 2px._ The Mac window draws its own buttons, and the headers'
+content is put on their line. A packaged window draws them centred on y 18
+(measured on an unsigned build, 2026-12-03), and 2px and half of 32px is y 18. At
+36px behind the 4px of the sheet's other edges the controls centred on y 22 and
+stood 4px under the buttons (maintainer decision, 2026-12-03). It is never done
+the other way round. A custom `trafficLightPosition` enlarges the native
+title-bar overlay, which then takes the clicks of the whole row. If a packaged
+window shows the buttons more than 1px off the headers' line, the two tokens
+move, not the buttons; their position is not set without a click test in the
+packaged app and the maintainer's yes.
 
 **The window's controls.** Hide or Show sidebar, Back and Forward are one cluster
 (`WindowControls`, a group named "Window controls") at the window's top-left
@@ -1196,7 +1199,7 @@ The Zen recovery notice is the cluster's last item in both states: one icon butt
 in the warning ink, "Recover Zen", in a status region that says "Zen needs
 recovery." The cluster comes before the rail and the list in the document, so focus
 moves through the window in reading order. Each control is 28px
-(`--oct-rail-button-h`) with the control corner, centred on y 22.
+(`--oct-rail-button-h`) with the control corner, centred on y 18.
 
 | Host                                                            | Hide or Show sidebar | Back | Forward | Search (hidden) | New thread (hidden) |
 | --------------------------------------------------------------- | -------------------- | ---- | ------- | --------------- | ------------------- |
@@ -1222,7 +1225,7 @@ A control pressed twice in a row has to stay under the pointer.
 
 **The notch.** With the sidebar hidden on a Mac window that draws its buttons, the
 sheet's top-left corner steps aside for the window's controls by one header row.
-The step runs from the sheet's left edge to 8px after the last control and is 36px
+The step runs from the sheet's left edge to 8px after the last control and is 32px
 deep: 184px wide for five controls beside the rail, 224px with Icon rail: Never,
 where it starts at the sheet's own left edge 4px inside the window. It follows the
 cluster's measured width. Its corners are the sheet's 12px: a round one where the
@@ -1257,7 +1260,7 @@ empty.
 
 **Dragging the window.** Electron's native frame has `titleBarStyle: hiddenInset`,
 and a transparent page does not drag by itself. One drag layer, the shell's first
-child, covers the window row edge to edge (40px, `--oct-window-row-h`) on a Mac
+child, covers the window row edge to edge (34px, `--oct-window-row-h`) on a Mac
 window that draws its buttons. Electron applies drag and no-drag rectangles in
 document order, a later one overriding an earlier one, so every control in the row
 opts out with `window-no-drag` on its own box. No container that spans empty space
@@ -1268,10 +1271,11 @@ top-row header drags the window; a tile there is picked up by its name or a tab'
 label, and a pane by its breadcrumb. A bar that is not in the top row is picked up
 by its empty run too. Test the row's controls in the packaged app.
 
-**Icon rail.** `--oct-rail-w`, 44px, from y 40 to the window's bottom edge, with no
-fill and no line. Its faces are 28px at the control radius with 18px glyphs
-(`--oct-icon-rail`), 4px apart (the button's `rail` variant), so the first stands at
-y 44. A divider is a 16px rule centred in an 8px box, which keeps every face under
+**Icon rail.** `--oct-rail-w`, 44px, from y 34 to the window's bottom edge, with no
+fill and no line. Its faces are 32px (`--oct-rail-face-h`) at the control radius with
+20px glyphs (`--oct-icon-rail`), 4px apart (the button's `rail` variant), so the first
+stands at y 38. At 28px with 18px glyphs the rail read as small and thin beside the
+list (maintainer request, 2026-12-03). A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes
 `--oct-wash-selected`, the pointed-at face `--oct-wash-hover`, no border.
 A control whose menu is open keeps `--oct-wash-selected`. A count is a 16px badge
@@ -1292,12 +1296,12 @@ the chord as a quiet key cap in its tooltip.
 **Navigator's panel.** In a window at least 1280px wide Navigator opens in a
 column of its own at the window's right edge, `clamp(340px, 28vw, 440px)`
 wide. It is a sheet of its own beside the stage's: the pane fill, the pane line all
-round at `--oct-radius-md`, 4px from the window's top, right and bottom edges and
-4px from the stage, whose outline ends before it. The workspace gives it the
+round at `--oct-radius-md`, 2px from the window's top edge, 4px from its right and
+bottom edges and 4px from the stage, whose outline ends before it. The workspace gives it the
 room, so the dock and its Browser stay on screen beside it and the actions stay at
 the stage's corner; the rail does not change, and the sidebar gives width only where
 the thread and the dock are both at their least (a 280px sidebar is 234px at 1280px),
-down to its 220px. Its head is a sheet's 36px header at every interface size and starts with
+down to its 220px. Its head is a sheet's 32px header at every interface size and starts with
 Navigator's face, a 28px round tile
 in the accent's 16% wash holding the 16px compass in accent ink. Its words are one
 line: the name, then the model in the muted ink, which gives way first and is whole in
@@ -1404,7 +1408,7 @@ the thread's minimum leaves for two columns); the handle stands only on a
 flexible column's edge. A flexible tool beside a fixed one gives the column the
 flexible rules. Environment is not a pane: it is the thread's own surface
 continued to the right, on the thread's fill, 300px wide, with no header, close button or handle. The
-thread's header runs on over its first 36px, so the thread's hairline on its
+thread's header runs on over its first 32px, so the thread's hairline on its
 leading edge, and its list, start under that row. It is a
 flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
 and a right-aligned muted plain-text detail (28px tall, filled only by the
@@ -2084,8 +2088,8 @@ cut (maintainer request, 2026-11-16).
 ### Window row and sheet headers
 
 The top of the window is two things on one line: the window's controls, placed by
-the window, and the headers of whatever the sheet shows, 36px each and centred on
-y 22 ([Window frame](#window-frame)). Open in is the one control of that row with an
+the window, and the headers of whatever the sheet shows, 32px each and centred on
+y 18 ([Window frame](#window-frame)). Open in is the one control of that row with an
 edge (outline, 28px, control corner). A header on the sheet reads
 `--oct-pane-header-h`, whatever stands below the window's controls starts at
 `--oct-window-row-h`, and a header that is not on the sheet reads
@@ -2098,7 +2102,7 @@ in [Workspace: Shell grid and tool row](docs/design/workspace.md#shell-grid-and-
 ### One tile bar
 
 Every pane in the dock has one bar as tall as the thread's
-header (36px, `--oct-pane-header-h`), the same whether the tool is shown alone or
+header (32px, `--oct-pane-header-h`), the same whether the tool is shown alone or
 among tiles: its name (a 16px icon and a 14px medium label) or its own tabs, its
 controls, then Minimise (a Browser, a Terminal) and Close, on insets of 12px
 leading and 8px trailing, 4px between controls, on the bar surface (the

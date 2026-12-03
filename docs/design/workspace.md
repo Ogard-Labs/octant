@@ -3450,7 +3450,7 @@ and the optional right dock, and beside it Navigator's own sheet while it is ope
 A horizontal bottom panel is an optional sibling below
 the central workspace, on the same sheet. The central pane remains the thread, board, Project
 overview, or Project-level list. Nothing runs across the top of the window: each
-column's header is the sheet's top row, 36px, on the Mac window buttons' line
+column's header is the sheet's top row, 32px, on the Mac window buttons' line
 ([Window frame](../../DESIGN.md#window-frame)). An unsplit conversation's header
 holds the Project/thread breadcrumb and compact thread strip, so the transcript
 does not repeat a second title block. Split panes and utility surfaces retain
@@ -3542,7 +3542,7 @@ canvases and a Code thread's pull requests (one tab per pull request, opened fro
 the Environment's list) retain navigation references, and selecting one uses the ordinary
 host-authorized open command. Image creation is a pane-owned view that retains
 its draft while the user switches back to the conversation. The strip occupies
-the existing pane title row, the 36px header, rather than adding a second header.
+the existing pane title row, the 32px header, rather than adding a second header.
 
 ### Sidebar
 
@@ -3931,16 +3931,17 @@ stay as tiles in a sidebar with no rail beside it, maintainer request,
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
 which and in what order, for the rail as for the sidebar). More holds the menu-only
 destinations and Customize sidebar. A Project tile shows its icon, or its initial
-outlined at icon size in the icons' muted ink, on the rail's own 28px face; a
+outlined at icon size in the icons' muted ink, on the rail's own 32px face; a
 context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
 arrangements, chosen on the list itself, and its rail button changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
 maintainer request, 2026-11-25). The sidebar keeps its header (modes, search, new
 thread), the Project list with its view, filter, and Activity controls, and the
 threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 18px on a 28px face,
-a step over the 16px of a row's icon, which has a label beside it: at 16px the rail
-read as a column of small marks (maintainer request, 2026-11-30). A
+the same control, so nothing is offered twice. Rail icons are 20px on a 32px face,
+larger than the 16px of a row's icon, which has a label beside it: at 16px the rail
+read as a column of small marks (maintainer request, 2026-11-30), and at 18px on a
+28px face it still read as small and thin (maintainer request, 2026-12-03). A
 selected place keeps its glyph and takes the
 face's fill and the primary ink; a count is a small filled badge on the face's
 upper trailing corner (16px tall, `--oct-text-2xs`, tabular figures, 99+ past
@@ -4287,7 +4288,7 @@ the one tool row. At most two columns of at most three tiles are shown; a
 request past either cap is refused, except that "beside" with two columns present
 puts the tool below in the last column. A tile is a region named for its tool
 with **one bar**, the tool's own header, as tall as the
-thread's header (36px) in every pane (a tool alone has the same bar as a tiled
+thread's header (32px) in every pane (a tool alone has the same bar as a tiled
 one), so neighbouring bars line up, the top pane's bar and the thread's header
 are one line across the sheet, and nothing in a pane moves when a neighbour
 opens or closes. Docked, the dock has no head over its panes: they start at the

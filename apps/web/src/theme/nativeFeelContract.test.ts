@@ -242,7 +242,7 @@ describe("native feel", () => {
     ).toContain("color: var(--oct-fg);");
   });
 
-  it("starts the rail, the list and every pane body 40px down: the sheet's 4px inset and one 36px header", () => {
+  it("starts the rail, the list and every pane body 34px down: the sheet's 2px top inset and one 32px header", () => {
     const shell = read("styles/shell.css");
     const declared = (source: string, name: string) =>
       new RegExp(`${name}:\\s*([^;]+);`).exec(source)?.[1]?.trim() ?? "";
@@ -251,10 +251,12 @@ describe("native feel", () => {
       if (token !== undefined) return px(declared(octant, token));
       return Number(/^(\d+)px$/.exec(value)?.[1]);
     };
-    const inset = declared(shell, "--octant-panel-gap");
+    const inset = declared(shell, "--octant-panel-gap-top");
     const header = declared(octant, "--oct-pane-header-h");
-    expect(px(inset)).toBe(4);
-    expect(px(header)).toBe(36);
+    expect(px(inset)).toBe(2);
+    expect(px(header)).toBe(32);
+    // The sheet's right and bottom edges keep the 4px step.
+    expect(px(declared(shell, "--octant-panel-gap"))).toBe(4);
     // The row's height is written as the sum of the other two, so neither can
     // move without it: the rail and the list would stop lining up with the
     // thread and the dock, and the drag layer with both.
@@ -263,9 +265,9 @@ describe("native feel", () => {
     );
     expect(sum?.[1]).toBe(inset);
     expect(sum?.[2]).toBe("var(--oct-pane-header-h)");
-    expect(px(sum?.[1] ?? "") + px(sum?.[2] ?? "")).toBe(40);
-    // A header's content centres on the Mac window buttons' line.
-    expect(px(inset) + px(header) / 2).toBe(22);
+    expect(px(sum?.[1] ?? "") + px(sum?.[2] ?? "")).toBe(34);
+    // A header's content centres on y 18, where macOS draws a window's buttons.
+    expect(px(inset) + px(header) / 2).toBe(18);
     // Headers that are not on the sheet keep their own 44px.
     expect(px(declared(octant, "--oct-toolbar-h"))).toBe(44);
   });

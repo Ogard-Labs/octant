@@ -556,7 +556,7 @@ describe("window glass", () => {
       /@media \(min-width: 681px\) \{ \.shell-frame > \.app-backdrop:is\(\[data-placement="welcome"\], \[data-placement="shell"\]\) \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
-    expect(shape).toContain("top: var(--octant-panel-gap);");
+    expect(shape).toContain("top: var(--octant-panel-gap-top);");
     expect(shape).toContain("right: var(--octant-sheet-right);");
     expect(shape).toContain("bottom: var(--octant-panel-gap);");
     expect(shape).toContain("left: var(--octant-sheet-left);");
@@ -617,7 +617,7 @@ describe("window glass", () => {
         surface,
       )?.[1] ?? "";
     expect(hole).toContain(
-      "inset: var(--octant-panel-gap) var(--octant-sheet-right) var(--octant-panel-gap) var(--octant-sheet-left);",
+      "inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap) var(--octant-sheet-left);",
     );
     expect(hole).toContain("border-radius: var(--oct-radius-md);");
     // A shadow is cast by a box, so the notch is washed on its own: the ground's

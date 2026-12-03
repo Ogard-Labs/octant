@@ -171,8 +171,8 @@ Use a gap for stacks and groups. A padding or margin off the scale is a defect.
 **Control and row heights.** `--oct-rail-button-h` (28px) is the height of an
 icon control and of the default button; `--oct-menu-row-h` (28px) is a menu or
 picker row; `--oct-nav-row-h` (32px) is a navigation or list row;
-`--oct-pane-header-h` (36px) is every header on the window's sheet,
-`--oct-window-row-h` (40px, that and the sheet's 4px inset) is where the sidebar and
+`--oct-pane-header-h` (32px) is every header on the window's sheet,
+`--oct-window-row-h` (34px, that and the sheet's 2px top inset, `--oct-sheet-top`) is where the sidebar and
 a pane's body start, and `--oct-toolbar-h` (44px) is a header that is not on the
 sheet. `--oct-control-height` and
 `-sm` (44 and 34px) are the touch sizes, not the desktop default.
@@ -283,7 +283,7 @@ Source: [Scale](../../DESIGN.md#scale),
   label 15px at medium weight and metadata 13px. Nothing essential sits under 12px at the
   default size and above.
 - Controls are 28px tall by default (20, 24, 28 and 32 across the sizes), rows
-  32px, a menu row 28px, a header on the sheet 36px. A page that sets a bigger control
+  32px, a menu row 28px, a header on the sheet 32px. A page that sets a bigger control
   for a desktop surface is not using the system.
 - Padding is on the 4px scale and small: a button's inline padding is
   `--oct-space-2`, a card row's is `--oct-space-4`.

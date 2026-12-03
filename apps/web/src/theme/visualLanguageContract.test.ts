@@ -304,7 +304,7 @@ describe("the public-block visual language", () => {
     expect(leftovers).toEqual([]);
   });
 
-  it("draws the stage as one sheet 4px inside the window's top, right and bottom edges, and draws no line or fill round the sidebar", () => {
+  it("draws the stage as one sheet 2px inside the window's top edge and 4px inside its right and bottom edges, and draws no line or fill round the sidebar", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8")
       .replace(/\s+/g, " ")
       .replace(/inset\( /g, "inset(");
@@ -332,6 +332,7 @@ describe("the public-block visual language", () => {
     const edges =
       /\.shell\.shell-frame \{ (--octant-sheet-edge-ink: 9%;[^}]*)\}/.exec(shell)?.[1] ?? "";
     expect(edges).toContain("--octant-panel-gap: var(--oct-space-1);");
+    expect(edges).toContain("--octant-panel-gap-top: var(--oct-sheet-top);");
     expect(edges).toContain("--octant-sheet-right: var(--octant-panel-gap);");
     expect(edges).toMatch(
       /--octant-sheet-left: calc\( var\(--octant-rail-offset, 0px\) \+ var\(--octant-rendered-sidebar-width\) \+ var\(--octant-stage-gap-left\) \);/,
@@ -345,7 +346,7 @@ describe("the public-block visual language", () => {
     // The outline is one hairline all the way round at the container radius. It
     // draws no fill and no shadow.
     const outline = inFrame(".shell-frame::after");
-    expect(outline).toMatch(/top:\s*var\(--octant-panel-gap\)/);
+    expect(outline).toMatch(/top:\s*var\(--octant-panel-gap-top\)/);
     expect(outline).toMatch(/right:\s*var\(--octant-sheet-right\)/);
     expect(outline).toMatch(/bottom:\s*var\(--octant-panel-gap\)/);
     expect(outline).toMatch(/left:\s*var\(--octant-sheet-left\)/);
@@ -358,7 +359,7 @@ describe("the public-block visual language", () => {
     // takes that shape, and nothing else masks it.
     const stage = inFrame(".shell-frame > .workspace-layer");
     expect(stage).toMatch(
-      /margin:\s*var\(--octant-panel-gap\) var\(--octant-panel-gap\) var\(--octant-panel-gap\) var\(--octant-stage-gap-left\);/,
+      /margin:\s*var\(--octant-panel-gap-top\) var\(--octant-panel-gap\) var\(--octant-panel-gap\) var\(--octant-stage-gap-left\);/,
     );
     expect(stage).toMatch(/clip-path:\s*inset\(1px round calc\(var\(--oct-radius-md\) - 1px\)\)/);
     expect(stage.match(/mask[^;]*;/g)).toEqual(["mask: var(--octant-sheet-shape, none);"]);
@@ -474,7 +475,7 @@ describe("the public-block visual language", () => {
     // in the pane line's colour and nothing else, so it lays no coat.
     expect(body(`${hidden}::after`)).toMatch(/^ mask: linear-gradient\([^;]*no-repeat; $/);
     const line = body(`${hidden} > .shell-frame__notch-line`);
-    expect(line).toContain("top: calc(var(--octant-panel-gap) + var(--oct-radius-md));");
+    expect(line).toContain("top: calc(var(--octant-panel-gap-top) + var(--oct-radius-md));");
     expect(line).toContain("left: calc(var(--octant-sheet-left) + var(--oct-radius-md));");
     expect(line).toContain(
       "width: calc(var(--octant-sheet-notch-width) + 1px - var(--oct-radius-md));",
@@ -495,7 +496,7 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("makes every header on the sheet one 36px row, with the pane's body and its fill where the sheet says", () => {
+  it("makes every header on the sheet one 32px row, with the pane's body and its fill where the sheet says", () => {
     const read = (file: string) =>
       readFileSync(join(webRoot, file), "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -543,7 +544,7 @@ describe("the public-block visual language", () => {
     );
     // Navigator's panel is a second sheet beside the first, on its edges.
     expect(rule(shell, ".shell-frame > .navigator-side-panel")).toMatch(
-      /margin: var\(--octant-panel-gap, 0px\) var\(--octant-panel-gap, 0px\) var\(--octant-panel-gap, 0px\) 0;/,
+      /margin: var\(--octant-panel-gap-top, 0px\) var\(--octant-panel-gap, 0px\) var\(--octant-panel-gap, 0px\) 0;/,
     );
     expect(rule(shell, ".shell--navigator-open.shell-frame")).toContain(
       "--octant-sheet-right: calc(var(--octant-panel-gap) + var(--octant-navigator-width));",

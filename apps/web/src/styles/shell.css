@@ -448,7 +448,7 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
    the native overlay and ate the whole row. */
 .shell-frame > .window-chrome {
   position: relative;
-  top: var(--octant-panel-gap, 0px);
+  top: var(--octant-panel-gap-top, 0px);
   z-index: 7;
   display: flex;
   min-width: 0;
@@ -466,7 +466,7 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
    Search and New thread while the list that offers them is hidden. They hang
    from the window's corner and read nothing of the sidebar or the rail, so they
    stand at one place in the window while everything under them opens, shuts and
-   slides. On the same line as the headers (y 22), 28px each and touching, as
+   slides. On the same line as the headers (y 18), 28px each and touching, as
    the design draws them after the window buttons. With the sidebar open they
    stand on the ground over the rail and the list. Hidden, a Mac window's sheet
    steps aside for them ("The notch" below), and on every other host they lie
@@ -476,7 +476,7 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
 .shell-frame > .window-controls {
   position: absolute;
   z-index: 8;
-  top: var(--octant-panel-gap, 0px);
+  top: var(--octant-panel-gap-top, 0px);
   left: 0;
   display: flex;
   height: var(--oct-pane-header-h);
@@ -570,7 +570,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   grid-column: 3;
   grid-row: 1 / -1;
   flex-direction: column;
-  margin: var(--octant-panel-gap, 0px) var(--octant-panel-gap, 0px) var(--octant-panel-gap, 0px) 0;
+  margin: var(--octant-panel-gap-top, 0px) var(--octant-panel-gap, 0px) var(--octant-panel-gap, 0px)
+    0;
   overflow: hidden;
   border: 1px solid var(--octant-pane-line, var(--oct-border));
   border-radius: var(--oct-radius-md);
@@ -594,7 +595,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* The rail starts under the window row on every host: that row holds the
    window's controls, and on a Mac the window buttons over the rail itself. The
    column under it starts 8px early and gives the 8px back as padding, so the
-   first face stands at y 44 and the edge its icons fade at lies clear of the
+   first face stands at y 38 and the edge its icons fade at lies clear of the
    badge on that face. */
 .sidebar-rail {
   padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
@@ -615,7 +616,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    column scrolled as a whole, so in a short window the foot was out of reach
    and the last destination was cut through its icon by the window's bottom
    edge. Now the list ends in a short fade rather than a half icon, and the
-   foot is always on screen. The rail is only 16px wider than its 28px
+   foot is always on screen. The rail is only 12px wider than its 32px
    faces: a classic scrollbar took 10px of that once the list overflowed and
    clipped every face, so it scrolls without drawing one. */
 .sidebar-rail__scroll {
@@ -693,8 +694,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   --sidebar-rail-fill: transparent;
   position: relative;
   display: flex;
-  width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
+  width: var(--oct-rail-face-h);
+  height: var(--oct-rail-face-h);
   align-items: center;
   justify-content: center;
   border-radius: var(--oct-radius-sm);
@@ -703,10 +704,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* The shared button recipe sizes every glyph inside a button to 1rem, which
-   drew the rail's icons at 13px; the rail keeps the size it asks for: 18px in
-   its 28px face. At 16px the rail read as a column of small marks beside the
-   rows' own 16px icons (maintainer request, 2026-11-30), and 20px was for the
-   36px face it had then. */
+   drew the rail's icons at 13px; the rail keeps the size it asks for: 20px in
+   its 32px face. At 16px the rail read as a column of small marks beside the
+   rows' own 16px icons (maintainer request, 2026-11-30), and at 18px in a 28px
+   face it still read as small and thin (maintainer request, 2026-12-03). */
 .sidebar-rail__face > svg {
   width: var(--oct-icon-rail);
   height: var(--oct-icon-rail);
@@ -733,7 +734,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* A count is a small filled badge on the face's top-right corner, covering the
    glyph's shoulder as a Dock badge does. As a plain numeral there, two digits
    were drawn across the glyph's own strokes ("32" over the Inbox tray,
-   maintainer request, 2026-11-30). It hangs 6px past the face and grows inward,
+   maintainer request, 2026-11-30). It hangs 4px past the face and grows inward,
    and a ring of the ground parts it from the glyph, so the ring ends on the
    rail's edge whatever the count is. The fill is the destination's hue in the
    colour style and the ink in Mono; the digits take the ground's colour, which
@@ -741,7 +742,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar-rail__badge {
   position: absolute;
   top: -4px;
-  right: -6px;
+  right: -4px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -2539,6 +2540,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     );
     --octant-stage-page: var(--octant-sheet-page);
     --octant-panel-gap: var(--oct-space-1);
+    --octant-panel-gap-top: var(--oct-sheet-top);
     --octant-stage-gap-left: 0px;
     --octant-sheet-right: var(--octant-panel-gap);
     --octant-sheet-left: calc(
@@ -2670,7 +2672,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     > .shell-frame__notch-line {
     position: absolute;
     z-index: 3;
-    top: calc(var(--octant-panel-gap) + var(--oct-radius-md));
+    top: calc(var(--octant-panel-gap-top) + var(--oct-radius-md));
     left: calc(var(--octant-sheet-left) + var(--oct-radius-md));
     display: block;
     width: calc(var(--octant-sheet-notch-width) + 1px - var(--oct-radius-md));
@@ -2785,7 +2787,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   .shell-frame::after {
     position: absolute;
     z-index: 3;
-    top: var(--octant-panel-gap);
+    top: var(--octant-panel-gap-top);
     right: var(--octant-sheet-right);
     bottom: var(--octant-panel-gap);
     left: var(--octant-sheet-left);
@@ -2808,7 +2810,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      the shape said above. */
   .shell-frame > .workspace-layer {
     position: relative;
-    margin: var(--octant-panel-gap) var(--octant-panel-gap) var(--octant-panel-gap)
+    margin: var(--octant-panel-gap-top) var(--octant-panel-gap) var(--octant-panel-gap)
       var(--octant-stage-gap-left);
     clip-path: inset(1px round calc(var(--oct-radius-md) - 1px));
     mask: var(--octant-sheet-shape, none);
@@ -2911,7 +2913,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      grabbed, and only along the outline's straight run: at the sheet's full
      height it crossed the two round corners. */
   .shell-frame__sidebar-resize::before {
-    top: calc(var(--octant-panel-gap) + var(--oct-radius-md));
+    top: calc(var(--octant-panel-gap-top) + var(--oct-radius-md));
     bottom: calc(var(--octant-panel-gap) + var(--oct-radius-md));
     background: transparent;
   }
