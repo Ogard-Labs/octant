@@ -5936,6 +5936,11 @@ describe("App", () => {
       );
       const rail = await screen.findByRole("navigation", { name: "Destinations" });
       const pin = await within(rail).findByRole("button", { name: "Octant, unread" });
+      // The initial Code thread composer loads on demand and takes focus on mount.
+      // Let it settle before moving keyboard focus to the sidebar rail pin so it
+      // cannot steal focus between `pin.focus()` and `Enter` under CI load.
+      await act(() => vi.dynamicImportSettled());
+      await screen.findByRole("textbox", { name: "Follow-up message" });
       pin.focus();
       await user.keyboard("{Enter}");
       await waitFor(() =>

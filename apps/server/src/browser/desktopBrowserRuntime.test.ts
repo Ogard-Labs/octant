@@ -268,6 +268,41 @@ describe("DesktopBrowserRuntime", () => {
     });
   });
 
+  it("forwards mouse button, clickCount, pixelPoint, clear, and multi-select values to the desktop broker", async () => {
+    const sentRequests: Array<Record<string, unknown>> = [];
+    const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      sentRequests.push(JSON.parse(String(init?.body)).request as Record<string, unknown>);
+      return Response.json({ url: "https://example.com/" });
+    });
+    const runtime = new DesktopBrowserRuntime({
+      brokerUrl: "http://127.0.0.1:41234/",
+      token: "broker-token",
+      fetch,
+    });
+
+    await runtime.act(
+      contextId,
+      { kind: "click", pixelPoint: { x: 120, y: 240 }, button: "right", clickCount: 2 },
+      new AbortController().signal,
+    );
+    await runtime.act(
+      contextId,
+      { kind: "type", target: "#notes", value: " appended", clear: false },
+      new AbortController().signal,
+    );
+    await runtime.act(
+      contextId,
+      { kind: "select", target: "#tags", values: ["alpha", "beta"] },
+      new AbortController().signal,
+    );
+
+    expect(sentRequests).toEqual([
+      { kind: "click", pixelPoint: { x: 120, y: 240 }, button: "right", clickCount: 2 },
+      { kind: "type", target: "#notes", value: " appended", clear: false },
+      { kind: "select", target: "#tags", values: ["alpha", "beta"] },
+    ]);
+  });
+
   it("forwards the hold flag and claims or discards a held download by id", async () => {
     const fetch = vi.fn(async (url: string | URL | Request) =>
       String(url).endsWith("download-claim")
