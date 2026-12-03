@@ -302,8 +302,11 @@ The Project overview starts 24px below the sheet's top row, and its page is
 clipped at that row so a card never scrolls up over the window's controls. The
 header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 24px (the colour picker), the name as the editable
 title, and one quiet line under it, the kind ("Code Project") then the folder
-read from home as `~/…`. The one visible action is **New thread** in the
-neutral solid paint; **Relink folder** and **Archive Project** (Archive on a
+read from home as `~/…`. The one primary action is **New thread** in the
+neutral solid paint. While the page is the active surface, the Project's saved
+actions stand before it, as in a thread's header (see
+[the tool row](#shell-grid-and-tool-row)), so where they run ("Run in") stays
+reachable outside a thread; **Relink folder** and **Archive Project** (Archive on a
 Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
