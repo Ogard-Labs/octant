@@ -437,7 +437,7 @@ under the fill).
   the sheet from the ground.
 - **Text keeps a calm ground.** Where the application ground runs behind the
   panes, every surface that holds running text (the thread's reading plate, the
-  sidebar's lists on the window's ground, the Environment card, and in the opaque window the dock
+  sidebar's lists on the window's ground, and in the opaque window the dock
   tiles and the bottom panel, which are opaque) keeps at least 94% of its own
   surface colour over it: `--octant-reading-surface-keep`, one variable on the
   shell. A thread's surface is a feathered plate behind its text column only
@@ -1260,7 +1260,10 @@ More window actions stand beside it. The tool row is one tray: a faint track
 (`--oct-fill-3`) 2px around 28 by 24px segments 2px apart, the way the sidebar's
 mode switch draws its own. A segment's corner is the control corner less the
 track's 2px, its resting ink is muted, and the open tool is lifted, not filled: the
-ink at 14% with a hairline and the primary ink. The tray's last segment ends 8px
+ink at 14% with a hairline and the primary ink; a lifted segment has its own hover
+and press steps, a little stronger than that fill. A tool that is open but not shown
+has a 3px dot centred at the segment's foot, clear of the 16px glyph. The track is
+28px tall (2px padding, 2px gaps). The tray's last segment ends 8px
 from the window's edge. Only the focused pane's tray is drawn. Its width is
 measured and published (`--octant-window-chrome-reserved-width`), and the last
 header of the top row ends before it. Open in and the Project's actions are not
@@ -1386,10 +1389,13 @@ The sizes of its lines are drawn pixels at the 14px default interface size
 - **A thread that waits on the person** has no line of its own for it. Its
   second line ends in one word for what it waits for, "Permission" or "Input",
   in the waiting mark's ink and the medium weight, where the provider's mark
-  otherwise stands; a row with nothing else for a second line gets one for the
-  word. What is asked and its answers are on the row's hover card, so a waiting
-  row is as tall as its neighbours and nothing moves when a thread starts or
-  stops waiting ([Workspace](docs/design/workspace.md#sidebar)).
+  otherwise stands; a row with no second line takes the word at the end of its
+  first line in place of the mark, and nothing opens or keeps a line for it. In
+  a custom layout the word goes on the middle line only when that line holds
+  something for the thread, and otherwise on the top line, standing in for a
+  folded provider mark. What is asked and its answers are on the row's hover
+  card, so a waiting row keeps its height and nothing moves when a thread
+  starts or stops waiting ([Workspace](docs/design/workspace.md#sidebar)).
 
 Colour is spent on the state, the pull request's state and the Project's mark
 only; the row's other facts keep the ink roles. A row draws from the scale: the
@@ -2130,8 +2136,11 @@ y 18 ([Window frame](#window-frame)). The active thread's header ends with Open 
 a ghost button (no border, 28px, control corner, the muted ink), then the Project's
 actions, 28px ghost buttons with the Play glyph and a More menu. When the header
 runs short the free run gives way first, then the Project's actions fold into their
-More menu one at a time from the last, then the Project name drops to its mark, and
-only then does the title truncate. Open in and the status chip never fold. A header on the sheet reads
+More menu one at a time from the last; only when no action is inline does the
+Project name drop to its mark (the mark stays), and only then does the title
+truncate. Coming back is the reverse: the name returns before any action, and an
+action returns only while the name is shown. A Project with no actions folds its
+name the same way. Open in never folds, and neither does the status chip. A header on the sheet reads
 `--oct-pane-header-h`, whatever stands below the window's controls starts at
 `--oct-window-row-h`, and a header that is not on the sheet reads
 `--oct-toolbar-h`; none of them writes a height of its own. In native full screen
@@ -2652,8 +2661,9 @@ application ground; every other page covers it with the reading veil.
   (`scope: everywhere`, which includes the sidebar); then every
   surface that shows text or information lies under the reading veil (the sheet
   colour at 94%), a thread's only behind its text column, so the ground shows at
-  its own strength beside a conversation and Home, faintly through the sidebar
-  and the Environment card, and only the start screens stay open on it.
+  its own strength beside a conversation and Home, faintly through the sidebar,
+  and only the start screens stay open on it. The Environment card is a floating
+  surface on `--octant-float-glass`, not a plate at the sidebar's keep.
   Under Glass the ground keeps its strength behind a thread and Home; it steps
   down to an eighth only while a destination page is up (v7, maintainer
   decision 2026-11-28).
@@ -2682,7 +2692,8 @@ application ground; every other page covers it with the reading veil.
   opaque on an opaque window, Home masks or dims behind its text, lifts the
   lines it sets on the ground (question, hint, context tray, list headers) with
   a stroke-wide glow in the sheet's colour and holds its list on cards, a tool's pane (a dock tile, the bottom panel) is solid wherever
-  a ground is on, the Environment card keeps the sidebar's 94%, a thread
+  a ground is on, the Environment card follows the floating-surface rules in
+  Translucency, a thread
   reads on its plate, every other
   page lies under the veil. The Home ground fades to the stage colour over the lower 45% in both modes. Reduced
   motion holds a still frame. Increased contrast turns the ground off. Under

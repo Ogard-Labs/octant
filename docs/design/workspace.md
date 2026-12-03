@@ -1063,9 +1063,11 @@ it runs on another host) and the pull-request chip. With content tabs open the
 mark leads the tabs as before. The Project keeps its width (capped at a fixed character count,
 not a share of the header) and the title truncates first (it shrinks much
 faster, with no fixed floor so a narrow pane keeps its status chip); without a
-Project the breadcrumb is the title alone. A header narrower than 520px (a
-pane in a split) drops the Project step too and names it in the title's
-tooltip, so the title is read whole instead of both steps being cut. The branch is not repeated here: it
+Project the breadcrumb is the title alone. In a narrow header the Project's name
+drops to its mark (the mark and the slash stay) only once no Project action is
+inline; in a window showing several Projects the name folds the same way, and
+its 10ch cap applies only at 680px and under. The title then truncates and keeps
+its full text in the tooltip. The branch is not repeated here: it
 is in the line under the composer, beside the thread it runs. While the host projects the thread as executing, a "Running" chip (a neutral wash, not the theme's tint) with
 a spinner follows them; it carries no elapsed time because the host does not
 report when the turn began. A thread whose turn is parked on the agent's own
@@ -1697,7 +1699,7 @@ one tool, so its tile is the same flat pane with no neighbour: a tile is flat
 at every width, and no width gives one a corner of its own, a shadow or a gap. Columns stand side by side only when the tile area can give each 280px and
 otherwise stack, and a place beside a tile (a drop on its left or right side, or
 its menu's moves) is offered on the same test: the tool room the thread's
-minimum and Environment leave must hold two 280px columns and the dock's own
+minimum leaves must hold two 280px columns and the dock's own
 handle (568px), so a place that is offered is never then drawn stacked. Where the window has
 960px of tool room two columns widen the dock to it (480px each); with less
 they share the room there is. Once the person drags the dock's edge the two
@@ -1705,7 +1707,7 @@ columns follow that width, down to their floor (568px); before 2026-11-16 a
 dragged width under 960px was raised back, so the handle moved and the dock
 did not. The thread keeps its 560px minimum beside one
 column or two (from a 1100px window up), so a second column never takes the
-thread under it or moves Environment. Until 2026-11-16 a place beside needed the
+thread under it or moves Environment, which floats. Until 2026-11-16 a place beside needed the
 whole 960px, which refused the drop on a 1920px screen with the sidebar and
 Environment open (716px of tool room) and left no way to stand a tool up as a
 narrow column. A newly opened tool still goes below the focused one; only a
@@ -3209,8 +3211,9 @@ the Project's root through the ordinary start and pins it in the ended card's
 place; a refused start leaves the card as it was. Authority, lifecycle,
 and the journal record follow the
 [Project terminal rule](#project-and-provider-terminals). A Code
-Project's saved actions (Run, Test, Dev) are buttons at the sheet's top-right corner, three
-inline and the rest under More, and entries in the command palette's Actions
+Project's saved actions (Run, Test, Dev) are buttons in the active thread's header and on
+the Project's own page, after Open in, up to three inline (fewer when the header is
+narrow) and the rest under More (see [the tool row](#shell-grid-and-tool-row)), and entries in the command palette's Actions
 group. More is the one menu for this group: it also holds where the
 actions run ("Run in") and the task's Worktrees setup, which used to be text
 controls of their own beside it. Where to run is offered only when there
@@ -3474,10 +3477,15 @@ a thread's title has all the room up to there
 at the sheet's corner, left of Navigator. Open in and the Project actions are not in
 the corner: the active thread's pane header holds them, after its breadcrumb and the
 thread's own controls, in two places the header owns, so Open in always comes first
-(a pane at rest in a split has neither). In a narrow header the free run gives way
-first, then the Project actions fold into their More menu one at a time from the
-last, then the Project name drops to its mark, then the title truncates; Open in
-and the status chip never fold. The bottom panel and the right dock have no switch there; their tools
+(a pane at rest in a split has neither), and the Project's own page holds the same
+two places in its toolbar when it is the active surface. They stand in no split's
+file, preview, settings or Project pane header, and in no start screen, draft or
+reader page. In a narrow header the free run gives way first; the Project actions
+fold into their More menu one at a time from the last; only when no action is inline
+does the Project's name drop to its mark (the mark stays); then the title truncates.
+Coming back is the reverse: the name returns before any action, and an action
+returns only while the name is shown. A Project with no actions folds its name the
+same way. Open in never folds, and neither does the status chip. The bottom panel and the right dock have no switch there; their tools
 open from the tool row. Several Browsers are one Browser
 tool: their pages sit in a row of their own at the top of the Browser, with a +
 for a new page, and closing the Browser closes every page. A page opened from
@@ -3508,8 +3516,8 @@ checkbox items for every other tool the thread can use (grouped as the launcher
 groups them), then the pull requests the thread is about under "Relevant to this
 thread"; each button only where the thread can use the tool. A button is the
 shell's icon button with the tool's own icon and its name as a tooltip,
-`aria-pressed` while the tool is on screen, a quiet 4px dot while the tool is
-open but not shown. At the tile caps a press shows a tool that is not shown in
+`aria-pressed` while the tool is on screen, a quiet 3px dot at the segment's foot,
+clear of the glyph, while the tool is open but not shown. At the tile caps a press shows a tool that is not shown in
 the focused tile's place and the button says "Shows in place of <the focused
 tool>"; on a new Code task the buttons are disabled with "Available once the
 task starts". The row is a
@@ -3838,7 +3846,7 @@ row’s leading edge. Search is an in-place filter for the current mode's visibl
 threads: the Filter threads field is the first control of the list's head and is
 always shown, and Escape empties it. The setting that once chose between an icon
 and a field (`sidebarSearchPresentation`) stays in the stored settings and is no
-longer read, because removing it would change what a stored settings event
+longer read, and Navigator cannot offer to change it, because removing it would change what a stored settings event
 decodes to; its Settings row is gone. Enter in the field
 hands its text to the command-style overlay; the overlay also stays in the
 command palette. The overlay searches every mode at once by default, with an
@@ -4072,7 +4080,7 @@ focus, and no listener stands on the document. It is hidden in the narrow
 layout (`isNarrow`: windows 960px wide or less, where the dock becomes a sheet).
 
 Its content is a flat list that takes its own height (the card's body scrolls as
-one). The first section ("Environment") carries the thread's place as rows:
+one). The first section is untitled and does not fold (the card's head names it); it carries the thread's place as rows:
 the computer it runs on (and, where a thread can move, the row that moves it),
 the Project (folder icon, its name, then its folder
 path in muted ink, home shortened to `~`, the path cut before the name), the
@@ -4091,10 +4099,16 @@ terminals appear after the last section, set off by the same hairline, as live
 previews that flow with the list: a head row (the page's mark or the tool's
 icon, its title, then show and close), and a rounded 16:10 picture below with no
 box around the head. Minimising a tool opens the Environment card when it is closed, so a
-card always stands in it; only in the drawer, which has no card, do the cards
+card always stands in it, and the shelf lives inside the floating card: after Minimise
+to card the keyboard goes to that card's first control there; only in the drawer, which has no card, do the cards
 keep their place at the foot of the dock. The list used to be as tall as its
 column, which put the cards under the fold: a minimised Browser stood 944px
 down a 952px column and read as missing (measured 2026-11-15).
+
+A native Browser page gives way to the card: while the card overlaps the page's
+rectangle the page ends 8px before the card's left edge, and if the card covers the
+page's whole width it starts below the card. The rest of the column shows its own
+fill, and the card is not a renderer overlay, so the page stays in the window.
 
 Environment is never a tile. The dock keeps it apart from the tool tiles in
 every state (`environmentApart`): it does not count toward the tile caps, a
@@ -4372,7 +4386,7 @@ back in opacity), a small label with the tool's name follows the pointer, and
 nothing else moves. The pane under the pointer shows the place
 the dragged one would take as a quiet highlight of that half: above or below
 it, and left or right of it only where the window holds two columns of tools
-side by side beside the thread's minimum and Environment (elsewhere the result
+side by side beside the thread's minimum (elsewhere the result
 would stack, so no place beside is offered, in the drag or in the Arrange
 menu). A drop on the right of the last column makes the second column. A pane
 of a tool the bottom panel can hold (Review, Terminal, Browser, Files, Side
@@ -4504,11 +4518,9 @@ Environment, and hiding one never stops its session. Computer-use approval and
 stop controls stay with its card. It does not duplicate the Agents dock. Missing checkout context
 is neutral explanatory text rather than a warning callout.
 
-**Folding sections, and Context.** Every section title of the card (Environment,
-Context, Changes, Running, Delivery) is a button that folds its rows away. Folded,
+**Folding sections, and Context.** Every section title of the card (Context, Changes, Running, Delivery) is a button that folds its rows away. Folded,
 the section is one row: the title, a small right-pointing chevron straight after
-it, and at the right edge a short summary in the meta ink: the Project's name
-(or "This computer") for Environment; the percent used with a small meter for
+it, and at the right edge a short summary in the meta ink: the percent used with a small meter for
 Context; the counts the Changes row shows, "Clean", "Uncommitted" when there are
 changes the host has not counted, or "Unavailable"; "N running"
 (servers serving this checkout, working subagents, a live computer-use session)

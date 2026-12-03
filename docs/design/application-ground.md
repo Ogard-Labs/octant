@@ -196,11 +196,9 @@ on Code Home, seen 2026-11-29). A tool's pane is never on the
 ground: a dock tile, the dock's overview and the bottom panel are the pane
 colour, opaque, wherever a ground is on (beside a start screen and beside a
 thread, on an opaque window and under Glass; `surface.css`). The Environment
-section beside a thread is the thread's surface continued, not a tool: under a
-ground that runs behind everything it is the pane colour at the sidebar's keep
-(94%, whole under reduced transparency and increased contrast), so the ground
-shows through it as faintly as through the sidebar (v7, maintainer decision
-2026-11-28).
+card floats over the stage and is a floating surface on `--octant-float-glass` with
+the float fallbacks (whole under reduced transparency and increased contrast), not a
+section at the sidebar's keep.
 A fill at 94%, the sidebar's colour at 72% under a veil, and a blur of the
 ground were each tried there, and the desktop window, which draws no backdrop
 blur, showed the ground's cells and streaks behind a pull request's title and
