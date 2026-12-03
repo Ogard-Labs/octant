@@ -9,12 +9,14 @@ import {
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
   type CodeProjectPullRequestSwitchOutcome,
+  type CodeProjectPullRequestSwitchTarget,
   type CodeProjectPullRequestView,
   type CodeThread,
   type CodeThreadId,
   type PullRequestReviewTarget,
   type WindowId,
 } from "@octant/contracts";
+import { decideRemotePullRequestMerge } from "@octant/domain/code-pull-request-action-policy";
 import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
 import { Schema } from "effect";
 import type { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideService";
@@ -24,8 +26,10 @@ import {
   type CodePullRequestExtendedPort,
   type PullRequestExtendedOutcome,
   type PullRequestLinkedState,
+  type PullRequestWatchUntil,
 } from "./pullRequestExtendedPort";
 import type { PullRequestLinkRecorder, PullRequestLinkReader } from "./pullRequestLinkService";
+import type { PullRequestWatchOutcome } from "./pullRequestWatchPort";
 
 const decodeOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
 const decodeName = Schema.decodeUnknownSync(GithubRepositoryName);
@@ -77,6 +81,19 @@ export interface PullRequestExtendedServiceDeps {
     target: { readonly owner: string; readonly repository: string; readonly number: number },
   ) => Promise<boolean>;
   readonly guides: () => PullRequestGuideService | undefined;
+  readonly watchPullRequest?: (input: {
+    readonly windowId: WindowId;
+    readonly threadId: CodeThreadId;
+    readonly providerInstanceId: string;
+    readonly signal: AbortSignal;
+    readonly target?: CodeProjectPullRequestSwitchTarget;
+    readonly until?: PullRequestWatchUntil;
+  }) => Promise<PullRequestWatchOutcome>;
+  readonly unwatchPullRequest?: (input: {
+    readonly threadId: CodeThreadId;
+    readonly providerInstanceId: string;
+    readonly target?: CodeProjectPullRequestSwitchTarget;
+  }) => Promise<PullRequestWatchOutcome>;
 }
 
 function fail(error: string, message?: string): PullRequestExtendedOutcome {
@@ -227,6 +244,18 @@ export function createPullRequestExtendedPort(
       const thread = deps.readThread(input.threadId);
       if (thread === undefined) return fail("thread-not-found");
       const activeSignal = signal ?? new AbortController().signal;
+      let viewerLower: string | undefined;
+      if (input.involvement === "authored" || input.involvement === "reviewing") {
+        const viewer =
+          deps.actions === undefined ? undefined : await deps.actions.viewerLogin(activeSignal);
+        if (viewer === undefined) {
+          return fail(
+            "pull-request-viewer-unavailable",
+            "Could not determine the signed-in GitHub user to filter pull requests by involvement.",
+          );
+        }
+        viewerLower = viewer.toLowerCase();
+      }
       const view = await deps.refreshBoard(input.windowId, thread.projectId, activeSignal);
       const limit = Math.min(MAX_LIST_LIMIT, Math.max(1, input.limit ?? DEFAULT_LIST_LIMIT));
       const queryText = input.query?.trim().toLowerCase();
@@ -236,8 +265,15 @@ export function createPullRequestExtendedPort(
           if (input.state === "closed" && row.state !== "closed") return false;
           if (input.state === "merged" && row.state !== "merged") return false;
         }
-        if (input.involvement === "reviewing" && (row.reviewRequestedFrom?.length ?? 0) === 0) {
-          return false;
+        if (input.involvement === "authored") {
+          if (viewerLower === undefined || row.author.toLowerCase() !== viewerLower) return false;
+        } else if (input.involvement === "reviewing") {
+          if (
+            viewerLower === undefined ||
+            !(row.reviewRequestedFrom ?? []).some((login) => login.toLowerCase() === viewerLower)
+          ) {
+            return false;
+          }
         }
         if (queryText !== undefined && queryText.length > 0) {
           const hay =
@@ -451,12 +487,43 @@ export function createPullRequestExtendedPort(
       const schemaTarget = toSchemaTarget(target);
 
       if (input.method === "fast-forward") {
+        if (input.auto === true || input.stack === true) {
+          return fail(
+            "invalid-pull-request-input",
+            "fast-forward merges do not support auto-merge or stack merge.",
+          );
+        }
         if (deps.actions === undefined) return fail("pull-request-unavailable");
+        const identity = { owner: target.owner, name: target.name, number: target.number };
+        const summary = await deps.actions.summary(identity, activeSignal);
+        if (summary.status !== "read") {
+          return fail("pull-request-unavailable", "Could not read pull request state.");
+        }
+        if (summary.state === "merged") return fail("pull-request-merge-merged");
+        if (summary.state !== "open") return fail("pull-request-merge-not-open");
+        if (summary.headSha.toLowerCase() !== input.headSha.toLowerCase()) {
+          return fail(
+            "pull-request-merge-stale",
+            `Head moved to ${summary.headSha}; re-read the pull request before merging.`,
+          );
+        }
+        const requiredChecks = await deps.actions.requiredChecks(identity, activeSignal);
+        const decision = decideRemotePullRequestMerge({
+          caller: "local-window",
+          confirmed: true,
+          requiredChecks,
+        });
+        if (decision.decision !== "allow") {
+          return fail(
+            `pull-request-merge-${decision.reason}`,
+            decision.reason === "checks-not-passing"
+              ? "Required checks are not passing on this pull request."
+              : "Could not verify required checks for this pull request.",
+          );
+        }
         const ff = await deps.actions.fastForwardMerge(
           {
-            owner: target.owner,
-            name: target.name,
-            number: target.number,
+            ...identity,
             headSha: input.headSha,
           },
           activeSignal,
@@ -853,6 +920,79 @@ export function createPullRequestExtendedPort(
       }
       return ok({ status: "started", results });
     },
+
+    ...(deps.watchPullRequest === undefined
+      ? {}
+      : {
+          watchExtended: async (input, signal) => {
+            const watchPullRequest = deps.watchPullRequest;
+            if (watchPullRequest === undefined) return fail("pull-request-watch-unavailable");
+            const thread = deps.readThread(input.threadId);
+            if (thread === undefined) return fail("thread-not-found");
+            let schemaTarget: CodeProjectPullRequestSwitchTarget | undefined;
+            if (input.number !== undefined) {
+              const target = await resolveTarget(thread, input.number);
+              if ("error" in target) return fail(target.error, target.message);
+              schemaTarget = toSchemaTarget(target);
+            }
+            const activeSignal = signal ?? new AbortController().signal;
+            const outcome = await watchPullRequest({
+              windowId: input.windowId,
+              threadId: thread.id,
+              providerInstanceId: String(thread.providerInstanceId),
+              signal: activeSignal,
+              ...(schemaTarget === undefined ? {} : { target: schemaTarget }),
+              ...(input.until === undefined ? {} : { until: input.until }),
+            });
+            if (outcome.status === "watching") {
+              return ok({
+                status: "watching",
+                number: outcome.target.number,
+                repository: `${outcome.target.repositoryOwner}/${outcome.target.repositoryName}`,
+                until: outcome.until,
+                untilMode: input.until ?? "merged",
+                alreadyWatching: outcome.alreadyWatching,
+              });
+            }
+            if (outcome.status === "refused") {
+              return fail(`pull-request-watch-${outcome.reason}`);
+            }
+            return fail("pull-request-watch-unavailable");
+          },
+        }),
+
+    ...(deps.unwatchPullRequest === undefined
+      ? {}
+      : {
+          unwatchExtended: async (input) => {
+            const unwatchPullRequest = deps.unwatchPullRequest;
+            if (unwatchPullRequest === undefined) return fail("pull-request-watch-unavailable");
+            const thread = deps.readThread(input.threadId);
+            if (thread === undefined) return fail("thread-not-found");
+            let schemaTarget: CodeProjectPullRequestSwitchTarget | undefined;
+            if (input.number !== undefined) {
+              const target = await resolveTarget(thread, input.number);
+              if ("error" in target) return fail(target.error, target.message);
+              schemaTarget = toSchemaTarget(target);
+            }
+            const outcome = await unwatchPullRequest({
+              threadId: thread.id,
+              providerInstanceId: String(thread.providerInstanceId),
+              ...(schemaTarget === undefined ? {} : { target: schemaTarget }),
+            });
+            if (outcome.status === "unwatched") {
+              return ok({
+                status: "unwatched",
+                number: outcome.target.number,
+                repository: `${outcome.target.repositoryOwner}/${outcome.target.repositoryName}`,
+              });
+            }
+            if (outcome.status === "not-watching") {
+              return ok({ status: "not-watching" });
+            }
+            return fail("pull-request-watch-unavailable");
+          },
+        }),
   };
 }
 

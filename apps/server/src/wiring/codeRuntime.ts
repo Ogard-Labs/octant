@@ -4175,6 +4175,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         }
       },
       guides: () => pullRequestGuideService,
+      watchPullRequest: (input) => pullRequestSwitchService.watch(input),
+      unwatchPullRequest: (input) => pullRequestSwitchService.unwatch(input),
     });
     threadsWaitingSince = () => pullRequestSwitchService.threadsWaitingSince();
     bindPullRequestSwitchReconciler(pullRequestSwitchService);

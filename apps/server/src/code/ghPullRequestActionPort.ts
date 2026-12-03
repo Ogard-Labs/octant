@@ -113,6 +113,8 @@ export type GhPullRequestOwnCommentsResult =
 const OWN_COMMENTS_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$number){comments(last:100){nodes{author{login} body}}}}}";
 
+const VIEWER_LOGIN_QUERY = "query{viewer{login}}";
+
 const OWN_REPLIES_QUERY =
   "query($thread:ID!){viewer{login} node(id:$thread){... on PullRequestReviewThread{pullRequest{number repository{name owner{login}}} comments(last:100){nodes{author{login} body}}}}}";
 
@@ -153,6 +155,22 @@ export class GhPullRequestActionPort {
   }) {
     this.#command = options.command;
     this.#environment = sanitizeGhEnvironment(options.inheritedEnvironment ?? process.env);
+  }
+
+  /**
+   * Resolves the signed-in GitHub login for the host's active `gh` session, or
+   * `undefined` when unavailable or unauthenticated.
+   */
+  async viewerLogin(signal: AbortSignal): Promise<string | undefined> {
+    const result = await this.#run(
+      ["api", "graphql", "-f", `query=${VIEWER_LOGIN_QUERY}`],
+      undefined,
+      signal,
+    );
+    if (result === undefined || result.exitCode !== 0) return undefined;
+    const value = parseJson(result.stdout);
+    const login = pathOf(value, ["data", "viewer", "login"]);
+    return typeof login === "string" && login.trim().length > 0 ? login.trim() : undefined;
   }
 
   async summary(

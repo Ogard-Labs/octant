@@ -210,6 +210,225 @@ describe("extended pull-request forge actions", () => {
     expect(parseGithubPullRequestUrl("https://github.com/octant/core/issues/42")).toBeUndefined();
     expect(parseGithubPullRequestUrl("not-a-url")).toBeUndefined();
   });
+
+  it("enforces required checks for fast-forward merges, filters list involvement by signed-in viewer, and wires extended watch/unwatch", async () => {
+    const sha = "d".repeat(40);
+    let viewerResponse: string | undefined = "Alice";
+    let checksBucket = "fail";
+    let fastForwardCalls = 0;
+    const actions = new GhPullRequestActionPort({
+      command: {
+        run: async (args) => {
+          if (args[0] === "api" && args[1] === "graphql") {
+            return viewerResponse === undefined
+              ? { exitCode: 1, stdout: "", stderr: "not logged in" }
+              : {
+                  exitCode: 0,
+                  stdout: JSON.stringify({ data: { viewer: { login: viewerResponse } } }),
+                };
+          }
+          if (args[0] === "pr" && args[1] === "view") {
+            return {
+              exitCode: 0,
+              stdout: JSON.stringify({
+                state: "OPEN",
+                headRefName: "feat/demo",
+                baseRefName: "main",
+                headRefOid: sha,
+                mergeable: "MERGEABLE",
+              }),
+            };
+          }
+          if (args[0] === "pr" && args[1] === "checks") {
+            if (checksBucket === "unknown")
+              return { exitCode: 1, stdout: "", stderr: "network error" };
+            return {
+              exitCode: checksBucket === "pass" ? 0 : 1,
+              stdout: JSON.stringify([{ name: "CI", bucket: checksBucket }]),
+            };
+          }
+          if (args[0] === "api" && args.includes("PATCH")) {
+            fastForwardCalls += 1;
+            return { exitCode: 0, stdout: "{}" };
+          }
+          return { exitCode: 0, stdout: "{}" };
+        },
+      },
+    });
+    const thread = makeThread();
+    const watchPullRequest = vi.fn(async (input) => ({
+      status: "watching" as const,
+      target: input.target ?? {
+        projectId: thread.projectId,
+        repositoryOwner: "octant" as never,
+        repositoryName: "core" as never,
+        number: 42,
+      },
+      until: "2026-11-04T00:00:00.000Z",
+      alreadyWatching: false,
+    }));
+    const unwatchPullRequest = vi.fn(async (input) => ({
+      status: "unwatched" as const,
+      target: input.target ?? {
+        projectId: thread.projectId,
+        repositoryOwner: "octant" as never,
+        repositoryName: "core" as never,
+        number: 42,
+      },
+    }));
+    const boardRows = [
+      {
+        number: 10,
+        title: "Alice PR",
+        repositoryOwner: "octant",
+        repositoryName: "core",
+        draft: false,
+        state: "open",
+        author: "alice",
+        headBranch: "feat/alice",
+        baseBranch: "main",
+        checks: "passing",
+        review: "approved",
+        reviewRequestedFrom: ["bob"],
+        updatedAt: "2026-11-01T00:00:00Z",
+      },
+      {
+        number: 11,
+        title: "Bob PR for Alice review",
+        repositoryOwner: "octant",
+        repositoryName: "core",
+        draft: false,
+        state: "open",
+        author: "bob",
+        headBranch: "feat/bob",
+        baseBranch: "main",
+        checks: "passing",
+        review: "review-required",
+        reviewRequestedFrom: ["alice", "carol"],
+        updatedAt: "2026-11-01T00:00:00Z",
+      },
+      {
+        number: 12,
+        title: "Carol PR for Bob review",
+        repositoryOwner: "octant",
+        repositoryName: "core",
+        draft: false,
+        state: "open",
+        author: "carol",
+        headBranch: "feat/carol",
+        baseBranch: "main",
+        checks: "passing",
+        review: "review-required",
+        reviewRequestedFrom: ["bob"],
+        updatedAt: "2026-11-01T00:00:00Z",
+      },
+    ];
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      refreshBoard: async () => ({ rows: boardRows }) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      actions,
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      watchPullRequest,
+      unwatchPullRequest,
+    });
+
+    // Fast-forward merge refuses failing or unreadable required checks without patching the ref.
+    checksBucket = "fail";
+    expect(
+      await service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "fast-forward",
+        headSha: sha,
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-merge-checks-not-passing" } });
+    checksBucket = "unknown";
+    expect(
+      await service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "fast-forward",
+        headSha: sha,
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-merge-checks-unknown" } });
+    expect(fastForwardCalls).toBe(0);
+
+    // Once required checks pass, fast-forward merge succeeds.
+    checksBucket = "pass";
+    expect(
+      await service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "fast-forward",
+        headSha: sha,
+      }),
+    ).toMatchObject({ isError: false, result: { status: "merged", method: "fast-forward" } });
+    expect(fastForwardCalls).toBe(1);
+
+    // Involvement filters strictly against the signed-in viewer ("Alice").
+    expect(
+      await service.list({ windowId, threadId: thread.id, involvement: "authored" }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "listed", total: 1, pullRequests: [{ number: 10, author: "alice" }] },
+    });
+    expect(
+      await service.list({ windowId, threadId: thread.id, involvement: "reviewing" }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "listed", total: 1, pullRequests: [{ number: 11, author: "bob" }] },
+    });
+    // Fails closed when viewer identity cannot be determined.
+    viewerResponse = undefined;
+    expect(
+      await service.list({ windowId, threadId: thread.id, involvement: "authored" }),
+    ).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-viewer-unavailable" },
+    });
+
+    // Extended watch and unwatch forward explicit PR number and until mode.
+    expect(
+      await service.watchExtended?.({
+        windowId,
+        threadId: thread.id,
+        number: 77,
+        until: "checks",
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "watching", number: 77, untilMode: "checks" },
+    });
+    expect(watchPullRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        until: "checks",
+        target: expect.objectContaining({ number: 77 }),
+      }),
+    );
+    expect(
+      await service.unwatchExtended?.({
+        windowId,
+        threadId: thread.id,
+        number: 77,
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "unwatched", number: 77 },
+    });
+    expect(unwatchPullRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ target: expect.objectContaining({ number: 77 }) }),
+    );
+  });
 });
 
 describe("extended octant_pull_request tool operations", () => {

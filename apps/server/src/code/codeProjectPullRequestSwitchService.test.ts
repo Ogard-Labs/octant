@@ -1552,6 +1552,33 @@ describe("a thread watching its own pull request", () => {
       target,
     });
   });
+
+  it("watches an explicit PR target and auto-disables after checks settle when until is checks", async () => {
+    const explicitTarget = { ...target, number: target.number + 5 };
+    const f = fixture({ threadPullRequests: [] });
+    f.forge.observe
+      .mockResolvedValueOnce(activity({ checks: "pending" }))
+      .mockResolvedValueOnce(activity({ checks: "passed" }));
+    expect(
+      await f.service.watch({
+        windowId,
+        threadId,
+        providerInstanceId,
+        signal,
+        target: explicitTarget,
+        until: "checks",
+      }),
+    ).toMatchObject({ status: "watching", target: explicitTarget, alreadyWatching: false });
+
+    await f.service.tick(signal);
+    expect(f.threads.startTurn).toHaveBeenCalledOnce();
+    // Watch stops automatically once the checks-settled wake has been delivered.
+    expect(
+      await f.service.unwatch({ threadId, providerInstanceId, target: explicitTarget }),
+    ).toEqual({
+      status: "not-watching",
+    });
+  });
 });
 
 describe("CI logs and reruns for the thread's own pull request", () => {
