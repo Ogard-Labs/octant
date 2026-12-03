@@ -66,6 +66,10 @@ export interface ThreadLifecycleToolPort {
       readonly query: string;
       readonly projectId?: string;
       readonly limit?: number;
+      /** Authoritative admission check for candidate threads before reading metadata/transcript. */
+      readonly admitCandidate?: (reference: string) => boolean;
+      /** Authoritative admission check (including provider history policy) before reading transcript text. */
+      readonly canReadTranscript?: (reference: string) => Promise<boolean>;
     },
     signal?: AbortSignal,
   ) => Promise<ThreadLifecycleToolOutcome>;
@@ -169,6 +173,7 @@ export interface ThreadLifecycleToolPort {
       readonly action: ThreadTransferAction;
       readonly title?: string;
       readonly targetReference?: string;
+      readonly throughOperationId?: string;
     },
     signal?: AbortSignal,
   ) => Promise<ThreadLifecycleToolOutcome>;

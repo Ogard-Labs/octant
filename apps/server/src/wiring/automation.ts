@@ -1374,6 +1374,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     thread,
     readThread,
     routineRun,
+    askPerson,
   }: Parameters<Parameters<typeof contributeServerCodeTools>[0]>[0]) => {
     const turn = {
       windowId,
@@ -1411,6 +1412,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           store: automationEventStore,
           changes: routineProposalService,
           management: {
+            ...(askPerson === undefined ? {} : { askConfirm: askPerson }),
             update: async ({ windowId: wId, routine, name, prompt, enabled, everyMinutes }) => {
               const principal = {
                 kind: "local-window" as const,

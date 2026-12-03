@@ -1,27 +1,19 @@
-import type { ProviderToolDefinition } from "@octant/contracts";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
+import type {
+  PlatformStructuredOutputHostPort,
+  PlatformToolHostPort,
+} from "@octant/plugin-api/platform-tools";
+import {
+  SUBMIT_OUTPUT_TOOL_DEFINITION,
+  SUBMIT_OUTPUT_TOOL_NAME,
+  builtinSubmitOutputToolPlugin,
+  composeBuiltinPlatformToolSet,
+} from "@octant/plugin-host/platform-tools";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 
-export const SUBMIT_OUTPUT_TOOL_NAME = "octant_submit_output";
+export { SUBMIT_OUTPUT_TOOL_DEFINITION, SUBMIT_OUTPUT_TOOL_NAME };
 
 const MAX_SUBMIT_OUTPUT_BYTES = 128 * 1024;
-
-export const SUBMIT_OUTPUT_TOOL_DEFINITION: ProviderToolDefinition = {
-  name: SUBMIT_OUTPUT_TOOL_NAME,
-  description:
-    "Return this turn's structured result as JSON matching the outputSchema requested for this turn or delegated task. A rejection reports what did not match so you can fix and submit again.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      json: {
-        type: "string",
-        description: "JSON text matching the requested outputSchema.",
-      },
-    },
-    required: ["json"],
-    additionalProperties: false,
-  },
-};
 
 export type JsonSchemaValidationResult =
   | { readonly ok: true }
@@ -323,6 +315,28 @@ export class StructuredOutputStore {
   }
 }
 
+/** Host-side capability adapter for `PlatformStructuredOutputHostPort`. */
+export function createStructuredOutputHostPort(
+  targetId: string,
+  store: StructuredOutputStore,
+): PlatformStructuredOutputHostPort | undefined {
+  if (!store.hasExpectedSchema(targetId)) return undefined;
+  return {
+    submit: async (json) => {
+      const outcome = store.submit(targetId, json);
+      if (outcome.status === "rejected") {
+        return {
+          status: "rejected",
+          error: "schema-validation-failed",
+          message: outcome.error,
+          ...(outcome.details === undefined ? {} : { errors: outcome.details }),
+        };
+      }
+      return { status: "submitted", value: outcome.output };
+    },
+  };
+}
+
 export function createSubmitOutputTools(input: {
   readonly targetId: string;
   readonly store: StructuredOutputStore;
@@ -330,18 +344,24 @@ export function createSubmitOutputTools(input: {
   readonly profileDisplayName?: string;
 }): AppManagedToolSet {
   const allowlist = input.toolConstraints ?? [];
-  const offered =
-    input.store.hasExpectedSchema(input.targetId) &&
-    isToolAllowedByAllowlist(allowlist, SUBMIT_OUTPUT_TOOL_NAME);
+  const structuredOutput = createStructuredOutputHostPort(input.targetId, input.store);
+  const port: PlatformToolHostPort = {
+    turn: {
+      mode: "code",
+      inPlan: () => false,
+      fullAccess: () => true,
+      allowed: () => true,
+    },
+    ...(structuredOutput === undefined ? {} : { structuredOutput }),
+  };
+  const set = composeBuiltinPlatformToolSet({
+    plugins: [builtinSubmitOutputToolPlugin],
+    port,
+    allowTool: (name) => isToolAllowedByAllowlist(allowlist, name),
+  });
   return {
-    definitions: offered ? [SUBMIT_OUTPUT_TOOL_DEFINITION] : [],
+    definitions: set.definitions,
     execute: async ({ name, inputJson, signal }) => {
-      if (signal?.aborted === true) {
-        return { result: { error: "tool-interrupted" }, isError: true };
-      }
-      if (name !== SUBMIT_OUTPUT_TOOL_NAME) {
-        return { result: { error: "tool-unavailable" }, isError: true };
-      }
       const profile = decideProfileToolConstraint({
         toolId: SUBMIT_OUTPUT_TOOL_NAME,
         toolConstraints: allowlist,
@@ -353,35 +373,14 @@ export function createSubmitOutputTools(input: {
           isError: true,
         };
       }
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(inputJson);
-      } catch {
-        return {
-          result: { error: "invalid-input", message: "Expected JSON object with json string." },
-          isError: true,
-        };
-      }
-      if (!isRecord(parsed) || typeof parsed.json !== "string") {
-        return {
-          result: { error: "invalid-input", message: "json string is required." },
-          isError: true,
-        };
-      }
-      const outcome = input.store.submit(input.targetId, parsed.json);
-      if (outcome.status === "rejected") {
-        return {
-          result: {
-            error: "schema-validation-failed",
-            message: outcome.error,
-            ...(outcome.details === undefined ? {} : { details: outcome.details }),
-          },
-          isError: true,
-        };
-      }
+      const outcome = await set.execute({
+        name,
+        inputJson,
+        ...(signal === undefined ? {} : { signal }),
+      });
       return {
-        result: { status: "accepted", output: outcome.output },
-        isError: false,
+        result: outcome.result,
+        isError: outcome.isError === true,
       };
     },
   };

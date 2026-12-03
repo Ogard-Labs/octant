@@ -289,7 +289,6 @@ const EVERYWHERE: ReadonlyArray<ProviderToolDefinition> = [
   ENVIRONMENT_TOOL_DEFINITION,
   THEME_TOOL_DEFINITION,
   HTML_VISUAL_TOOL_DEFINITION,
-  SEND_TO_USER_TOOL_DEFINITION,
   SUBMIT_OUTPUT_TOOL_DEFINITION,
 ];
 
@@ -339,6 +338,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
     case "code":
       return [
         ...EVERYWHERE,
+        SEND_TO_USER_TOOL_DEFINITION,
         ...mediaTools("code", ALL_MEDIA),
         canvasTool("code", "thread"),
         BROWSER_TOOL_DEFINITION,

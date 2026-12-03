@@ -557,6 +557,145 @@ export class SiblingThreadsService {
    * first so nothing a provider could read is untracked; one that cannot be
    * recorded withholds the answer.
    */
+  /**
+   * Authoritative target read admission for paginated reads and search. Reuses
+   * the exact `decideTarget(..., "text")` and connector-history policy checks
+   * enforced by `#read`.
+   */
+  async admitTargetRead(call: TargetCall): Promise<
+    | {
+        readonly status: "admitted";
+        readonly caller: SiblingThreadCaller;
+        readonly target: SiblingThreadSnapshot;
+        readonly connectorSource?: ConnectorHistoryHandoffSource;
+      }
+    | { readonly status: "refused"; readonly outcome: SiblingThreadOutcome }
+  > {
+    if (call.signal?.aborted === true) {
+      return { status: "refused", outcome: refused("policy", CANCELLED) };
+    }
+    const before = decideTarget(call, "text");
+    if (before.status === "refused") return before;
+    const { connectorHistory } = call;
+    if (connectorHistory !== undefined) {
+      const answerProviders = new Set<ProviderInstanceId | undefined>();
+      const entries = await call.source.readTranscript(before.target.threadId, {
+        observeAnswerProvider: (provider) => answerProviders.add(provider),
+      });
+      const after = decideTarget(call, "text");
+      if (after.status === "refused") return after;
+      if (entries === undefined) {
+        return {
+          status: "refused",
+          outcome: refused("unauthorized", SIBLING_THREAD_UNREACHABLE),
+        };
+      }
+      const threadId = String(after.target.threadId);
+      const [previousProviderInstanceId] = answerProviders.size === 1 ? answerProviders : [];
+      const captured = connectorHistory.policy.capture?.(threadId);
+      const connectorSource: ConnectorHistoryHandoffSource = {
+        threadId,
+        previousProviderInstanceId,
+        ...(captured === undefined ? {} : { captured }),
+      };
+      if (
+        String(previousProviderInstanceId) !== String(connectorHistory.providerInstanceId) &&
+        !connectorHistory.policy.allows(
+          threadId,
+          connectorHistory.providerInstanceId,
+          connectorSource,
+        )
+      ) {
+        return {
+          status: "refused",
+          outcome: refused("unauthorized", SIBLING_THREAD_UNREACHABLE),
+        };
+      }
+      return {
+        ...after,
+        ...(String(previousProviderInstanceId) !== String(connectorHistory.providerInstanceId)
+          ? { connectorSource }
+          : {}),
+      };
+    }
+    return before;
+  }
+
+  /** Authoritative candidate filter for thread search using `decideTarget(..., "text")`. */
+  admitSearchCandidate(call: TargetCall): boolean {
+    return decideTarget(call, "text").status === "admitted";
+  }
+
+  /** Marks outside-content ingestion, frames sibling payloads as untrusted data, and journals sibling reads. */
+  deliverStructuredRead(
+    callerThreadId: SiblingThreadId,
+    source: SiblingThreadSource,
+    action: "list" | "read",
+    payload: unknown,
+    options?: {
+      readonly targetThreadId?: SiblingThreadId;
+      readonly connectorSource?: ConnectorHistoryHandoffSource;
+      readonly connectorHistory?: SiblingConnectorSharing;
+    },
+  ):
+    | { readonly ok: true; readonly providerResult: unknown }
+    | { readonly ok: false; readonly outcome: SiblingThreadOutcome } {
+    const caller = callerOf(source, callerThreadId);
+    if (caller === undefined) {
+      return { ok: false, outcome: refused("policy", CALLER_REFUSAL) };
+    }
+    if (siblingThreadActionIngestsContent(action)) {
+      const marked = this.#recordExternalContentIngestion({
+        threadId: String(caller.threadId),
+        provenance: { origin: "external-content", sourceLabel: SOURCE_LABEL },
+        contentReference: `${SOURCE_LABEL}-${this.#uuid()}`,
+        correlationId: this.#uuid(),
+        authorized: true,
+      });
+      if (marked.kind !== "recorded" && marked.kind !== "already-recorded") {
+        return { ok: false, outcome: refused("unavailable", UNMARKED) };
+      }
+    }
+    const framed = frameExternalContentForModel({
+      origin: "external-content",
+      sourceLabel: SOURCE_LABEL,
+      body: JSON.stringify(payload),
+      section: "tool-results",
+    });
+    if (
+      options?.connectorSource !== undefined &&
+      options.connectorHistory?.policy.retain?.(String(caller.threadId), [
+        options.connectorSource,
+      ]) !== true
+    ) {
+      return {
+        ok: false,
+        outcome: refused(
+          "unavailable",
+          "The host could not record the transcript's connector history.",
+        ),
+      };
+    }
+    if (action === "read" && options?.targetThreadId !== undefined) {
+      const readerId = String(caller.threadId);
+      try {
+        const eventPayload = decodeSiblingThreadObserved({
+          kind: "sibling-observed",
+          threadId: readerId,
+          targetThreadId: String(options.targetThreadId),
+          action: "read",
+          correlationId: this.#uuid(),
+          returnedBytes: byteLength(framed.text),
+          occurredAt: this.#clock(),
+        });
+        this.#append(readerId, SIBLING_THREAD_EVENT_NAMES.observed, 1, eventPayload);
+      } catch {
+        return { ok: false, outcome: refused("unavailable", UNJOURNALED) };
+      }
+    }
+    return { ok: true, providerResult: framed.text };
+  }
+
   #deliverIngested(
     caller: SiblingThreadCaller,
     action: "list" | "read",
@@ -924,6 +1063,7 @@ export function threadsToolDefinition(
               threads: { type: "array", items: { type: "object" } },
               modelSelection: { type: "object" },
               targetReference: { type: "string", maxLength: 160 },
+              throughOperationId: { type: "string", maxLength: 128 },
               queuedId: { type: "string", maxLength: 128 },
               text: { type: "string", maxLength: 16_000 },
               beforeId: { type: ["string", "null"] },
@@ -983,7 +1123,13 @@ export function createThreadsTools(input: {
   /** Navigator's conversation, the one Chat thread this tool reaches. */
   readonly hostConversation?: boolean;
   readonly windowId: WindowId;
-  readonly service: Pick<SiblingThreadsService, "answer">;
+  readonly service: Pick<SiblingThreadsService, "answer"> &
+    Partial<
+      Pick<
+        SiblingThreadsService,
+        "admitTargetRead" | "admitSearchCandidate" | "deliverStructuredRead"
+      >
+    >;
   readonly source: SiblingThreadSource;
   readonly callerThreadId: string;
   readonly connectorHistory?: SiblingConnectorSharing;
@@ -1149,6 +1295,16 @@ export function createThreadsTools(input: {
 
       if (operation === "search") {
         if (lifecycle === undefined) return policy("Thread search is unavailable.");
+        const admitCandidateFn = input.service.admitSearchCandidate;
+        const admitTargetReadFn = input.service.admitTargetRead;
+        const deliverStructuredReadFn = input.service.deliverStructuredRead;
+        if (
+          admitCandidateFn === undefined ||
+          admitTargetReadFn === undefined ||
+          deliverStructuredReadFn === undefined
+        ) {
+          return policy("Thread read authorization is unavailable.");
+        }
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);
         if (typeof fields.query !== "string" || fields.query.trim().length === 0) {
@@ -1158,16 +1314,44 @@ export function createThreadsTools(input: {
           typeof fields.limit === "number" && Number.isInteger(fields.limit) && fields.limit >= 1
             ? Math.min(100, fields.limit)
             : undefined;
-        return await lifecycle.search(
+        const searched = await lifecycle.search(
           {
             windowId: input.windowId,
             callerThreadId: String(callerThreadId),
             query: fields.query.trim(),
             ...(typeof fields.projectId === "string" ? { projectId: fields.projectId } : {}),
             ...(limit === undefined ? {} : { limit }),
+            admitCandidate: (reference) =>
+              admitCandidateFn.call(input.service, {
+                callerThreadId,
+                source: input.source,
+                reference,
+                connectorHistory: input.connectorHistory,
+                signal,
+              }),
+            canReadTranscript: async (reference) =>
+              (
+                await admitTargetReadFn.call(input.service, {
+                  callerThreadId,
+                  source: input.source,
+                  reference,
+                  connectorHistory: input.connectorHistory,
+                  signal,
+                })
+              ).status === "admitted",
           },
           signal,
         );
+        if (searched.isError) return searched;
+        const delivered = deliverStructuredReadFn.call(
+          input.service,
+          callerThreadId,
+          input.source,
+          "list",
+          searched.result,
+        );
+        if (!delivered.ok) return answered(delivered.outcome);
+        return { result: delivered.providerResult, isError: false };
       }
 
       if (operation === "worktree-status") {
@@ -1410,12 +1594,57 @@ export function createThreadsTools(input: {
       ) {
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);
+        const ref = typeof fields.reference === "string" ? fields.reference : undefined;
+        const parsedRef = ref === undefined ? undefined : parseSiblingThreadReference(ref);
+        const isSelfRead =
+          ref === undefined ||
+          ref === String(callerThreadId) ||
+          (parsedRef !== undefined && String(parsedRef.threadId) === String(callerThreadId));
+        let admittedTarget:
+          | {
+              readonly targetThreadId: SiblingThreadId;
+              readonly connectorSource?: ConnectorHistoryHandoffSource;
+            }
+          | undefined;
+        if (!isSelfRead) {
+          const admitTargetReadFn = input.service.admitTargetRead;
+          const deliverStructuredReadFn = input.service.deliverStructuredRead;
+          if (admitTargetReadFn === undefined || deliverStructuredReadFn === undefined) {
+            return policy("Thread read authorization is unavailable.");
+          }
+          const readLimit = input.readsPerTurn?.();
+          const waitLimit = input.waitsPerTurn?.();
+          const bound = decideSiblingThreadCall({
+            action: "read",
+            readsThisTurn,
+            waitsThisTurn,
+            strict: input.strict?.() ?? true,
+            ...(readLimit === undefined ? {} : { readLimit }),
+            ...(waitLimit === undefined ? {} : { waitLimit }),
+          });
+          if (bound.status === "refused") return answered(refused(bound.reason, bound.message));
+          readsThisTurn += 1;
+          const admitted = await admitTargetReadFn.call(input.service, {
+            callerThreadId,
+            source: input.source,
+            reference: ref,
+            connectorHistory: input.connectorHistory,
+            signal,
+          });
+          if (admitted.status === "refused") return answered(admitted.outcome);
+          admittedTarget = {
+            targetThreadId: admitted.target.threadId,
+            ...(admitted.connectorSource === undefined
+              ? {}
+              : { connectorSource: admitted.connectorSource }),
+          };
+        }
         const view = fields.view === "activity" ? "activity" : "messages";
-        return await lifecycle.readPaginated(
+        const paginated = await lifecycle.readPaginated(
           {
             windowId: input.windowId,
             callerThreadId: String(callerThreadId),
-            ...(typeof fields.reference === "string" ? { reference: fields.reference } : {}),
+            ...(ref === undefined ? {} : { reference: ref }),
             view,
             ...(typeof fields.afterPosition === "number" && Number.isInteger(fields.afterPosition)
               ? { afterPosition: fields.afterPosition }
@@ -1437,6 +1666,26 @@ export function createThreadsTools(input: {
           },
           signal,
         );
+        if (paginated.isError || isSelfRead) return paginated;
+        const deliverStructuredReadFn = input.service.deliverStructuredRead;
+        if (deliverStructuredReadFn === undefined) {
+          return policy("Thread read authorization is unavailable.");
+        }
+        const delivered = deliverStructuredReadFn.call(
+          input.service,
+          callerThreadId,
+          input.source,
+          "read",
+          paginated.result,
+          {
+            ...(admittedTarget === undefined ? {} : admittedTarget),
+            ...(input.connectorHistory === undefined
+              ? {}
+              : { connectorHistory: input.connectorHistory }),
+          },
+        );
+        if (!delivered.ok) return answered(delivered.outcome);
+        return { result: delivered.providerResult, isError: false };
       }
       const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
       if (profile !== undefined) return policy(profile);
@@ -1753,6 +2002,10 @@ async function executeLifecycleOperation(input: {
         ...(typeof fields.title === "string" ? { title: fields.title.trim() } : {}),
         ...(typeof fields.targetReference === "string"
           ? { targetReference: fields.targetReference }
+          : {}),
+        ...(typeof fields.throughOperationId === "string" &&
+        fields.throughOperationId.trim().length > 0
+          ? { throughOperationId: fields.throughOperationId.trim() }
           : {}),
       },
       signal,

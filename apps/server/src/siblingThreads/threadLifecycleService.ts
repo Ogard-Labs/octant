@@ -48,7 +48,20 @@ export interface CodeThreadLifecycleDeps {
   readonly readProjectRoot: (projectId: CodeThread["projectId"]) => string | undefined;
   readonly readCheckoutPath: (
     checkoutId: CodeThread["checkoutId"],
-  ) => { readonly path: string; readonly branch?: string; readonly kind?: string } | undefined;
+    context?: {
+      readonly windowId: WindowId;
+      readonly thread: CodeThread;
+      readonly signal?: AbortSignal;
+    },
+  ) =>
+    | { readonly path: string; readonly branch?: string; readonly kind?: string }
+    | undefined
+    | Promise<
+        { readonly path: string; readonly branch?: string; readonly kind?: string } | undefined
+      >;
+  readonly readCompletedOperations?: (
+    threadId: CodeThreadId,
+  ) => ReadonlyArray<{ readonly operationId: string; readonly status: string }>;
   readonly readStartFromOriginDefault?: () => boolean;
   readonly executeCodeCommand: (
     windowId: WindowId,
@@ -191,11 +204,21 @@ export function createCodeThreadLifecyclePort(
       });
       const matches: Array<Record<string, unknown>> = [];
       for (const thread of candidates) {
+        const reference = `${String(thread.id)}@${String(thread.projectId)}`;
+        const isSelf = caller !== undefined && String(thread.id) === String(caller.id);
+        if (!isSelf && input.admitCandidate !== undefined && !input.admitCandidate(reference)) {
+          continue;
+        }
         const meta =
           `${thread.title} ${thread.deliveryTarget.branchIntent} ${thread.deliveryTarget.proposedBaseRepository}`.toLowerCase();
         let matchedBy = meta.includes(needle) ? "metadata" : undefined;
         let excerpt: string | undefined;
         if (matchedBy === undefined) {
+          const mayReadText =
+            isSelf ||
+            input.canReadTranscript === undefined ||
+            (await input.canReadTranscript(reference));
+          if (!mayReadText) continue;
           const transcript = deps.readTranscript(thread.id);
           const hit = transcript.find((entry) => entry.text.toLowerCase().includes(needle));
           if (hit !== undefined) {
@@ -205,7 +228,7 @@ export function createCodeThreadLifecyclePort(
         }
         if (matchedBy === undefined) continue;
         matches.push({
-          reference: `${String(thread.id)}@${String(thread.projectId)}`,
+          reference,
           title: thread.title,
           branch: thread.deliveryTarget.branchIntent,
           matchedBy,
@@ -591,7 +614,26 @@ export function createCodeThreadLifecyclePort(
             "forkedFromThreadId" in target ? String(target.forkedFromThreadId) : undefined,
         });
       }
+      const resolveCompletedOperationId = (
+        threadId: CodeThreadId,
+        requestedId: string | undefined,
+      ): string | undefined => {
+        const turns = deps.readCompletedOperations?.(threadId) ?? [];
+        const completed = turns.filter((turn) => turn.status === "completed");
+        if (requestedId !== undefined) {
+          const exact = completed.find((turn) => turn.operationId === requestedId);
+          return exact?.operationId;
+        }
+        return completed.at(-1)?.operationId;
+      };
       if (input.action === "fork") {
+        const throughOperationId = resolveCompletedOperationId(target.id, input.throughOperationId);
+        if (throughOperationId === undefined) {
+          return fail(
+            "point-unavailable",
+            "No completed turn is available on the source thread to fork from.",
+          );
+        }
         const gate = await requireApproval(
           input.callerThreadId,
           input.posture,
@@ -600,21 +642,34 @@ export function createCodeThreadLifecyclePort(
           signal,
         );
         if (gate !== undefined) return gate;
-        const result = await deps.executeCodeCommand(
-          input.windowId,
-          {
-            kind: "fork-code-thread",
-            sourceThreadId: target.id,
-            title: input.title ?? `${target.title} (fork)`,
-          } as CodeCommand,
-          signal,
-        );
-        return ok({ status: "forked", result });
+        const forkThreadId = decodeCodeThreadId(deps.uuid());
+        const forkCommand: Extract<CodeCommand, { readonly kind: "fork-code-thread" }> = {
+          kind: "fork-code-thread",
+          threadId: forkThreadId,
+          sourceThreadId: target.id,
+          throughOperationId,
+          title: (input.title?.trim() || `${target.title} (fork)`) as Extract<
+            CodeCommand,
+            { readonly kind: "fork-code-thread" }
+          >["title"],
+        };
+        const result = await deps.executeCodeCommand(input.windowId, forkCommand, signal);
+        return ok({
+          status: "forked",
+          reference: `${String(forkThreadId)}@${String(target.projectId)}`,
+          threadId: String(forkThreadId),
+          throughOperationId,
+          result,
+        });
       }
       // merge-back
       const dest = resolveThread(input.callerThreadId, input.targetReference);
       if (dest === undefined) {
         return fail("target-thread-not-found", "targetReference must name a valid target thread.");
+      }
+      const throughOperationId = resolveCompletedOperationId(target.id, input.throughOperationId);
+      if (throughOperationId === undefined) {
+        return fail("point-unavailable", "No completed fork turn is available to merge back.");
       }
       const gate = await requireApproval(
         input.callerThreadId,
@@ -629,14 +684,20 @@ export function createCodeThreadLifecyclePort(
         {
           kind: "merge-code-fork-context",
           threadId: target.id,
-          throughOperationId: deps.uuid(),
+          throughOperationId,
         },
         signal,
       );
-      return ok({ status: "merged-back", result: merged });
+      if (merged.kind === "fork-context-merge" && merged.outcome.status === "refused") {
+        return fail(
+          merged.outcome.reason,
+          merged.outcome.message ?? "Fork merge-back was refused.",
+        );
+      }
+      return ok({ status: "merged-back", throughOperationId, result: merged });
     },
 
-    queue: async (input) => {
+    queue: async (input, signal) => {
       if (deps.queue === undefined) return fail("queue-unavailable");
       const target = resolveThread(input.callerThreadId, input.reference);
       if (target === undefined) return fail("thread-not-found");
@@ -672,6 +733,14 @@ export function createCodeThreadLifecyclePort(
         });
       }
       if (input.queuedId === undefined) return fail("invalid-input", "queuedId is required.");
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        `Queue action "${input.action}" on queued message ${input.queuedId} in "${target.title}"?`,
+        false,
+        signal,
+      );
+      if (gate !== undefined) return gate;
       const messageId = decodeQueueMessageId(input.queuedId);
       const base = {
         scope,
@@ -725,7 +794,7 @@ export function createCodeThreadLifecyclePort(
       return ok({ status: "promoted", queuedId: input.queuedId });
     },
 
-    pendingRequests: async (input) => {
+    pendingRequests: async (input, signal) => {
       if (deps.pendingRequests === undefined) return fail("pending-requests-unavailable");
       const target = resolveThread(input.callerThreadId, input.reference);
       if (target === undefined) return fail("thread-not-found");
@@ -771,6 +840,14 @@ export function createCodeThreadLifecyclePort(
       if (deps.pendingRequests.answerQuestion === undefined) {
         return fail("pending-requests-unavailable");
       }
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        `Respond to pending question ${input.requestId} on thread "${target.title}"?`,
+        false,
+        signal,
+      );
+      if (gate !== undefined) return gate;
       const res = await deps.pendingRequests.answerQuestion(
         input.windowId,
         target.id,
@@ -785,7 +862,19 @@ export function createCodeThreadLifecyclePort(
     attach: async (input, signal) => {
       const target = resolveThread(input.callerThreadId, input.reference);
       if (target === undefined) return fail("thread-not-found");
-      const checkout = deps.readCheckoutPath(target.checkoutId);
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        `Attach ${input.paths.length} file(s) and send a turn to "${target.title}"?`,
+        false,
+        signal,
+      );
+      if (gate !== undefined) return gate;
+      const checkout = await deps.readCheckoutPath(target.checkoutId, {
+        windowId: input.windowId,
+        thread: target,
+        ...(signal === undefined ? {} : { signal }),
+      });
       const root = checkout?.path ?? deps.readProjectRoot(target.projectId);
       if (root === undefined) return fail("workspace-unavailable");
       const resolvedRoot = path.resolve(root);
@@ -839,10 +928,14 @@ export function createCodeThreadLifecyclePort(
       });
     },
 
-    worktreeStatus: async (input) => {
+    worktreeStatus: async (input, signal) => {
       const thread = resolveThread(input.callerThreadId, undefined);
       if (thread === undefined) return fail("thread-not-found");
-      const checkout = deps.readCheckoutPath(thread.checkoutId);
+      const checkout = await deps.readCheckoutPath(thread.checkoutId, {
+        windowId: input.windowId,
+        thread,
+        ...(signal === undefined ? {} : { signal }),
+      });
       const projectRoot = deps.readProjectRoot(thread.projectId);
       const attached =
         checkout !== undefined &&
@@ -858,11 +951,18 @@ export function createCodeThreadLifecyclePort(
       });
     },
 
-    worktreeList: async (input) => {
+    worktreeList: async (input, signal) => {
       const thread = resolveThread(input.callerThreadId, input.reference);
       if (thread === undefined) return fail("thread-not-found");
       const root =
-        deps.readProjectRoot(thread.projectId) ?? deps.readCheckoutPath(thread.checkoutId)?.path;
+        deps.readProjectRoot(thread.projectId) ??
+        (
+          await deps.readCheckoutPath(thread.checkoutId, {
+            windowId: input.windowId,
+            thread,
+            ...(signal === undefined ? {} : { signal }),
+          })
+        )?.path;
       if (root === undefined) return fail("workspace-unavailable");
       const limit = Math.min(100, Math.max(1, input.limit ?? 50));
       const offset = Math.max(0, input.cursor ?? 0);

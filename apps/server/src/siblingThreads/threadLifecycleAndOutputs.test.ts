@@ -1,14 +1,27 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  EventActor,
   decodeAggregateVersion,
   decodeCodeCheckoutId,
+  decodeCodeOperationId,
   decodeCodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
+  decodeSiblingThreadId,
   decodeWindowId,
   SIBLING_THREADS_TOOL_NAME,
   type CodeThread,
 } from "@octant/contracts";
+import { Schema } from "effect";
+import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
+import { openSqlite } from "../persistence/sqlitePort";
 import {
   StructuredOutputStore,
   SUBMIT_OUTPUT_TOOL_NAME,
@@ -16,14 +29,80 @@ import {
   validateJsonAgainstSchema,
 } from "../structuredOutput/structuredOutputService";
 import { SEND_TO_USER_TOOL_NAME, createSendToUserTools } from "../midTurnMessage/sendToUserTools";
-import { createThreadsTools } from "./siblingThreadTools";
+import {
+  SiblingThreadsService,
+  createThreadsTools,
+  type SiblingThreadSnapshot,
+  type SiblingThreadSource,
+} from "./siblingThreadTools";
 import { createCodeThreadLifecyclePort } from "./threadLifecycleService";
 import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const siblingThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+const foreignThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000003");
 const projectId = decodeProjectId("30000000-0000-4000-8000-000000000001");
+const foreignProjectId = decodeProjectId("30000000-0000-4000-8000-000000000002");
 const checkoutId = decodeCodeCheckoutId("40000000-0000-4000-8000-000000000001");
+const completedOpId = decodeCodeOperationId("70000000-0000-4000-8000-000000000001");
+const decodeActor = Schema.decodeUnknownSync(EventActor);
+
+function createTestSiblingService(): {
+  readonly service: SiblingThreadsService;
+  readonly close: () => void;
+} {
+  const now = "2026-11-01T00:00:00.000Z";
+  const dir = mkdtempSync(join(tmpdir(), "octant-lifecycle-"));
+  const connection = openSqlite(join(dir, "octant.sqlite3"));
+  applyMigrations(connection, MIGRATIONS, () => now);
+  const runtime = createPhase1RuntimeRegistries();
+  const journal = new Journal({
+    connection,
+    registry: runtime.events,
+    projections: runtime.projections,
+    clock: () => now,
+  });
+  const actor = decodeActor({ kind: "system", actorId: "e0000000-0000-4000-8000-000000000001" });
+  const ingestion = new ExternalContentIngestionStore({
+    journal,
+    connection,
+    uuid: randomUUID,
+    clock: () => now,
+    actor,
+  });
+  const service = new SiblingThreadsService({
+    journal,
+    connection,
+    uuid: randomUUID,
+    clock: () => now,
+    actor,
+    recordExternalContentIngestion: (input) => ingestion.record(input),
+  });
+  return {
+    service,
+    close: () => {
+      connection.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+function makeSnapshot(
+  id: CodeThread["id"],
+  pid: CodeThread["projectId"],
+  title: string,
+): SiblingThreadSnapshot {
+  return {
+    threadId: decodeSiblingThreadId(String(id)),
+    projectId: pid,
+    mode: "code",
+    title,
+    state: "idle",
+    stateChangedAt: "2026-11-01T00:00:00.000Z",
+    closed: false,
+  };
+}
 
 function makeThread(overrides: Partial<CodeThread> = {}): CodeThread {
   return {
@@ -118,6 +197,17 @@ describe("octant_send_to_user mid-turn verbatim messaging", () => {
       inputJson: JSON.stringify({ message: "   " }),
     });
     expect(empty.isError).toBe(true);
+
+    // A failing host sink reports delivery-failed instead of claiming sent.
+    const failingTools = createSendToUserTools({
+      deliver: () => ({ delivered: false, reason: "Journal append failed." }),
+    });
+    expect(
+      await failingTools.execute({
+        name: SEND_TO_USER_TOOL_NAME,
+        inputJson: JSON.stringify({ message: "Status check" }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "delivery-failed" } });
   });
 });
 
@@ -195,112 +285,339 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       onUnreadMarked: vi.fn(),
     });
 
-    const tools = createThreadsTools({
-      mode: "code",
-      windowId,
-      service: { answer: vi.fn() },
-      source: {
-        thread: () => undefined,
-        projectThreads: () => [],
+    const { service, close } = createTestSiblingService();
+    try {
+      const callerSnap = makeSnapshot(threadId, projectId, t.title);
+      const source: SiblingThreadSource = {
+        thread: (id) => (String(id) === String(threadId) ? callerSnap : undefined),
+        projectThreads: () => [callerSnap],
         readTranscript: async () => [],
+      };
+      const tools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service,
+        source,
+        callerThreadId: String(threadId),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        readPosture: () => "full-access",
+        lifecycle,
+      });
+      const run = (input: Record<string, unknown>) =>
+        tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
+
+      // Search (framed as outside content)
+      const searched = await run({ operation: "search", query: "OAuth" });
+      expect(searched.isError).toBe(false);
+      expect(String(searched.result)).toContain('"status":"searched"');
+      expect(String(searched.result)).toContain('"total":1');
+
+      // Worktree status (awaits async resolved worktree path)
+      expect(await run({ operation: "worktree-status" })).toMatchObject({
+        isError: false,
+        result: {
+          status: "read",
+          attached: true,
+          path: "/repo/worktrees/feat-auth",
+          branch: "feat/auth",
+        },
+      });
+
+      // Paginated read with view: "activity"
+      expect(await run({ operation: "read", view: "activity", limit: 10 })).toMatchObject({
+        isError: false,
+        result: { status: "read", totalItems: 3 },
+      });
+
+      // Launch top-level thread
+      expect(
+        await run({
+          operation: "launch",
+          title: "New task",
+          message: "Start work",
+          workspaceStrategy: { type: "worktree", branch: "feat/new" },
+        }),
+      ).toMatchObject({ isError: false, result: { status: "launched" } });
+
+      // Direct send with steer mode
+      expect(
+        await run({
+          operation: "send",
+          reference: `${String(threadId)}@${String(projectId)}`,
+          message: "Focus on unit tests first",
+          mode: "steer",
+        }),
+      ).toMatchObject({ isError: false, result: { status: "steered" } });
+      expect(queueCmds).toHaveLength(1);
+
+      // Organize pin & mark-unread
+      expect(await run({ operation: "organize", action: "pin" })).toMatchObject({ isError: false });
+      expect(await run({ operation: "organize", action: "mark-unread" })).toMatchObject({
+        isError: false,
+      });
+
+      // Configure read
+      expect(await run({ operation: "configure" })).toMatchObject({
+        isError: false,
+        result: { status: "read", modelId: "gpt-5" },
+      });
+
+      // Queue list & edit
+      expect(await run({ operation: "queue", action: "list" })).toMatchObject({
+        isError: false,
+        result: { status: "listed", version: 2 },
+      });
+      expect(
+        await run({
+          operation: "queue",
+          action: "edit",
+          queuedId: "90000000-0000-4000-8000-000000000001",
+          text: "Updated queued note",
+        }),
+      ).toMatchObject({ isError: false, result: { status: "edited" } });
+
+      // Pending requests: strictly hides approvals and only allows responding to questions
+      expect(await run({ operation: "pending-requests", action: "list" })).toMatchObject({
+        isError: false,
+        result: { requests: [{ requestId: "req-question" }] },
+      });
+      expect(
+        await run({
+          operation: "pending-requests",
+          action: "respond",
+          requestId: "req-approval",
+          answers: { ok: true },
+        }),
+      ).toMatchObject({ isError: true });
+      expect(
+        await run({
+          operation: "pending-requests",
+          action: "respond",
+          requestId: "req-question",
+          answers: { driver: "sqlite" },
+        }),
+      ).toMatchObject({ isError: false, result: { status: "responded" } });
+      expect(commands.length).toBeGreaterThan(0);
+      expect(ops.length).toBeGreaterThan(0);
+    } finally {
+      close();
+    }
+  });
+
+  it("enforces sibling admission on paginated reads and search, confirmation on queue/pending-requests mutations, and valid fork/merge-back commands", async () => {
+    const callerThread = makeThread();
+    const sameProjectSibling = makeThread({ id: siblingThreadId, title: "Sibling billing" });
+    const otherProjectThread = makeThread({
+      id: foreignThreadId,
+      projectId: foreignProjectId,
+      title: "Secret foreign OAuth",
+    });
+    const allThreads = [callerThread, sameProjectSibling, otherProjectThread];
+    const commands: Array<Record<string, unknown>> = [];
+    const askApproval = vi.fn(async () => "denied" as const);
+    let completedOps: ReadonlyArray<{
+      readonly operationId: CodeThread["id"] | typeof completedOpId;
+    }> = [];
+    let mergeBackRefused = false;
+    let posture: "approval-gated" | "full-access" = "approval-gated";
+
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => "80000000-0000-4000-8000-000000000099",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: (id) => allThreads.find((item) => String(item.id) === String(id)),
+      listThreads: () => allThreads,
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/worktrees/isolated", branch: "feat/auth" }),
+      readCompletedOperations: () =>
+        completedOps.map((entry) => ({
+          operationId: String(entry.operationId),
+          status: "completed" as const,
+        })),
+      askApproval,
+      executeCodeCommand: async (_w, cmd) => {
+        commands.push(cmd as unknown as Record<string, unknown>);
+        if (cmd.kind === "fork-code-thread") {
+          return {
+            kind: "managed-thread-created",
+            thread: makeThread({ id: cmd.threadId }),
+          } as never;
+        }
+        if (cmd.kind === "merge-code-fork-context") {
+          return mergeBackRefused
+            ? ({
+                kind: "fork-context-merge",
+                outcome: {
+                  status: "refused",
+                  reason: "point-unavailable",
+                  message: "Target no longer accepts this merge.",
+                },
+              } as never)
+            : ({
+                kind: "fork-context-merge",
+                outcome: { status: "merged" },
+              } as never);
+        }
+        return { kind: "thread-updated", thread: callerThread } as never;
       },
-      callerThreadId: String(threadId),
-      toolConstraints: [],
-      profileDisplayName: "Default",
-      readPosture: () => "full-access",
-      lifecycle,
-    });
-    const run = (input: Record<string, unknown>) =>
-      tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
-
-    // Search
-    expect(await run({ operation: "search", query: "OAuth" })).toMatchObject({
-      isError: false,
-      result: { status: "searched", total: 1 },
-    });
-
-    // Worktree status
-    expect(await run({ operation: "worktree-status" })).toMatchObject({
-      isError: false,
-      result: { status: "read", attached: true, branch: "feat/auth" },
-    });
-
-    // Paginated read with view: "activity"
-    expect(await run({ operation: "read", view: "activity", limit: 10 })).toMatchObject({
-      isError: false,
-      result: { status: "read", totalItems: 3 },
-    });
-
-    // Launch top-level thread
-    expect(
-      await run({
-        operation: "launch",
-        title: "New task",
-        message: "Start work",
-        workspaceStrategy: { type: "worktree", branch: "feat/new" },
-      }),
-    ).toMatchObject({ isError: false, result: { status: "launched" } });
-
-    // Direct send with steer mode
-    expect(
-      await run({
-        operation: "send",
-        reference: `${String(threadId)}@${String(projectId)}`,
-        message: "Focus on unit tests first",
-        mode: "steer",
-      }),
-    ).toMatchObject({ isError: false, result: { status: "steered" } });
-    expect(queueCmds).toHaveLength(1);
-
-    // Organize pin & mark-unread
-    expect(await run({ operation: "organize", action: "pin" })).toMatchObject({ isError: false });
-    expect(await run({ operation: "organize", action: "mark-unread" })).toMatchObject({
-      isError: false,
+      executeCodeOperation: async () =>
+        ({ kind: "provider-turn-state", state: "running" }) as never,
+      stagePrompt: async (_w, _t, text) => ({ text }) as never,
+      readTranscript: (id) => {
+        if (String(id) === String(foreignThreadId)) {
+          return [{ id: "f1", role: "user", text: "Confidential foreign secret" }];
+        }
+        return [{ id: "s1", role: "user", text: "Same project sibling note" }];
+      },
+      queue: {
+        read: async () =>
+          ({
+            version: 1,
+            paused: false,
+            items: [
+              {
+                messageId: "90000000-0000-4000-8000-000000000001" as never,
+                status: "queued",
+                revision: 1,
+                payload: { mode: "code", prompt: "Queued" },
+                createdAt: "2026-11-01T00:00:00.000Z" as never,
+              },
+            ],
+          }) as never,
+        execute: async () => ({ ok: true }),
+      },
+      pendingRequests: {
+        listForWindow: async () => [
+          {
+            kind: "decision",
+            threadId,
+            text: "Pick a branch?",
+            requestedAt: "2026-11-01T00:00:00.000Z",
+            answer: { operationId: "req-1" },
+          } as never,
+        ],
+        answerQuestion: async (_w, _t, id) => ({ status: "answered", requestId: id }),
+      },
+      structuredOutputs: new StructuredOutputStore(),
     });
 
-    // Configure read
-    expect(await run({ operation: "configure" })).toMatchObject({
-      isError: false,
-      result: { status: "read", modelId: "gpt-5" },
-    });
+    const { service, close } = createTestSiblingService();
+    try {
+      const snaps = new Map<string, SiblingThreadSnapshot>([
+        [String(threadId), makeSnapshot(threadId, projectId, callerThread.title)],
+        [
+          String(siblingThreadId),
+          makeSnapshot(siblingThreadId, projectId, sameProjectSibling.title),
+        ],
+        [
+          String(foreignThreadId),
+          makeSnapshot(foreignThreadId, foreignProjectId, otherProjectThread.title),
+        ],
+      ]);
+      const source: SiblingThreadSource = {
+        thread: (id) => snaps.get(String(id)),
+        projectThreads: (pid) =>
+          [...snaps.values()].filter((entry) => String(entry.projectId) === String(pid)),
+        readTranscript: async () => [],
+      };
+      const tools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service,
+        source,
+        callerThreadId: String(threadId),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        readPosture: () => posture,
+        lifecycle,
+      });
+      const run = (input: Record<string, unknown>) =>
+        tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
 
-    // Queue list & edit
-    expect(await run({ operation: "queue", action: "list" })).toMatchObject({
-      isError: false,
-      result: { status: "listed", version: 2 },
-    });
-    expect(
-      await run({
-        operation: "queue",
-        action: "edit",
-        queuedId: "90000000-0000-4000-8000-000000000001",
-        text: "Updated queued note",
-      }),
-    ).toMatchObject({ isError: false, result: { status: "edited" } });
+      // Cross-Project paginated read is refused by SiblingThreadsService admission.
+      expect(
+        await run({
+          operation: "read",
+          reference: `${String(foreignThreadId)}@${String(foreignProjectId)}`,
+          view: "messages",
+          limit: 5,
+        }),
+      ).toMatchObject({ isError: true, result: { status: "refused", reason: "unauthorized" } });
 
-    // Pending requests: strictly hides approvals and only allows responding to questions
-    expect(await run({ operation: "pending-requests", action: "list" })).toMatchObject({
-      isError: false,
-      result: { requests: [{ requestId: "req-question" }] },
-    });
-    expect(
-      await run({
-        operation: "pending-requests",
-        action: "respond",
-        requestId: "req-approval",
-        answers: { ok: true },
-      }),
-    ).toMatchObject({ isError: true });
-    expect(
-      await run({
-        operation: "pending-requests",
-        action: "respond",
-        requestId: "req-question",
-        answers: { driver: "sqlite" },
-      }),
-    ).toMatchObject({ isError: false, result: { status: "responded" } });
-    expect(commands.length).toBeGreaterThan(0);
-    expect(ops.length).toBeGreaterThan(0);
+      // Cross-Project search returns 0 matches even when caller passes foreign projectId.
+      const foreignSearch = await run({
+        operation: "search",
+        projectId: String(foreignProjectId),
+        query: "Confidential",
+      });
+      expect(foreignSearch.isError).toBe(false);
+      expect(String(foreignSearch.result)).toContain('"total":0');
+
+      // Same-Project sibling paginated read succeeds and is framed as outside content.
+      const siblingRead = await run({
+        operation: "read",
+        reference: `${String(siblingThreadId)}@${String(projectId)}`,
+        view: "messages",
+        limit: 5,
+      });
+      expect(siblingRead.isError).toBe(false);
+      expect(String(siblingRead.result)).toContain("Same project sibling note");
+
+      // Below full-access, queue mutations & pending-request respond require confirmation and refuse when denied.
+      expect(
+        await run({
+          operation: "queue",
+          action: "edit",
+          queuedId: "90000000-0000-4000-8000-000000000001",
+          text: "Hijack",
+        }),
+      ).toMatchObject({ isError: true, result: { error: "action-denied" } });
+      expect(
+        await run({
+          operation: "pending-requests",
+          action: "respond",
+          requestId: "req-1",
+          answers: { branch: "main" },
+        }),
+      ).toMatchObject({ isError: true, result: { error: "action-denied" } });
+      expect(askApproval).toHaveBeenCalledTimes(2);
+
+      // Fork refuses when no completed turn exists, then supplies required threadId + throughOperationId once one exists.
+      posture = "full-access";
+      expect(await run({ operation: "transfer", action: "fork" })).toMatchObject({
+        isError: true,
+        result: { error: "point-unavailable" },
+      });
+
+      completedOps = [{ operationId: completedOpId }];
+      const forked = await run({ operation: "transfer", action: "fork", title: "Branch fork" });
+      expect(forked).toMatchObject({ isError: false, result: { status: "forked" } });
+      expect(commands.at(-1)).toMatchObject({
+        kind: "fork-code-thread",
+        threadId: "80000000-0000-4000-8000-000000000099",
+        sourceThreadId: threadId,
+        throughOperationId: completedOpId,
+      });
+
+      // Merge-back supplies existing completed throughOperationId and surfaces fork-context-merge refusals as isError: true.
+      mergeBackRefused = true;
+      const refusedMerge = await run({
+        operation: "transfer",
+        action: "merge-back",
+        targetReference: `${String(siblingThreadId)}@${String(projectId)}`,
+      });
+      expect(refusedMerge).toMatchObject({
+        isError: true,
+        result: { error: "point-unavailable" },
+      });
+      expect(commands.at(-1)).toMatchObject({
+        kind: "merge-code-fork-context",
+        threadId,
+        throughOperationId: completedOpId,
+      });
+    } finally {
+      close();
+    }
   });
 
   it("resumes work automatically in the new worktree when continuationPrompt is provided", async () => {

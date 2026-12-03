@@ -898,6 +898,13 @@ export interface CodeOperationRuntimeOptions {
       summary: string,
       signal?: AbortSignal,
     ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
+    /**
+     * Journals a mid-turn verbatim Markdown message straight into the active
+     * turn's conversation stream so subscribers receive it before turn end.
+     */
+    readonly deliverMidTurnMessage?: (
+      message: string,
+    ) => { readonly delivered: true } | { readonly delivered: false; readonly reason: string };
   }) => AppManagedToolSet | undefined;
   /**
    * Tool sets a server Project's turn is offered beside its server tools.
@@ -911,6 +918,13 @@ export interface CodeOperationRuntimeOptions {
     readonly readThread: () => CodeThread | undefined;
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
+    readonly askPerson?: (
+      summary: string,
+      signal?: AbortSignal,
+    ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
+    readonly deliverMidTurnMessage?: (
+      message: string,
+    ) => { readonly delivered: true } | { readonly delivered: false; readonly reason: string };
   }) => AppManagedToolSet | undefined;
   /** Lets the model author a Canvas bound to this thread's checkout. */
   readonly canvas?: (input: {
@@ -6950,6 +6964,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           thread: active.thread,
           readThread: () => this.#effectiveThread(active.windowId, active.thread.id),
           ...(active.routineRun === undefined ? {} : { routineRun: active.routineRun }),
+          askPerson: (summary, signal) => {
+            const bounded = boundProviderSummary(summary);
+            return bounded === undefined
+              ? Promise.resolve("cancelled" as const)
+              : this.#askToolApproval(active, bounded, undefined, signal);
+          },
+          deliverMidTurnMessage: (message) => this.#deliverMidTurnMessage(active, message),
         }),
       );
       const standing = this.#options.windowAccess.standingAuthority;
@@ -7253,6 +7274,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ? Promise.resolve("cancelled" as const)
               : this.#askToolApproval(active, bounded, undefined, signal);
           },
+          deliverMidTurnMessage: (message) => this.#deliverMidTurnMessage(active, message),
         }),
         this.#options.sideTasks?.({
           windowId: active.windowId,
@@ -8204,6 +8226,37 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       active.state = "failed";
     }
     active.abort.abort();
+  }
+
+  #deliverMidTurnMessage(
+    active: ActiveTurn,
+    message: string,
+  ): { readonly delivered: true } | { readonly delivered: false; readonly reason: string } {
+    if (active.abort.signal.aborted) {
+      return { delivered: false, reason: "The turn is no longer active." };
+    }
+    try {
+      this.#flushDelta(active);
+      const operationEvent: CodeOperationEvent = {
+        kind: "provider-content",
+        channel: "message",
+        content: this.#options.evidence.put(`${message}\n\n`),
+      };
+      this.#noteHarnessRetry(active, operationEvent);
+      const frame = this.#events.append({
+        threadId: active.thread.id,
+        operationId: active.operationId,
+        expectedCursor: active.cursor,
+        event: operationEvent,
+      });
+      active.cursor = frame.cursor;
+      return { delivered: true };
+    } catch {
+      return {
+        delivered: false,
+        reason: "Could not record the mid-turn message in the thread journal.",
+      };
+    }
   }
 
   /**

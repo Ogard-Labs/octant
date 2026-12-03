@@ -104,12 +104,14 @@ describe("extended routine proposals and management", () => {
       missedRunPolicy: "skip",
     } as unknown as AutomationDefinition;
 
-    let posture: "full-access" | "plan" = "full-access";
+    let posture: "full-access" | "approval-gated" | "plan" = "full-access";
+    const askConfirm = vi.fn(async () => "denied" as const);
     const management = {
       update: vi.fn(async () => ({ status: "updated" as const })),
       resume: vi.fn(async () => ({ status: "resumed" as const })),
       deleteRoutine: vi.fn(async () => ({ status: "deleted" as const })),
       runNow: vi.fn(async () => ({ status: "started" as const, runId: "run-9", threadId: "t-9" })),
+      askConfirm,
     };
     const tools = createRoutineTools({
       windowId,
@@ -166,6 +168,15 @@ describe("extended routine proposals and management", () => {
         inputJson: JSON.stringify({ operation: "delete", routineId }),
       }),
     ).toMatchObject({ result: { status: "deleted" } });
+
+    posture = "approval-gated";
+    expect(
+      await tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "run-now", routineId }),
+      }),
+    ).toMatchObject({ isError: true, result: { reason: "routine-run-now-denied" } });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
 
     posture = "plan";
     expect(
@@ -308,9 +319,24 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
     expect(
       await tools.execute({
         name: THEME_TOOL_NAME,
-        inputJson: JSON.stringify({ operation: "set", appearance: "dark" }),
+        inputJson: JSON.stringify({ operation: "set", themeId: "moss", appearance: "dark" }),
       }),
-    ).toMatchObject({ isError: false, result: { status: "applied", settings: { mode: "dark" } } });
+    ).toMatchObject({
+      isError: false,
+      result: { status: "applied", settings: { mode: "dark", darkPresetId: "moss" } },
+    });
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: "update-theme-settings",
+        settings: expect.objectContaining({ mode: "dark", darkPresetId: "moss" }),
+      }),
+    );
+    expect(
+      await tools.execute({
+        name: THEME_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "set", themeId: "nonexistent-theme" }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "unknown-theme" } });
   });
 
   it("previews HTML visuals and rejects vh/100%-height traps on render via octant_html", async () => {

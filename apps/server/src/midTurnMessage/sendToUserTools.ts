@@ -1,54 +1,91 @@
-import type { ProviderToolDefinition } from "@octant/contracts";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
+import type {
+  PlatformMidTurnMessageHostPort,
+  PlatformToolHostPort,
+} from "@octant/plugin-api/platform-tools";
+import {
+  SEND_TO_USER_TOOL_DEFINITION,
+  SEND_TO_USER_TOOL_NAME,
+  builtinSendToUserToolPlugin,
+  composeBuiltinPlatformToolSet,
+} from "@octant/plugin-host/platform-tools";
 import { redactHostSecrets } from "../process/secretRedaction";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 
-export const SEND_TO_USER_TOOL_NAME = "octant_send_to_user";
+export { SEND_TO_USER_TOOL_DEFINITION, SEND_TO_USER_TOOL_NAME };
+
 const MAX_SEND_TO_USER_BYTES = 32 * 1024;
 
-export const SEND_TO_USER_TOOL_DEFINITION: ProviderToolDefinition = {
-  name: SEND_TO_USER_TOOL_NAME,
-  description:
-    "Show the person a Markdown message verbatim in this thread before your turn ends. Use for drafts, tables, code blocks, or context a question refers to. Do not repeat the same text in your final reply.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      message: {
-        type: "string",
-        minLength: 1,
-        maxLength: MAX_SEND_TO_USER_BYTES,
-        description: "Markdown message shown verbatim to the person.",
-      },
-    },
-    required: ["message"],
-    additionalProperties: false,
-  },
-};
+export type MidTurnMessageDeliveryResult =
+  | void
+  | { readonly delivered: true }
+  | { readonly delivered: false; readonly reason: string };
 
 export interface SendToUserToolsOptions {
-  readonly deliver: (message: string) => Promise<void> | void;
+  readonly deliver: (
+    message: string,
+  ) => Promise<MidTurnMessageDeliveryResult> | MidTurnMessageDeliveryResult;
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly profileDisplayName?: string;
 }
 
 /**
- * Mid-turn verbatim user messaging tool. Plan-safe because it only communicates
+ * Host-side capability adapter for `PlatformMidTurnMessageHostPort`.
+ * Sanitizes secrets/private keys before writing to the active turn's journal,
+ * and refuses if the turn sink cannot record the message.
+ */
+export function createMidTurnMessageHostPort(
+  deliver: SendToUserToolsOptions["deliver"],
+): PlatformMidTurnMessageHostPort {
+  return {
+    deliver: async (raw) => {
+      const sanitized = redactSecretsAndPrivateKeys(redactHostSecrets(raw)).trim();
+      const bytes = Buffer.byteLength(sanitized, "utf8");
+      if (bytes === 0 || bytes > MAX_SEND_TO_USER_BYTES) {
+        return {
+          status: "refused",
+          error: "invalid-input",
+          message: `message must be 1 to ${MAX_SEND_TO_USER_BYTES} UTF-8 bytes.`,
+        };
+      }
+      const outcome = await deliver(sanitized);
+      if (outcome !== undefined && outcome.delivered === false) {
+        return {
+          status: "refused",
+          error: "delivery-failed",
+          message: outcome.reason,
+        };
+      }
+      return { status: "sent", bytes };
+    },
+  };
+}
+
+/**
+ * Mid-turn verbatim user messaging tool composed through
+ * `@octant/plugin-host/platform-tools`. Plan-safe because it only communicates
  * text to the person and makes no filesystem, repository, or network change.
  */
 export function createSendToUserTools(options: SendToUserToolsOptions): AppManagedToolSet {
   const allowlist = options.toolConstraints ?? [];
+  const port: PlatformToolHostPort = {
+    turn: {
+      mode: "code",
+      inPlan: () => false,
+      fullAccess: () => true,
+      allowed: () => true,
+    },
+    midTurnMessage: createMidTurnMessageHostPort(options.deliver),
+  };
+  const set = composeBuiltinPlatformToolSet({
+    plugins: [builtinSendToUserToolPlugin],
+    port,
+    allowTool: (name) => isToolAllowedByAllowlist(allowlist, name),
+  });
   return {
-    definitions: isToolAllowedByAllowlist(allowlist, SEND_TO_USER_TOOL_NAME)
-      ? [SEND_TO_USER_TOOL_DEFINITION]
-      : [],
+    definitions: set.definitions,
     execute: async ({ name, inputJson, signal }) => {
-      if (signal?.aborted === true) {
-        return { result: { error: "tool-interrupted" }, isError: true };
-      }
-      if (name !== SEND_TO_USER_TOOL_NAME) {
-        return { result: { error: "tool-unavailable" }, isError: true };
-      }
       const profile = decideProfileToolConstraint({
         toolId: SEND_TO_USER_TOOL_NAME,
         toolConstraints: allowlist,
@@ -60,46 +97,14 @@ export function createSendToUserTools(options: SendToUserToolsOptions): AppManag
           isError: true,
         };
       }
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(inputJson);
-      } catch {
-        return {
-          result: { error: "invalid-input", message: "Expected JSON object with message string." },
-          isError: true,
-        };
-      }
-      if (
-        typeof parsed !== "object" ||
-        parsed === null ||
-        Array.isArray(parsed) ||
-        typeof (parsed as Record<string, unknown>).message !== "string"
-      ) {
-        return {
-          result: { error: "invalid-input", message: "message string is required." },
-          isError: true,
-        };
-      }
-      const raw = (parsed as Record<string, unknown>).message as string;
-      const sanitized = redactSecretsAndPrivateKeys(redactHostSecrets(raw)).trim();
-      const bytes = Buffer.byteLength(sanitized, "utf8");
-      if (bytes === 0 || bytes > MAX_SEND_TO_USER_BYTES) {
-        return {
-          result: {
-            error: "invalid-input",
-            message: `message must be 1 to ${MAX_SEND_TO_USER_BYTES} UTF-8 bytes.`,
-          },
-          isError: true,
-        };
-      }
-      await options.deliver(sanitized);
+      const outcome = await set.execute({
+        name,
+        inputJson,
+        ...(signal === undefined ? {} : { signal }),
+      });
       return {
-        result: {
-          status: "sent",
-          bytes,
-          note: "Shown verbatim to the user; do not repeat it in your final reply.",
-        },
-        isError: false,
+        result: outcome.result,
+        isError: outcome.isError === true,
       };
     },
   };

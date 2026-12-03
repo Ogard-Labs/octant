@@ -2488,28 +2488,40 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                       ? project.binding.canonicalRoot
                       : undefined;
                   },
-                  readCheckoutPath: (checkoutId) => {
+                  readCheckoutPath: async (checkoutId, context) => {
                     const checkout = persistence.readCodeCheckout(checkoutId);
                     if (checkout === undefined) return undefined;
-                    const ownerThread = persistence
-                      .readCodeThreads()
-                      .find((candidate) => String(candidate.checkoutId) === String(checkoutId));
-                    const ownerProject =
-                      ownerThread === undefined
-                        ? undefined
-                        : persistence.readProject(ownerThread.projectId);
-                    const projectRoot =
-                      ownerProject !== undefined && ownerProject.type !== "chat"
-                        ? ownerProject.binding.canonicalRoot
-                        : undefined;
-                    if (projectRoot === undefined) return undefined;
+                    const ownerThread =
+                      context?.thread ??
+                      persistence
+                        .readCodeThreads()
+                        .find((candidate) => String(candidate.checkoutId) === String(checkoutId));
+                    if (ownerThread === undefined) return undefined;
+                    const resolved = await roots.resolve(
+                      context?.windowId ?? windowId,
+                      ownerThread,
+                      checkout,
+                      rootProbePath,
+                      context?.signal ?? new AbortController().signal,
+                    );
+                    if (resolved === undefined) return undefined;
                     const branch = checkout.head.kind === "branch" ? checkout.head.name : undefined;
                     return {
-                      path: projectRoot,
+                      path: resolved.rootPath,
                       ...(branch === undefined ? {} : { branch }),
                       kind: checkout.kind,
                     };
                   },
+                  readCompletedOperations: (targetThreadId) =>
+                    (
+                      codeThreadTurns(
+                        (page) => codeBoardEventStore.conversation(page),
+                        targetThreadId,
+                      ) ?? []
+                    ).map((turn) => ({
+                      operationId: String(turn.operationId),
+                      status: turn.status,
+                    })),
                   ...(deps.readStartFromOriginDefault === undefined
                     ? {}
                     : { readStartFromOriginDefault: deps.readStartFromOriginDefault }),

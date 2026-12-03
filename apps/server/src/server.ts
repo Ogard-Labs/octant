@@ -6,10 +6,13 @@ import type {
   ConversationInputReceipt,
 } from "@octant/contracts/conversation-inputs";
 import {
+  decideProfileToolConstraint,
   defaultShellSettings,
   importCanvasHtmlPage,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
+import type { PlatformToolHostPort } from "@octant/plugin-api/platform-tools";
+import { composeBuiltinPlatformToolSet } from "@octant/plugin-host/platform-tools";
 import { effectiveContributedThemes } from "@octant/plugin-host/themes";
 import { commandCredentialPostureAllowed } from "@octant/domain/command-credential-policy";
 import { CommandCredentialBindings } from "./secretStores/commandCredentialBindings";
@@ -94,16 +97,18 @@ import {
   type ThreadMessageQueueScope,
   type WindowId,
 } from "@octant/contracts";
-import { createSubmitOutputTools } from "./structuredOutput/structuredOutputService";
-import { createSendToUserTools } from "./midTurnMessage/sendToUserTools";
-import { createProjectAgentTools } from "./projects/projectAgentTools";
+import { createStructuredOutputHostPort } from "./structuredOutput/structuredOutputService";
 import {
-  createEnvironmentAgentTools,
+  createMidTurnMessageHostPort,
+  type MidTurnMessageDeliveryResult,
+} from "./midTurnMessage/sendToUserTools";
+import { createProjectsHostPort } from "./projects/projectAgentTools";
+import {
+  createEnvironmentHostPort,
   type EnvironmentPreferencesPatch,
 } from "./environment/environmentAgentTools";
-import { createThemeAgentTools } from "./theme/themeAgentTools";
-import { createHtmlVisualTools } from "./canvas/htmlVisualTools";
-import { combineAppManagedToolSets } from "./providers/appManagedToolSet";
+import { createThemeHostPort } from "./theme/themeAgentTools";
+import { createHtmlVisualHostPort } from "./canvas/htmlVisualTools";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
@@ -2308,21 +2313,14 @@ export function startOctantServer(
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "full-access",
       }),
     );
-    const buildInlineHtmlVisualTool = (input: {
-      readonly windowId: WindowId;
+    const buildInlineHtmlHostPort = (input: {
       readonly mode: "code" | "chat";
       readonly threadId: string;
       readonly projectId: string | null;
       readonly workspaceRoot?: string;
-      readonly toolConstraints?: ReadonlyArray<string>;
-      readonly profileDisplayName?: string;
     }) =>
-      createHtmlVisualTools({
+      createHtmlVisualHostPort({
         ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
-        ...(input.toolConstraints === undefined ? {} : { toolConstraints: input.toolConstraints }),
-        ...(input.profileDisplayName === undefined
-          ? {}
-          : { profileDisplayName: input.profileDisplayName }),
         previewHtml: async ({ html, width, appearance }) => {
           const rendered = await canvasPreviewRenderer.previewStandaloneHtml?.({
             html,
@@ -2445,34 +2443,31 @@ export function startOctantServer(
         summary: string,
         signal?: AbortSignal,
       ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
+      readonly deliverMidTurnMessage?: (
+        message: string,
+      ) => Promise<MidTurnMessageDeliveryResult> | MidTurnMessageDeliveryResult;
       readonly toolConstraints?: ReadonlyArray<string>;
       readonly profileDisplayName?: string;
-    }) =>
-      combineAppManagedToolSets(
-        createSubmitOutputTools({
-          targetId: input.threadId,
-          store: structuredOutputs,
-          ...(input.toolConstraints === undefined
-            ? {}
-            : { toolConstraints: input.toolConstraints }),
-          ...(input.profileDisplayName === undefined
-            ? {}
-            : { profileDisplayName: input.profileDisplayName }),
-        }),
-        createSendToUserTools({
-          deliver: () => {
-            machineChangeFeed.publish(["thread-follow-ups"]);
-          },
-          ...(input.toolConstraints === undefined
-            ? {}
-            : { toolConstraints: input.toolConstraints }),
-          ...(input.profileDisplayName === undefined
-            ? {}
-            : { profileDisplayName: input.profileDisplayName }),
-        }),
-        createProjectAgentTools({
+    }) => {
+      const allowlist = input.toolConstraints ?? [];
+      const structuredOutput = createStructuredOutputHostPort(input.threadId, structuredOutputs);
+      const port: PlatformToolHostPort = {
+        turn: {
+          mode: input.mode,
+          inPlan: () => input.readPosture?.() === "plan",
+          fullAccess: () => input.readPosture?.() === "full-access",
+          allowed: () =>
+            windowAuthorityStore
+              .listWindowIds()
+              .some((id) => String(id) === String(input.windowId)),
+        },
+        ...(input.askConfirm === undefined ? {} : { confirm: input.askConfirm }),
+        ...(structuredOutput === undefined ? {} : { structuredOutput }),
+        ...(input.deliverMidTurnMessage === undefined
+          ? {}
+          : { midTurnMessage: createMidTurnMessageHostPort(input.deliverMidTurnMessage) }),
+        projects: createProjectsHostPort({
           windowId: input.windowId,
-          ...(input.readPosture === undefined ? {} : { readPosture: input.readPosture }),
           bootstrap: (targetWindowId) => projectService.bootstrap(targetWindowId),
           readProject: (projectId) => persistence.readProject(projectId),
           executeProject: (targetWindowId, command) =>
@@ -2484,17 +2479,9 @@ export function startOctantServer(
             workThreadProjection
               .list()
               .filter((candidate) => String(candidate.projectId) === String(projectId)).length,
-          ...(input.askConfirm === undefined ? {} : { askConfirm: input.askConfirm }),
-          ...(input.toolConstraints === undefined
-            ? {}
-            : { toolConstraints: input.toolConstraints }),
-          ...(input.profileDisplayName === undefined
-            ? {}
-            : { profileDisplayName: input.profileDisplayName }),
         }),
-        createEnvironmentAgentTools({
+        environment: createEnvironmentHostPort({
           windowId: input.windowId,
-          ...(input.readPosture === undefined ? {} : { readPosture: input.readPosture }),
           readIdentity: () => ({
             hostId: String(LOCAL_HOST_ID),
             displayName: localHostDisplayName(),
@@ -2542,46 +2529,72 @@ export function startOctantServer(
               preferences: { ...environmentPreferences },
             };
           },
-          ...(input.askConfirm === undefined ? {} : { askConfirm: input.askConfirm }),
-          ...(input.toolConstraints === undefined
-            ? {}
-            : { toolConstraints: input.toolConstraints }),
-          ...(input.profileDisplayName === undefined
-            ? {}
-            : { profileDisplayName: input.profileDisplayName }),
         }),
-        createThemeAgentTools({
-          ...(input.readPosture === undefined ? {} : { readPosture: input.readPosture }),
+        theme: createThemeHostPort({
           bootstrap: () => themeService.bootstrap(),
           execute: (command) => themeService.execute(command),
           contributedThemes: () =>
             effectiveContributedThemes(extensionApiService.snapshot().packages),
-          ...(input.askConfirm === undefined ? {} : { askConfirm: input.askConfirm }),
-          ...(input.toolConstraints === undefined
-            ? {}
-            : { toolConstraints: input.toolConstraints }),
-          ...(input.profileDisplayName === undefined
-            ? {}
-            : { profileDisplayName: input.profileDisplayName }),
         }),
-        buildInlineHtmlVisualTool(input),
-      );
-    contributeCodeTools(({ windowId, thread, readThread, folders, askPerson }) =>
-      buildPlatformTools({
-        windowId,
-        mode: "code",
-        threadId: String(thread.id),
-        projectId: String(thread.projectId),
-        ...(folders[0] === undefined ? {} : { workspaceRoot: folders[0] }),
-        readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
-        askConfirm: askPerson,
-        ...(thread.toolConstraints === undefined
-          ? {}
-          : { toolConstraints: thread.toolConstraints }),
-        ...(thread.profileDisplayName === undefined
-          ? {}
-          : { profileDisplayName: thread.profileDisplayName }),
-      }),
+        html: buildInlineHtmlHostPort(input),
+      };
+      const set = composeBuiltinPlatformToolSet({
+        port,
+        allowTool: (toolName) => isToolAllowedByAllowlist(allowlist, toolName),
+      });
+      return {
+        definitions: set.definitions,
+        execute: async ({
+          name,
+          inputJson,
+          signal,
+        }: {
+          readonly name: string;
+          readonly inputJson: string;
+          readonly signal?: AbortSignal;
+        }) => {
+          const profile = decideProfileToolConstraint({
+            toolId: name,
+            toolConstraints: allowlist,
+            profileDisplayName: input.profileDisplayName ?? "the bound profile",
+          });
+          if (profile.status === "refused") {
+            return {
+              result: { error: "profile-tool-refused", message: profile.reason },
+              isError: true,
+            };
+          }
+          const outcome = await set.execute({
+            name,
+            inputJson,
+            ...(signal === undefined ? {} : { signal }),
+          });
+          return {
+            result: outcome.result,
+            isError: outcome.isError === true,
+            ...(outcome.images === undefined ? {} : { images: outcome.images }),
+          };
+        },
+      };
+    };
+    contributeCodeTools(
+      ({ windowId, thread, readThread, folders, askPerson, deliverMidTurnMessage }) =>
+        buildPlatformTools({
+          windowId,
+          mode: "code",
+          threadId: String(thread.id),
+          projectId: String(thread.projectId),
+          ...(folders[0] === undefined ? {} : { workspaceRoot: folders[0] }),
+          readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
+          askConfirm: askPerson,
+          ...(deliverMidTurnMessage === undefined ? {} : { deliverMidTurnMessage }),
+          ...(thread.toolConstraints === undefined
+            ? {}
+            : { toolConstraints: thread.toolConstraints }),
+          ...(thread.profileDisplayName === undefined
+            ? {}
+            : { profileDisplayName: thread.profileDisplayName }),
+        }),
     );
     contributeChatTools(
       (windowId, thread) =>
