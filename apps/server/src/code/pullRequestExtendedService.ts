@@ -116,6 +116,13 @@ function ok(result: unknown): PullRequestExtendedOutcome {
 export function createPullRequestExtendedPort(
   deps: PullRequestExtendedServiceDeps,
 ): CodePullRequestExtendedPort {
+  const matchesBoundRepository = (
+    entry: { readonly owner: string; readonly name: string },
+    repo: { readonly owner: string; readonly name: string },
+  ): boolean =>
+    entry.owner.toLowerCase() === repo.owner.toLowerCase() &&
+    entry.name.toLowerCase() === repo.name.toLowerCase();
+
   const resolveTarget = async (
     thread: CodeThread,
     explicitNumber: number | undefined,
@@ -129,36 +136,51 @@ export function createPullRequestExtendedPort(
     | { readonly error: string; readonly message: string }
   > => {
     const repo = await deps.resolveRepository(thread);
-    const links = activeLinksForThread(deps.links, thread);
-    if (explicitNumber !== undefined) {
-      const matched = links.find((entry) => entry.number === explicitNumber);
-      const owner = matched?.repositoryOwner ?? repo?.owner;
-      const name = matched?.repositoryName ?? repo?.name;
-      if (owner === undefined || name === undefined) {
-        return {
-          error: "pull-request-repository-unavailable",
-          message: "This Project has no connected GitHub repository.",
-        };
-      }
-      return { owner, name, number: explicitNumber, projectId: thread.projectId };
+    if (repo === undefined) {
+      return {
+        error: "pull-request-repository-unavailable",
+        message: "This Project has no connected GitHub repository.",
+      };
     }
-    const branchMatch = links.find(
+    if (explicitNumber !== undefined) {
+      // Explicit PR numbers always resolve against the thread's connected
+      // repository; linked references from another repo must never widen or
+      // redirect reads or writes.
+      return {
+        owner: repo.owner,
+        name: repo.name,
+        number: explicitNumber,
+        projectId: thread.projectId,
+      };
+    }
+    const links = activeLinksForThread(deps.links, thread);
+    const boundLinks = links.filter((entry) =>
+      matchesBoundRepository({ owner: entry.repositoryOwner, name: entry.repositoryName }, repo),
+    );
+    const branchMatch = boundLinks.find(
       (entry) =>
         entry.headBranch !== undefined && entry.headBranch === thread.deliveryTarget.branchIntent,
     );
-    const chosen = branchMatch ?? (links.length === 1 ? links[0] : undefined);
+    const chosen = branchMatch ?? (boundLinks.length === 1 ? boundLinks[0] : undefined);
     if (chosen === undefined) {
+      if (boundLinks.length === 0 && links.length > 0) {
+        return {
+          error: "pull-request-repository-mismatch",
+          message:
+            "Linked pull requests belong to another repository outside this thread's connected repository.",
+        };
+      }
       return {
-        error: links.length > 1 ? "pull-request-ambiguous" : "pull-request-not-found",
+        error: boundLinks.length > 1 ? "pull-request-ambiguous" : "pull-request-not-found",
         message:
-          links.length > 1
+          boundLinks.length > 1
             ? "Multiple pull requests are linked to this thread; pass number to pick one."
             : "No pull request is linked to this thread yet; pass number to inspect another PR.",
       };
     }
     return {
-      owner: chosen.repositoryOwner,
-      name: chosen.repositoryName,
+      owner: repo.owner,
+      name: repo.name,
       number: chosen.number,
       projectId: thread.projectId,
     };
@@ -776,6 +798,12 @@ export function createPullRequestExtendedPort(
       if (thread === undefined) return fail("thread-not-found");
       const activeSignal = signal ?? new AbortController().signal;
       const repo = await deps.resolveRepository(thread);
+      if (repo === undefined) {
+        return fail(
+          "pull-request-repository-unavailable",
+          "This Project has no connected GitHub repository.",
+        );
+      }
       const targets: Array<{
         readonly owner: string;
         readonly name: string;
@@ -785,22 +813,23 @@ export function createPullRequestExtendedPort(
       const invalidUrls: string[] = [];
 
       for (const number of input.numbers ?? []) {
-        if (repo === undefined) {
-          return fail(
-            "pull-request-repository-unavailable",
-            "This Project has no connected GitHub repository; pass full PR urls instead.",
-          );
-        }
         targets.push({ owner: repo.owner, name: repo.name, number });
       }
       for (const rawUrl of input.urls ?? []) {
         const parsed = parseGithubPullRequestUrl(rawUrl);
         if (parsed === undefined) {
           invalidUrls.push(rawUrl);
+        } else if (
+          !matchesBoundRepository({ owner: parsed.owner, name: parsed.repository }, repo)
+        ) {
+          return fail(
+            "pull-request-repository-mismatch",
+            `Pull request URLs must belong to this thread's connected repository (${repo.owner}/${repo.name}).`,
+          );
         } else {
           targets.push({
-            owner: parsed.owner,
-            name: parsed.repository,
+            owner: repo.owner,
+            name: repo.name,
             number: parsed.number,
             url: parsed.url,
           });
@@ -867,6 +896,7 @@ export function createPullRequestExtendedPort(
       const thread = deps.readThread(input.threadId);
       if (thread === undefined) return fail("thread-not-found");
       const activeSignal = signal ?? new AbortController().signal;
+      const repo = await deps.resolveRepository(thread);
       const links = activeLinksForThread(deps.links, thread);
       const targets: PullRequestLinkRecord[] = [];
       if (input.url !== undefined) {
@@ -882,12 +912,31 @@ export function createPullRequestExtendedPort(
         );
         if (match !== undefined) targets.push(match);
       } else if (input.number !== undefined) {
-        const match = links.find((entry) => entry.number === input.number);
+        const match =
+          (repo === undefined
+            ? undefined
+            : links.find(
+                (entry) =>
+                  entry.number === input.number &&
+                  matchesBoundRepository(
+                    { owner: entry.repositoryOwner, name: entry.repositoryName },
+                    repo,
+                  ),
+              )) ?? links.find((entry) => entry.number === input.number);
         if (match !== undefined) targets.push(match);
       } else if (input.states !== undefined && input.states.length > 0) {
         const wanted = new Set<PullRequestLinkedState>(input.states);
         for (const entry of links) {
-          if (deps.actions === undefined) continue;
+          if (
+            deps.actions === undefined ||
+            repo === undefined ||
+            !matchesBoundRepository(
+              { owner: entry.repositoryOwner, name: entry.repositoryName },
+              repo,
+            )
+          ) {
+            continue;
+          }
           const summary = await deps.actions.summary(
             { owner: entry.repositoryOwner, name: entry.repositoryName, number: entry.number },
             activeSignal,
@@ -922,6 +971,7 @@ export function createPullRequestExtendedPort(
       const thread = deps.readThread(input.threadId);
       if (thread === undefined) return fail("thread-not-found");
       const activeSignal = signal ?? new AbortController().signal;
+      const repo = await deps.resolveRepository(thread);
       const links = orderStackBottomToTop(activeLinksForThread(deps.links, thread));
       const wanted =
         input.states !== undefined && input.states.length > 0
@@ -931,7 +981,11 @@ export function createPullRequestExtendedPort(
       for (const entry of links) {
         let state: PullRequestLinkedState | undefined;
         let headSha: string | undefined;
-        if (deps.actions !== undefined) {
+        if (
+          deps.actions !== undefined &&
+          repo !== undefined &&
+          matchesBoundRepository({ owner: entry.repositoryOwner, name: entry.repositoryName }, repo)
+        ) {
           const summary = await deps.actions.summary(
             { owner: entry.repositoryOwner, name: entry.repositoryName, number: entry.number },
             activeSignal,

@@ -584,6 +584,138 @@ describe("extended pull-request forge actions", () => {
     ).toMatchObject({ isError: true, result: { error: "invalid-pull-request-input" } });
     expect(review).toHaveBeenCalledTimes(1);
   });
+
+  it("confines linking and all pull-request operations to the thread's connected repository", async () => {
+    const thread = makeThread();
+    const sha = "f".repeat(40);
+    const seenTargets: Array<string> = [];
+    const recordObservation = vi.fn(async () => ({ status: "recorded" as const }));
+    const existingLinks: Array<Record<string, unknown>> = [
+      {
+        projectId: thread.projectId,
+        repositoryOwner: "other-org",
+        repositoryName: "other-repo",
+        number: 42,
+        headBranch: thread.deliveryTarget.branchIntent,
+        url: "https://github.com/other-org/other-repo/pull/42",
+      },
+    ];
+    const actions = {
+      summary: vi.fn(async (target: { owner: string; name: string; number: number }) => {
+        seenTargets.push(`summary:${target.owner}/${target.name}#${target.number}`);
+        return {
+          status: "read" as const,
+          state: "open" as const,
+          headSha: sha,
+          baseBranch: "main",
+          headBranch: thread.deliveryTarget.branchIntent,
+          url: `https://github.com/${target.owner}/${target.name}/pull/${target.number}`,
+        };
+      }),
+      edit: vi.fn(async (target: { owner: string; name: string; number: number }) => {
+        seenTargets.push(`edit:${target.owner}/${target.name}#${target.number}`);
+        return { status: "done" as const };
+      }),
+      review: vi.fn(async (target: { owner: string; name: string; number: number }) => {
+        seenTargets.push(`review:${target.owner}/${target.name}#${target.number}`);
+        return { status: "done" as const };
+      }),
+      comment: vi.fn(async (target: { owner: string; name: string; number: number }) => {
+        seenTargets.push(`comment:${target.owner}/${target.name}#${target.number}`);
+        return { status: "done" as const };
+      }),
+    };
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      refreshBoard: async () => ({ rows: [] }) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      links: {
+        listForThread: () => existingLinks,
+        recordObservation,
+      } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      actions: actions as never,
+    });
+
+    // 1. Linking a URL from another repository fails closed without querying GitHub or recording it.
+    expect(
+      await service.link({
+        windowId,
+        threadId: thread.id,
+        urls: ["https://github.com/other-org/other-repo/pull/99"],
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-repository-mismatch" } });
+    expect(seenTargets).toEqual([]);
+    expect(recordObservation).not.toHaveBeenCalled();
+
+    // 2. Omitting number when only a foreign-repo PR is linked fails closed on every mutation.
+    expect(
+      await service.updateExtended({ windowId, threadId: thread.id, title: "Tamper" }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-repository-mismatch" } });
+    expect(
+      await service.review({ windowId, threadId: thread.id, verdict: "comment", body: "Hi" }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-repository-mismatch" } });
+    expect(
+      await service.respondThread({ windowId, threadId: thread.id, body: "Hi" }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-repository-mismatch" } });
+    expect(seenTargets).toEqual([]);
+
+    // 3. listLinked never queries GitHub for foreign-repo entries.
+    expect(await service.listLinked({ windowId, threadId: thread.id })).toMatchObject({
+      isError: false,
+      result: {
+        status: "listed",
+        pullRequests: [{ repository: "other-org/other-repo", number: 42 }],
+      },
+    });
+    expect(seenTargets).toEqual([]);
+
+    // 4. Passing explicit number: 42 always targets the connected repo (octant/core), never the foreign link.
+    expect(
+      await service.updateExtended({ windowId, threadId: thread.id, number: 42, title: "Bound" }),
+    ).toMatchObject({ isError: false, result: { status: "updated", number: 42 } });
+    expect(
+      await service.review({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        verdict: "comment",
+        body: "Ok",
+      }),
+    ).toMatchObject({ isError: false, result: { status: "reviewed", number: 42 } });
+    expect(
+      await service.respondThread({ windowId, threadId: thread.id, number: 42, body: "Done" }),
+    ).toMatchObject({ isError: false, result: { status: "commented", number: 42 } });
+    expect(seenTargets).toEqual([
+      "edit:octant/core#42",
+      "summary:octant/core#42",
+      "review:octant/core#42",
+      "comment:octant/core#42",
+    ]);
+
+    // 5. Linking a URL belonging to the connected repository succeeds (case-insensitively).
+    seenTargets.length = 0;
+    expect(
+      await service.link({
+        windowId,
+        threadId: thread.id,
+        urls: ["https://github.com/Octant/Core/pull/55"],
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "linked", linked: [{ repository: "octant/core", number: 55 }] },
+    });
+    expect(seenTargets).toEqual(["summary:octant/core#55"]);
+    expect(recordObservation).toHaveBeenCalledWith(
+      expect.objectContaining({ repositoryOwner: "octant", repositoryName: "core", number: 55 }),
+      expect.anything(),
+    );
+  });
 });
 
 describe("extended octant_pull_request tool operations", () => {
