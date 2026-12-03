@@ -5789,6 +5789,57 @@ describe("the native execution owner boundary", () => {
     ).toMatchObject({ status: "created" });
     await host.closeAll();
   });
+
+  it("moves the caret to the end before inserting text when desktop type runs with clear: false", async () => {
+    const native = view();
+    vi.mocked(native.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValue({
+      x: 24,
+      y: 24,
+    });
+    const host = createBrowserSurfaceHost({
+      createView: () => native,
+    });
+    const policy = {
+      profileMode: "isolated" as const,
+      profile: { kind: "personal" as const },
+      allowedOrigins: ["https://example.com"],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 4,
+      sessionTimeoutMs: 60_000,
+    };
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy,
+    });
+    try {
+      await host.act(contextId, { kind: "type", target: "#note", value: "!", clear: false });
+      const calls = vi
+        .mocked(native.webContents.debugger.sendCommand)
+        .mock.calls.filter(([method]) => method.startsWith("Input."));
+      const keyDownIdx = calls.findIndex(
+        ([method, params]) =>
+          method === "Input.dispatchKeyEvent" &&
+          (params as { readonly type?: string; readonly commands?: ReadonlyArray<string> })
+            ?.type === "keyDown" &&
+          (params as { readonly commands?: ReadonlyArray<string> })?.commands?.includes(
+            "moveToEndOfDocument",
+          ),
+      );
+      const insertIdx = calls.findIndex(([method]) => method === "Input.insertText");
+      expect(keyDownIdx).toBeGreaterThan(-1);
+      expect(insertIdx).toBeGreaterThan(keyDownIdx);
+      expect(
+        calls.some(
+          ([method, params]) =>
+            method === "Input.dispatchKeyEvent" &&
+            (params as { readonly key?: string })?.key === "Backspace",
+        ),
+      ).toBe(false);
+    } finally {
+      await host.closeAll();
+    }
+  });
 });
 
 describe("app shortcuts from a focused page", () => {

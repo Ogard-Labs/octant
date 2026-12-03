@@ -5136,6 +5136,26 @@ async function typeIntoTarget(
         code: "Backspace",
         windowsVirtualKeyCode: 8,
       });
+    } else {
+      // Clicking a populated control places the caret at the click point
+      // (often the middle of existing text). Move it to the end so append
+      // (`clear: false`) always inserts after the existing value.
+      const moveEndModifier = process.platform === "darwin" ? 0 : MODIFIER_BITS.Control;
+      await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key: "End",
+        code: "End",
+        windowsVirtualKeyCode: 35,
+        modifiers: moveEndModifier,
+        commands: ["moveToEndOfDocument", "moveToEndOfLine"],
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "End",
+        code: "End",
+        windowsVirtualKeyCode: 35,
+        modifiers: moveEndModifier,
+      });
     }
     await send("Input.insertText", { text: value });
   });

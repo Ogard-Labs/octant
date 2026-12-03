@@ -1632,6 +1632,8 @@ describe("headless scoped page script inspection", () => {
       newCDPSession: vi.fn(async () => ({
         send: vi.fn(async (method: string) => {
           if (method === "DOM.getDocument") return domDocument;
+          if (method === "Page.getFrameTree")
+            return { frameTree: { frame: { id: "frame-1", loaderId: "loader-1" } } };
           return {};
         }),
         detach,
@@ -1711,13 +1713,15 @@ describe("headless scoped page script inspection", () => {
 
     const calls: Array<{ readonly method: string; readonly params: unknown }> = [];
     let evaluateBehavior: "ok" | "terminated" | "stall" = "ok";
+    let loaderId = "loader-1";
     let releaseStalled: (() => void) | undefined;
     const detach = vi.fn(async () => undefined);
     page.context = () => ({
       newCDPSession: vi.fn(async () => ({
         send: vi.fn(async (method: string, params?: unknown) => {
           calls.push({ method, params });
-          if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "frame-1" } } };
+          if (method === "Page.getFrameTree")
+            return { frameTree: { frame: { id: "frame-1", loaderId } } };
           if (method === "Page.createIsolatedWorld") return { executionContextId: 99 };
           if (method === "Runtime.evaluate") {
             if (evaluateBehavior === "terminated") {
@@ -1784,6 +1788,36 @@ describe("headless scoped page script inspection", () => {
     expect(evalMain?.params).toMatchObject({ timeout: 300 });
     expect((evalMain?.params as Record<string, unknown>).contextId).toBeUndefined();
 
+    // Same-URL document reload between prepare and execute changes loaderId and refuses as stale.
+    calls.length = 0;
+    const preparedBeforeReload = await f.runtime.runPageScript(
+      {
+        operation: "prepare",
+        contextId: firstId,
+        owner,
+        expectedUrl: "https://example.com/page",
+        source: "return 1;",
+      },
+      signal,
+    );
+    expect(preparedBeforeReload.status).toBe("prepared");
+    if (preparedBeforeReload.status !== "prepared") throw new Error("expected prepared");
+    loaderId = "loader-2";
+    calls.length = 0;
+    expect(
+      await f.runtime.runPageScript(
+        {
+          operation: "execute",
+          contextId: firstId,
+          owner,
+          planId: preparedBeforeReload.planId,
+        },
+        signal,
+      ),
+    ).toEqual({ status: "refused", effect: "none", reason: "stale" });
+    expect(calls.some((c) => c.method === "Page.createIsolatedWorld")).toBe(false);
+    expect(calls.some((c) => c.method === "Runtime.evaluate")).toBe(false);
+
     // Native V8 termination releases custody and reports timed-out.
     evaluateBehavior = "terminated";
     const preparedLoop = await f.runtime.runPageScript(
@@ -1846,6 +1880,58 @@ describe("headless scoped page script inspection", () => {
       vi.useRealTimers();
     }
 
+    await f.runtime.closeAll();
+  });
+
+  it("moves the caret to the end before inserting text when typing with clear: false", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, policy, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No fixture page");
+    await page.goto("https://example.com/form");
+
+    const order: string[] = [];
+    page.click = vi.fn(async () => {
+      order.push("click");
+    });
+    let caretResult = true;
+    page.locator = vi.fn(() => ({
+      evaluate: vi.fn(async (fn: unknown) => {
+        if (String(fn).includes("setSelectionRange")) {
+          order.push(caretResult ? "move-caret-end" : "move-caret-fallback");
+          return caretResult as never;
+        }
+        return false as never;
+      }),
+      waitFor: vi.fn(async () => undefined),
+    }));
+    page.keyboard.insertText = vi.fn(async (text: string) => {
+      order.push(`insert:${text}`);
+    });
+    page.keyboard.press = vi.fn(async (key: string) => {
+      order.push(`press:${key}`);
+    });
+
+    await f.runtime.act(
+      firstId,
+      { kind: "type", target: "#note", value: " suffix", clear: false },
+      signal,
+    );
+    expect(order).toEqual(["click", "move-caret-end", "insert: suffix"]);
+
+    // When setSelectionRange is unsupported (evaluate returns false), keyboard end chords run before insertText.
+    order.length = 0;
+    caretResult = false;
+    await f.runtime.act(
+      firstId,
+      { kind: "type", target: "#email", value: ".org", clear: false },
+      signal,
+    );
+    expect(order[0]).toBe("click");
+    expect(order[1]).toBe("move-caret-fallback");
+    expect(order.at(-1)).toBe("insert:.org");
+    expect(order.some((entry) => entry.startsWith("press:"))).toBe(true);
     await f.runtime.closeAll();
   });
 });

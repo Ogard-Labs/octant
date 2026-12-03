@@ -878,7 +878,95 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(hungPromise.isError).toBe(true);
     expect(hungPromise.result.script?.status).toBe("timed-out");
+
+    // Append typing (`clear: false`) moves the caret to the end of populated fields instead of inserting mid-text.
+    await tool.call({ operation: "snapshot" });
+    await tool.call({
+      operation: "run-script",
+      source: `(() => {
+        const input = document.createElement("input");
+        input.id = "append-input";
+        input.setAttribute("aria-label", "Append input");
+        input.style.width = "320px";
+        input.value = "hello world";
+        const area = document.createElement("textarea");
+        area.id = "append-area";
+        area.setAttribute("aria-label", "Append area");
+        area.style.width = "320px";
+        area.style.height = "80px";
+        area.value = "line1\\nline2";
+        document.body.append(input, area);
+        return true;
+      })()`,
+    });
+    const appendSnap = (await tool.call({ operation: "snapshot" })).result.page?.snapshot ?? "";
+    await tool.call({
+      operation: "type",
+      ref: refFor(appendSnap, /textbox "Append input"/),
+      text: "!",
+      clear: false,
+    });
+    await tool.call({
+      operation: "type",
+      ref: refFor(appendSnap, /textbox "Append area"/),
+      text: "!",
+      clear: false,
+    });
+    await tool.call({ operation: "snapshot" });
+    const appendedValues = await tool.call({
+      operation: "run-script",
+      source:
+        '({ input: document.getElementById("append-input")?.value, area: document.getElementById("append-area")?.value })',
+    });
+    expect(appendedValues.isError).toBe(false);
+    expect(appendedValues.result.script?.valueJson).toBe(
+      JSON.stringify({ input: "hello world!", area: "line1\nline2!" }),
+    );
     await tool.stop();
+  });
+
+  it("refuses a prepared headless script after a same-URL reload", async () => {
+    const contextId = randomUUID() as BrowserContextId;
+    const policy = {
+      profileMode: "isolated" as const,
+      profile: { kind: "private" as const },
+      allowedOrigins: [origin],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 4,
+      sessionTimeoutMs: 60_000,
+    };
+    const scriptOwner = { windowId, threadId } as const;
+    const signal = new AbortController().signal;
+    await runtime.createContext(contextId, policy, signal);
+    try {
+      await runtime.act(contextId, { kind: "navigate", target: `${origin}/panel` }, signal);
+      const prepared = await runtime.runPageScript(
+        {
+          operation: "prepare",
+          contextId,
+          owner: scriptOwner,
+          expectedUrl: `${origin}/panel`,
+          source: "return 'should-not-run';",
+        },
+        signal,
+      );
+      expect(prepared.status).toBe("prepared");
+      if (prepared.status !== "prepared") throw new Error("expected prepared");
+      // Reload at the exact same URL before executing the prepared script.
+      await runtime.act(contextId, { kind: "navigate", target: `${origin}/panel` }, signal);
+      const executed = await runtime.runPageScript(
+        {
+          operation: "execute",
+          contextId,
+          owner: scriptOwner,
+          planId: prepared.planId,
+        },
+        signal,
+      );
+      expect(executed).toEqual({ status: "refused", effect: "none", reason: "stale" });
+    } finally {
+      await runtime.closeContext(contextId);
+    }
   });
 
   it("protects a credential field inside a frame and withholds every value on the page", async () => {

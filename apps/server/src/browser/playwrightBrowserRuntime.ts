@@ -327,6 +327,8 @@ interface HeadlessTabNavigation {
   continuingChain?: string | undefined;
   /** The frame id Fetch reports for the tab's top document. */
   mainFrameId?: string | undefined;
+  /** Incremented on every top-frame navigation commit so prepared scripts cannot execute across same-URL reloads. */
+  documentGeneration: number;
   /** Settled once the tab's document guard is live; every goto on it waits on it. */
   guardReady: Promise<void>;
 }
@@ -458,6 +460,9 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       readonly ownerKey: string;
       readonly page: PlaywrightPagePort;
       readonly expectedUrl: string;
+      readonly frameId: string;
+      readonly loaderId: string;
+      readonly documentGeneration: number;
       readonly source: string;
       readonly mainWorld: boolean;
       readonly awaitPromise: boolean;
@@ -690,16 +695,31 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     if (!originAllowed(page.url(), owned.allowedOrigins)) {
       return { status: "refused", effect: "none", reason: "stale" };
     }
-    if (command.requiresClearPage === true) {
-      if (!(await headlessScriptPageIsClear(page, signal))) {
-        return { status: "refused", effect: "none", reason: "credential-or-frame-protected" };
-      }
-    }
+    const currentGeneration = () =>
+      owned.tabs.find((entry) => entry.page === page)?.navigation.documentGeneration ?? 0;
     if (command.operation === "prepare") {
       if (
         currentUrl !== command.expectedUrl ||
         Buffer.byteLength(command.source, "utf8") > MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES ||
         this.#preparedScripts.size + this.#runningScripts.size >= 32
+      ) {
+        return { status: "refused", effect: "none", reason: "stale" };
+      }
+      const rawExpectedUrl = page.url();
+      const preparedGeneration = currentGeneration();
+      const inspected = await prepareHeadlessScriptDocument(
+        page,
+        signal,
+        command.requiresClearPage === true,
+      );
+      if (inspected.status !== "ready") {
+        return { status: "refused", effect: "none", reason: inspected.reason };
+      }
+      if (
+        signal.aborted ||
+        owned.page !== page ||
+        page.url() !== rawExpectedUrl ||
+        currentGeneration() !== preparedGeneration
       ) {
         return { status: "refused", effect: "none", reason: "stale" };
       }
@@ -714,7 +734,10 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         contextId: command.contextId,
         ownerKey,
         page,
-        expectedUrl: page.url(),
+        expectedUrl: rawExpectedUrl,
+        frameId: inspected.frameId,
+        loaderId: inspected.loaderId,
+        documentGeneration: preparedGeneration,
         source: command.source,
         mainWorld: command.mainWorld === true && command.requiresClearPage !== true,
         awaitPromise: command.awaitPromise !== false,
@@ -731,6 +754,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       plan.contextId !== command.contextId ||
       plan.page !== page ||
       plan.expectedUrl !== page.url() ||
+      plan.documentGeneration !== currentGeneration() ||
       performance.now() >= plan.expiresAt
     ) {
       if (plan !== undefined) {
@@ -743,13 +767,25 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     this.#preparedScripts.delete(command.planId);
     const openCdp = page.context?.();
     if (openCdp === undefined) {
-      return { status: "refused", effect: "none" };
+      return {
+        status: "refused",
+        effect: "none",
+        ...(command.requiresClearPage === true
+          ? { reason: "credential-or-frame-protected" as const }
+          : {}),
+      };
     }
     let cdp: PlaywrightProtocolSessionPort;
     try {
       cdp = await openCdp.newCDPSession(page);
     } catch {
-      return { status: "refused", effect: "none" };
+      return {
+        status: "refused",
+        effect: "none",
+        ...(command.requiresClearPage === true
+          ? { reason: "credential-or-frame-protected" as const }
+          : {}),
+      };
     }
     const wantsMainWorld = plan.mainWorld && command.requiresClearPage !== true;
     const cancelAbort = new AbortController();
@@ -775,21 +811,49 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const executeNative = async (): Promise<BrowserPageScriptReceipt> => {
       try {
         if (combinedSignal.aborted) return { status: "cancelled", effect: "none" };
+        if (command.requiresClearPage === true) {
+          if (page.frames().length > 1) {
+            return { status: "refused", effect: "none", reason: "credential-or-frame-protected" };
+          }
+          const document = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+          if (
+            combinedSignal.aborted ||
+            !cdpDocumentIsClearForScript(document) ||
+            (await sensitiveDocument(page))
+          ) {
+            return { status: "refused", effect: "none", reason: "credential-or-frame-protected" };
+          }
+        }
+        const tree = await cdp.send("Page.getFrameTree");
+        const currentDoc = extractTopFrameIdentity(tree);
+        if (
+          currentDoc === undefined ||
+          currentDoc.frameId !== plan.frameId ||
+          currentDoc.loaderId !== plan.loaderId
+        ) {
+          return { status: "refused", effect: "none", reason: "stale" };
+        }
         let executionContextId: number | undefined;
         if (!wantsMainWorld) {
-          const tree = await cdp.send("Page.getFrameTree");
-          const frameId = extractTopFrameId(tree);
-          if (frameId === undefined) return { status: "refused", effect: "none" };
           const world = await cdp.send("Page.createIsolatedWorld", {
-            frameId,
+            frameId: currentDoc.frameId,
             worldName: `octant-page-script-${String(command.planId)}`,
             grantUniveralAccess: false,
           });
           executionContextId = extractExecutionContextId(world);
           if (executionContextId === undefined) return { status: "refused", effect: "none" };
+          // Confirm the document did not reload at the same URL while creating the isolated world.
+          const afterWorld = extractTopFrameIdentity(await cdp.send("Page.getFrameTree"));
+          if (
+            afterWorld === undefined ||
+            afterWorld.frameId !== plan.frameId ||
+            afterWorld.loaderId !== plan.loaderId
+          ) {
+            return { status: "refused", effect: "none", reason: "stale" };
+          }
         }
         if (combinedSignal.aborted) return { status: "cancelled", effect: "none" };
-        if (page.url() !== plan.expectedUrl) {
+        if (page.url() !== plan.expectedUrl || currentGeneration() !== plan.documentGeneration) {
           return { status: "refused", effect: "none", reason: "stale" };
         }
         const pendingKey = `__octantPending_${randomUUID().replace(/-/g, "")}`;
@@ -1113,6 +1177,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         }
         if (request.clear === false) {
           await target.document.click(target.selector);
+          await moveCaretToEnd(target.document, target.selector, page);
           await page.keyboard.insertText(value);
         } else {
           await target.document.fill(target.selector, value);
@@ -2006,7 +2071,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const tab: OwnedBrowserTab = {
       tabId: `t${String(owned.nextTabOrdinal)}`,
       page,
-      navigation: { guardReady: Promise.resolve() },
+      navigation: { documentGeneration: 0, guardReady: Promise.resolve() },
     };
     owned.tabs.push(tab);
     owned.nextTabOrdinal += 1;
@@ -2096,6 +2161,13 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           : undefined;
       nav.namedLoad = undefined;
       nav.continuingChain = undefined;
+      nav.documentGeneration += 1;
+      for (const [planId, plan] of this.#preparedScripts) {
+        if (plan.page === tab.page) {
+          clearTimeout(plan.timer);
+          this.#preparedScripts.delete(planId);
+        }
+      }
     });
     await session.send("Page.enable");
     const tree = (await session.send("Page.getFrameTree")) as
@@ -2507,13 +2579,69 @@ async function recordedTabFacts(page: PlaywrightPagePort): Promise<RecordedTabFa
   };
 }
 
-async function headlessScriptPageIsClear(
+async function moveCaretToEnd(
+  document: PlaywrightDocumentPort,
+  selector: string,
+  page: PlaywrightPagePort,
+): Promise<void> {
+  const moved = await document
+    .locator(selector)
+    .evaluate((element) => {
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        element.focus();
+        const end = element.value.length;
+        try {
+          element.setSelectionRange(end, end);
+          return element.selectionStart === end && element.selectionEnd === end;
+        } catch {
+          // Input types like email or number reject setSelectionRange.
+          return false;
+        }
+      }
+      if (element instanceof HTMLElement && element.isContentEditable) {
+        element.focus();
+        const selection = element.ownerDocument.getSelection();
+        if (selection === null) return false;
+        const range = element.ownerDocument.createRange();
+        range.selectNodeContents(element);
+        range.collapse(false);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return true;
+      }
+      return false;
+    })
+    .catch(() => false);
+  if (!moved) {
+    if (process.platform === "darwin") {
+      await page.keyboard.press("Meta+ArrowDown");
+      await page.keyboard.press("Meta+ArrowRight");
+    } else {
+      await page.keyboard.press("Control+End");
+      await page.keyboard.press("End");
+    }
+  }
+}
+
+async function prepareHeadlessScriptDocument(
   page: PlaywrightPagePort,
   signal: AbortSignal,
-): Promise<boolean> {
-  if (signal.aborted || page.frames().length > 1) return false;
+  requiresClearPage: boolean,
+): Promise<
+  | { readonly status: "ready"; readonly frameId: string; readonly loaderId: string }
+  | { readonly status: "refused"; readonly reason: "stale" | "credential-or-frame-protected" }
+> {
+  if (signal.aborted) return { status: "refused", reason: "stale" };
+  if (requiresClearPage && page.frames().length > 1) {
+    return { status: "refused", reason: "credential-or-frame-protected" };
+  }
   const opening = page.context?.().newCDPSession(page);
-  if (opening === undefined) return false;
+  if (opening === undefined) {
+    return {
+      status: "refused",
+      reason: requiresClearPage ? "credential-or-frame-protected" : "stale",
+    };
+  }
   let session: PlaywrightProtocolSessionPort | undefined;
   let finished = false;
   const release = (value: PlaywrightProtocolSessionPort) => {
@@ -2526,12 +2654,24 @@ async function headlessScriptPageIsClear(
   });
   try {
     const active = await opened;
-    if (signal.aborted) return false;
-    const document = await active.send("DOM.getDocument", { depth: -1, pierce: true });
-    if (signal.aborted) return false;
-    return cdpDocumentIsClearForScript(document) && !(await sensitiveDocument(page));
+    if (signal.aborted) return { status: "refused", reason: "stale" };
+    if (requiresClearPage) {
+      const document = await active.send("DOM.getDocument", { depth: -1, pierce: true });
+      if (signal.aborted) return { status: "refused", reason: "stale" };
+      if (!cdpDocumentIsClearForScript(document) || (await sensitiveDocument(page))) {
+        return { status: "refused", reason: "credential-or-frame-protected" };
+      }
+    }
+    const tree = await active.send("Page.getFrameTree");
+    if (signal.aborted) return { status: "refused", reason: "stale" };
+    const identity = extractTopFrameIdentity(tree);
+    if (identity === undefined) return { status: "refused", reason: "stale" };
+    return { status: "ready", frameId: identity.frameId, loaderId: identity.loaderId };
   } catch {
-    return false;
+    return {
+      status: "refused",
+      reason: requiresClearPage ? "credential-or-frame-protected" : "stale",
+    };
   } finally {
     finished = true;
     const active = session;
@@ -2544,13 +2684,21 @@ function isProtocolRecord(value: unknown): value is Readonly<Record<string, unkn
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function extractTopFrameId(tree: unknown): string | undefined {
+function extractTopFrameIdentity(
+  tree: unknown,
+): { readonly frameId: string; readonly loaderId: string } | undefined {
   if (!isProtocolRecord(tree) || !isProtocolRecord(tree.frameTree)) return undefined;
   const frame = tree.frameTree.frame;
-  if (!isProtocolRecord(frame) || typeof frame.id !== "string" || frame.id === "") {
+  if (
+    !isProtocolRecord(frame) ||
+    typeof frame.id !== "string" ||
+    frame.id === "" ||
+    typeof frame.loaderId !== "string" ||
+    frame.loaderId === ""
+  ) {
     return undefined;
   }
-  return frame.id;
+  return { frameId: frame.id, loaderId: frame.loaderId };
 }
 
 function extractExecutionContextId(world: unknown): number | undefined {
