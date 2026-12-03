@@ -925,6 +925,18 @@ strong {
   color: var(--oct-meta);
 }
 
+/* A caption that folds its group is a control of the app, not a link in a
+   page. The link recipe underlines on hover, which drew a line under "Idle" and
+   its count and made the list read as a web page (maintainer, 2026-12-03). It
+   answers with its ink. */
+.activity-nav__fold:hover {
+  text-decoration: none;
+}
+
+.activity-nav__fold:hover > :is(span:first-child, svg) {
+  color: var(--oct-fg);
+}
+
 .activity-nav__fold-count {
   margin-inline-start: auto;
   color: var(--oct-meta);

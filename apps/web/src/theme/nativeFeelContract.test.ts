@@ -232,6 +232,14 @@ describe("native feel", () => {
       expect(read(file)).not.toMatch(/__card-open:hover[^{]*\{[^}]*text-decoration: underline/);
       expect(read(file)).not.toMatch(/__open:hover[^{]*\{[^}]*text-decoration: underline/);
     }
+    // A group's caption in the thread list folds its group. It is drawn with
+    // the link recipe, whose hover underlined "Idle" and its count like a link
+    // on a web page; it answers with its ink instead.
+    const fold = rule(read("styles.css"), ".activity-nav__fold:hover");
+    expect(fold).toContain("text-decoration: none;");
+    expect(
+      rule(read("styles.css"), ".activity-nav__fold:hover > :is(span:first-child, svg)"),
+    ).toContain("color: var(--oct-fg);");
   });
 
   it("starts the rail, the list and every pane body 40px down: the sheet's 4px inset and one 36px header", () => {
