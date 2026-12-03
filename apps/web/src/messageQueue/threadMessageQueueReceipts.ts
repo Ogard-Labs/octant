@@ -6,6 +6,23 @@ import {
 } from "@octant/contracts/thread-message-queue";
 
 const PREFIX = "octant.composer.queue-receipt.v1:";
+// Tracks threads already known to have zero unmarked queue receipts for a given
+// Storage instance at a recorded `storage.length`, eliminating O(N) full
+// `localStorage.key(i)` scans on every keystroke while remaining safe against
+// external/test writes that add keys to Storage.
+const cleanDraftThreadsByStorage = new WeakMap<QueueReceiptStorage, Map<string, number>>();
+
+function cleanThreadKey(mode: string, threadId: string): string {
+  return `${mode}:${threadId}`;
+}
+
+function invalidateCleanThread(storage: QueueReceiptStorage, mode: string, threadId: string): void {
+  cleanDraftThreadsByStorage.get(storage)?.delete(cleanThreadKey(mode, threadId));
+}
+
+function clearCleanThreads(storage: QueueReceiptStorage): void {
+  cleanDraftThreadsByStorage.delete(storage);
+}
 export type QueueReceiptStorage = Pick<
   Storage,
   "getItem" | "setItem" | "removeItem" | "key" | "length"
@@ -97,6 +114,13 @@ export function saveQueueReceipt(receipt: QueueReceipt, storage = queueReceiptSt
     const encoded = JSON.stringify(receipt);
     decode(encoded);
     storage.setItem(key(receipt), encoded);
+    if (!receipt.draftChanged) {
+      invalidateCleanThread(
+        storage,
+        receipt.command.scope.mode,
+        String(receipt.command.scope.threadId),
+      );
+    }
     return storage.getItem(key(receipt)) === encoded;
   } catch {
     return false;
@@ -109,6 +133,7 @@ export function removeQueueReceipt(
   if (storage === undefined) return false;
   try {
     storage.removeItem(key(receipt));
+    clearCleanThreads(storage);
     return storage.getItem(key(receipt)) === null;
   } catch {
     return false;
@@ -128,6 +153,11 @@ export function markQueueDraftChanged(
 ): boolean {
   if (storage === undefined || threadId === undefined) return true;
   try {
+    const cacheKey = cleanThreadKey(mode, threadId);
+    const cached = cleanDraftThreadsByStorage.get(storage);
+    if (cached !== undefined && cached.get(cacheKey) === storage.length) {
+      return true;
+    }
     for (const candidate of keys(storage)) {
       if (!candidate.includes(`:${mode}:${threadId}:`)) continue;
       const raw = storage.getItem(candidate);
@@ -138,6 +168,12 @@ export function markQueueDraftChanged(
       if (receipt.draftChanged) continue;
       if (!saveQueueReceipt({ ...receipt, draftChanged: true }, storage)) return false;
     }
+    let map = cleanDraftThreadsByStorage.get(storage);
+    if (map === undefined) {
+      map = new Map();
+      cleanDraftThreadsByStorage.set(storage, map);
+    }
+    map.set(cacheKey, storage.length);
     return true;
   } catch {
     return false;
@@ -156,6 +192,7 @@ export function purgeQueueReceipts(
       const threadId = parts[2];
       if (mode !== undefined && threadId !== undefined && keep({ mode, threadId })) continue;
       storage.removeItem(candidate);
+      clearCleanThreads(storage);
       if (storage.getItem(candidate) !== null) return false;
     }
     return true;

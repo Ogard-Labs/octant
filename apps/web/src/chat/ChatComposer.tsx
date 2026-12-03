@@ -728,6 +728,7 @@ export function ChatComposer(props: ChatComposerProps) {
           ? undefined
           : atMenu.open || commandOpen || mention.listed
       }
+      autoFocus={props.readOnly !== true}
       className="composer-input window-no-drag"
       onChange={(event) => {
         setSendError(undefined);

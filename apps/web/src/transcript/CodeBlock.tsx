@@ -1,5 +1,5 @@
 import { Check, Copy } from "../ui/icons";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { EditorColorProjection } from "@octant/theme/editor-colors";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -21,7 +21,7 @@ const COPY_RECEIPT_MS = 1600;
  * Copying is reported honestly — a host with no clipboard says so instead of
  * claiming the text was taken.
  */
-export function CodeBlock(props: CodeBlockProps) {
+export const CodeBlock = memo(function CodeBlock(props: CodeBlockProps) {
   const [state, setState] = useState<CopyState>("idle");
   const colors = useEditorColorProjection();
   const display = useColorizedLines(props.code, props.language, colors);
@@ -86,7 +86,7 @@ export function CodeBlock(props: CodeBlockProps) {
       </pre>
     </div>
   );
-}
+});
 
 interface ColoredRun {
   readonly className: string;
@@ -170,10 +170,82 @@ function useColorizedLines(
     colored.colors === colors &&
     code.startsWith(colored.code);
 
+  const latestRequestRef = useRef<
+    | {
+        readonly code: string;
+        readonly language: string;
+        readonly colors: EditorColorProjection;
+        readonly cacheKey: string;
+      }
+    | undefined
+  >(undefined);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const requestSeqRef = useRef(0);
+  const unmountedRef = useRef(false);
+
   useEffect(() => {
-    if (language === undefined || code.length === 0 || cacheKey === undefined) return undefined;
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (timerRef.current !== undefined) {
+        clearTimeout(timerRef.current);
+        timerRef.current = undefined;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const cancelTimer = () => {
+      if (timerRef.current !== undefined) {
+        clearTimeout(timerRef.current);
+        timerRef.current = undefined;
+      }
+    };
+    const executeLatest = () => {
+      const request = latestRequestRef.current;
+      if (request === undefined) return;
+      const cachedHit = readColorizedCache(request.colors, request.cacheKey);
+      if (cachedHit !== undefined) {
+        setColored((current) =>
+          current?.code === request.code &&
+          current.language === request.language &&
+          current.colors === request.colors
+            ? current
+            : {
+                code: request.code,
+                colors: request.colors,
+                language: request.language,
+                lines: cachedHit,
+              },
+        );
+        return;
+      }
+      const seq = ++requestSeqRef.current;
+      void import("../code/monacoRuntime")
+        .then((runtime) => runtime.colorizeCode(request.code, request.language, request.colors))
+        .then((html) => {
+          if (unmountedRef.current || seq !== requestSeqRef.current || html === undefined) return;
+          const lines = coloredLines(html);
+          writeColorizedCache(request.colors, request.cacheKey, lines);
+          setColored({
+            code: request.code,
+            colors: request.colors,
+            language: request.language,
+            lines,
+          });
+        })
+        .catch(() => undefined);
+    };
+
+    if (language === undefined || code.length === 0 || cacheKey === undefined) {
+      cancelTimer();
+      latestRequestRef.current = undefined;
+      return undefined;
+    }
     const hit = readColorizedCache(colors, cacheKey);
     if (hit !== undefined) {
+      cancelTimer();
+      latestRequestRef.current = undefined;
       setColored((current) =>
         current?.code === code && current.language === language && current.colors === colors
           ? current
@@ -181,29 +253,21 @@ function useColorizedLines(
       );
       return undefined;
     }
-    let current = true;
-    const run = () => {
-      void import("../code/monacoRuntime")
-        .then((runtime) => runtime.colorizeCode(code, language, colors))
-        .then((html) => {
-          if (!current || html === undefined) return;
-          const lines = coloredLines(html);
-          writeColorizedCache(colors, cacheKey, lines);
-          setColored({ code, colors, language, lines });
-        })
-        .catch(() => undefined);
-    };
+    latestRequestRef.current = { code, language, colors, cacheKey };
     if (!hasPrefixRef.current) {
-      run();
-      return () => {
-        current = false;
-      };
+      cancelTimer();
+      executeLatest();
+      return undefined;
     }
-    const timer = setTimeout(run, STREAM_COLORIZE_DELAY_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
+    // Trailing throttle while streaming: let a scheduled colorize fire every
+    // 150 ms instead of cancelling on every chunk so live code stays highlighted.
+    if (timerRef.current === undefined) {
+      timerRef.current = setTimeout(() => {
+        timerRef.current = undefined;
+        executeLatest();
+      }, STREAM_COLORIZE_DELAY_MS);
+    }
+    return undefined;
   }, [cacheKey, code, language, colors]);
 
   if (cached !== undefined) {

@@ -1141,6 +1141,35 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     () => (onOpenCitedFile === undefined ? undefined : { openCitedFile: onOpenCitedFile }),
     [onOpenCitedFile],
   );
+  const composerRecall = useMemo(
+    () =>
+      promptsToRecall(
+        {
+          attachments: attachments.staged.length,
+          // An upload in progress joins the prompt once it lands.
+          uploads: attachments.busy ? 1 : 0,
+          receipts: extensionDraft.receipts.length,
+        },
+        () =>
+          sentPromptsNewestFirst(conversation, (message) =>
+            message.role === "user" &&
+            message.delivery === undefined &&
+            (message.sourceThreadId === undefined ||
+              String(message.sourceThreadId) === String(props.threadId)) &&
+            // A routine's scheduled follow-up is the host's, not the person's.
+            parseAutomationFollowUpTurnPrompt(message.text) === undefined
+              ? { id: String(message.operationId ?? message.id), text: message.text }
+              : undefined,
+          ),
+      ),
+    [
+      conversation,
+      props.threadId,
+      attachments.staged.length,
+      attachments.busy,
+      extensionDraft.receipts.length,
+    ],
+  );
   const connectionLost = props.controller.status === "disconnected";
   if (connectionLost && view === undefined) {
     return (
@@ -2417,7 +2446,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 gap={20}
                 compactionSubject={threadCompactionSubject("code-thread", String(props.threadId))}
                 itemAt={messageHappenedAt}
-                itemKey={(message) => message.id}
+                itemKey={codeMessageKey}
                 items={messages}
                 loadResultRow={() => {
                   if (earlierConversation === "idle") loadEarlierConversation();
@@ -3540,25 +3569,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             input={
               <ComposerInput
                 typedScope={typedScope}
-                recall={promptsToRecall(
-                  {
-                    attachments: attachments.staged.length,
-                    // An upload in progress joins the prompt once it lands.
-                    uploads: attachments.busy ? 1 : 0,
-                    receipts: extensionDraft.receipts.length,
-                  },
-                  () =>
-                    sentPromptsNewestFirst(messages, (message) =>
-                      message.role === "user" &&
-                      message.delivery === undefined &&
-                      (message.sourceThreadId === undefined ||
-                        String(message.sourceThreadId) === String(thread.id)) &&
-                      // A routine's scheduled follow-up is the host's, not the person's.
-                      parseAutomationFollowUpTurnPrompt(message.text) === undefined
-                        ? { id: String(message.operationId ?? message.id), text: message.text }
-                        : undefined,
-                    ),
-                )}
+                recall={composerRecall}
                 {...(props.attachmentClient === undefined || readOnly
                   ? {}
                   : { onPasteAsFile: (file: File) => attachFiles([file]) })}
@@ -3587,6 +3598,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           ? pathMentionListId
                           : undefined
                 }
+                autoFocus={!readOnly}
                 aria-expanded={atMenu.open || slash.open || mention.listed || pathMentionOpen}
                 className="composer-input window-no-drag"
                 id={`code-thread-composer-${String(thread.id)}`}
@@ -3602,7 +3614,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 onClick={(event) => {
                   const caret = event.currentTarget.selectionStart;
                   if (caret !== null) {
-                    props.controller.setPendingDraft?.(event.currentTarget.value, caret);
+                    props.controller.setPendingDraftCaret?.(caret);
                   }
                   syncMentions(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}
@@ -3618,7 +3630,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   if (event.key === "Escape") return;
                   const caret = event.currentTarget.selectionStart;
                   if (caret !== null) {
-                    props.controller.setPendingDraft?.(event.currentTarget.value, caret);
+                    props.controller.setPendingDraftCaret?.(caret);
                   }
                   syncMentions(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}
@@ -4343,6 +4355,10 @@ function observedTaskChangedFiles(
     insertions: state.insertions,
     deletions: state.deletions,
   };
+}
+
+function codeMessageKey(message: CodeConversationMessage): string {
+  return message.id;
 }
 
 function messageHappenedAt(message: CodeConversationMessage): string | undefined {

@@ -300,6 +300,10 @@ import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInp
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 
 /** Only the person's messages carry a time here; the rows after one share it. */
+function workRowKey(row: WorkTranscriptRow): string {
+  return row.key;
+}
+
 function workRowHappenedAt(row: WorkTranscriptRow): string | undefined {
   return row.kind === "message" ? row.at : undefined;
 }
@@ -364,6 +368,7 @@ type WorkTranscriptRow =
       readonly loadedTurnIds: ReadonlySet<string>;
     }
   | { readonly kind: "status"; readonly key: "status"; readonly text: string }
+  | { readonly kind: "pending-user"; readonly key: "pending-user"; readonly text: string }
   | {
       readonly kind: "head";
       readonly key: string;
@@ -372,6 +377,42 @@ type WorkTranscriptRow =
     };
 
 const WORK_TRANSCRIPT_RECONNECTING_MESSAGE = "Work transcript is reconnecting.";
+const MAX_RECENT_WORK_THREADS = 8;
+const recentWorkThreadsByClient = new WeakMap<WorkTurnClient, Map<string, WorkLoadedTurns>>();
+
+function readRecentWorkThread(
+  client: WorkTurnClient | undefined,
+  threadId: string,
+): WorkLoadedTurns | undefined {
+  if (client === undefined) return undefined;
+  const bucket = recentWorkThreadsByClient.get(client);
+  const entry = bucket?.get(threadId);
+  if (bucket !== undefined && entry !== undefined) {
+    bucket.delete(threadId);
+    bucket.set(threadId, entry);
+  }
+  return entry;
+}
+
+function rememberRecentWorkThread(
+  client: WorkTurnClient | undefined,
+  threadId: string,
+  loaded: WorkLoadedTurns,
+): void {
+  if (client === undefined || loaded.threadKey !== threadId) return;
+  let bucket = recentWorkThreadsByClient.get(client);
+  if (bucket === undefined) {
+    bucket = new Map();
+    recentWorkThreadsByClient.set(client, bucket);
+  }
+  bucket.delete(threadId);
+  bucket.set(threadId, loaded);
+  while (bucket.size > MAX_RECENT_WORK_THREADS) {
+    const oldest = bucket.keys().next().value;
+    if (oldest === undefined) break;
+    bucket.delete(oldest);
+  }
+}
 
 /** How many turns a Work thread opens on, and how many each Load earlier adds. */
 const WORK_TRANSCRIPT_PAGE_TURNS = 30;
@@ -1078,7 +1119,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     onDraftChange: (next, caret) => composerDraft.setDraft(next, caret),
     provider: composerProviderCommands(props.providerGroups, thread?.providerInstanceId),
   });
-  const [loaded, setLoaded] = useState<WorkLoadedTurns>(NO_LOADED_TURNS);
+  const [loaded, setLoaded] = useState<WorkLoadedTurns>(
+    () => readRecentWorkThread(props.turnClient, String(props.threadId)) ?? NO_LOADED_TURNS,
+  );
+  useEffect(() => {
+    rememberRecentWorkThread(props.turnClient, String(props.threadId), loaded);
+  }, [loaded, props.threadId, props.turnClient]);
   const turns = loaded.turns;
   // The newest turn's task list, for the Tasks dock panel: the provider
   // restates its whole plan as a turn proceeds, so older lists are history,
@@ -1125,6 +1171,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
   const [toolCatalogHandoffRequired, setToolCatalogHandoffRequired] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [pendingUserTurn, setPendingUserTurn] = useState<{
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly text: string;
+  }>();
   const [providerChanging, setProviderChanging] = useState(false);
   const [completing, setCompleting] = useState(false);
   const changeDriven = props.changeRevision !== undefined;
@@ -1791,12 +1842,20 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const sideTasks = useThreadSideTasks();
   const finishedReceipts = useThreadFinishedReceipts();
   const loadedTurnIds = useMemo(() => new Set(turns.map((turn) => String(turn.turnId))), [turns]);
+  const activePendingUserText =
+    pendingUserTurn !== undefined &&
+    pendingUserTurn.threadId === String(props.threadId) &&
+    !loadedTurnIds.has(pendingUserTurn.turnId)
+      ? pendingUserTurn.text
+      : undefined;
   const transcriptRows = useMemo<ReadonlyArray<WorkTranscriptRow>>(() => {
     const rows: WorkTranscriptRow[] = [];
     // Only a settled first read can say the thread has no turns. Before it
     // arrives an existing thread looks the same as a new one, and the prompt
     // for a new thread would flash over the messages that are on their way.
-    if (turns.length === 0 && firstPageSettled) rows.push({ kind: "empty", key: "empty" });
+    if (turns.length === 0 && firstPageSettled && activePendingUserText === undefined) {
+      rows.push({ kind: "empty", key: "empty" });
+    }
     // A key names the turn, never its position: earlier pages arrive above,
     // and the list keeps the reader's row in place by its key.
     const groups = props.providerGroups ?? [];
@@ -1909,9 +1968,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
       }
     }
+    if (activePendingUserText !== undefined) {
+      rows.push({ kind: "pending-user", key: "pending-user", text: activePendingUserText });
+    }
     if (status !== undefined) rows.push({ kind: "status", key: "status", text: status });
     return rows;
   }, [
+    activePendingUserText,
     finishedReceipts,
     firstPageSettled,
     loadedTurnIds,
@@ -1931,7 +1994,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     const requestGeneration = ++transcriptGeneration.current;
     const streamAbort = new AbortController();
     let cancelled = false;
-    props.onDisplayReadyChange?.(false);
+    const cached = readRecentWorkThread(props.turnClient, String(props.threadId));
+    if (cached !== undefined) {
+      setLoaded(cached);
+      props.onDisplayReadyChange?.(true);
+    } else {
+      props.onDisplayReadyChange?.(false);
+    }
     void (async () => {
       try {
         const thread =
@@ -2431,27 +2500,39 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           ),
         );
       };
+      const turnClient = props.turnClient;
+      const pendingTurnId = decodeWorkTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
       setToolCatalogHandoffRequired(false);
       setStatus(undefined);
+      if (!enqueue) {
+        setPendingUserTurn({
+          threadId: sendingThreadId,
+          turnId: String(pendingTurnId),
+          text: promptText,
+        });
+      }
       try {
         if (String(props.threadId) !== sendingThreadId) return false;
         await images.whenScaled();
         const staged = images.filesForSend();
         const fileMentionPaths = [...fileMentions.selectedPaths];
         const threadMentionIds = await threadMentions.resolveForSend();
-        for (const file of staged) {
-          const attachmentId = decodeWorkAttachmentId(globalThis.crypto.randomUUID());
-          await props.turnClient.putAttachment({
-            threadId: props.threadId,
-            attachmentId,
-            displayName: file.name.trim() === "" ? "Pasted image" : file.name,
-            mediaType: decodeWorkAttachmentMediaType(attachmentMediaType(file)),
-            bytes: new Uint8Array(await file.arrayBuffer()),
-          });
-          attachmentIds.push(attachmentId);
-        }
+        const orderedAttachmentIds = await Promise.all(
+          staged.map(async (file) => {
+            const attachmentId = decodeWorkAttachmentId(globalThis.crypto.randomUUID());
+            await turnClient.putAttachment({
+              threadId: props.threadId,
+              attachmentId,
+              displayName: file.name.trim() === "" ? "Pasted image" : file.name,
+              mediaType: decodeWorkAttachmentMediaType(attachmentMediaType(file)),
+              bytes: new Uint8Array(await file.arrayBuffer()),
+            });
+            attachmentIds.push(attachmentId);
+            return attachmentId;
+          }),
+        );
         if (enqueue) {
           if (currentThreadKeyRef.current !== sendingThreadId) {
             await discardUploadedAttachments();
@@ -2464,7 +2545,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 ? { contextInputPolicy: continuation.policy }
                 : {}),
               prompt: promptText,
-              attachmentIds,
+              attachmentIds: orderedAttachmentIds,
               threadMentionIds,
               ...(sideChatReturns.length === 0 ? {} : { sideChatReturns }),
               fileMentionPaths,
@@ -2490,7 +2571,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           );
           return result === "accepted";
         }
-        const started = await props.turnClient.startFirstTurn({
+        const started = await turnClient.startFirstTurn({
           kind: "start-work-thread-turn",
           ...(toolCatalogHandoff ? { toolCatalogHandoff: true } : {}),
           ...(continuation.policy === "text-only"
@@ -2499,7 +2580,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
           requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
           threadId: props.threadId,
-          turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
+          turnId: pendingTurnId,
           prompt: promptText,
           ...typedClaimFor(typedScope, promptText),
           authority: {
@@ -2514,7 +2595,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             providerInstanceId: thread.providerInstanceId,
             modelId: thread.modelId,
           },
-          ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
+          ...(orderedAttachmentIds.length === 0 ? {} : { attachmentIds: orderedAttachmentIds }),
           ...(threadMentionIds.length === 0 ? {} : { threadMentionIds }),
           ...(sideChatReturns.length === 0 ? {} : { sideChatReturns }),
           ...(fileMentionPaths.length === 0 ? {} : { fileMentionPaths: [...fileMentionPaths] }),
@@ -2557,6 +2638,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         );
         return false;
       } finally {
+        setPendingUserTurn((current) =>
+          current?.turnId === String(pendingTurnId) ? undefined : current,
+        );
         setCreating(false);
       }
     },
@@ -3123,7 +3207,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               gap={20}
               compactionSubject={threadCompactionSubject("work-thread", String(props.threadId))}
               itemAt={workRowHappenedAt}
-              itemKey={(row) => row.key}
+              itemKey={workRowKey}
               items={transcriptRows}
               loadResultRow={() => {
                 if (!firstPageSettled) return true;
@@ -3208,6 +3292,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     <p className="work-thread-workspace__opening">
                       Describe what to make. Files stay in this thread’s folder.
                     </p>
+                  );
+                }
+                if (row.kind === "pending-user") {
+                  return (
+                    <article aria-label="Your message" className="turn-user">
+                      <div className="bubble">
+                        <p>{row.text}</p>
+                      </div>
+                    </article>
                   );
                 }
                 if (row.kind === "message") {

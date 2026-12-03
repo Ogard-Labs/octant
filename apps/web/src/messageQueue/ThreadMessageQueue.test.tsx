@@ -236,6 +236,54 @@ describe("message queue controls", () => {
     expect(host.execute).not.toHaveBeenCalled();
   });
 
+  it("saves an edit when only another queued message changed meanwhile", async () => {
+    const host = queueTestHost();
+    const user = userEvent.setup();
+    const first = decodeThreadMessageQueueCommand({
+      kind: "enqueue",
+      scope: { mode: "chat", threadId },
+      requestId: crypto.randomUUID(),
+      messageId: crypto.randomUUID(),
+      expectedVersion: 0,
+      payload: { mode: "chat", prompt: "First" },
+    });
+    if (first.kind !== "enqueue") throw new Error("Expected enqueue");
+    host.apply(first);
+    function Harness() {
+      return (
+        <ThreadMessageQueue
+          queue={useThreadMessageQueue({ mode: "chat", threadId, client: host })}
+        />
+      );
+    }
+    render(<Harness />);
+    await user.click(await screen.findByRole("button", { name: "Edit queued message 1" }));
+    await user.type(screen.getByRole("textbox", { name: "Edit queued message 1" }), " updated");
+    host.apply(
+      decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope: first.scope,
+        expectedVersion: 1,
+        requestId: crypto.randomUUID(),
+        messageId: crypto.randomUUID(),
+        payload: { mode: "chat", prompt: "Second" },
+      }),
+    );
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(screen.queryByText(/queue changed while you were editing/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save message" }));
+    expect(host.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "edit",
+        messageId: first.messageId,
+        prompt: "First updated",
+        expectedVersion: 2,
+      }),
+    );
+  });
+
   it("says why a held queue waits and resumes it from its one control", async () => {
     const user = userEvent.setup();
     const host = queueTestHost();

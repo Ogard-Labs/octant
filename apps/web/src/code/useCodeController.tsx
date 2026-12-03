@@ -861,76 +861,103 @@ export function useCodeController(options: CodeControllerOptions) {
   const usageByOperation = useRef(keptUsage);
   // The host's fold of every own turn older than the oldest loaded one.
   const earlierUsage = useRef<CodeConversationUsageTotals | undefined>(kept?.earlierUsage);
-  const noteUsage = useCallback((operationId: CodeOperationId, event: CodeOperationEvent) => {
-    if (event.kind === "usage") {
-      const {
-        inputTokens,
-        outputTokens,
-        costUsd,
-        contextWindow,
-        contextTokens,
-        autoCompactThreshold,
-        contextBreakdown,
-        cacheReadInputTokens,
-        cacheWriteInputTokens,
-      } = event;
-      usageByOperation.current.set(String(operationId), {
-        inputTokens,
-        outputTokens,
-        ...(costUsd === undefined ? {} : { costUsd }),
-        ...(cacheReadInputTokens === undefined ? {} : { cacheReadInputTokens }),
-        ...(cacheWriteInputTokens === undefined ? {} : { cacheWriteInputTokens }),
-
-        ...(contextWindow === undefined ? {} : { contextWindow }),
-        ...(contextTokens === undefined ? {} : { contextTokens }),
-        ...(autoCompactThreshold === undefined ? {} : { autoCompactThreshold }),
-        ...(contextBreakdown === undefined ? {} : { contextBreakdown }),
-      });
-      setThreadUsage((current) => ({
-        ...totalTurnUsage(usageByOperation.current, earlierUsage.current),
-        limits: current.limits,
-      }));
-      return;
-    }
-    if (event.kind !== "provider-limit") return;
-    const limit = {
-      window: event.window,
-      status: event.status,
-      ...(event.utilization === undefined ? {} : { utilization: event.utilization }),
-      ...(event.resetsAt === undefined ? {} : { resetsAt: event.resetsAt }),
-    };
-    setThreadUsage((current) => ({
-      ...current,
-      limits: [...current.limits.filter((entry) => entry.window !== limit.window), limit],
-    }));
-  }, []);
-  const noteActivity = useCallback((operationId: CodeOperationId, event: CodeOperationEvent) => {
-    setTurnActivity((current) => {
-      const key = String(operationId);
-      const existing = current.get(key) ?? EMPTY_TURN_ACTIVITY;
-      const next = applyActivityEvent(existing, event);
-      // A deletion answers for the whole thread: the turn that removes a file
-      // is rarely the turn that wrote it, so the path leaves every turn's
-      // written paths rather than only the one that reported the change.
-      if (event.kind === "file-change" && event.change === "deleted") {
-        const path = String(event.path);
-        const updated = new Map(current);
-        updated.set(key, next);
-        let changed = next !== existing;
-        for (const [turn, activity] of updated) {
-          const forgotten = forgetWrittenPath(activity, path);
-          if (forgotten === activity) continue;
-          updated.set(turn, forgotten);
-          changed = true;
+  const noteUsages = useCallback(
+    (operationId: CodeOperationId, events: ReadonlyArray<CodeOperationEvent>) => {
+      let usageChanged = false;
+      const limits: Array<CodeThreadUsage["limits"][number]> = [];
+      for (const event of events) {
+        if (event.kind === "usage") {
+          const {
+            inputTokens,
+            outputTokens,
+            costUsd,
+            contextWindow,
+            contextTokens,
+            autoCompactThreshold,
+            contextBreakdown,
+            cacheReadInputTokens,
+            cacheWriteInputTokens,
+          } = event;
+          usageByOperation.current.set(String(operationId), {
+            inputTokens,
+            outputTokens,
+            ...(costUsd === undefined ? {} : { costUsd }),
+            ...(cacheReadInputTokens === undefined ? {} : { cacheReadInputTokens }),
+            ...(cacheWriteInputTokens === undefined ? {} : { cacheWriteInputTokens }),
+            ...(contextWindow === undefined ? {} : { contextWindow }),
+            ...(contextTokens === undefined ? {} : { contextTokens }),
+            ...(autoCompactThreshold === undefined ? {} : { autoCompactThreshold }),
+            ...(contextBreakdown === undefined ? {} : { contextBreakdown }),
+          });
+          usageChanged = true;
+        } else if (event.kind === "provider-limit") {
+          limits.push({
+            window: event.window,
+            status: event.status,
+            ...(event.utilization === undefined ? {} : { utilization: event.utilization }),
+            ...(event.resetsAt === undefined ? {} : { resetsAt: event.resetsAt }),
+          });
         }
-        return changed ? updated : current;
       }
-      if (next === existing) return current;
-      const updated = new Map(current);
-      updated.set(key, next);
-      return updated;
-    });
-  }, []);
+      if (!usageChanged && limits.length === 0) return;
+      setThreadUsage((current) => {
+        let nextLimits = current.limits;
+        for (const limit of limits) {
+          nextLimits = [...nextLimits.filter((entry) => entry.window !== limit.window), limit];
+        }
+        return usageChanged
+          ? {
+              ...totalTurnUsage(usageByOperation.current, earlierUsage.current),
+              limits: nextLimits,
+            }
+          : { ...current, limits: nextLimits };
+      });
+    },
+    [],
+  );
+  const noteActivities = useCallback(
+    (operationId: CodeOperationId, events: ReadonlyArray<CodeOperationEvent>) => {
+      if (events.length === 0) return;
+      setTurnActivity((current) => {
+        const key = String(operationId);
+        let updated: Map<string, TurnActivity> | undefined;
+        let existing = current.get(key) ?? EMPTY_TURN_ACTIVITY;
+        for (const event of events) {
+          const next = applyActivityEvent(existing, event);
+          // A deletion answers for the whole thread: the turn that removes a file
+          // is rarely the turn that wrote it, so the path leaves every turn's
+          // written paths rather than only the one that reported the change.
+          if (event.kind === "file-change" && event.change === "deleted") {
+            const path = String(event.path);
+            let changed = next !== existing;
+            const source = updated ?? current;
+            let working = updated;
+            if (changed) {
+              working ??= new Map(current);
+              working.set(key, next);
+            }
+            for (const [turn, activity] of source) {
+              const forgotten = forgetWrittenPath(activity, path);
+              if (forgotten === activity) continue;
+              working ??= new Map(current);
+              working.set(turn, forgotten);
+              changed = true;
+            }
+            if (changed && working !== undefined) {
+              updated = working;
+              existing = updated.get(key) ?? EMPTY_TURN_ACTIVITY;
+            }
+          } else if (next !== existing) {
+            updated ??= new Map(current);
+            updated.set(key, next);
+            existing = next;
+          }
+        }
+        return updated ?? current;
+      });
+    },
+    [],
+  );
   /**
    * A turn's reasoning as its stream has shown it from the turn's start. A read
    * of the thread can land before the stream commits a chunk it holds, and
@@ -1842,7 +1869,15 @@ export function useCodeController(options: CodeControllerOptions) {
             let operationCursor = 0;
             let assistantText = "";
             let reasoningText = "";
+            const pendingActivityEvents: CodeOperationEvent[] = [];
+            const pendingUsageEvents: CodeOperationEvent[] = [];
             const replyBeat = createReplyBeat(() => {
+              if (pendingActivityEvents.length > 0) {
+                noteActivities(operationId, pendingActivityEvents.splice(0));
+              }
+              if (pendingUsageEvents.length > 0) {
+                noteUsages(operationId, pendingUsageEvents.splice(0));
+              }
               if (assistantText.length > 0) {
                 const nextText = assistantText;
                 setConversation((current) =>
@@ -1879,6 +1914,8 @@ export function useCodeController(options: CodeControllerOptions) {
                   operationCursor = 0;
                   assistantText = "";
                   reasoningText = "";
+                  pendingActivityEvents.length = 0;
+                  pendingUsageEvents.length = 0;
                   // The operation replays from its beginning on a fresh base,
                   // so its deltas commit on beats again.
                   replyBeat.reset();
@@ -1908,8 +1945,13 @@ export function useCodeController(options: CodeControllerOptions) {
                         controller.signal,
                       ),
                     );
-                    noteActivity(operationId, event);
-                    noteUsage(operationId, event);
+                    if (event.kind === "usage" || event.kind === "provider-limit") {
+                      pendingUsageEvents.push(event);
+                      replyBeat.schedule();
+                    } else {
+                      pendingActivityEvents.push(event);
+                      if (event.kind !== "provider-content") replyBeat.schedule();
+                    }
                     const updateReply = codeReplyMetadataUpdate(event, frame.occurredAt);
                     if (updateReply !== undefined) {
                       setConversation((current) =>
@@ -3698,6 +3740,25 @@ export function useCodeController(options: CodeControllerOptions) {
       const controller = new AbortController();
       turnAbort.current = controller;
       const assistantId = globalThis.crypto.randomUUID();
+      let optimisticAdded = false;
+      const rollbackOptimisticUserMessage = () => {
+        if (!optimisticAdded) return;
+        optimisticAdded = false;
+        setConversation((current) => current.filter((message) => message.id !== userMessage.id));
+      };
+      // Show the user's message immediately and clear the composer on dispatch
+      // instead of waiting two round trips (`putEvidence` + `executeOperation`).
+      // Any refusal, failure, or abort rolls both back cleanly.
+      if (
+        delayed !== true &&
+        !outsideComposer &&
+        composerDraftRef.current.revisionFor(sendingThreadId) === draftRevisionAtDispatch
+      ) {
+        composerDraftRef.current.clearFor(sendingThreadId);
+        internalClearRan = true;
+      }
+      setConversation((current) => [...current, userMessage]);
+      optimisticAdded = true;
 
       try {
         const { operationId, started } = await beginProviderTurn({
@@ -3726,8 +3787,12 @@ export function useCodeController(options: CodeControllerOptions) {
           ...(executionPolicy === undefined ? {} : { executionPolicy }),
           signal: controller.signal,
         });
-        if (controller.signal.aborted) return false;
+        if (controller.signal.aborted) {
+          rollbackOptimisticUserMessage();
+          return false;
+        }
         if (started.kind === "operation-failed") {
+          rollbackOptimisticUserMessage();
           setTurnStatus("failed");
           setTurnError(started.failure.message, { category: started.failure.category });
           setTurnUsageLimit(started.failure.usageLimit);
@@ -3737,6 +3802,7 @@ export function useCodeController(options: CodeControllerOptions) {
           return false;
         }
         if (started.kind !== "provider-turn-state" || started.state !== "running") {
+          rollbackOptimisticUserMessage();
           setTurnStatus("failed");
           const refusal =
             started.kind === "provider-turn-state" ? started.failure?.message : undefined;
@@ -3759,6 +3825,7 @@ export function useCodeController(options: CodeControllerOptions) {
         }
         // The running turn's identity is what Stop names, so a Stop that lands
         // after this turn is replaced cannot stop the next one.
+        optimisticAdded = false;
         sentTurnStreaming.current = String(operationId);
         activeTurnOperations.current.set(String(view.thread.id), {
           operationId,
@@ -3767,24 +3834,15 @@ export function useCodeController(options: CodeControllerOptions) {
         setTurnStatus("running");
         fromOutsideComposer?.onAccepted();
         onQuoteSend?.(String(operationId), trimmed);
-        // A steered send may have emptied the composer so the user can keep
-        // typing. Clearing here is safe only when no draft revision landed
-        // after this dispatch.
-        if (
-          delayed !== true &&
-          !outsideComposer &&
-          composerDraftRef.current.revisionFor(sendingThreadId) === draftRevisionAtDispatch
-        ) {
-          composerDraftRef.current.clearFor(sendingThreadId);
-          internalClearRan = true;
-        }
         setConversation((current) => [
           // A read that landed before the host answered may already show the
-          // host's copy of this turn; the rows this send streams replace it.
+          // host's copy of this turn; the rows this send streams replace it
+          // along with the optimistic user bubble we added at dispatch.
           ...current.filter(
             (message) =>
-              message.operationId === undefined ||
-              String(message.operationId) !== String(operationId),
+              message.id !== userMessage.id &&
+              (message.operationId === undefined ||
+                String(message.operationId) !== String(operationId)),
           ),
           { ...userMessage, operationId },
           {
@@ -3806,7 +3864,15 @@ export function useCodeController(options: CodeControllerOptions) {
         let assistantAt: string | undefined;
         let assistantText = "";
         let reasoningText = "";
+        const pendingActivityEvents: CodeOperationEvent[] = [];
+        const pendingUsageEvents: CodeOperationEvent[] = [];
         const replyBeat = createReplyBeat(() => {
+          if (pendingActivityEvents.length > 0) {
+            noteActivities(operationId, pendingActivityEvents.splice(0));
+          }
+          if (pendingUsageEvents.length > 0) {
+            noteUsages(operationId, pendingUsageEvents.splice(0));
+          }
           if (assistantText.length > 0) {
             const nextText = assistantText;
             setConversation((current) =>
@@ -3885,8 +3951,13 @@ export function useCodeController(options: CodeControllerOptions) {
                   controller.signal,
                 ),
               );
-              noteActivity(operationId, event);
-              noteUsage(operationId, event);
+              if (event.kind === "usage" || event.kind === "provider-limit") {
+                pendingUsageEvents.push(event);
+                replyBeat.schedule();
+              } else {
+                pendingActivityEvents.push(event);
+                if (event.kind !== "provider-content") replyBeat.schedule();
+              }
               // The checkpoint is only known once the host has taken it, so the
               // message the user already sees gains its restore point here
               // rather than waiting for the thread to be reopened.
@@ -4031,6 +4102,7 @@ export function useCodeController(options: CodeControllerOptions) {
         setTurnStatus("idle");
         return true;
       } catch (error) {
+        rollbackOptimisticUserMessage();
         if (controller.signal.aborted) return false;
         const failure = codeFailure(error);
         setTurnStatus("failed");

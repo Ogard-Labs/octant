@@ -164,8 +164,10 @@ export function useThreadMentions(options: ThreadMentionsOptions): ThreadMention
   const { trackerSearch, trackerThreadId, trackerProjectId, serverUrl, windowCapability } = options;
   const [trackers, setTrackers] = useState<ReadonlyArray<TrackerMentionCandidate>>([]);
   useEffect(() => {
-    setTrackers([]);
-    if (query === undefined || query.length === 0) return;
+    if (query === undefined || query.length === 0) {
+      setTrackers([]);
+      return;
+    }
     let abandoned = false;
     let stop: (() => void) | undefined;
     void (async () => {

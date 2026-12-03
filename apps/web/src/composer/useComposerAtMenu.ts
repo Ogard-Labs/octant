@@ -450,9 +450,9 @@ export function useComposerAtMenu(input: {
 
   const sync = (draft: string, caret: number | null) => {
     const next = caret === null ? undefined : readPathMentionQuery(draft, caret);
+    if (next?.query === token?.query && next?.start === token?.start) return;
     setToken(next);
-    // Arrow keys fire keyup too; only a different token starts the list over.
-    if (next?.query !== token?.query || next?.start !== token?.start) setActiveIndex(0);
+    setActiveIndex(0);
   };
   const choose = (row: AtMenuRow) => {
     if (resolving) return;

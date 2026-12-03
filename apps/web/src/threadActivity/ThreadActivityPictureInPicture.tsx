@@ -9,6 +9,7 @@ import type { ComputerUseSessionView } from "@octant/contracts/computer-use";
 import { Eye, EyeOff, MonitorUp, Square } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { samePollingData } from "../polling/samePollingData";
 import { IconButton } from "../shell/IconButton";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -108,7 +109,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
               isComputerUseActivity(candidate),
           )
           .sort((left, right) => right.sequence - left.sequence)[0];
-        setComputerSession(next);
+        setComputerSession((current) => (samePollingData(current, next) ? current : next));
       } catch (error) {
         if (signal?.aborted === true || isAbortError(error)) return;
         if (generation !== activityGeneration.current) return;

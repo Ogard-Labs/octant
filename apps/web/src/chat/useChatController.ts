@@ -74,6 +74,48 @@ const MIN_RECONNECT_BACKOFF_MS = 100;
 /** Coalesce streamed reply delta commits so rapid token bursts paint on a 50 ms beat. */
 const STREAM_REPLY_BEAT_MS = 50;
 const CHAT_UNAVAILABLE = "Octant Chat service is unavailable.";
+const MAX_RECENT_CHAT_THREADS = 8;
+
+interface CachedChatThread {
+  readonly view: ChatThreadView;
+  readonly windowState: ChatTranscriptWindowState | undefined;
+}
+
+const recentChatThreadsByClient = new WeakMap<ChatClient, Map<string, CachedChatThread>>();
+
+function readRecentChatThread(client: ChatClient, threadId: string): CachedChatThread | undefined {
+  const bucket = recentChatThreadsByClient.get(client);
+  const entry = bucket?.get(threadId);
+  if (bucket !== undefined && entry !== undefined) {
+    bucket.delete(threadId);
+    bucket.set(threadId, entry);
+  }
+  return entry;
+}
+
+function rememberRecentChatThread(
+  client: ChatClient,
+  view: ChatThreadView,
+  windowState: ChatTranscriptWindowState | undefined,
+): void {
+  let bucket = recentChatThreadsByClient.get(client);
+  if (bucket === undefined) {
+    bucket = new Map();
+    recentChatThreadsByClient.set(client, bucket);
+  }
+  const key = String(view.thread.id);
+  bucket.delete(key);
+  bucket.set(key, { view, windowState });
+  while (bucket.size > MAX_RECENT_CHAT_THREADS) {
+    const oldest = bucket.keys().next().value;
+    if (oldest === undefined) break;
+    bucket.delete(oldest);
+  }
+}
+
+function forgetRecentChatThread(client: ChatClient, threadId: string): void {
+  recentChatThreadsByClient.get(client)?.delete(threadId);
+}
 
 /**
  * A stable identifier for one extension/skill selection. `ExtensionSelection`
@@ -298,6 +340,7 @@ export function useChatController(options: ChatControllerOptions) {
   const replyBeatTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const replyBeatPending = useRef(false);
   const streamAbort = useRef<AbortController | undefined>(undefined);
+  const streamOpenRef = useRef(false);
   const pendingSubmissionIds = useRef(new Map<string, ChatSubmissionId>());
   const bootstrapped = useRef(false);
   const composerDraftRef = useRef(composerDraft);
@@ -549,16 +592,27 @@ export function useChatController(options: ChatControllerOptions) {
       recordFollowUp(view.thread.id, view.followUp?.state === "open");
       recordUpdatedAt(view.thread.id, view.thread.updatedAt);
       activeViewRef.current = view;
+      rememberRecentChatThread(client, view, transcriptWindowRef.current);
       setActiveView(view);
       if (markRead) readCursorStore.markDeferred(view.thread.id, view.lastSequence);
     },
-    [cancelReplyBeat, readCursorStore, recordFollowUp, recordSequence, recordUpdatedAt],
+    [cancelReplyBeat, client, readCursorStore, recordFollowUp, recordSequence, recordUpdatedAt],
   );
 
-  const applyWindowState = useCallback((next: ChatTranscriptWindowState | undefined) => {
-    transcriptWindowRef.current = next;
-    setTranscriptWindow(next);
-  }, []);
+  const applyWindowState = useCallback(
+    (next: ChatTranscriptWindowState | undefined) => {
+      transcriptWindowRef.current = next;
+      const currentView = activeViewRef.current;
+      if (
+        currentView !== undefined &&
+        (next === undefined || next.threadKey === String(currentView.thread.id))
+      ) {
+        rememberRecentChatThread(client, currentView, next);
+      }
+      setTranscriptWindow(next);
+    },
+    [client],
+  );
 
   /**
    * Publish a new run of newest turns. A detached range that now shares a
@@ -791,6 +845,7 @@ export function useChatController(options: ChatControllerOptions) {
           try {
             let endedCleanly = true;
             const frames = openChatEventStream(client, threadId, cursor, signal);
+            streamOpenRef.current = true;
             try {
               for (;;) {
                 const next = await frames.next();
@@ -832,6 +887,7 @@ export function useChatController(options: ChatControllerOptions) {
                 cursor = refreshed.lastSequence;
               }
             } finally {
+              streamOpenRef.current = false;
               await frames.return?.();
             }
             flushReplyBeat(request);
@@ -941,9 +997,21 @@ export function useChatController(options: ChatControllerOptions) {
   useEffect(() => {
     activeThreadIdRef.current = options.activeThreadId;
     releaseLoadedPages.current = true;
-    // A jump requested while the previous thread's pages were still held must
-    // wait for this thread's newest read, not act on the old run.
-    applyWindowState(undefined);
+    const cached =
+      options.activeThreadId === undefined
+        ? undefined
+        : readRecentChatThread(client, String(options.activeThreadId));
+    // Reopening a recently visited thread paints its last known snapshot
+    // immediately while `activateThread` catches up in the background.
+    if (cached !== undefined) {
+      activeViewRef.current = cached.view;
+      setActiveView(cached.view);
+      applyWindowState(cached.windowState);
+    } else {
+      // A jump requested while the previous thread's pages were still held must
+      // wait for this thread's newest read, not act on the old run.
+      applyWindowState(undefined);
+    }
     threadGeneration.current += 1;
     cancelReplyBeat();
     streamAbort.current?.abort();
@@ -952,7 +1020,7 @@ export function useChatController(options: ChatControllerOptions) {
       return;
     }
     void activateThread(options.activeThreadId);
-  }, [activateThread, applyWindowState, cancelReplyBeat, options.activeThreadId]);
+  }, [activateThread, applyWindowState, cancelReplyBeat, client, options.activeThreadId]);
 
   const navigation = useMemo((): ReadonlyArray<ChatThreadNavigationItem> => {
     if (bootstrap === undefined) return [];
@@ -1026,6 +1094,7 @@ export function useChatController(options: ChatControllerOptions) {
           (result.kind === "deleted" || result.kind === "deletion-requested") &&
           "threadId" in command
         ) {
+          forgetRecentChatThread(client, String(command.threadId));
           composerDraftRef.current.purge(String(command.threadId));
         }
         if (result.kind === "follow-up-updated") {
@@ -1059,11 +1128,49 @@ export function useChatController(options: ChatControllerOptions) {
             // before returning; the background snapshot can arrive later.
             applyAuthoritativeView({ ...currentView, thread: result.thread }, false);
           }
-          // A branch targets the active thread but mints a different one, so
-          // reactivating the target alone would leave this controller's thread
-          // list unaware of the thread the command just created.
-          if (result.kind === "thread-created") void loadBootstrap();
-          void activateThread(currentThreadId);
+          if (command.kind === "send-chat-turn" && result.kind === "turn-created") {
+            // Merge the accepted turn immediately so the transcript shows it
+            // without waiting for a full reload, and keep the live event stream
+            // open so early attempt/response frames are not aborted and replayed
+            // across a second RTT.
+            if (
+              currentView !== undefined &&
+              String(currentView.thread.id) === String(currentThreadId) &&
+              result.turn.userMessageRef !== undefined &&
+              !currentView.turns.some((turn) => String(turn.id) === String(result.turn.id))
+            ) {
+              const userRef = result.turn.userMessageRef;
+              const hasContent = currentView.contents.some(
+                (content) => String(content.contentId) === String(userRef.contentId),
+              );
+              applyAuthoritativeView(
+                {
+                  ...currentView,
+                  turns: [...currentView.turns, result.turn],
+                  contents: hasContent
+                    ? currentView.contents
+                    : [
+                        ...currentView.contents,
+                        {
+                          contentId: userRef.contentId,
+                          role: "user",
+                          body: command.prompt,
+                          digest: userRef.digest,
+                          byteLength: userRef.byteLength,
+                        },
+                      ],
+                },
+                false,
+              );
+            }
+            if (!streamOpenRef.current) void activateThread(currentThreadId);
+          } else {
+            // A branch targets the active thread but mints a different one, so
+            // reactivating the target alone would leave this controller's thread
+            // list unaware of the thread the command just created.
+            if (result.kind === "thread-created") void loadBootstrap();
+            void activateThread(currentThreadId);
+          }
         } else {
           await loadBootstrap();
         }
@@ -1421,11 +1528,15 @@ export function useChatController(options: ChatControllerOptions) {
     [client],
   );
 
+  const cachedActiveThread =
+    options.activeThreadId === undefined
+      ? undefined
+      : readRecentChatThread(client, String(options.activeThreadId));
   const visibleActiveView =
     activeView !== undefined &&
     String(activeView.thread.id) === String(options.activeThreadId ?? "")
       ? activeView
-      : undefined;
+      : cachedActiveThread?.view;
 
   /**
    * Complete, reopen, snooze, and wake carry the thread's current version,

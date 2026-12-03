@@ -1,4 +1,4 @@
-import { createElement, useId, useState, type KeyboardEvent } from "react";
+import { createElement, useId, useMemo, useState, type KeyboardEvent } from "react";
 import type { ProviderInstanceId, ProviderSlashCommand } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 import {
@@ -68,18 +68,26 @@ export function useComposerSlashCommands(input: {
   readonly provider?: ComposerProviderCommands | undefined;
 }) {
   const listId = useId();
-  const commands = [
-    ...(input.threadCommands ?? []),
-    ...useOctantCommands().filter((command) => command.action.kind === "run"),
-    ...providerCommandEntries(input.provider),
-  ];
+  const octantCommands = useOctantCommands();
+  const commands = useMemo(
+    () => [
+      ...(input.threadCommands ?? []),
+      ...octantCommands.filter((command) => command.action.kind === "run"),
+      ...providerCommandEntries(input.provider),
+    ],
+    [input.threadCommands, octantCommands, input.provider],
+  );
   const [token, setToken] = useState<ReturnType<typeof parseSlashCommandToken>>();
   const [activeIndex, setActiveIndex] = useState(0);
   // Rows stand under their group's label, each group once, in the order its
   // best match ranked; the arrow keys walk the rows in that same order.
-  const groups =
-    token === undefined ? [] : groupOctantCommands(filterOctantCommands(commands, token.query));
-  const matches = groups.flatMap((group) => group.commands);
+  const groups = useMemo(
+    () =>
+      token === undefined ? [] : groupOctantCommands(filterOctantCommands(commands, token.query)),
+    [commands, token],
+  );
+  const matches = useMemo(() => groups.flatMap((group) => group.commands), [groups]);
+  const commandIds = useMemo(() => commands.map((command) => command.id), [commands]);
   const tokenIsCurrent =
     token !== undefined && input.draft.slice(token.start, token.end) === `/${token.query}`;
   const open = tokenIsCurrent && commands.length > 0;
@@ -129,7 +137,7 @@ export function useComposerSlashCommands(input: {
   return {
     active,
     activeIndex: listbox.activeIndex,
-    commandIds: commands.map((command) => command.id),
+    commandIds,
     choose,
     groups,
     handleKeyDown,

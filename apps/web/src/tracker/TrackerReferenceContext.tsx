@@ -27,7 +27,7 @@ const RECOGNIZED_TEXT_LIMIT = 256;
  */
 const recognizedByText = new Map<string, ReadonlyArray<TrackerReferenceSpan>>();
 
-function recognizeCached(text: string): ReadonlyArray<TrackerReferenceSpan> {
+function recognizeCached(text: string, cacheWrite = true): ReadonlyArray<TrackerReferenceSpan> {
   const cached = recognizedByText.get(text);
   if (cached !== undefined) {
     recognizedByText.delete(text);
@@ -35,19 +35,27 @@ function recognizeCached(text: string): ReadonlyArray<TrackerReferenceSpan> {
     return cached;
   }
   const spans = recognizeTrackerReferences(text);
-  recognizedByText.set(text, spans);
-  if (recognizedByText.size > RECOGNIZED_TEXT_LIMIT) {
-    const oldest = recognizedByText.keys().next();
-    if (oldest.done !== true) recognizedByText.delete(oldest.value);
+  if (cacheWrite) {
+    recognizedByText.set(text, spans);
+    if (recognizedByText.size > RECOGNIZED_TEXT_LIMIT) {
+      const oldest = recognizedByText.keys().next();
+      if (oldest.done !== true) recognizedByText.delete(oldest.value);
+    }
   }
   return spans;
 }
 
-/** Keeps the current empty map so an empty result does not re-render readers. */
-function keepEmpty(
+/** Keeps the current map reference whenever the resolved entries did not change. */
+function keepUnchanged(
   next: Map<string, TrackerReferenceResolution>,
 ): (current: Map<string, TrackerReferenceResolution>) => Map<string, TrackerReferenceResolution> {
-  return (current) => (current.size === 0 && next.size === 0 ? current : next);
+  return (current) => {
+    if (current.size !== next.size) return next;
+    for (const [key, value] of next) {
+      if (current.get(key) !== value) return next;
+    }
+    return current;
+  };
 }
 
 export interface TrackerReferenceContextValue {
@@ -85,10 +93,14 @@ export interface TrackerReferenceResolutionView {
 export function useTrackerReferenceResolutions(text: string): TrackerReferenceResolutionView {
   const ports = useTrackerReferencePorts();
   // Spans for rendering must track `text` immediately so slice offsets stay
-  // aligned while typing. Network resolution stays on the debounced copy.
-  const spans = useMemo(() => recognizeCached(text), [text]);
+  // aligned while typing or streaming. Only settled debounced copies populate
+  // the LRU so transient streaming prefixes never evict settled messages.
   const debouncedText = useDebouncedValue(text, RESOLVE_DEBOUNCE_MS);
-  const resolveSpans = useMemo(() => recognizeCached(debouncedText), [debouncedText]);
+  const resolveSpans = useMemo(() => recognizeCached(debouncedText, true), [debouncedText]);
+  const spans = useMemo(
+    () => (text === debouncedText ? resolveSpans : recognizeCached(text, false)),
+    [debouncedText, resolveSpans, text],
+  );
   const cacheRef = useRef(new Map<string, TrackerReferenceResolution>());
   const [byIdentity, setByIdentity] = useState(() => new Map<string, TrackerReferenceResolution>());
   const portsRef = useRef(ports);
@@ -101,13 +113,13 @@ export function useTrackerReferenceResolutions(text: string): TrackerReferenceRe
     // Drop cached resolutions when connection posture or bound Linear account
     // changes so a disconnected host or different workspace cannot reuse titles.
     cacheRef.current = new Map();
-    setByIdentity(keepEmpty(new Map()));
+    setByIdentity(keepUnchanged(new Map()));
   }, [githubAvailable, linearAvailable, linearAccountRef]);
 
   useEffect(() => {
     const activePorts = portsRef.current;
     if (activePorts === undefined || resolveSpans.length === 0) {
-      setByIdentity(keepEmpty(new Map()));
+      setByIdentity(keepUnchanged(new Map()));
       return;
     }
 
@@ -132,7 +144,7 @@ export function useTrackerReferenceResolutions(text: string): TrackerReferenceRe
         const cached = cacheRef.current.get(identity);
         if (cached !== undefined) next.set(identity, cached);
       }
-      setByIdentity(keepEmpty(next));
+      setByIdentity(keepUnchanged(next));
     })();
 
     return () => {
