@@ -913,6 +913,7 @@ describe("browser diagnostics reach the provider-facing result", () => {
       "read-page": {},
       click: { selector: "#go" },
       type: { selector: "#name", text: "octant" },
+      "type-secret": { selector: "#password", handle: "handle-1" },
       press: { key: "Enter" },
       scroll: {},
       wait: { selector: "#go" },
@@ -3542,5 +3543,172 @@ describe("enhanced browser control capabilities", () => {
     });
     expect(request).toHaveBeenCalledTimes(2);
     expect(act).toHaveBeenCalledOnce();
+  });
+
+  it("types a one-use thread secret into a field, asks once below Full access or under Strict, and never exposes the value", async () => {
+    const secretValue = "s3cr3t-browser-pass-999";
+    let spent = false;
+    let strict = false;
+    let fullAccess = false;
+    const done = vi.fn();
+    const inspectHandle = vi.fn(({ handle }: { readonly handle: string }) =>
+      spent || handle !== "h-pass"
+        ? ({ status: "refused", failure: "expired" } as const)
+        : ({ status: "available", label: "Staging password" } as const),
+    );
+    const redeem = vi.fn(async ({ handle }: { readonly handle: string }) => {
+      if (spent || handle !== "h-pass") {
+        return { status: "refused", failure: "expired" } as const;
+      }
+      spent = true;
+      return { status: "redeemed", label: "Staging password", value: secretValue, done } as const;
+    });
+    const typeSecret = vi.fn(async () => ({
+      status: "typed" as const,
+      url: "https://staging.example.com/login",
+      title: "Sign in",
+      observationRevision: 2,
+    }));
+    let approvalOutcome: "approved" | "denied" = "denied";
+    const request = vi.fn(async () => approvalOutcome);
+    const activeContext = {
+      contextId: "50000000-0000-4000-8000-000000000109" as never,
+      threadId,
+      actionId: "60000000-0000-4000-8000-000000000109" as never,
+      correlationId: "70000000-0000-4000-8000-000000000109" as never,
+      authority,
+      policy: {
+        profile: { kind: "private" as const },
+        profileMode: "isolated" as const,
+        allowedOrigins: ["https://staging.example.com"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 4,
+        sessionTimeoutMs: 60_000,
+      },
+      presentation: "native-live" as const,
+      state: "active" as const,
+      createdAt: "2026-09-09T10:00:00.000Z" as never,
+    };
+    const modelBindings = new Map([
+      [String(activeContext.contextId), { modelId: "model-1" as never, authority }],
+    ]);
+    const tools = createBrowserAppManagedTools({
+      windowId,
+      threadId,
+      mode: "work",
+      modelId: "model-1" as never,
+      resolveModelId: () => "model-1" as never,
+      modelBindings,
+      executionPolicy: "approval-gated",
+      fullAccess: () => fullAccess,
+      resolveAuthority: () => authority,
+      approvals: { request },
+      browser: {
+        inspectThread: () =>
+          snapshot({
+            status: "running",
+            context: activeContext,
+            observation: {
+              revision: 2,
+              url: "https://staging.example.com/login",
+              title: "Sign in",
+            } as never,
+          }),
+        create: vi.fn(),
+        act: vi.fn(),
+        typeSecret,
+        releaseThread: vi.fn(),
+      },
+      browserSecret: {
+        service: { inspectHandle, redeem },
+        caller: {
+          windowId: String(windowId),
+          threadId: String(threadId),
+          turnId: "turn-1",
+          authority: () => ({ mode: "work", strict, commandsConfined: false }),
+          signal: new AbortController().signal,
+        },
+        strict: () => strict,
+      },
+      uuid: () => crypto.randomUUID(),
+    });
+
+    // Denied below Full access: handle is NOT redeemed and nothing is typed.
+    const denied = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({
+        operation: "type-secret",
+        selector: "#password",
+        handle: "h-pass",
+      }),
+    });
+    expect(denied).toMatchObject({ isError: true, result: { error: "browser-secret-denied" } });
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: "https://staging.example.com",
+        secretInput: { label: "Staging password" },
+      }),
+    );
+    expect(redeem).not.toHaveBeenCalled();
+    expect(typeSecret).not.toHaveBeenCalled();
+
+    // Full access + Strict still asks once before filling.
+    fullAccess = true;
+    strict = true;
+    approvalOutcome = "approved";
+    const typedUnderStrict = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({ operation: "type-secret", ref: "e2", handle: "h-pass" }),
+    });
+    expect(typedUnderStrict).toEqual({
+      isError: false,
+      result: {
+        status: "typed",
+        origin: "https://staging.example.com",
+        url: "https://staging.example.com/login",
+        title: "Sign in",
+        observationRevision: 2,
+      },
+    });
+    expect(JSON.stringify(typedUnderStrict)).not.toContain(secretValue);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(redeem).toHaveBeenCalledOnce();
+    expect(typeSecret).toHaveBeenCalledWith(
+      expect.objectContaining({ ref: "e2", value: secretValue }),
+    );
+    expect(done).toHaveBeenCalledOnce();
+
+    // Spent handle is refused without prompting again.
+    const reused = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({ operation: "type-secret", ref: "e2", handle: "h-pass" }),
+    });
+    expect(reused).toMatchObject({ isError: true, result: { error: "browser-secret-expired" } });
+    expect(request).toHaveBeenCalledTimes(2);
+
+    // Full access outside Strict skips the second per-fill prompt.
+    spent = false;
+    strict = false;
+    const typedFullAccess = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({ operation: "type-secret", ref: "e2", handle: "h-pass" }),
+    });
+    expect(typedFullAccess).toMatchObject({ isError: false, result: { status: "typed" } });
+    expect(request).toHaveBeenCalledTimes(2);
+
+    // Refuses include/steps so page text or screenshots cannot piggyback on type-secret.
+    const withInclude = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({
+        operation: "type-secret",
+        ref: "e2",
+        handle: "h-pass",
+        include: ["screenshot"],
+      }),
+    });
+    expect(withInclude).toMatchObject({
+      isError: true,
+      result: { error: "invalid-browser-input" },
+    });
   });
 });

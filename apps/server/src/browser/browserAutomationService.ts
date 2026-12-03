@@ -1429,6 +1429,217 @@ export class BrowserAutomationService {
   }
 
   /**
+   * Type a redeemed thread secret into one verified editable field on this
+   * thread's active page. Never journals the value, records a step, captures a
+   * screenshot, or returns page text.
+   */
+  async typeSecret(input: {
+    readonly windowId: WindowId;
+    readonly threadId: BrowserThreadId;
+    readonly contextId: BrowserContextId;
+    readonly ref?: string;
+    readonly selector?: string;
+    readonly value: string;
+    readonly clear?: boolean;
+    readonly expectedObservationRevision?: number;
+    readonly takesBack?: true;
+    readonly signal?: AbortSignal;
+  }): Promise<
+    | {
+        readonly status: "typed";
+        readonly url?: string;
+        readonly title?: string;
+        readonly observationRevision?: number;
+      }
+    | {
+        readonly status: "refused";
+        readonly reason:
+          | "unauthorized"
+          | "unavailable"
+          | "stale-target"
+          | "not-editable"
+          | "not-found"
+          | "unapproved-page"
+          | "cancelled";
+        readonly message: string;
+      }
+  > {
+    if (input.signal?.aborted) {
+      return {
+        status: "refused",
+        reason: "cancelled",
+        message: "Typing the secret was cancelled.",
+      };
+    }
+    const owned = this.#contexts.get(input.contextId);
+    if (owned === undefined) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Browser context is stale or unknown.",
+      };
+    }
+    if (owned.windowId !== input.windowId || String(owned.threadId) !== String(input.threadId)) {
+      return {
+        status: "refused",
+        reason: "unauthorized",
+        message: "Browser context is not owned by this thread.",
+      };
+    }
+    const runtimeTypeSecret = this.#runtime.typeSecret;
+    if (runtimeTypeSecret === undefined) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Typing a thread secret is unavailable in this Browser runtime.",
+      };
+    }
+    const credentialEpoch = owned.credentialEpoch;
+    owned.agentActions += 1;
+    try {
+      return await this.#queueAction(owned, async () => {
+        if (input.signal?.aborted) {
+          return {
+            status: "refused" as const,
+            reason: "cancelled" as const,
+            message: "Typing the secret was cancelled.",
+          };
+        }
+        if (!this.#flowRunAllows(owned.threadId, undefined, true)) {
+          return {
+            status: "refused" as const,
+            reason: "unavailable" as const,
+            message: "A reviewed flow owns this task's Browser, or its authority changed.",
+          };
+        }
+        if (owned.credentialFill !== undefined || credentialEpoch !== owned.credentialEpoch) {
+          return {
+            status: "refused" as const,
+            reason: "unavailable" as const,
+            message: "The login fill holds Browser actions and observations.",
+          };
+        }
+        if (owned.abort.signal.aborted || owned.record.state !== "active") {
+          return {
+            status: "refused" as const,
+            reason: "unavailable" as const,
+            message: "The browser context is no longer active.",
+          };
+        }
+        if (input.takesBack === true && owned.waitingForPerson === "take-over") {
+          this.#takeBack(owned);
+        }
+        if (owned.waitingForPerson !== undefined) {
+          return {
+            status: "refused" as const,
+            reason: "unavailable" as const,
+            message: "The page is waiting for the person, so this call did not run.",
+          };
+        }
+        const granted = this.#authority.resolve(owned.threadId, modeOf(owned.action.authority));
+        if (
+          !this.#authority.canAccessWindow(
+            owned.windowId,
+            owned.threadId,
+            modeOf(owned.action.authority),
+          ) ||
+          granted === undefined ||
+          authorizeToolAction(owned.action, granted).kind !== "allowed"
+        ) {
+          owned.abort.abort();
+          await this.#destroy(owned, "authority-revoked", "interrupted");
+          return {
+            status: "refused" as const,
+            reason: "unauthorized" as const,
+            message: "Browser action authority is no longer active.",
+          };
+        }
+        if (this.#expired(owned)) {
+          await this.#expireContext(owned);
+          return {
+            status: "refused" as const,
+            reason: "unavailable" as const,
+            message: "The browser context expired.",
+          };
+        }
+        if (
+          input.expectedObservationRevision !== undefined &&
+          input.expectedObservationRevision !== owned.observation?.revision
+        ) {
+          return {
+            status: "refused" as const,
+            reason: "stale-target" as const,
+            message: `The page changed since revision ${String(input.expectedObservationRevision)}; read it again before acting.`,
+          };
+        }
+        if (owned.personInputs > owned.snapshotPersonInputs) {
+          return {
+            status: "refused" as const,
+            reason: "stale-target" as const,
+            message: personUsedPageFailure.message,
+          };
+        }
+        let target: string;
+        let expected:
+          | { readonly role: string; readonly name: string; readonly url: string }
+          | undefined;
+        if (input.ref !== undefined) {
+          const entry = owned.refs?.byRef.get(input.ref);
+          if (entry === undefined) {
+            return {
+              status: "refused" as const,
+              reason: "stale-target" as const,
+              message: staleRefFailure.message,
+            };
+          }
+          target = entry.selector;
+          expected = {
+            role: entry.role,
+            name: entry.name,
+            url: owned.refs?.url ?? "about:blank",
+          };
+        } else if (input.selector !== undefined) {
+          target = input.selector;
+        } else {
+          return {
+            status: "refused" as const,
+            reason: "not-found" as const,
+            message: "type-secret requires a ref or selector.",
+          };
+        }
+        const combinedSignal =
+          input.signal === undefined
+            ? owned.abort.signal
+            : AbortSignal.any([owned.abort.signal, input.signal]);
+        const result = await runtimeTypeSecret(
+          owned.record.contextId,
+          {
+            target,
+            value: input.value,
+            ...(input.clear === undefined ? {} : { clear: input.clear }),
+            ...(expected === undefined ? {} : { expected }),
+          },
+          combinedSignal,
+        );
+        if (result.status !== "typed") return result;
+        owned.lastActivityAt = this.#now();
+        this.#scheduleExpiry(owned);
+        return {
+          status: "typed" as const,
+          ...(result.url === undefined ? {} : { url: result.url }),
+          ...(result.title === undefined ? {} : { title: result.title }),
+          ...(owned.observation?.revision === undefined
+            ? {}
+            : { observationRevision: owned.observation.revision }),
+        };
+      });
+    } finally {
+      owned.agentActions -= 1;
+      owned.agentActedAt = this.#now();
+    }
+  }
+
+  /**
    * Hold an upload's copies for as long as its context lives, so a later
    * action can still send the form they were attached to. A context that is
    * already closing releases them at once; past the bound, the oldest go.

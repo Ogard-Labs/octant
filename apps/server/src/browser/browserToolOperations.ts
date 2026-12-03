@@ -36,7 +36,8 @@ import {
   type BrowserWaitCondition,
   type BrowserWaitFor,
 } from "@octant/contracts";
-import type { BROWSER_TOOL_DEFINITION } from "./browserToolDefinition";
+import type { ThreadSecretCaller, ThreadSecretService } from "../threadSecrets/threadSecretService";
+import { BROWSER_SECRET_CONSUMER, type BROWSER_TOOL_DEFINITION } from "./browserToolDefinition";
 import { browserToolImage } from "./browserToolImage";
 
 /**
@@ -83,6 +84,7 @@ export type BrowserToolStep = Exclude<
       | "upload"
       | "stop"
       | "sign-in"
+      | "type-secret"
       | "run-script"
       | "download-save"
       | "flow-save"
@@ -169,6 +171,7 @@ export const BROWSER_OPERATION_EFFECT = {
   // Input reaches the page and may submit, send, or change it.
   click: "changes",
   type: "changes",
+  "type-secret": "changes",
   press: "changes",
   select: "changes",
   drag: "changes",
@@ -263,6 +266,11 @@ export type BrowserToolInput = {
   | ({
       readonly operation: "type";
       readonly text: string;
+      readonly clear?: boolean;
+    } & BrowserToolTarget)
+  | ({
+      readonly operation: "type-secret";
+      readonly handle: string;
       readonly clear?: boolean;
     } & BrowserToolTarget)
   | ({ readonly operation: "hover" } & BrowserToolTarget)
@@ -384,6 +392,7 @@ export function parseBrowserToolInputDetailed(
       one.input.operation === "upload" ||
       one.input.operation === "stop" ||
       one.input.operation === "sign-in" ||
+      one.input.operation === "type-secret" ||
       one.input.operation === "run-script" ||
       one.input.operation === "download-save" ||
       isBrowserToolRecordingInput(one.input) ||
@@ -736,6 +745,30 @@ function parseBrowserToolRecord(
             operation,
             ...named.value,
             text: record.text as string,
+            ...(record.clear === undefined ? {} : { clear: record.clear }),
+          },
+        }
+      : fail(named.message);
+  }
+  if (operation === "type-secret") {
+    const bad = checkKeys("selector", "ref", "handle", "clear");
+    if (bad !== undefined) return bad;
+    const handle = record.handle;
+    if (typeof handle !== "string" || handle.trim().length === 0 || handle.length > 128) {
+      return fail("type-secret requires a non-empty handle string from octant_request_secret.");
+    }
+    if (record.clear !== undefined && typeof record.clear !== "boolean") {
+      return fail("type-secret clear must be a boolean.");
+    }
+    const named = target();
+    return named.ok
+      ? {
+          ok: true,
+          input: {
+            ...common,
+            operation,
+            ...named.value,
+            handle: handle.trim(),
             ...(record.clear === undefined ? {} : { clear: record.clear }),
           },
         }
@@ -1346,6 +1379,7 @@ export function browserToolAction(
     case "steps":
     case "run-script":
     case "sign-in":
+    case "type-secret":
     case "download-save":
     case "flow-save":
     case "flow-list":
@@ -1381,6 +1415,143 @@ export async function handBrowserToPerson(input: {
     return { result: { error: `browser-sign-in-${outcome}` }, isError: true };
   }
   return input.snapshotAfter();
+}
+
+const BROWSER_SECRET_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
+  expired: "That secret handle is missing, already used, or expired. Ask for it again.",
+  revoked: "The person cleared that secret before it was typed.",
+  locked: "The linked password manager is locked. Ask the person to unlock it and try again.",
+  missing: "The linked secret item could not be found.",
+  unavailable: "Typing a thread secret is unavailable right now.",
+  unauthorized: "This turn is no longer authorized to use that secret.",
+  cancelled: "Typing the secret was cancelled.",
+};
+
+/**
+ * Shared `octant_browser` `type-secret` flow for Work and Code: inspect the
+ * one-use handle without spending it, ask once per fill below Full access or
+ * under Strict, then redeem and type into the verified editable field. Never
+ * returns screenshots, page text, or the secret value.
+ */
+export async function typeBrowserSecret(input: {
+  readonly secrets: Pick<ThreadSecretService, "inspectHandle" | "redeem">;
+  readonly caller: ThreadSecretCaller;
+  readonly handle: string;
+  readonly origin: string;
+  readonly requiresApproval: () => boolean;
+  readonly ask: (label: string) => Promise<"approved" | "denied" | "cancelled" | "expired">;
+  readonly type: (
+    value: string,
+    signal: AbortSignal,
+  ) => Promise<
+    | {
+        readonly status: "typed";
+        readonly url?: string;
+        readonly title?: string;
+        readonly observationRevision?: number;
+      }
+    | {
+        readonly status: "refused";
+        readonly reason: string;
+        readonly message: string;
+      }
+  >;
+  readonly signal?: AbortSignal;
+}): Promise<BrowserToolAnswer> {
+  const secretSignal = input.signal ?? new AbortController().signal;
+  if (secretSignal.aborted) {
+    return { result: { error: "tool-interrupted" }, isError: true };
+  }
+  const inspected = input.secrets.inspectHandle({
+    consumerId: BROWSER_SECRET_CONSUMER.id,
+    caller: input.caller,
+    handle: input.handle,
+    signal: secretSignal,
+  });
+  if (inspected.status === "refused") {
+    return {
+      result: {
+        error: `browser-secret-${inspected.failure}`,
+        message:
+          BROWSER_SECRET_FAILURE_MESSAGES[inspected.failure] ??
+          "That secret handle cannot be used right now.",
+      },
+      isError: true,
+    };
+  }
+  const askedApproval = input.requiresApproval();
+  if (askedApproval) {
+    const outcome = await input.ask(inspected.label);
+    if (outcome !== "approved") {
+      return {
+        result: {
+          error: `browser-secret-${outcome}`,
+          message:
+            outcome === "denied"
+              ? "The person denied filling that secret on this page."
+              : "The approval to fill that secret ended before it ran.",
+        },
+        isError: true,
+      };
+    }
+  } else if (input.requiresApproval()) {
+    return {
+      result: {
+        error: "browser-secret-approval-required",
+        message: "Approval rules changed before typing the secret.",
+      },
+      isError: true,
+    };
+  }
+  if (secretSignal.aborted) {
+    return { result: { error: "tool-interrupted" }, isError: true };
+  }
+  const redeemed = await input.secrets.redeem({
+    consumerId: BROWSER_SECRET_CONSUMER.id,
+    caller: input.caller,
+    handle: input.handle,
+    signal: secretSignal,
+  });
+  if (redeemed.status === "refused") {
+    return {
+      result: {
+        error: `browser-secret-${redeemed.failure}`,
+        message:
+          BROWSER_SECRET_FAILURE_MESSAGES[redeemed.failure] ??
+          "That secret handle could not be redeemed.",
+      },
+      isError: true,
+    };
+  }
+  try {
+    if (secretSignal.aborted) {
+      return { result: { error: "tool-interrupted" }, isError: true };
+    }
+    const typed = await input.type(redeemed.value, secretSignal);
+    if (typed.status === "typed") {
+      return {
+        result: {
+          status: "typed",
+          origin: input.origin,
+          ...(typed.url === undefined ? {} : { url: typed.url }),
+          ...(typed.title === undefined ? {} : { title: typed.title }),
+          ...(typed.observationRevision === undefined
+            ? {}
+            : { observationRevision: typed.observationRevision }),
+        },
+        isError: false,
+      };
+    }
+    return {
+      result: {
+        error: `browser-secret-${typed.reason}`,
+        message: typed.message,
+      },
+      isError: true,
+    };
+  } finally {
+    redeemed.done();
+  }
 }
 
 /**

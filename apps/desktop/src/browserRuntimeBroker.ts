@@ -67,6 +67,7 @@ const ROUTES = new Set([
   "/v1/contexts/person-input",
   "/v1/contexts/paired-control-reclaimed",
   "/v1/contexts/act",
+  "/v1/contexts/type-secret",
   "/v1/contexts/peek",
   "/v1/contexts/credential-fill",
   "/v1/contexts/page-script",
@@ -571,6 +572,23 @@ async function handleBrokerRequest(
           : await host.act(body.contextId, body.request, signal),
       );
     }
+    if (url.pathname === "/v1/contexts/type-secret") {
+      if (!isUuid(body.contextId) || !isBrowserSecretTypeRequest(body.request)) {
+        return failure("invalid-request", 400);
+      }
+      if (host.typeSecret === undefined) {
+        return Response.json({
+          status: "refused",
+          reason: "unavailable",
+          message: "Typing a thread secret is unavailable in this Browser runtime.",
+        });
+      }
+      return Response.json(
+        signal === undefined
+          ? await host.typeSecret(body.contextId, body.request)
+          : await host.typeSecret(body.contextId, body.request, signal),
+      );
+    }
     if (
       url.pathname === "/v1/contexts/download-claim" ||
       url.pathname === "/v1/contexts/download-discard"
@@ -720,6 +738,44 @@ function isClearScope(value: unknown): value is BrowserProfileClearScope {
 
 function isOwner(value: unknown): value is { windowId: string; threadId: string } {
   return isRecord(value) && typeof value.windowId === "string" && isUuid(value.threadId);
+}
+
+function isBrowserSecretTypeRequest(value: unknown): value is {
+  readonly target: string;
+  readonly value: string;
+  readonly clear?: boolean;
+  readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
+} {
+  if (!isRecord(value)) return false;
+  const allowedKeys = new Set(["target", "value", "clear", "expected"]);
+  if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
+  if (
+    typeof value.target !== "string" ||
+    value.target.trim().length === 0 ||
+    value.target.length > 4096
+  ) {
+    return false;
+  }
+  if (typeof value.value !== "string" || value.value.length === 0 || value.value.length > 4096) {
+    return false;
+  }
+  if (value.clear !== undefined && typeof value.clear !== "boolean") return false;
+  if (value.expected !== undefined) {
+    if (!isRecord(value.expected)) return false;
+    const expectedKeys = new Set(["role", "name", "url"]);
+    if (Object.keys(value.expected).some((key) => !expectedKeys.has(key))) return false;
+    if (
+      typeof value.expected.role !== "string" ||
+      value.expected.role.length > 128 ||
+      typeof value.expected.name !== "string" ||
+      value.expected.name.length > 1024 ||
+      typeof value.expected.url !== "string" ||
+      value.expected.url.length > 4096
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function isBrowserAction(value: unknown): value is BrowserSurfaceAction {

@@ -11,7 +11,11 @@ import type {
   BrowserAppManagedToolsOptions,
   BrowserModelBinding,
 } from "../browser/browserAppManagedTools";
-import type { BrowserPageScriptInput } from "../browser/browserAutomationService";
+import type {
+  BrowserAutomationService,
+  BrowserPageScriptInput,
+} from "../browser/browserAutomationService";
+import type { ThreadSecretCaller, ThreadSecretService } from "../threadSecrets/threadSecretService";
 import type { BrowserPageScriptReceipt } from "@octant/contracts/browser-page-script";
 import { browserSignInOriginRefusal } from "../browser/browserRecoveryMessages";
 import { browserToolImage } from "../browser/browserToolImage";
@@ -40,6 +44,7 @@ import {
   runBrowserToolSteps,
   runRecordedBrowserCall,
   signInPageRefusal,
+  typeBrowserSecret,
   type BrowserToolAnswer,
   type BrowserToolInput,
   type BrowserToolOperationName,
@@ -808,6 +813,7 @@ export interface CodeAppManagedToolsOptions {
       windowId: WindowId,
       threadId: BrowserThreadId,
     ) => BrowserAutomationSnapshot;
+    readonly typeSecret?: BrowserAutomationService["typeSecret"];
   };
   /** The Project's flows and the recorder of this host; absent, flows are unavailable. */
   readonly browserFlows?: BrowserFlowToolPort;
@@ -825,6 +831,25 @@ export interface CodeAppManagedToolsOptions {
       readonly origin: string;
       readonly profile?: StoredBrowserProfile;
       readonly signIn: { readonly reason?: string };
+      readonly signal?: AbortSignal;
+    }) => Promise<"approved" | "denied" | "cancelled" | "expired">;
+  };
+  /**
+   * Thread-secret handle consumer wiring for `octant_browser` `type-secret` in
+   * interactive Code turns. Absent for routine runs or headless configurations.
+   */
+  readonly browserSecret?: {
+    readonly service: Pick<ThreadSecretService, "inspectHandle" | "redeem">;
+    readonly caller: ThreadSecretCaller;
+    readonly strict: () => boolean;
+    readonly refusal?: (windowId: WindowId) => string | undefined;
+    readonly requestApproval: (input: {
+      readonly windowId: WindowId;
+      readonly threadId: string;
+      readonly authority: ToolActionAuthority;
+      readonly origin: string;
+      readonly profile?: StoredBrowserProfile;
+      readonly secretInput: { readonly label: string };
       readonly signal?: AbortSignal;
     }) => Promise<"approved" | "denied" | "cancelled" | "expired">;
   };
@@ -2681,6 +2706,13 @@ async function browserToolOne(
         : (options.browserSignIn.refusal(options.windowId) ?? signInPageRefusal(snapshot));
     if (refusal !== undefined) return failure(refusal);
   }
+  if (input.operation === "type-secret") {
+    const refusal =
+      options.browserSecret === undefined || options.browser?.typeSecret === undefined
+        ? "browser-secret-unavailable"
+        : options.browserSecret.refusal?.(options.windowId);
+    if (refusal !== undefined) return failure(refusal);
+  }
   let existing = snapshot.context?.state === "active" ? snapshot.context : undefined;
   if (existing === undefined && snapshot.context !== undefined) {
     options.browserApproval?.forget(String(snapshot.context.contextId));
@@ -2912,6 +2944,51 @@ async function browserToolOne(
           }),
         ),
       snapshotAfter: () => browserToolOne(options, { operation: "snapshot" }, signal, true),
+    });
+  }
+  if (input.operation === "type-secret") {
+    const browserSecret = options.browserSecret;
+    const typeSecret = options.browser?.typeSecret;
+    if (browserSecret === undefined || typeSecret === undefined) {
+      return failure("browser-secret-unavailable");
+    }
+    if (existing === undefined) return failure("browser-navigation-required");
+    const activeContext = existing;
+    return typeBrowserSecret({
+      secrets: browserSecret.service,
+      caller: browserSecret.caller,
+      handle: input.handle,
+      origin,
+      requiresApproval: () =>
+        currentAuthorityFailure(options) !== undefined || browserSecret.strict(),
+      ask: (label) =>
+        askWhilePageLives(pageHold, signal, (askSignal) =>
+          browserSecret.requestApproval({
+            windowId: options.windowId,
+            threadId: String(threadId),
+            authority,
+            origin,
+            ...(profile === undefined ? {} : { profile }),
+            secretInput: { label },
+            ...(askSignal === undefined ? {} : { signal: askSignal }),
+          }),
+        ),
+      type: (value, secretSignal) =>
+        typeSecret({
+          windowId: options.windowId,
+          threadId,
+          contextId: activeContext.contextId,
+          ...(input.ref === undefined ? {} : { ref: input.ref }),
+          ...(input.selector === undefined ? {} : { selector: input.selector }),
+          value,
+          ...(input.clear === undefined ? {} : { clear: input.clear }),
+          ...(input.expectedObservationRevision === undefined
+            ? {}
+            : { expectedObservationRevision: input.expectedObservationRevision }),
+          takesBack: true,
+          signal: secretSignal,
+        }),
+      ...(signal === undefined ? {} : { signal }),
     });
   }
   if (input.operation === "download-save") {

@@ -3979,6 +3979,124 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         }
       });
     },
+    typeSecret: async (
+      contextId: BrowserContextId | string,
+      request: {
+        readonly target: string;
+        readonly value: string;
+        readonly clear?: boolean;
+        readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
+      },
+      signal?: AbortSignal,
+    ): Promise<
+      | { readonly status: "typed"; readonly url?: string; readonly title?: string }
+      | {
+          readonly status: "refused";
+          readonly reason:
+            | "not-editable"
+            | "not-found"
+            | "stale-target"
+            | "unapproved-page"
+            | "unavailable";
+          readonly message: string;
+        }
+    > => {
+      const owned = surface(contextId);
+      const checkObservation = observation(owned);
+      return queueSurfaceAction(owned, async () => {
+        checkObservation();
+        throwIfAborted(signal);
+        await wake(contextId, owned);
+        checkObservation();
+        throwIfAborted(signal);
+        if (owned.personInputs > owned.snapshotPersonInputs) {
+          return {
+            status: "refused",
+            reason: "stale-target",
+            message: "The person interacted with the page; read it again before typing.",
+          };
+        }
+        owned.control = "agent";
+        owned.personNavigation = false;
+        publish(contextId, owned);
+        try {
+          const contents = contentsView(owned).webContents;
+          try {
+            refuseUnapprovedPage(owned, contents);
+          } catch {
+            return {
+              status: "refused",
+              reason: "unapproved-page",
+              message: "The current page is outside this Browser's approved origins.",
+            };
+          }
+          try {
+            await refuseStaleTarget(
+              contentsView(owned),
+              owned.policy,
+              request.target,
+              request.expected,
+            );
+          } catch (error) {
+            if (error instanceof BrowserTargetStaleError) {
+              return { status: "refused", reason: "stale-target", message: error.message };
+            }
+            return {
+              status: "refused",
+              reason: "not-found",
+              message: "The target element could not be verified.",
+            };
+          }
+          checkObservation();
+          throwIfAborted(signal);
+          try {
+            await typeIntoTarget(
+              contentsView(owned),
+              owned.policy,
+              request.target,
+              request.value,
+              false,
+              request.clear !== false,
+            );
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : "";
+            if (detail.includes("not editable")) {
+              return {
+                status: "refused",
+                reason: "not-editable",
+                message: "The target is not an editable text or credential field.",
+              };
+            }
+            if (detail.includes("not found") || detail.includes("not visible")) {
+              return {
+                status: "refused",
+                reason: "not-found",
+                message: "The target element could not be found or is not visible.",
+              };
+            }
+            return {
+              status: "refused",
+              reason: "unavailable",
+              message: "Could not type the secret into that field.",
+            };
+          }
+          const activeContents = contentsView(owned).webContents;
+          const url = activeContents.getURL();
+          const title = activeContents.getTitle();
+          return {
+            status: "typed",
+            ...(url === "" || url === "about:blank"
+              ? {}
+              : { url: redactedObservationUrl(url).slice(0, 4_096) }),
+            ...(title === "" ? {} : { title: title.slice(0, 1_024) }),
+          };
+        } finally {
+          owned.personNavigation = false;
+          owned.control = "idle";
+          publish(contextId, owned);
+        }
+      });
+    },
     /**
      * The page as it stands, without taking the surface from the person: the
      * address, the title, and a picture unless the document holds a credential
@@ -5057,7 +5175,7 @@ async function targetGeometry(
       const tag = element.tagName.toLowerCase();
       const nonText = new Set(${nonTextTypes});
       const inputType = (element.getAttribute("type") ?? "text").toLowerCase();
-      const isEditable = tag === "input" ? !nonText.has(inputType) : (tag === "textarea" || (element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false");
+      const isEditable = tag === "input" ? !nonText.has(inputType) && !element.hasAttribute("disabled") && !element.hasAttribute("readonly") : ((tag === "textarea" && !element.hasAttribute("disabled") && !element.hasAttribute("readonly")) || ((element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false" && !element.hasAttribute("disabled")));
       if (${editable ? "true" : "false"} && !isEditable) throw new Error("Browser target is not editable.");
       const hint = [element.getAttribute("type"), element.getAttribute("autocomplete"), element.getAttribute("name"), element.id, element.getAttribute("aria-label")].join(" ").toLowerCase();
       if (${protectCredentials ? "true" : "false"} && isEditable && (inputType === "password" || new RegExp(${hintPattern}).test(hint))) throw new Error("Octant will not type into a sensitive or credential field.");
@@ -5077,7 +5195,7 @@ async function targetGeometry(
     const tag = element.tagName.toLowerCase();
     const nonText = new Set(${nonTextTypes});
     const inputType = (element.getAttribute("type") ?? "text").toLowerCase();
-    const isEditable = tag === "input" ? !nonText.has(inputType) : (tag === "textarea" || (element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false");
+    const isEditable = tag === "input" ? !nonText.has(inputType) && !element.hasAttribute("disabled") && !element.hasAttribute("readonly") : ((tag === "textarea" && !element.hasAttribute("disabled") && !element.hasAttribute("readonly")) || ((element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false" && !element.hasAttribute("disabled")));
     if (${editable ? "true" : "false"} && !isEditable) throw new Error("Browser target is not editable.");
     const hint = [element.getAttribute("type"), element.getAttribute("autocomplete"), element.getAttribute("name"), element.id, element.getAttribute("aria-label")].join(" ").toLowerCase();
     if (${protectCredentials ? "true" : "false"} && isEditable && (inputType === "password" || new RegExp(${hintPattern}).test(hint))) {

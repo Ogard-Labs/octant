@@ -147,6 +147,35 @@ export interface BrowserTargetInspection {
 }
 
 /**
+ * Input to type a redeemed thread secret into one verified editable field.
+ * Kept off `BrowserActionRequest` so no route, observation, or journal ever
+ * receives or stores a secret value.
+ */
+export interface BrowserSecretTypeRequest {
+  readonly target: string;
+  readonly value: string;
+  readonly clear?: boolean;
+  readonly expected?: NonNullable<BrowserRuntimeAction["expected"]>;
+}
+
+export type BrowserSecretTypeResult =
+  | {
+      readonly status: "typed";
+      readonly url?: string;
+      readonly title?: string;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "not-editable"
+        | "not-found"
+        | "stale-target"
+        | "unapproved-page"
+        | "unavailable";
+      readonly message: string;
+    };
+
+/**
  * One element the host resolved from a point in its own viewport, so a client
  * that only ever saw a picture can still name what the user pointed at.
  *
@@ -392,6 +421,11 @@ export interface BrowserRuntimePort {
     request: BrowserRuntimeAction,
     signal: AbortSignal,
   ) => Promise<BrowserRuntimeObservation>;
+  readonly typeSecret?: (
+    contextId: BrowserContextId,
+    request: BrowserSecretTypeRequest,
+    signal: AbortSignal,
+  ) => Promise<BrowserSecretTypeResult>;
   /**
    * Resolve the element under one normalized viewport point and cut a picture
    * of it. Optional: a runtime that cannot read its own page — a native view

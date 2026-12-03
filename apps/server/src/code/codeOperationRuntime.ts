@@ -791,6 +791,16 @@ export interface CodeOperationRuntimeOptions {
   >["approvals"];
   /** The Browser approvals a sign-in handoff asks through; see the Code tools. */
   readonly browserSignIn?: CodeAppManagedToolsOptions["browserSignIn"];
+  /** Thread-secret handle consumer wiring for `octant_browser` `type-secret` in Code. */
+  readonly browserSecret?: {
+    readonly service: NonNullable<CodeAppManagedToolsOptions["browserSecret"]>["service"];
+    readonly windowCurrent: (windowId: WindowId) => boolean;
+    readonly resolveStrict: (threadId: string) => boolean;
+    readonly refusal?: (windowId: WindowId) => string | undefined;
+    readonly requestApproval: NonNullable<
+      CodeAppManagedToolsOptions["browserSecret"]
+    >["requestApproval"];
+  };
   /** Who may not be asked to save a download: a paired device. */
   readonly browserDownloadRefusal?: (windowId: WindowId) => string | undefined;
   /** The app-managed Apple capability, when this host has an Apple toolchain. */
@@ -7010,6 +7020,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               routineRun: active.routineRun,
             });
       const browserProfiles = this.#options.browserProfiles;
+      const browserSecret = this.#options.browserSecret;
       const pullRequestWatch = this.#options.pullRequestWatch;
       const pullRequestCi = this.#options.pullRequestCi;
       const pullRequestGuide = this.#options.pullRequestGuide;
@@ -7227,6 +7238,48 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           ...(this.#options.browserSignIn === undefined
             ? {}
             : { browserSignIn: this.#options.browserSignIn }),
+          ...(browserSecret === undefined || active.routineRun !== undefined
+            ? {}
+            : {
+                browserSecret: {
+                  service: browserSecret.service,
+                  strict: () => browserSecret.resolveStrict(String(active.thread.id)),
+                  ...(browserSecret.refusal === undefined
+                    ? {}
+                    : { refusal: browserSecret.refusal }),
+                  requestApproval: browserSecret.requestApproval,
+                  caller: {
+                    windowId: String(active.windowId),
+                    threadId: String(active.thread.id),
+                    turnId: String(active.operationId),
+                    authority: () => {
+                      const current = this.#effectiveThread(active.windowId, active.thread.id);
+                      if (
+                        current === undefined ||
+                        active.abort.signal.aborted ||
+                        !browserSecret.windowCurrent(active.windowId) ||
+                        current.lifecycle !== "active" ||
+                        current.executionPolicy === "plan" ||
+                        String(current.projectId) !== String(active.thread.projectId) ||
+                        String(current.checkoutId) !== String(active.thread.checkoutId) ||
+                        String(current.bindingRevisionId) !==
+                          String(active.thread.bindingRevisionId) ||
+                        String(current.providerInstanceId) !==
+                          String(active.thread.providerInstanceId) ||
+                        current.modelId !== active.thread.modelId
+                      ) {
+                        return undefined;
+                      }
+                      return {
+                        mode: "code" as const,
+                        strict: browserSecret.resolveStrict(String(active.thread.id)),
+                        commandsConfined: false,
+                      };
+                    },
+                    signal: active.abort.signal,
+                  },
+                },
+              }),
           ...(this.#options.recordExternalContentIngestion === undefined
             ? {}
             : { recordExternalContentIngestion: this.#options.recordExternalContentIngestion }),

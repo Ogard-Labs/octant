@@ -87,6 +87,8 @@ import {
   type BrowserRuntimeObservation,
   type BrowserRuntimePort,
   type BrowserRuntimeAction,
+  type BrowserSecretTypeRequest,
+  type BrowserSecretTypeResult,
   type BrowserTargetInspection,
 } from "./browserRuntimePort";
 import {
@@ -1073,6 +1075,99 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       ...observed,
       ...(dialogs.length === 0 ? {} : { dialogs }),
       ...(downloads.length === 0 ? {} : { downloads }),
+    };
+  }
+
+  /**
+   * Type a redeemed thread secret into one verified editable field. Never
+   * returns screenshots, page text, or the secret value.
+   */
+  async typeSecret(
+    contextId: BrowserContextId,
+    request: BrowserSecretTypeRequest,
+    signal: AbortSignal,
+  ): Promise<BrowserSecretTypeResult> {
+    if (signal.aborted) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Typing the secret was cancelled.",
+      };
+    }
+    const page = await this.#page(contextId, signal);
+    const owned = this.#contexts.get(contextId);
+    const allowedOrigins = owned?.allowedOrigins ?? [];
+    if (page.url() === "" || !originAllowed(page.url(), allowedOrigins)) {
+      return {
+        status: "refused",
+        reason: "unapproved-page",
+        message: "The current page is outside this Browser's approved origins.",
+      };
+    }
+    try {
+      await refuseStaleTarget(page, request.target, request.expected, allowedOrigins);
+    } catch (error) {
+      if (error instanceof BrowserTargetStaleError) {
+        return {
+          status: "refused",
+          reason: "stale-target",
+          message: error.message,
+        };
+      }
+      return {
+        status: "refused",
+        reason: "not-found",
+        message: "The target element could not be verified.",
+      };
+    }
+    let target: { readonly document: PlaywrightDocumentPort; readonly selector: string };
+    try {
+      target = await targetDocument(page, request.target, allowedOrigins);
+    } catch {
+      return {
+        status: "refused",
+        reason: "not-found",
+        message: "The target element could not be found.",
+      };
+    }
+    const editable = await editableSecretTarget(target.document, target.selector);
+    if (editable === "not-found") {
+      return {
+        status: "refused",
+        reason: "not-found",
+        message: "The target element could not be found.",
+      };
+    }
+    if (editable === "not-editable") {
+      return {
+        status: "refused",
+        reason: "not-editable",
+        message: "The target is not an editable text or credential field.",
+      };
+    }
+    try {
+      if (request.clear === false) {
+        await target.document.click(target.selector);
+        await moveCaretToEnd(target.document, target.selector, page);
+        await page.keyboard.insertText(request.value);
+      } else {
+        await target.document.fill(target.selector, request.value);
+      }
+    } catch {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Could not type the secret into that field.",
+      };
+    }
+    const url = page.url();
+    const title = await page.title().catch(() => "");
+    return {
+      status: "typed",
+      ...(url === "" || url === "about:blank"
+        ? {}
+        : { url: bounded(redactedBrowserUrl(url), 4096) }),
+      ...(title.trim() === "" ? {} : { title: bounded(title, 1024) }),
     };
   }
 
@@ -2544,6 +2639,48 @@ async function measureEmulation(
     };
   } catch {
     return undefined;
+  }
+}
+
+async function editableSecretTarget(
+  document: PlaywrightDocumentPort,
+  selector: string,
+): Promise<"editable" | "not-editable" | "not-found"> {
+  try {
+    const locator = document.locator(selector);
+    const editable = await (
+      locator as { readonly evaluate: <T>(fn: (el: Element) => T) => Promise<T> }
+    ).evaluate((element: Element): boolean => {
+      const tag = element.tagName.toLowerCase();
+      const nonTextTypes = new Set([
+        "hidden",
+        "submit",
+        "button",
+        "reset",
+        "image",
+        "checkbox",
+        "radio",
+        "range",
+        "file",
+        "color",
+      ]);
+      const type = (element.getAttribute("type") ?? "").toLowerCase();
+      const contentEditable = (element.getAttribute("contenteditable") ?? "false").toLowerCase();
+      if (tag === "input") {
+        return (
+          !nonTextTypes.has(type === "" ? "text" : type) &&
+          !element.hasAttribute("disabled") &&
+          !element.hasAttribute("readonly")
+        );
+      }
+      if (tag === "textarea") {
+        return !element.hasAttribute("disabled") && !element.hasAttribute("readonly");
+      }
+      return contentEditable !== "false" && !element.hasAttribute("disabled");
+    });
+    return editable ? "editable" : "not-editable";
+  } catch {
+    return "not-found";
   }
 }
 

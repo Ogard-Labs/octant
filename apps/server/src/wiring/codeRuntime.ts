@@ -637,6 +637,12 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     };
     /** Host preference default for worktree `startFromOrigin`. */
     readonly readStartFromOriginDefault?: () => boolean;
+    /** Thread secrets service and window liveness check for `octant_browser` `type-secret`. */
+    readonly threadSecrets?: Pick<
+      import("../threadSecrets/threadSecretService").ThreadSecretService,
+      "inspectHandle" | "redeem"
+    >;
+    readonly threadSecretScopeCurrent?: (windowId: WindowId) => boolean;
   };
 
 export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
@@ -2069,6 +2075,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             browserAutomationService.inspectThread(windowId, threadId),
           create: (input) => browserAutomationService.create(input),
           act: (input) => browserAutomationService.act(input),
+          typeSecret: (input) => browserAutomationService.typeSecret(input),
           saveDownload: (input) => browserAutomationService.saveDownload(input),
           releaseThread: (windowId, threadId, endedBy, actor) =>
             browserAutomationService.releaseThread(windowId, threadId, endedBy, actor),
@@ -2113,6 +2120,22 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 : undefined,
           request: (input) => browserToolApprovalService.request(input),
         },
+        ...(deps.threadSecrets === undefined || deps.threadSecretScopeCurrent === undefined
+          ? {}
+          : {
+              browserSecret: {
+                service: deps.threadSecrets,
+                windowCurrent: deps.threadSecretScopeCurrent,
+                resolveStrict: resolveThreadStrict,
+                refusal: (windowId) =>
+                  browserToolApprovalService.isUnattendedScope(windowId)
+                    ? "browser-secret-needs-a-person"
+                    : browserToolApprovalService.isRestrictedDevice(windowId)
+                      ? "browser-secret-needs-this-computer"
+                      : undefined,
+                requestApproval: (input) => browserToolApprovalService.request(input),
+              },
+            }),
         // The agent's Apple capability resolves its execution context through
         // exactly the resolver the workbench route uses, so a tool call and a
         // click are the same request to the same policy.

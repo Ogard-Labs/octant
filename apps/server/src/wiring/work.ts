@@ -1094,6 +1094,7 @@ export function wireWork(deps: WorkDependencies) {
                   browserAutomationService.inspectThread(ownerWindowId, threadId),
                 create: (command) => browserAutomationService.create(command),
                 act: (command) => browserAutomationService.act(command),
+                typeSecret: (command) => browserAutomationService.typeSecret(command),
                 saveDownload: (command) => browserAutomationService.saveDownload(command),
                 releaseThread: (ownerWindowId, threadId, endedBy, actor) =>
                   browserAutomationService.releaseThread(ownerWindowId, threadId, endedBy, actor),
@@ -1107,7 +1108,7 @@ export function wireWork(deps: WorkDependencies) {
                   browserAutomationService.snapshotRefs(ownerWindowId, threadId),
               },
               flows: browserFlows,
-              // A routine's turn is unattended, and its tool is lent no script runner.
+              // A routine's turn is unattended, and its tool is lent no script runner or secret typing.
               ...(input.routineRun !== undefined
                 ? {}
                 : {
@@ -1123,6 +1124,43 @@ export function wireWork(deps: WorkDependencies) {
                       strict: () => resolveThreadStrict(String(input.thread.id)),
                       run: (command) => browserAutomationService.runScript(command),
                     },
+                    ...(!isRoutineHostScope(input.windowId)
+                      ? {
+                          browserSecret: {
+                            service: threadSecretFacts.service,
+                            strict: () => resolveThreadStrict(String(input.thread.id)),
+                            caller: {
+                              windowId: String(input.windowId),
+                              threadId: String(input.thread.id),
+                              turnId: String(input.turnId),
+                              authority: () => {
+                                const current = workThreadProjection.read(input.thread.id);
+                                const posture = runningLevel().posture;
+                                if (
+                                  current === undefined ||
+                                  posture === "plan" ||
+                                  !threadSecretFacts.windowCurrent(input.windowId) ||
+                                  current.lifecycle !== "active" ||
+                                  String(current.projectId) !== String(input.thread.projectId) ||
+                                  String(current.bindingRevisionId) !==
+                                    String(input.thread.bindingRevisionId) ||
+                                  String(current.providerInstanceId) !==
+                                    String(input.thread.providerInstanceId) ||
+                                  current.modelId !== input.thread.modelId
+                                ) {
+                                  return undefined;
+                                }
+                                return {
+                                  mode: "work" as const,
+                                  strict: resolveThreadStrict(String(input.thread.id)),
+                                  commandsConfined: false,
+                                };
+                              },
+                              signal: new AbortController().signal,
+                            },
+                          },
+                        }
+                      : {}),
                   }),
               approvals: browserToolApprovalService,
               uploadRoot: () => input.projectRoot,
@@ -1638,7 +1676,11 @@ export function wireWork(deps: WorkDependencies) {
                     runningWorkTurns.get(String(input.thread.id))?.access ?? input.thread.access,
                   ).posture,
                 hasHandleConsumer: () =>
-                  threadSecretFacts.service.hasConsumer() && computer !== undefined,
+                  threadSecretFacts.service.hasConsumer() &&
+                  ((privateBrowser !== undefined &&
+                    input.routineRun === undefined &&
+                    !isRoutineHostScope(input.windowId)) ||
+                    computer !== undefined),
               }),
             });
         if (

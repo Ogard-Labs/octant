@@ -1978,4 +1978,53 @@ describe("headless scoped page script inspection", () => {
     expect(observed.snapshotRefs?.[0]?.name).toBe("Popup OK");
     await f.runtime.closeAll();
   });
+
+  it("types a secret into an editable credential input and refuses non-editable targets", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, policy, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No page");
+    await page.goto("https://example.com/login");
+
+    let targetTag = "input";
+    let targetType = "password";
+    const fill = vi.fn(async () => undefined);
+    page.fill = fill;
+    page.locator = vi.fn(
+      () =>
+        ({
+          evaluate: vi.fn(async (fn: (el: Element) => unknown) =>
+            fn({
+              tagName: targetTag.toUpperCase(),
+              getAttribute: (name: string) => (name === "type" ? targetType : null),
+              hasAttribute: () => false,
+            } as unknown as Element),
+          ),
+        }) as never,
+    );
+
+    const typed = await f.runtime.typeSecret(
+      firstId,
+      { target: "#password", value: "top-secret-42" },
+      signal,
+    );
+    expect(typed).toEqual({
+      status: "typed",
+      url: "https://example.com/login",
+      title: "first",
+    });
+    expect(fill).toHaveBeenCalledWith("#password", "top-secret-42");
+
+    targetTag = "button";
+    targetType = "submit";
+    const refused = await f.runtime.typeSecret(
+      firstId,
+      { target: "#submit", value: "top-secret-42" },
+      signal,
+    );
+    expect(refused).toMatchObject({ status: "refused", reason: "not-editable" });
+    expect(fill).toHaveBeenCalledOnce();
+    await f.runtime.closeAll();
+  });
 });

@@ -3759,7 +3759,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 */}
                   {pendingBrowserApproval.signIn === undefined &&
                   pendingBrowserApproval.script === undefined &&
-                  pendingBrowserApproval.pageTool === undefined ? (
+                  pendingBrowserApproval.pageTool === undefined &&
+                  pendingBrowserApproval.secretInput === undefined ? (
                     <>
                       <OctantButton
                         disabled={browserApprovalBusy}
@@ -3791,15 +3792,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     size="sm"
                     type="button"
                   >
-                    {pendingBrowserApproval.signIn !== undefined
-                      ? "Continue"
-                      : pendingBrowserApproval.pageTool !== undefined
-                        ? "Call once"
-                        : pendingBrowserApproval.download !== undefined
-                          ? "Save once"
-                          : pendingBrowserApproval.upload === undefined
-                            ? "Approve once"
-                            : "Upload once"}
+                    {pendingBrowserApproval.secretInput !== undefined
+                      ? "Fill secret"
+                      : pendingBrowserApproval.signIn !== undefined
+                        ? "Continue"
+                        : pendingBrowserApproval.pageTool !== undefined
+                          ? "Call once"
+                          : pendingBrowserApproval.download !== undefined
+                            ? "Save once"
+                            : pendingBrowserApproval.upload === undefined
+                              ? "Approve once"
+                              : "Upload once"}
                   </OctantButton>
                 </>
               }
@@ -3808,15 +3811,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               detail={browserApprovalDetail(pendingBrowserApproval)}
               error={browserApprovalMessage}
               label={
-                pendingBrowserApproval.signIn !== undefined
-                  ? "Browser sign-in"
-                  : pendingBrowserApproval.pageTool !== undefined
-                    ? "Browser page tool"
-                    : pendingBrowserApproval.download !== undefined
-                      ? "Browser download approval"
-                      : pendingBrowserApproval.upload === undefined
-                        ? "Browser origin approval"
-                        : "Browser upload approval"
+                pendingBrowserApproval.secretInput !== undefined
+                  ? "Browser secret"
+                  : pendingBrowserApproval.signIn !== undefined
+                    ? "Browser sign-in"
+                    : pendingBrowserApproval.pageTool !== undefined
+                      ? "Browser page tool"
+                      : pendingBrowserApproval.download !== undefined
+                        ? "Browser download approval"
+                        : pendingBrowserApproval.upload === undefined
+                          ? "Browser origin approval"
+                          : "Browser upload approval"
               }
               summary={browserApprovalSummary(pendingBrowserApproval)}
             />
