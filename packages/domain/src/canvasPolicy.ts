@@ -162,6 +162,7 @@ export type CanvasPolicyRejectionCode =
   | "duplicate-design-frame-id"
   | "design-markup-refused"
   | "design-asset-refused"
+  | "image-source-refused"
   | "design-run-refused"
   | "bar-list-rows-budget-exceeded"
   | "duplicate-bar-list-label"
@@ -1050,6 +1051,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
     if (block.kind === "mindmap") validateMindmap(block);
     if (block.kind === "mockup") validateMockup(block, definition.schemaVersion);
     if (block.kind === "design") validateDesign(block, definition.provenance.mode);
+    if (block.kind === "image") validateImageSource(block, definition.provenance.mode);
     if (block.kind === "flow") validateFlow(block, definition.blocks);
     if (block.kind === "deck") validateDeck(block, definition.blocks);
     if (block.kind === "treemap") validateTreemap(block);
@@ -1353,6 +1355,38 @@ function validateDesign(
     if (refusal !== undefined) {
       reject("design-markup-refused", `Canvas design ${block.blockId} frame ${id} ${refusal}`);
     }
+  }
+}
+
+/**
+ * An image block's Project file or Browser capture reaches what a design's
+ * asset of the same kind reaches, and no further: Chat has no folder and keeps
+ * no captures, and a path stays inside the thread's folder or checkout. The
+ * host still resolves the picture under the thread's authority each time it
+ * is drawn; this only tells the author early.
+ */
+function validateImageSource(
+  block: Extract<CanvasBlock, { readonly kind: "image" }>,
+  mode: CanvasDefinition["provenance"]["mode"],
+): void {
+  if (block.projectFile === undefined && block.browserCaptureId === undefined) return;
+  if (mode === "chat") {
+    reject(
+      "image-source-refused",
+      block.projectFile !== undefined
+        ? `Canvas image ${block.blockId} names a Project file; a Chat Project has no folder, so use a generated image.`
+        : `Canvas image ${block.blockId} names a captured page; Chat keeps no captures, so use a generated image.`,
+    );
+  }
+  if (block.projectFile === undefined) return;
+  try {
+    canonicalizeWorkRelativePath(block.projectFile);
+  } catch (error) {
+    if (!(error instanceof WorkConfinementRejected)) throw error;
+    reject(
+      "image-source-refused",
+      `Canvas image ${block.blockId} path must be relative to the thread's folder and stay inside it.`,
+    );
   }
 }
 

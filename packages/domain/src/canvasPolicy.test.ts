@@ -1539,6 +1539,44 @@ describe("design frames", () => {
     ).toBe("accepted");
   });
 
+  it("lets an image block show a Project file or a capture in Work and Code, and nowhere a design asset could not reach", () => {
+    const shown = (
+      picture: Readonly<Record<string, string>>,
+      mode: "chat" | "work" | "code" = "work",
+    ) => {
+      try {
+        validateCanvasDefinition({
+          ...baseDefinition,
+          provenance: { ...baseDefinition.provenance, mode },
+          blocks: [
+            {
+              blockId: "shot",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "image",
+              alt: "The inbox in dark mode",
+              ...picture,
+            },
+          ],
+        });
+      } catch (error) {
+        if (error instanceof CanvasPolicyRejected) return `${error.code}: ${error.message}`;
+        throw error;
+      }
+      return "accepted";
+    };
+    const capture = { browserCaptureId: "66666666-6666-4666-8666-666666666666" };
+    expect(shown({ projectFile: "review/inbox-dark.png" })).toBe("accepted");
+    expect(shown({ projectFile: "review/inbox-dark.png" }, "code")).toBe("accepted");
+    expect(shown(capture, "code")).toBe("accepted");
+    expect(shown({ projectFile: "review/inbox-dark.png" }, "chat")).toMatch(
+      /^image-source-refused: .*a Chat Project has no folder/,
+    );
+    expect(shown(capture, "chat")).toMatch(/^image-source-refused: .*Chat keeps no captures/);
+    for (const path of ["../secrets.png", "review/../../x.png", "/etc/hosts", "a\\b.png"]) {
+      expect(shown({ projectFile: path })).toMatch(/^image-source-refused: .*stay inside it/);
+    }
+  });
+
   it("refuses design assets inside a document declaring version 16", () => {
     expectPolicyCode(
       () =>

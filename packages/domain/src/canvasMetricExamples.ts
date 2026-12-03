@@ -54,6 +54,23 @@ export const repoStatsTileRowExamples = [
   repositoryCoverageExample,
 ] as const;
 
+/**
+ * A benchmark reading judged against its frame budget: the value takes the
+ * danger tone because it is over a budget where lower is better, and the tile
+ * says so in words.
+ */
+export const frameBudgetExample = {
+  blockId: "date-grouping",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "metric" as const,
+  label: "Date grouping (Main)",
+  value: 33.3,
+  unit: "ms",
+  target: 16.67,
+  goodDirection: "down" as const,
+  caption: "3,033 rows",
+} as const;
+
 export const metricExamples = repoStatsTileRowExamples;
 
 function metricBlock(value: unknown): CanvasMetricBlock {

@@ -692,6 +692,53 @@ describe("Canvas share policy", () => {
     ).toEqual(["generated-image", "project-file"]);
   });
 
+  it("carries an image block's Project screenshot as a share image and leads its caption with the badge and title", () => {
+    const pixel = {
+      mediaType: "image/png" as const,
+      data: "iVBORw0KGgo=",
+      byteLength: 8,
+      sha256: "c".repeat(64),
+    };
+    const screenshot = {
+      blockId: "workspace-dark",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      projectFile: "review/workspace-dark.png",
+      alt: "The full workspace in dark mode",
+      title: "Full workspace (dark)",
+      badge: { label: "P1", tone: "danger" },
+      caption: "Toolbar pills break after late width-based insertion.",
+    };
+    const shared = exportStaticDocument({
+      request,
+      current: {
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          provenance: { ...current.definition.provenance, mode: "code" },
+          blocks: [screenshot],
+        },
+      },
+      context,
+      images: new Map([
+        [canvasShareImageKey({ kind: "project-file", path: "review/workspace-dark.png" }), pixel],
+      ]),
+    });
+    const document = decodeCanvasStaticExportDocument(shared.document);
+    expect(document.images).toEqual([{ imageRef: "image-1", ...pixel }]);
+    expect(document.blocks[0]).toEqual({
+      blockId: "workspace-dark",
+      schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+      kind: "image",
+      alt: "The full workspace in dark mode",
+      caption: "[P1] Full workspace (dark): Toolbar pills break after late width-based insertion.",
+      imageRef: "image-1",
+    });
+    expect(JSON.stringify(document)).not.toContain("review/workspace-dark.png");
+  });
+
   it("shares a validated brand and richer diagram fields at the current share version, and leaves presenter notes and a captured page behind", () => {
     const captureId = "66666666-6666-4666-8666-666666666666";
     const design = {
@@ -1408,10 +1455,25 @@ function withoutChartCallouts(block: {
   readonly kind: string;
   readonly schemaVersion: number;
 }): Record<string, unknown> {
+  // A metric's target, like a chart's callouts and readings, predates the
+  // share service's last change, so it stays behind.
+  if (block.kind === "metric") {
+    const { target: _target, ...metric } = block as Record<string, unknown>;
+    return metric;
+  }
   if (block.kind !== "chart" || !("series" in block) || !Array.isArray(block.series)) {
     return block;
   }
-  const { title: _title, subtitle: _subtitle, ...chart } = block as Record<string, unknown>;
+  const {
+    title: _title,
+    subtitle: _subtitle,
+    orientation: _orientation,
+    scale: _scale,
+    unit: _unit,
+    referenceLines: _referenceLines,
+    valueLabels: _valueLabels,
+    ...chart
+  } = block as Record<string, unknown>;
   return {
     ...chart,
     series: block.series.map((series: { readonly points: ReadonlyArray<object> }) => ({
