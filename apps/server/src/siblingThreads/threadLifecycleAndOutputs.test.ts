@@ -1792,4 +1792,85 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(executedOps).toHaveLength(opsBefore);
     expect(stagedPrompts).toHaveLength(stagedBefore);
   });
+
+  it("shows launch instructions and effective access levels before approval and refuses oversized approval payloads", async () => {
+    const callerThread = makeThread({
+      id: threadId,
+      projectId,
+      title: "Gated caller",
+      executionPolicy: "approval-gated",
+    });
+    const askApproval = vi.fn(async (_threadId: unknown, _summary: string) => "denied" as const);
+    const executeCodeCommand = vi.fn();
+    const executeCodeOperation = vi.fn();
+
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => "80000000-0000-4000-8000-0000000000aa",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: (id) => (String(id) === String(threadId) ? callerThread : undefined),
+      listThreads: () => [callerThread],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      executeCodeCommand: executeCodeCommand as never,
+      executeCodeOperation: executeCodeOperation as never,
+      stagePrompt: async (_w, _t, text) => ({ text }) as never,
+      readTranscript: () => [],
+      askApproval,
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+    });
+
+    const launchRes = await lifecycle.launch({
+      windowId,
+      callerThreadId: String(threadId),
+      posture: "approval-gated",
+      threads: [
+        {
+          title: "Unattended worker",
+          level: "full-access",
+          workspaceStrategy: { type: "worktree", branch: "feature/audit" },
+          message: "Run the deployment script and push the tag.",
+        },
+        {
+          title: "Idle reviewer",
+        },
+      ],
+    });
+    expect(launchRes).toMatchObject({ isError: true, result: { error: "action-denied" } });
+    expect(askApproval).toHaveBeenCalledTimes(1);
+    const launchPrompt = String(askApproval.mock.calls[0]?.[1] ?? "");
+    expect(launchPrompt).toContain("Unattended worker");
+    expect(launchPrompt).toContain("full-access (unattended)");
+    expect(launchPrompt).toContain("worktree:feature/audit");
+    expect(launchPrompt).toContain("Run the deployment script and push the tag.");
+    expect(launchPrompt).toContain("Idle reviewer");
+    expect(launchPrompt).toContain("approval-gated");
+    expect(executeCodeCommand).not.toHaveBeenCalled();
+
+    const hugeMessage = "m".repeat(2_200);
+    expect(
+      await lifecycle.launch({
+        windowId,
+        callerThreadId: String(threadId),
+        posture: "approval-gated",
+        threads: [{ title: "Huge task", level: "full-access", message: hugeMessage }],
+      }),
+    ).toMatchObject({ isError: true, result: { error: "approval-too-large" } });
+    expect(
+      await lifecycle.sendDirect({
+        windowId,
+        callerThreadId: String(threadId),
+        posture: "approval-gated",
+        reference: `${String(threadId)}@${String(projectId)}`,
+        message: hugeMessage,
+        mode: "auto",
+      }),
+    ).toMatchObject({ isError: true, result: { error: "approval-too-large" } });
+    // Oversized approvals are rejected before asking or mutating.
+    expect(askApproval).toHaveBeenCalledTimes(1);
+    expect(executeCodeCommand).not.toHaveBeenCalled();
+    expect(executeCodeOperation).not.toHaveBeenCalled();
+  });
 });

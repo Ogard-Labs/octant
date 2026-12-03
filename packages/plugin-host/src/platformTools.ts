@@ -302,6 +302,8 @@ function parseObjectInput(
   }
 }
 
+const MAX_APPROVAL_SUMMARY_BYTES = 2_048;
+
 async function requireMutationApproval(
   port: PlatformToolHostPort,
   summary: string,
@@ -314,7 +316,14 @@ async function requireMutationApproval(
   if (port.confirm === undefined) {
     return fail("approval-unavailable", "Human confirmation is required for this change.");
   }
-  const decision = await port.confirm(summary, signal);
+  const trimmed = summary.trim();
+  if (trimmed === "" || new TextEncoder().encode(trimmed).byteLength > MAX_APPROVAL_SUMMARY_BYTES) {
+    return fail(
+      "approval-too-large",
+      "This change is too long to show whole in the approval. Shorten the values and try again.",
+    );
+  }
+  const decision = await port.confirm(trimmed, signal);
   if (decision !== "approved") {
     return fail(
       `action-${decision}`,
@@ -411,7 +420,19 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
             fields.defaultThreadEnvMode === "local" || fields.defaultThreadEnvMode === "worktree"
               ? fields.defaultThreadEnvMode
               : undefined;
-          const gate = await requireMutationApproval(port, `Update Project ${projectId}?`, signal);
+          const projectChanges: string[] = [];
+          if (title !== undefined) projectChanges.push(`title="${title}"`);
+          if (archived !== undefined) projectChanges.push(`archived=${String(archived)}`);
+          if (defaultThreadEnvMode !== undefined) {
+            projectChanges.push(`defaultThreadEnvMode=${defaultThreadEnvMode}`);
+          }
+          const gate = await requireMutationApproval(
+            port,
+            `Update Project ${projectId}${
+              projectChanges.length === 0 ? "" : ` (${projectChanges.join(", ")})`
+            }?`,
+            signal,
+          );
           if (gate !== undefined) return gate;
           const res = await projects.update(
             {
@@ -565,7 +586,7 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
           }
           const gate = await requireMutationApproval(
             port,
-            `Update environment preferences (${Object.keys(patch).join(", ")})?`,
+            `Update environment preferences?\n${JSON.stringify(patch)}`,
             signal,
           );
           if (gate !== undefined) return gate;

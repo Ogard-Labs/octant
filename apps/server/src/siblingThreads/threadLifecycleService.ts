@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   AggregateVersion,
+  MAX_CODE_OPERATION_SUMMARY_BYTES,
   ThreadMessageQueueRequestId,
   ThreadQueueMessageId,
   decodeCodeOperationId,
@@ -277,7 +278,17 @@ export function createCodeThreadLifecyclePort(
     if (deps.askApproval === undefined) {
       return fail("approval-unavailable", "Human confirmation is required for this action.");
     }
-    const answer = await deps.askApproval(decodeCodeThreadId(callerThreadId), summary, signal);
+    const trimmed = summary.trim();
+    if (
+      trimmed === "" ||
+      new TextEncoder().encode(trimmed).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES
+    ) {
+      return fail(
+        "approval-too-large",
+        "This action's details are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten the text (about 1.5 KB together) and ask again.",
+      );
+    }
+    const answer = await deps.askApproval(decodeCodeThreadId(callerThreadId), trimmed, signal);
     if (answer !== "approved") {
       return fail(
         `action-${answer}`,
@@ -418,11 +429,33 @@ export function createCodeThreadLifecyclePort(
     launch: async (input, signal) => {
       const caller = resolveThread(input.callerThreadId, undefined);
       if (caller === undefined) return fail("thread-not-found");
-      const titles = input.threads.map((t) => t.title).join(", ");
+      const summaryLines: string[] = [`Launch ${input.threads.length} new thread(s)?`];
+      for (const spec of input.threads) {
+        const effectiveLevel = spec.level ?? caller.executionPolicy;
+        const levelLabel =
+          effectiveLevel === "full-access" ? "full-access (unattended)" : effectiveLevel;
+        const parts = [`- "${spec.title}" [access: ${levelLabel}`];
+        if (spec.workspaceStrategy !== undefined) {
+          const ws = spec.workspaceStrategy;
+          const wsDetail =
+            ws.type === "worktree" && ws.branch !== undefined
+              ? `worktree:${ws.branch}`
+              : ws.type === "existing_worktree" && ws.worktreePath !== undefined
+                ? `existing_worktree:${ws.worktreePath}`
+                : ws.type;
+          parts.push(`workspace: ${wsDetail}`);
+        }
+        if (spec.modelId !== undefined) parts.push(`model: ${spec.modelId}`);
+        if (spec.outputSchema !== undefined) parts.push("structured output");
+        summaryLines.push(`${parts.join(", ")}]`);
+        if (spec.message !== undefined && spec.message.trim().length > 0) {
+          summaryLines.push(`  Message: ${spec.message}`);
+        }
+      }
       const gate = await requireApproval(
         input.callerThreadId,
         input.posture,
-        `Create ${input.threads.length} new thread(s): ${titles}?`,
+        summaryLines.join("\n"),
         false,
         signal,
       );
@@ -464,14 +497,19 @@ export function createCodeThreadLifecyclePort(
           );
         }
       }
-      const modeDetail =
-        input.outputSchema !== undefined && input.freshContext !== true
-          ? `${input.mode}, structured output; may hand off session tools`
-          : input.mode;
+      const modeParts: string[] = [input.mode];
+      if (input.freshContext === true) modeParts.push("fresh context");
+      if (input.outputSchema !== undefined) {
+        modeParts.push(
+          input.freshContext === true
+            ? "structured output"
+            : "structured output; may hand off session tools",
+        );
+      }
       const gate = await requireApproval(
         input.callerThreadId,
         input.posture,
-        `Send message (${modeDetail}) to thread "${target.title}"?\n\n${input.message.slice(0, 800)}`,
+        `Send message (${modeParts.join(", ")}) to thread "${target.title}"?\n\n${input.message}`,
         false,
         signal,
       );
@@ -996,10 +1034,23 @@ export function createCodeThreadLifecyclePort(
         });
       }
       if (input.queuedId === undefined) return fail("invalid-input", "queuedId is required.");
+      if (input.action === "edit" && (input.text === undefined || input.text.trim().length === 0)) {
+        return fail("invalid-input", "text is required for queue edit.");
+      }
+      const queueSummary =
+        input.action === "edit"
+          ? `Edit queued message ${input.queuedId} in "${target.title}"?\n\n${input.text ?? ""}`
+          : input.action === "reorder"
+            ? `Reorder queued message ${input.queuedId} in "${target.title}"${
+                input.beforeId === undefined || input.beforeId === null
+                  ? " to end"
+                  : ` before ${input.beforeId}`
+              }?`
+            : `Queue action "${input.action}" on queued message ${input.queuedId} in "${target.title}"?`;
       const gate = await requireApproval(
         input.callerThreadId,
         input.posture,
-        `Queue action "${input.action}" on queued message ${input.queuedId} in "${target.title}"?`,
+        queueSummary,
         false,
         signal,
       );
@@ -1141,7 +1192,7 @@ export function createCodeThreadLifecyclePort(
       const gate = await requireApproval(
         input.callerThreadId,
         input.posture,
-        `Respond to pending question ${input.requestId} on thread "${target.title}"?`,
+        `Respond to pending question ${input.requestId} on thread "${target.title}"?\nAnswers: ${JSON.stringify(input.answers)}`,
         false,
         signal,
       );
@@ -1165,10 +1216,17 @@ export function createCodeThreadLifecyclePort(
       const resolved = resolveSameProjectTarget(input.callerThreadId, input.reference);
       if (!resolved.ok) return resolved.response;
       const { caller, target } = resolved;
+      const attachLines = [
+        `Attach ${input.paths.length} file(s) and send a turn to "${target.title}"?`,
+        ...input.paths.map((entry) => `- ${entry}`),
+      ];
+      if (input.message !== undefined && input.message.trim().length > 0) {
+        attachLines.push("Message:", input.message);
+      }
       const gate = await requireApproval(
         input.callerThreadId,
         input.posture,
-        `Attach ${input.paths.length} file(s) and send a turn to "${target.title}"?`,
+        attachLines.join("\n"),
         false,
         signal,
       );
