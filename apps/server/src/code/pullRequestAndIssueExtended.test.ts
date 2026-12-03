@@ -1013,4 +1013,112 @@ describe("extended issue creation and linking for GitHub and Linear", () => {
     ).toMatchObject({ isError: false, result: { operation: "unlink", status: "unlinked" } });
     expect(linked).toHaveLength(0);
   });
+
+  it("shows the complete GitHub and Linear issue creation payload in approval and refuses oversized payloads", async () => {
+    const ask = vi.fn(async (_summary: string) => "approved" as const);
+    const agentCreateGithub = vi.fn(
+      async (input: { owner: string; repository: string; title: string }) => ({
+        status: "created" as const,
+        issue: {
+          forge: "github" as const,
+          owner: input.owner,
+          repository: input.repository,
+          number: 77,
+        },
+        url: `https://github.com/${input.owner}/${input.repository}/issues/77`,
+        title: input.title,
+      }),
+    );
+    const agentCreateLinear = vi.fn(async (_threadId: string, input: { title: string }) => ({
+      status: "created" as const,
+      issue: { forge: "linear" as const, issueId: "lin-77", identifier: "ENG-77" },
+      url: "https://linear.app/octant/issue/ENG-77",
+      title: input.title,
+    }));
+    const updates = linkedIssueUpdatePort({
+      linked: () => [],
+      projectAllowsUpdates: () => false,
+      readOutsideContent: () => false,
+      ask,
+      allowUnlinked: true,
+      writes: {
+        agentSetState: async () => ({ status: "applied" }),
+        agentComment: async () => ({ status: "applied" }),
+        agentCreateGithub,
+        agentCreateLinear,
+      },
+    });
+    const gatedThread = makeThread({ executionPolicy: "approval-gated" });
+
+    expect(
+      await updates.create?.({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: {
+          forge: "github",
+          owner: "octocat",
+          repository: "octant",
+          title: "Include complete payload in approval",
+          body: "Full GitHub issue description text.",
+          labels: ["security", "bug"],
+          assignees: ["alice", "bob"],
+        },
+      }),
+    ).toMatchObject({ isError: false, result: { operation: "create", number: 77 } });
+    const ghPrompt = String(ask.mock.calls[0]?.[0] ?? "");
+    expect(ghPrompt).toContain("octocat/octant");
+    expect(ghPrompt).toContain("Title: Include complete payload in approval");
+    expect(ghPrompt).toContain("Labels: security, bug");
+    expect(ghPrompt).toContain("Assignees: alice, bob");
+    expect(ghPrompt).toContain("Full GitHub issue description text.");
+
+    expect(
+      await updates.create?.({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: {
+          forge: "linear",
+          teamId: "team-1",
+          projectId: "proj-9",
+          title: "Track Linear payload approval",
+          description: "Full Linear description text.",
+        },
+      }),
+    ).toMatchObject({ isError: false, result: { operation: "create", identifier: "ENG-77" } });
+    const linearPrompt = String(ask.mock.calls[1]?.[0] ?? "");
+    expect(linearPrompt).toContain("Linear team team-1 (project proj-9)");
+    expect(linearPrompt).toContain("Title: Track Linear payload approval");
+    expect(linearPrompt).toContain("Full Linear description text.");
+
+    const hugeDescription = "d".repeat(2_200);
+    expect(
+      await updates.create?.({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: {
+          forge: "github",
+          owner: "octocat",
+          repository: "octant",
+          title: "Too long for approval",
+          body: hugeDescription,
+        },
+      }),
+    ).toMatchObject({ isError: true, result: { error: "issue-too-long-to-approve" } });
+    expect(
+      await updates.create?.({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: {
+          forge: "linear",
+          teamId: "team-1",
+          title: "Too long for approval",
+          description: hugeDescription,
+        },
+      }),
+    ).toMatchObject({ isError: true, result: { error: "issue-too-long-to-approve" } });
+    // Oversized payloads are refused before asking or writing to the tracker.
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(agentCreateGithub).toHaveBeenCalledTimes(1);
+    expect(agentCreateLinear).toHaveBeenCalledTimes(1);
+  });
 });

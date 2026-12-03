@@ -254,9 +254,30 @@ async function runAgentIssueCreate(input: {
   }
   if (posture !== "full-access") {
     const scope =
-      input.issue.forge === "github" ? `${input.issue.owner}/${input.issue.repository}` : "Linear";
-    const preview = body === undefined || body.length === 0 ? "" : `\n\n${body.slice(0, 1_200)}`;
-    const summary = `Create issue in ${scope} under your name?\n\n${title}${preview}`;
+      input.issue.forge === "github"
+        ? `${input.issue.owner}/${input.issue.repository}`
+        : `Linear team ${input.issue.teamId}${
+            input.issue.projectId === undefined ? "" : ` (project ${input.issue.projectId})`
+          }`;
+    const lines: string[] = [`Create issue in ${scope} under your name?`, `Title: ${title}`];
+    if (input.issue.forge === "github") {
+      if ((input.issue.labels?.length ?? 0) > 0) {
+        lines.push(`Labels: ${input.issue.labels?.join(", ")}`);
+      }
+      if ((input.issue.assignees?.length ?? 0) > 0) {
+        lines.push(`Assignees: ${input.issue.assignees?.join(", ")}`);
+      }
+    }
+    if (body !== undefined && body.length > 0) {
+      lines.push("Description:", body);
+    }
+    const summary = lines.join("\n");
+    if (Buffer.byteLength(summary.trim()) > MAX_CODE_OPERATION_SUMMARY_BYTES) {
+      return failure(
+        "issue-too-long-to-approve",
+        "This issue needs the person's approval, and an approval shows the whole text: shorten it to about 1.8 KB and ask again. Nothing reached the tracker.",
+      );
+    }
     const answer = await input.updates.ask(summary, input.signal);
     if (answer !== "approved") {
       return failure(
