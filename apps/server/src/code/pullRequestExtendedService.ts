@@ -4,7 +4,6 @@ import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   type CodeProjectPullRequestDetailView,
   type CodeProjectPullRequestMergeCommand,
-  type CodeProjectPullRequestMergeMethod,
   type CodeProjectPullRequestMergeOutcome,
   type CodeProjectPullRequestMergeWhenReadyCommand,
   type CodeProjectPullRequestStackMergeCommand,
@@ -17,7 +16,6 @@ import {
   type PullRequestReviewTarget,
   type WindowId,
 } from "@octant/contracts";
-import { decideRemotePullRequestMerge } from "@octant/domain/code-pull-request-action-policy";
 import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
 import { Schema } from "effect";
 import type { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideService";
@@ -712,65 +710,19 @@ export function createPullRequestExtendedPort(
       const activeSignal = signal ?? new AbortController().signal;
       const schemaTarget = toSchemaTarget(target);
 
-      if (input.method === "fast-forward") {
-        if (input.auto === true || input.stack === true) {
+      if (input.auto === true) {
+        if (input.method === "fast-forward") {
           return fail(
             "invalid-pull-request-input",
             "fast-forward merges do not support auto-merge or stack merge.",
           );
         }
-        if (deps.actions === undefined) return fail("pull-request-unavailable");
-        const identity = { owner: target.owner, name: target.name, number: target.number };
-        const summary = await deps.actions.summary(identity, activeSignal);
-        if (summary.status !== "read") {
-          return fail("pull-request-unavailable", "Could not read pull request state.");
-        }
-        if (summary.state === "merged") return fail("pull-request-merge-merged");
-        if (summary.state !== "open") return fail("pull-request-merge-not-open");
-        if (summary.headSha.toLowerCase() !== input.headSha.toLowerCase()) {
-          return fail(
-            "pull-request-merge-stale",
-            `Head moved to ${summary.headSha}; re-read the pull request before merging.`,
-          );
-        }
-        const requiredChecks = await deps.actions.requiredChecks(identity, activeSignal);
-        const decision = decideRemotePullRequestMerge({
-          caller: "local-window",
-          confirmed: true,
-          requiredChecks,
-        });
-        if (decision.decision !== "allow") {
-          return fail(
-            `pull-request-merge-${decision.reason}`,
-            decision.reason === "checks-not-passing"
-              ? "Required checks are not passing on this pull request."
-              : "Could not verify required checks for this pull request.",
-          );
-        }
-        const ff = await deps.actions.fastForwardMerge(
-          {
-            ...identity,
-            headSha: input.headSha,
-          },
-          activeSignal,
-        );
-        if (ff.status !== "done") return fail(`pull-request-merge-${ff.reason}`);
-        return ok({
-          status: "merged",
-          number: target.number,
-          method: "fast-forward",
-          headSha: input.headSha,
-        });
-      }
-
-      const method: CodeProjectPullRequestMergeMethod = input.method;
-      if (input.auto === true) {
         const outcome = await deps.setMergeWhenReady(
           input.windowId,
           {
             kind: "enable",
             target: schemaTarget,
-            method,
+            method: input.method,
             headSha: input.headSha,
             confirmed: true,
           },
@@ -782,12 +734,19 @@ export function createPullRequestExtendedPort(
         return ok({
           status: "auto-merge-enabled",
           number: target.number,
-          method,
+          method: input.method,
           headSha: input.headSha,
         });
       }
 
       if (input.stack === true) {
+        if (input.method === "fast-forward") {
+          return fail(
+            "invalid-pull-request-input",
+            "fast-forward merges do not support auto-merge or stack merge.",
+          );
+        }
+        const method = input.method;
         const view = await deps.refreshBoard(input.windowId, thread.projectId, activeSignal);
         const byHead = new Map(
           view.rows
@@ -864,7 +823,7 @@ export function createPullRequestExtendedPort(
         input.windowId,
         {
           ...schemaTarget,
-          method,
+          method: input.method,
           headSha: input.headSha,
           confirmed: true,
         },

@@ -333,6 +333,26 @@ describe("sibling thread policy", () => {
       expect(readOnlyExtended).not.toContain("attach");
       expect(readOnlyExtended).toContain("queue");
       expect(readOnlyExtended).toContain("pending-requests");
+
+      // Plan advertises lifecycle families that have Plan-safe reads while withholding mutation-only operations.
+      const planExtended = threadsToolOperations({
+        ...code,
+        posture: "plan",
+        extendedLifecycleOffered: true,
+      });
+      expect(planExtended).toEqual([
+        "help",
+        "list",
+        "read",
+        "wait",
+        "search",
+        "worktree-status",
+        "worktree-list",
+        "configure",
+        "transfer",
+        "queue",
+        "pending-requests",
+      ]);
     });
 
     it("offers a Work turn messaging where the host carries messages into Work turns, and never board or start", () => {

@@ -16,6 +16,7 @@ import {
   type GhCommandPort,
   type GhCommandResult,
   type GhDeliveryTarget,
+  type GhPullRequestMergeResult,
 } from "./ghPullRequestPort";
 
 const MAX_COMMENT_BYTES = 65_536;
@@ -920,7 +921,10 @@ export class GhPullRequestActionPort {
     if (current.headSha.toLowerCase() !== request.headSha.toLowerCase()) {
       return { status: "refused", reason: "stale" };
     }
-    const baseBranch = request.baseBranch ?? current.baseBranch;
+    if (request.baseBranch !== undefined && current.baseBranch !== request.baseBranch) {
+      return { status: "refused", reason: "stale" };
+    }
+    const baseBranch = current.baseBranch;
     if (!validBranch(baseBranch)) return { status: "refused", reason: "invalid" };
     const encodedRef = baseBranch
       .split("/")
@@ -938,6 +942,40 @@ export class GhPullRequestActionPort {
       JSON.stringify({ sha: current.headSha, force: false }),
       signal,
     );
+  }
+
+  /**
+   * Executes a fast-forward merge and normalizes the outcome to
+   * `GhPullRequestMergeResult` so `CodeProjectPullRequestService.merge` can
+   * authorize, journal, and re-observe it through the authoritative merge path.
+   */
+  async fastForwardMergeByIdentity(
+    request: GhPullRequestIdentityRequest & {
+      readonly headSha: string;
+      readonly expectedBaseBranch?: string;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestMergeResult> {
+    const res = await this.fastForwardMerge(
+      {
+        owner: request.owner,
+        name: request.name,
+        number: request.number,
+        headSha: request.headSha,
+        ...(request.expectedBaseBranch === undefined
+          ? {}
+          : { baseBranch: request.expectedBaseBranch }),
+      },
+      signal,
+    );
+    if (res.status === "done") return { status: "merged" };
+    if (res.status === "unavailable") return res;
+    if (res.reason === "merged" || res.reason === "not-open") {
+      return { status: "refused", reason: "not-open" };
+    }
+    if (res.reason === "stale") return { status: "refused", reason: "stale" };
+    if (res.reason === "invalid") return { status: "refused", reason: "not-mergeable" };
+    return { status: "refused", reason: "failed" };
   }
 
   /**

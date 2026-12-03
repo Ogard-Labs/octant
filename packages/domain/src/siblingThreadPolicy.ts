@@ -419,22 +419,24 @@ export function threadsToolOperations(input: {
   ) {
     operations.push("start");
   }
-  if (
-    input.profileAllowsRead &&
-    input.extendedLifecycleOffered === true &&
-    input.posture !== "plan"
-  ) {
-    operations.push(
-      ...(input.profileAllowsSend ? (["launch"] as const) : []),
-      "interrupt",
-      "organize",
-      "update",
-      "configure",
-      "transfer",
-      "queue",
-      "pending-requests",
-      ...(input.profileAllowsSend ? (["attach"] as const) : []),
-    );
+  if (input.profileAllowsRead && input.extendedLifecycleOffered === true) {
+    if (input.posture === "plan") {
+      // Advertise lifecycle operation families that support Plan-safe reads;
+      // execution enforces read-only sub-actions and refuses mutations in Plan.
+      operations.push("configure", "transfer", "queue", "pending-requests");
+    } else {
+      operations.push(
+        ...(input.profileAllowsSend ? (["launch"] as const) : []),
+        "interrupt",
+        "organize",
+        "update",
+        "configure",
+        "transfer",
+        "queue",
+        "pending-requests",
+        ...(input.profileAllowsSend ? (["attach"] as const) : []),
+      );
+    }
   }
   if (
     input.mode === "code" &&

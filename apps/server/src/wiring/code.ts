@@ -861,6 +861,8 @@ export function createProjectPullRequestPorts(ghExecutable: string | undefined):
       },
       merge: {
         mergeByIdentity: (request, signal) => port.mergeByIdentity(request, signal),
+        fastForwardMergeByIdentity: (request, signal) =>
+          actions.fastForwardMergeByIdentity(request, signal),
       },
       actions: {
         editLabels: (request, signal) => actions.editLabels(request, signal),

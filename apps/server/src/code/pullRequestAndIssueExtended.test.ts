@@ -3,13 +3,16 @@ import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeAggregateVersion,
   decodeCodeCheckoutId,
+  decodeCodeProjectPullRequestMergeRecorded,
   decodeCodeThreadId,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeWindowId,
   LINEAR_ISSUE_CREATE_OPERATION,
+  type CodeProjectPullRequestMergeRecorded,
   type CodeThread,
 } from "@octant/contracts";
+import { CodeProjectPullRequestService } from "./codeProjectPullRequestService";
 import { GhPullRequestActionPort } from "./ghPullRequestActionPort";
 import { createPullRequestExtendedPort } from "./pullRequestExtendedService";
 import { createCodeAppManagedTools, CODE_PULL_REQUEST_TOOL_NAME } from "./codeAppManagedTools";
@@ -393,12 +396,52 @@ describe("extended pull-request forge actions", () => {
         updatedAt: "2026-11-01T00:00:00Z",
       },
     ];
+    const recordedMerges: CodeProjectPullRequestMergeRecorded[] = [];
+    const authoritativePullRequestService = new CodeProjectPullRequestService({
+      projects: {
+        bootstrap: async () =>
+          ({
+            active: [
+              {
+                id: thread.projectId,
+                type: "code",
+                name: "Core",
+                lifecycle: "active",
+                binding: { canonicalRoot: "/repos/core" },
+              },
+            ],
+          }) as never,
+      },
+      remotes: {
+        remotes: async () => [
+          {
+            name: "origin",
+            fetchUrl: "https://github.com/octant/core.git",
+            pushUrl: "https://github.com/octant/core.git",
+          },
+        ],
+      },
+      list: { listActive: async () => ({ status: "ok", rows: [] }) },
+      detail: { observeReviewByIdentity: async () => ({ status: "unavailable" }) },
+      merge: {
+        mergeByIdentity: async () => ({ status: "unavailable", reason: "unavailable" }),
+        fastForwardMergeByIdentity: (request, signal) =>
+          actions.fastForwardMergeByIdentity(request, signal),
+      },
+      requiredChecks: (request, signal) => actions.requiredChecks(request, signal),
+      recordMerge: (record) => {
+        recordedMerges.push(decodeCodeProjectPullRequestMergeRecorded(record));
+      },
+      threads: { list: async () => [] },
+      clock: () => "2026-11-01T00:00:00.000Z",
+    });
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
       resolveRepository: async () => ({ owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: boardRows }) as never,
       refreshDetail: vi.fn(),
-      mergePullRequest: vi.fn(),
+      mergePullRequest: (wid, command, signal) =>
+        authoritativePullRequestService.merge(wid, command, signal, "local-window"),
       mergeStack: vi.fn(),
       setMergeWhenReady: vi.fn(),
       actions,
@@ -409,7 +452,8 @@ describe("extended pull-request forge actions", () => {
       unwatchPullRequest,
     });
 
-    // Fast-forward merge refuses failing or unreadable required checks without patching the ref.
+    // Fast-forward merge refuses failing or unreadable required checks without patching the ref
+    // and records every attempt through the authoritative merge path.
     checksBucket = "fail";
     expect(
       await service.mergeExtended({
@@ -432,7 +476,7 @@ describe("extended pull-request forge actions", () => {
     ).toMatchObject({ isError: true, result: { error: "pull-request-merge-checks-unknown" } });
     expect(fastForwardCalls).toBe(0);
 
-    // Once required checks pass, fast-forward merge succeeds.
+    // Once required checks pass, fast-forward merge succeeds and appends an authoritative merge record.
     checksBucket = "pass";
     expect(
       await service.mergeExtended({
@@ -444,6 +488,26 @@ describe("extended pull-request forge actions", () => {
       }),
     ).toMatchObject({ isError: false, result: { status: "merged", method: "fast-forward" } });
     expect(fastForwardCalls).toBe(1);
+    expect(recordedMerges).toEqual([
+      expect.objectContaining({
+        number: 42,
+        method: "fast-forward",
+        headSha: sha,
+        result: { status: "refused", reason: "checks-not-passing" },
+      }),
+      expect.objectContaining({
+        number: 42,
+        method: "fast-forward",
+        headSha: sha,
+        result: { status: "refused", reason: "checks-unknown" },
+      }),
+      expect.objectContaining({
+        number: 42,
+        method: "fast-forward",
+        headSha: sha,
+        result: { status: "merged" },
+      }),
+    ]);
 
     // Open listing excludes PRs belonging to other Projects visible to the window.
     const listedOpen = await service.list({ windowId, threadId: thread.id });
