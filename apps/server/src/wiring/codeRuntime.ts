@@ -166,7 +166,10 @@ import {
   hostSiblingThreadSource,
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
-import { createCodeThreadLifecyclePort } from "../siblingThreads/threadLifecycleService";
+import {
+  createCodeThreadLifecyclePort,
+  formatPendingQuestionResponse,
+} from "../siblingThreads/threadLifecycleService";
 import type {
   ThreadMessageQueueCommand,
   ThreadMessageQueueReadResult,
@@ -2608,6 +2611,78 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                         pendingRequests: {
                           listForWindow: async (targetWindowId) =>
                             (await codeOperationRuntime?.pendingRequests?.(targetWindowId)) ?? [],
+                          answerQuestion: async (
+                            targetWindowId,
+                            targetThreadId,
+                            requestId,
+                            answers,
+                          ) => {
+                            const stage = boardRouteCodeService.stageEvidence;
+                            const execute = boardRouteCodeService.executeOperation;
+                            if (stage === undefined || execute === undefined) {
+                              return {
+                                status: "refused",
+                                message: "Code operation execution is unavailable.",
+                              };
+                            }
+                            const pending =
+                              (await codeOperationRuntime?.pendingRequests?.(targetWindowId)) ?? [];
+                            const match = pending.find(
+                              (req) =>
+                                req.mode === "code" &&
+                                req.kind === "question" &&
+                                String(req.threadId) === String(targetThreadId) &&
+                                String(req.answer.requestId) === requestId,
+                            );
+                            if (
+                              match === undefined ||
+                              match.mode !== "code" ||
+                              match.kind !== "question"
+                            ) {
+                              return {
+                                status: "refused",
+                                message:
+                                  "That pending question is no longer available on this thread.",
+                              };
+                            }
+                            if (match.secret === true) {
+                              return {
+                                status: "refused",
+                                message:
+                                  "Secret questions can only be answered by the person directly in the thread.",
+                              };
+                            }
+                            const responseText = formatPendingQuestionResponse(match, answers);
+                            if (responseText.trim().length === 0) {
+                              return {
+                                status: "refused",
+                                message: "Answer text must be non-empty.",
+                              };
+                            }
+                            const response = await stage(
+                              targetWindowId,
+                              targetThreadId,
+                              responseText,
+                            );
+                            const result = await execute(targetWindowId, {
+                              kind: "answer-provider-input",
+                              operationId: decodeCodeOperationId(randomUUID()),
+                              threadId: match.answer.threadId,
+                              checkoutId: match.answer.checkoutId,
+                              requestId: match.answer.requestId,
+                              response,
+                            });
+                            if (result.kind === "operation-failed") {
+                              return { status: "refused", message: result.failure.message };
+                            }
+                            if (
+                              result.kind === "provider-turn-state" &&
+                              result.failure !== undefined
+                            ) {
+                              return { status: "refused", message: result.failure.message };
+                            }
+                            return { status: "answered" };
+                          },
                         },
                       }),
                   structuredOutputs: deps.structuredOutputs,

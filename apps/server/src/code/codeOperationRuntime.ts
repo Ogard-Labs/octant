@@ -4179,7 +4179,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // copy of the session cut back at the last kept turn where the provider
     // can make one, otherwise the kept turns as a disclosed text handoff.
     // With none kept, the thread starts again as it did at first.
-    const rewind = recovered.rewoundAfterSession;
+    // When `freshContext` is requested, start a clean provider session on this
+    // thread without resuming or handing off the prior conversation.
+    const freshContext = command.freshContext === true;
+    const rewind = freshContext ? undefined : recovered.rewoundAfterSession;
     let lastKeptTurn: CodeOperationId | undefined;
     if (rewind !== undefined) {
       const shown = codeThreadTurns((page) => this.#events.conversation(page), input.thread.id);
@@ -4192,9 +4195,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       )?.operationId;
     }
     const previous =
-      rewind !== undefined && lastKeptTurn === undefined ? undefined : recovered.session;
-    const priorTurn = recovered.priorTurn;
-    const priorTurnSettled = recovered.priorTurnSettled;
+      freshContext || (rewind !== undefined && lastKeptTurn === undefined)
+        ? undefined
+        : recovered.session;
+    const priorTurn = freshContext ? false : recovered.priorTurn;
+    const priorTurnSettled = freshContext ? true : recovered.priorTurnSettled;
     // The composer offers another model of the same provider in a started
     // thread. A provider that can resume onto the new model keeps the
     // conversation; one that cannot starts a fresh session with the same
@@ -4415,7 +4420,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // A fork's first session: no session of its own yet. One whose text
     // handoff is already journaled keeps that record rather than switching to
     // the source's session on a recovered start.
-    const forkOrigin = previous === undefined ? input.thread.forkedFrom : undefined;
+    const forkOrigin =
+      !freshContext && previous === undefined ? input.thread.forkedFrom : undefined;
     if (forkOrigin !== undefined && switchHandoff?.journaled !== "text") {
       // Seeding durably copies the source's session, so a turn whose admission
       // lapsed during driver and credential preparation copies nothing.
@@ -5049,8 +5055,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         freshSession: resumeCursor === undefined,
         forkSeeded,
         priorTurn,
-        previousBreakdown: recovered.priorTurnBreakdown,
+        previousBreakdown: freshContext ? undefined : recovered.priorTurnBreakdown,
         compactedSinceReport:
+          !freshContext &&
           recovered.priorTurnReportSequence !== undefined &&
           this.#options.sessionCompactions?.compactedAfter(
             input.thread.id,

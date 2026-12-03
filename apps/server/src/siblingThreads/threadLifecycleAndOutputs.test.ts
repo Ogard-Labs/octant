@@ -35,7 +35,11 @@ import {
   type SiblingThreadSnapshot,
   type SiblingThreadSource,
 } from "./siblingThreadTools";
-import { createCodeThreadLifecyclePort } from "./threadLifecycleService";
+import {
+  createCodeThreadLifecyclePort,
+  formatPendingQuestionResponse,
+} from "./threadLifecycleService";
+import { validateQuestionnaireAnswer } from "@octant/domain";
 import { runAllowedWorktreeMove } from "../code/agentWorktreeMove";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
@@ -227,7 +231,26 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       readCheckoutPath: () => ({ path: "/repo/worktrees/feat-auth", branch: "feat/auth" }),
       executeCodeCommand: async (_w, cmd) => {
         commands.push(cmd);
-        if (cmd.kind === "create-code-thread" || cmd.kind === "create-managed-code-thread") {
+        if (cmd.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            bindingRevisionId: "60000000-0000-4000-8000-000000000099",
+            checkout: {
+              id: "40000000-0000-4000-8000-000000000099",
+              repositoryId: "repo-root",
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "main", oid: "a".repeat(40) },
+            },
+          } as never;
+        }
+        if (cmd.kind === "create-managed-code-thread") {
+          return {
+            kind: "managed-thread-created",
+            thread: makeThread({ title: "New task" }),
+          } as never;
+        }
+        if (cmd.kind === "create-code-thread") {
           return { kind: "thread-created", thread: makeThread({ title: "New task" }) } as never;
         }
         return { kind: "thread-updated", thread: t } as never;
@@ -644,5 +667,234 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       },
     );
     expect(resumed).toEqual(["Run the migration tests in the new worktree."]);
+  });
+
+  it("prepares Project root checkouts for root launches, rejects secondary existing_worktree paths, forwards freshContext, and formats non-secret pending-question answers", async () => {
+    const worktreeCaller = makeThread({
+      checkoutId: decodeCodeCheckoutId("40000000-0000-4000-8000-000000000077"),
+      repositoryId: "repo-worktree" as CodeThread["repositoryId"],
+      bindingRevisionId: "60000000-0000-4000-8000-000000000077" as CodeThread["bindingRevisionId"],
+      coordinator: true,
+    });
+    const rootCheckoutId = decodeCodeCheckoutId("40000000-0000-4000-8000-000000000088");
+    const rootBindingId = "60000000-0000-4000-8000-000000000088" as CodeThread["bindingRevisionId"];
+    const commands: Array<Record<string, unknown>> = [];
+    const ops: Array<Record<string, unknown>> = [];
+    const queueCmds: unknown[] = [];
+    const answerQuestion = vi.fn(async () => ({ status: "answered" as const }));
+    let failNextTurnStart = false;
+
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => "80000000-0000-4000-8000-000000000088",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: (id) => (String(id) === String(worktreeCaller.id) ? worktreeCaller : undefined),
+      listThreads: () => [worktreeCaller],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/worktrees/feat-auth", branch: "feat/auth" }),
+      executeCodeCommand: async (_w, cmd) => {
+        commands.push(cmd as unknown as Record<string, unknown>);
+        if (cmd.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            bindingRevisionId: rootBindingId,
+            checkout: {
+              id: rootCheckoutId,
+              repositoryId: "repo-root",
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "main", oid: "b".repeat(40) },
+            },
+          } as never;
+        }
+        if (cmd.kind === "create-code-thread") {
+          return { kind: "thread-created", thread: cmd.thread } as never;
+        }
+        if (cmd.kind === "create-managed-code-thread") {
+          return {
+            kind: "managed-thread-created",
+            thread: makeThread({ id: cmd.threadId, title: cmd.title }),
+          } as never;
+        }
+        return { kind: "thread-updated", thread: worktreeCaller } as never;
+      },
+      executeCodeOperation: async (_w, cmd) => {
+        ops.push(cmd as unknown as Record<string, unknown>);
+        if (failNextTurnStart) {
+          failNextTurnStart = false;
+          return {
+            kind: "operation-failed",
+            operationId: cmd.operationId,
+            failure: { category: "conflict", message: "Turn already running." },
+          } as never;
+        }
+        return { kind: "provider-turn-state", state: "running" } as never;
+      },
+      stagePrompt: async (_w, _t, text) => ({ text }) as never,
+      readTranscript: () => [],
+      queue: {
+        read: async () => ({ version: 1, paused: false, items: [] }) as never,
+        execute: async (cmd) => {
+          queueCmds.push(cmd);
+          return { ok: true };
+        },
+      },
+      pendingRequests: {
+        listForWindow: async () => [
+          {
+            mode: "code",
+            kind: "question",
+            projectId,
+            threadId: worktreeCaller.id,
+            threadTitle: worktreeCaller.title,
+            text: "Enter API key",
+            options: [],
+            secret: true,
+            requestedAt: "2026-11-01T00:00:00.000Z",
+            answer: {
+              threadId: worktreeCaller.id,
+              checkoutId: worktreeCaller.checkoutId,
+              requestId: "req-secret",
+            },
+          } as never,
+        ],
+        answerQuestion,
+      },
+    });
+
+    const { service, close } = createTestSiblingService();
+    try {
+      const callerSnap = makeSnapshot(worktreeCaller.id, projectId, worktreeCaller.title);
+      const source: SiblingThreadSource = {
+        thread: (id) => (String(id) === String(worktreeCaller.id) ? callerSnap : undefined),
+        projectThreads: () => [callerSnap],
+        readTranscript: async () => [],
+      };
+      const tools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service,
+        source,
+        callerThreadId: String(worktreeCaller.id),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        readPosture: () => "full-access",
+        lifecycle,
+      });
+      const run = (input: Record<string, unknown>) =>
+        tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
+
+      // Root launch from a managed-worktree coordinator caller prepares the Project root checkout
+      // and omits caller-only coordinator/worktree fields.
+      const rootLaunch = await run({
+        operation: "launch",
+        title: "Root task",
+        workspaceStrategy: { type: "root" },
+      });
+      expect(rootLaunch).toMatchObject({
+        isError: false,
+        result: { status: "launched", threads: [{ status: "idle", title: "Root task" }] },
+      });
+      expect(commands[0]).toMatchObject({ kind: "prepare-code-project-checkout", projectId });
+      expect(commands[1]).toMatchObject({
+        kind: "create-code-thread",
+        thread: {
+          checkoutId: rootCheckoutId,
+          repositoryId: "repo-root",
+          bindingRevisionId: rootBindingId,
+          deliveryTarget: { branchIntent: "main" },
+        },
+      });
+      expect(
+        (commands[1]?.thread as Record<string, unknown> | undefined)?.coordinator,
+      ).toBeUndefined();
+
+      // Secondary existing_worktree path fails closed; matching Project root succeeds cleanly.
+      const badExisting = await run({
+        operation: "launch",
+        title: "Other worktree",
+        workspaceStrategy: { type: "existing_worktree", worktreePath: "/repo/worktrees/other" },
+      });
+      expect(badExisting).toMatchObject({
+        isError: false,
+        result: {
+          threads: [{ status: "failed", error: "existing-worktree-unsupported" }],
+        },
+      });
+      const rootExisting = await run({
+        operation: "launch",
+        title: "Project root path",
+        workspaceStrategy: { type: "existing_worktree", worktreePath: "/repo/root" },
+      });
+      expect(rootExisting).toMatchObject({
+        isError: false,
+        result: { threads: [{ status: "idle", title: "Project root path" }] },
+      });
+
+      // freshContext is forwarded to start-provider-turn and never silently falls back to enqueueing.
+      expect(
+        await run({
+          operation: "send",
+          reference: `${String(worktreeCaller.id)}@${String(projectId)}`,
+          message: "Start clean",
+          mode: "auto",
+          freshContext: true,
+        }),
+      ).toMatchObject({ isError: false, result: { status: "sent", freshContext: true } });
+      expect(ops.at(-1)).toMatchObject({ kind: "start-provider-turn", freshContext: true });
+
+      failNextTurnStart = true;
+      expect(
+        await run({
+          operation: "send",
+          reference: `${String(worktreeCaller.id)}@${String(projectId)}`,
+          message: "Fresh while busy",
+          mode: "auto",
+          freshContext: true,
+        }),
+      ).toMatchObject({ isError: true, result: { error: "conflict" } });
+      expect(queueCmds).toHaveLength(0);
+
+      // Secret pending questions are refused before calling answerQuestion.
+      expect(
+        await run({
+          operation: "pending-requests",
+          action: "respond",
+          requestId: "req-secret",
+          answers: { answer: "sk-123" },
+        }),
+      ).toMatchObject({ isError: true, result: { error: "secret-question-forbidden" } });
+      expect(answerQuestion).not.toHaveBeenCalled();
+
+      // formatPendingQuestionResponse encodes both plain questions and structured questionnaires.
+      const questionnaire = {
+        questions: [
+          {
+            id: "q1",
+            prompt: "Target DB?",
+            selection: "single" as const,
+            options: [
+              { id: "sqlite", label: "SQLite" },
+              { id: "pg", label: "Postgres" },
+            ],
+          },
+        ],
+      };
+      const encodedForm = formatPendingQuestionResponse(
+        {
+          mode: "code",
+          kind: "question",
+          questionnaire,
+        } as never,
+        { q1: "SQLite", comment: "Fastest for local dev" },
+      );
+      expect(validateQuestionnaireAnswer(questionnaire, encodedForm).status).toBe("valid");
+      expect(
+        formatPendingQuestionResponse({ mode: "code", kind: "question" } as never, {
+          answer: "Option A",
+        }),
+      ).toBe("Option A");
+    } finally {
+      close();
+    }
   });
 });

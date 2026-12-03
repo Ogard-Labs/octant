@@ -396,10 +396,13 @@ export function createCodeThreadLifecyclePort(
         checkoutId: target.checkoutId,
         sessionId: decodeProviderSessionId(deps.uuid()),
         prompt,
+        ...(input.freshContext === true ? { freshContext: true } : {}),
       });
       if (started.kind === "operation-failed") {
-        // When mode is auto and a turn is already active, fall back to enqueueing.
-        if (input.mode === "auto" && deps.queue !== undefined) {
+        // When mode is auto and a turn is already active, fall back to enqueueing
+        // unless freshContext was explicitly requested (queued messages do not carry
+        // fresh-session resets).
+        if (input.mode === "auto" && deps.queue !== undefined && input.freshContext !== true) {
           const scope = queueScopeOf(target.id);
           const snap = await deps.queue.read(scope);
           const messageId = decodeQueueMessageId(deps.uuid());
@@ -837,6 +840,12 @@ export function createCodeThreadLifecyclePort(
         return ok({ status: "read", request: found });
       }
       if (input.answers === undefined) return fail("invalid-input", "answers object is required.");
+      if ("secret" in found && found.secret === true) {
+        return fail(
+          "secret-question-forbidden",
+          "Secret questions can only be answered by the person directly in the thread.",
+        );
+      }
       if (deps.pendingRequests.answerQuestion === undefined) {
         return fail("pending-requests-unavailable");
       }
@@ -1036,6 +1045,61 @@ export function createCodeThreadLifecyclePort(
   };
 }
 
+/**
+ * Formats an agent's `answers` object into the authoritative response text
+ * expected by `answer-provider-input` (JSON `QuestionnaireResponse` for
+ * structured questionnaires, or plain text for single-prompt questions).
+ */
+export function formatPendingQuestionResponse(
+  request: PendingRequest,
+  answers: Readonly<Record<string, unknown>>,
+): string {
+  if ("questionnaire" in request && request.questionnaire !== undefined) {
+    if (Array.isArray(answers.answers)) {
+      return JSON.stringify({
+        version: typeof answers.version === "number" ? answers.version : 1,
+        ...answers,
+      });
+    }
+    const mapped = request.questionnaire.questions.map((question) => {
+      const raw = answers[question.id];
+      const matchOptionId = (value: string): string | undefined =>
+        question.options.find((opt) => opt.id === value || opt.label === value)?.id;
+      if (Array.isArray(raw)) {
+        const selectedOptionIds = raw
+          .filter((entry): entry is string => typeof entry === "string")
+          .map((entry) => matchOptionId(entry) ?? entry);
+        return { questionId: question.id, selectedOptionIds };
+      }
+      if (typeof raw === "string") {
+        const optionId = matchOptionId(raw);
+        return optionId !== undefined
+          ? { questionId: question.id, selectedOptionIds: [optionId] }
+          : { questionId: question.id, selectedOptionIds: [], customAnswer: raw };
+      }
+      return { questionId: question.id, selectedOptionIds: [] };
+    });
+    const comment =
+      typeof answers.comment === "string" && answers.comment.length > 0
+        ? answers.comment
+        : undefined;
+    return JSON.stringify({
+      version: 1,
+      answers: mapped,
+      ...(comment === undefined ? {} : { comment }),
+    });
+  }
+  for (const key of ["answer", "response", "text", "value"] as const) {
+    const candidate = answers[key];
+    if (typeof candidate === "string") return candidate;
+  }
+  const entries = Object.entries(answers);
+  if (entries.length === 1 && typeof entries[0]?.[1] === "string") {
+    return entries[0][1];
+  }
+  return JSON.stringify(answers);
+}
+
 async function launchOneCodeThread(input: {
   readonly deps: CodeThreadLifecycleDeps;
   readonly windowId: WindowId;
@@ -1045,49 +1109,98 @@ async function launchOneCodeThread(input: {
 }): Promise<Record<string, unknown>> {
   const { deps, windowId, caller, spec, signal } = input;
   const ws = spec.workspaceStrategy;
+  if (ws?.type === "existing_worktree") {
+    const requestedPath = ws.worktreePath?.trim();
+    if (requestedPath === undefined || requestedPath.length === 0) {
+      return {
+        title: spec.title,
+        status: "failed",
+        error: "invalid-workspace-strategy",
+        message: "workspaceStrategy.worktreePath is required when type is existing_worktree.",
+      };
+    }
+    const projectRoot = deps.readProjectRoot(caller.projectId);
+    if (projectRoot === undefined || path.resolve(requestedPath) !== path.resolve(projectRoot)) {
+      return {
+        title: spec.title,
+        status: "failed",
+        error: "existing-worktree-unsupported",
+        message:
+          'Launching a new Code thread on a secondary existing worktree path is not supported; use workspaceStrategy.type "root" for the Project checkout or "worktree" to create a managed worktree.',
+      };
+    }
+  }
   const newThreadId = decodeCodeThreadId(deps.uuid());
   const now = deps.clock();
   const providerInstanceId = (spec.providerInstanceId ??
     String(caller.providerInstanceId)) as CodeThread["providerInstanceId"];
   const modelId = (spec.modelId ?? String(caller.modelId)) as CodeThread["modelId"];
   const executionPolicy = spec.level ?? caller.executionPolicy;
-  const createCmd: CodeCommand =
-    ws?.type === "worktree"
-      ? ({
-          kind: "create-managed-code-thread",
-          threadId: newThreadId,
-          projectId: caller.projectId,
-          bindingRevisionId: caller.bindingRevisionId,
-          title: spec.title,
-          providerInstanceId,
-          modelId,
-          executionPolicy,
-          permissionPersistence: caller.permissionPersistence,
-          deliveryTarget: {
-            ...caller.deliveryTarget,
-            ...(ws.branch === undefined ? {} : { branchIntent: ws.branch }),
-          },
-          sourceBranch: ws.baseRef ?? caller.deliveryTarget.proposedBaseBranch,
-          startFromOrigin: ws.startFromOrigin ?? deps.readStartFromOriginDefault?.() ?? true,
-        } as CodeCommand)
-      : ({
-          kind: "create-code-thread",
-          thread: {
-            ...caller,
-            id: newThreadId,
+  try {
+    const prepared = await deps.executeCodeCommand(
+      windowId,
+      { kind: "prepare-code-project-checkout", projectId: caller.projectId },
+      signal,
+    );
+    if (prepared.kind !== "checkout-prepared") {
+      return { title: spec.title, status: "failed", error: "checkout-prepare-failed" };
+    }
+    const linkedCheckouts =
+      prepared.linkedCheckouts !== undefined && prepared.linkedCheckouts.length > 0
+        ? prepared.linkedCheckouts.map((entry) => ({
+            checkoutId: entry.checkout.id,
+            repositoryId: entry.checkout.repositoryId,
+            label: entry.label,
+          }))
+        : undefined;
+    const rootDeliveryTarget = {
+      ...caller.deliveryTarget,
+      ...(prepared.checkout.head.kind === "branch"
+        ? { branchIntent: prepared.checkout.head.name }
+        : {}),
+    };
+    const createCmd: CodeCommand =
+      ws?.type === "worktree"
+        ? ({
+            kind: "create-managed-code-thread",
+            threadId: newThreadId,
+            projectId: caller.projectId,
+            bindingRevisionId: prepared.bindingRevisionId,
             title: spec.title,
             providerInstanceId,
             modelId,
             executionPolicy,
-            lifecycle: "active",
-            createdAt: now,
-            updatedAt: now,
-            version: decodeAggregateVersion(1),
-          },
-        } as CodeCommand);
-  try {
+            permissionPersistence: caller.permissionPersistence,
+            deliveryTarget: {
+              ...caller.deliveryTarget,
+              ...(ws.branch === undefined ? {} : { branchIntent: ws.branch }),
+            },
+            sourceBranch: ws.baseRef ?? caller.deliveryTarget.proposedBaseBranch,
+            startFromOrigin: ws.startFromOrigin ?? deps.readStartFromOriginDefault?.() ?? true,
+          } as CodeCommand)
+        : ({
+            kind: "create-code-thread",
+            thread: {
+              id: newThreadId,
+              projectId: caller.projectId,
+              bindingRevisionId: prepared.bindingRevisionId,
+              repositoryId: prepared.checkout.repositoryId,
+              checkoutId: prepared.checkout.id,
+              ...(linkedCheckouts === undefined ? {} : { linkedCheckouts }),
+              title: spec.title,
+              lifecycle: "active",
+              providerInstanceId,
+              modelId,
+              executionPolicy,
+              permissionPersistence: caller.permissionPersistence,
+              deliveryTarget: rootDeliveryTarget,
+              createdAt: now as CodeThread["createdAt"],
+              updatedAt: now as CodeThread["updatedAt"],
+              version: decodeAggregateVersion(1),
+            },
+          } as CodeCommand);
     const result = await deps.executeCodeCommand(windowId, createCmd, signal);
-    if (result.kind !== "thread-created") {
+    if (result.kind !== "thread-created" && result.kind !== "managed-thread-created") {
       return { title: spec.title, status: "failed", error: "thread-create-failed" };
     }
     const createdThread = result.thread;

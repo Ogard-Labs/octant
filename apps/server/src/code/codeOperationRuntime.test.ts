@@ -12144,6 +12144,41 @@ describe("provider switch handoff", () => {
     }
   });
 
+  it("starts a clean provider session without resuming or handing off prior context when freshContext is true", async () => {
+    const drivers = twoHarnesses();
+    const fixture = runtimeFixture({
+      resolveProviderDriver: drivers.resolveProviderDriver,
+    });
+    fixture.setThread(onProvider(providerInstance, "model-a"));
+    try {
+      await finishFirstTurn(fixture, drivers, providerInstance);
+      const prompt = storedEvidence(87, "Start over on a clean slate.");
+      fixture.evidenceValues.set(prompt.contentId, "Start over on a clean slate.");
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(86),
+        threadId,
+        checkoutId,
+        sessionId: switchSession,
+        prompt,
+        freshContext: true,
+      });
+      await vi.waitFor(() => expect(drivers.provider.send).toHaveBeenCalledTimes(2));
+      expect(drivers.provider.start).toHaveBeenCalledTimes(2);
+      expect(drivers.provider.resume).not.toHaveBeenCalled();
+      const sent = vi.mocked(drivers.provider.send).mock.calls[1]?.[0];
+      expect(sent?.context).toBeUndefined();
+      expect(sent?.prompt).toBe("Start over on a clean slate.");
+      const frames = await fixture.runtime.subscribe(windowId, threadId, operationId(86), 0, 50);
+      expect(
+        frames.find((frame) => frame.event.kind === "context-handoff-attached"),
+      ).toBeUndefined();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("continues the provider's own session in the new account when its files are carried there", async () => {
     const drivers = twoHarnesses();
     const carried: Array<{ readonly sessionId: string; readonly mode: string }> = [];
