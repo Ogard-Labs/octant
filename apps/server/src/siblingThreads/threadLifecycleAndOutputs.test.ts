@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   EventActor,
+  MAX_PROVIDER_TOOL_RESULT_BYTES,
   MAX_SIBLING_THREAD_WAIT_MS,
   MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES,
   decodeAggregateVersion,
@@ -181,6 +182,122 @@ describe("structured output validation and octant_submit_output", () => {
       isError: false,
     });
     expect(await waitPromise).toEqual({ submitted: true, output: { status: "ok", count: 5 } });
+  });
+
+  it("rejects structured outputs that would exceed the framed 64 KiB thread-wait budget before acknowledging them", async () => {
+    const schema = {
+      type: "object",
+      required: ["body"],
+      properties: { body: { type: "string" } },
+    };
+    const store = new StructuredOutputStore();
+    store.expect("thread-target", schema);
+    const submitTools = createSubmitOutputTools({ targetId: "thread-target", store });
+
+    // 1. A >64 KiB plain payload (still under 128 KiB raw input cap) is rejected before storing.
+    const tooLargePlain = await submitTools.execute({
+      name: SUBMIT_OUTPUT_TOOL_NAME,
+      inputJson: JSON.stringify({ json: JSON.stringify({ body: "a".repeat(66_000) }) }),
+    });
+    expect(tooLargePlain.isError).toBe(true);
+    expect(tooLargePlain.result).toMatchObject({ error: "output-too-large" });
+    expect(store.read("thread-target")?.submittedAt).toBeUndefined();
+
+    // 2. A smaller payload packed with quotes that expands past 64 KiB under wait framing is also rejected.
+    const tooLargeEscaped = await submitTools.execute({
+      name: SUBMIT_OUTPUT_TOOL_NAME,
+      inputJson: JSON.stringify({ json: JSON.stringify({ body: '"'.repeat(20_000) }) }),
+    });
+    expect(tooLargeEscaped.isError).toBe(true);
+    expect(tooLargeEscaped.result).toMatchObject({ error: "output-too-large" });
+    expect(store.read("thread-target")?.submittedAt).toBeUndefined();
+
+    // 3. A bounded payload is accepted and stays within MAX_PROVIDER_TOOL_RESULT_BYTES after framed wait delivery.
+    const acceptedPayload = { body: "a".repeat(50_000) };
+    const accepted = await submitTools.execute({
+      name: SUBMIT_OUTPUT_TOOL_NAME,
+      inputJson: JSON.stringify({ json: JSON.stringify(acceptedPayload) }),
+    });
+    expect(accepted.isError).toBe(false);
+    expect(Buffer.byteLength(JSON.stringify(accepted.result), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
+
+    const { service: siblingService, close } = createTestSiblingService();
+    try {
+      const callerSnap = makeSnapshot(threadId, projectId, "Caller");
+      const targetSnap = makeSnapshot(siblingThreadId, projectId, "Target");
+      const source: SiblingThreadSource = {
+        thread: (id) =>
+          String(id) === String(threadId)
+            ? callerSnap
+            : String(id) === String(siblingThreadId)
+              ? targetSnap
+              : undefined,
+        projectThreads: () => [callerSnap, targetSnap],
+        readTranscript: async () => [],
+      };
+      const deliverSpy = vi.spyOn(siblingService, "deliverStructuredRead");
+      let mockOutput: unknown = store.read("thread-target")?.output;
+      const tools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service: siblingService,
+        source,
+        callerThreadId: String(threadId),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        readPosture: () => "full-access",
+        lifecycle: {
+          search: async () => ({ result: {}, isError: false }),
+          readPaginated: async () => ({ result: {}, isError: false }),
+          launch: async () => ({ result: {}, isError: false }),
+          sendDirect: async () => ({ result: {}, isError: false }),
+          interrupt: async () => ({ result: {}, isError: false }),
+          organize: async () => ({ result: {}, isError: false }),
+          update: async () => ({ result: {}, isError: false }),
+          configure: async () => ({ result: {}, isError: false }),
+          transfer: async () => ({ result: {}, isError: false }),
+          queue: async () => ({ result: {}, isError: false }),
+          pendingRequests: async () => ({ result: {}, isError: false }),
+          attach: async () => ({ result: {}, isError: false }),
+          worktreeStatus: async () => ({ result: {}, isError: false }),
+          worktreeList: async () => ({ result: {}, isError: false }),
+          waitForOutput: async () => ({ submitted: true, output: mockOutput }),
+        },
+      });
+      const targetRef = `${String(siblingThreadId)}@${String(projectId)}`;
+      const waited = await tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "wait",
+          reference: targetRef,
+          untilOutput: true,
+        }),
+      });
+      expect(waited.isError).toBe(false);
+      expect(Buffer.byteLength(JSON.stringify(waited.result), "utf8")).toBeLessThanOrEqual(
+        MAX_PROVIDER_TOOL_RESULT_BYTES,
+      );
+      expect(String(waited.result)).toContain("a".repeat(128));
+
+      // Defense-in-depth: an unvalidated oversized waitForOutput payload is refused before deliverStructuredRead.
+      deliverSpy.mockClear();
+      mockOutput = { body: "x".repeat(70_000) };
+      const refusedLarge = await tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "wait",
+          reference: targetRef,
+          untilOutput: true,
+        }),
+      });
+      expect(refusedLarge.isError).toBe(true);
+      expect(refusedLarge.result).toMatchObject({ status: "refused", reason: "unavailable" });
+      expect(deliverSpy).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
   });
 });
 

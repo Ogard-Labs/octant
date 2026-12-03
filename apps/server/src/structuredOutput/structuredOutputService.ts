@@ -1,3 +1,4 @@
+import { MAX_PROVIDER_TOOL_RESULT_BYTES } from "@octant/contracts";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
 import type {
   PlatformStructuredOutputHostPort,
@@ -9,11 +10,37 @@ import {
   builtinSubmitOutputToolPlugin,
   composeBuiltinPlatformToolSet,
 } from "@octant/plugin-host/platform-tools";
+import { frameExternalContentForModel } from "../context/externalContentFraming";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 
 export { SUBMIT_OUTPUT_TOOL_DEFINITION, SUBMIT_OUTPUT_TOOL_NAME };
 
-const MAX_SUBMIT_OUTPUT_BYTES = 128 * 1024;
+/** Upfront raw input ceiling before parsing (allows formatted JSON that compacts below the delivery cap). */
+const MAX_SUBMIT_OUTPUT_INPUT_BYTES = 128 * 1024;
+/**
+ * Maximum byte size of a framed `octant_threads` `wait { untilOutput: true }`
+ * result after `boundedToolAnswer` JSON-encodes it. Leaves 1 KiB of headroom
+ * under `MAX_PROVIDER_TOOL_RESULT_BYTES` (64 KiB) so every accepted structured
+ * output remains deliverable through thread waits and `octant_submit_output`'s
+ * own tool receipt.
+ */
+export const MAX_FRAMED_STRUCTURED_OUTPUT_WAIT_BYTES = MAX_PROVIDER_TOOL_RESULT_BYTES - 1_024;
+
+export function framedStructuredOutputWaitBytes(value: unknown): number {
+  const framed = frameExternalContentForModel({
+    origin: "external-content",
+    sourceLabel: "sibling-thread",
+    body: JSON.stringify({
+      status: "waited",
+      reference:
+        "member:00000000-0000-4000-8000-000000000000/project:00000000-0000-4000-8000-000000000000/thread:00000000-0000-4000-8000-000000000000",
+      state: "waiting-for-person",
+      output: value,
+    }),
+    section: "tool-results",
+  });
+  return Buffer.byteLength(JSON.stringify(framed.text), "utf8");
+}
 
 export type JsonSchemaValidationResult =
   | { readonly ok: true }
@@ -261,6 +288,7 @@ export class StructuredOutputStore {
     | { readonly status: "accepted"; readonly output: unknown }
     | {
         readonly status: "rejected";
+        readonly code?: "output-too-large";
         readonly error: string;
         readonly details?: ReadonlyArray<string>;
       } {
@@ -271,10 +299,11 @@ export class StructuredOutputStore {
         error: "No outputSchema was requested for this turn.",
       };
     }
-    if (Buffer.byteLength(rawJson, "utf8") > MAX_SUBMIT_OUTPUT_BYTES) {
+    if (Buffer.byteLength(rawJson, "utf8") > MAX_SUBMIT_OUTPUT_INPUT_BYTES) {
       return {
         status: "rejected",
-        error: `Output exceeds the ${MAX_SUBMIT_OUTPUT_BYTES} byte limit.`,
+        code: "output-too-large",
+        error: `Output exceeds the ${MAX_SUBMIT_OUTPUT_INPUT_BYTES} byte input limit.`,
       };
     }
     let parsed: unknown;
@@ -284,6 +313,14 @@ export class StructuredOutputStore {
       return {
         status: "rejected",
         error: "json is not valid JSON text.",
+      };
+    }
+    const framedBytes = framedStructuredOutputWaitBytes(parsed);
+    if (framedBytes > MAX_FRAMED_STRUCTURED_OUTPUT_WAIT_BYTES) {
+      return {
+        status: "rejected",
+        code: "output-too-large",
+        error: `Serialized output exceeds the ${MAX_FRAMED_STRUCTURED_OUTPUT_WAIT_BYTES} byte framed wait delivery limit (${framedBytes} bytes after framing). Shorten the payload and submit again.`,
       };
     }
     const validation = validateJsonAgainstSchema(parsed, entry.schema);
@@ -370,7 +407,7 @@ export function createStructuredOutputHostPort(
       if (outcome.status === "rejected") {
         return {
           status: "rejected",
-          error: "schema-validation-failed",
+          error: outcome.code ?? "schema-validation-failed",
           message: outcome.error,
           ...(outcome.details === undefined ? {} : { errors: outcome.details }),
         };

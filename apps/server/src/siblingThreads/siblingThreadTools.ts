@@ -4,6 +4,7 @@ import {
   DEFAULT_SIBLING_THREAD_WAIT_MS,
   MAX_AGENT_MESSAGE_BODY_BYTES,
   MAX_AGENT_MESSAGE_RECEIPT_IDS,
+  MAX_PROVIDER_TOOL_RESULT_BYTES,
   MAX_SIBLING_THREAD_LIST_ROWS,
   MAX_SIBLING_THREAD_READS_PER_TURN,
   MAX_SIBLING_THREAD_WAITS_PER_TURN,
@@ -1901,6 +1902,23 @@ export function createThreadsTools(input: {
                 : {}),
               output: out.output,
             };
+            const previewFramed = frameExternalContentForModel({
+              origin: "external-content",
+              sourceLabel: SOURCE_LABEL,
+              body: JSON.stringify(payload),
+              section: "tool-results",
+            });
+            if (
+              Buffer.byteLength(JSON.stringify(previewFramed.text), "utf8") >
+              MAX_PROVIDER_TOOL_RESULT_BYTES
+            ) {
+              return answered(
+                refused(
+                  "unavailable",
+                  "The target thread's structured output exceeds the tool response size limit.",
+                ),
+              );
+            }
             return deliverSiblingContentRead(payload, {
               targetThreadId: recheck.target.threadId,
               ...(recheck.connectorSource === undefined
