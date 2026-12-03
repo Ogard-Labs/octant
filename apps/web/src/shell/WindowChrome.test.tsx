@@ -284,13 +284,14 @@ describe("WindowChrome", () => {
     expect(cssRule(".window-chrome__button:hover")).toContain("background: var(--oct-fg-soft);");
     // "On" is a control pressed into the sheet, not the pointed-at wash: a
     // toggle that was on looked like one being hovered.
-    // A tool button that is pressed and the dock toggle that is on share the
-    // one rule, so the two cannot drift into two looks.
-    const pressed = cssRule('.window-chrome__button[data-dock-tools-shown="true"]');
+    // A pressed toggle and an open menu trigger share the one rule, so the two
+    // cannot drift into two looks. The tool row's pressed segment is lifted
+    // inside its tray instead (see the alignment contract).
+    const pressed = cssRule('.window-chrome__button[aria-pressed="true"]');
     expect(pressed).toContain("background: var(--octant-control);");
     expect(pressed).not.toContain("box-shadow");
     expect(shellStyles).toMatch(
-      /\.window-chrome__button\[aria-expanded="true"\],\s*\.window-chrome__button\[aria-pressed="true"\],\s*\.window-chrome__button\[data-dock-tools-shown="true"\] \{/,
+      /\.window-chrome__button\[aria-expanded="true"\],\s*\.window-chrome__button\[aria-pressed="true"\] \{/,
     );
   });
 

@@ -37,11 +37,31 @@ function rule(source: string, selector: string): string {
 }
 
 describe("the shell's edges and gaps", () => {
-  it("keeps one 4px gap between icon buttons at the sheet's corner, in the tool row and in the sidebar's header", () => {
-    for (const selector of [".window-chrome__trailing", ".dock-tool-buttons"]) {
+  it("keeps one 4px gap between icon buttons at the sheet's corner and in the sidebar's header", () => {
+    for (const selector of [".window-chrome__trailing", ".sidebar__primary-actions"]) {
       expect(rule(shell, selector), selector).toMatch(/gap:\s*var\(--oct-space-1\)/);
     }
-    expect(rule(shell, ".sidebar__primary-actions")).toMatch(/gap:\s*var\(--oct-space-1\)/);
+  });
+
+  it("draws the tool row as one tray of 28 by 24 segments 2px apart, the open tool lifted", () => {
+    const tray = rule(shell, ".dock-tool-buttons");
+    expect(tray).toMatch(/gap:\s*2px/);
+    expect(tray).toMatch(/padding:\s*2px/);
+    expect(tray).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
+    expect(tray).toMatch(/background:\s*var\(--oct-fill-3\)/);
+    const segment = rule(shell, ".dock-tool-buttons .dock-tool-buttons__button");
+    expect(segment).toMatch(/height:\s*var\(--oct-tray-segment-h\)/);
+    expect(segment).toMatch(/border-radius:\s*max\(2px,\s*calc\(var\(--oct-radius-sm\) - 2px\)\)/);
+    expect(octant).toMatch(/--oct-tray-segment-h:\s*24px;/);
+    expect(octant).toMatch(/--oct-rail-button-h:\s*28px;/);
+    expect(rule(shell, ".window-chrome__button")).toMatch(/width:\s*var\(--oct-rail-button-h\)/);
+    const lifted = rule(
+      shell,
+      '.dock-tool-buttons .dock-tool-buttons__button[data-dock-tools-shown="true"]',
+    );
+    expect(lifted).toMatch(/background:\s*var\(--oct-fill-1\)/);
+    expect(lifted).toMatch(/border-color:\s*var\(--oct-hairline\)/);
+    expect(lifted).toMatch(/color:\s*var\(--oct-fg\)/);
   });
 
   it("draws the list's head as two rows: 36px for the filter field and New thread, 32px for the scope and the mode switch", () => {
