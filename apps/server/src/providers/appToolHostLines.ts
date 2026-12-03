@@ -50,10 +50,14 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "When a registered operation or a saved command needs a credential the person holds, use octant_credential; you never see the value, and it is not a command runner.",
   octant_debug:
     "When you need breakpoints, stepping, or a stopped program's stack and variables, run the checkout's program under octant_debug.",
+  octant_environment:
+    "Read host identity, linked hosts, and environment preferences, or update preferences when asked, with octant_environment.",
   octant_github:
-    "Read the repository's issues, pull requests, and projects with octant_github, which uses the person's connected account, rather than gh or the GitHub API.",
+    "Read, create, comment, close, or link the repository's GitHub issues with octant_github.",
+  octant_html:
+    "Preview and render self-contained HTML visuals inline in the thread with octant_html.",
   octant_linear:
-    "Read this Project's Linear issues with octant_linear using the connected account.",
+    "Read, create, update, comment, or link this Project's Linear issues with octant_linear.",
   octant_look: LOOK_TOOL_HOST_LINE,
   octant_memory:
     "When the person states a durable fact, decision or convention about this Project that its future threads should retain, use octant_memory; keep transient task details in the current thread.",
@@ -64,26 +68,34 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "When you notice work outside this request, offer it to the person with octant_offer_side_task instead of doing it.",
   octant_past_threads:
     "When the person refers to earlier work, search what Octant remembers of their earlier threads with octant_past_threads.",
+  octant_projects:
+    "List, read, create, update, archive, or clone Octant Projects with octant_projects.",
   octant_propose_routine:
-    "When something should run on a schedule, set up a routine with octant_propose_routine rather than a cron job or a loop.",
+    "When something should run on a schedule or webhook, set up a routine with octant_propose_routine rather than a cron job or a loop.",
   octant_pull_request:
-    "When asked, use octant_pull_request to open or change this thread's pull request or watch it instead of polling, and to read its failed CI before guessing at a fix.",
+    "Use octant_pull_request to read, list, create, review, comment, update, merge, link, watch, inspect CI, or write review guides for pull requests.",
   octant_remember_person:
     "When the person asks you to remember something about themself or how they work, save their exact words with octant_remember_person.",
   octant_report_finished:
     "When this thread's task is finished, use octant_report_finished to give Octant a summary and checks to verify; this does not mark the thread Done.",
   octant_routines:
-    "Use octant_routines to see Project routines and runs, ask to pause or archive a routine this thread started, or report the result when a routine started this turn.",
+    "Use octant_routines to list, inspect, pause, resume, update, delete, run now, or report results for Project routines.",
+  octant_send_to_user:
+    "Show a verbatim Markdown message mid-turn (draft, code, or question context) with octant_send_to_user; do not repeat it later.",
   octant_side_chat_list_files:
     "List the files of the thread this side chat is about with octant_side_chat_list_files.",
   octant_side_chat_read_file:
     "Read one file of the thread this side chat is about with octant_side_chat_read_file.",
   octant_side_chat_search_files:
     "Search the files of the Code thread this side chat is about with octant_side_chat_search_files.",
+  octant_submit_output:
+    "Return structured JSON matching a requested outputSchema with octant_submit_output.",
   octant_terminal:
     "Start long-running processes such as dev servers and watchers with octant_terminal rather than a backgrounded shell command, so their output stays readable and the person can see them.",
+  octant_theme:
+    "Read Octant's themes and color roles, or restyle Octant when asked, with octant_theme.",
   octant_threads:
-    "See other open threads, and message them where its operations allow, with octant_threads.",
+    "See, search, message, launch, organize, configure, fork, queue, or inspect worktrees across threads with octant_threads.",
   octant_transcribe: TRANSCRIBE_TOOL_HOST_LINE,
   octant_zen:
     "Read and arrange this Zen space with octant_zen: pin threads, add widgets, move elements.",

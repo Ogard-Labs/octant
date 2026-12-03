@@ -1,0 +1,931 @@
+import {
+  GithubRepositoryName,
+  GithubRepositoryOwner,
+  type CodeProjectPullRequestDetailView,
+  type CodeProjectPullRequestMergeCommand,
+  type CodeProjectPullRequestMergeMethod,
+  type CodeProjectPullRequestMergeOutcome,
+  type CodeProjectPullRequestMergeWhenReadyCommand,
+  type CodeProjectPullRequestStackMergeCommand,
+  type CodeProjectPullRequestStackMergeOutcome,
+  type CodeProjectPullRequestSwitchOutcome,
+  type CodeProjectPullRequestView,
+  type CodeThread,
+  type CodeThreadId,
+  type PullRequestReviewTarget,
+  type WindowId,
+} from "@octant/contracts";
+import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
+import { Schema } from "effect";
+import type { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideService";
+import type { GhPullRequestActionPort } from "./ghPullRequestActionPort";
+import {
+  parseGithubPullRequestUrl,
+  type CodePullRequestExtendedPort,
+  type PullRequestExtendedOutcome,
+  type PullRequestLinkedState,
+} from "./pullRequestExtendedPort";
+import type { PullRequestLinkRecorder, PullRequestLinkReader } from "./pullRequestLinkService";
+
+const decodeOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
+const decodeName = Schema.decodeUnknownSync(GithubRepositoryName);
+
+const MAX_LIST_LIMIT = 50;
+const DEFAULT_LIST_LIMIT = 20;
+const MAX_GUIDE_BATCH = 20;
+
+export interface PullRequestExtendedServiceDeps {
+  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly resolveRepository: (
+    thread: CodeThread,
+  ) => Promise<{ readonly owner: string; readonly name: string } | undefined>;
+  readonly refreshBoard: (
+    windowId: WindowId,
+    projectId: CodeThread["projectId"],
+    signal: AbortSignal,
+  ) => Promise<CodeProjectPullRequestView>;
+  readonly refreshDetail: (
+    windowId: WindowId,
+    target: {
+      readonly projectId: CodeThread["projectId"];
+      readonly repositoryOwner: GithubRepositoryOwner;
+      readonly repositoryName: GithubRepositoryName;
+      readonly number: number;
+    },
+    signal: AbortSignal,
+  ) => Promise<CodeProjectPullRequestDetailView>;
+  readonly mergePullRequest: (
+    windowId: WindowId,
+    command: CodeProjectPullRequestMergeCommand,
+    signal: AbortSignal,
+  ) => Promise<CodeProjectPullRequestMergeOutcome>;
+  readonly mergeStack: (
+    windowId: WindowId,
+    command: CodeProjectPullRequestStackMergeCommand,
+    signal: AbortSignal,
+  ) => Promise<CodeProjectPullRequestStackMergeOutcome>;
+  readonly setMergeWhenReady: (
+    windowId: WindowId,
+    command: CodeProjectPullRequestMergeWhenReadyCommand,
+    signal: AbortSignal,
+  ) => Promise<CodeProjectPullRequestSwitchOutcome>;
+  readonly actions: GhPullRequestActionPort | undefined;
+  readonly links: PullRequestLinkReader & PullRequestLinkRecorder;
+  readonly unlinkFromThread: (
+    windowId: WindowId,
+    threadId: CodeThreadId,
+    target: { readonly owner: string; readonly repository: string; readonly number: number },
+  ) => Promise<boolean>;
+  readonly guides: () => PullRequestGuideService | undefined;
+}
+
+function fail(error: string, message?: string): PullRequestExtendedOutcome {
+  return {
+    result: message === undefined ? { error } : { error, message },
+    isError: true,
+  };
+}
+
+function ok(result: unknown): PullRequestExtendedOutcome {
+  return { result, isError: false };
+}
+
+/**
+ * Builds the extended pull-request port for `octant_pull_request` on top of
+ * the server's existing Project PR, link-registry, switch, guide, and `gh`
+ * action services. Every operation stays scoped to the thread's connected
+ * repository and authorized window.
+ */
+export function createPullRequestExtendedPort(
+  deps: PullRequestExtendedServiceDeps,
+): CodePullRequestExtendedPort {
+  const resolveTarget = async (
+    thread: CodeThread,
+    explicitNumber: number | undefined,
+  ): Promise<
+    | {
+        readonly owner: string;
+        readonly name: string;
+        readonly number: number;
+        readonly projectId: CodeThread["projectId"];
+      }
+    | { readonly error: string; readonly message: string }
+  > => {
+    const repo = await deps.resolveRepository(thread);
+    const links = activeLinksForThread(deps.links, thread);
+    if (explicitNumber !== undefined) {
+      const matched = links.find((entry) => entry.number === explicitNumber);
+      const owner = matched?.repositoryOwner ?? repo?.owner;
+      const name = matched?.repositoryName ?? repo?.name;
+      if (owner === undefined || name === undefined) {
+        return {
+          error: "pull-request-repository-unavailable",
+          message: "This Project has no connected GitHub repository.",
+        };
+      }
+      return { owner, name, number: explicitNumber, projectId: thread.projectId };
+    }
+    const branchMatch = links.find(
+      (entry) =>
+        entry.headBranch !== undefined && entry.headBranch === thread.deliveryTarget.branchIntent,
+    );
+    const chosen = branchMatch ?? (links.length === 1 ? links[0] : undefined);
+    if (chosen === undefined) {
+      return {
+        error: links.length > 1 ? "pull-request-ambiguous" : "pull-request-not-found",
+        message:
+          links.length > 1
+            ? "Multiple pull requests are linked to this thread; pass number to pick one."
+            : "No pull request is linked to this thread yet; pass number to inspect another PR.",
+      };
+    }
+    return {
+      owner: chosen.repositoryOwner,
+      name: chosen.repositoryName,
+      number: chosen.number,
+      projectId: thread.projectId,
+    };
+  };
+
+  const toSchemaTarget = (target: {
+    readonly projectId: CodeThread["projectId"];
+    readonly owner: string;
+    readonly name: string;
+    readonly number: number;
+  }) => ({
+    projectId: target.projectId,
+    repositoryOwner: decodeOwner(target.owner),
+    repositoryName: decodeName(target.name),
+    number: target.number,
+  });
+
+  return {
+    read: async (input, signal) => {
+      const thread = deps.readThread(input.threadId);
+      if (thread === undefined) return fail("thread-not-found");
+      const target = await resolveTarget(thread, input.number);
+      if ("error" in target) return fail(target.error, target.message);
+      const activeSignal = signal ?? new AbortController().signal;
+      const view = await deps.refreshDetail(input.windowId, toSchemaTarget(target), activeSignal);
+      if (view.detail.state !== "observed") {
+        return fail("pull-request-unavailable", "Could not read pull request details from GitHub.");
+      }
+      const d = view.detail;
+      const include = new Set(input.include ?? []);
+      const checkCounts = summarizeCheckCounts(d.checks);
+      let threads:
+        | ReadonlyArray<{
+            readonly id: string;
+            readonly resolved: boolean;
+            readonly outdated: boolean;
+            readonly path: string;
+            readonly author: string;
+            readonly excerpt: string;
+          }>
+        | undefined;
+      if (include.has("threads") && deps.actions !== undefined) {
+        const ctx = await deps.actions.readContext(
+          { owner: target.owner, name: target.name, number: target.number },
+          activeSignal,
+        );
+        if (ctx.status === "read") {
+          threads =
+            input.includeResolved === true
+              ? ctx.reviewThreads
+              : ctx.reviewThreads.filter((entry) => !entry.resolved);
+        }
+      }
+      return ok({
+        status: "read",
+        number: d.number,
+        url: d.url,
+        title: d.title,
+        state: d.pullRequestState,
+        author: d.author,
+        baseRepository: d.baseRepository,
+        baseBranch: d.baseBranch,
+        headBranch: d.headBranch,
+        headSha: d.headSha,
+        ...(d.mergeability === undefined ? {} : { mergeability: d.mergeability }),
+        ...(d.updatedAt === undefined ? {} : { updatedAt: d.updatedAt }),
+        checks: checkCounts,
+        fileCount: d.files.length,
+        commitCount: d.commits.length,
+        reviewCount: d.reviews.length,
+        commentCount: d.comments.length,
+        ...(include.has("body") ? { body: d.description } : {}),
+        ...(include.has("checks") ? { checkRuns: d.checks } : {}),
+        ...(include.has("threads") ? { reviewThreads: threads ?? [] } : {}),
+        ...(include.has("comments") ? { comments: d.comments, reviews: d.reviews } : {}),
+        ...(include.has("diff")
+          ? { diff: d.diff, diffTruncated: d.diffTruncated, files: d.files }
+          : {}),
+      });
+    },
+
+    list: async (input, signal) => {
+      const thread = deps.readThread(input.threadId);
+      if (thread === undefined) return fail("thread-not-found");
+      const activeSignal = signal ?? new AbortController().signal;
+      const view = await deps.refreshBoard(input.windowId, thread.projectId, activeSignal);
+      const limit = Math.min(MAX_LIST_LIMIT, Math.max(1, input.limit ?? DEFAULT_LIST_LIMIT));
+      const queryText = input.query?.trim().toLowerCase();
+      const filtered = view.rows.filter((row) => {
+        if (input.state !== undefined && input.state !== "all") {
+          if (input.state === "open" && row.state !== "open") return false;
+          if (input.state === "closed" && row.state !== "closed") return false;
+          if (input.state === "merged" && row.state !== "merged") return false;
+        }
+        if (input.involvement === "reviewing" && (row.reviewRequestedFrom?.length ?? 0) === 0) {
+          return false;
+        }
+        if (queryText !== undefined && queryText.length > 0) {
+          const hay =
+            `${row.number} ${row.title} ${row.headBranch} ${row.baseBranch} ${row.author}`.toLowerCase();
+          if (!hay.includes(queryText)) return false;
+        }
+        return true;
+      });
+      return ok({
+        status: "listed",
+        total: filtered.length,
+        pullRequests: filtered.slice(0, limit).map((row) => ({
+          number: row.number,
+          title: row.title,
+          url: `https://github.com/${row.repositoryOwner}/${row.repositoryName}/pull/${row.number}`,
+          draft: row.draft,
+          state: row.state,
+          author: row.author,
+          headBranch: row.headBranch,
+          baseBranch: row.baseBranch,
+          ...(row.headSha === undefined ? {} : { headSha: row.headSha }),
+          checks: row.checks,
+          review: row.review,
+          updatedAt: row.updatedAt,
+        })),
+      });
+    },
+
+    review: async (input, signal) => {
+      if (deps.actions === undefined) {
+        return fail("pull-request-unavailable", "GitHub actions are unavailable on this host.");
+      }
+      const thread = deps.readThread(input.threadId);
+      if (thread === undefined) return fail("thread-not-found");
+      const target = await resolveTarget(thread, input.number);
+      if ("error" in target) return fail(target.error, target.message);
+      const activeSignal = signal ?? new AbortController().signal;
+      const summary = await deps.actions.summary(
+        { owner: target.owner, name: target.name, number: target.number },
+        activeSignal,
+      );
+      if (summary.status !== "read") {
+        return fail("pull-request-unavailable", "Could not read pull request head commit.");
+      }
+      if (summary.state !== "open") {
+        return fail("pull-request-not-open", `Pull request #${target.number} is ${summary.state}.`);
+      }
+      if (input.verdict === "approve" && input.expectedHeadSha === undefined) {
+        return fail(
+          "invalid-pull-request-input",
+          "Approving a pull request requires expectedHeadSha matching the current headSha.",
+        );
+      }
+      if (
+        input.expectedHeadSha !== undefined &&
+        input.expectedHeadSha.toLowerCase() !== summary.headSha.toLowerCase()
+      ) {
+        return fail(
+          "pull-request-stale",
+          `Head moved to ${summary.headSha}; re-read the pull request before submitting a review.`,
+        );
+      }
+      const mappedComments = input.comments?.map((entry) => ({
+        path: entry.path,
+        line: entry.line,
+        side: entry.side === "old" ? ("LEFT" as const) : ("RIGHT" as const),
+        body: entry.body,
+      }));
+      const outcome = await deps.actions.review(
+        {
+          owner: target.owner,
+          name: target.name,
+          number: target.number,
+          event: input.verdict,
+          headSha: summary.headSha,
+          ...(input.body === undefined ? {} : { body: input.body }),
+          ...(mappedComments === undefined || mappedComments.length === 0
+            ? {}
+            : { comments: mappedComments }),
+        },
+        activeSignal,
+      );
+      if (outcome.status !== "done") {
+        return fail(`pull-request-review-${outcome.reason}`);
+      }
+      return ok({
+        status: "reviewed",
+        number: target.number,
+        verdict: input.verdict,
+        headSha: summary.headSha,
+        ...(mappedComments === undefined ? {} : { lineComments: mappedComments.length }),
+      });
+    },
+
+    respondThread: async (input, signal) => {
+      if (deps.actions === undefined) {
+        return fail("pull-request-unavailable", "GitHub actions are unavailable on this host.");
+      }
+      const thread = deps.readThread(input.threadId);
+      if (thread === undefined) return fail("thread-not-found");
+      const target = await resolveTarget(thread, input.number);
+      if ("error" in target) return fail(target.error, target.message);
+      const activeSignal = signal ?? new AbortController().signal;
+      const identity = { owner: target.owner, name: target.name, number: target.number };
+      if (input.reviewThreadId !== undefined) {
+        if (input.body !== undefined && input.body.trim().length > 0) {
+          const reply = await deps.actions.replyToReviewThread(
+            { ...identity, threadNodeId: input.reviewThreadId, body: input.body },
+            activeSignal,
+          );
+          if (reply.status !== "done") return fail(`pull-request-comment-${reply.reason}`);
+        }
+        if (input.resolved !== undefined) {
+          const resolved = await deps.actions.resolveReviewThread(
+            { ...identity, threadNodeId: input.reviewThreadId, resolved: input.resolved },
+            activeSignal,
+          );
+          if (resolved.status !== "done") {
+            return fail(`pull-request-thread-resolve-${resolved.reason}`);
+          }
+        }
+        return ok({
+          status:
+            input.resolved === undefined ? "replied" : input.resolved ? "resolved" : "reopened",
+          number: target.number,
+          reviewThreadId: input.reviewThreadId,
+          ...(input.body !== undefined ? { replied: true } : {}),
+          ...(input.resolved !== undefined ? { resolved: input.resolved } : {}),
+        });
+      }
+      if (input.body === undefined || input.body.trim().length === 0) {
+        return fail(
+          "invalid-pull-request-input",
+          "body is required when reviewThreadId is omitted.",
+        );
+      }
+      const posted = await deps.actions.comment({ ...identity, body: input.body }, activeSignal);
+      if (posted.status !== "done") return fail(`pull-request-comment-${posted.reason}`);
+      return ok({ status: "commented", number: target.number });
+    },
+
+    updateExtended: async (input, signal) => {
+      if (deps.actions === undefined) {
+        return fail("pull-request-unavailable", "GitHub actions are unavailable on this host.");
+      }
+      const thread = deps.readThread(input.threadId);
+      if (thread === undefined) return fail("thread-not-found");
+      const target = await resolveTarget(thread, input.number);
+      if ("error" in target) return fail(target.error, target.message);
+      const activeSignal = signal ?? new AbortController().signal;
+      const identity = { owner: target.owner, name: target.name, number: target.number };
+      const updated: string[] = [];
+
+      if (input.state !== undefined) {
+        const res = await deps.actions.setState({ ...identity, state: input.state }, activeSignal);
+        if (res.status !== "done") return fail(`pull-request-update-${res.reason}`);
+        updated.push(`state:${input.state}`);
+      }
+      if (input.title !== undefined || input.body !== undefined) {
+        const res = await deps.actions.edit(
+          {
+            ...identity,
+            ...(input.title === undefined ? {} : { title: input.title }),
+            ...(input.body === undefined ? {} : { body: input.body }),
+          },
+          activeSignal,
+        );
+        if (res.status !== "done") return fail(`pull-request-update-${res.reason}`);
+        if (input.title !== undefined) updated.push("title");
+        if (input.body !== undefined) updated.push("body");
+      }
+      const addLabels = input.addLabels ?? [];
+      const removeLabels = input.removeLabels ?? [];
+      if (addLabels.length > 0 || removeLabels.length > 0) {
+        const res = await deps.actions.editLabels(
+          { ...identity, add: addLabels, remove: removeLabels },
+          activeSignal,
+        );
+        if (res.status !== "done") return fail(`pull-request-update-${res.reason}`);
+        updated.push("labels");
+      }
+      const addReviewers = input.requestReviewers ?? [];
+      const removeReviewers = input.removeReviewers ?? [];
+      if (addReviewers.length > 0 || removeReviewers.length > 0) {
+        const res = await deps.actions.requestReviewers(
+          { ...identity, add: addReviewers, remove: removeReviewers },
+          activeSignal,
+        );
+        if (res.status !== "done") return fail(`pull-request-update-${res.reason}`);
+        updated.push("reviewers");
+      }
+      return ok({ status: "updated", number: target.number, updated });
+    },
+
+    mergeExtended: async (input, signal) => {
+      const thread = deps.readThread(input.threadId);
+      if (thread === undefined) return fail("thread-not-found");
+      const target = await resolveTarget(thread, input.number);
+      if ("error" in target) return fail(target.error, target.message);
+      const activeSignal = signal ?? new AbortController().signal;
+      const schemaTarget = toSchemaTarget(target);
+
+      if (input.method === "fast-forward") {
+        if (deps.actions === undefined) return fail("pull-request-unavailable");
+        const ff = await deps.actions.fastForwardMerge(
+          {
+            owner: target.owner,
+            name: target.name,
+            number: target.number,
+            headSha: input.headSha,
+          },
+          activeSignal,
+        );
+        if (ff.status !== "done") return fail(`pull-request-merge-${ff.reason}`);
+        return ok({
+          status: "merged",
+          number: target.number,
+          method: "fast-forward",
+          headSha: input.headSha,
+        });
+      }
+
+      const method: CodeProjectPullRequestMergeMethod = input.method;
+      if (input.auto === true) {
+        const outcome = await deps.setMergeWhenReady(
+          input.windowId,
+          {
+            kind: "enable",
+            target: schemaTarget,
+            method,
+            headSha: input.headSha,
+            confirmed: true,
+          },
+          activeSignal,
+        );
+        if (outcome.status !== "applied") {
+          return fail(`pull-request-auto-merge-${outcome.reason}`);
+        }
+        return ok({
+          status: "auto-merge-enabled",
+          number: target.number,
+          method,
+          headSha: input.headSha,
+        });
+      }
+
+      if (input.stack === true) {
+        const view = await deps.refreshBoard(input.windowId, thread.projectId, activeSignal);
+        const byHead = new Map(
+          view.rows
+            .filter(
+              (row) =>
+                row.state === "open" &&
+                row.repositoryOwner.toLowerCase() === target.owner.toLowerCase() &&
+                row.repositoryName.toLowerCase() === target.name.toLowerCase(),
+            )
+            .map((row) => [row.headBranch, row] as const),
+        );
+        const top = view.rows.find(
+          (row) =>
+            row.number === target.number &&
+            row.repositoryOwner.toLowerCase() === target.owner.toLowerCase() &&
+            row.repositoryName.toLowerCase() === target.name.toLowerCase(),
+        );
+        if (top === undefined) {
+          return fail("pull-request-not-found", "Could not resolve stack layers for this PR.");
+        }
+        // Walk downward from target PR to the base layer, then reverse to merge bottom-to-top.
+        const chain: Array<{ readonly number: number; readonly headSha: string }> = [];
+        const visited = new Set<number>();
+        let cursor: typeof top | undefined = top;
+        while (cursor !== undefined && !visited.has(cursor.number) && chain.length < 10) {
+          visited.add(cursor.number);
+          const summary =
+            deps.actions === undefined
+              ? undefined
+              : await deps.actions.summary(
+                  { owner: target.owner, name: target.name, number: cursor.number },
+                  activeSignal,
+                );
+          const sha =
+            cursor.number === target.number
+              ? input.headSha
+              : summary?.status === "read"
+                ? summary.headSha
+                : undefined;
+          if (sha === undefined) {
+            return fail(
+              "pull-request-stack-unreadable",
+              `Could not read headSha for stack layer #${cursor.number}.`,
+            );
+          }
+          chain.push({ number: cursor.number, headSha: sha });
+          cursor = byHead.get(cursor.baseBranch);
+        }
+        const items = chain.reverse();
+        const stackOutcome = await deps.mergeStack(
+          input.windowId,
+          {
+            projectId: target.projectId,
+            repositoryOwner: schemaTarget.repositoryOwner,
+            repositoryName: schemaTarget.repositoryName,
+            method,
+            confirmed: true,
+            items,
+          },
+          activeSignal,
+        );
+        if (stackOutcome.status === "refused") {
+          return fail(`pull-request-stack-merge-${stackOutcome.reason}`);
+        }
+        return ok({
+          status: stackOutcome.status,
+          method,
+          layers: items.map((item) => item.number),
+          outcome: stackOutcome,
+        });
+      }
+
+      const merged = await deps.mergePullRequest(
+        input.windowId,
+        {
+          ...schemaTarget,
+          method,
+          headSha: input.headSha,
+          confirmed: true,
+        },
+        activeSignal,
+      );
+      if (merged.status !== "merged") {
+        return fail(`pull-request-merge-${merged.reason}`);
+      }
+      return ok({
+        status: "merged",
+        number: merged.number,
+        method: merged.method,
+        mergedAt: merged.mergedAt,
+      });
+    },
+
+    link: async (input, signal) => {
+      const thread = deps.readThread(input.threadId);
+      if (thread === undefined) return fail("thread-not-found");
+      const activeSignal = signal ?? new AbortController().signal;
+      const repo = await deps.resolveRepository(thread);
+      const targets: Array<{
+        readonly owner: string;
+        readonly name: string;
+        readonly number: number;
+        readonly url?: string;
+      }> = [];
+      const invalidUrls: string[] = [];
+
+      for (const number of input.numbers ?? []) {
+        if (repo === undefined) {
+          return fail(
+            "pull-request-repository-unavailable",
+            "This Project has no connected GitHub repository; pass full PR urls instead.",
+          );
+        }
+        targets.push({ owner: repo.owner, name: repo.name, number });
+      }
+      for (const rawUrl of input.urls ?? []) {
+        const parsed = parseGithubPullRequestUrl(rawUrl);
+        if (parsed === undefined) {
+          invalidUrls.push(rawUrl);
+        } else {
+          targets.push({
+            owner: parsed.owner,
+            name: parsed.repository,
+            number: parsed.number,
+            url: parsed.url,
+          });
+        }
+      }
+      const linked: Array<{
+        readonly repository: string;
+        readonly number: number;
+        readonly url?: string;
+        readonly status: string;
+      }> = [];
+      for (const entry of targets) {
+        const summary =
+          deps.actions === undefined
+            ? undefined
+            : await deps.actions.summary(
+                { owner: entry.owner, name: entry.name, number: entry.number },
+                activeSignal,
+              );
+        const obs = await deps.links.recordObservation(
+          {
+            projectId: thread.projectId,
+            repositoryOwner: entry.owner,
+            repositoryName: entry.name,
+            number: entry.number,
+            ...(summary?.status === "read" && summary.url !== undefined
+              ? { url: summary.url }
+              : entry.url === undefined
+                ? {}
+                : { url: entry.url }),
+            ...(summary?.status === "read"
+              ? {
+                  baseBranch: summary.baseBranch,
+                  headBranch: summary.headBranch,
+                  ...(summary.headOwner === undefined ? {} : { headOwner: summary.headOwner }),
+                  ...(summary.pullRequestNodeId === undefined
+                    ? {}
+                    : { pullRequestNodeId: summary.pullRequestNodeId }),
+                }
+              : {}),
+            threadIds: [thread.id],
+          },
+          activeSignal,
+        );
+        linked.push({
+          repository: `${entry.owner}/${entry.name}`,
+          number: entry.number,
+          ...(summary?.status === "read" && summary.url !== undefined
+            ? { url: summary.url }
+            : entry.url === undefined
+              ? {}
+              : { url: entry.url }),
+          status: obs.status,
+        });
+      }
+      return ok({
+        status: "linked",
+        linked,
+        ...(invalidUrls.length > 0 ? { invalidUrls } : {}),
+      });
+    },
+
+    unlink: async (input, signal) => {
+      const thread = deps.readThread(input.threadId);
+      if (thread === undefined) return fail("thread-not-found");
+      const activeSignal = signal ?? new AbortController().signal;
+      const links = activeLinksForThread(deps.links, thread);
+      const targets: PullRequestLinkRecord[] = [];
+      if (input.url !== undefined) {
+        const parsed = parseGithubPullRequestUrl(input.url);
+        if (parsed === undefined) {
+          return fail("invalid-pull-request-input", "url must be a valid GitHub pull request URL.");
+        }
+        const match = links.find(
+          (entry) =>
+            entry.number === parsed.number &&
+            entry.repositoryOwner.toLowerCase() === parsed.owner.toLowerCase() &&
+            entry.repositoryName.toLowerCase() === parsed.repository.toLowerCase(),
+        );
+        if (match !== undefined) targets.push(match);
+      } else if (input.number !== undefined) {
+        const match = links.find((entry) => entry.number === input.number);
+        if (match !== undefined) targets.push(match);
+      } else if (input.states !== undefined && input.states.length > 0) {
+        const wanted = new Set<PullRequestLinkedState>(input.states);
+        for (const entry of links) {
+          if (deps.actions === undefined) continue;
+          const summary = await deps.actions.summary(
+            { owner: entry.repositoryOwner, name: entry.repositoryName, number: entry.number },
+            activeSignal,
+          );
+          if (summary.status === "read" && wanted.has(summary.state)) {
+            targets.push(entry);
+          }
+        }
+      }
+      const unlinked: Array<{ readonly repository: string; readonly number: number }> = [];
+      for (const entry of targets) {
+        const removed = await deps.unlinkFromThread(input.windowId, thread.id, {
+          owner: entry.repositoryOwner,
+          repository: entry.repositoryName,
+          number: entry.number,
+        });
+        if (removed) {
+          unlinked.push({
+            repository: `${entry.repositoryOwner}/${entry.repositoryName}`,
+            number: entry.number,
+          });
+        }
+      }
+      return ok({
+        status: "unlinked",
+        wasLinked: unlinked.length > 0,
+        unlinked,
+      });
+    },
+
+    listLinked: async (input, signal) => {
+      const thread = deps.readThread(input.threadId);
+      if (thread === undefined) return fail("thread-not-found");
+      const activeSignal = signal ?? new AbortController().signal;
+      const links = orderStackBottomToTop(activeLinksForThread(deps.links, thread));
+      const wanted =
+        input.states !== undefined && input.states.length > 0
+          ? new Set<PullRequestLinkedState>(input.states)
+          : undefined;
+      const items: Array<Record<string, unknown>> = [];
+      for (const entry of links) {
+        let state: PullRequestLinkedState | undefined;
+        let headSha: string | undefined;
+        if (deps.actions !== undefined) {
+          const summary = await deps.actions.summary(
+            { owner: entry.repositoryOwner, name: entry.repositoryName, number: entry.number },
+            activeSignal,
+          );
+          if (summary.status === "read") {
+            state = summary.state;
+            headSha = summary.headSha;
+          }
+        }
+        if (wanted !== undefined && (state === undefined || !wanted.has(state))) continue;
+        items.push({
+          repository: `${entry.repositoryOwner}/${entry.repositoryName}`,
+          number: entry.number,
+          ...(entry.url === undefined ? {} : { url: entry.url }),
+          ...(entry.baseBranch === undefined ? {} : { baseBranch: entry.baseBranch }),
+          ...(entry.headBranch === undefined ? {} : { headBranch: entry.headBranch }),
+          ...(state === undefined ? {} : { state }),
+          ...(headSha === undefined ? {} : { headSha }),
+        });
+      }
+      return ok({ status: "listed", pullRequests: items });
+    },
+
+    readGuide: async (input, signal) => {
+      const guides = deps.guides();
+      const thread = deps.readThread(input.threadId);
+      if (guides === undefined || thread === undefined) {
+        return fail("pull-request-guide-unavailable");
+      }
+      const target = await resolveTarget(thread, input.number);
+      if ("error" in target) return fail(target.error, target.message);
+      const activeSignal = signal ?? new AbortController().signal;
+      const summary =
+        deps.actions === undefined
+          ? undefined
+          : await deps.actions.summary(
+              { owner: target.owner, name: target.name, number: target.number },
+              activeSignal,
+            );
+      const read = await guides.read(
+        input.windowId,
+        toSchemaTarget(target) as PullRequestReviewTarget,
+        summary?.status === "read" ? summary.headSha : undefined,
+      );
+      if (read.status !== "read") {
+        return fail(`pull-request-guide-${read.reason}`);
+      }
+      const { guide, stale, running } = read.view;
+      return ok({
+        status: "read",
+        number: target.number,
+        ...(guide === undefined
+          ? { note: running ? "A guide is being written." : "No guide has been written yet." }
+          : { headSha: guide.headSha, stale, running, stops: guide.stops }),
+      });
+    },
+
+    writeGuides: async (input, signal) => {
+      const guides = deps.guides();
+      const thread = deps.readThread(input.threadId);
+      if (guides === undefined || thread === undefined) {
+        return fail("pull-request-guide-unavailable");
+      }
+      const uniqueNumbers = [...new Set(input.numbers)].slice(0, MAX_GUIDE_BATCH);
+      if (uniqueNumbers.length === 0) {
+        return fail(
+          "invalid-pull-request-input",
+          "numbers must contain 1 to 20 pull request numbers.",
+        );
+      }
+      if (input.confirm !== undefined && !(await input.confirm(uniqueNumbers))) {
+        return fail("pull-request-guide-write-denied", "The person declined this guide batch.");
+      }
+      const activeSignal = signal ?? new AbortController().signal;
+      const results: Array<Record<string, unknown>> = [];
+      for (const number of uniqueNumbers) {
+        const target = await resolveTarget(thread, number);
+        if ("error" in target) {
+          results.push({ number, status: "refused", reason: target.error });
+          continue;
+        }
+        const started = await guides.writeForTarget(
+          input.windowId,
+          thread.id,
+          toSchemaTarget(target) as PullRequestReviewTarget,
+          undefined,
+          activeSignal,
+        );
+        if (started.status !== "started") {
+          results.push({
+            number,
+            status: started.status,
+            ...(started.status === "refused" ? { reason: started.reason } : {}),
+          });
+          continue;
+        }
+        results.push({
+          number,
+          status: "started",
+          headSha: started.headSha,
+        });
+      }
+      return ok({ status: "started", results });
+    },
+  };
+}
+
+function activeLinksForThread(
+  links: PullRequestLinkReader,
+  thread: CodeThread,
+): ReadonlyArray<PullRequestLinkRecord> {
+  const unlinked = thread.unlinkedPullRequests ?? [];
+  return links
+    .listForThread(thread.id)
+    .filter(
+      (entry) =>
+        !unlinked.some(
+          (removed) =>
+            removed.number === entry.number &&
+            removed.owner.toLowerCase() === entry.repositoryOwner.toLowerCase() &&
+            removed.repository.toLowerCase() === entry.repositoryName.toLowerCase(),
+        ),
+    );
+}
+
+/** Orders linked PRs in stack order (bottom base layer first, top layer last). */
+function orderStackBottomToTop(
+  records: ReadonlyArray<PullRequestLinkRecord>,
+): ReadonlyArray<PullRequestLinkRecord> {
+  if (records.length <= 1) return records;
+  const byHead = new Map<string, PullRequestLinkRecord>();
+  for (const record of records) {
+    if (record.headBranch !== undefined) byHead.set(record.headBranch, record);
+  }
+  const depth = (record: PullRequestLinkRecord): number => {
+    let steps = 0;
+    let base = record.baseBranch;
+    const seen = new Set<number>([record.number]);
+    while (base !== undefined && steps < records.length) {
+      const parent = byHead.get(base);
+      if (parent === undefined || seen.has(parent.number)) break;
+      seen.add(parent.number);
+      steps += 1;
+      base = parent.baseBranch;
+    }
+    return steps;
+  };
+  return [...records].sort(
+    (left, right) => depth(left) - depth(right) || left.number - right.number,
+  );
+}
+
+function summarizeCheckCounts(
+  checks: ReadonlyArray<{
+    readonly state?: string;
+    readonly status?: string;
+    readonly conclusion?: string;
+  }>,
+): {
+  readonly total: number;
+  readonly passed: number;
+  readonly failed: number;
+  readonly pending: number;
+} {
+  let passed = 0;
+  let failed = 0;
+  let pending = 0;
+  for (const check of checks) {
+    const conclusion = (check.conclusion ?? check.state ?? check.status ?? "").toLowerCase();
+    if (
+      conclusion === "failure" ||
+      conclusion === "timed_out" ||
+      conclusion === "cancelled" ||
+      conclusion === "action_required" ||
+      conclusion === "fail"
+    ) {
+      failed += 1;
+    } else if (
+      conclusion === "success" ||
+      conclusion === "neutral" ||
+      conclusion === "skipped" ||
+      conclusion === "pass"
+    ) {
+      passed += 1;
+    } else {
+      pending += 1;
+    }
+  }
+  return { total: checks.length, passed, failed, pending };
+}

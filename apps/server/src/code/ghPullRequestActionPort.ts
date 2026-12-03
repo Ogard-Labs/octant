@@ -23,7 +23,8 @@ const MAX_TITLE_BYTES = 1_024;
 const MAX_LABELS = 20;
 const MAX_REVIEWERS = 20;
 const NODE_ID_PATTERN = /^[A-Za-z0-9_=-]{1,128}$/;
-const REVIEWER_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,126}[A-Za-z0-9])?$/;
+const REVIEWER_LOGIN_PATTERN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,126}[A-Za-z0-9])?(?:\/[A-Za-z0-9_.-]{1,100})?$/;
 const ISO_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 const VALID_REACTION_CONTENTS: ReadonlySet<string> = new Set([
   "THUMBS_UP",
@@ -120,6 +121,12 @@ const THREAD_OWNER_QUERY =
 
 const REPLY_MUTATION =
   "mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}";
+
+const RESOLVE_REVIEW_THREAD_MUTATION =
+  "mutation($thread:ID!){resolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}";
+
+const UNRESOLVE_REVIEW_THREAD_MUTATION =
+  "mutation($thread:ID!){unresolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}";
 
 const SUBJECT_OWNER_QUERY =
   "query($subject:ID!){node(id:$subject){... on PullRequest{number repository{name owner{login}}} ... on IssueComment{issue{number repository{name owner{login}}}} ... on PullRequestReview{pullRequest{number repository{name owner{login}}}} ... on PullRequestReviewComment{pullRequest{number repository{name owner{login}}}}}}";
@@ -487,7 +494,7 @@ export class GhPullRequestActionPort {
       (request.event === "request-changes" &&
         request.body === undefined &&
         comments.length === 0) ||
-      (request.event === "comment" && comments.length === 0)
+      (request.event === "comment" && request.body === undefined && comments.length === 0)
     ) {
       return { status: "refused", reason: "invalid" };
     }
@@ -709,6 +716,95 @@ export class GhPullRequestActionPort {
         "body=@-",
       ],
       request.body,
+      signal,
+    );
+  }
+
+  /**
+   * Resolves or reopens one review thread after confirming the node id belongs
+   * to the named pull request.
+   */
+  async resolveReviewThread(
+    request: GhPullRequestIdentityRequest & {
+      readonly threadNodeId: string;
+      readonly resolved: boolean;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    if (repositoryOf(request) === undefined || !NODE_ID_PATTERN.test(request.threadNodeId)) {
+      return { status: "refused", reason: "invalid" };
+    }
+    const owner = await this.#run(
+      [
+        "api",
+        "graphql",
+        "-f",
+        `query=${THREAD_OWNER_QUERY}`,
+        "-F",
+        `thread=${request.threadNodeId}`,
+      ],
+      undefined,
+      signal,
+    );
+    if (owner === undefined || owner.exitCode !== 0) {
+      return { status: "unavailable", reason: "unavailable" };
+    }
+    if (!threadBelongsTo(parseJson(owner.stdout), request)) {
+      return { status: "refused", reason: "invalid" };
+    }
+    return this.#act(
+      [
+        "api",
+        "graphql",
+        "-f",
+        `query=${request.resolved ? RESOLVE_REVIEW_THREAD_MUTATION : UNRESOLVE_REVIEW_THREAD_MUTATION}`,
+        "-F",
+        `thread=${request.threadNodeId}`,
+      ],
+      undefined,
+      signal,
+    );
+  }
+
+  /**
+   * Advances the pull request's base branch strictly by fast-forward to the
+   * exact reviewed head commit (`force: false`). Refuses if the pull request
+   * is no longer open or its head moved.
+   */
+  async fastForwardMerge(
+    request: GhPullRequestIdentityRequest & {
+      readonly headSha: string;
+      readonly baseBranch?: string;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    const repository = repositoryOf(request);
+    if (repository === undefined || !/^[0-9a-f]{40}$/i.test(request.headSha)) {
+      return { status: "refused", reason: "invalid" };
+    }
+    const current = await this.summary(request, signal);
+    if (current.status !== "read") return { status: "unavailable", reason: "unavailable" };
+    if (current.state === "merged") return { status: "refused", reason: "merged" };
+    if (current.state !== "open") return { status: "refused", reason: "not-open" };
+    if (current.headSha.toLowerCase() !== request.headSha.toLowerCase()) {
+      return { status: "refused", reason: "stale" };
+    }
+    const baseBranch = request.baseBranch ?? current.baseBranch;
+    if (!validBranch(baseBranch)) return { status: "refused", reason: "invalid" };
+    const encodedRef = baseBranch
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/");
+    return this.#act(
+      [
+        "api",
+        "--method",
+        "PATCH",
+        `repos/${repository}/git/refs/heads/${encodedRef}`,
+        "--input",
+        "-",
+      ],
+      JSON.stringify({ sha: current.headSha, force: false }),
       signal,
     );
   }

@@ -1,0 +1,1025 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import {
+  AggregateVersion,
+  ThreadMessageQueueRequestId,
+  ThreadQueueMessageId,
+  decodeCodeOperationId,
+  decodeCodeThreadId,
+  decodeMentionableThreadId,
+  decodeProviderSessionId,
+  type CodeCommand,
+  type CodeCommandResult,
+  type CodeOperationCommand,
+  type CodeOperationResult,
+  type CodeThread,
+  type CodeThreadId,
+  type PendingRequest,
+  type ProviderExecutionPolicy,
+  type ThreadMessageQueueCommand,
+  type ThreadMessageQueueScope,
+  type ThreadMessageQueueSnapshot,
+  type WindowId,
+} from "@octant/contracts";
+import { parseSiblingThreadReference } from "@octant/domain";
+import { Schema } from "effect";
+import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
+import type {
+  ThreadLaunchSpec,
+  ThreadLifecycleToolOutcome,
+  ThreadLifecycleToolPort,
+} from "./threadLifecyclePort";
+
+const decodeQueueMessageId = Schema.decodeUnknownSync(ThreadQueueMessageId);
+const decodeQueueRequestId = Schema.decodeUnknownSync(ThreadMessageQueueRequestId);
+const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
+
+const execFileAsync = promisify(execFile);
+
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+export interface CodeThreadLifecycleDeps {
+  readonly uuid: () => string;
+  readonly clock: () => string;
+  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly listThreads: () => ReadonlyArray<CodeThread>;
+  readonly readProjectRoot: (projectId: CodeThread["projectId"]) => string | undefined;
+  readonly readCheckoutPath: (
+    checkoutId: CodeThread["checkoutId"],
+  ) => { readonly path: string; readonly branch?: string; readonly kind?: string } | undefined;
+  readonly readStartFromOriginDefault?: () => boolean;
+  readonly executeCodeCommand: (
+    windowId: WindowId,
+    command: CodeCommand,
+    signal?: AbortSignal,
+  ) => Promise<CodeCommandResult>;
+  readonly executeCodeOperation: (
+    windowId: WindowId,
+    command: CodeOperationCommand,
+  ) => Promise<CodeOperationResult>;
+  readonly stagePrompt: (
+    windowId: WindowId,
+    threadId: CodeThreadId,
+    text: string,
+  ) => Promise<Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>["prompt"]>;
+  readonly readTranscript: (threadId: CodeThreadId) => ReadonlyArray<{
+    readonly id: string;
+    readonly role: string;
+    readonly text: string;
+    readonly kind?: string;
+  }>;
+  readonly queue?: {
+    readonly read: (scope: ThreadMessageQueueScope) => Promise<ThreadMessageQueueSnapshot>;
+    readonly execute: (command: ThreadMessageQueueCommand) => Promise<unknown>;
+  };
+  readonly pendingRequests?: {
+    readonly listForWindow: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
+    readonly answerQuestion?: (
+      windowId: WindowId,
+      threadId: CodeThreadId,
+      requestId: string,
+      answers: Readonly<Record<string, unknown>>,
+    ) => Promise<{ readonly status: "answered" | "refused"; readonly message?: string }>;
+  };
+  readonly structuredOutputs?: StructuredOutputStore;
+  readonly askApproval?: (
+    callerThreadId: CodeThreadId,
+    summary: string,
+    signal?: AbortSignal,
+  ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
+  readonly onUnreadMarked?: (threadId: CodeThreadId) => Promise<void> | void;
+  readonly regenerateTitle?: (
+    windowId: WindowId,
+    threadId: CodeThreadId,
+  ) => Promise<string | undefined>;
+}
+
+function ok(result: unknown): ThreadLifecycleToolOutcome {
+  return { result, isError: false };
+}
+
+function fail(error: string, message?: string): ThreadLifecycleToolOutcome {
+  return {
+    result: { status: "refused", error, ...(message === undefined ? {} : { message }) },
+    isError: true,
+  };
+}
+
+/**
+ * Implements `ThreadLifecycleToolPort` for Code threads by delegating directly
+ * to Octant's authoritative Code commands, queue service, pending-request
+ * reader, worktree metadata, and structured output store.
+ */
+export function createCodeThreadLifecyclePort(
+  deps: CodeThreadLifecycleDeps,
+): ThreadLifecycleToolPort {
+  const resolveThread = (
+    callerThreadId: string,
+    reference: string | undefined,
+  ): CodeThread | undefined => {
+    if (reference === undefined) {
+      try {
+        return deps.readThread(decodeCodeThreadId(callerThreadId));
+      } catch {
+        return undefined;
+      }
+    }
+    const parsed = parseSiblingThreadReference(reference);
+    if (parsed !== undefined) {
+      try {
+        const target = deps.readThread(decodeCodeThreadId(String(parsed.threadId)));
+        return target !== undefined && String(target.projectId) === String(parsed.projectId)
+          ? target
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    try {
+      return deps.readThread(decodeCodeThreadId(reference));
+    } catch {
+      return undefined;
+    }
+  };
+
+  const requireApproval = async (
+    callerThreadId: string,
+    posture: ProviderExecutionPolicy,
+    summary: string,
+    alwaysAsk: boolean,
+    signal?: AbortSignal,
+  ): Promise<ThreadLifecycleToolOutcome | undefined> => {
+    if (!alwaysAsk && posture === "full-access") return undefined;
+    if (deps.askApproval === undefined) {
+      return fail("approval-unavailable", "Human confirmation is required for this action.");
+    }
+    const answer = await deps.askApproval(decodeCodeThreadId(callerThreadId), summary, signal);
+    if (answer !== "approved") {
+      return fail(
+        `action-${answer}`,
+        answer === "denied" ? "The person declined this action." : "The action was not approved.",
+      );
+    }
+    return undefined;
+  };
+
+  const queueScopeOf = (threadId: CodeThreadId): ThreadMessageQueueScope => ({
+    mode: "code",
+    threadId: decodeMentionableThreadId(String(threadId)),
+  });
+
+  return {
+    search: async (input) => {
+      const needle = input.query.toLowerCase();
+      const limit = Math.min(50, Math.max(1, input.limit ?? 20));
+      const caller = resolveThread(input.callerThreadId, undefined);
+      const candidates = deps.listThreads().filter((thread) => {
+        if (thread.lifecycle !== "active") return false;
+        if (input.projectId !== undefined && String(thread.projectId) !== input.projectId) {
+          return false;
+        }
+        if (
+          input.projectId === undefined &&
+          caller !== undefined &&
+          String(thread.projectId) !== String(caller.projectId)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      const matches: Array<Record<string, unknown>> = [];
+      for (const thread of candidates) {
+        const meta =
+          `${thread.title} ${thread.deliveryTarget.branchIntent} ${thread.deliveryTarget.proposedBaseRepository}`.toLowerCase();
+        let matchedBy = meta.includes(needle) ? "metadata" : undefined;
+        let excerpt: string | undefined;
+        if (matchedBy === undefined) {
+          const transcript = deps.readTranscript(thread.id);
+          const hit = transcript.find((entry) => entry.text.toLowerCase().includes(needle));
+          if (hit !== undefined) {
+            matchedBy = "message";
+            excerpt = hit.text.slice(0, 240);
+          }
+        }
+        if (matchedBy === undefined) continue;
+        matches.push({
+          reference: `${String(thread.id)}@${String(thread.projectId)}`,
+          title: thread.title,
+          branch: thread.deliveryTarget.branchIntent,
+          matchedBy,
+          ...(excerpt === undefined ? {} : { excerpt }),
+          updatedAt: thread.updatedAt,
+        });
+        if (matches.length >= limit) break;
+      }
+      return ok({
+        status: "searched",
+        query: input.query,
+        total: matches.length,
+        threads: matches,
+      });
+    },
+
+    readPaginated: async (input) => {
+      const thread = resolveThread(input.callerThreadId, input.reference);
+      if (thread === undefined) return fail("thread-not-found", "Target thread not found.");
+      const all = deps.readTranscript(thread.id);
+      const filtered =
+        input.view === "activity"
+          ? all
+          : all.filter((entry) => entry.role === "user" || entry.role === "assistant");
+      const maxChars = Math.min(20_000, Math.max(100, input.maxCharsPerItem ?? 4_000));
+      if (input.itemId !== undefined) {
+        const found = filtered.find((entry) => entry.id === input.itemId);
+        if (found === undefined) return fail("item-not-found", "Transcript item not found.");
+        const offset = Math.max(0, input.textOffset ?? 0);
+        const slice = found.text.slice(offset, offset + maxChars);
+        const nextTextOffset =
+          offset + slice.length < found.text.length ? offset + slice.length : undefined;
+        return ok({
+          status: "read",
+          reference: `${String(thread.id)}@${String(thread.projectId)}`,
+          item: { id: found.id, role: found.role, text: slice },
+          ...(nextTextOffset === undefined ? {} : { nextTextOffset }),
+        });
+      }
+      const limit = Math.min(100, Math.max(1, input.limit ?? 20));
+      let indexed = filtered.map((entry, position) => ({ ...entry, position }));
+      const afterPosition = input.afterPosition;
+      const beforePosition = input.beforePosition;
+      if (afterPosition !== undefined) {
+        indexed = indexed.filter((entry) => entry.position > afterPosition).slice(0, limit);
+      } else if (beforePosition !== undefined) {
+        indexed = indexed.filter((entry) => entry.position < beforePosition).slice(-limit);
+      } else {
+        indexed = indexed.slice(-limit);
+      }
+      const items = indexed.map((entry) => {
+        const truncated = entry.text.length > maxChars;
+        return {
+          position: entry.position,
+          id: entry.id,
+          role: entry.role,
+          ...(entry.kind === undefined ? {} : { kind: entry.kind }),
+          text: truncated ? entry.text.slice(0, maxChars) : entry.text,
+          ...(truncated ? { nextTextOffset: maxChars } : {}),
+        };
+      });
+      const firstPos = items[0]?.position;
+      const lastPos = items.at(-1)?.position;
+      return ok({
+        status: "read",
+        reference: `${String(thread.id)}@${String(thread.projectId)}`,
+        title: thread.title,
+        view: input.view ?? "messages",
+        totalItems: filtered.length,
+        items,
+        ...(firstPos !== undefined && firstPos > 0 ? { earlierPosition: firstPos } : {}),
+        ...(lastPos !== undefined && lastPos + 1 < filtered.length
+          ? { nextPosition: lastPos }
+          : {}),
+      });
+    },
+
+    launch: async (input, signal) => {
+      const caller = resolveThread(input.callerThreadId, undefined);
+      if (caller === undefined) return fail("thread-not-found");
+      const titles = input.threads.map((t) => t.title).join(", ");
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        `Create ${input.threads.length} new thread(s): ${titles}?`,
+        false,
+        signal,
+      );
+      if (gate !== undefined) return gate;
+      const launched: Array<Record<string, unknown>> = [];
+      for (const spec of input.threads) {
+        const created = await launchOneCodeThread({
+          deps,
+          windowId: input.windowId,
+          caller,
+          spec,
+          signal,
+        });
+        launched.push(created);
+      }
+      return ok({ status: "launched", threads: launched });
+    },
+
+    sendDirect: async (input, signal) => {
+      const target = resolveThread(input.callerThreadId, input.reference);
+      if (target === undefined) return fail("thread-not-found", "Target thread not found.");
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        `Send message (${input.mode}) to thread "${target.title}"?\n\n${input.message.slice(0, 800)}`,
+        false,
+        signal,
+      );
+      if (gate !== undefined) return gate;
+
+      if (input.outputSchema !== undefined) {
+        deps.structuredOutputs?.expect(String(target.id), input.outputSchema);
+      }
+      const promptText =
+        input.outputSchema === undefined
+          ? input.message
+          : `${input.message}\n\nSubmit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(input.outputSchema)}`;
+
+      if (input.mode === "restart") {
+        await deps
+          .executeCodeOperation(input.windowId, {
+            kind: "cancel-provider-turn",
+            operationId: decodeCodeOperationId(deps.uuid()),
+            threadId: target.id,
+            checkoutId: target.checkoutId,
+          })
+          .catch(() => undefined);
+      }
+
+      if (
+        (input.mode === "queue" || input.mode === "steer") &&
+        deps.queue !== undefined &&
+        input.freshContext !== true
+      ) {
+        const scope = queueScopeOf(target.id);
+        const snap = await deps.queue.read(scope);
+        const messageId = decodeQueueMessageId(deps.uuid());
+        const queued = await deps.queue.execute({
+          kind: "enqueue",
+          scope,
+          requestId: decodeQueueRequestId(deps.uuid()),
+          expectedVersion: decodeAggregateVersion(snap.version),
+          messageId,
+          payload: { mode: "code", prompt: promptText },
+          ...(input.mode === "queue" ? { timing: "next-turn" as const } : {}),
+        });
+        return ok({
+          status: input.mode === "steer" ? "steered" : "queued",
+          reference: `${String(target.id)}@${String(target.projectId)}`,
+          messageId: String(messageId),
+          queue: queued,
+        });
+      }
+
+      const prompt = await deps.stagePrompt(input.windowId, target.id, promptText);
+      const started = await deps.executeCodeOperation(input.windowId, {
+        kind: "start-provider-turn",
+        operationId: decodeCodeOperationId(deps.uuid()),
+        threadId: target.id,
+        checkoutId: target.checkoutId,
+        sessionId: decodeProviderSessionId(deps.uuid()),
+        prompt,
+      });
+      if (started.kind === "operation-failed") {
+        // When mode is auto and a turn is already active, fall back to enqueueing.
+        if (input.mode === "auto" && deps.queue !== undefined) {
+          const scope = queueScopeOf(target.id);
+          const snap = await deps.queue.read(scope);
+          const messageId = decodeQueueMessageId(deps.uuid());
+          const queued = await deps.queue.execute({
+            kind: "enqueue",
+            scope,
+            requestId: decodeQueueRequestId(deps.uuid()),
+            expectedVersion: decodeAggregateVersion(snap.version),
+            messageId,
+            payload: { mode: "code", prompt: promptText },
+            timing: "next-turn",
+          });
+          return ok({
+            status: "queued",
+            reference: `${String(target.id)}@${String(target.projectId)}`,
+            messageId: String(messageId),
+            queue: queued,
+          });
+        }
+        return fail(started.failure.category, started.failure.message);
+      }
+      return ok({
+        status: "sent",
+        mode: input.mode,
+        reference: `${String(target.id)}@${String(target.projectId)}`,
+        ...(input.freshContext === true ? { freshContext: true } : {}),
+      });
+    },
+
+    interrupt: async (input, signal) => {
+      const target = resolveThread(input.callerThreadId, input.reference);
+      if (target === undefined) return fail("thread-not-found");
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        `Interrupt active turn on thread "${target.title}"?`,
+        false,
+        signal,
+      );
+      if (gate !== undefined) return gate;
+      const result = await deps.executeCodeOperation(input.windowId, {
+        kind: "cancel-provider-turn",
+        operationId: decodeCodeOperationId(deps.uuid()),
+        threadId: target.id,
+        checkoutId: target.checkoutId,
+      });
+      return ok({
+        status: "interrupted",
+        reference: `${String(target.id)}@${String(target.projectId)}`,
+        resultKind: result.kind,
+      });
+    },
+
+    organize: async (input, signal) => {
+      const target = resolveThread(input.callerThreadId, input.reference);
+      if (target === undefined) return fail("thread-not-found");
+      // Settling/completing/archiving changes Done/lifecycle state, so require confirmation below Full access (and always for settle on self unless person asked).
+      const alwaysAsk = input.action === "settle" || input.action === "archive";
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        `Run "${input.action}" on thread "${target.title}"?`,
+        alwaysAsk && input.posture !== "full-access",
+        signal,
+      );
+      if (gate !== undefined) return gate;
+
+      if (input.action === "mark-unread") {
+        await deps.onUnreadMarked?.(target.id);
+        return ok({
+          status: "organized",
+          action: "mark-unread",
+          reference: `${String(target.id)}@${String(target.projectId)}`,
+        });
+      }
+
+      const command: CodeCommand | undefined =
+        input.action === "pin" || input.action === "unpin"
+          ? {
+              kind: "pin-code-thread",
+              threadId: target.id,
+              expectedVersion: target.version,
+              pinned: input.action === "pin",
+            }
+          : input.action === "snooze"
+            ? ({
+                kind: "snooze-code-thread",
+                threadId: target.id,
+                expectedVersion: target.version,
+                until: input.snoozedUntil,
+              } as CodeCommand)
+            : input.action === "unsnooze"
+              ? {
+                  kind: "wake-code-thread",
+                  threadId: target.id,
+                  expectedVersion: target.version,
+                }
+              : input.action === "settle"
+                ? {
+                    kind: "complete-code-thread",
+                    threadId: target.id,
+                    expectedVersion: target.version,
+                  }
+                : input.action === "unsettle"
+                  ? {
+                      kind: "reopen-code-thread",
+                      threadId: target.id,
+                      expectedVersion: target.version,
+                    }
+                  : input.action === "archive" || input.action === "unarchive"
+                    ? {
+                        kind: "change-code-thread-lifecycle",
+                        threadId: target.id,
+                        expectedVersion: target.version,
+                        lifecycle: input.action === "archive" ? "archived" : "active",
+                      }
+                    : undefined;
+      if (command === undefined) return fail("invalid-organize-action");
+      try {
+        await deps.executeCodeCommand(input.windowId, command, signal);
+      } catch (error) {
+        return fail("organize-failed", error instanceof Error ? error.message : "Failed.");
+      }
+      return ok({
+        status: "organized",
+        action: input.action,
+        reference: `${String(target.id)}@${String(target.projectId)}`,
+      });
+    },
+
+    update: async (input, signal) => {
+      const target = resolveThread(input.callerThreadId, input.reference);
+      if (target === undefined) return fail("thread-not-found");
+      if (input.action === "regenerate-title") {
+        const nextTitle = await deps.regenerateTitle?.(input.windowId, target.id);
+        return ok({
+          status: "updated",
+          action: "regenerate-title",
+          reference: `${String(target.id)}@${String(target.projectId)}`,
+          title: nextTitle ?? target.title,
+        });
+      }
+      if (input.title === undefined) return fail("invalid-input", "title is required for rename.");
+      await deps.executeCodeCommand(
+        input.windowId,
+        {
+          kind: "rename-code-thread",
+          threadId: target.id,
+          expectedVersion: target.version,
+          title: input.title,
+        },
+        signal,
+      );
+      return ok({
+        status: "updated",
+        action: "rename",
+        reference: `${String(target.id)}@${String(target.projectId)}`,
+        title: input.title,
+      });
+    },
+
+    configure: async (input, signal) => {
+      const target = resolveThread(input.callerThreadId, input.reference);
+      if (target === undefined) return fail("thread-not-found");
+      if (input.modelSelection === undefined) {
+        return ok({
+          status: "read",
+          reference: `${String(target.id)}@${String(target.projectId)}`,
+          providerInstanceId: String(target.providerInstanceId),
+          modelId: String(target.modelId),
+          executionPolicy: target.executionPolicy,
+          permissionPersistence: target.permissionPersistence,
+        });
+      }
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        `Change model on thread "${target.title}" to ${input.modelSelection.modelId}?`,
+        false,
+        signal,
+      );
+      if (gate !== undefined) return gate;
+      await deps.executeCodeCommand(
+        input.windowId,
+        {
+          kind: "change-code-thread-provider",
+          threadId: target.id,
+          expectedVersion: target.version,
+          providerInstanceId: (input.modelSelection.providerInstanceId ??
+            String(target.providerInstanceId)) as CodeThread["providerInstanceId"],
+          modelId: input.modelSelection.modelId as CodeThread["modelId"],
+        },
+        signal,
+      );
+      return ok({
+        status: "configured",
+        reference: `${String(target.id)}@${String(target.projectId)}`,
+        modelId: input.modelSelection.modelId,
+        providerInstanceId:
+          input.modelSelection.providerInstanceId ?? String(target.providerInstanceId),
+      });
+    },
+
+    transfer: async (input, signal) => {
+      const target = resolveThread(input.callerThreadId, input.reference);
+      if (target === undefined) return fail("thread-not-found");
+      if (input.action === "status") {
+        return ok({
+          status: "read",
+          reference: `${String(target.id)}@${String(target.projectId)}`,
+          forkedFromThreadId:
+            "forkedFromThreadId" in target ? String(target.forkedFromThreadId) : undefined,
+        });
+      }
+      if (input.action === "fork") {
+        const gate = await requireApproval(
+          input.callerThreadId,
+          input.posture,
+          `Fork thread "${target.title}" into a new thread?`,
+          false,
+          signal,
+        );
+        if (gate !== undefined) return gate;
+        const result = await deps.executeCodeCommand(
+          input.windowId,
+          {
+            kind: "fork-code-thread",
+            sourceThreadId: target.id,
+            title: input.title ?? `${target.title} (fork)`,
+          } as CodeCommand,
+          signal,
+        );
+        return ok({ status: "forked", result });
+      }
+      // merge-back
+      const dest = resolveThread(input.callerThreadId, input.targetReference);
+      if (dest === undefined) {
+        return fail("target-thread-not-found", "targetReference must name a valid target thread.");
+      }
+      const gate = await requireApproval(
+        input.callerThreadId,
+        input.posture,
+        `Merge context from "${target.title}" back into "${dest.title}"?`,
+        false,
+        signal,
+      );
+      if (gate !== undefined) return gate;
+      const merged = await deps.executeCodeCommand(
+        input.windowId,
+        {
+          kind: "merge-code-fork-context",
+          threadId: target.id,
+          throughOperationId: deps.uuid(),
+        },
+        signal,
+      );
+      return ok({ status: "merged-back", result: merged });
+    },
+
+    queue: async (input) => {
+      if (deps.queue === undefined) return fail("queue-unavailable");
+      const target = resolveThread(input.callerThreadId, input.reference);
+      if (target === undefined) return fail("thread-not-found");
+      const scope = queueScopeOf(target.id);
+      const snapshot = await deps.queue.read(scope);
+      if (input.action === "list") {
+        const offset = Math.max(0, input.cursor ?? 0);
+        const limit = Math.min(50, Math.max(1, input.limit ?? 20));
+        return ok({
+          status: "listed",
+          reference: `${String(target.id)}@${String(target.projectId)}`,
+          version: snapshot.version,
+          paused: snapshot.paused,
+          items: snapshot.items.slice(offset, offset + limit).map((item) => ({
+            id: String(item.messageId),
+            status: item.status,
+            waitsForNextTurn: item.waitsForNextTurn === true,
+            steering: item.steering === true,
+            textPreview: (item.payload?.prompt ?? "").slice(0, 200),
+            createdAt: item.createdAt,
+          })),
+        });
+      }
+      if (input.action === "read") {
+        const found = snapshot.items.find((item) => String(item.messageId) === input.queuedId);
+        if (found === undefined) return fail("queued-item-not-found");
+        return ok({
+          status: "read",
+          id: String(found.messageId),
+          statusName: found.status,
+          text: (found.payload?.prompt ?? "").slice(0, 16_000),
+          createdAt: found.createdAt,
+        });
+      }
+      if (input.queuedId === undefined) return fail("invalid-input", "queuedId is required.");
+      const messageId = decodeQueueMessageId(input.queuedId);
+      const base = {
+        scope,
+        requestId: decodeQueueRequestId(deps.uuid()),
+        expectedVersion: decodeAggregateVersion(snapshot.version),
+      };
+      if (input.action === "edit") {
+        if (input.text === undefined || input.text.trim().length === 0) {
+          return fail("invalid-input", "text is required for queue edit.");
+        }
+        await deps.queue.execute({
+          kind: "edit",
+          ...base,
+          messageId,
+          prompt: input.text,
+        });
+        return ok({ status: "edited", queuedId: input.queuedId });
+      }
+      if (input.action === "cancel") {
+        await deps.queue.execute({
+          kind: "remove",
+          ...base,
+          messageId,
+        });
+        return ok({ status: "cancelled", queuedId: input.queuedId });
+      }
+      if (input.action === "reorder") {
+        const ids = snapshot.items
+          .map((entry) => entry.messageId)
+          .filter((id) => String(id) !== String(messageId));
+        if (input.beforeId === null || input.beforeId === undefined) {
+          ids.push(messageId);
+        } else {
+          const idx = ids.findIndex((id) => String(id) === input.beforeId);
+          if (idx < 0) ids.push(messageId);
+          else ids.splice(idx, 0, messageId);
+        }
+        await deps.queue.execute({
+          kind: "reorder",
+          ...base,
+          messageIds: ids,
+        });
+        return ok({ status: "reordered", order: ids.map(String) });
+      }
+      // promote-to-steer
+      await deps.queue.execute({
+        kind: "send-now",
+        ...base,
+        messageId,
+      });
+      return ok({ status: "promoted", queuedId: input.queuedId });
+    },
+
+    pendingRequests: async (input) => {
+      if (deps.pendingRequests === undefined) return fail("pending-requests-unavailable");
+      const target = resolveThread(input.callerThreadId, input.reference);
+      if (target === undefined) return fail("thread-not-found");
+      const all = await deps.pendingRequests.listForWindow(input.windowId);
+      // Security hard line: agents NEVER see or approve permission/approval cards here — ONLY user questions ("question" / "decision").
+      const questions = all.filter(
+        (req) =>
+          "threadId" in req &&
+          String(req.threadId) === String(target.id) &&
+          (req.kind === "question" || req.kind === "decision"),
+      );
+      const requestIdOf = (req: (typeof questions)[number]): string => {
+        if ("answer" in req) {
+          if ("requestId" in req.answer) return String(req.answer.requestId);
+          if ("operationId" in req.answer) return String(req.answer.operationId);
+        }
+        return String(req.threadId);
+      };
+      if (input.action === "list") {
+        return ok({
+          status: "listed",
+          reference: `${String(target.id)}@${String(target.projectId)}`,
+          requests: questions.map((req) => ({
+            requestId: requestIdOf(req),
+            kind: req.kind,
+            text: req.text,
+            requestedAt: req.requestedAt,
+          })),
+        });
+      }
+      if (input.requestId === undefined) return fail("invalid-input", "requestId is required.");
+      const found = questions.find((req) => requestIdOf(req) === input.requestId);
+      if (found === undefined) {
+        return fail(
+          "request-not-found",
+          "No pending user-question request with that requestId on this thread (approvals cannot be answered by agents).",
+        );
+      }
+      if (input.action === "read") {
+        return ok({ status: "read", request: found });
+      }
+      if (input.answers === undefined) return fail("invalid-input", "answers object is required.");
+      if (deps.pendingRequests.answerQuestion === undefined) {
+        return fail("pending-requests-unavailable");
+      }
+      const res = await deps.pendingRequests.answerQuestion(
+        input.windowId,
+        target.id,
+        input.requestId,
+        input.answers,
+      );
+      return res.status === "answered"
+        ? ok({ status: "responded", requestId: input.requestId })
+        : fail("respond-refused", res.message);
+    },
+
+    attach: async (input, signal) => {
+      const target = resolveThread(input.callerThreadId, input.reference);
+      if (target === undefined) return fail("thread-not-found");
+      const checkout = deps.readCheckoutPath(target.checkoutId);
+      const root = checkout?.path ?? deps.readProjectRoot(target.projectId);
+      if (root === undefined) return fail("workspace-unavailable");
+      const resolvedRoot = path.resolve(root);
+      const attached: Array<{
+        readonly path: string;
+        readonly bytes: number;
+        readonly preview?: string;
+      }> = [];
+      for (const rawPath of input.paths) {
+        const candidate = path.isAbsolute(rawPath)
+          ? path.resolve(rawPath)
+          : path.resolve(resolvedRoot, rawPath);
+        if (candidate !== resolvedRoot && !candidate.startsWith(`${resolvedRoot}${path.sep}`)) {
+          return fail(
+            "path-outside-workspace",
+            `Path "${rawPath}" is outside this thread's workspace.`,
+          );
+        }
+        try {
+          const info = await stat(candidate);
+          if (!info.isFile() || info.size > MAX_ATTACHMENT_BYTES) {
+            return fail("invalid-attachment", `File "${rawPath}" is unreadable or exceeds 10 MiB.`);
+          }
+          const bytes = await readFile(candidate);
+          attached.push({
+            path: path.relative(resolvedRoot, candidate),
+            bytes: bytes.byteLength,
+          });
+        } catch {
+          return fail("file-not-found", `Could not read "${rawPath}".`);
+        }
+      }
+      const note = [
+        input.message ?? "Attached workspace files:",
+        ...attached.map((entry) => `- ${entry.path} (${entry.bytes} bytes)`),
+      ].join("\n");
+      const prompt = await deps.stagePrompt(input.windowId, target.id, note);
+      await deps.executeCodeOperation(input.windowId, {
+        kind: "start-provider-turn",
+        operationId: decodeCodeOperationId(deps.uuid()),
+        threadId: target.id,
+        checkoutId: target.checkoutId,
+        sessionId: decodeProviderSessionId(deps.uuid()),
+        prompt,
+      });
+      void signal;
+      return ok({
+        status: "attached",
+        reference: `${String(target.id)}@${String(target.projectId)}`,
+        files: attached,
+      });
+    },
+
+    worktreeStatus: async (input) => {
+      const thread = resolveThread(input.callerThreadId, undefined);
+      if (thread === undefined) return fail("thread-not-found");
+      const checkout = deps.readCheckoutPath(thread.checkoutId);
+      const projectRoot = deps.readProjectRoot(thread.projectId);
+      const attached =
+        checkout !== undefined &&
+        projectRoot !== undefined &&
+        path.resolve(checkout.path) !== path.resolve(projectRoot);
+      return ok({
+        status: "read",
+        attached,
+        path: checkout?.path,
+        branch: checkout?.branch ?? thread.deliveryTarget.branchIntent,
+        projectRoot,
+        startFromOriginDefault: deps.readStartFromOriginDefault?.() ?? true,
+      });
+    },
+
+    worktreeList: async (input) => {
+      const thread = resolveThread(input.callerThreadId, input.reference);
+      if (thread === undefined) return fail("thread-not-found");
+      const root =
+        deps.readProjectRoot(thread.projectId) ?? deps.readCheckoutPath(thread.checkoutId)?.path;
+      if (root === undefined) return fail("workspace-unavailable");
+      const limit = Math.min(100, Math.max(1, input.limit ?? 50));
+      const offset = Math.max(0, input.cursor ?? 0);
+      const query = input.query?.trim().toLowerCase();
+      const refKind = input.refKind ?? "all";
+      try {
+        const [wtOut, refsOut] = await Promise.all([
+          execFileAsync("git", ["worktree", "list", "--porcelain"], { cwd: root }),
+          execFileAsync(
+            "git",
+            [
+              "for-each-ref",
+              "--format=%(refname)\t%(refname:short)\t%(objectname:short)",
+              ...(refKind === "local"
+                ? ["refs/heads"]
+                : refKind === "remote"
+                  ? ["refs/remotes"]
+                  : ["refs/heads", "refs/remotes"]),
+            ],
+            { cwd: root },
+          ),
+        ]);
+        const worktreesByBranch = new Map<string, string>();
+        let currentPath: string | undefined;
+        for (const line of wtOut.stdout.split("\n")) {
+          if (line.startsWith("worktree ")) {
+            currentPath = line.slice("worktree ".length).trim();
+          } else if (line.startsWith("branch ") && currentPath !== undefined) {
+            const branchRef = line.slice("branch ".length).trim();
+            worktreesByBranch.set(branchRef, currentPath);
+          } else if (line.trim() === "") {
+            currentPath = undefined;
+          }
+        }
+        const rows = refsOut.stdout
+          .split("\n")
+          .filter((line) => line.trim().length > 0)
+          .map((line) => {
+            const [fullRef = "", shortName = "", sha = ""] = line.split("\t");
+            const kind = fullRef.startsWith("refs/remotes/") ? "remote" : "local";
+            const worktreePath = worktreesByBranch.get(fullRef);
+            return {
+              ref: shortName,
+              kind,
+              sha,
+              ...(worktreePath === undefined ? {} : { worktreePath }),
+            };
+          })
+          .filter(
+            (row) =>
+              query === undefined || query.length === 0 || row.ref.toLowerCase().includes(query),
+          );
+        const page = rows.slice(offset, offset + limit);
+        return ok({
+          status: "listed",
+          total: rows.length,
+          refs: page,
+          ...(offset + page.length < rows.length ? { nextCursor: offset + page.length } : {}),
+        });
+      } catch {
+        return fail("git-unavailable", "Could not read git worktrees and branch refs.");
+      }
+    },
+
+    waitForOutput: async (input, signal) => {
+      if (deps.structuredOutputs === undefined) return { submitted: false };
+      const parsed = parseSiblingThreadReference(input.reference);
+      const id = parsed === undefined ? input.reference : String(parsed.threadId);
+      return deps.structuredOutputs.waitForOutput(id, input.timeoutMs, signal);
+    },
+  };
+}
+
+async function launchOneCodeThread(input: {
+  readonly deps: CodeThreadLifecycleDeps;
+  readonly windowId: WindowId;
+  readonly caller: CodeThread;
+  readonly spec: ThreadLaunchSpec;
+  readonly signal: AbortSignal | undefined;
+}): Promise<Record<string, unknown>> {
+  const { deps, windowId, caller, spec, signal } = input;
+  const ws = spec.workspaceStrategy;
+  const newThreadId = decodeCodeThreadId(deps.uuid());
+  const now = deps.clock();
+  const providerInstanceId = (spec.providerInstanceId ??
+    String(caller.providerInstanceId)) as CodeThread["providerInstanceId"];
+  const modelId = (spec.modelId ?? String(caller.modelId)) as CodeThread["modelId"];
+  const executionPolicy = spec.level ?? caller.executionPolicy;
+  const createCmd: CodeCommand =
+    ws?.type === "worktree"
+      ? ({
+          kind: "create-managed-code-thread",
+          threadId: newThreadId,
+          projectId: caller.projectId,
+          bindingRevisionId: caller.bindingRevisionId,
+          title: spec.title,
+          providerInstanceId,
+          modelId,
+          executionPolicy,
+          permissionPersistence: caller.permissionPersistence,
+          deliveryTarget: {
+            ...caller.deliveryTarget,
+            ...(ws.branch === undefined ? {} : { branchIntent: ws.branch }),
+          },
+          sourceBranch: ws.baseRef ?? caller.deliveryTarget.proposedBaseBranch,
+          startFromOrigin: ws.startFromOrigin ?? deps.readStartFromOriginDefault?.() ?? true,
+        } as CodeCommand)
+      : ({
+          kind: "create-code-thread",
+          thread: {
+            ...caller,
+            id: newThreadId,
+            title: spec.title,
+            providerInstanceId,
+            modelId,
+            executionPolicy,
+            lifecycle: "active",
+            createdAt: now,
+            updatedAt: now,
+            version: decodeAggregateVersion(1),
+          },
+        } as CodeCommand);
+  try {
+    const result = await deps.executeCodeCommand(windowId, createCmd, signal);
+    if (result.kind !== "thread-created") {
+      return { title: spec.title, status: "failed", error: "thread-create-failed" };
+    }
+    const createdThread = result.thread;
+    if (spec.outputSchema !== undefined) {
+      deps.structuredOutputs?.expect(String(createdThread.id), spec.outputSchema);
+    }
+    if (spec.message !== undefined && spec.message.trim().length > 0) {
+      const promptText =
+        spec.outputSchema === undefined
+          ? spec.message
+          : `${spec.message}\n\nSubmit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(spec.outputSchema)}`;
+      const prompt = await deps.stagePrompt(windowId, createdThread.id, promptText);
+      await deps.executeCodeOperation(windowId, {
+        kind: "start-provider-turn",
+        operationId: decodeCodeOperationId(deps.uuid()),
+        threadId: createdThread.id,
+        checkoutId: createdThread.checkoutId,
+        sessionId: decodeProviderSessionId(deps.uuid()),
+        prompt,
+      });
+    }
+    return {
+      title: createdThread.title,
+      status: spec.message !== undefined ? "started" : "idle",
+      reference: `${String(createdThread.id)}@${String(createdThread.projectId)}`,
+      threadId: String(createdThread.id),
+    };
+  } catch (error) {
+    return {
+      title: spec.title,
+      status: "failed",
+      error: error instanceof Error ? error.message : "Could not create thread.",
+    };
+  }
+}

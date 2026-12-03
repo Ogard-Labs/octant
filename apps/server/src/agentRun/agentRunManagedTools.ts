@@ -27,6 +27,7 @@ import {
 } from "./agentRunDelegation";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
+import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 
 export type { AgentsToolTarget } from "./agentRunDelegation";
 
@@ -79,6 +80,8 @@ export interface AgentsManagedToolsOptions {
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
   /** The longest one `wait` may block, in milliseconds, from Settings; absent is 120 seconds. */
   readonly waitLimitMs?: () => number;
+  /** Optional structured JSON output store for `outputSchema` / `untilOutput`. */
+  readonly structuredOutputs?: StructuredOutputStore;
 }
 
 const AGENTS_TOOL_NAME = "octant_agents";
@@ -200,6 +203,15 @@ export const AGENTS_TOOL_DEFINITION = {
         description:
           "How long wait blocks before returning the current status. Octant holds it to the limit the person set in Settings, 120000 unless they changed it.",
       },
+      outputSchema: {
+        type: "object",
+        description:
+          "Optional JSON Schema for delegate: requires the child to return structured data via octant_submit_output, read back as output from wait.",
+      },
+      untilOutput: {
+        type: "boolean",
+        description: "For wait: also wait for the structured output requested by outputSchema.",
+      },
     },
     additionalProperties: false,
     required: ["operation"],
@@ -237,6 +249,8 @@ interface AgentsToolInput {
   readonly runIds?: ReadonlyArray<string>;
   readonly waitFor?: "any" | "all";
   readonly timeoutMs?: number;
+  readonly outputSchema?: Readonly<Record<string, unknown>>;
+  readonly untilOutput?: boolean;
 }
 
 function failure(reason: AgentsToolFailure, message?: string) {
@@ -357,6 +371,20 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   const timeoutMs = record.timeoutMs;
   if (timeoutMs !== undefined && (typeof timeoutMs !== "number" || !Number.isInteger(timeoutMs)))
     return undefined;
+  const outputSchema = record.outputSchema;
+  if (
+    outputSchema !== undefined &&
+    (operation !== "delegate" ||
+      typeof outputSchema !== "object" ||
+      outputSchema === null ||
+      Array.isArray(outputSchema))
+  ) {
+    return undefined;
+  }
+  const untilOutput = record.untilOutput;
+  if (untilOutput !== undefined && (operation !== "wait" || typeof untilOutput !== "boolean")) {
+    return undefined;
+  }
   return {
     operation,
     ...(task === undefined ? {} : { task: task.trim() }),
@@ -376,6 +404,10 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(expectedVersion === undefined ? {} : { expectedVersion }),
     ...(message === undefined ? {} : { message }),
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(outputSchema === undefined
+      ? {}
+      : { outputSchema: outputSchema as Readonly<Record<string, unknown>> }),
+    ...(untilOutput === undefined ? {} : { untilOutput }),
   };
 }
 
@@ -593,16 +625,23 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
 
       if (input.operation === "delegate") {
         if (input.task === undefined) return failure("invalid-agents-input");
-        const result = await startAgentRunDelegation(
-          options,
-          { ...input, task: input.task },
-          signal,
-        );
+        const taskText =
+          input.outputSchema === undefined
+            ? input.task
+            : `${input.task}\n\nSubmit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(input.outputSchema)}`;
+        const result = await startAgentRunDelegation(options, { ...input, task: taskText }, signal);
         if (
           result.status === "refused" &&
           (result.reason === "delegate-tainted" || result.reason === "delegate-target-unavailable")
         )
           return failure(result.reason, result.message);
+        if (
+          input.outputSchema !== undefined &&
+          "runId" in result &&
+          typeof result.runId === "string"
+        ) {
+          options.structuredOutputs?.expect(result.runId, input.outputSchema);
+        }
         return answer(result);
       }
 
@@ -633,13 +672,39 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         const deadline = Date.now() + Math.min(Math.max(input.timeoutMs ?? 30_000, 0), waitLimitMs);
         if (input.runIds === undefined) {
           // One child keeps its original answer shape.
+          const targetRunId = runIds[0] ?? "";
           for (;;) {
             if (signal?.aborted) return failure("tool-interrupted");
-            const settled = settleWait(runIds[0] ?? "");
-            if (settled !== undefined) return settled;
+            const settled = settleWait(targetRunId);
+            if (settled !== undefined) {
+              const stored = options.structuredOutputs?.read(targetRunId);
+              if (
+                input.untilOutput === true &&
+                stored !== undefined &&
+                stored.submittedAt === undefined &&
+                deadline - Date.now() > 0
+              ) {
+                await options.structuredOutputs?.waitForOutput(
+                  targetRunId,
+                  Math.min(250, Math.max(0, deadline - Date.now())),
+                  signal,
+                );
+                const updated = options.structuredOutputs?.read(targetRunId);
+                if (updated?.submittedAt !== undefined) {
+                  return {
+                    ...settled,
+                    result: { ...settled.result, output: updated.output },
+                  };
+                }
+                continue;
+              }
+              return stored?.submittedAt !== undefined
+                ? { ...settled, result: { ...settled.result, output: stored.output } }
+                : settled;
+            }
             const remaining = deadline - Date.now();
             if (remaining <= 0) {
-              const run = childRun(runIds[0] ?? "");
+              const run = childRun(targetRunId);
               return answer({ status: "still-running", lifecycleStatus: run?.lifecycleStatus });
             }
             try {

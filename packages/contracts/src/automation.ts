@@ -260,7 +260,7 @@ export const AutomationTimeZone = Schema.Trimmed.pipe(
 export type AutomationTimeZone = typeof AutomationTimeZone.Type;
 
 export const AutomationIntervalMinutes = Schema.Int.pipe(
-  Schema.check(Schema.isGreaterThanOrEqualTo(15), Schema.isLessThanOrEqualTo(43_200)),
+  Schema.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(43_200)),
   Schema.brand("AutomationIntervalMinutes"),
 );
 export type AutomationIntervalMinutes = typeof AutomationIntervalMinutes.Type;

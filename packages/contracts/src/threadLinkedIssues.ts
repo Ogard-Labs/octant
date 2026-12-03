@@ -28,7 +28,7 @@ export const LinkedIssueRef = Schema.Union([
 export type LinkedIssueRef = typeof LinkedIssueRef.Type;
 
 /** Who linked an issue: creating the thread from it, or the person. */
-export const LinkedIssueSource = Schema.Literals(["created-from", "person"]);
+export const LinkedIssueSource = Schema.Literals(["created-from", "person", "agent"]);
 export type LinkedIssueSource = typeof LinkedIssueSource.Type;
 
 /**

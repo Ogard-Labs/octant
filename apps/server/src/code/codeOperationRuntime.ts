@@ -209,6 +209,7 @@ import type { CodeAttachmentStore } from "./codeAttachmentStore";
 import type { PullRequestWatchPort } from "./pullRequestWatchPort";
 import type { PullRequestCiPort, PullRequestCiRerunPlanSummary } from "./pullRequestCiPort";
 import type { PullRequestGuidePort } from "./pullRequestGuidePort";
+import type { CodePullRequestExtendedPort } from "./pullRequestExtendedPort";
 import type { ProjectForgeChoices } from "./standingMergeAllowance";
 import { RepositoryTestProcessPort } from "./repositoryTestProcessPort";
 import type {
@@ -583,6 +584,7 @@ export interface CodeOperationRuntimeOptions {
   readonly pullRequestCi?: PullRequestCiPort;
   /** Review guides of a thread's own pull request; absent, the tool refuses guide and guide-write. */
   readonly pullRequestGuide?: PullRequestGuidePort;
+  readonly pullRequestExtended?: CodePullRequestExtendedPort;
   readonly reviewFiles: ReviewFindingFilePort;
   readonly evidence: CodeOperationEvidencePort;
   /** The images Code threads have staged for their next turn. */
@@ -822,11 +824,21 @@ export interface CodeOperationRuntimeOptions {
     readonly thread: CodeThread;
     readonly readPosture: () => CodeThread["executionPolicy"];
     readonly planner?: CodePlannerToolPort;
+    readonly askPerson?: (
+      summary: string,
+      signal?: AbortSignal,
+    ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
     /** Present only where this turn may ask to move its thread into a worktree. */
     readonly worktreeMove?: {
       readonly request: (
         branchName: string | undefined,
         signal?: AbortSignal,
+        options?: {
+          readonly baseRef?: string;
+          readonly startFromOrigin?: boolean;
+          readonly runSetupScript?: boolean;
+          readonly continuationPrompt?: string;
+        },
       ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable">;
     };
   }) => AppManagedToolSet | undefined;
@@ -839,6 +851,10 @@ export interface CodeOperationRuntimeOptions {
     readonly windowId: WindowId;
     readonly threadId: CodeThreadId;
     readonly branchName?: string;
+    readonly baseRef?: string;
+    readonly startFromOrigin?: boolean;
+    readonly runSetupScript?: boolean;
+    readonly continuationPrompt?: string;
     /** False when the turn stopped, was interrupted or failed: then nothing moves. */
     readonly turnCompleted: boolean;
   }) => Promise<void>;
@@ -3640,7 +3656,13 @@ interface ActiveTurn {
    * A move into a worktree the person allowed during this turn. It runs when
    * the turn ends, never under it: the move ends the session the turn is in.
    */
-  pendingWorktreeMove?: { readonly branchName?: string };
+  pendingWorktreeMove?: {
+    readonly branchName?: string;
+    readonly baseRef?: string;
+    readonly startFromOrigin?: boolean;
+    readonly runSetupScript?: boolean;
+    readonly continuationPrompt?: string;
+  };
   readonly inputsCurrent?: () => boolean;
   /**
    * A provider-switch or fork handoff this turn selected and has not
@@ -6006,6 +6028,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active: ActiveTurn,
     branchName: string | undefined,
     signal?: AbortSignal,
+    options?: {
+      readonly baseRef?: string;
+      readonly startFromOrigin?: boolean;
+      readonly runSetupScript?: boolean;
+      readonly continuationPrompt?: string;
+    },
   ): Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable"> {
     if (!this.#worktreeMoveOffered(active)) return "unavailable";
     const shown = `Move this task into a new worktree${
@@ -6015,7 +6043,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (summary === undefined || summary !== shown.trim()) return "unavailable";
     const answer = await this.#askToolApproval(active, summary, undefined, signal, true);
     if (answer !== "approved") return answer;
-    active.pendingWorktreeMove = branchName === undefined ? {} : { branchName };
+    active.pendingWorktreeMove = {
+      ...(branchName === undefined ? {} : { branchName }),
+      ...(options?.baseRef === undefined ? {} : { baseRef: options.baseRef }),
+      ...(options?.startFromOrigin === undefined
+        ? {}
+        : { startFromOrigin: options.startFromOrigin }),
+      ...(options?.runSetupScript === undefined ? {} : { runSetupScript: options.runSetupScript }),
+      ...(options?.continuationPrompt === undefined
+        ? {}
+        : { continuationPrompt: options.continuationPrompt }),
+    };
     return "scheduled";
   }
 
@@ -6938,6 +6976,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       const pullRequestWatch = this.#options.pullRequestWatch;
       const pullRequestCi = this.#options.pullRequestCi;
       const pullRequestGuide = this.#options.pullRequestGuide;
+      const pullRequestExtended = this.#options.pullRequestExtended;
       sets.push(
         this.#options.computerUseTools?.({
           windowId: active.windowId,
@@ -7060,6 +7099,15 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 signal,
               ),
           },
+          ...(pullRequestExtended === undefined
+            ? {}
+            : {
+                pullRequestExtended,
+                pullRequestExtendedApproval: {
+                  request: (summary, signal) =>
+                    this.#askToolApproval(active, summary, undefined, signal),
+                },
+              }),
           terminalApproval: {
             request: (input, signal) => this.#askTerminalApproval(active, input, signal),
           },
@@ -7177,11 +7225,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 active.thread.executionPolicy,
             }),
           ...(this.#options.planner === undefined ? {} : { planner: this.#options.planner }),
+          askPerson: (summary, signal) => {
+            const bounded = boundProviderSummary(summary);
+            return bounded === undefined
+              ? Promise.resolve("cancelled" as const)
+              : this.#askToolApproval(active, bounded, undefined, signal);
+          },
           ...(this.#worktreeMoveOffered(active)
             ? {
                 worktreeMove: {
-                  request: (branchName, signal) =>
-                    this.#requestWorktreeMove(active, branchName, signal),
+                  request: (branchName, signal, options) =>
+                    this.#requestWorktreeMove(active, branchName, signal, options),
                 },
               }
             : {}),
@@ -7890,6 +7944,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               windowId: active.windowId,
               threadId: active.thread.id,
               ...(move.branchName === undefined ? {} : { branchName: move.branchName }),
+              ...(move.baseRef === undefined ? {} : { baseRef: move.baseRef }),
+              ...(move.startFromOrigin === undefined
+                ? {}
+                : { startFromOrigin: move.startFromOrigin }),
+              ...(move.runSetupScript === undefined ? {} : { runSetupScript: move.runSetupScript }),
+              ...(move.continuationPrompt === undefined
+                ? {}
+                : { continuationPrompt: move.continuationPrompt }),
               turnCompleted: active.state === "completed",
             })
             .catch(() => undefined);

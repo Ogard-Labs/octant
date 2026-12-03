@@ -11,6 +11,7 @@ import { HostResourceBudget } from "../process/hostResourceBudget";
 import { conversationInputSource, supportsConversationInput } from "./conversationInputs";
 import { prepareConversationInputs } from "../attachments/conversationInputs";
 import { observedChildren } from "../agentRun/agentObservedChildren";
+import { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -1706,6 +1707,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         : remoteDelegationHolder.port.start(input),
     listTargets: async () => (await remoteDelegationHolder.port?.listTargets?.()) ?? [],
   };
+  const structuredOutputs = new StructuredOutputStore();
   // Every turn's `octant_agents` tool set binds to the calling thread: the
   // delegation and the cancellation authority it petitions are the same ones
   // the Agents dock uses, so a tool call and a click are the same request.
@@ -1872,6 +1874,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           return false;
         }
       },
+      structuredOutputs,
       uuid: randomUUID,
     });
   };
@@ -2105,6 +2108,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     finishedReceipts,
     spendCeiling,
     spendCeilingHolder,
+    structuredOutputs,
     threadAwaitsHarnessApproval,
     threadFollowUpSuggestions,
     turnMetrics,

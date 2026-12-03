@@ -123,6 +123,16 @@ import type {
   PullRequestCiRerunPlanSummary,
 } from "./pullRequestCiPort";
 import type { PullRequestGuidePort } from "./pullRequestGuidePort";
+import type {
+  CodePullRequestExtendedPort,
+  PullRequestIncludeSection,
+  PullRequestInvolvement,
+  PullRequestLinkedState,
+  PullRequestListState,
+  PullRequestReviewLineInput,
+  PullRequestReviewVerdict,
+  PullRequestWatchUntil,
+} from "./pullRequestExtendedPort";
 import type { GhCiMissingLogReason } from "./ghPullRequestSwitchPort";
 
 const MAX_TOOL_INPUT_BYTES = 16 * 1024;
@@ -151,16 +161,19 @@ const MAX_APPLE_RESULT_DIAGNOSTICS = 16;
 export const pullRequestDefinition = {
   name: CODE_PULL_REQUEST_TOOL_NAME,
   description:
-    "Open or change the pull request for this thread's own branch, only when the person asks for it. create opens it with a title and body, as a draft when draft is true, and stacked on another open branch when base names a branch that has an open pull request of its own; without base it targets the thread's delivery base. update changes the open pull request's title, body, or draft state (draft false marks it ready for review), adds or removes labels the repository already has, or closes it (state closed) or reopens it (state open). comment posts a comment, or a reply in one review thread when reviewThreadId is given, and merge merges it with the method and the head commit the person saw; comment acts under the person's name: at Full access it posts without asking, and below it it asks the person first unless this Project lets agents comment; merge asks unless a stored choice allows it. ci-logs reads the end of the failed jobs' logs on the pull request's current head (or of one named check), and never asks; ci-rerun reruns the failed jobs, or one named check, on the current head only, at most 3 times per workflow run, and asks on an approval-gated thread. guide reads the review guide written for the pull request and never asks; guide-write asks for a new one on the Project's guide model, and asks the person first below Full access. watch lets Octant start a new turn in this thread when the pull request's checks finish, a review or comment arrives, or a merge conflict appears, instead of polling, and never asks; unwatch stops that. Push the branch first. An approval-gated thread asks the person before GitHub is touched, and refuses a title and body too long to show whole in that approval (about 1.5 KB together); Plan mode refuses everything but guide, unwatch and help. This tool cannot create labels, approve or request changes, delete a branch, or change or watch any other branch's pull request. Call operation help for full usage.",
+    "Read, list, open, review, comment, update, merge, watch, link, inspect CI, or write review guides for pull requests in this Code Project's repository. read/list/list-linked/ci-logs/guide/unwatch are read-only (Plan-safe). create/update/comment/review/merge/ci-rerun/guide-write/link/unlink/watch act on the branch PR or named number; write operations follow thread access and approval policy. Call operation help for full usage.",
   inputSchema: {
     type: "object",
     properties: {
       operation: {
         type: "string",
         enum: [
+          "read",
+          "list",
           "create",
           "update",
           "comment",
+          "review",
           "merge",
           "ci-logs",
           "ci-rerun",
@@ -168,19 +181,57 @@ export const pullRequestDefinition = {
           "guide-write",
           "watch",
           "unwatch",
+          "link",
+          "unlink",
+          "list-linked",
           "help",
         ],
       },
+      number: { type: "integer", minimum: 1 },
+      numbers: { type: "array", items: { type: "integer", minimum: 1 } },
+      url: { type: "string" },
+      urls: { type: "array", items: { type: "string" } },
+      include: {
+        type: "array",
+        items: { type: "string", enum: ["body", "checks", "threads", "comments", "diff"] },
+      },
+      includeResolved: { type: "boolean" },
+      involvement: { type: "string", enum: ["all", "reviewing", "authored"] },
+      query: { type: "string" },
+      limit: { type: "integer", minimum: 1, maximum: 50 },
       title: { type: "string" },
       body: { type: "string" },
       draft: { type: "boolean" },
       base: { type: "string" },
       addLabels: { type: "array", items: { type: "string" } },
       removeLabels: { type: "array", items: { type: "string" } },
-      state: { type: "string", enum: ["closed", "open"] },
+      requestReviewers: { type: "array", items: { type: "string" } },
+      removeReviewers: { type: "array", items: { type: "string" } },
+      state: { type: "string", enum: ["open", "closed", "merged", "all"] },
+      states: { type: "array", items: { type: "string", enum: ["open", "closed", "merged"] } },
       reviewThreadId: { type: "string" },
-      method: { type: "string", enum: ["merge", "squash", "rebase"] },
+      resolved: { type: "boolean" },
+      verdict: { type: "string", enum: ["approve", "request-changes", "comment"] },
+      expectedHeadSha: { type: "string" },
+      comments: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            path: { type: "string" },
+            line: { type: "integer", minimum: 1 },
+            startLine: { type: "integer", minimum: 1 },
+            side: { type: "string", enum: ["new", "old"] },
+            body: { type: "string" },
+          },
+          required: ["path", "line", "body"],
+        },
+      },
+      method: { type: "string", enum: ["merge", "squash", "rebase", "fast-forward"] },
       headSha: { type: "string" },
+      auto: { type: "boolean" },
+      stack: { type: "boolean" },
+      until: { type: "string", enum: ["checks", "merged"] },
       check: { type: "string" },
       tailLines: { type: "integer", minimum: 1, maximum: MAX_CI_LOG_LINES },
     },
@@ -315,7 +366,7 @@ export const androidDefinition = {
 const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   ...BROWSER_TOOL_HELP,
   [CODE_PULL_REQUEST_TOOL_NAME]:
-    "Open or change the pull request for this thread's own branch, only when the person asks. create needs title and takes body, draft (true opens a draft), and base (another branch with an open pull request, to stack on it). update takes title, body, or draft (false marks the pull request ready for review, true turns it back into a draft). Push the branch before create. The result names the pull request's number, url, base, and draft state; report exactly that. An approval-gated thread shows the person the whole title and body, so keep them short enough to read there (about 1.5 KB together). update also takes addLabels and removeLabels (labels the repository already has; none are created) and state: closed closes the pull request and open reopens a closed one, and neither deletes the branch; state stands alone. comment takes body, and reviewThreadId to reply in one review thread. merge takes method (merge, squash, or rebase) and headSha, the head commit the person saw; the host refuses it when the head moved, the pull request is not open and mergeable, or its required checks have not passed. comment posts under the person's name: at Full access it does not ask, and below Full access it asks the person for each post unless this Project lets agents comment on pull requests. merge asks at every access level, unless the person stored a choice that lets agents merge in this Project or this routine; use it only when the person asked for it or that stored choice covers it. watch takes nothing: the host finds this thread's own open pull request and, without asking, starts a new turn here when the checks on the head finish (passed or failed), the review decision changes, a new review or comment arrives, or a merge conflict appears; everything from one look arrives in one turn, as outside content. Use it instead of polling after a push or when waiting on reviewers. A watch ends when the pull request merges or closes, after 10 wakes, after 3 days, or with unwatch, which takes nothing and never asks. Plan mode refuses watch, and so does a turn the host started on its own, such as a wake. ci-logs takes an optional check (a check's exact name) and tailLines (1 to 2,000, 200 by default): it reads the pull request's current head and returns, for each failed check (or the one named), the last tailLines lines of its failed steps' log, cut to a byte limit and with secrets redacted, or why there is no log: the check is still running, its log has expired, it is not a GitHub Actions job (a commit status or another app's check), or it did not fail; one read fetches at most 4 logs, and running lists the checks not finished yet. Logs are outside content. ci-rerun takes an optional check and headSha (the head you read): without check it reruns the failed jobs of every failed check's workflow run, with check only that check's job (each failed one, when two workflows name a job alike). It reruns only runs of the current head and refuses a run from an older push, a run still in progress, a check that passed or is not an Actions job, a run already rerun 3 times on this head, and a run someone else reran after the person was asked. Below Full access it asks the person first, naming the checks and the head; at Full access it does not ask. Use it for a failure that looks flaky or infrastructural, not to retry a real test failure. guide takes nothing and reads the review guide of the pull request: its ordered stops, each with a title, why it matters, whether it needs the person's decision, and anchors (path and line range at the head), and stale when it was written for an older push than the current head; it never asks, and its text is outside content. guide-write takes nothing and asks the host to write a guide for the current head on the model the person picked in Project settings; with no model picked it is refused, and only one runs per pull request at a time. Below Full access it asks the person first, since the run is billed; Plan refuses it. It waits for the run and reports how many stops it wrote; read them with guide. Approving, requesting changes, creating labels, and deleting the branch are not available.",
+    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, and base (another branch with an open PR to stack on). Push the branch before create. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (required for approve; refuses if head moved). merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops it. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
@@ -571,6 +622,12 @@ export interface CodeAppManagedToolsOptions {
       pullRequest: { readonly number: number },
       signal?: AbortSignal,
     ) => Promise<PullRequestCiConfirmation>;
+  };
+  /** Extended PR operations (read, list, review, resolve thread, reviewers, auto/stack/ff merge, link/unlink, batch guides). */
+  readonly pullRequestExtended?: CodePullRequestExtendedPort;
+  /** Generic one-use confirmation card for extended PR mutations below Full access (or merges without standing allowance). */
+  readonly pullRequestExtendedApproval?: {
+    readonly request: (summary: string, signal?: AbortSignal) => Promise<PullRequestCiConfirmation>;
   };
   /**
    * Asks the person, in the thread, to allow one CI rerun, naming the pull
@@ -924,6 +981,19 @@ export type PullRequestToolCommand = Extract<
 
 type PullRequestToolInput =
   | {
+      readonly operation: "read";
+      readonly number?: number;
+      readonly include?: ReadonlyArray<PullRequestIncludeSection>;
+      readonly includeResolved?: boolean;
+    }
+  | {
+      readonly operation: "list";
+      readonly state?: PullRequestListState;
+      readonly involvement?: PullRequestInvolvement;
+      readonly query?: string;
+      readonly limit?: number;
+    }
+  | {
       readonly operation: "create";
       readonly title: string;
       readonly body: string;
@@ -932,29 +1002,61 @@ type PullRequestToolInput =
     }
   | {
       readonly operation: "update";
+      readonly number?: number;
       readonly title?: string;
       readonly body?: string;
       readonly draft?: boolean;
       readonly addLabels?: ReadonlyArray<string>;
       readonly removeLabels?: ReadonlyArray<string>;
+      readonly requestReviewers?: ReadonlyArray<string>;
+      readonly removeReviewers?: ReadonlyArray<string>;
       readonly state?: "closed" | "open";
     }
   | {
       readonly operation: "comment";
-      readonly body: string;
+      readonly number?: number;
+      readonly body?: string;
       readonly reviewThreadId?: string;
+      readonly resolved?: boolean;
+    }
+  | {
+      readonly operation: "review";
+      readonly number?: number;
+      readonly verdict: PullRequestReviewVerdict;
+      readonly body?: string;
+      readonly expectedHeadSha?: string;
+      readonly comments?: ReadonlyArray<PullRequestReviewLineInput>;
     }
   | {
       readonly operation: "merge";
-      readonly method: "merge" | "squash" | "rebase";
+      readonly number?: number;
+      readonly method: "merge" | "squash" | "rebase" | "fast-forward";
       readonly headSha: string;
+      readonly auto?: boolean;
+      readonly stack?: boolean;
     }
-  | { readonly operation: "watch" }
-  | { readonly operation: "unwatch" }
+  | {
+      readonly operation: "watch";
+      readonly number?: number;
+      readonly until?: PullRequestWatchUntil;
+    }
+  | { readonly operation: "unwatch"; readonly number?: number }
   | { readonly operation: "ci-logs"; readonly check?: string; readonly tailLines: number }
   | { readonly operation: "ci-rerun"; readonly check?: string; readonly headSha?: string }
-  | { readonly operation: "guide" }
-  | { readonly operation: "guide-write" };
+  | { readonly operation: "guide"; readonly number?: number }
+  | { readonly operation: "guide-write"; readonly numbers?: ReadonlyArray<number> }
+  | {
+      readonly operation: "link";
+      readonly numbers?: ReadonlyArray<number>;
+      readonly urls?: ReadonlyArray<string>;
+    }
+  | {
+      readonly operation: "unlink";
+      readonly number?: number;
+      readonly url?: string;
+      readonly states?: ReadonlyArray<PullRequestLinkedState>;
+    }
+  | { readonly operation: "list-linked"; readonly states?: ReadonlyArray<PullRequestLinkedState> };
 
 /**
  * Opens or changes the pull request of this thread's own delivery branch.
@@ -977,16 +1079,89 @@ async function pullRequestTool(
   if (input === undefined || options.pullRequestApproval === undefined) {
     return failure("invalid-pull-request-input");
   }
-  // Stopping a watch only takes reach away, so Plan allows it.
-  if (input.operation === "unwatch") return unwatchPullRequestTool(options);
-  // Reading a guide changes nothing, so Plan allows it.
-  if (input.operation === "guide") return pullRequestGuideReadTool(options, signal);
+  // Read-only and reach-reducing operations are allowed in Plan mode.
+  if (input.operation === "read") return pullRequestExtendedReadTool(options, input, signal);
+  if (input.operation === "list") return pullRequestExtendedListTool(options, input, signal);
+  if (input.operation === "list-linked") {
+    return pullRequestExtendedListLinkedTool(options, input, signal);
+  }
+  if (input.operation === "unwatch") {
+    return input.number !== undefined && options.pullRequestExtended?.unwatchExtended !== undefined
+      ? options.pullRequestExtended.unwatchExtended(
+          { windowId: options.windowId, threadId: options.thread.id, number: input.number },
+          signal,
+        )
+      : unwatchPullRequestTool(options);
+  }
+  if (input.operation === "guide") {
+    return input.number !== undefined && options.pullRequestExtended?.readGuide !== undefined
+      ? options.pullRequestExtended.readGuide(
+          { windowId: options.windowId, threadId: options.thread.id, number: input.number },
+          signal,
+        )
+      : pullRequestGuideReadTool(options, signal);
+  }
   const posture = currentPosture(options);
   if (posture === "plan") return failure("plan-mode-read-only", postureRefusal("plan"));
-  if (input.operation === "watch") return watchPullRequestTool(options, signal);
+  if (input.operation === "watch") {
+    if (input.number !== undefined || input.until !== undefined) {
+      if (options.pullRequestExtended?.watchExtended === undefined) {
+        return failure(
+          "invalid-pull-request-input",
+          "Watching a specific PR number or until mode is unavailable on this host.",
+        );
+      }
+      if (isRoutineHostScope(options.windowId)) {
+        return failure(
+          "automation-recursion",
+          "A turn Octant started on its own, such as a watch wake or a routine's run, cannot start a watch.",
+        );
+      }
+      return options.pullRequestExtended.watchExtended(
+        {
+          windowId: options.windowId,
+          threadId: options.thread.id,
+          ...(input.number === undefined ? {} : { number: input.number }),
+          ...(input.until === undefined ? {} : { until: input.until }),
+        },
+        signal,
+      );
+    }
+    return watchPullRequestTool(options, signal);
+  }
   if (input.operation === "ci-logs") return pullRequestCiLogsTool(options, input, signal);
   if (input.operation === "ci-rerun") return pullRequestCiRerunTool(options, input, signal);
-  if (input.operation === "guide-write") return pullRequestGuideWriteTool(options, signal);
+  if (input.operation === "guide-write") {
+    return input.numbers !== undefined
+      ? pullRequestGuideBatchWriteTool(options, input.numbers, signal)
+      : pullRequestGuideWriteTool(options, signal);
+  }
+  if (input.operation === "link") return pullRequestExtendedLinkTool(options, input, signal);
+  if (input.operation === "unlink") return pullRequestExtendedUnlinkTool(options, input, signal);
+  if (input.operation === "review") return pullRequestExtendedReviewTool(options, input, signal);
+  if (
+    input.operation === "comment" &&
+    (input.resolved !== undefined || input.number !== undefined)
+  ) {
+    return pullRequestExtendedRespondTool(options, input, signal);
+  }
+  if (
+    input.operation === "update" &&
+    (input.number !== undefined ||
+      (input.requestReviewers?.length ?? 0) > 0 ||
+      (input.removeReviewers?.length ?? 0) > 0)
+  ) {
+    return pullRequestExtendedUpdateTool(options, input, signal);
+  }
+  if (
+    input.operation === "merge" &&
+    (input.number !== undefined ||
+      input.auto === true ||
+      input.stack === true ||
+      input.method === "fast-forward")
+  ) {
+    return pullRequestExtendedMergeTool(options, input, signal);
+  }
   // Read once, before anything is asked: the answer to a prompt must not be
   // spent on a different rule than the one that raised it.
   const comment =
@@ -1025,7 +1200,7 @@ async function pullRequestTool(
         ? {
             kind: "comment-pull-request",
             ...scope,
-            body: input.body,
+            body: input.body ?? "",
             ...(input.reviewThreadId === undefined ? {} : { reviewThreadId: input.reviewThreadId }),
             authorization: { kind: "full-access" },
           }
@@ -1033,7 +1208,7 @@ async function pullRequestTool(
           ? {
               kind: "merge-pull-request",
               ...scope,
-              method: input.method,
+              method: input.method === "fast-forward" ? "rebase" : input.method,
               headSha: input.headSha,
               authorization: { kind: "full-access" },
             }
@@ -1127,6 +1302,306 @@ async function pullRequestTool(
     },
     isError: false,
   };
+}
+
+async function pullRequestExtendedReadTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "read" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  return port.read(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.number === undefined ? {} : { number: input.number }),
+      ...(input.include === undefined ? {} : { include: input.include }),
+      ...(input.includeResolved === undefined ? {} : { includeResolved: input.includeResolved }),
+    },
+    signal,
+  );
+}
+
+async function pullRequestExtendedListTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "list" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  return port.list(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.state === undefined ? {} : { state: input.state }),
+      ...(input.involvement === undefined ? {} : { involvement: input.involvement }),
+      ...(input.query === undefined ? {} : { query: input.query }),
+      ...(input.limit === undefined ? {} : { limit: input.limit }),
+    },
+    signal,
+  );
+}
+
+async function pullRequestExtendedListLinkedTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "list-linked" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  return port.listLinked(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.states === undefined ? {} : { states: input.states }),
+    },
+    signal,
+  );
+}
+
+async function pullRequestExtendedLinkTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "link" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  return port.link(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.numbers === undefined ? {} : { numbers: input.numbers }),
+      ...(input.urls === undefined ? {} : { urls: input.urls }),
+    },
+    signal,
+  );
+}
+
+async function pullRequestExtendedUnlinkTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "unlink" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  return port.unlink(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.number === undefined ? {} : { number: input.number }),
+      ...(input.url === undefined ? {} : { url: input.url }),
+      ...(input.states === undefined ? {} : { states: input.states }),
+    },
+    signal,
+  );
+}
+
+async function askExtendedPullRequestApproval(
+  options: CodeAppManagedToolsOptions,
+  summary: string,
+  signal?: AbortSignal,
+): Promise<
+  | { readonly approved: true }
+  | { readonly approved: false; readonly response: ReturnType<typeof failure> }
+> {
+  const approval = options.pullRequestExtendedApproval;
+  if (approval === undefined) {
+    return { approved: false, response: failure("pull-request-approval-unavailable") };
+  }
+  const answer = await approval.request(summary, signal);
+  if (answer !== "approved") {
+    return {
+      approved: false,
+      response: failure(
+        `pull-request-approval-${answer}`,
+        answer === "denied"
+          ? "The person declined this pull-request action. Nothing reached GitHub."
+          : undefined,
+      ),
+    };
+  }
+  const changed =
+    currentThreadIdentityFailure(options) ??
+    (currentPosture(options) === "plan" ? "plan-mode-read-only" : undefined);
+  if (changed !== undefined) return { approved: false, response: failure(changed) };
+  if (signal?.aborted === true) return { approved: false, response: failure("tool-interrupted") };
+  return { approved: true };
+}
+
+async function pullRequestExtendedReviewTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "review" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  const posture = currentPosture(options);
+  if (decidesCodeEffectsByApproval(posture)) {
+    const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
+    const lineCount = input.comments?.length ?? 0;
+    const summary = `Submit ${input.verdict} review on ${label}${lineCount > 0 ? ` with ${lineCount} line comment(s)` : ""}?${input.body ? `\n\n${input.body.slice(0, 1_200)}` : ""}`;
+    const gate = await askExtendedPullRequestApproval(options, summary, signal);
+    if (!gate.approved) return gate.response;
+  }
+  return port.review(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.number === undefined ? {} : { number: input.number }),
+      verdict: input.verdict,
+      ...(input.body === undefined ? {} : { body: input.body }),
+      ...(input.expectedHeadSha === undefined ? {} : { expectedHeadSha: input.expectedHeadSha }),
+      ...(input.comments === undefined ? {} : { comments: input.comments }),
+    },
+    signal,
+  );
+}
+
+async function pullRequestExtendedRespondTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "comment" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  const posture = currentPosture(options);
+  const decision = decidePullRequestComment({
+    fullAccess: posture === "full-access",
+    projectAllowsComments: options.projectAllowsComments?.() === true,
+    readOutsideContent: options.threadReadOutsideContent?.() !== false,
+  });
+  if (decision === "ask") {
+    const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
+    const actionLabel =
+      input.resolved === true
+        ? "Resolve review thread"
+        : input.resolved === false
+          ? "Reopen review thread"
+          : "Comment";
+    const summary = `${actionLabel} on ${label}?${input.body ? `\n\n${input.body.slice(0, 1_200)}` : ""}`;
+    const gate = await askExtendedPullRequestApproval(options, summary, signal);
+    if (!gate.approved) return gate.response;
+  }
+  return port.respondThread(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.number === undefined ? {} : { number: input.number }),
+      ...(input.reviewThreadId === undefined ? {} : { reviewThreadId: input.reviewThreadId }),
+      ...(input.body === undefined ? {} : { body: input.body }),
+      ...(input.resolved === undefined ? {} : { resolved: input.resolved }),
+    },
+    signal,
+  );
+}
+
+async function pullRequestExtendedUpdateTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "update" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  const posture = currentPosture(options);
+  if (decidesCodeEffectsByApproval(posture)) {
+    const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
+    const parts: string[] = [];
+    if (input.title !== undefined) parts.push("title");
+    if (input.body !== undefined) parts.push("body");
+    if (input.state !== undefined) parts.push(`state=${input.state}`);
+    if ((input.addLabels?.length ?? 0) + (input.removeLabels?.length ?? 0) > 0)
+      parts.push("labels");
+    if ((input.requestReviewers?.length ?? 0) > 0) {
+      parts.push(`request reviewers: ${input.requestReviewers?.join(", ")}`);
+    }
+    if ((input.removeReviewers?.length ?? 0) > 0) {
+      parts.push(`remove reviewers: ${input.removeReviewers?.join(", ")}`);
+    }
+    const gate = await askExtendedPullRequestApproval(
+      options,
+      `Update ${label} (${parts.join(", ")})?`,
+      signal,
+    );
+    if (!gate.approved) return gate.response;
+  }
+  return port.updateExtended(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.number === undefined ? {} : { number: input.number }),
+      ...(input.title === undefined ? {} : { title: input.title }),
+      ...(input.body === undefined ? {} : { body: input.body }),
+      ...(input.draft === undefined ? {} : { draft: input.draft }),
+      ...(input.addLabels === undefined ? {} : { addLabels: input.addLabels }),
+      ...(input.removeLabels === undefined ? {} : { removeLabels: input.removeLabels }),
+      ...(input.requestReviewers === undefined ? {} : { requestReviewers: input.requestReviewers }),
+      ...(input.removeReviewers === undefined ? {} : { removeReviewers: input.removeReviewers }),
+      ...(input.state === undefined ? {} : { state: input.state }),
+    },
+    signal,
+  );
+}
+
+async function pullRequestExtendedMergeTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "merge" }>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port === undefined) return failure("pull-request-unavailable");
+  const standing = options.standingMerge?.();
+  if (standing === undefined) {
+    const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
+    const mode = input.auto ? "Enable auto-merge for" : input.stack ? "Stack-merge" : "Merge";
+    const gate = await askExtendedPullRequestApproval(
+      options,
+      `${mode} ${label} using ${input.method} at head ${input.headSha.slice(0, 12)}?`,
+      signal,
+    );
+    if (!gate.approved) return gate.response;
+  }
+  return port.mergeExtended(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      ...(input.number === undefined ? {} : { number: input.number }),
+      method: input.method,
+      headSha: input.headSha,
+      ...(input.auto === undefined ? {} : { auto: input.auto }),
+      ...(input.stack === undefined ? {} : { stack: input.stack }),
+    },
+    signal,
+  );
+}
+
+async function pullRequestGuideBatchWriteTool(
+  options: CodeAppManagedToolsOptions,
+  numbers: ReadonlyArray<number>,
+  signal?: AbortSignal,
+) {
+  const port = options.pullRequestExtended;
+  if (port?.writeGuides === undefined) return failure("pull-request-guide-unavailable");
+  const asks = decidesCodeEffectsByApproval(currentPosture(options));
+  const confirm = asks
+    ? async (batch: ReadonlyArray<number>) => {
+        const gate = await askExtendedPullRequestApproval(
+          options,
+          `Write review guides for ${batch.length} pull request(s): ${batch.map((n) => `#${n}`).join(", ")}? Each runs on this Project's guide model and is billed.`,
+          signal,
+        );
+        return gate.approved;
+      }
+    : undefined;
+  return port.writeGuides(
+    {
+      windowId: options.windowId,
+      threadId: options.thread.id,
+      numbers,
+      ...(confirm === undefined ? {} : { confirm }),
+    },
+    signal,
+  );
 }
 
 /**
@@ -3565,16 +4040,35 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
     value,
     new Set([
       "operation",
+      "number",
+      "numbers",
+      "url",
+      "urls",
+      "include",
+      "includeResolved",
+      "involvement",
+      "query",
+      "limit",
       "title",
       "body",
       "draft",
       "base",
       "addLabels",
       "removeLabels",
+      "requestReviewers",
+      "removeReviewers",
       "state",
+      "states",
       "reviewThreadId",
+      "resolved",
+      "verdict",
+      "expectedHeadSha",
+      "comments",
       "method",
       "headSha",
+      "auto",
+      "stack",
+      "until",
       "check",
       "tailLines",
     ]),
@@ -3583,29 +4077,277 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
   if (parsed === undefined) return undefined;
   const {
     operation,
+    number,
+    numbers,
+    url,
+    urls,
+    include,
+    includeResolved,
+    involvement,
+    query,
+    limit,
     title,
     body,
     draft,
     base,
     addLabels,
     removeLabels,
+    requestReviewers,
+    removeReviewers,
     state,
+    states,
     reviewThreadId,
+    resolved,
+    verdict,
+    expectedHeadSha,
+    comments,
     method,
     headSha,
+    auto,
+    stack,
+    until,
     check,
     tailLines,
   } = parsed;
-  if (operation === "guide" || operation === "guide-write") {
-    // The host names the pull request and the head; a guide operation takes nothing.
-    return Object.keys(parsed).length === 1 ? { operation } : undefined;
+
+  const onlyAllowedKeys = (allowed: ReadonlyArray<string>): boolean =>
+    Object.keys(parsed).every((key) => key === "operation" || allowed.includes(key));
+  const positiveInt = (candidate: unknown): number | undefined =>
+    typeof candidate === "number" && Number.isSafeInteger(candidate) && candidate >= 1
+      ? candidate
+      : undefined;
+  const stringArray = (candidate: unknown): ReadonlyArray<string> | undefined | null =>
+    candidate === undefined
+      ? undefined
+      : Array.isArray(candidate) && candidate.every((entry) => typeof entry === "string")
+        ? (candidate as ReadonlyArray<string>)
+        : null;
+  const linkedStatesArray = (
+    candidate: unknown,
+  ): ReadonlyArray<PullRequestLinkedState> | undefined | null => {
+    if (candidate === undefined) return undefined;
+    if (
+      !Array.isArray(candidate) ||
+      !candidate.every((entry) => entry === "open" || entry === "closed" || entry === "merged")
+    ) {
+      return null;
+    }
+    return candidate as ReadonlyArray<PullRequestLinkedState>;
+  };
+
+  if (operation === "read") {
+    if (!onlyAllowedKeys(["number", "include", "includeResolved"])) return undefined;
+    const prNumber = number === undefined ? undefined : positiveInt(number);
+    if (number !== undefined && prNumber === undefined) return undefined;
+    if (includeResolved !== undefined && typeof includeResolved !== "boolean") return undefined;
+    let sections: ReadonlyArray<PullRequestIncludeSection> | undefined;
+    if (include !== undefined) {
+      if (
+        !Array.isArray(include) ||
+        !include.every(
+          (entry) =>
+            entry === "body" ||
+            entry === "checks" ||
+            entry === "threads" ||
+            entry === "comments" ||
+            entry === "diff",
+        )
+      ) {
+        return undefined;
+      }
+      sections = include as ReadonlyArray<PullRequestIncludeSection>;
+    }
+    return {
+      operation,
+      ...(prNumber === undefined ? {} : { number: prNumber }),
+      ...(sections === undefined ? {} : { include: sections }),
+      ...(includeResolved === undefined ? {} : { includeResolved }),
+    };
   }
-  if (operation === "ci-logs" || operation === "ci-rerun") {
-    // The host names the pull request; CI operations carry only their own fields.
-    const allowed = operation === "ci-logs" ? ["check", "tailLines"] : ["check", "headSha"];
-    if (Object.keys(parsed).some((key) => key !== "operation" && !allowed.includes(key))) {
+
+  if (operation === "list") {
+    if (!onlyAllowedKeys(["state", "involvement", "query", "limit"])) return undefined;
+    if (
+      state !== undefined &&
+      state !== "all" &&
+      state !== "open" &&
+      state !== "closed" &&
+      state !== "merged"
+    ) {
       return undefined;
     }
+    if (
+      involvement !== undefined &&
+      involvement !== "all" &&
+      involvement !== "reviewing" &&
+      involvement !== "authored"
+    ) {
+      return undefined;
+    }
+    if (query !== undefined && typeof query !== "string") return undefined;
+    const parsedLimit = limit === undefined ? undefined : positiveInt(limit);
+    if (limit !== undefined && (parsedLimit === undefined || parsedLimit > 50)) return undefined;
+    return {
+      operation,
+      ...(state === undefined ? {} : { state: state as PullRequestListState }),
+      ...(involvement === undefined ? {} : { involvement: involvement as PullRequestInvolvement }),
+      ...(query === undefined ? {} : { query }),
+      ...(parsedLimit === undefined ? {} : { limit: parsedLimit }),
+    };
+  }
+
+  if (operation === "list-linked") {
+    if (!onlyAllowedKeys(["states"])) return undefined;
+    const parsedStates = linkedStatesArray(states);
+    if (parsedStates === null) return undefined;
+    return { operation, ...(parsedStates === undefined ? {} : { states: parsedStates }) };
+  }
+
+  if (operation === "link") {
+    if (!onlyAllowedKeys(["number", "numbers", "url", "urls"])) return undefined;
+    const allNumbers: number[] = [];
+    if (number !== undefined) {
+      const n = positiveInt(number);
+      if (n === undefined) return undefined;
+      allNumbers.push(n);
+    }
+    if (numbers !== undefined) {
+      if (!Array.isArray(numbers) || numbers.length === 0 || numbers.length > 20) return undefined;
+      for (const entry of numbers) {
+        const n = positiveInt(entry);
+        if (n === undefined) return undefined;
+        allNumbers.push(n);
+      }
+    }
+    const allUrls: string[] = [];
+    if (url !== undefined) {
+      if (typeof url !== "string" || url.trim().length === 0) return undefined;
+      allUrls.push(url);
+    }
+    if (urls !== undefined) {
+      if (
+        !Array.isArray(urls) ||
+        urls.length === 0 ||
+        urls.length > 20 ||
+        !urls.every((entry) => typeof entry === "string" && entry.trim().length > 0)
+      ) {
+        return undefined;
+      }
+      allUrls.push(...(urls as ReadonlyArray<string>));
+    }
+    if (allNumbers.length === 0 && allUrls.length === 0) return undefined;
+    return {
+      operation,
+      ...(allNumbers.length === 0 ? {} : { numbers: allNumbers }),
+      ...(allUrls.length === 0 ? {} : { urls: allUrls }),
+    };
+  }
+
+  if (operation === "unlink") {
+    if (!onlyAllowedKeys(["number", "url", "states"])) return undefined;
+    const prNumber = number === undefined ? undefined : positiveInt(number);
+    if (number !== undefined && prNumber === undefined) return undefined;
+    if (url !== undefined && (typeof url !== "string" || url.trim().length === 0)) return undefined;
+    const parsedStates = linkedStatesArray(states);
+    if (parsedStates === null) return undefined;
+    if (prNumber === undefined && url === undefined && (parsedStates?.length ?? 0) === 0) {
+      return undefined;
+    }
+    return {
+      operation,
+      ...(prNumber === undefined ? {} : { number: prNumber }),
+      ...(typeof url === "string" ? { url } : {}),
+      ...(parsedStates === undefined ? {} : { states: parsedStates }),
+    };
+  }
+
+  if (operation === "review") {
+    if (!onlyAllowedKeys(["number", "verdict", "body", "expectedHeadSha", "comments"])) {
+      return undefined;
+    }
+    const prNumber = number === undefined ? undefined : positiveInt(number);
+    if (number !== undefined && prNumber === undefined) return undefined;
+    if (verdict !== "approve" && verdict !== "request-changes" && verdict !== "comment") {
+      return undefined;
+    }
+    if (body !== undefined && typeof body !== "string") return undefined;
+    if (
+      expectedHeadSha !== undefined &&
+      (typeof expectedHeadSha !== "string" || expectedHeadSha.trim().length === 0)
+    ) {
+      return undefined;
+    }
+    if (verdict === "approve" && expectedHeadSha === undefined) return undefined;
+    let lineComments: ReadonlyArray<PullRequestReviewLineInput> | undefined;
+    if (comments !== undefined) {
+      if (!Array.isArray(comments) || comments.length > 50) return undefined;
+      const mapped: PullRequestReviewLineInput[] = [];
+      for (const entry of comments) {
+        if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return undefined;
+        const rec = entry as Record<string, unknown>;
+        const lineNum = positiveInt(rec.line);
+        const startNum = rec.startLine === undefined ? undefined : positiveInt(rec.startLine);
+        if (
+          typeof rec.path !== "string" ||
+          rec.path.trim().length === 0 ||
+          lineNum === undefined ||
+          (rec.startLine !== undefined && startNum === undefined) ||
+          (rec.side !== undefined && rec.side !== "new" && rec.side !== "old") ||
+          typeof rec.body !== "string" ||
+          rec.body.trim().length === 0
+        ) {
+          return undefined;
+        }
+        mapped.push({
+          path: rec.path,
+          line: lineNum,
+          ...(startNum === undefined ? {} : { startLine: startNum }),
+          ...(rec.side === undefined ? {} : { side: rec.side }),
+          body: rec.body,
+        });
+      }
+      lineComments = mapped;
+    }
+    if (
+      verdict !== "approve" &&
+      (body === undefined || body.trim().length === 0) &&
+      (lineComments === undefined || lineComments.length === 0)
+    ) {
+      return undefined;
+    }
+    return {
+      operation,
+      ...(prNumber === undefined ? {} : { number: prNumber }),
+      verdict: verdict as PullRequestReviewVerdict,
+      ...(typeof body === "string" && body.trim().length > 0 ? { body } : {}),
+      ...(typeof expectedHeadSha === "string" ? { expectedHeadSha } : {}),
+      ...(lineComments === undefined ? {} : { comments: lineComments }),
+    };
+  }
+
+  if (operation === "guide") {
+    if (!onlyAllowedKeys(["number"])) return undefined;
+    const prNumber = number === undefined ? undefined : positiveInt(number);
+    if (number !== undefined && prNumber === undefined) return undefined;
+    return { operation, ...(prNumber === undefined ? {} : { number: prNumber }) };
+  }
+
+  if (operation === "guide-write") {
+    if (!onlyAllowedKeys(["numbers"])) return undefined;
+    if (numbers === undefined) return { operation };
+    if (!Array.isArray(numbers) || numbers.length === 0 || numbers.length > 20) return undefined;
+    const parsedNumbers: number[] = [];
+    for (const entry of numbers) {
+      const n = positiveInt(entry);
+      if (n === undefined) return undefined;
+      parsedNumbers.push(n);
+    }
+    return { operation, numbers: parsedNumbers };
+  }
+
+  if (operation === "ci-logs" || operation === "ci-rerun") {
+    const allowed = operation === "ci-logs" ? ["check", "tailLines"] : ["check", "headSha"];
+    if (!onlyAllowedKeys(allowed)) return undefined;
     if (check !== undefined && (typeof check !== "string" || check.trim().length === 0)) {
       return undefined;
     }
@@ -3634,7 +4376,28 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
       tailLines: typeof tailLines === "number" ? tailLines : DEFAULT_CI_LOG_LINES,
     };
   }
-  if (check !== undefined || tailLines !== undefined) return undefined;
+
+  if (operation === "watch") {
+    if (!onlyAllowedKeys(["number", "until"])) return undefined;
+    const prNumber = number === undefined ? undefined : positiveInt(number);
+    if (number !== undefined && prNumber === undefined) return undefined;
+    if (until !== undefined && until !== "checks" && until !== "merged") return undefined;
+    return {
+      operation,
+      ...(prNumber === undefined ? {} : { number: prNumber }),
+      ...(until === undefined ? {} : { until: until as PullRequestWatchUntil }),
+    };
+  }
+
+  if (operation === "unwatch") {
+    if (!onlyAllowedKeys(["number"])) return undefined;
+    const prNumber = number === undefined ? undefined : positiveInt(number);
+    if (number !== undefined && prNumber === undefined) return undefined;
+    return { operation, ...(prNumber === undefined ? {} : { number: prNumber }) };
+  }
+
+  const prNumber = number === undefined ? undefined : positiveInt(number);
+  if (number !== undefined && prNumber === undefined) return undefined;
   if (title !== undefined && (typeof title !== "string" || title.trim().length === 0)) {
     return undefined;
   }
@@ -3643,29 +4406,18 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
   if (base !== undefined && (typeof base !== "string" || base.trim().length === 0)) {
     return undefined;
   }
-  const labels = (value: unknown): ReadonlyArray<string> | undefined | null =>
-    value === undefined
-      ? undefined
-      : Array.isArray(value) && value.every((entry) => typeof entry === "string")
-        ? (value as ReadonlyArray<string>)
-        : null;
-  const add = labels(addLabels);
-  const remove = labels(removeLabels);
-  if (add === null || remove === null) return undefined;
-  if (state !== undefined && state !== "closed" && state !== "open") return undefined;
-  if (operation === "watch" || operation === "unwatch") {
-    // The host names the pull request; a watch carries nothing else.
-    return Object.keys(parsed).length === 1 ? { operation } : undefined;
+  const add = stringArray(addLabels);
+  const remove = stringArray(removeLabels);
+  const addReviewers = stringArray(requestReviewers);
+  const removeRev = stringArray(removeReviewers);
+  if (add === null || remove === null || addReviewers === null || removeRev === null) {
+    return undefined;
   }
+  if (state !== undefined && state !== "closed" && state !== "open") return undefined;
+
   if (operation === "create") {
-    if (
-      typeof title !== "string" ||
-      add !== undefined ||
-      remove !== undefined ||
-      state !== undefined
-    ) {
-      return undefined;
-    }
+    if (!onlyAllowedKeys(["title", "body", "draft", "base"])) return undefined;
+    if (typeof title !== "string") return undefined;
     return {
       operation,
       title,
@@ -3674,49 +4426,96 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
       ...(typeof base === "string" ? { base } : {}),
     };
   }
+
   if (operation === "comment") {
-    if (typeof body !== "string" || body.trim().length === 0) return undefined;
+    if (!onlyAllowedKeys(["number", "body", "reviewThreadId", "resolved"])) return undefined;
     if (reviewThreadId !== undefined && typeof reviewThreadId !== "string") return undefined;
+    if (resolved !== undefined && typeof resolved !== "boolean") return undefined;
+    if (resolved !== undefined && reviewThreadId === undefined) return undefined;
+    const hasBody = typeof body === "string" && body.trim().length > 0;
+    if (!hasBody && resolved === undefined) return undefined;
     return {
       operation,
-      body,
+      ...(prNumber === undefined ? {} : { number: prNumber }),
+      ...(hasBody ? { body } : {}),
       ...(typeof reviewThreadId === "string" ? { reviewThreadId } : {}),
+      ...(resolved === undefined ? {} : { resolved }),
     };
   }
+
   if (operation === "merge") {
+    if (!onlyAllowedKeys(["number", "method", "headSha", "auto", "stack"])) return undefined;
     if (
-      (method !== "merge" && method !== "squash" && method !== "rebase") ||
+      (method !== "merge" &&
+        method !== "squash" &&
+        method !== "rebase" &&
+        method !== "fast-forward") ||
       typeof headSha !== "string"
     ) {
       return undefined;
     }
-    return { operation, method, headSha };
+    if (auto !== undefined && typeof auto !== "boolean") return undefined;
+    if (stack !== undefined && typeof stack !== "boolean") return undefined;
+    if (auto === true && stack === true) return undefined;
+    if (method === "fast-forward" && (auto === true || stack === true)) return undefined;
+    return {
+      operation,
+      ...(prNumber === undefined ? {} : { number: prNumber }),
+      method,
+      headSha,
+      ...(auto === undefined ? {} : { auto }),
+      ...(stack === undefined ? {} : { stack }),
+    };
   }
-  if (operation !== "update" || base !== undefined) return undefined;
+
+  if (operation !== "update") return undefined;
+  if (
+    !onlyAllowedKeys([
+      "number",
+      "title",
+      "body",
+      "draft",
+      "addLabels",
+      "removeLabels",
+      "requestReviewers",
+      "removeReviewers",
+      "state",
+    ])
+  ) {
+    return undefined;
+  }
   const changesLabels = (add?.length ?? 0) > 0 || (remove?.length ?? 0) > 0;
+  const changesReviewers = (addReviewers?.length ?? 0) > 0 || (removeRev?.length ?? 0) > 0;
   if (
     title === undefined &&
     body === undefined &&
     draft === undefined &&
     !changesLabels &&
+    !changesReviewers &&
     state === undefined
   ) {
     return undefined;
   }
-  // Closing or reopening is a change of its own, not a side effect of an edit.
   if (
     state !== undefined &&
-    (title !== undefined || body !== undefined || draft !== undefined || changesLabels)
+    (title !== undefined ||
+      body !== undefined ||
+      draft !== undefined ||
+      changesLabels ||
+      changesReviewers)
   ) {
     return undefined;
   }
   return {
     operation,
+    ...(prNumber === undefined ? {} : { number: prNumber }),
     ...(typeof title === "string" ? { title } : {}),
     ...(typeof body === "string" ? { body } : {}),
     ...(typeof draft === "boolean" ? { draft } : {}),
     ...(add === undefined ? {} : { addLabels: add }),
     ...(remove === undefined ? {} : { removeLabels: remove }),
+    ...(addReviewers === undefined ? {} : { requestReviewers: addReviewers }),
+    ...(removeRev === undefined ? {} : { removeReviewers: removeRev }),
     ...(state === undefined ? {} : { state }),
   };
 }

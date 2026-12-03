@@ -24,7 +24,13 @@ export type GhIssueStateResult =
   | { readonly status: "read"; readonly open: boolean }
   | Exclude<GhIssueWriteResult, { readonly status: "applied" }>;
 
+export type GhIssueCreateResult =
+  | { readonly status: "created"; readonly number: number; readonly url: string }
+  | Exclude<GhIssueWriteResult, { readonly status: "applied" }>;
+
 const MAX_COMMENT_BYTES = 4 * 1024;
+const MAX_TITLE_BYTES = 512;
+const MAX_BODY_BYTES = 16 * 1024;
 
 /**
  * The host's GitHub issue writes, through its own `gh` login: a comment, and
@@ -95,6 +101,63 @@ export class GhIssueWritePort {
       signal,
     );
     return result.exitCode === 0 ? { status: "applied" } : failure(result);
+  }
+
+  async create(
+    target: {
+      readonly owner: string;
+      readonly repository: string;
+      readonly title: string;
+      readonly body?: string;
+      readonly labels?: ReadonlyArray<string>;
+      readonly assignees?: ReadonlyArray<string>;
+    },
+    signal?: AbortSignal,
+  ): Promise<GhIssueCreateResult> {
+    const repository = `${target.owner}/${target.repository}`;
+    if (!validRepository(repository)) return { status: "refused", reason: "not-found" };
+    const title = target.title.trim();
+    const body = target.body ?? "";
+    if (
+      title.length === 0 ||
+      title.includes("\0") ||
+      Buffer.byteLength(title) > MAX_TITLE_BYTES ||
+      body.includes("\0") ||
+      Buffer.byteLength(body) > MAX_BODY_BYTES
+    ) {
+      return { status: "failed", reason: "unavailable" };
+    }
+    const allowed = await this.#mayWriteIssues(repository, signal);
+    if (allowed !== undefined) return allowed;
+    const args: string[] = [
+      "issue",
+      "create",
+      "--repo",
+      repository,
+      "--title",
+      title,
+      "--body-file",
+      "-",
+    ];
+    for (const label of target.labels ?? []) {
+      const trimmed = label.trim();
+      if (trimmed.length > 0 && !trimmed.includes("\0")) args.push("--label", trimmed);
+    }
+    for (const assignee of target.assignees ?? []) {
+      const trimmed = assignee.trim();
+      if (trimmed.length > 0 && !trimmed.includes("\0")) args.push("--assignee", trimmed);
+    }
+    const result = await this.#run(args, body, signal);
+    if (result.exitCode !== 0) return failure(result);
+    const urlMatch = /https:\/\/github\.com\/[^\s]+\/issues\/(\d+)/i.exec(result.stdout.trim());
+    if (urlMatch?.[0] === undefined || urlMatch[1] === undefined) {
+      return { status: "failed", reason: "unavailable" };
+    }
+    const number = Number(urlMatch[1]);
+    if (!Number.isSafeInteger(number) || number < 1) {
+      return { status: "failed", reason: "unavailable" };
+    }
+    return { status: "created", number, url: urlMatch[0] };
   }
 
   /** Undefined when the login may write the repository's issues; the refusal otherwise. */

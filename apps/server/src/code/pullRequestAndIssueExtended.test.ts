@@ -1,0 +1,493 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  decodeAggregateVersion,
+  decodeCodeCheckoutId,
+  decodeCodeThreadId,
+  decodeProjectId,
+  decodeProviderInstanceId,
+  decodeWindowId,
+  LINEAR_ISSUE_CREATE_OPERATION,
+  type CodeThread,
+} from "@octant/contracts";
+import { GhPullRequestActionPort } from "./ghPullRequestActionPort";
+import { createCodeAppManagedTools, CODE_PULL_REQUEST_TOOL_NAME } from "./codeAppManagedTools";
+import {
+  parseGithubPullRequestUrl,
+  type CodePullRequestExtendedPort,
+} from "./pullRequestExtendedPort";
+import { GhIssueWritePort } from "../github/ghIssueWritePort";
+import { executeLinearIssueOperation } from "../plugins/linear/linearIssueBrowse";
+import { GithubReadToolService, GITHUB_READ_TOOL_NAME } from "../github/githubReadToolService";
+import {
+  LinearReadToolService,
+  LINEAR_READ_TOOL_NAME,
+} from "../plugins/linear/linearReadToolService";
+import { linkedIssueUpdatePort } from "../trackerIssues/agentIssueUpdates";
+
+const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
+
+function makeThread(overrides: Partial<CodeThread> = {}): CodeThread {
+  return {
+    id: decodeCodeThreadId("20000000-0000-4000-8000-000000000001"),
+    projectId: decodeProjectId("30000000-0000-4000-8000-000000000001"),
+    checkoutId: decodeCodeCheckoutId("40000000-0000-4000-8000-000000000001"),
+    repositoryId: "repo-1" as CodeThread["repositoryId"],
+    providerInstanceId: decodeProviderInstanceId("50000000-0000-4000-8000-000000000001"),
+    modelId: "gpt-5" as CodeThread["modelId"],
+    bindingRevisionId: "60000000-0000-4000-8000-000000000001" as CodeThread["bindingRevisionId"],
+    title: "PR & Issue Test",
+    lifecycle: "active",
+    executionPolicy: "full-access",
+    permissionPersistence: "current-session",
+    deliveryTarget: {
+      proposedBaseRepository: "octant/core",
+      proposedBaseBranch: "main",
+      branchIntent: "feat/demo",
+      remoteName: "origin",
+      outcomeKind: "opened-pr",
+      confirmedAt: "2026-11-01T00:00:00.000Z" as CodeThread["createdAt"],
+    },
+    version: decodeAggregateVersion(1),
+    createdAt: "2026-11-01T00:00:00.000Z" as CodeThread["createdAt"],
+    updatedAt: "2026-11-01T00:00:00.000Z" as CodeThread["updatedAt"],
+    ...overrides,
+  };
+}
+
+describe("extended pull-request forge actions", () => {
+  it("resolves and reopens a review thread only after verifying PR ownership", async () => {
+    const calls: Array<readonly string[]> = [];
+    const port = new GhPullRequestActionPort({
+      command: {
+        run: async (args) => {
+          calls.push(args);
+          if (
+            args.includes(
+              "query=query($thread:ID!){node(id:$thread){... on PullRequestReviewThread{pullRequest{number repository{name owner{login}}}}}}",
+            )
+          ) {
+            return {
+              exitCode: 0,
+              stdout: JSON.stringify({
+                data: {
+                  node: {
+                    pullRequest: {
+                      number: 12,
+                      repository: { name: "core", owner: { login: "octant" } },
+                    },
+                  },
+                },
+              }),
+            };
+          }
+          return {
+            exitCode: 0,
+            stdout: JSON.stringify({
+              data: { resolveReviewThread: { thread: { id: "PRRT_1", isResolved: true } } },
+            }),
+          };
+        },
+      },
+    });
+
+    const resolved = await port.resolveReviewThread(
+      { owner: "octant", name: "core", number: 12, threadNodeId: "PRRT_1", resolved: true },
+      new AbortController().signal,
+    );
+    expect(resolved).toEqual({ status: "done" });
+    expect(calls.some((args) => args.some((a) => a.includes("resolveReviewThread")))).toBe(true);
+
+    const wrongPr = await port.resolveReviewThread(
+      { owner: "octant", name: "core", number: 99, threadNodeId: "PRRT_1", resolved: true },
+      new AbortController().signal,
+    );
+    expect(wrongPr).toEqual({ status: "refused", reason: "invalid" });
+  });
+
+  it("fast-forward merges only when the head matches and refuses stale heads", async () => {
+    const sha = "a".repeat(40);
+    const otherSha = "b".repeat(40);
+    const payloads: string[] = [];
+    const port = new GhPullRequestActionPort({
+      command: {
+        run: async (args, opts) => {
+          if (args[0] === "pr" && args[1] === "view") {
+            return {
+              exitCode: 0,
+              stdout: JSON.stringify({
+                state: "OPEN",
+                headRefName: "feat/demo",
+                baseRefName: "main",
+                headRefOid: sha,
+                mergeable: "MERGEABLE",
+              }),
+            };
+          }
+          if (opts?.stdin !== undefined) payloads.push(opts.stdin);
+          return { exitCode: 0, stdout: "{}" };
+        },
+      },
+    });
+
+    expect(
+      await port.fastForwardMerge(
+        { owner: "octant", name: "core", number: 12, headSha: otherSha },
+        new AbortController().signal,
+      ),
+    ).toEqual({ status: "refused", reason: "stale" });
+
+    expect(
+      await port.fastForwardMerge(
+        { owner: "octant", name: "core", number: 12, headSha: sha },
+        new AbortController().signal,
+      ),
+    ).toEqual({ status: "done" });
+    expect(payloads).toEqual([JSON.stringify({ sha, force: false })]);
+  });
+
+  it("parses GitHub pull request URLs and rejects invalid URLs", () => {
+    expect(parseGithubPullRequestUrl("https://github.com/octant/core/pull/42/files")).toEqual({
+      owner: "octant",
+      repository: "core",
+      number: 42,
+      url: "https://github.com/octant/core/pull/42",
+    });
+    expect(parseGithubPullRequestUrl("https://github.com/octant/core/issues/42")).toBeUndefined();
+    expect(parseGithubPullRequestUrl("not-a-url")).toBeUndefined();
+  });
+});
+
+describe("extended octant_pull_request tool operations", () => {
+  function setup(executionPolicy: CodeThread["executionPolicy"] = "full-access") {
+    const t = makeThread({ executionPolicy });
+    const extended: CodePullRequestExtendedPort = {
+      read: vi.fn(async () => ({ result: { status: "read", number: 42 }, isError: false })),
+      list: vi.fn(async () => ({
+        result: { status: "listed", total: 1, pullRequests: [] },
+        isError: false,
+      })),
+      review: vi.fn(async () => ({
+        result: { status: "reviewed", number: 42, verdict: "approve" },
+        isError: false,
+      })),
+      respondThread: vi.fn(async () => ({
+        result: { status: "resolved", number: 42 },
+        isError: false,
+      })),
+      updateExtended: vi.fn(async () => ({
+        result: { status: "updated", number: 42, updated: ["reviewers"] },
+        isError: false,
+      })),
+      mergeExtended: vi.fn(async () => ({
+        result: { status: "auto-merge-enabled", number: 42 },
+        isError: false,
+      })),
+      link: vi.fn(async () => ({ result: { status: "linked", linked: [] }, isError: false })),
+      unlink: vi.fn(async () => ({
+        result: { status: "unlinked", wasLinked: true, unlinked: [] },
+        isError: false,
+      })),
+      listLinked: vi.fn(async () => ({
+        result: { status: "listed", pullRequests: [] },
+        isError: false,
+      })),
+      writeGuides: vi.fn(async () => ({
+        result: { status: "started", results: [] },
+        isError: false,
+      })),
+    };
+    const askExtended = vi.fn(async () => "approved" as const);
+    const tools = createCodeAppManagedTools({
+      windowId,
+      thread: t,
+      readThread: () => t,
+      uuid: () => "70000000-0000-4000-8000-000000000001",
+      executeOperation: vi.fn(),
+      terminal: { read: async () => ({}) as never },
+      pullRequestApproval: { request: vi.fn() },
+      pullRequestExtended: extended,
+      pullRequestExtendedApproval: { request: askExtended },
+    });
+    const run = (input: Record<string, unknown>) =>
+      tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
+    return { run, extended, askExtended };
+  }
+
+  it("admits read, list, and list-linked in Plan mode while refusing mutations", async () => {
+    const { run, extended } = setup("plan");
+    expect(
+      await run({ operation: "read", number: 42, include: ["checks", "threads"] }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "read", number: 42 },
+    });
+    expect(await run({ operation: "list", state: "open", involvement: "reviewing" })).toMatchObject(
+      {
+        isError: false,
+      },
+    );
+    expect(await run({ operation: "list-linked" })).toMatchObject({ isError: false });
+    expect(await run({ operation: "link", numbers: [42] })).toMatchObject({
+      isError: true,
+      result: { error: "plan-mode-read-only" },
+    });
+    expect(extended.link).not.toHaveBeenCalled();
+  });
+
+  it("supports review, thread resolution, reviewer updates, auto/stack/ff merge, link/unlink, and batch guides", async () => {
+    const { run, extended, askExtended } = setup("approval-gated");
+    const sha = "c".repeat(40);
+
+    // Approve without expectedHeadSha is rejected at parse time
+    expect(await run({ operation: "review", verdict: "approve" })).toMatchObject({
+      isError: true,
+      result: { error: "invalid-pull-request-input" },
+    });
+
+    expect(
+      await run({ operation: "review", number: 42, verdict: "approve", expectedHeadSha: sha }),
+    ).toMatchObject({ isError: false });
+    expect(askExtended).toHaveBeenCalledTimes(1);
+
+    expect(
+      await run({
+        operation: "comment",
+        reviewThreadId: "PRRT_1",
+        resolved: true,
+        body: "Fixed in latest commit.",
+      }),
+    ).toMatchObject({ isError: false });
+    expect(extended.respondThread).toHaveBeenCalled();
+
+    expect(
+      await run({ operation: "update", requestReviewers: ["alice", "octant/core-reviewers"] }),
+    ).toMatchObject({ isError: false });
+    expect(extended.updateExtended).toHaveBeenCalled();
+
+    expect(
+      await run({ operation: "merge", method: "squash", headSha: sha, auto: true }),
+    ).toMatchObject({ isError: false });
+    expect(extended.mergeExtended).toHaveBeenCalled();
+
+    expect(
+      await run({ operation: "link", urls: ["https://github.com/octant/core/pull/42"] }),
+    ).toMatchObject({
+      isError: false,
+    });
+    expect(await run({ operation: "unlink", states: ["merged", "closed"] })).toMatchObject({
+      isError: false,
+    });
+    expect(await run({ operation: "guide-write", numbers: [42, 43] })).toMatchObject({
+      isError: false,
+    });
+  });
+});
+
+describe("extended issue creation and linking for GitHub and Linear", () => {
+  it("creates a GitHub issue via GhIssueWritePort and parses the created number and url", async () => {
+    const port = new GhIssueWritePort({
+      command: {
+        run: async (args) => {
+          if (args[0] === "api") {
+            return { exitCode: 0, stdout: JSON.stringify({ push: true }) };
+          }
+          return { exitCode: 0, stdout: "https://github.com/octant/core/issues/88\n" };
+        },
+      },
+    });
+    expect(
+      await port.create({
+        owner: "octant",
+        repository: "core",
+        title: "Track browser upgrade",
+        body: "Details",
+        labels: ["enhancement"],
+      }),
+    ).toEqual({
+      status: "created",
+      number: 88,
+      url: "https://github.com/octant/core/issues/88",
+    });
+  });
+
+  it("creates a Linear issue through LINEAR_ISSUE_CREATE_OPERATION when write scope is present", async () => {
+    const result = await executeLinearIssueOperation(
+      {
+        requestCredential: async (scope: string) =>
+          scope === "oauth"
+            ? { kind: "granted", reference: "cred-1", scopes: ["read", "write"] }
+            : { kind: "unavailable", reason: "none" },
+        fetch: async () =>
+          Response.json(
+            {
+              data: {
+                issueCreate: {
+                  success: true,
+                  issue: {
+                    id: "lin-100",
+                    identifier: "ENG-100",
+                    title: "Add issue tool",
+                    url: "https://linear.app/octant/issue/ENG-100",
+                  },
+                },
+              },
+            },
+            { status: 200 },
+          ),
+      } as never,
+      LINEAR_ISSUE_CREATE_OPERATION,
+      { teamId: "team-1", title: "Add issue tool", description: "Body" },
+    );
+    expect(result).toEqual({
+      kind: "ok",
+      value: {
+        id: "lin-100",
+        identifier: "ENG-100",
+        title: "Add issue tool",
+        url: "https://linear.app/octant/issue/ENG-100",
+      },
+    });
+  });
+
+  it("supports create, link, unlink, and Plan-safe linked listing on octant_github and octant_linear", async () => {
+    const linked: Array<
+      | {
+          readonly forge: "github";
+          readonly owner: string;
+          readonly repository: string;
+          readonly number: number;
+        }
+      | { readonly forge: "linear"; readonly issueId: string; readonly identifier: string }
+    > = [];
+    const issueUpdates = linkedIssueUpdatePort({
+      linked: () => linked,
+      projectAllowsUpdates: () => false,
+      readOutsideContent: () => false,
+      ask: async () => "approved",
+      allowUnlinked: true,
+      writes: {
+        agentSetState: async () => ({ status: "applied" }),
+        agentComment: async () => ({ status: "applied" }),
+        agentCreateGithub: async (input) => ({
+          status: "created",
+          issue: { forge: "github", owner: input.owner, repository: input.repository, number: 55 },
+          url: `https://github.com/${input.owner}/${input.repository}/issues/55`,
+          title: input.title,
+        }),
+        agentCreateLinear: async (_threadId, input) => ({
+          status: "created",
+          issue: { forge: "linear", issueId: "lin-55", identifier: "ENG-55" },
+          url: "https://linear.app/octant/issue/ENG-55",
+          title: input.title,
+        }),
+      },
+      links: {
+        link: (issue) => {
+          linked.push(issue);
+          return { status: "linked" };
+        },
+        unlink: (issue) => {
+          const idx = linked.findIndex((entry) => JSON.stringify(entry) === JSON.stringify(issue));
+          if (idx < 0) return { status: "refused", reason: "not-linked" };
+          linked.splice(idx, 1);
+          return { status: "unlinked" };
+        },
+      },
+    });
+
+    const t = makeThread({ executionPolicy: "full-access" });
+    const ghService = new GithubReadToolService({
+      catalogue: { read: vi.fn() },
+      snapshot: async () =>
+        ({
+          state: "ready",
+          account: { login: "octocat", gitProtocol: "https", scopes: ["repo"] },
+          capabilities: [
+            { kind: "repository-catalogue", available: true },
+            { kind: "issues-read", available: true },
+            { kind: "pull-requests-read", available: true },
+            { kind: "projects-read", available: true },
+          ],
+        }) as never,
+      ingestion: {
+        record: () => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: [] },
+        }),
+      },
+    });
+    const ghTools = ghService.createToolSet({
+      windowId,
+      thread: t,
+      readThread: () => t,
+      issueUpdates,
+    });
+    expect(
+      await ghTools.execute({
+        name: GITHUB_READ_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "create", title: "Bug report", body: "Details" }),
+      }),
+    ).toMatchObject({ isError: false, result: { operation: "create", number: 55, linked: true } });
+    expect(
+      await ghTools.execute({
+        name: GITHUB_READ_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "linked" }),
+      }),
+    ).toMatchObject({ isError: false, result: { operation: "linked", issues: [{ number: 55 }] } });
+    expect(
+      await ghTools.execute({
+        name: GITHUB_READ_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "unlink", number: 55 }),
+      }),
+    ).toMatchObject({ isError: false, result: { operation: "unlink", status: "unlinked" } });
+
+    const linearService = new LinearReadToolService({
+      reader: {
+        snapshot: async () =>
+          ({
+            state: "ready",
+            capabilities: [
+              { operationId: "list-issues", available: true },
+              { operationId: "get-issue", available: true },
+            ],
+          }) as never,
+        executeOperation: vi.fn(),
+      },
+      ingestion: {
+        record: () => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: [] },
+        }),
+      },
+    });
+    const linearTools = linearService.createToolSet({
+      windowId,
+      thread: t,
+      readThread: () => t,
+      issueUpdates,
+      readProjectLinearTarget: () => ({ teamId: "team-1", teamKey: "ENG", teamName: "Eng" }),
+    });
+    expect(
+      await linearTools.execute({
+        name: LINEAR_READ_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "create",
+          title: "Linear task",
+          description: "Desc",
+        }),
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: { operation: "create", identifier: "ENG-55", linked: true },
+    });
+    expect(
+      await linearTools.execute({
+        name: LINEAR_READ_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "linked" }),
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: { operation: "linked", issues: [{ identifier: "ENG-55" }] },
+    });
+  });
+});

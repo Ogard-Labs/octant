@@ -33,6 +33,10 @@ import {
 import { childGithubTools, childLookTools } from "../agentRun/agentRunChildReadTools";
 import type { AgentRunChildToolHost } from "../agentRun/agentRunChildTools";
 import type { CredentialRequests } from "../credentials/credentialRequests";
+import {
+  createSubmitOutputTools,
+  type StructuredOutputStore,
+} from "../structuredOutput/structuredOutputService";
 import type { AgentRunChildToolsInput, AgentRunsWiring } from "./agentRuns";
 import type { AuthorityWiring } from "./authority";
 import type { CodeToolingWiring } from "./codeTooling";
@@ -69,6 +73,7 @@ export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
   Pick<ProvidersWiring, "imageJobService" | "providerDataDirectory"> &
   Pick<WorkspaceWiring, "keptImageChoices" | "projectMemoryAccess"> & {
     readonly credentialRequests: CredentialRequests;
+    readonly structuredOutputs?: StructuredOutputStore;
   };
 
 /**
@@ -256,6 +261,15 @@ export function wireChildTools(deps: ChildToolsDependencies): {
       artifactRoot: androidArtifacts,
     }),
   );
+  if (deps.structuredOutputs !== undefined) {
+    const store = deps.structuredOutputs;
+    contributeChildTools((input: AgentRunChildToolsInput) =>
+      createSubmitOutputTools({
+        targetId: String(input.run.id),
+        store,
+      }),
+    );
+  }
   return {
     settleChildDevices: async () => {
       for (const device of await ledger.leftOver()) {

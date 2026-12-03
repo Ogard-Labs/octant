@@ -384,6 +384,11 @@ export function threadsToolOperations(input: {
    */
   readonly worktreeMoveOffered?: boolean;
   /**
+   * Whether the host exposes extended thread lifecycle, queue, search,
+   * pending-request, transfer, attachment, and worktree inspection operations.
+   */
+  readonly extendedLifecycleOffered?: boolean;
+  /**
    * Whether the turn is Navigator's own conversation, the one Chat thread the
    * tool reaches. It reads and waits; it messages, starts, and moves nothing.
    */
@@ -395,6 +400,10 @@ export function threadsToolOperations(input: {
   if (input.mode !== "work" && input.mode !== "code") return [];
   const operations: ThreadsToolOperation[] = [];
   if (input.profileAllowsRead) operations.push("list", "read", "wait");
+  if (input.profileAllowsRead && input.extendedLifecycleOffered === true) {
+    operations.push("search");
+    if (input.mode === "code") operations.push("worktree-status", "worktree-list");
+  }
   const writingLevel = input.coordinatorLevel ?? input.posture;
   if (input.messagingCarried && input.profileAllowsSend && writingLevel !== "plan") {
     operations.push("send", "acknowledge", "receipts");
@@ -409,6 +418,23 @@ export function threadsToolOperations(input: {
     input.profileAllowsStart === true
   ) {
     operations.push("start");
+  }
+  if (
+    input.profileAllowsRead &&
+    input.extendedLifecycleOffered === true &&
+    input.posture !== "plan"
+  ) {
+    operations.push(
+      "launch",
+      "interrupt",
+      "organize",
+      "update",
+      "configure",
+      "transfer",
+      "queue",
+      "pending-requests",
+      "attach",
+    );
   }
   if (
     input.mode === "code" &&

@@ -828,6 +828,7 @@ export function createProjectPullRequestPorts(ghExecutable: string | undefined):
   readonly actions: CodeProjectPullRequestActionForge & {
     requiredChecks: GhPullRequestActionPort["requiredChecks"];
   };
+  readonly actionPort?: GhPullRequestActionPort;
   /**
    * False when `gh` is missing or refused validation. The background refresh
    * cadence fails closed on this instead of polling ports that can only
@@ -875,6 +876,7 @@ export function createProjectPullRequestPorts(ghExecutable: string | undefined):
         requiredChecks: (request, signal) => actions.requiredChecks(request, signal),
         readContext: (request, signal) => actions.readContext(request, signal),
       },
+      actionPort: actions,
       ghAvailable: true,
     };
   } catch {
@@ -2006,6 +2008,7 @@ export function wireCode(deps: CodeDependencies) {
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,
       pullRequestLinkService,
+      ghPullRequestActions: projectPullRequestPorts.actionPort,
       projectPullRequestActionService,
       projectPullRequestCadence,
       projectPullRequestService,

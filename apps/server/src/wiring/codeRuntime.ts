@@ -108,6 +108,8 @@ import {
 } from "@octant/plugin-host/first-party-plugins";
 import { isFirstPartyIntegrationEffective } from "../github/githubIntegrationEffective";
 import type { PullRequestWatchPort } from "../code/pullRequestWatchPort";
+import { createPullRequestExtendedPort } from "../code/pullRequestExtendedService";
+import type { CodePullRequestExtendedPort } from "../code/pullRequestExtendedPort";
 import type { PullRequestCiPort } from "../code/pullRequestCiPort";
 import { CODE_THREAD_MOVED_TO_WORKTREE, decodeCodeThreadMovedToWorktree } from "@octant/contracts";
 import { createGhCommandPort } from "../code/ghPullRequestPort";
@@ -164,6 +166,13 @@ import {
   hostSiblingThreadSource,
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
+import { createCodeThreadLifecyclePort } from "../siblingThreads/threadLifecycleService";
+import type {
+  ThreadMessageQueueCommand,
+  ThreadMessageQueueReadResult,
+  ThreadMessageQueueResult,
+  ThreadMessageQueueScope,
+} from "@octant/contracts";
 import { CoordinatorService } from "../coordinator/coordinatorService";
 import { createCoordinatorThreadDoneEvaluator } from "../coordinator/coordinatorDoneWhenEvidence";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
@@ -486,6 +495,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "sideTasks"
     | "sideTaskReportAdmission"
     | "finishedReceipts"
+    | "structuredOutputs"
     | "threadFollowUpSuggestions"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
@@ -534,6 +544,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     | "onPullRequestSnapshotRefreshed"
     | "bindPullRequestSwitchReconciler"
     | "pullRequestLinkService"
+    | "ghPullRequestActions"
     | "projectPullRequestActionService"
     | "projectPullRequestCadence"
     | "projectPullRequestService"
@@ -606,6 +617,21 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
+    /** Queue port bound after Work wiring completes; used by thread lifecycle tools. */
+    readonly threadQueueSlot?: {
+      current?: {
+        readonly read: (
+          windowId: WindowId,
+          scope: ThreadMessageQueueScope,
+        ) => Promise<ThreadMessageQueueReadResult>;
+        readonly execute: (
+          windowId: WindowId,
+          command: ThreadMessageQueueCommand,
+        ) => Promise<ThreadMessageQueueResult>;
+      };
+    };
+    /** Host preference default for worktree `startFromOrigin`. */
+    readonly readStartFromOriginDefault?: () => boolean;
   };
 
 export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
@@ -679,6 +705,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     onPullRequestSnapshotRefreshed,
     bindPullRequestSwitchReconciler,
     pullRequestLinkService,
+    ghPullRequestActions,
     onThreadArchived,
     onWindowRevoked,
     nativeHarnessTranscripts,
@@ -740,9 +767,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     const agentIssueUpdates = (
       input: CodeTrackerToolInput,
     ): { readonly issueUpdates?: LinkedIssueUpdatePort } => {
-      const linked = () =>
-        linkedIssues.store.list(String(input.thread.id)).map((entry) => entry.issue);
-      if (linked().length === 0) return {};
+      const threadId = String(input.thread.id);
+      const linked = () => linkedIssues.store.list(threadId).map((entry) => entry.issue);
       return {
         issueUpdates: linkedIssueUpdatePort({
           linked,
@@ -753,6 +779,11 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           readOutsideContent: input.readOutsideContent,
           ask: input.ask,
           writes: linkedIssues.writes,
+          allowUnlinked: true,
+          links: {
+            link: (issue) => linkedIssues.store.link(threadId, issue, "agent"),
+            unlink: (issue) => linkedIssues.store.unlink(threadId, issue),
+          },
         }),
       };
     };
@@ -840,6 +871,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     let pullRequestWatchService: PullRequestWatchPort | undefined;
     let pullRequestCiService: PullRequestCiPort | undefined;
     let pullRequestGuideService: PullRequestGuideService | undefined;
+    let pullRequestExtendedPort: CodePullRequestExtendedPort | undefined;
     // Areas built after this one add tools to a Code turn here, as they do to
     // a Chat thread, so the runtime never holds the services behind them.
     const codeToolContributors: Array<
@@ -1867,6 +1899,21 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 triggeredAt: new Date().toISOString(),
               });
             },
+            startContinuationTurn: async (windowId, threadId, promptText) => {
+              const movedThread = persistence.readCodeThread(threadId);
+              const stage = boardRouteCodeService.stageEvidence;
+              const execute = boardRouteCodeService.executeOperation;
+              if (movedThread === undefined || stage === undefined || execute === undefined) return;
+              const staged = await stage(windowId, threadId, promptText);
+              await execute(windowId, {
+                kind: "start-provider-turn",
+                operationId: decodeCodeOperationId(randomUUID()),
+                threadId,
+                checkoutId: movedThread.checkoutId,
+                sessionId: decodeProviderSessionId(randomUUID()),
+                prompt: staged,
+              });
+            },
           }),
         actsAsPerson: (windowId) =>
           !isRoutineHostScope(windowId) &&
@@ -2369,7 +2416,15 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         // The facts come from the host's own records on every call. The
         // Code runtime, the decision reader, and the mention directory are
         // declared later in this startup; a turn runs only after they exist.
-        threads: ({ windowId, thread, operationId, readPosture, planner, worktreeMove }) => {
+        threads: ({
+          windowId,
+          thread,
+          operationId,
+          readPosture,
+          planner,
+          askPerson,
+          worktreeMove,
+        }) => {
           const codeEvidenceForThreads: CodeSiblingThreadEvidence = {
             threads: () => persistence.readCodeThreads(),
             thread: (threadId) => persistence.readCodeThread(threadId),
@@ -2417,9 +2472,160 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   callerModelId: thread.modelId,
                   fallback,
                 });
+          const lifecycle =
+            personTurn &&
+            builtCodeService !== undefined &&
+            boardRouteCodeService.executeOperation !== undefined &&
+            boardRouteCodeService.stageEvidence !== undefined
+              ? createCodeThreadLifecyclePort({
+                  uuid: randomUUID,
+                  clock: () => new Date().toISOString(),
+                  readThread: (threadId) => persistence.readCodeThread(threadId),
+                  listThreads: () => persistence.readCodeThreads(),
+                  readProjectRoot: (projectId) => {
+                    const project = persistence.readProject(projectId);
+                    return project !== undefined && project.type !== "chat"
+                      ? project.binding.canonicalRoot
+                      : undefined;
+                  },
+                  readCheckoutPath: (checkoutId) => {
+                    const checkout = persistence.readCodeCheckout(checkoutId);
+                    if (checkout === undefined) return undefined;
+                    const ownerThread = persistence
+                      .readCodeThreads()
+                      .find((candidate) => String(candidate.checkoutId) === String(checkoutId));
+                    const ownerProject =
+                      ownerThread === undefined
+                        ? undefined
+                        : persistence.readProject(ownerThread.projectId);
+                    const projectRoot =
+                      ownerProject !== undefined && ownerProject.type !== "chat"
+                        ? ownerProject.binding.canonicalRoot
+                        : undefined;
+                    if (projectRoot === undefined) return undefined;
+                    const branch = checkout.head.kind === "branch" ? checkout.head.name : undefined;
+                    return {
+                      path: projectRoot,
+                      ...(branch === undefined ? {} : { branch }),
+                      kind: checkout.kind,
+                    };
+                  },
+                  ...(deps.readStartFromOriginDefault === undefined
+                    ? {}
+                    : { readStartFromOriginDefault: deps.readStartFromOriginDefault }),
+                  executeCodeCommand: async (targetWindowId, command) =>
+                    await codeService.execute(targetWindowId, command),
+                  executeCodeOperation: async (targetWindowId, command) => {
+                    const execute = boardRouteCodeService.executeOperation;
+                    if (execute === undefined) {
+                      throw new Error("Code operation execution is unavailable.");
+                    }
+                    return await execute(targetWindowId, command);
+                  },
+                  stagePrompt: async (targetWindowId, targetThreadId, text) => {
+                    const stage = boardRouteCodeService.stageEvidence;
+                    if (stage === undefined) {
+                      throw new Error("Code prompt staging is unavailable.");
+                    }
+                    return await stage(targetWindowId, targetThreadId, text);
+                  },
+                  readTranscript: (targetThreadId) => {
+                    const turns =
+                      codeThreadTurns(
+                        (page) => codeBoardEventStore.conversation(page),
+                        targetThreadId,
+                      ) ?? [];
+                    const entries: Array<{
+                      readonly id: string;
+                      readonly role: string;
+                      readonly text: string;
+                      readonly kind?: string;
+                    }> = [];
+                    for (const turn of turns) {
+                      const promptText = codeEvidence.read(turn.prompt);
+                      if (promptText !== undefined && promptText.length > 0) {
+                        entries.push({
+                          id: `${String(turn.operationId)}:user`,
+                          role: "user",
+                          text: promptText,
+                          kind: "message",
+                        });
+                      }
+                      const assistantText = turn.assistant
+                        .map((part) => codeEvidence.read(part) ?? "")
+                        .filter((part) => part.length > 0)
+                        .join("\n");
+                      if (assistantText.length > 0) {
+                        entries.push({
+                          id: `${String(turn.operationId)}:assistant`,
+                          role: "assistant",
+                          text: assistantText,
+                          kind: "message",
+                        });
+                      }
+                    }
+                    return entries;
+                  },
+                  ...(deps.threadQueueSlot === undefined
+                    ? {}
+                    : {
+                        queue: {
+                          read: async (scope) => {
+                            const queue = deps.threadQueueSlot?.current;
+                            if (queue === undefined) {
+                              throw new Error("Thread message queue is unavailable.");
+                            }
+                            const res = await queue.read(windowId, scope);
+                            if (res.status !== "ready") {
+                              throw new Error(`Queue read refused: ${res.reason}`);
+                            }
+                            return res.snapshot;
+                          },
+                          execute: async (command) => {
+                            const queue = deps.threadQueueSlot?.current;
+                            if (queue === undefined) {
+                              return { status: "refused", reason: "unavailable" };
+                            }
+                            return await queue.execute(windowId, command);
+                          },
+                        },
+                      }),
+                  ...(codeOperationRuntime?.pendingRequests === undefined
+                    ? {}
+                    : {
+                        pendingRequests: {
+                          listForWindow: async (targetWindowId) =>
+                            (await codeOperationRuntime?.pendingRequests?.(targetWindowId)) ?? [],
+                        },
+                      }),
+                  structuredOutputs: deps.structuredOutputs,
+                  ...(askPerson === undefined
+                    ? {}
+                    : {
+                        askApproval: async (_callerId, summary, signal) =>
+                          await askPerson(summary, signal),
+                      }),
+                  onUnreadMarked: async (targetThreadId) => {
+                    const view = codeFollowUpService.read(targetThreadId);
+                    await codeFollowUpService.observeTrigger({
+                      threadId: targetThreadId,
+                      sourceEventId: randomUUID(),
+                      sourceSequence:
+                        Math.max(
+                          view.followUp?.triggerSequence ?? 0,
+                          view.followUp?.acknowledgedThroughSequence ?? 0,
+                        ) + 1,
+                      reason: "Marked unread for follow-up.",
+                      origin: "automatic",
+                      triggeredAt: new Date().toISOString(),
+                    });
+                  },
+                })
+              : undefined;
           return createThreadsTools({
             operationId,
             ...(worktreeMove === undefined ? {} : { worktreeMove }),
+            ...(lifecycle === undefined ? {} : { lifecycle }),
             mode: "code",
             windowId,
             service: siblingThreadsService,
@@ -2734,6 +2940,52 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             pullRequestCiService === undefined
               ? { status: "unavailable", reason: "unavailable" }
               : pullRequestCiService.rerun(input),
+        },
+        pullRequestExtended: {
+          read: async (input, signal) =>
+            pullRequestExtendedPort === undefined
+              ? { result: { error: "pull-request-unavailable" }, isError: true }
+              : pullRequestExtendedPort.read(input, signal),
+          list: async (input, signal) =>
+            pullRequestExtendedPort === undefined
+              ? { result: { error: "pull-request-unavailable" }, isError: true }
+              : pullRequestExtendedPort.list(input, signal),
+          review: async (input, signal) =>
+            pullRequestExtendedPort === undefined
+              ? { result: { error: "pull-request-unavailable" }, isError: true }
+              : pullRequestExtendedPort.review(input, signal),
+          respondThread: async (input, signal) =>
+            pullRequestExtendedPort === undefined
+              ? { result: { error: "pull-request-unavailable" }, isError: true }
+              : pullRequestExtendedPort.respondThread(input, signal),
+          updateExtended: async (input, signal) =>
+            pullRequestExtendedPort === undefined
+              ? { result: { error: "pull-request-unavailable" }, isError: true }
+              : pullRequestExtendedPort.updateExtended(input, signal),
+          mergeExtended: async (input, signal) =>
+            pullRequestExtendedPort === undefined
+              ? { result: { error: "pull-request-unavailable" }, isError: true }
+              : pullRequestExtendedPort.mergeExtended(input, signal),
+          link: async (input, signal) =>
+            pullRequestExtendedPort === undefined
+              ? { result: { error: "pull-request-unavailable" }, isError: true }
+              : pullRequestExtendedPort.link(input, signal),
+          unlink: async (input, signal) =>
+            pullRequestExtendedPort === undefined
+              ? { result: { error: "pull-request-unavailable" }, isError: true }
+              : pullRequestExtendedPort.unlink(input, signal),
+          listLinked: async (input, signal) =>
+            pullRequestExtendedPort === undefined
+              ? { result: { error: "pull-request-unavailable" }, isError: true }
+              : pullRequestExtendedPort.listLinked(input, signal),
+          readGuide: async (input, signal) =>
+            pullRequestExtendedPort?.readGuide === undefined
+              ? { result: { error: "pull-request-guide-unavailable" }, isError: true }
+              : pullRequestExtendedPort.readGuide(input, signal),
+          writeGuides: async (input, signal) =>
+            pullRequestExtendedPort?.writeGuides === undefined
+              ? { result: { error: "pull-request-guide-unavailable" }, isError: true }
+              : pullRequestExtendedPort.writeGuides(input, signal),
         },
         reviewFiles: {
           resolve: (input) => {
@@ -3789,6 +4041,49 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       logs: (input) => pullRequestSwitchService.ciLogs(input),
       rerun: (input) => pullRequestSwitchService.ciRerun(input),
     };
+    pullRequestExtendedPort = createPullRequestExtendedPort({
+      readThread: (threadId) => persistence.readCodeThread(threadId),
+      resolveRepository: async (thread) => {
+        const repo = await serverPullRequestRepository(
+          { store: serverProjectStore, connection: serverConnection },
+          thread,
+        );
+        const [owner, name] = repo.split("/");
+        return owner !== undefined && name !== undefined && owner !== "local"
+          ? { owner, name }
+          : undefined;
+      },
+      refreshBoard: (windowId, projectId, signal) =>
+        projectPullRequestService.refresh(windowId, { kind: "refresh-project", projectId }, signal),
+      refreshDetail: (windowId, target, signal) =>
+        projectPullRequestService.refreshDetail(windowId, target, signal),
+      mergePullRequest: (windowId, command, signal) =>
+        projectPullRequestService.merge(windowId, command, signal, "local-window"),
+      mergeStack: (windowId, command, signal) =>
+        projectPullRequestActionService.mergeStack(windowId, command, signal, "local-window"),
+      setMergeWhenReady: (windowId, command, signal) =>
+        pullRequestSwitchService.setMergeWhenReady(windowId, command, "local-window", signal),
+      actions: ghPullRequestActions,
+      links: pullRequestLinkService,
+      unlinkFromThread: async (windowId, threadId, target) => {
+        const thread = persistence.readCodeThread(threadId);
+        if (thread === undefined || builtCodeService === undefined) return false;
+        try {
+          await builtCodeService.execute(windowId, {
+            kind: "unlink-code-thread-pull-request",
+            threadId,
+            expectedVersion: thread.version,
+            owner: target.owner,
+            repository: target.repository,
+            number: target.number,
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      guides: () => pullRequestGuideService,
+    });
     threadsWaitingSince = () => pullRequestSwitchService.threadsWaitingSince();
     bindPullRequestSwitchReconciler(pullRequestSwitchService);
     // Host-local and idle-free: the forge is read only while a switch or a watch is on.

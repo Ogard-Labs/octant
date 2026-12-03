@@ -1410,6 +1410,121 @@ export function wireAutomation(deps: AutomationDependencies) {
           projection: persistence.automationProjection,
           store: automationEventStore,
           changes: routineProposalService,
+          management: {
+            update: async ({ windowId: wId, routine, name, prompt, enabled, everyMinutes }) => {
+              const principal = {
+                kind: "local-window" as const,
+                windowId: String(wId),
+                capabilityGeneration: 0,
+              };
+              if (enabled !== undefined) {
+                const kind = enabled ? "resume-automation" : "pause-automation";
+                const lifecycleRes = automationCommandService.execute(
+                  decodeAutomationCommand({
+                    kind,
+                    automationId: routine.id,
+                    expectedVersion: routine.version,
+                    principal,
+                    origin: { kind: "interactive" },
+                  }),
+                );
+                if (lifecycleRes.kind === "automation-command-failed") {
+                  return { status: "refused", message: lifecycleRes.message };
+                }
+              }
+              if (name !== undefined || prompt !== undefined || everyMinutes !== undefined) {
+                const latest =
+                  persistence.automationProjection.getDefinition(routine.id) ?? routine;
+                const nextTrigger =
+                  everyMinutes !== undefined
+                    ? {
+                        kind: "interval" as const,
+                        anchorAt: new Date(Date.now() + everyMinutes * 60_000).toISOString(),
+                        intervalMinutes: everyMinutes,
+                      }
+                    : latest.trigger;
+                const updateRes = automationCommandService.execute(
+                  decodeAutomationCommand({
+                    kind: "update-automation",
+                    automationId: latest.id,
+                    expectedVersion: latest.version,
+                    principal,
+                    origin: { kind: "interactive" },
+                    displayName: name ?? latest.displayName,
+                    taskPrompt: prompt ?? latest.taskPrompt,
+                    trigger: nextTrigger,
+                    missedRunPolicy: latest.missedRunPolicy,
+                  }),
+                );
+                if (updateRes.kind === "automation-command-failed") {
+                  return { status: "refused", message: updateRes.message };
+                }
+              }
+              return { status: "updated" };
+            },
+            resume: async ({ windowId: wId, routine }) => {
+              const res = automationCommandService.execute(
+                decodeAutomationCommand({
+                  kind: "resume-automation",
+                  automationId: routine.id,
+                  expectedVersion: routine.version,
+                  principal: {
+                    kind: "local-window",
+                    windowId: String(wId),
+                    capabilityGeneration: 0,
+                  },
+                  origin: { kind: "interactive" },
+                }),
+              );
+              return res.kind === "automation-command-failed"
+                ? { status: "refused", message: res.message }
+                : { status: "resumed" };
+            },
+            deleteRoutine: async ({ windowId: wId, routine }) => {
+              const res = automationCommandService.execute(
+                decodeAutomationCommand({
+                  kind: "archive-automation",
+                  automationId: routine.id,
+                  expectedVersion: routine.version,
+                  principal: {
+                    kind: "local-window",
+                    windowId: String(wId),
+                    capabilityGeneration: 0,
+                  },
+                  origin: { kind: "interactive" },
+                }),
+              );
+              return res.kind === "automation-command-failed"
+                ? { status: "refused", message: res.message }
+                : { status: "deleted" };
+            },
+            runNow: async ({ windowId: wId, routine }) => {
+              const res = automationCommandService.execute(
+                decodeAutomationCommand({
+                  kind: "run-now-automation",
+                  automationId: routine.id,
+                  requestId: randomUUID(),
+                  principal: {
+                    kind: "local-window",
+                    windowId: String(wId),
+                    capabilityGeneration: 0,
+                  },
+                  origin: { kind: "interactive" },
+                }),
+              );
+              if (res.kind === "automation-command-failed") {
+                return { status: "refused", message: res.message };
+              }
+              if (res.kind === "automation-run-accepted") {
+                return {
+                  status: "started",
+                  runId: String(res.run.id),
+                  ...(res.run.threadId === undefined ? {} : { threadId: String(res.run.threadId) }),
+                };
+              }
+              return { status: "started", runId: randomUUID() };
+            },
+          },
         },
         recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
         uuid: randomUUID,

@@ -133,11 +133,18 @@ describe("automation contracts", () => {
     expect(() => decodeAutomationTrigger({ ...trigger, cron: "* * * * *" })).toThrow();
     expect(() => decodeAutomationTrigger({ ...trigger, weekdays: [1, 1] })).toThrow();
     expect(() => decodeAutomationTrigger({ ...trigger, localTime: "25:00" })).toThrow();
+    expect(
+      decodeAutomationTrigger({
+        kind: "interval",
+        anchorAt: at,
+        intervalMinutes: 1,
+      }),
+    ).toMatchObject({ kind: "interval", intervalMinutes: 1 });
     expect(() =>
       decodeAutomationTrigger({
         kind: "interval",
         anchorAt: at,
-        intervalMinutes: 14,
+        intervalMinutes: 0,
       }),
     ).toThrow();
     expect(() => decodeAutomationTrigger({ ...trigger, timeZone: "not/a-time-zone" })).toThrow();

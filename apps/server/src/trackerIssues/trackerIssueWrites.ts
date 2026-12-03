@@ -29,6 +29,15 @@ export type TrackerReadResult<T> =
   | { readonly status: "read"; readonly value: T }
   | Exclude<TrackerWriteResult, { readonly status: "applied" }>;
 
+export type TrackerCreateResult =
+  | {
+      readonly status: "created";
+      readonly issue: LinkedIssueRef;
+      readonly url: string;
+      readonly title: string;
+    }
+  | Exclude<TrackerWriteResult, { readonly status: "applied" }>;
+
 /**
  * The tracker calls the host may make for a linked issue. Linear is reached
  * only through its integration plugin's operations and GitHub only through
@@ -52,6 +61,16 @@ export interface TrackerIssuePort {
     signal?: AbortSignal,
     accountRef?: string,
   ) => Promise<TrackerWriteResult>;
+  readonly linearCreate?: (
+    input: {
+      readonly teamId: string;
+      readonly title: string;
+      readonly description?: string;
+      readonly projectId?: string;
+    },
+    signal?: AbortSignal,
+    accountRef?: string,
+  ) => Promise<TrackerCreateResult>;
   readonly githubOpen: (
     issue: GithubIssue,
     signal?: AbortSignal,
@@ -62,6 +81,17 @@ export interface TrackerIssuePort {
     signal?: AbortSignal,
   ) => Promise<TrackerWriteResult>;
   readonly githubClose: (issue: GithubIssue, signal?: AbortSignal) => Promise<TrackerWriteResult>;
+  readonly githubCreate?: (
+    input: {
+      readonly owner: string;
+      readonly repository: string;
+      readonly title: string;
+      readonly body?: string;
+      readonly labels?: ReadonlyArray<string>;
+      readonly assignees?: ReadonlyArray<string>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<TrackerCreateResult>;
 }
 
 /** What one write said, for the person when it did not apply. */
@@ -321,6 +351,42 @@ export class TrackerIssueWrites {
         : await this.#port.githubComment(issue, body, signal);
     this.#recordAgent(threadId, issue, "comment", result, { commentDigest: commentDigest(body) });
     return result;
+  }
+
+  async agentCreateGithub(
+    input: {
+      readonly owner: string;
+      readonly repository: string;
+      readonly title: string;
+      readonly body?: string;
+      readonly labels?: ReadonlyArray<string>;
+      readonly assignees?: ReadonlyArray<string>;
+    },
+    signal?: AbortSignal,
+  ): Promise<TrackerCreateResult> {
+    if (this.#port.githubCreate === undefined) {
+      return { status: "refused", reason: "unavailable" };
+    }
+    return this.#port.githubCreate(input, signal);
+  }
+
+  async agentCreateLinear(
+    threadId: string,
+    input: {
+      readonly teamId: string;
+      readonly title: string;
+      readonly description?: string;
+      readonly projectId?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<TrackerCreateResult> {
+    if (this.#port.linearCreate === undefined) {
+      return { status: "refused", reason: "unavailable" };
+    }
+    const accountRef = this.#linearAccountForThread?.(threadId);
+    return accountRef === undefined
+      ? this.#port.linearCreate(input, signal)
+      : this.#port.linearCreate(input, signal, accountRef);
   }
 
   #recordAgent(
