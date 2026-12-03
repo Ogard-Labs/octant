@@ -694,36 +694,42 @@ export function createBrowserAppManagedTools(
           isError: false,
         };
       }
-      let tabs: ReadonlyArray<unknown> | undefined;
+      let listed: BrowserAutomationSnapshot | undefined;
       if (current.waitingForPerson === undefined) {
         const listRequest = browserToolAction({ operation: "tab-list" }, active);
         if (listRequest !== undefined) {
-          const listed = await options.browser.act({
+          listed = await options.browser.act({
             windowId: options.windowId,
             threadId: options.threadId,
             request: listRequest,
             capturedBy: "agent",
           });
-          tabs = listed.observation?.tabs;
         }
       }
+      const after =
+        listed === undefined
+          ? current
+          : listed.observation !== undefined
+            ? listed
+            : options.browser.inspectThread(options.windowId, options.threadId);
+      const url = after.observation?.url ?? current.observation?.url;
+      const title = after.observation?.title ?? current.observation?.title;
+      const viewport = after.observation?.viewport ?? current.observation?.viewport;
+      const revision = after.observation?.revision ?? current.observation?.revision;
+      const tabs = listed?.observation?.tabs;
       return {
         result: {
           open: true,
-          status: current.status,
+          status: after.status,
           ...(active.presentation === undefined ? {} : { presentation: active.presentation }),
           profile: active.policy.profile?.kind ?? "private",
-          ...(current.waitingForPerson === undefined
+          ...(after.waitingForPerson === undefined
             ? {}
-            : { waitingForPerson: current.waitingForPerson }),
-          ...(current.observation?.url === undefined ? {} : { url: current.observation.url }),
-          ...(current.observation?.title === undefined ? {} : { title: current.observation.title }),
-          ...(current.observation?.viewport === undefined
-            ? {}
-            : { viewport: current.observation.viewport }),
-          ...(current.observation?.revision === undefined
-            ? {}
-            : { observationRevision: current.observation.revision }),
+            : { waitingForPerson: after.waitingForPerson }),
+          ...(url === undefined ? {} : { url }),
+          ...(title === undefined ? {} : { title }),
+          ...(viewport === undefined ? {} : { viewport }),
+          ...(revision === undefined ? {} : { observationRevision: revision }),
           ...(tabs === undefined ? {} : { tabs }),
         },
         isError: false,

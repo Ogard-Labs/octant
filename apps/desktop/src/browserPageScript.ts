@@ -18,7 +18,9 @@ export const pageScriptKernel = String.raw`(() => {
   const finite = Number.isFinite, min = Math.min, Weak = WeakSet;
   const objectPrototype = Object.prototype, arrayPrototype = Array.prototype;
   const array = Array.isArray, evaluate = (0, eval);
-  const resolvePromise = Promise.resolve.bind(Promise);
+  const PromiseCtor = Promise, resolvePromise = Promise.resolve.bind(Promise);
+  const setTimer = typeof setTimeout === 'function' ? setTimeout.bind(globalThis) : undefined;
+  const clearTimer = typeof clearTimeout === 'function' ? clearTimeout.bind(globalThis) : undefined;
   const slice = Function.call.bind(String.prototype.slice);
   const has = Function.call.bind(Object.prototype.hasOwnProperty);
   const seenHas = Function.call.bind(WeakSet.prototype.has);
@@ -86,7 +88,7 @@ export const pageScriptKernel = String.raw`(() => {
       return encode(result).length <= 65536 ? result : '{"status":"truncated"}';
     } catch { return '{"status":"unsupported-result"}'; }
   };
-  const execute = (source, awaitPromise) => {
+  const execute = (source, awaitPromise, timeoutMs) => {
     let value;
     try { value = evaluate(source); }
     catch { return '{"status":"script-failed"}'; }
@@ -102,10 +104,31 @@ export const pageScriptKernel = String.raw`(() => {
         return '{"status":"script-failed"}';
       }
       if (thenFn !== undefined) {
-        return resolvePromise(value).then(
-          resolved => serialize(resolved),
-          () => '{"status":"script-failed"}'
-        );
+        const limit = typeof timeoutMs === 'number' && finite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 5000;
+        return new PromiseCtor((resolve) => {
+          let settled = false;
+          const timer = setTimer !== undefined
+            ? setTimer(() => {
+                if (settled) return;
+                settled = true;
+                resolve('{"status":"timed-out"}');
+              }, limit)
+            : undefined;
+          resolvePromise(value).then(
+            resolved => {
+              if (settled) return;
+              settled = true;
+              if (timer !== undefined && clearTimer !== undefined) clearTimer(timer);
+              resolve(serialize(resolved));
+            },
+            () => {
+              if (settled) return;
+              settled = true;
+              if (timer !== undefined && clearTimer !== undefined) clearTimer(timer);
+              resolve('{"status":"script-failed"}');
+            }
+          );
+        });
       }
     }
     return serialize(value);
@@ -331,7 +354,7 @@ export class BrowserPageScript {
           "Runtime.evaluate",
           parameters(
             target,
-            `this.__octantBoundedScript(${JSON.stringify(source)}, ${awaitPromise ? "true" : "false"})`,
+            `this.__octantBoundedScript(${serializeJsStringLiteral(source)}, ${awaitPromise ? "true" : "false"}, ${String(timeoutMs)})`,
             { awaitPromise, timeoutMs },
           ),
         );
@@ -385,10 +408,11 @@ function decode(answer: unknown): NativePageScriptReceipt {
       status !== "completed" &&
       status !== "truncated" &&
       status !== "unsupported-result" &&
-      status !== "script-failed"
+      status !== "script-failed" &&
+      status !== "timed-out"
     )
       return { status: "unsupported-result", effect: "possible" };
-    if (status === "script-failed") return { status, effect: "possible" };
+    if (status === "script-failed" || status === "timed-out") return { status, effect: "possible" };
     const valueJson = value.value === undefined ? undefined : JSON.stringify(value.value);
     return { status, effect: "possible", ...(valueJson === undefined ? {} : { valueJson }) };
   } catch {
@@ -398,6 +422,12 @@ function decode(answer: unknown): NativePageScriptReceipt {
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function serializeJsStringLiteral(value: string): string {
+  return JSON.stringify(value)
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
 }
 
 function normalizeTimeoutMs(value: number | undefined): number {

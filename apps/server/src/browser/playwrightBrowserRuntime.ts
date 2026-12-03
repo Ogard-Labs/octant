@@ -856,12 +856,10 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         if (page.url() !== plan.expectedUrl || currentGeneration() !== plan.documentGeneration) {
           return { status: "refused", effect: "none", reason: "stale" };
         }
-        const pendingKey = `__octantPending_${randomUUID().replace(/-/g, "")}`;
         const expression = buildHeadlessPageScriptExpression(
           plan.source,
           plan.awaitPromise,
           plan.timeoutMs,
-          pendingKey,
         );
         const startedAt = performance.now();
         runRecord.dispatched = true;
@@ -885,7 +883,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
           );
           const asyncAnswer = await cdp.send("Runtime.evaluate", {
             ...(executionContextId === undefined ? {} : { contextId: executionContextId }),
-            expression: `(() => { const k = ${JSON.stringify(pendingKey)}; const p = globalThis[k]; delete globalThis[k]; return p; })()`,
+            expression: AWAIT_PENDING_HEADLESS_SCRIPT_EXPRESSION,
             returnByValue: true,
             awaitPromise: true,
             timeout: remainingMs,
@@ -2759,6 +2757,15 @@ function decodeHeadlessScriptEvaluateAnswer(answer: unknown): BrowserPageScriptR
   }
 }
 
+const AWAIT_PENDING_HEADLESS_SCRIPT_EXPRESSION =
+  "(() => { const p = globalThis.__octantPendingScript; delete globalThis.__octantPendingScript; return p; })()";
+
+function serializeJsStringLiteral(value: string): string {
+  return JSON.stringify(value)
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 /**
  * Self-contained bounded evaluation expression evaluated inside Chromium's
  * isolated world (or main world only when explicitly requested at Full access).
@@ -2769,9 +2776,8 @@ function buildHeadlessPageScriptExpression(
   source: string,
   awaitPromise: boolean,
   timeoutMs: number,
-  pendingKey: string,
 ): string {
-  return `((source, awaitPromise, timeoutMs, maxBytes, pendingKey) => {
+  return `((source, awaitPromise, timeoutMs, maxBytes) => {
   const stringify = JSON.stringify, keys = Object.keys;
   const descriptor = Object.getOwnPropertyDescriptor, prototype = Object.getPrototypeOf;
   const create = Object.create, define = Object.defineProperty;
@@ -2779,7 +2785,7 @@ function buildHeadlessPageScriptExpression(
   const objectPrototype = Object.prototype, arrayPrototype = Array.prototype;
   const isArray = Array.isArray, evaluate = (0, eval);
   const PromiseCtor = Promise, resolvePromise = Promise.resolve.bind(Promise);
-  const setTimer = setTimeout, clearTimer = clearTimeout;
+  const setTimer = setTimeout.bind(globalThis), clearTimer = clearTimeout.bind(globalThis);
   const slice = Function.call.bind(String.prototype.slice);
   const has = Function.call.bind(Object.prototype.hasOwnProperty);
   const seenHas = Function.call.bind(WeakSet.prototype.has);
@@ -2879,12 +2885,12 @@ function buildHeadlessPageScriptExpression(
           },
         );
       });
-      define(globalThis, pendingKey, { value: pending, configurable: true, enumerable: false });
+      define(globalThis, '__octantPendingScript', { value: pending, configurable: true, enumerable: false });
       return '{"status":"await-pending"}';
     }
   }
   return serialize(value);
-})(${JSON.stringify(source)}, ${awaitPromise ? "true" : "false"}, ${String(timeoutMs)}, ${String(MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES)}, ${JSON.stringify(pendingKey)})`;
+})(${serializeJsStringLiteral(source)}, ${awaitPromise ? "true" : "false"}, ${String(timeoutMs)}, ${String(MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES)})`;
 }
 
 /**

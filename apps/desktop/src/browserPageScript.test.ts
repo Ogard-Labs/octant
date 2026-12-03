@@ -249,4 +249,33 @@ describe("bounded page scripts", () => {
       clock.mockRestore();
     }
   });
+
+  it("times out a never-resolving awaited promise inside the realm and releases script custody", async () => {
+    const context = createContext({ TextEncoder, setTimeout, clearTimeout });
+    const release = vi.fn();
+    const target = {
+      document: {},
+      uniqueContextId: "owned-async",
+      current: () => true,
+      reserve: () => release,
+      send: async (_method: string, params: Readonly<Record<string, unknown>>) => ({
+        result: { value: await runInContext(String(params.expression), context, { timeout: 500 }) },
+      }),
+    };
+    const controller = new BrowserPageScript();
+    const timedOut = await controller.run(
+      target,
+      "new Promise(() => {})",
+      new AbortController().signal,
+      undefined,
+      { awaitPromise: true, timeoutMs: 80 },
+    );
+    expect(timedOut).toEqual({ status: "timed-out", effect: "possible" });
+    expect(release).toHaveBeenCalledTimes(1);
+
+    // Subsequent script runs cleanly on the same document because custody was released.
+    const followUp = await controller.run(target, "1 + 2", new AbortController().signal);
+    expect(followUp).toEqual({ status: "completed", effect: "possible", valueJson: "3" });
+    expect(release).toHaveBeenCalledTimes(2);
+  });
 });

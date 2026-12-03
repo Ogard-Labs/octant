@@ -3331,7 +3331,7 @@ describe("enhanced browser control capabilities", () => {
         status: "running",
         context: activeContext,
         observation: {
-          revision: 2,
+          revision: 3,
           url: "http://127.0.0.1:3000/home",
           title: "Home",
           tabs: [{ tabId: "t1", url: "http://127.0.0.1:3000/home", title: "Home", active: true }],
@@ -3395,7 +3395,7 @@ describe("enhanced browser control capabilities", () => {
         url: "http://127.0.0.1:3000/home",
         title: "Home",
         viewport: { width: 1280, height: 800 },
-        observationRevision: 2,
+        observationRevision: 3,
         tabs: [{ tabId: "t1", url: "http://127.0.0.1:3000/home", title: "Home", active: true }],
       },
     });
