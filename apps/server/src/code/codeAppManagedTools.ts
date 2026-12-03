@@ -1,8 +1,12 @@
 import { askOneUsePageScriptPermission } from "../browser/browserPageScriptPermission";
 import { browserAgentAvailability, browserProfileFromChoice } from "@octant/domain";
 import { browserProfileKey, storedBrowserProfile } from "@octant/domain";
-import type { ProviderExecutionPolicy } from "@octant/contracts";
-import type { StoredBrowserProfile, BrowserDownloadSource } from "@octant/contracts";
+import {
+  MAX_CODE_OPERATION_SUMMARY_BYTES,
+  type ProviderExecutionPolicy,
+  type StoredBrowserProfile,
+  type BrowserDownloadSource,
+} from "@octant/contracts";
 import type {
   BrowserAppManagedToolsOptions,
   BrowserModelBinding,
@@ -627,7 +631,10 @@ export interface CodeAppManagedToolsOptions {
   readonly pullRequestExtended?: CodePullRequestExtendedPort;
   /** Generic one-use confirmation card for extended PR mutations below Full access (or merges without standing allowance). */
   readonly pullRequestExtendedApproval?: {
-    readonly request: (summary: string, signal?: AbortSignal) => Promise<PullRequestCiConfirmation>;
+    readonly request: (
+      summary: string,
+      signal?: AbortSignal,
+    ) => Promise<PullRequestCiConfirmation | "too-large">;
   };
   /**
    * Asks the person, in the thread, to allow one CI rerun, naming the pull
@@ -1397,6 +1404,9 @@ async function pullRequestExtendedUnlinkTool(
   );
 }
 
+const PULL_REQUEST_APPROVAL_TOO_LARGE_MESSAGE =
+  "The pull-request change is too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten the text (about 1.5 KB together) and ask again. Nothing reached GitHub.";
+
 async function askExtendedPullRequestApproval(
   options: CodeAppManagedToolsOptions,
   summary: string,
@@ -1409,7 +1419,17 @@ async function askExtendedPullRequestApproval(
   if (approval === undefined) {
     return { approved: false, response: failure("pull-request-approval-unavailable") };
   }
-  const answer = await approval.request(summary, signal);
+  const trimmed = summary.trim();
+  if (
+    trimmed === "" ||
+    new TextEncoder().encode(trimmed).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES
+  ) {
+    return {
+      approved: false,
+      response: failure("pull-request-approval-too-large", PULL_REQUEST_APPROVAL_TOO_LARGE_MESSAGE),
+    };
+  }
+  const answer = await approval.request(trimmed, signal);
   if (answer !== "approved") {
     return {
       approved: false,
@@ -1417,7 +1437,9 @@ async function askExtendedPullRequestApproval(
         `pull-request-approval-${answer}`,
         answer === "denied"
           ? "The person declined this pull-request action. Nothing reached GitHub."
-          : undefined,
+          : answer === "too-large"
+            ? PULL_REQUEST_APPROVAL_TOO_LARGE_MESSAGE
+            : undefined,
       ),
     };
   }
@@ -1439,9 +1461,24 @@ async function pullRequestExtendedReviewTool(
   const posture = currentPosture(options);
   if (decidesCodeEffectsByApproval(posture)) {
     const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
-    const lineCount = input.comments?.length ?? 0;
-    const summary = `Submit ${input.verdict} review on ${label}${lineCount > 0 ? ` with ${lineCount} line comment(s)` : ""}?${input.body ? `\n\n${input.body.slice(0, 1_200)}` : ""}`;
-    const gate = await askExtendedPullRequestApproval(options, summary, signal);
+    const lines: string[] = [
+      `Submit ${input.verdict} review on ${label}${
+        input.expectedHeadSha === undefined ? "" : ` at head ${input.expectedHeadSha.slice(0, 12)}`
+      }?`,
+    ];
+    if (input.body !== undefined && input.body.length > 0) {
+      lines.push("Body:", input.body);
+    }
+    for (const comment of input.comments ?? []) {
+      const range =
+        comment.startLine === undefined
+          ? `${comment.path}:${comment.line}`
+          : `${comment.path}:${comment.startLine}-${comment.line}`;
+      lines.push(
+        `Comment (${range}${comment.side === undefined ? "" : `, ${comment.side}`}): ${comment.body}`,
+      );
+    }
+    const gate = await askExtendedPullRequestApproval(options, lines.join("\n"), signal);
     if (!gate.approved) return gate.response;
   }
   return port.review(
@@ -1479,8 +1516,15 @@ async function pullRequestExtendedRespondTool(
         : input.resolved === false
           ? "Reopen review thread"
           : "Comment";
-    const summary = `${actionLabel} on ${label}?${input.body ? `\n\n${input.body.slice(0, 1_200)}` : ""}`;
-    const gate = await askExtendedPullRequestApproval(options, summary, signal);
+    const lines: string[] = [
+      `${actionLabel} on ${label}${
+        input.reviewThreadId === undefined ? "" : ` (thread ${input.reviewThreadId})`
+      }?`,
+    ];
+    if (input.body !== undefined && input.body.length > 0) {
+      lines.push("Body:", input.body);
+    }
+    const gate = await askExtendedPullRequestApproval(options, lines.join("\n"), signal);
     if (!gate.approved) return gate.response;
   }
   return port.respondThread(
@@ -1506,26 +1550,32 @@ async function pullRequestExtendedUpdateTool(
   const posture = currentPosture(options);
   if (decidesCodeEffectsByApproval(posture)) {
     const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
-    const parts: string[] = [];
-    if (input.title !== undefined) parts.push("title");
-    if (input.body !== undefined) parts.push("body");
+    const lines: string[] = [`Allow pull request change on ${label}?`];
     if (input.draft !== undefined) {
-      parts.push(input.draft ? "convert to draft" : "mark ready for review");
+      lines.push(input.draft ? "Turn it back into a draft" : "Mark it ready for review");
     }
-    if (input.state !== undefined) parts.push(`state=${input.state}`);
-    if ((input.addLabels?.length ?? 0) + (input.removeLabels?.length ?? 0) > 0)
-      parts.push("labels");
+    if (input.state !== undefined) {
+      lines.push(input.state === "closed" ? "Close it (the branch stays)" : "Reopen it");
+    }
+    if ((input.addLabels?.length ?? 0) > 0) {
+      lines.push(`Add labels: ${input.addLabels?.join(", ")}`);
+    }
+    if ((input.removeLabels?.length ?? 0) > 0) {
+      lines.push(`Remove labels: ${input.removeLabels?.join(", ")}`);
+    }
     if ((input.requestReviewers?.length ?? 0) > 0) {
-      parts.push(`request reviewers: ${input.requestReviewers?.join(", ")}`);
+      lines.push(`Request reviewers: ${input.requestReviewers?.join(", ")}`);
     }
     if ((input.removeReviewers?.length ?? 0) > 0) {
-      parts.push(`remove reviewers: ${input.removeReviewers?.join(", ")}`);
+      lines.push(`Remove reviewers: ${input.removeReviewers?.join(", ")}`);
     }
-    const gate = await askExtendedPullRequestApproval(
-      options,
-      `Update ${label} (${parts.join(", ")})?`,
-      signal,
-    );
+    if (input.title !== undefined) {
+      lines.push(`Title: ${input.title}`);
+    }
+    if (input.body !== undefined) {
+      lines.push("Body:", input.body);
+    }
+    const gate = await askExtendedPullRequestApproval(options, lines.join("\n"), signal);
     if (!gate.approved) return gate.response;
   }
   return port.updateExtended(

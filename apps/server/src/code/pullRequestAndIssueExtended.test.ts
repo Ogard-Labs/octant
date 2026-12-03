@@ -569,7 +569,7 @@ describe("extended octant_pull_request tool operations", () => {
         isError: false,
       })),
     };
-    const askExtended = vi.fn(async () => "approved" as const);
+    const askExtended = vi.fn(async (_summary: string) => "approved" as const);
     const tools = createCodeAppManagedTools({
       windowId,
       thread: t,
@@ -653,6 +653,84 @@ describe("extended octant_pull_request tool operations", () => {
     expect(await run({ operation: "guide-write", numbers: [42, 43] })).toMatchObject({
       isError: false,
     });
+  });
+
+  it("shows full PR update, comment, and review payloads in approvals and refuses oversized writes", async () => {
+    const { run, extended, askExtended } = setup("approval-gated");
+    const sha = "d".repeat(40);
+
+    expect(
+      await run({
+        operation: "update",
+        number: 42,
+        title: "Refine webhook approval prompt",
+        body: "Show every changed field before publishing.",
+        addLabels: ["security", "review"],
+        removeLabels: ["draft"],
+        requestReviewers: ["alice"],
+      }),
+    ).toMatchObject({ isError: false });
+    const updatePrompt = String(askExtended.mock.calls.at(-1)?.[0] ?? "");
+    expect(updatePrompt).toContain("PR #42");
+    expect(updatePrompt).toContain("Title: Refine webhook approval prompt");
+    expect(updatePrompt).toContain("Show every changed field before publishing.");
+    expect(updatePrompt).toContain("Add labels: security, review");
+    expect(updatePrompt).toContain("Remove labels: draft");
+    expect(updatePrompt).toContain("Request reviewers: alice");
+
+    expect(
+      await run({
+        operation: "review",
+        number: 42,
+        verdict: "comment",
+        expectedHeadSha: sha,
+        body: "Summary review note",
+        comments: [{ path: "src/app.ts", line: 12, body: "Check null guard here" }],
+      }),
+    ).toMatchObject({ isError: false });
+    const reviewPrompt = String(askExtended.mock.calls.at(-1)?.[0] ?? "");
+    expect(reviewPrompt).toContain("Summary review note");
+    expect(reviewPrompt).toContain("src/app.ts:12");
+    expect(reviewPrompt).toContain("Check null guard here");
+
+    const callsBeforeOversized = askExtended.mock.calls.length;
+    const hugeBody = "z".repeat(2_200);
+    expect(
+      await run({
+        operation: "update",
+        number: 42,
+        body: hugeBody,
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-approval-too-large" },
+    });
+    expect(
+      await run({
+        operation: "comment",
+        number: 42,
+        body: hugeBody,
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-approval-too-large" },
+    });
+    expect(
+      await run({
+        operation: "review",
+        number: 42,
+        verdict: "comment",
+        body: hugeBody,
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-approval-too-large" },
+    });
+    // Oversized writes are refused before prompting or calling GitHub.
+    expect(askExtended).toHaveBeenCalledTimes(callsBeforeOversized);
+    expect(extended.updateExtended).toHaveBeenCalledTimes(1);
+    expect(extended.respondThread).not.toHaveBeenCalled();
+    expect(extended.review).toHaveBeenCalledTimes(1);
   });
 });
 

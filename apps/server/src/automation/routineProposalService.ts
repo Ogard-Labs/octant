@@ -9,6 +9,7 @@ import {
   type RoutineFinishWaitProposal,
   type RoutineProposal,
   type RoutineProposalId,
+  type WebhookSignatureScheme,
   type WindowId,
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
@@ -68,6 +69,47 @@ export type RequestedRoutineCreator = (input: {
   readonly active?: boolean;
 }) => Extract<RoutineProposalOutcome, { readonly status: "created" | "not-created" }>;
 
+export interface WebhookRoutineCreateInput {
+  readonly windowId: WindowId;
+  readonly threadId: string;
+  readonly mode: "work" | "code";
+  readonly projectId: string;
+  readonly name: string;
+  readonly prompt: string;
+  readonly scheme?: WebhookSignatureScheme;
+  readonly endpointId?: string;
+  readonly active?: boolean;
+  readonly signal?: AbortSignal;
+}
+
+export type WebhookRoutineCreateOutcome =
+  | {
+      readonly status: "created";
+      readonly routineId: string;
+      readonly endpointId: string;
+      readonly scheme: WebhookSignatureScheme;
+      readonly webhookPath: string;
+      readonly webhookUrl: string;
+      readonly published: boolean;
+      readonly awaitingSecret?: boolean;
+      readonly endpointCreated: boolean;
+      readonly paused: boolean;
+    }
+  | {
+      readonly status: "declined" | "cancelled" | "refused";
+      readonly reason?: string;
+      readonly message: string;
+    };
+
+/**
+ * Creates a webhook-triggered routine through the host's spoke webhook service
+ * and authoritative Automation command path. Bound at composition once the
+ * Automation and Hub layers are available.
+ */
+export type WebhookRoutineCreator = (
+  input: WebhookRoutineCreateInput,
+) => Promise<WebhookRoutineCreateOutcome>;
+
 interface PendingProposal {
   readonly view: RoutineAgentRequest;
   readonly windowId: WindowId;
@@ -91,6 +133,7 @@ export class RoutineProposalService {
   readonly #pending = new Map<string, PendingProposal>();
   readonly #options: RoutineProposalServiceOptions;
   #createRequested: RequestedRoutineCreator | undefined;
+  #createWebhook: WebhookRoutineCreator | undefined;
   #management: RoutineManagementOperations | undefined;
 
   constructor(options: RoutineProposalServiceOptions) {
@@ -109,6 +152,25 @@ export class RoutineProposalService {
 
   bindRequestedCreate(create: RequestedRoutineCreator): void {
     this.#createRequested = create;
+  }
+
+  /**
+   * Bind the authoritative webhook-routine creator from the Automation layer so
+   * both Work and Code turns can create real spoke-webhook-backed routines.
+   */
+  bindWebhookCreator(create: WebhookRoutineCreator): void {
+    this.#createWebhook = create;
+  }
+
+  async createWebhook(input: WebhookRoutineCreateInput): Promise<WebhookRoutineCreateOutcome> {
+    if (this.#createWebhook === undefined) {
+      return {
+        status: "refused",
+        reason: "unsupported",
+        message: "Webhook routines require hub/webhook delivery to be configured on this host.",
+      };
+    }
+    return this.#createWebhook(input);
   }
 
   /**

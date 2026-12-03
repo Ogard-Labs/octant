@@ -35,15 +35,25 @@ const routineId = "40000000-0000-4000-8000-000000000001";
 
 describe("extended routine proposals and management", () => {
   it("accepts 1-minute intervals and webhook triggers returning webhookUrl", async () => {
-    const createWebhook = vi.fn(async () => ({
-      status: "created" as const,
-      routineId,
-      webhookUrl: "https://hub.example/hooks/abc",
-      paused: false,
-    }));
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
     const createRequested = vi.fn(() => ({
       status: "created" as const,
       automationId: routineId as never,
+    }));
+    proposals.bindRequestedCreate(createRequested);
+    const createWebhook = vi.fn(async () => ({
+      status: "created" as const,
+      routineId,
+      endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+      scheme: "github" as const,
+      webhookPath: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      webhookUrl: "https://hub.example/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+      published: true,
+      endpointCreated: true,
+      paused: false,
     }));
     const tools = createRoutineProposalTools({
       windowId,
@@ -53,17 +63,29 @@ describe("extended routine proposals and management", () => {
         projectId: String(projectId),
       },
       isAutomationOrigin: false,
-      proposals: {
-        propose: vi.fn(),
-        createRequested,
-        createWebhook,
-      },
+      proposals,
       readPosture: () => "full-access",
       startsActiveAtFullAccess: () => true,
       readStrict: () => false,
       readOutsideContent: () => false,
       now: () => Date.parse("2026-11-01T10:00:00.000Z"),
     });
+
+    // Unbound webhook creator fails closed with unsupported.
+    const unboundHook = await tools.execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({
+        name: "Deploy webhook",
+        prompt: "Inspect incoming deploy event",
+        trigger: "webhook",
+      }),
+    });
+    expect(unboundHook).toMatchObject({
+      isError: true,
+      result: { status: "refused", reason: "unsupported" },
+    });
+
+    proposals.bindWebhookCreator(createWebhook);
 
     const oneMin = await tools.execute({
       name: ROUTINE_PROPOSAL_TOOL_NAME,
@@ -85,16 +107,40 @@ describe("extended routine proposals and management", () => {
         prompt: "Inspect incoming deploy event",
         trigger: "webhook",
         freshSession: true,
-        webhookFilters: [{ path: "body.action", equals: "completed" }],
+        webhookScheme: "github",
       }),
     });
     expect(hook).toMatchObject({
-      result: { status: "created", routineId, webhookUrl: "https://hub.example/hooks/abc" },
+      result: {
+        status: "created",
+        routineId,
+        endpointId: "AAAAAAAAAAAAAAAAAAAAAA",
+        scheme: "github",
+        webhookPath: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        webhookUrl: "https://hub.example/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        published: true,
+        paused: false,
+      },
     });
     expect(createWebhook).toHaveBeenCalledTimes(1);
+    expect(createWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Deploy webhook",
+        prompt: "Inspect incoming deploy event",
+        scheme: "github",
+        active: true,
+      }),
+    );
 
-    // Non-webhook triggers refuse freshSession instead of silently discarding it.
+    // Non-webhook triggers refuse webhook-only options and freshSession;
+    // webhook triggers refuse freshSession: false.
     for (const invalidInput of [
+      {
+        name: "Bad webhook freshSession",
+        prompt: "Inspect event",
+        trigger: "webhook",
+        freshSession: false,
+      },
       {
         name: "Bad follow-up",
         prompt: "Check reply",
@@ -108,6 +154,13 @@ describe("extended routine proposals and management", () => {
         trigger: "interval",
         everyMinutes: 15,
         freshSession: true,
+      },
+      {
+        name: "Bad interval scheme",
+        prompt: "Check build",
+        trigger: "interval",
+        everyMinutes: 15,
+        webhookScheme: "github",
       },
       {
         name: "Bad wait",
@@ -128,6 +181,74 @@ describe("extended routine proposals and management", () => {
         result: { status: "refused", reason: "invalid-routine-input" },
       });
     }
+  });
+
+  it("requires confirmation with full prompt for webhook routines below Full access and refuses oversized prompts", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000002",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const createWebhook = vi.fn(async () => ({
+      status: "created" as const,
+      routineId,
+      endpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+      scheme: "standard-webhooks" as const,
+      webhookPath: "/hooks/BBBBBBBBBBBBBBBBBBBBBB",
+      webhookUrl: "/hooks/BBBBBBBBBBBBBBBBBBBBBB",
+      published: true,
+      endpointCreated: false,
+      paused: false,
+    }));
+    proposals.bindWebhookCreator(createWebhook);
+    const askWebhookConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    const tools = createRoutineProposalTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000001",
+        mode: "work",
+        projectId: String(projectId),
+      },
+      isAutomationOrigin: false,
+      proposals,
+      askWebhookConfirm,
+      readPosture: () => "approval-gated",
+      readStrict: () => false,
+      readOutsideContent: () => false,
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+
+    const declined = await tools.execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({
+        name: "Release hook",
+        prompt: "Summarize the release payload",
+        trigger: "webhook",
+        webhookEndpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+      }),
+    });
+    expect(declined).toMatchObject({
+      result: { status: "declined" },
+    });
+    expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
+    expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain("Release hook");
+    expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain("Summarize the release payload");
+    expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain("BBBBBBBBBBBBBBBBBBBBBB");
+    expect(createWebhook).not.toHaveBeenCalled();
+
+    const oversized = await tools.execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify({
+        name: "Huge hook",
+        prompt: "x".repeat(2_200),
+        trigger: "webhook",
+      }),
+    });
+    expect(oversized).toMatchObject({
+      isError: true,
+      result: { status: "refused", reason: "approval-too-large" },
+    });
+    expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
+    expect(createWebhook).not.toHaveBeenCalled();
   });
 
   it("supports resume, update, delete, and run-now on octant_routines while enforcing Plan refusal", async () => {
