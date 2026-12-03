@@ -222,6 +222,8 @@ export function canvasShareImageKey(source: CanvasShareImageSource): string {
       return `browser-capture:${String(source.captureId)}`;
     case "project-file":
       return `project-file:${source.path}`;
+    case "kept-image":
+      return `kept-image:${source.sha256}`;
   }
 }
 
@@ -403,14 +405,14 @@ function sanitizeBlock(
       return rest as CanvasStaticExportBlock;
     }
     case "image": {
-      // A generated image's id, a Project path, and a capture id are host
-      // identity like a source id, so they never leave; the picture itself
+      // A generated image's id, a kept copy's digest, and a capture id are
+      // host identity like a source id, so they never leave; the picture itself
       // does, as one of the share's images. The share service predates an
       // image's title and badge, so they lead the caption as text instead.
       const {
         sourceId: _sourceId,
         generatedImageId: _generatedImageId,
-        projectFile: _projectFile,
+        keptImage: _keptImage,
         browserCaptureId: _browserCaptureId,
         title,
         badge,

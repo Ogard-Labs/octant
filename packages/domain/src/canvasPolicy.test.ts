@@ -1539,9 +1539,9 @@ describe("design frames", () => {
     ).toBe("accepted");
   });
 
-  it("lets an image block show a Project file or a capture in Work and Code, and nowhere a design asset could not reach", () => {
+  it("lets an image block show a kept copy or a capture in Work and Code, never in Chat, and keeps kept copies out of designs", () => {
     const shown = (
-      picture: Readonly<Record<string, string>>,
+      picture: Readonly<Record<string, unknown>>,
       mode: "chat" | "work" | "code" = "work",
     ) => {
       try {
@@ -1564,17 +1564,25 @@ describe("design frames", () => {
       }
       return "accepted";
     };
+    const kept = { keptImage: { sha256: "a".repeat(64), byteLength: 2_048 } };
     const capture = { browserCaptureId: "66666666-6666-4666-8666-666666666666" };
-    expect(shown({ projectFile: "review/inbox-dark.png" })).toBe("accepted");
-    expect(shown({ projectFile: "review/inbox-dark.png" }, "code")).toBe("accepted");
+    expect(shown(kept)).toBe("accepted");
+    expect(shown(kept, "code")).toBe("accepted");
     expect(shown(capture, "code")).toBe("accepted");
-    expect(shown({ projectFile: "review/inbox-dark.png" }, "chat")).toMatch(
-      /^image-source-refused: .*a Chat Project has no folder/,
-    );
+    expect(shown(kept, "chat")).toMatch(/^image-source-refused: .*a Chat Project has no folder/);
     expect(shown(capture, "chat")).toMatch(/^image-source-refused: .*Chat keeps no captures/);
-    for (const path of ["../secrets.png", "review/../../x.png", "/etc/hosts", "a\\b.png"]) {
-      expect(shown({ projectFile: path })).toMatch(/^image-source-refused: .*stay inside it/);
-    }
+    expect(() =>
+      validateCanvasDefinition({
+        ...baseDefinition,
+        provenance: { ...baseDefinition.provenance, mode: "work" },
+        blocks: [
+          {
+            ...design([{ frameId: "home", html: '<img src="octant-asset:shot" alt="">' }]),
+            assets: [{ assetId: "shot", source: { kind: "kept-image", ...kept.keptImage } }],
+          },
+        ],
+      }),
+    ).toThrow(/names a kept copy/);
   });
 
   it("refuses design assets inside a document declaring version 16", () => {

@@ -2467,7 +2467,7 @@ describe("tabs and columns layout groups", () => {
       blockId: "workspace-dark",
       schemaVersion: 33,
       kind: "image" as const,
-      projectFile: "review/workspace-dark.png",
+      keptImage: { sha256: "c".repeat(64), byteLength: 48_213 },
       alt: "The full workspace in dark mode",
       title: "Full workspace (dark)",
       badge: { label: "P1", tone: "danger" as const },
@@ -2594,16 +2594,24 @@ describe("tabs and columns layout groups", () => {
           ...screenshot,
           browserCaptureId: "22222222-2222-4222-8222-222222222222",
         }),
-      ).toThrow(/exactly one of sourceId, generatedImageId, projectFile, or browserCaptureId/);
-      const { projectFile: _projectFile, ...none } = screenshot;
+      ).toThrow(/exactly one of sourceId, generatedImageId, keptImage, or browserCaptureId/);
+      const { keptImage: _keptImage, ...none } = screenshot;
       expect(() => decodeCanvasBlock(none)).toThrow(/exactly one of/);
     });
 
-    it("declares an image block's Project file or capture as the one asset the host resolves", () => {
-      expect(canvasImageBlockAssets({ projectFile: "review/a.png" })).toEqual([
-        { assetId: "image", source: { kind: "project-file", path: "review/a.png" } },
+    it("declares an image block's kept copy as the one asset the host resolves, by digest and size", () => {
+      const keptImage = { sha256: "c".repeat(64), byteLength: 48_213 };
+      expect(canvasImageBlockAssets({ keptImage })).toEqual([
+        { assetId: "image", source: { kind: "kept-image", ...keptImage } },
       ]);
       expect(canvasImageBlockDrawsPicture({})).toBe(false);
+      // A path never reaches a definition: the host keeps the file's bytes when the block is written.
+      expect(() =>
+        decodeCanvasBlock({ ...screenshot, keptImage: undefined, projectFile: "a.png" }),
+      ).toThrow();
+      expect(() =>
+        decodeCanvasBlock({ ...screenshot, keptImage: { sha256: "not-a-digest", byteLength: 1 } }),
+      ).toThrow();
     });
 
     it("judges a metric against its target only when its direction says which side is good", () => {

@@ -214,12 +214,12 @@ describe("canvasPreviewWarnings", () => {
     });
   });
 
-  it("tells the author when an image block's Project screenshot did not draw", () => {
+  it("tells the author when an image block's kept screenshot did not draw", () => {
     const screenshot = block({
       blockId: "workspace",
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "image",
-      projectFile: "review/workspace.png",
+      keptImage: { sha256: "d".repeat(64), byteLength: 2_048 },
       alt: "The workspace in dark mode",
     });
     const warnings = canvasPreviewWarnings({

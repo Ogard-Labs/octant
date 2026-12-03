@@ -329,7 +329,7 @@ export const CANVAS_DESIGN_STUDIO_SCHEMA_VERSION = 32;
 // Version 33 adds what a benchmark or a visual review needs in an inline
 // summary: a chart's orientation, log scale, unit, reference lines, and value
 // labels (and callouts on grouped bars), a metric's target, and an image
-// block's Project file, Browser capture, title, and badge.
+// block's kept copy, Browser capture, title, and badge.
 export const CANVAS_REVIEW_READINGS_SCHEMA_VERSION = 33;
 // The metric's sparkline, goodDirection, and caption arrived with the bar list.
 export const CANVAS_METRIC_TREND_SCHEMA_VERSION = 7;
@@ -385,8 +385,8 @@ export function canvasChartUsesCallouts(block: {
 /**
  * Whether a block uses a field introduced at the review-readings version: a
  * chart's orientation, scale, unit, reference lines, value labels, or a
- * callout on a grouped bar; a metric's target; or an image block's Project
- * file, Browser capture, title, or badge. Reads loose fields so the domain's
+ * callout on a grouped bar; a metric's target; or an image block's kept
+ * copy, Browser capture, title, or badge. Reads loose fields so the domain's
  * declared-version check can ask before the document decodes.
  */
 export function canvasBlockUsesReviewReadings(block: Record<string, unknown>): boolean {
@@ -414,7 +414,7 @@ export function canvasBlockUsesReviewReadings(block: Record<string, unknown>): b
   if (block.kind === "metric") return block.target !== undefined;
   if (block.kind === "image") {
     return (
-      block.projectFile !== undefined ||
+      block.keptImage !== undefined ||
       block.browserCaptureId !== undefined ||
       block.title !== undefined ||
       block.badge !== undefined
@@ -2807,6 +2807,27 @@ export const CanvasDesignAssetId = Schema.String.pipe(
 );
 export type CanvasDesignAssetId = typeof CanvasDesignAssetId.Type;
 
+// A kept image is named by its SHA-256 and its size, which the host checks on
+// every read, so a definition names exactly one set of bytes.
+const CanvasKeptImageDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+const CanvasKeptImageByteLength = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: CANVAS_DESIGN_ASSET_MAX_BYTES }),
+);
+
+/**
+ * A picture the host copied when an agent wrote an image block naming a file
+ * in its thread's folder or checkout, kept with the Canvas's Project rather
+ * than read from the file each time: a review screenshot then outlives the
+ * file, a removed worktree, and a later edit, and the file can be deleted so
+ * it is never committed. The definition names the copy by digest and size;
+ * the bytes are never journaled. A purge erases copies no Canvas still names.
+ */
+export const CanvasKeptImage = Schema.Struct({
+  sha256: CanvasKeptImageDigest,
+  byteLength: CanvasKeptImageByteLength,
+});
+export type CanvasKeptImage = typeof CanvasKeptImage.Type;
+
 /**
  * Where a declared image comes from. A `generated-image` is a completed image
  * an image job made in a thread of the Canvas's own Project, named by its
@@ -2816,7 +2837,9 @@ export type CanvasDesignAssetId = typeof CanvasDesignAssetId.Type;
  * the reference: the host resolves it under the thread's authority each time
  * the design is drawn, and the bytes are never journaled. A `browser-capture`
  * names a screenshot the Browser kept for the Canvas's own thread; the Browser
- * is a Work and Code tool, so a Chat Canvas refuses it.
+ * is a Work and Code tool, so a Chat Canvas refuses it. A `kept-image` is a
+ * copy the host kept with its Project when an image block was written (see
+ * `CanvasKeptImage`); only an image block names one, so a design refuses it.
  */
 export const CanvasDesignAssetSource = Schema.Union([
   Schema.Struct({
@@ -2830,6 +2853,11 @@ export const CanvasDesignAssetSource = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("browser-capture"),
     captureId: BrowserCaptureId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("kept-image"),
+    sha256: CanvasKeptImageDigest,
+    byteLength: CanvasKeptImageByteLength,
   }),
 ]);
 export type CanvasDesignAssetSource = typeof CanvasDesignAssetSource.Type;
@@ -3549,24 +3577,23 @@ export type CanvasImageBadge = typeof CanvasImageBadge.Type;
 /**
  * A picture with its description. It names exactly one of a manifest source,
  * which draws as its description; a completed generated image
- * (`generatedImageId`, its attachment id); a Project file (`projectFile`, a
- * path inside the Work folder or Code checkout); or a screenshot the Browser
+ * (`generatedImageId`, its attachment id); a copy the host kept with the
+ * Project when the block was written from a file in the thread's folder or
+ * checkout (`keptImage`, see `CanvasKeptImage`); or a screenshot the Browser
  * kept for the Canvas's own thread (`browserCaptureId`). The host resolves the
  * picture under the Canvas version's own provenance each time a reader draws
- * it, exactly as a design's asset of the same kind resolves, so a Project file
- * and a capture are refused in Chat as they are for a design. A picture is
- * named on the block rather than in the source manifest because a manifest
- * entry names a Project, and a Canvas its Chat thread owns has none. The
- * definition holds only the reference; the bytes are never journaled.
+ * it, exactly as a design's asset of the same kind resolves, so a kept copy
+ * and a capture are refused in Chat. A picture is named on the block rather
+ * than in the source manifest because a manifest entry names a Project, and a
+ * Canvas its Chat thread owns has none. The definition holds only the
+ * reference; the bytes are never journaled.
  */
 export const CanvasImageBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("image"),
   sourceId: Schema.optional(CanvasSourceId),
   generatedImageId: Schema.optional(ImageArtifactId),
-  projectFile: Schema.optional(
-    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024)),
-  ),
+  keptImage: Schema.optional(CanvasKeptImage),
   browserCaptureId: Schema.optional(BrowserCaptureId),
   alt: CanvasNonEmptyText,
   /** What the picture shows, in a line, set above the caption. */
@@ -3578,12 +3605,12 @@ export const CanvasImageBlock = Schema.Struct({
   .check(
     Schema.makeFilter(
       (block) =>
-        [block.sourceId, block.generatedImageId, block.projectFile, block.browserCaptureId].filter(
+        [block.sourceId, block.generatedImageId, block.keptImage, block.browserCaptureId].filter(
           (reference) => reference !== undefined,
         ).length === 1,
       {
         message:
-          "An image block names exactly one of sourceId, generatedImageId, projectFile, or browserCaptureId.",
+          "An image block names exactly one of sourceId, generatedImageId, keptImage, or browserCaptureId.",
       },
     ),
   );
@@ -3598,17 +3625,17 @@ export const CANVAS_IMAGE_BLOCK_ASSET_ID: CanvasDesignAssetId =
   Schema.decodeSync(CanvasDesignAssetId)("image");
 
 /**
- * The one asset an image block declares: its generated image, Project file,
- * or Browser capture, or none for a block that names a manifest source.
+ * The one asset an image block declares: its generated image, kept copy, or
+ * Browser capture, or none for a block that names a manifest source.
  */
 export function canvasImageBlockAssets(
-  block: Pick<CanvasImageBlock, "generatedImageId" | "projectFile" | "browserCaptureId">,
+  block: Pick<CanvasImageBlock, "generatedImageId" | "keptImage" | "browserCaptureId">,
 ): ReadonlyArray<CanvasDesignAsset> {
   const source: CanvasDesignAssetSource | undefined =
     block.generatedImageId !== undefined
       ? { kind: "generated-image", imageId: block.generatedImageId }
-      : block.projectFile !== undefined
-        ? { kind: "project-file", path: block.projectFile }
+      : block.keptImage !== undefined
+        ? { kind: "kept-image", ...block.keptImage }
         : block.browserCaptureId !== undefined
           ? { kind: "browser-capture", captureId: block.browserCaptureId }
           : undefined;
@@ -3617,7 +3644,7 @@ export function canvasImageBlockAssets(
 
 /** Whether an image block draws a picture the host resolves, rather than a description. */
 export function canvasImageBlockDrawsPicture(
-  block: Pick<CanvasImageBlock, "generatedImageId" | "projectFile" | "browserCaptureId">,
+  block: Pick<CanvasImageBlock, "generatedImageId" | "keptImage" | "browserCaptureId">,
 ): boolean {
   return canvasImageBlockAssets(block).length > 0;
 }
@@ -4199,7 +4226,7 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
   {
     since: CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasBlockUsesReviewReadings),
-    requirement: `A chart's orientation, scale, unit, reference lines, value labels, or grouped-bar callouts, a metric's target, and an image block's Project file, Browser capture, title, or badge require Canvas schema version ${String(CANVAS_REVIEW_READINGS_SCHEMA_VERSION)}.`,
+    requirement: `A chart's orientation, scale, unit, reference lines, value labels, or grouped-bar callouts, a metric's target, and an image block's kept copy, Browser capture, title, or badge require Canvas schema version ${String(CANVAS_REVIEW_READINGS_SCHEMA_VERSION)}.`,
   },
 ];
 

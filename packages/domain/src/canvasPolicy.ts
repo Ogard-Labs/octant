@@ -1316,6 +1316,14 @@ function validateDesign(
     }
     assetIds.add(id);
     if (asset.source.kind === "generated-image") continue;
+    // A kept copy is made when an image block is written from a file; a
+    // design names its own images by file, so it never carries one.
+    if (asset.source.kind === "kept-image") {
+      reject(
+        "design-asset-refused",
+        `Canvas design ${block.blockId} asset ${id} names a kept copy; a design names a Project file, a capture, or a generated image.`,
+      );
+    }
     if (mode === "chat") {
       reject(
         "design-asset-refused",
@@ -1359,33 +1367,26 @@ function validateDesign(
 }
 
 /**
- * An image block's Project file or Browser capture reaches what a design's
- * asset of the same kind reaches, and no further: Chat has no folder and keeps
- * no captures, and a path stays inside the thread's folder or checkout. The
- * host still resolves the picture under the thread's authority each time it
- * is drawn; this only tells the author early.
+ * An image block's kept copy or Browser capture reaches no further than a
+ * design's assets do: a kept copy comes from a folder and Chat has none, and
+ * Chat keeps no captures. The host still resolves the picture under the
+ * thread's authority each time it is drawn; this only tells the author early.
  */
 function validateImageSource(
   block: Extract<CanvasBlock, { readonly kind: "image" }>,
   mode: CanvasDefinition["provenance"]["mode"],
 ): void {
-  if (block.projectFile === undefined && block.browserCaptureId === undefined) return;
-  if (mode === "chat") {
+  if (mode !== "chat") return;
+  if (block.keptImage !== undefined) {
     reject(
       "image-source-refused",
-      block.projectFile !== undefined
-        ? `Canvas image ${block.blockId} names a Project file; a Chat Project has no folder, so use a generated image.`
-        : `Canvas image ${block.blockId} names a captured page; Chat keeps no captures, so use a generated image.`,
+      `Canvas image ${block.blockId} names a picture kept from a folder; a Chat Project has no folder, so use a generated image.`,
     );
   }
-  if (block.projectFile === undefined) return;
-  try {
-    canonicalizeWorkRelativePath(block.projectFile);
-  } catch (error) {
-    if (!(error instanceof WorkConfinementRejected)) throw error;
+  if (block.browserCaptureId !== undefined) {
     reject(
       "image-source-refused",
-      `Canvas image ${block.blockId} path must be relative to the thread's folder and stay inside it.`,
+      `Canvas image ${block.blockId} names a captured page; Chat keeps no captures, so use a generated image.`,
     );
   }
 }

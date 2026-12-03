@@ -692,7 +692,7 @@ describe("Canvas share policy", () => {
     ).toEqual(["generated-image", "project-file"]);
   });
 
-  it("carries an image block's Project screenshot as a share image and leads its caption with the badge and title", () => {
+  it("carries an image block's kept screenshot as a share image and leads its caption with the badge and title", () => {
     const pixel = {
       mediaType: "image/png" as const,
       data: "iVBORw0KGgo=",
@@ -703,7 +703,7 @@ describe("Canvas share policy", () => {
       blockId: "workspace-dark",
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "image",
-      projectFile: "review/workspace-dark.png",
+      keptImage: { sha256: "c".repeat(64), byteLength: 8 },
       alt: "The full workspace in dark mode",
       title: "Full workspace (dark)",
       badge: { label: "P1", tone: "danger" },
@@ -723,7 +723,7 @@ describe("Canvas share policy", () => {
       },
       context,
       images: new Map([
-        [canvasShareImageKey({ kind: "project-file", path: "review/workspace-dark.png" }), pixel],
+        [canvasShareImageKey({ kind: "kept-image", sha256: "c".repeat(64), byteLength: 8 }), pixel],
       ]),
     });
     const document = decodeCanvasStaticExportDocument(shared.document);
@@ -736,7 +736,8 @@ describe("Canvas share policy", () => {
       caption: "[P1] Full workspace (dark): Toolbar pills break after late width-based insertion.",
       imageRef: "image-1",
     });
-    expect(JSON.stringify(document)).not.toContain("review/workspace-dark.png");
+    // The digest names host storage, so it stays behind; the picture is the share's own image.
+    expect(document.blocks[0]).not.toHaveProperty("keptImage");
   });
 
   it("shares a validated brand and richer diagram fields at the current share version, and leaves presenter notes and a captured page behind", () => {
