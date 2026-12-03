@@ -223,6 +223,29 @@ function refuseFailedQueueOutcome(
 }
 
 /**
+ * Returns a content-free receipt for queue mutations so mutation responses never
+ * expose sibling-authored queued prompts without content-read admission, framing,
+ * and outside-content ingestion recording.
+ */
+function queueMutationReceipt(outcome: ThreadMessageQueueResult): {
+  readonly status: ThreadMessageQueueResult["status"];
+  readonly version?: number;
+  readonly paused?: boolean;
+  readonly itemCount?: number;
+} {
+  return {
+    status: outcome.status,
+    ...(outcome.status !== "refused" && outcome.snapshot !== undefined
+      ? {
+          version: Number(outcome.snapshot.version),
+          paused: outcome.snapshot.paused,
+          itemCount: outcome.snapshot.items.length,
+        }
+      : {}),
+  };
+}
+
+/**
  * Implements `ThreadLifecycleToolPort` for Code threads by delegating directly
  * to Octant's authoritative Code commands, queue service, pending-request
  * reader, worktree metadata, and structured output store.
@@ -704,7 +727,7 @@ export function createCodeThreadLifecyclePort(
           status: input.mode === "steer" ? "steered" : "queued",
           reference: `${String(target.id)}@${String(target.projectId)}`,
           messageId: String(messageId),
-          queue: queued,
+          queue: queueMutationReceipt(queued),
         });
       }
 
@@ -772,7 +795,7 @@ export function createCodeThreadLifecyclePort(
             status: "queued",
             reference: `${String(target.id)}@${String(target.projectId)}`,
             messageId: String(messageId),
-            queue: queued,
+            queue: queueMutationReceipt(queued),
           });
         }
         return fail(started.failure.category, started.failure.message);
@@ -929,7 +952,7 @@ export function createCodeThreadLifecyclePort(
           status: "updated",
           action: "regenerate-title",
           reference: `${String(target.id)}@${String(target.projectId)}`,
-          title: nextTitle,
+          ...(String(target.id) === String(resolved.caller.id) ? { title: nextTitle } : {}),
         });
       }
       if (input.title === undefined) return fail("invalid-input", "title is required for rename.");
@@ -1095,7 +1118,7 @@ export function createCodeThreadLifecyclePort(
           reference: `${String(forkThreadId)}@${String(target.projectId)}`,
           threadId: String(forkThreadId),
           throughOperationId,
-          result,
+          resultKind: result.kind,
         });
       }
       // merge-back
@@ -1129,7 +1152,7 @@ export function createCodeThreadLifecyclePort(
         if (String(requestedDest.id) !== String(target.forkedFrom.threadId)) {
           return fail(
             "invalid-merge-destination",
-            `Fork "${target.title}" can only merge back into its source thread ${String(sourceThread.id)}@${String(sourceThread.projectId)} ("${sourceThread.title}").`,
+            `This forked thread can only merge back into its source thread ${String(sourceThread.id)}@${String(sourceThread.projectId)}.`,
           );
         }
       }
@@ -1164,7 +1187,7 @@ export function createCodeThreadLifecyclePort(
         status: "merged-back",
         targetReference: `${String(sourceThread.id)}@${String(sourceThread.projectId)}`,
         throughOperationId,
-        result: merged,
+        resultKind: merged.kind,
       });
     },
 
@@ -1268,7 +1291,11 @@ export function createCodeThreadLifecyclePort(
         });
         const queueFailure = refuseFailedQueueOutcome(edited);
         if (queueFailure !== undefined) return queueFailure;
-        return ok({ status: "edited", queuedId: input.queuedId, queue: edited });
+        return ok({
+          status: "edited",
+          queuedId: input.queuedId,
+          queue: queueMutationReceipt(edited),
+        });
       }
       if (input.action === "cancel") {
         const removed = await deps.queue.execute({
@@ -1278,7 +1305,11 @@ export function createCodeThreadLifecyclePort(
         });
         const queueFailure = refuseFailedQueueOutcome(removed);
         if (queueFailure !== undefined) return queueFailure;
-        return ok({ status: "cancelled", queuedId: input.queuedId, queue: removed });
+        return ok({
+          status: "cancelled",
+          queuedId: input.queuedId,
+          queue: queueMutationReceipt(removed),
+        });
       }
       if (input.action === "reorder") {
         const ids = snapshot.items
@@ -1298,7 +1329,11 @@ export function createCodeThreadLifecyclePort(
         });
         const queueFailure = refuseFailedQueueOutcome(reordered);
         if (queueFailure !== undefined) return queueFailure;
-        return ok({ status: "reordered", order: ids.map(String), queue: reordered });
+        return ok({
+          status: "reordered",
+          order: ids.map(String),
+          queue: queueMutationReceipt(reordered),
+        });
       }
       // promote-to-steer
       const promoted = await deps.queue.execute({
@@ -1308,7 +1343,11 @@ export function createCodeThreadLifecyclePort(
       });
       const queueFailure = refuseFailedQueueOutcome(promoted);
       if (queueFailure !== undefined) return queueFailure;
-      return ok({ status: "promoted", queuedId: input.queuedId, queue: promoted });
+      return ok({
+        status: "promoted",
+        queuedId: input.queuedId,
+        queue: queueMutationReceipt(promoted),
+      });
     },
 
     pendingRequests: async (input, signal) => {

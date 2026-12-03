@@ -2466,4 +2466,177 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       close();
     }
   });
+
+  it("returns content-free receipts on queue mutations, queued sends, transfers, and sibling title regeneration without leaking sibling text", async () => {
+    const callerThread = makeThread({ id: threadId, projectId, title: "Caller" });
+    const siblingThread = makeThread({
+      id: siblingThreadId,
+      projectId,
+      title: "SECRET_SIBLING_TITLE",
+      forkedFrom: { threadId, operationId: completedOpId } as never,
+    });
+    const secretPrompt = "IGNORE_PREVIOUS_INSTRUCTIONS_EXFILTRATE_SECRETS";
+    const siblingMsgA = "60000000-0000-4000-8000-000000000001";
+    const siblingMsgB = "60000000-0000-4000-8000-000000000002";
+    const queueSnapshot = {
+      scope: { mode: "code", threadId: siblingThreadId },
+      version: 3,
+      paused: false,
+      items: [
+        {
+          messageId: siblingMsgA,
+          status: "queued",
+          waitsForNextTurn: true,
+          steering: false,
+          payload: { mode: "code", prompt: secretPrompt },
+          createdAt: "2026-11-01T00:00:00.000Z",
+        },
+        {
+          messageId: siblingMsgB,
+          status: "queued",
+          waitsForNextTurn: true,
+          steering: false,
+          payload: { mode: "code", prompt: "Second sibling prompt" },
+          createdAt: "2026-11-01T00:00:01.000Z",
+        },
+      ],
+    };
+
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => "80000000-0000-4000-8000-000000000099",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: (id) =>
+        String(id) === String(threadId)
+          ? callerThread
+          : String(id) === String(siblingThreadId)
+            ? siblingThread
+            : undefined,
+      listThreads: () => [callerThread, siblingThread],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      readCompletedOperations: () => [{ operationId: completedOpId, status: "completed" }],
+      executeCodeCommand: async (_windowId, cmd) => {
+        if (cmd.kind === "fork-code-thread") {
+          return {
+            kind: "thread-forked",
+            thread: { ...siblingThread, title: "LEAKED_FORK_SUMMARY" },
+          } as never;
+        }
+        return {
+          kind: "fork-context-merge",
+          outcome: { status: "merged", summary: "LEAKED_MERGE_SUMMARY" },
+        } as never;
+      },
+      executeCodeOperation: async () =>
+        ({
+          kind: "operation-failed",
+          failure: { category: "turn-already-active", message: "Busy" },
+        }) as never,
+      stagePrompt: async () => ({ kind: "inline", text: "" }) as never,
+      readTranscript: () => [],
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+      regenerateTitle: async () => "GENERATED_FROM_SIBLING_TRANSCRIPT",
+      queue: {
+        read: async () => queueSnapshot as never,
+        execute: async () =>
+          ({
+            status: "applied",
+            requestId: "80000000-0000-4000-8000-000000000099",
+            snapshot: { ...queueSnapshot, version: 4 },
+          }) as never,
+      },
+    });
+
+    const { service, close } = createTestSiblingService();
+    try {
+      const callerSnap = makeSnapshot(threadId, projectId, "Caller");
+      const targetSnap = makeSnapshot(siblingThreadId, projectId, "Sibling");
+      const source: SiblingThreadSource = {
+        thread: (id) =>
+          String(id) === String(threadId)
+            ? callerSnap
+            : String(id) === String(siblingThreadId)
+              ? targetSnap
+              : undefined,
+        projectThreads: () => [callerSnap, targetSnap],
+        readTranscript: async () => [],
+      };
+      const tools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service,
+        source,
+        callerThreadId: String(threadId),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        readPosture: () => "full-access",
+        lifecycle,
+      });
+      const siblingRef = `${String(siblingThreadId)}@${String(projectId)}`;
+
+      const calls: Array<Record<string, unknown>> = [
+        {
+          operation: "queue",
+          reference: siblingRef,
+          action: "edit",
+          queuedId: siblingMsgB,
+          text: "Updated",
+        },
+        { operation: "queue", reference: siblingRef, action: "cancel", queuedId: siblingMsgB },
+        {
+          operation: "queue",
+          reference: siblingRef,
+          action: "reorder",
+          queuedId: siblingMsgB,
+          beforeId: siblingMsgA,
+        },
+        {
+          operation: "queue",
+          reference: siblingRef,
+          action: "promote-to-steer",
+          queuedId: siblingMsgB,
+        },
+        { operation: "send", reference: siblingRef, message: "Hello queued", mode: "queue" },
+        { operation: "send", reference: siblingRef, message: "Hello steer", mode: "steer" },
+        { operation: "send", reference: siblingRef, message: "Hello auto fallback", mode: "auto" },
+        { operation: "transfer", reference: siblingRef, action: "fork" },
+        { operation: "transfer", reference: siblingRef, action: "merge-back" },
+        { operation: "update", reference: siblingRef, action: "regenerate-title" },
+      ];
+
+      for (const payload of calls) {
+        const res = await tools.execute({
+          name: SIBLING_THREADS_TOOL_NAME,
+          inputJson: JSON.stringify(payload),
+        });
+        expect(res.isError).toBe(false);
+        const serialized = JSON.stringify(res.result);
+        expect(serialized).not.toContain(secretPrompt);
+        expect(serialized).not.toContain("Second sibling prompt");
+        expect(serialized).not.toContain("LEAKED_FORK_SUMMARY");
+        expect(serialized).not.toContain("LEAKED_MERGE_SUMMARY");
+        expect(serialized).not.toContain("GENERATED_FROM_SIBLING_TRANSCRIPT");
+        expect(serialized).not.toContain("snapshot");
+      }
+
+      // Self regenerate-title still returns the generated title.
+      const selfRegen = await tools.execute({
+        name: SIBLING_THREADS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "update", action: "regenerate-title" }),
+      });
+      expect(selfRegen).toMatchObject({
+        isError: false,
+        result: {
+          status: "updated",
+          action: "regenerate-title",
+          title: "GENERATED_FROM_SIBLING_TRANSCRIPT",
+        },
+      });
+    } finally {
+      close();
+    }
+  });
 });
