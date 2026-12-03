@@ -459,12 +459,24 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       readonly page: PlaywrightPagePort;
       readonly expectedUrl: string;
       readonly source: string;
+      readonly mainWorld: boolean;
       readonly awaitPromise: boolean;
       readonly timeoutMs: number;
       readonly expiresAt: number;
       readonly timer: ReturnType<typeof setTimeout>;
     }
   >();
+  readonly #runningScripts = new Map<
+    BrowserPageScriptPlanId,
+    {
+      readonly ownerKey: string;
+      readonly abort: AbortController;
+      readonly terminate: () => void;
+      dispatched: boolean;
+    }
+  >();
+  readonly #activeScriptPages = new WeakSet<PlaywrightPagePort>();
+  readonly #quarantinedScriptPages = new WeakSet<PlaywrightPagePort>();
   /** Measures the browser's one download folder for every context; see the class. */
   readonly #downloadWatch: DownloadFolderWatch;
   readonly #emulation = new WeakMap<PlaywrightPagePort, PageEmulation>();
@@ -652,11 +664,23 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         this.#preparedScripts.delete(command.planId);
         return { status: "cancelled", effect: "none" };
       }
+      const running = this.#runningScripts.get(command.planId);
+      if (running?.ownerKey === ownerKey) {
+        running.abort.abort();
+        running.terminate();
+        return { status: "cancelled", effect: running.dispatched ? "possible" : "none" };
+      }
       return { status: "refused", effect: "none" };
     }
     const owned = this.#contexts.get(command.contextId);
     const page = owned?.page;
-    if (owned === undefined || page === undefined || signal.aborted) {
+    if (
+      owned === undefined ||
+      page === undefined ||
+      signal.aborted ||
+      this.#activeScriptPages.has(page) ||
+      this.#quarantinedScriptPages.has(page)
+    ) {
       return { status: "refused", effect: "none", reason: "stale" };
     }
     const currentUrl =
@@ -675,7 +699,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       if (
         currentUrl !== command.expectedUrl ||
         Buffer.byteLength(command.source, "utf8") > MAX_BROWSER_PAGE_SCRIPT_SOURCE_BYTES ||
-        this.#preparedScripts.size >= 32
+        this.#preparedScripts.size + this.#runningScripts.size >= 32
       ) {
         return { status: "refused", effect: "none", reason: "stale" };
       }
@@ -692,6 +716,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         page,
         expectedUrl: page.url(),
         source: command.source,
+        mainWorld: command.mainWorld === true && command.requiresClearPage !== true,
         awaitPromise: command.awaitPromise !== false,
         timeoutMs,
         expiresAt: performance.now() + 5_000,
@@ -716,172 +741,146 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     }
     clearTimeout(plan.timer);
     this.#preparedScripts.delete(command.planId);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const openCdp = page.context?.();
+    if (openCdp === undefined) {
+      return { status: "refused", effect: "none" };
+    }
+    let cdp: PlaywrightProtocolSessionPort;
     try {
-      const evaluated = page.evaluate(
-        async (arg: {
-          readonly source: string;
-          readonly awaitPromise: boolean;
-          readonly maxBytes: number;
-        }): Promise<string> => {
-          const stringify = JSON.stringify;
-          const keys = Object.keys;
-          const descriptor = Object.getOwnPropertyDescriptor;
-          const prototype = Object.getPrototypeOf;
-          const create = Object.create;
-          const finite = Number.isFinite;
-          const min = Math.min;
-          const objectPrototype = Object.prototype;
-          const arrayPrototype = Array.prototype;
-          const isArray = Array.isArray;
-          const encode = (text: string) => new TextEncoder().encode(text).length;
-          const serialize = (value: unknown): string => {
-            const seen = new WeakSet<object>();
-            let remaining = 56_000;
-            let nodes = 0;
-            let truncated = false;
-            let unsupported = false;
-            const visit = (current: unknown, depth: number): unknown => {
-              if (++nodes > 1024 || depth > 8) {
-                truncated = true;
-                return "[limit]";
-              }
-              if (current === undefined) return undefined;
-              if (current === null || typeof current === "boolean") return current;
-              if (typeof current === "number") return finite(current) ? current : "[nonfinite]";
-              if (typeof current === "string") {
-                const text = current.slice(0, min(remaining, 32_768));
-                remaining -= text.length;
-                if (text.length !== current.length) truncated = true;
-                return text;
-              }
-              if (typeof current !== "object") {
-                unsupported = true;
-                return "[unsupported]";
-              }
-              const proto = prototype(current);
-              if (proto !== objectPrototype && proto !== arrayPrototype && proto !== null) {
-                unsupported = true;
-                return "[unsupported-object]";
-              }
-              if (seen.has(current)) return "[cycle]";
-              seen.add(current);
-              if (isArray(current)) {
-                const out: unknown[] = [];
-                for (let i = 0; i < current.length && i < 256 && remaining > 0; i += 1) {
-                  const field = descriptor(current, String(i));
-                  if (field === undefined) {
-                    out.push(null);
-                    continue;
-                  }
-                  if (Object.prototype.hasOwnProperty.call(field, "value")) {
-                    const item = visit(field.value, depth + 1);
-                    out.push(item === undefined ? null : item);
-                  } else {
-                    unsupported = true;
-                    out.push("[accessor]");
-                  }
-                }
-                if (current.length > 256 || remaining <= 0) truncated = true;
-                return out;
-              }
-              const names = keys(current);
-              const output = create(null) as Record<string, unknown>;
-              for (let i = 0; i < names.length && i < 128 && remaining > 0; i += 1) {
-                const key = names[i] ?? "";
-                const shortKey = key.slice(0, min(remaining, 256));
-                remaining -= shortKey.length;
-                if (shortKey.length !== key.length) truncated = true;
-                if (Object.prototype.hasOwnProperty.call(output, shortKey)) {
-                  truncated = true;
-                  continue;
-                }
-                const field = descriptor(current, key);
-                if (field === undefined) continue;
-                if (Object.prototype.hasOwnProperty.call(field, "value")) {
-                  const item = visit(field.value, depth + 1);
-                  if (item !== undefined) output[shortKey] = item;
-                } else {
-                  unsupported = true;
-                  output[shortKey] = "[accessor]";
-                }
-              }
-              if (names.length > 128 || remaining <= 0) truncated = true;
-              return output;
-            };
-            try {
-              const envelope = create(null) as Record<string, unknown>;
-              const serialized = visit(value, 0);
-              if (serialized !== undefined) envelope.value = serialized;
-              envelope.status = unsupported
-                ? "unsupported-result"
-                : truncated
-                  ? "truncated"
-                  : "completed";
-              const json = stringify(envelope);
-              return encode(json) <= arg.maxBytes ? json : '{"status":"truncated"}';
-            } catch {
-              return '{"status":"unsupported-result"}';
-            }
+      cdp = await openCdp.newCDPSession(page);
+    } catch {
+      return { status: "refused", effect: "none" };
+    }
+    const wantsMainWorld = plan.mainWorld && command.requiresClearPage !== true;
+    const cancelAbort = new AbortController();
+    const combinedSignal = AbortSignal.any([signal, cancelAbort.signal]);
+    const terminate = (): void => {
+      void cdp.send("Runtime.terminateExecution").catch(() => undefined);
+    };
+    const runRecord = {
+      ownerKey,
+      abort: cancelAbort,
+      terminate,
+      dispatched: false,
+    };
+    this.#activeScriptPages.add(page);
+    this.#runningScripts.set(command.planId, runRecord);
+    const onAbort = (): void => {
+      if (runRecord.dispatched) terminate();
+    };
+    combinedSignal.addEventListener("abort", onAbort, { once: true });
+
+    let quarantined = false;
+    let safetyTimer: ReturnType<typeof setTimeout> | undefined;
+    const executeNative = async (): Promise<BrowserPageScriptReceipt> => {
+      try {
+        if (combinedSignal.aborted) return { status: "cancelled", effect: "none" };
+        let executionContextId: number | undefined;
+        if (!wantsMainWorld) {
+          const tree = await cdp.send("Page.getFrameTree");
+          const frameId = extractTopFrameId(tree);
+          if (frameId === undefined) return { status: "refused", effect: "none" };
+          const world = await cdp.send("Page.createIsolatedWorld", {
+            frameId,
+            worldName: `octant-page-script-${String(command.planId)}`,
+            grantUniveralAccess: false,
+          });
+          executionContextId = extractExecutionContextId(world);
+          if (executionContextId === undefined) return { status: "refused", effect: "none" };
+        }
+        if (combinedSignal.aborted) return { status: "cancelled", effect: "none" };
+        if (page.url() !== plan.expectedUrl) {
+          return { status: "refused", effect: "none", reason: "stale" };
+        }
+        const pendingKey = `__octantPending_${randomUUID().replace(/-/g, "")}`;
+        const expression = buildHeadlessPageScriptExpression(
+          plan.source,
+          plan.awaitPromise,
+          plan.timeoutMs,
+          pendingKey,
+        );
+        const startedAt = performance.now();
+        runRecord.dispatched = true;
+        // Run synchronous evaluation with `awaitPromise: false` so Chromium's
+        // native V8 timeout always rejects with "Execution was terminated" on
+        // synchronous infinite loops (rather than wrapping it as "Internal error").
+        const syncAnswer = await cdp.send("Runtime.evaluate", {
+          ...(executionContextId === undefined ? {} : { contextId: executionContextId }),
+          expression,
+          returnByValue: true,
+          awaitPromise: false,
+          timeout: plan.timeoutMs,
+          userGesture: false,
+          allowUnsafeEvalBlockedByCSP: false,
+        });
+        if (combinedSignal.aborted) return { status: "cancelled", effect: "possible" };
+        if (isAwaitPendingEvaluateAnswer(syncAnswer)) {
+          const remainingMs = Math.max(
+            50,
+            Math.ceil(plan.timeoutMs - (performance.now() - startedAt)),
+          );
+          const asyncAnswer = await cdp.send("Runtime.evaluate", {
+            ...(executionContextId === undefined ? {} : { contextId: executionContextId }),
+            expression: `(() => { const k = ${JSON.stringify(pendingKey)}; const p = globalThis[k]; delete globalThis[k]; return p; })()`,
+            returnByValue: true,
+            awaitPromise: true,
+            timeout: remainingMs,
+            userGesture: false,
+            allowUnsafeEvalBlockedByCSP: false,
+          });
+          if (combinedSignal.aborted) return { status: "cancelled", effect: "possible" };
+          return decodeHeadlessScriptEvaluateAnswer(asyncAnswer);
+        }
+        return decodeHeadlessScriptEvaluateAnswer(syncAnswer);
+      } catch (error) {
+        // Chromium's native Runtime.evaluate timeout (or Runtime.terminateExecution)
+        // rejects with "Execution was terminated", confirming V8 stopped executing.
+        if (runRecord.dispatched && isExecutionTerminatedError(error)) {
+          return {
+            status: combinedSignal.aborted ? "cancelled" : "timed-out",
+            effect: "possible",
           };
-          let raw: unknown;
-          try {
-            raw = (0, eval)(arg.source);
-          } catch {
-            return '{"status":"script-failed"}';
-          }
-          if (
-            arg.awaitPromise &&
-            raw !== null &&
-            (typeof raw === "object" || typeof raw === "function") &&
-            typeof (raw as { then?: unknown }).then === "function"
-          ) {
-            try {
-              raw = await Promise.resolve(raw);
-            } catch {
-              return '{"status":"script-failed"}';
+        }
+        if (runRecord.dispatched) {
+          quarantined = true;
+          this.#quarantinedScriptPages.add(page);
+        }
+        return {
+          status: "execution-uncertain",
+          effect: runRecord.dispatched ? "possible" : "none",
+        };
+      } finally {
+        combinedSignal.removeEventListener("abort", onAbort);
+        this.#runningScripts.delete(command.planId);
+        if (!quarantined) {
+          this.#activeScriptPages.delete(page);
+        }
+        await cdp.detach?.().catch(() => undefined);
+      }
+    };
+
+    try {
+      // Returning execution-uncertain keeps custody quarantined until Chromium
+      // actually reports completion or the page is replaced/closed.
+      return await Promise.race([
+        executeNative(),
+        new Promise<BrowserPageScriptReceipt>((resolve) => {
+          safetyTimer = setTimeout(() => {
+            if (runRecord.dispatched) {
+              quarantined = true;
+              this.#quarantinedScriptPages.add(page);
+              terminate();
             }
-          }
-          return serialize(raw);
-        },
-        {
-          source: plan.source,
-          awaitPromise: plan.awaitPromise,
-          maxBytes: MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES,
-        },
-      );
-      const rawJson = await Promise.race([
-        evaluated,
-        new Promise<string>((resolve) => {
-          timer = setTimeout(() => resolve('{"status":"timed-out"}'), plan.timeoutMs);
-          timer.unref();
-        }),
-        new Promise<string>((resolve) => {
-          if (signal.aborted) resolve('{"status":"cancelled"}');
-          else
-            signal.addEventListener("abort", () => resolve('{"status":"cancelled"}'), {
-              once: true,
+            resolve({
+              status: "execution-uncertain",
+              effect: runRecord.dispatched ? "possible" : "none",
             });
+          }, plan.timeoutMs + 2_000);
+          safetyTimer.unref();
         }),
       ]);
-      const parsed = JSON.parse(rawJson) as Record<string, unknown>;
-      const status = parsed.status;
-      if (status === "timed-out") return { status: "timed-out", effect: "possible" };
-      if (status === "cancelled") return { status: "cancelled", effect: "possible" };
-      if (status === "script-failed") return { status: "script-failed", effect: "possible" };
-      if (status === "completed" || status === "truncated" || status === "unsupported-result") {
-        const valueJson = parsed.value === undefined ? undefined : JSON.stringify(parsed.value);
-        return {
-          status,
-          effect: "possible",
-          ...(valueJson === undefined ? {} : { valueJson }),
-        } as BrowserPageScriptReceipt;
-      }
-      return { status: "unsupported-result", effect: "possible" };
-    } catch {
-      return { status: "script-failed", effect: "possible" };
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      if (safetyTimer !== undefined) clearTimeout(safetyTimer);
     }
   }
 
@@ -1864,6 +1863,11 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     throwIfAborted(signal);
     const page = owned.page;
     if (page === undefined) throw new Error("Browser context is unavailable.");
+    if (this.#activeScriptPages.has(page) || this.#quarantinedScriptPages.has(page)) {
+      throw new Error(
+        "This browser page is occupied by an active or unterminated script. Close or replace the tab before continuing.",
+      );
+    }
     return page;
   }
 
@@ -2538,6 +2542,201 @@ async function headlessScriptPageIsClear(
 
 function isProtocolRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function extractTopFrameId(tree: unknown): string | undefined {
+  if (!isProtocolRecord(tree) || !isProtocolRecord(tree.frameTree)) return undefined;
+  const frame = tree.frameTree.frame;
+  if (!isProtocolRecord(frame) || typeof frame.id !== "string" || frame.id === "") {
+    return undefined;
+  }
+  return frame.id;
+}
+
+function extractExecutionContextId(world: unknown): number | undefined {
+  if (!isProtocolRecord(world) || typeof world.executionContextId !== "number") {
+    return undefined;
+  }
+  return world.executionContextId;
+}
+
+function isExecutionTerminatedError(error: unknown): boolean {
+  const message =
+    error instanceof Error
+      ? error.message
+      : isProtocolRecord(error) && typeof error.message === "string"
+        ? error.message
+        : typeof error === "string"
+          ? error
+          : "";
+  return /Execution was terminated/i.test(message);
+}
+
+function isAwaitPendingEvaluateAnswer(answer: unknown): boolean {
+  return (
+    isProtocolRecord(answer) &&
+    answer.exceptionDetails === undefined &&
+    isProtocolRecord(answer.result) &&
+    answer.result.value === '{"status":"await-pending"}'
+  );
+}
+
+function decodeHeadlessScriptEvaluateAnswer(answer: unknown): BrowserPageScriptReceipt {
+  if (!isProtocolRecord(answer)) return { status: "execution-uncertain", effect: "possible" };
+  if (answer.exceptionDetails !== undefined) return { status: "script-failed", effect: "possible" };
+  if (
+    !isProtocolRecord(answer.result) ||
+    typeof answer.result.value !== "string" ||
+    Buffer.byteLength(answer.result.value, "utf8") > MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES
+  ) {
+    return { status: "truncated", effect: "possible" };
+  }
+  try {
+    const parsed: unknown = JSON.parse(answer.result.value);
+    if (!isProtocolRecord(parsed)) return { status: "unsupported-result", effect: "possible" };
+    const status = parsed.status;
+    if (status === "timed-out") return { status: "timed-out", effect: "possible" };
+    if (status === "script-failed") return { status: "script-failed", effect: "possible" };
+    if (status !== "completed" && status !== "truncated" && status !== "unsupported-result") {
+      return { status: "unsupported-result", effect: "possible" };
+    }
+    const valueJson = parsed.value === undefined ? undefined : JSON.stringify(parsed.value);
+    return {
+      status,
+      effect: "possible",
+      ...(valueJson === undefined ? {} : { valueJson }),
+    };
+  } catch {
+    return { status: "unsupported-result", effect: "possible" };
+  }
+}
+
+/**
+ * Self-contained bounded evaluation expression evaluated inside Chromium's
+ * isolated world (or main world only when explicitly requested at Full access).
+ * Captures JavaScript intrinsics before evaluating user source, bounds the
+ * serialized result, and enforces an in-realm deadline for awaited promises.
+ */
+function buildHeadlessPageScriptExpression(
+  source: string,
+  awaitPromise: boolean,
+  timeoutMs: number,
+  pendingKey: string,
+): string {
+  return `((source, awaitPromise, timeoutMs, maxBytes, pendingKey) => {
+  const stringify = JSON.stringify, keys = Object.keys;
+  const descriptor = Object.getOwnPropertyDescriptor, prototype = Object.getPrototypeOf;
+  const create = Object.create, define = Object.defineProperty;
+  const finite = Number.isFinite, min = Math.min, Weak = WeakSet;
+  const objectPrototype = Object.prototype, arrayPrototype = Array.prototype;
+  const isArray = Array.isArray, evaluate = (0, eval);
+  const PromiseCtor = Promise, resolvePromise = Promise.resolve.bind(Promise);
+  const setTimer = setTimeout, clearTimer = clearTimeout;
+  const slice = Function.call.bind(String.prototype.slice);
+  const has = Function.call.bind(Object.prototype.hasOwnProperty);
+  const seenHas = Function.call.bind(WeakSet.prototype.has);
+  const seenAdd = Function.call.bind(WeakSet.prototype.add);
+  const encode = Function.call.bind(TextEncoder.prototype.encode, new TextEncoder());
+  const serialize = (value) => {
+    const seen = new Weak();
+    let remaining = 56000, nodes = 0, truncated = false, unsupported = false;
+    function visit(current, depth) {
+      if (++nodes > 1024 || depth > 8) { truncated = true; return '[limit]'; }
+      if (current === undefined) return undefined;
+      if (current === null || typeof current === 'boolean') return current;
+      if (typeof current === 'number') return finite(current) ? current : '[nonfinite]';
+      if (typeof current === 'string') {
+        const text = slice(current, 0, min(remaining, 32768));
+        remaining -= text.length;
+        if (text.length !== current.length) truncated = true;
+        return text;
+      }
+      if (typeof current !== 'object') { unsupported = true; return '[unsupported]'; }
+      const proto = prototype(current);
+      if (proto !== objectPrototype && proto !== arrayPrototype && proto !== null) {
+        unsupported = true; return '[unsupported-object]';
+      }
+      if (seenHas(seen, current)) return '[cycle]';
+      seenAdd(seen, current);
+      if (isArray(current)) {
+        const out = [];
+        for (let i = 0; i < current.length && i < 256 && remaining > 0; i++) {
+          const field = descriptor(current, String(i));
+          if (field === undefined) { out.push(null); continue; }
+          if (has(field, 'value')) {
+            const item = visit(field.value, depth + 1);
+            out.push(item === undefined ? null : item);
+          } else { unsupported = true; out.push('[accessor]'); }
+        }
+        if (current.length > 256 || remaining <= 0) truncated = true;
+        return out;
+      }
+      const names = keys(current), output = create(null);
+      for (let i = 0; i < names.length && i < 128 && remaining > 0; i++) {
+        const key = names[i], shortKey = slice(key, 0, min(remaining, 256));
+        remaining -= shortKey.length;
+        if (shortKey.length !== key.length) truncated = true;
+        if (has(output, shortKey)) { truncated = true; continue; }
+        const field = descriptor(current, key);
+        if (field === undefined) continue;
+        if (has(field, 'value')) {
+          const item = visit(field.value, depth + 1);
+          if (item !== undefined) output[shortKey] = item;
+        } else { unsupported = true; output[shortKey] = '[accessor]'; }
+      }
+      if (names.length > 128 || remaining <= 0) truncated = true;
+      return output;
+    }
+    try {
+      const envelope = create(null);
+      const serialized = visit(value, 0);
+      if (serialized !== undefined) envelope.value = serialized;
+      envelope.status = unsupported ? 'unsupported-result' : truncated ? 'truncated' : 'completed';
+      const result = stringify(envelope);
+      return encode(result).length <= maxBytes ? result : '{"status":"truncated"}';
+    } catch { return '{"status":"unsupported-result"}'; }
+  };
+  let value;
+  try { value = evaluate(source); }
+  catch { return '{"status":"script-failed"}'; }
+  if (awaitPromise === true && value !== null && (typeof value === 'object' || typeof value === 'function')) {
+    let thenFn;
+    try {
+      const proto = prototype(value);
+      const field = descriptor(value, 'then') ?? (proto !== null ? descriptor(proto, 'then') : undefined);
+      if (field !== undefined && has(field, 'value') && typeof field.value === 'function') {
+        thenFn = field.value;
+      }
+    } catch { return '{"status":"script-failed"}'; }
+    if (thenFn !== undefined) {
+      const pending = new PromiseCtor((resolve) => {
+        let settled = false;
+        const timer = setTimer(() => {
+          if (settled) return;
+          settled = true;
+          resolve('{"status":"timed-out"}');
+        }, timeoutMs);
+        resolvePromise(value).then(
+          (resolved) => {
+            if (settled) return;
+            settled = true;
+            clearTimer(timer);
+            resolve(serialize(resolved));
+          },
+          () => {
+            if (settled) return;
+            settled = true;
+            clearTimer(timer);
+            resolve('{"status":"script-failed"}');
+          },
+        );
+      });
+      define(globalThis, pendingKey, { value: pending, configurable: true, enumerable: false });
+      return '{"status":"await-pending"}';
+    }
+  }
+  return serialize(value);
+})(${JSON.stringify(source)}, ${awaitPromise ? "true" : "false"}, ${String(timeoutMs)}, ${String(MAX_BROWSER_PAGE_SCRIPT_RESULT_BYTES)}, ${JSON.stringify(pendingKey)})`;
 }
 
 /**

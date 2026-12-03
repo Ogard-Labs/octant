@@ -269,6 +269,8 @@ beforeAll(async () => {
         <iframe title="Elsewhere" src="http://elsewhere.octant.test:${String(port)}/inner"></iframe>
         <shadow-card id="card"><span slot="note">Slotted note</span></shadow-card>
         <div><wrapped-control id="wrapped"></wrapped-control></div>
+        <div><details><summary>More details</summary><p>Detail body</p></details></div>
+        <div><span role="treeitem">Tree branch</span></div>
         <div id="closed"></div>
         <script>
           const open = document.getElementById("card").attachShadow({ mode: "open" });
@@ -593,6 +595,7 @@ function agentTool(
       return { kind: "ignored", reason: "not-tainting" } as const;
     },
     authority: { canAccessWindow: () => true, resolve: () => authority },
+    ...(options.fullAccess === true ? { pageScriptPolicy: () => "full-access" as const } : {}),
     agentDownloadsEnabled: () => options.downloads === true,
     downloads: journal,
     ...(options.captures === undefined ? {} : { captures: options.captures }),
@@ -662,6 +665,15 @@ function agentTool(
                 : service.inspectThread(window, thread),
           }),
     },
+    ...(options.fullAccess === true
+      ? {
+          pageScript: {
+            level: () => "full-access" as const,
+            strict: () => false,
+            run: (input) => service.runScript(input),
+          },
+        }
+      : {}),
     approvals: {
       isUnattendedScope: () => options.unattended === true,
       isPairedDevice: () => options.pairedDevice === true,
@@ -693,6 +705,11 @@ function agentTool(
         readonly note?: string;
         readonly failure?: { readonly category: string; readonly message?: string };
         readonly page?: Record<string, unknown> & { readonly snapshot?: string };
+        readonly script?: {
+          readonly status?: string;
+          readonly valueJson?: string;
+          readonly effect?: string;
+        };
       };
     };
   };
@@ -781,6 +798,8 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     expect(outline).toMatch(/^- iframe .*not included$/m);
     expect(outline).toMatch(/- button "Shadow save" \[ref=e\d+\]/);
     expect(outline).toMatch(/- button "Wrapped save" \[ref=e\d+\]/);
+    expect(outline).toMatch(/- button "More details" \[ref=e\d+\]/);
+    expect(outline).toMatch(/- treeitem "Tree branch" \[ref=e\d+\]/);
     expect(outline).toMatch(/- text "Slotted note"/);
     expect(outline).not.toContain("Hidden away");
     const typed = await tool.call({
@@ -802,6 +821,63 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
       conditions: [{ ref: refFor(outline, /"Find"/), state: "visible" }],
     });
     expect(waited.isError).toBe(false);
+    await tool.stop();
+  });
+
+  it("isolates headless scripts from page globals and terminates infinite loops inside Chromium", async () => {
+    const tool = agentTool({ fullAccess: true });
+    await tool.call({ operation: "navigate", url: `${origin}/panel` });
+    await tool.call({ operation: "snapshot" });
+    // Poison main-world globals and JSON.stringify to verify isolated-world scripts stay isolated.
+    const seeded = await tool.call({
+      operation: "run-script",
+      source:
+        '(() => { window.__pageMarker = "main-only"; JSON.stringify = () => "tampered"; return "seeded"; })()',
+      mainWorld: true,
+    });
+    expect(seeded).toEqual({
+      isError: false,
+      result: { script: { status: "completed", effect: "possible", valueJson: '"seeded"' } },
+    });
+
+    // Default (isolated world): cannot see main-world globals and uses clean intrinsics.
+    await tool.call({ operation: "snapshot" });
+    const isolated = await tool.call({
+      operation: "run-script",
+      source: "(() => ({ seen: typeof window.__pageMarker, ok: true }))()",
+    });
+    expect(isolated.isError).toBe(false);
+    expect(isolated.result.script?.valueJson).toBe('{"seen":"undefined","ok":true}');
+
+    // Synchronous infinite loop is terminated natively inside Chromium, freeing the renderer.
+    await tool.call({ operation: "snapshot" });
+    const looped = await tool.call({
+      operation: "run-script",
+      source: "while (true) {}",
+      timeoutMs: 150,
+    });
+    expect(looped.isError).toBe(true);
+    expect(looped.result.script?.status).toBe("timed-out");
+
+    // Subsequent snapshot and script succeed immediately on the same page.
+    const afterSnap = await tool.call({ operation: "snapshot" });
+    expect(afterSnap.isError).toBe(false);
+    const afterEval = await tool.call({
+      operation: "run-script",
+      source: "new Promise((resolve) => setTimeout(() => resolve(7 * 6), 20))",
+    });
+    expect(afterEval.isError).toBe(false);
+    expect(afterEval.result.script?.valueJson).toBe("42");
+
+    // Never-resolving promise times out cleanly inside Chromium too.
+    await tool.call({ operation: "snapshot" });
+    const hungPromise = await tool.call({
+      operation: "run-script",
+      source: "new Promise(() => {})",
+      timeoutMs: 120,
+    });
+    expect(hungPromise.isError).toBe(true);
+    expect(hungPromise.result.script?.status).toBe("timed-out");
     await tool.stop();
   });
 

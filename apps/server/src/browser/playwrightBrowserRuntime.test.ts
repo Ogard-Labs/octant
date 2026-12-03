@@ -1700,4 +1700,152 @@ describe("headless scoped page script inspection", () => {
 
     await f.runtime.closeAll();
   });
+
+  it("executes default headless scripts in an isolated CDP world, reports native V8 timeouts, and quarantines wedged executions", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, policy, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No fixture page");
+    await page.goto("https://example.com/page");
+
+    const calls: Array<{ readonly method: string; readonly params: unknown }> = [];
+    let evaluateBehavior: "ok" | "terminated" | "stall" = "ok";
+    let releaseStalled: (() => void) | undefined;
+    const detach = vi.fn(async () => undefined);
+    page.context = () => ({
+      newCDPSession: vi.fn(async () => ({
+        send: vi.fn(async (method: string, params?: unknown) => {
+          calls.push({ method, params });
+          if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "frame-1" } } };
+          if (method === "Page.createIsolatedWorld") return { executionContextId: 99 };
+          if (method === "Runtime.evaluate") {
+            if (evaluateBehavior === "terminated") {
+              throw new Error("Execution was terminated");
+            }
+            if (evaluateBehavior === "stall") {
+              await new Promise<void>((resolve) => {
+                releaseStalled = resolve;
+              });
+              return { result: { value: '{"status":"completed"}' } };
+            }
+            return { result: { value: '{"status":"completed","value":42}' } };
+          }
+          return {};
+        }),
+        detach,
+      })),
+    });
+
+    // Default (isolated world): creates isolated world and passes contextId + native timeout.
+    const prepared1 = await f.runtime.runPageScript(
+      {
+        operation: "prepare",
+        contextId: firstId,
+        owner,
+        expectedUrl: "https://example.com/page",
+        source: "return 42;",
+        timeoutMs: 250,
+      },
+      signal,
+    );
+    expect(prepared1.status).toBe("prepared");
+    if (prepared1.status !== "prepared") throw new Error("expected prepared");
+    const exec1 = await f.runtime.runPageScript(
+      { operation: "execute", contextId: firstId, owner, planId: prepared1.planId },
+      signal,
+    );
+    expect(exec1).toEqual({ status: "completed", effect: "possible", valueJson: "42" });
+    expect(calls.some((c) => c.method === "Page.createIsolatedWorld")).toBe(true);
+    const evalCall1 = calls.find((c) => c.method === "Runtime.evaluate");
+    expect(evalCall1?.params).toMatchObject({ contextId: 99, timeout: 250 });
+
+    // Explicit mainWorld: true omits Page.createIsolatedWorld and contextId.
+    calls.length = 0;
+    const preparedMain = await f.runtime.runPageScript(
+      {
+        operation: "prepare",
+        contextId: firstId,
+        owner,
+        expectedUrl: "https://example.com/page",
+        source: "return 42;",
+        mainWorld: true,
+        timeoutMs: 300,
+      },
+      signal,
+    );
+    if (preparedMain.status !== "prepared") throw new Error("expected prepared");
+    await f.runtime.runPageScript(
+      { operation: "execute", contextId: firstId, owner, planId: preparedMain.planId },
+      signal,
+    );
+    expect(calls.some((c) => c.method === "Page.createIsolatedWorld")).toBe(false);
+    const evalMain = calls.find((c) => c.method === "Runtime.evaluate");
+    expect(evalMain?.params).toMatchObject({ timeout: 300 });
+    expect((evalMain?.params as Record<string, unknown>).contextId).toBeUndefined();
+
+    // Native V8 termination releases custody and reports timed-out.
+    evaluateBehavior = "terminated";
+    const preparedLoop = await f.runtime.runPageScript(
+      {
+        operation: "prepare",
+        contextId: firstId,
+        owner,
+        expectedUrl: "https://example.com/page",
+        source: "while (true) {}",
+        timeoutMs: 100,
+      },
+      signal,
+    );
+    if (preparedLoop.status !== "prepared") throw new Error("expected prepared");
+    expect(
+      await f.runtime.runPageScript(
+        { operation: "execute", contextId: firstId, owner, planId: preparedLoop.planId },
+        signal,
+      ),
+    ).toEqual({ status: "timed-out", effect: "possible" });
+
+    // Unresponsive evaluation invokes Runtime.terminateExecution, reports execution-uncertain,
+    // and quarantines the page so subsequent calls are refused.
+    vi.useFakeTimers();
+    try {
+      evaluateBehavior = "stall";
+      const preparedStall = await f.runtime.runPageScript(
+        {
+          operation: "prepare",
+          contextId: firstId,
+          owner,
+          expectedUrl: "https://example.com/page",
+          source: "while (true) {}",
+          timeoutMs: 50,
+        },
+        signal,
+      );
+      if (preparedStall.status !== "prepared") throw new Error("expected prepared");
+      const stallPromise = f.runtime.runPageScript(
+        { operation: "execute", contextId: firstId, owner, planId: preparedStall.planId },
+        signal,
+      );
+      await vi.advanceTimersByTimeAsync(2_100);
+      expect(await stallPromise).toEqual({ status: "execution-uncertain", effect: "possible" });
+      expect(calls.some((c) => c.method === "Runtime.terminateExecution")).toBe(true);
+      expect(
+        await f.runtime.runPageScript(
+          {
+            operation: "prepare",
+            contextId: firstId,
+            owner,
+            expectedUrl: "https://example.com/page",
+            source: "return 1;",
+          },
+          signal,
+        ),
+      ).toEqual({ status: "refused", effect: "none", reason: "stale" });
+      releaseStalled?.();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    await f.runtime.closeAll();
+  });
 });

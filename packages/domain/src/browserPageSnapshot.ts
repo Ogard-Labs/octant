@@ -1272,8 +1272,6 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
     "pre",
   ]);
   const leafContainerTags = new Set(["div", "span"]);
-  const blockStructureSelector =
-    'a[href], button, input:not([type="hidden"]), select, textarea, iframe, frame, h1, h2, h3, h4, h5, h6, p, li, ul, ol, table, tr, td, th, blockquote, pre, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [role="textbox"], [role="combobox"], [role="listbox"], [role="slider"], [role="heading"], [role="alert"], [role="status"], [onclick], [tabindex="0"]';
   const emitText = (depth: number, text: string, role = "text"): boolean => {
     const clipped = clip(text, 160);
     if (clipped === "") return true;
@@ -1284,9 +1282,39 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
     nodes.push({ depth, role, name: clipped });
     return true;
   };
-  const hasShadowDescendant = (element: Element): boolean =>
-    element.shadowRoot !== null ||
-    Array.from(element.querySelectorAll("*")).some((descendant) => descendant.shadowRoot !== null);
+  // Never collapse a container whose descendants host a shadow root, a nested
+  // frame or structural block, or any semantic control/heading/live-region role
+  // recognized by snapshotRoleOf (including <summary>, [role="treeitem"], etc.).
+  const hasStructuredDescendant = (element: Element, allowNestedDiv: boolean): boolean => {
+    if (element.shadowRoot !== null) return true;
+    for (const descendant of Array.from(element.querySelectorAll("*"))) {
+      if (descendant.shadowRoot !== null) return true;
+      const tag = descendant.localName;
+      if (
+        tag === "iframe" ||
+        tag === "frame" ||
+        tag === "ul" ||
+        tag === "ol" ||
+        tag === "table" ||
+        tag === "tr" ||
+        textBlockTags.has(tag) ||
+        (!allowNestedDiv && tag === "div")
+      ) {
+        return true;
+      }
+      const descendantRole = snapshotRoleOf(descendant);
+      if (
+        descendantRole !== undefined &&
+        (interactiveRoles.has(descendantRole) ||
+          descendantRole === "heading" ||
+          descendantRole === "alert" ||
+          descendantRole === "status")
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
   const visit = (element: Element, depth: number): void => {
     if (truncated) return;
     if (["script", "style", "noscript", "template", "svg", "head"].includes(element.localName)) {
@@ -1328,20 +1356,18 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
       if (role !== "listbox" && role !== "combobox") return;
       childDepth = depth + 1;
     } else if (role === "alert" || role === "status") {
-      if (!hasShadowDescendant(element) && element.querySelector(blockStructureSelector) === null) {
+      if (!hasStructuredDescendant(element, true)) {
         if (!emitText(depth, readableText(element), role)) return;
         return;
       }
     } else if (textBlockTags.has(element.localName)) {
-      if (!hasShadowDescendant(element) && element.querySelector(blockStructureSelector) === null) {
+      if (!hasStructuredDescendant(element, true)) {
         if (!emitText(depth, readableText(element))) return;
         return;
       }
     } else if (
       leafContainerTags.has(element.localName) &&
-      !hasShadowDescendant(element) &&
-      element.querySelector(blockStructureSelector) === null &&
-      element.querySelector("div") === null
+      !hasStructuredDescendant(element, false)
     ) {
       if (!emitText(depth, readableText(element))) return;
       return;
