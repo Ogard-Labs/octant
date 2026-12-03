@@ -156,12 +156,14 @@ export interface LinearIssueUpdatePort {
     readonly turnThread: CodeThread;
     readonly current: CodeThread | undefined;
     readonly issue: LinkedIssueRef;
-  }) => { readonly result: unknown; readonly isError: boolean };
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly unlink?: (input: {
     readonly turnThread: CodeThread;
     readonly current: CodeThread | undefined;
     readonly issue: LinkedIssueRef;
-  }) => { readonly result: unknown; readonly isError: boolean };
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
 }
 
 type IssueUpdateAction = Parameters<LinearIssueUpdatePort["update"]>[0]["action"];
@@ -280,7 +282,7 @@ export class LinearReadToolService {
             );
           if (management.kind === "unlink") {
             if (context.issueUpdates.unlink === undefined) return failure("tool-unavailable");
-            return context.issueUpdates.unlink({
+            return await context.issueUpdates.unlink({
               turnThread: context.thread,
               current,
               issue: linkedMatch ?? {
@@ -288,6 +290,7 @@ export class LinearReadToolService {
                 identifier: management.identifier,
                 issueId: "unlinked",
               },
+              ...(signal === undefined ? {} : { signal }),
             });
           }
           // Resolve the real Linear issue node id when not already linked, ensuring it belongs to this Project's bound team/project.
@@ -329,10 +332,11 @@ export class LinearReadToolService {
                 "No Linear issue with that identifier was found in this Project's bound Linear scope.",
               );
             }
-            return context.issueUpdates.link({
+            return await context.issueUpdates.link({
               turnThread: context.thread,
               current,
               issue: resolvedIssue,
+              ...(signal === undefined ? {} : { signal }),
             });
           }
           if (management.kind === "update") {

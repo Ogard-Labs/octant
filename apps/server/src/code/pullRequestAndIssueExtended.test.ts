@@ -764,4 +764,76 @@ describe("extended issue creation and linking for GitHub and Linear", () => {
       result: { operation: "linked", issues: [{ identifier: "ENG-55" }] },
     });
   });
+
+  it("gates issue link and unlink on below-Full-access approval when the Project update switch is off", async () => {
+    const linked: Array<{
+      readonly forge: "github";
+      readonly owner: string;
+      readonly repository: string;
+      readonly number: number;
+    }> = [];
+    let answer: "approved" | "denied" = "denied";
+    const ask = vi.fn(async () => answer);
+    const linkStore = vi.fn((issue: (typeof linked)[number]) => {
+      linked.push(issue);
+      return { status: "linked" as const };
+    });
+    const unlinkStore = vi.fn((issue: (typeof linked)[number]) => {
+      const idx = linked.findIndex((entry) => entry.number === issue.number);
+      if (idx < 0) return { status: "refused" as const, reason: "not-linked" };
+      linked.splice(idx, 1);
+      return { status: "unlinked" as const };
+    });
+    const updates = linkedIssueUpdatePort({
+      linked: () => linked,
+      projectAllowsUpdates: () => false,
+      readOutsideContent: () => false,
+      ask,
+      allowUnlinked: true,
+      writes: {
+        agentSetState: async () => ({ status: "applied" }),
+        agentComment: async () => ({ status: "applied" }),
+      },
+      links: {
+        link: (issue) => (issue.forge === "github" ? linkStore(issue) : { status: "linked" }),
+        unlink: (issue) => (issue.forge === "github" ? unlinkStore(issue) : { status: "unlinked" }),
+      },
+    });
+    const issue = {
+      forge: "github" as const,
+      owner: "octocat",
+      repository: "octant",
+      number: 99,
+    };
+    const gatedThread = makeThread({ executionPolicy: "approval-gated" });
+
+    // Denied link asks and refuses without modifying the link store.
+    expect(
+      await updates.link?.({ turnThread: gatedThread, current: gatedThread, issue }),
+    ).toMatchObject({ isError: true, result: { error: "issue-link-denied" } });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(linkStore).not.toHaveBeenCalled();
+
+    // Approved link succeeds and stores the issue.
+    answer = "approved";
+    expect(
+      await updates.link?.({ turnThread: gatedThread, current: gatedThread, issue }),
+    ).toMatchObject({ isError: false, result: { operation: "link", status: "linked" } });
+    expect(linked).toHaveLength(1);
+
+    // Denied unlink asks and refuses without removing the link.
+    answer = "denied";
+    expect(
+      await updates.unlink?.({ turnThread: gatedThread, current: gatedThread, issue }),
+    ).toMatchObject({ isError: true, result: { error: "issue-unlink-denied" } });
+    expect(unlinkStore).not.toHaveBeenCalled();
+    expect(linked).toHaveLength(1);
+
+    // Approved unlink removes the link.
+    answer = "approved";
+    expect(
+      await updates.unlink?.({ turnThread: gatedThread, current: gatedThread, issue }),
+    ).toMatchObject({ isError: false, result: { operation: "unlink", status: "unlinked" } });
+    expect(linked).toHaveLength(0);
+  });
 });

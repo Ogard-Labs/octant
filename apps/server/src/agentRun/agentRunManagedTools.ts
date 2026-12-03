@@ -697,13 +697,21 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             if (signal?.aborted) return failure("tool-interrupted");
             if (waitSettles(targetRunId)) {
               const remaining = deadline - Date.now();
-              if (awaitingOutput(targetRunId) && remaining > 0) {
-                await options.structuredOutputs?.waitForOutput(
-                  targetRunId,
-                  Math.min(250, remaining),
-                  signal,
-                );
-                continue;
+              if (awaitingOutput(targetRunId)) {
+                if (remaining > 0) {
+                  await options.structuredOutputs?.waitForOutput(
+                    targetRunId,
+                    Math.min(250, remaining),
+                    signal,
+                  );
+                  continue;
+                }
+                const run = childRun(targetRunId);
+                return answer({
+                  status: "still-running",
+                  lifecycleStatus: run?.lifecycleStatus,
+                  awaitingOutput: true,
+                });
               }
               const stored = options.structuredOutputs?.read(targetRunId);
               const hasOutput = stored?.submittedAt !== undefined;

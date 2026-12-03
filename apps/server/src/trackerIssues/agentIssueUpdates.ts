@@ -95,12 +95,14 @@ export interface LinkedIssueUpdatePort {
     readonly turnThread: CodeThread;
     readonly current: CodeThread | undefined;
     readonly issue: LinkedIssueRef;
-  }) => ToolResult;
+    readonly signal?: AbortSignal;
+  }) => Promise<ToolResult>;
   readonly unlink?: (input: {
     readonly turnThread: CodeThread;
     readonly current: CodeThread | undefined;
     readonly issue: LinkedIssueRef;
-  }) => ToolResult;
+    readonly signal?: AbortSignal;
+  }) => Promise<ToolResult>;
 }
 
 export function linkedIssueUpdatePort(updates: AgentIssueUpdates): LinkedIssueUpdatePort {
@@ -117,24 +119,46 @@ export function linkedIssueUpdatePort(updates: AgentIssueUpdates): LinkedIssueUp
     ...(links === undefined
       ? {}
       : {
-          link: (input) => runAgentIssueLink({ ...input, links }),
-          unlink: (input) => runAgentIssueUnlink({ ...input, links }),
+          link: (input) => runAgentIssueLink({ ...input, links, updates }),
+          unlink: (input) => runAgentIssueUnlink({ ...input, links, updates }),
         }),
   };
 }
 
-function runAgentIssueLink(input: {
+async function runAgentIssueLink(input: {
   readonly turnThread: CodeThread;
   readonly current: CodeThread | undefined;
   readonly issue: LinkedIssueRef;
   readonly links: AgentIssueLinkPort;
-}): ToolResult {
+  readonly updates: AgentIssueUpdates;
+  readonly signal?: AbortSignal;
+}): Promise<ToolResult> {
   const posture = clampTurnAccessPosture({
     requested: input.turnThread.executionPolicy,
     thread: input.current?.executionPolicy ?? input.turnThread.executionPolicy,
   });
-  if (posture === "plan") {
+  const decision = decideAgentIssueUpdate({
+    posture,
+    issue: input.issue,
+    linked: input.updates.linked(),
+    projectAllowsUpdates: input.updates.projectAllowsUpdates(),
+    readOutsideContent: input.updates.readOutsideContent(),
+    allowUnlinked: true,
+  });
+  if (decision.decision === "refuse") {
     return failure("plan-mode-read-only", "Plan does not change linked issues.");
+  }
+  if (decision.decision === "ask") {
+    const label = linkedIssueLabel(input.issue);
+    const answer = await input.updates.ask(`Link issue ${label} to this thread?`, input.signal);
+    if (answer !== "approved") {
+      return failure(
+        `issue-link-${answer}`,
+        answer === "denied"
+          ? `The person declined linking ${label}.`
+          : "Linking this issue was not approved.",
+      );
+    }
   }
   const res = input.links.link(input.issue);
   if (res.status === "refused") {
@@ -150,18 +174,40 @@ function runAgentIssueLink(input: {
   };
 }
 
-function runAgentIssueUnlink(input: {
+async function runAgentIssueUnlink(input: {
   readonly turnThread: CodeThread;
   readonly current: CodeThread | undefined;
   readonly issue: LinkedIssueRef;
   readonly links: AgentIssueLinkPort;
-}): ToolResult {
+  readonly updates: AgentIssueUpdates;
+  readonly signal?: AbortSignal;
+}): Promise<ToolResult> {
   const posture = clampTurnAccessPosture({
     requested: input.turnThread.executionPolicy,
     thread: input.current?.executionPolicy ?? input.turnThread.executionPolicy,
   });
-  if (posture === "plan") {
+  const decision = decideAgentIssueUpdate({
+    posture,
+    issue: input.issue,
+    linked: input.updates.linked(),
+    projectAllowsUpdates: input.updates.projectAllowsUpdates(),
+    readOutsideContent: input.updates.readOutsideContent(),
+    allowUnlinked: true,
+  });
+  if (decision.decision === "refuse") {
     return failure("plan-mode-read-only", "Plan does not change linked issues.");
+  }
+  if (decision.decision === "ask") {
+    const label = linkedIssueLabel(input.issue);
+    const answer = await input.updates.ask(`Unlink issue ${label} from this thread?`, input.signal);
+    if (answer !== "approved") {
+      return failure(
+        `issue-unlink-${answer}`,
+        answer === "denied"
+          ? `The person declined unlinking ${label}.`
+          : "Unlinking this issue was not approved.",
+      );
+    }
   }
   const res = input.links.unlink(input.issue);
   if (res.status === "refused") {

@@ -146,12 +146,14 @@ export interface GithubIssueUpdatePort {
     readonly turnThread: CodeThread;
     readonly current: CodeThread | undefined;
     readonly issue: LinkedIssueRef;
-  }) => { readonly result: unknown; readonly isError: boolean };
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
   readonly unlink?: (input: {
     readonly turnThread: CodeThread;
     readonly current: CodeThread | undefined;
     readonly issue: LinkedIssueRef;
-  }) => { readonly result: unknown; readonly isError: boolean };
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
 }
 
 type IssueUpdateAction = Parameters<GithubIssueUpdatePort["update"]>[0]["action"];
@@ -258,7 +260,7 @@ export class GithubReadToolService {
             const fn =
               management.kind === "link" ? context.issueUpdates.link : context.issueUpdates.unlink;
             if (fn === undefined) return failure("tool-unavailable");
-            return fn({
+            return await fn({
               turnThread: context.thread,
               current,
               issue: {
@@ -267,6 +269,7 @@ export class GithubReadToolService {
                 repository: repository.name,
                 number: management.number,
               },
+              ...(signal === undefined ? {} : { signal }),
             });
           }
           if (management.kind === "create") {

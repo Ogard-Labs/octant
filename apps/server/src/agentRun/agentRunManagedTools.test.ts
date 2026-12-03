@@ -1173,7 +1173,7 @@ describe("agents managed tools", () => {
       pending: [],
     });
 
-    // 2. When untilOutput times out before submission, the child remains pending and uncollected.
+    // 2. When untilOutput times out before submission, both single-run and multi-run waits leave the child uncollected.
     const pendingStore = new StructuredOutputStore();
     pendingStore.expect(ids.run, schema);
     const { set: pendingSet, settlements: pendingSettlements } = tool({
@@ -1181,6 +1181,19 @@ describe("agents managed tools", () => {
       resultTexts: { [ids.run]: "done" },
       structuredOutputs: pendingStore,
     });
+    const singleTimedOut = await call(pendingSet, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(singleTimedOut.result).toMatchObject({
+      status: "still-running",
+      lifecycleStatus: "completed",
+      awaitingOutput: true,
+    });
+    expect(pendingSettlements).toEqual([]);
+
     const timedOut = await call(pendingSet, {
       operation: "wait",
       runIds: [ids.run],
@@ -1194,6 +1207,21 @@ describe("agents managed tools", () => {
       pending: [ids.run],
     });
     expect(pendingSettlements).toEqual([]);
+
+    // Once output arrives, a subsequent single-run wait collects the child with its structured output.
+    pendingStore.submit(ids.run, JSON.stringify({ summary: "submitted-later" }));
+    const collectedLater = await call(pendingSet, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(collectedLater.result).toMatchObject({
+      status: "completed",
+      runId: ids.run,
+      output: { summary: "submitted-later" },
+    });
+    expect(pendingSettlements).toHaveLength(1);
 
     // 3. Large structured outputs count toward the tool response budget and withhold overflow runs.
     const largeStore = new StructuredOutputStore();
