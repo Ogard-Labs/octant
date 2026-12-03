@@ -263,12 +263,13 @@ export function wireChildTools(deps: ChildToolsDependencies): {
   );
   if (deps.structuredOutputs !== undefined) {
     const store = deps.structuredOutputs;
-    contributeChildTools((input: AgentRunChildToolsInput) =>
-      createSubmitOutputTools({
+    contributeChildTools((input: AgentRunChildToolsInput) => {
+      store.resetForGeneration(String(input.run.id), input.run.generation ?? 1);
+      return createSubmitOutputTools({
         targetId: String(input.run.id),
         store,
-      }),
-    );
+      });
+    });
   }
   return {
     settleChildDevices: async () => {

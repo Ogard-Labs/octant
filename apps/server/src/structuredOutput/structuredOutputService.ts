@@ -195,6 +195,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export interface StoredStructuredOutput {
   readonly schema: Readonly<Record<string, unknown>>;
+  readonly generation?: number;
   readonly output?: unknown;
   readonly submittedAt?: string;
 }
@@ -212,12 +213,41 @@ export class StructuredOutputStore {
     this.#clock = options?.clock ?? (() => new Date().toISOString());
   }
 
-  expect(targetId: string, schema: Readonly<Record<string, unknown>>): void {
-    this.#entries.set(targetId, { schema });
+  expect(targetId: string, schema: Readonly<Record<string, unknown>>, generation?: number): void {
+    this.#entries.set(targetId, {
+      schema,
+      ...(generation === undefined ? {} : { generation }),
+    });
   }
 
   read(targetId: string): StoredStructuredOutput | undefined {
     return this.#entries.get(targetId);
+  }
+
+  /**
+   * Reads a stored entry only if it matches the requested child generation (or
+   * was registered without a generation bound). Prevents a new follow-up
+   * generation from observing an earlier generation's submitted output.
+   */
+  readForGeneration(targetId: string, generation: number): StoredStructuredOutput | undefined {
+    const entry = this.#entries.get(targetId);
+    if (entry === undefined) return undefined;
+    if (entry.generation !== undefined && entry.generation !== generation) return undefined;
+    return entry;
+  }
+
+  /**
+   * Re-binds an existing schema expectation to a new child generation and clears
+   * any prior submission. No-op when no entry exists or it already matches
+   * `nextGeneration`.
+   */
+  resetForGeneration(targetId: string, nextGeneration: number): void {
+    const entry = this.#entries.get(targetId);
+    if (entry === undefined || entry.generation === nextGeneration) return;
+    this.#entries.set(targetId, {
+      schema: entry.schema,
+      generation: nextGeneration,
+    });
   }
 
   hasExpectedSchema(targetId: string): boolean {
@@ -266,6 +296,7 @@ export class StructuredOutputStore {
     }
     this.#entries.set(targetId, {
       schema: entry.schema,
+      ...(entry.generation === undefined ? {} : { generation: entry.generation }),
       output: parsed,
       submittedAt: this.#clock(),
     });
@@ -281,10 +312,16 @@ export class StructuredOutputStore {
     targetId: string,
     timeoutMs: number,
     signal?: AbortSignal,
+    expectedGeneration?: number,
   ): Promise<{ readonly submitted: boolean; readonly output?: unknown }> {
+    const matches = (entry: StoredStructuredOutput | undefined): boolean =>
+      entry?.submittedAt !== undefined &&
+      (expectedGeneration === undefined ||
+        entry.generation === undefined ||
+        entry.generation === expectedGeneration);
     const current = this.#entries.get(targetId);
-    if (current?.submittedAt !== undefined) {
-      return { submitted: true, output: current.output };
+    if (matches(current)) {
+      return { submitted: true, output: current?.output };
     }
     if (timeoutMs <= 0 || signal?.aborted === true) {
       return { submitted: false };
@@ -304,9 +341,7 @@ export class StructuredOutputStore {
       signal?.addEventListener("abort", done, { once: true });
     });
     const after = this.#entries.get(targetId);
-    return after?.submittedAt !== undefined
-      ? { submitted: true, output: after.output }
-      : { submitted: false };
+    return matches(after) ? { submitted: true, output: after?.output } : { submitted: false };
   }
 
   restore(targetId: string, previous: StoredStructuredOutput | undefined): void {

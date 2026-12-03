@@ -601,6 +601,8 @@ export interface AgentRunFollowUpInput {
   readonly runId: string;
   readonly expectedVersion: number;
   readonly message: string;
+  /** Runs synchronously when resume commits, before the resumed child turn starts. */
+  readonly onAccepted?: (run: AgentRun) => void;
 }
 
 export type AgentRunFollowUpResult =
@@ -740,7 +742,11 @@ export async function followUpAgentRunDelegation(
 ): Promise<AgentRunFollowUpResult> {
   let request: ReturnType<typeof decodeAgentRunResumeRequest>;
   try {
-    request = decodeAgentRunResumeRequest(input);
+    request = decodeAgentRunResumeRequest({
+      runId: input.runId,
+      expectedVersion: input.expectedVersion,
+      message: input.message,
+    });
   } catch {
     return { status: "refused", reason: "invalid-follow-up" };
   }
@@ -835,12 +841,14 @@ export async function followUpAgentRunDelegation(
           if (!isAgentRunTargetEligible(run, options.listTargets())) return undefined;
           return currentParent.liveAuthority;
         },
-        onExecutionAccepted: (accepted) =>
+        onExecutionAccepted: (accepted) => {
+          input.onAccepted?.(accepted);
           options.admission.onExecutionAccepted?.({
             run: accepted,
             windowId: options.windowId,
             operation: "resume",
-          }),
+          });
+        },
       },
     );
     if (result.kind === "run-command-failed")

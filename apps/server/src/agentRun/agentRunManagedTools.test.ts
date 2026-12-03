@@ -93,6 +93,7 @@ function tool(
       admit?: (command: unknown) => ReturnType<AgentRunOrchestrationService["admit"]>;
       start?: () => ReturnType<AgentRunOrchestrationService["start"]>;
     };
+    resume?: AgentRunOrchestrationService["resume"];
     runs?: ReadonlyArray<AgentRun>;
     summary?: ReadonlyArray<AgentRunParentSummaryEntry>;
     authorizeCancel?: (run: AgentRun) => boolean;
@@ -158,6 +159,7 @@ function tool(
             { kind: "run-updated", run: queuedRun({ lifecycleStatus: "cancelled" }) },
           ] as never;
         },
+        ...(options.resume === undefined ? {} : { resume: options.resume }),
       },
       persistence: {
         parentSummary: () => options.summary ?? [],
@@ -1287,5 +1289,265 @@ describe("agents managed tools", () => {
     });
     expect(remoteCalls).toBe(0);
     expect(store.hasExpectedSchema(ids.run)).toBe(false);
+  });
+
+  it("records outside-content provenance before returning structured output from a failed or cancelled child", async () => {
+    const second = "00000000-0000-4000-8000-0000000000a2";
+    const schema = {
+      type: "object",
+      required: ["summary"],
+      properties: { summary: { type: "string" } },
+    };
+    const makeStore = () => {
+      const store = new StructuredOutputStore();
+      store.expect(ids.run, schema, 1);
+      store.expect(second, schema, 1);
+      store.submit(ids.run, JSON.stringify({ summary: "from-failed" }));
+      store.submit(second, JSON.stringify({ summary: "from-cancelled" }));
+      return store;
+    };
+
+    // 1. Marked failed/cancelled runs record ingestion before returning structured output.
+    const recorded = tool({
+      runs: [
+        queuedRun({ id: ids.run as never, lifecycleStatus: "failed" }),
+        queuedRun({ id: second as never, lifecycleStatus: "cancelled" }),
+      ],
+      strict: true,
+      childMarked: true,
+      structuredOutputs: makeStore(),
+    });
+    const singleRecorded = await call(recorded.set, {
+      operation: "wait",
+      runId: ids.run,
+      timeoutMs: 0,
+    });
+    expect(singleRecorded.isError).toBeUndefined();
+    expect(singleRecorded.result).toMatchObject({
+      status: "failed",
+      runId: ids.run,
+      output: { summary: "from-failed" },
+    });
+    expect(recorded.ingested).toEqual([ids.run]);
+
+    const multiRecorded = await call(recorded.set, {
+      operation: "wait",
+      runIds: [ids.run, second],
+      timeoutMs: 0,
+    });
+    expect(multiRecorded.isError).toBeUndefined();
+    expect(multiRecorded.result).toMatchObject({
+      status: "settled",
+      settled: [
+        { runId: ids.run, status: "failed", output: { summary: "from-failed" } },
+        { runId: second, status: "cancelled", output: { summary: "from-cancelled" } },
+      ],
+    });
+    expect(recorded.ingested).toEqual([ids.run, ids.run, second]);
+
+    // 2. When ingestion recording is refused, both single-run and multi-run waits withhold output.
+    const refused = tool({
+      runs: [
+        queuedRun({ id: ids.run as never, lifecycleStatus: "failed" }),
+        queuedRun({ id: second as never, lifecycleStatus: "cancelled" }),
+      ],
+      strict: true,
+      childMarked: true,
+      ingestion: "refused",
+      structuredOutputs: makeStore(),
+    });
+    const singleRefused = await call(refused.set, {
+      operation: "wait",
+      runId: ids.run,
+      timeoutMs: 0,
+    });
+    expect(singleRefused.isError).toBe(true);
+    expect(singleRefused.result).toMatchObject({
+      status: "error",
+      error: "result-delivery-unavailable",
+    });
+    expect(singleRefused.result).not.toHaveProperty("output");
+
+    const multiRefused = await call(refused.set, {
+      operation: "wait",
+      runIds: [ids.run, second],
+      timeoutMs: 0,
+    });
+    expect(multiRefused.result).toMatchObject({
+      status: "settled",
+      settled: [
+        { runId: ids.run, status: "error", error: "result-delivery-unavailable" },
+        { runId: second, status: "error", error: "result-delivery-unavailable" },
+      ],
+    });
+    for (const entry of (multiRefused.result as { settled: Array<Record<string, unknown>> })
+      .settled) {
+      expect(entry).not.toHaveProperty("output");
+    }
+
+    // 3. Under Strict, an unmarked failed child does not mark the parent and still returns output.
+    const unmarked = tool({
+      runs: [queuedRun({ id: ids.run as never, lifecycleStatus: "failed" })],
+      strict: true,
+      childMarked: false,
+      structuredOutputs: makeStore(),
+    });
+    const unmarkedWait = await call(unmarked.set, {
+      operation: "wait",
+      runId: ids.run,
+      timeoutMs: 0,
+    });
+    expect(unmarkedWait.isError).toBeUndefined();
+    expect(unmarkedWait.result).toMatchObject({
+      status: "failed",
+      runId: ids.run,
+      output: { summary: "from-failed" },
+    });
+    expect(unmarked.ingested).toEqual([]);
+  });
+
+  it("binds structured outputs to the active child generation across follow-up resumes", async () => {
+    const schema = {
+      type: "object",
+      required: ["rev"],
+      properties: { rev: { type: "number" } },
+    };
+    const store = new StructuredOutputStore();
+    let clearedBeforeResumeReturned = false;
+    const childAuthority: AgentRunAuthority = { ...authority, subagents: false };
+    const routingReceipt = {
+      mode: "chat" as const,
+      selectedProviderInstanceId: ids.provider,
+      selectedModelId: decodeProviderModelId("gpt-4o"),
+    };
+    const gen1Completed = queuedRun({
+      role: "research",
+      authority: childAuthority,
+      routingReceipt: routingReceipt as never,
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      version: 2 as never,
+      generation: 1 as never,
+      result: { text: "gen1" } as never,
+    });
+    const { set, currentRuns } = tool({
+      runs: [gen1Completed],
+      resultTexts: { [ids.run]: "reply" },
+      structuredOutputs: store,
+      resume: async (_runId, _expectedVersion, _liveAuthority, resumeOptions) => {
+        const gen2Starting = queuedRun({
+          role: "research",
+          authority: childAuthority,
+          routingReceipt: routingReceipt as never,
+          lifecycleStatus: "starting",
+          executionKind: "octant-managed",
+          version: 3 as never,
+          generation: 2 as never,
+        });
+        currentRuns()[0] = gen2Starting;
+        resumeOptions?.onExecutionAccepted?.(gen2Starting);
+        clearedBeforeResumeReturned =
+          store.readForGeneration(ids.run, 2)?.submittedAt === undefined;
+        return { kind: "run-updated", run: gen2Starting } as never;
+      },
+    });
+
+    // Generation 1 submits structured output.
+    store.expect(ids.run, schema, 1);
+    expect(store.submit(ids.run, JSON.stringify({ rev: 1 })).status).toBe("accepted");
+
+    // Accepted follow-up resets the structured output store for generation 2 synchronously.
+    const followedUp = await call(set, {
+      operation: "follow-up",
+      runId: ids.run,
+      expectedVersion: 2,
+      message: "Compute revision 2",
+    });
+    expect(followedUp.result).toMatchObject({
+      status: "accepted",
+      runId: ids.run,
+      generation: 2,
+    });
+    expect(clearedBeforeResumeReturned).toBe(true);
+    expect(store.hasExpectedSchema(ids.run)).toBe(true);
+    expect(store.readForGeneration(ids.run, 2)?.submittedAt).toBeUndefined();
+
+    // Generation 2 completes before submitting output: wait must not return generation 1's output.
+    currentRuns()[0] = queuedRun({
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      version: 4 as never,
+      generation: 2 as never,
+      result: { text: "gen2" } as never,
+    });
+    const singleUntilOutput = await call(set, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(singleUntilOutput.result).toMatchObject({
+      status: "still-running",
+      lifecycleStatus: "completed",
+      awaitingOutput: true,
+    });
+
+    const multiUntilOutput = await call(set, {
+      operation: "wait",
+      runIds: [ids.run],
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(multiUntilOutput.result).toMatchObject({
+      status: "still-running",
+      settled: [],
+      pending: [ids.run],
+    });
+
+    // Submitting generation 2 output delivers only the new revision.
+    expect(store.submit(ids.run, JSON.stringify({ rev: 2 })).status).toBe("accepted");
+    const gen2Collected = await call(set, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(gen2Collected.result).toMatchObject({
+      status: "completed",
+      runId: ids.run,
+      generation: 2,
+      output: { rev: 2 },
+    });
+
+    // Even if generation advances externally without calling resetForGeneration, stale output is ignored.
+    currentRuns()[0] = queuedRun({
+      lifecycleStatus: "completed",
+      executionKind: "octant-managed",
+      version: 6 as never,
+      generation: 3 as never,
+      result: { text: "gen3" } as never,
+    });
+    const externalUntilOutput = await call(set, {
+      operation: "wait",
+      runId: ids.run,
+      untilOutput: true,
+      timeoutMs: 10,
+    });
+    expect(externalUntilOutput.result).toMatchObject({
+      status: "still-running",
+      lifecycleStatus: "completed",
+      awaitingOutput: true,
+    });
+    const externalPlainWait = await call(set, {
+      operation: "wait",
+      runId: ids.run,
+      timeoutMs: 0,
+    });
+    expect(externalPlainWait.result).toMatchObject({
+      status: "completed",
+      runId: ids.run,
+      generation: 3,
+    });
+    expect(externalPlainWait.result).not.toHaveProperty("output");
   });
 });
