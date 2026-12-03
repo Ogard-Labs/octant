@@ -6041,45 +6041,41 @@ describe("App", () => {
       );
       const rail = await screen.findByRole("navigation", { name: "Destinations" });
       const pin = await within(rail).findByRole("button", { name: "Octant, unread" });
+      // The initial Code thread composer loads on demand and takes focus on mount.
+      // Let it settle before moving keyboard focus to the sidebar rail pin so it
+      // cannot steal focus between `pin.focus()` and `Enter` under CI load.
+      await act(() => vi.dynamicImportSettled());
+      await screen.findByRole("textbox", { name: "Follow-up message" });
       pin.focus();
       await user.keyboard("{Enter}");
-      // Opening a pinned Project's conversation is three round trips and a
-      // render of the thread. On a loaded runner the first had not been asked
-      // for after the default second (2026-12-03), and under local load the
-      // thread's text had not arrived after another.
-      const slow = { timeout: 5_000 };
-      await waitFor(
-        () =>
-          expect(codeApi.execute).toHaveBeenCalledWith(
-            expect.objectContaining({
-              kind: "open-code-project-conversation",
-              model: { providerInstanceId: observed.instanceId, modelId: allowed.id },
-            }),
-          ),
-        slow,
+      await waitFor(() =>
+        expect(codeApi.execute).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kind: "open-code-project-conversation",
+            model: { providerInstanceId: observed.instanceId, modelId: allowed.id },
+          }),
+        ),
       );
-      const views = await screen.findByRole("navigation", { name: "Project views" }, slow);
-      await waitFor(
-        () =>
-          expect(within(views).getByRole("button", { name: "Conversation" })).toHaveAttribute(
-            "aria-current",
-            "page",
-          ),
-        slow,
+      const views = await screen.findByRole("navigation", { name: "Project views" });
+      await waitFor(() =>
+        expect(within(views).getByRole("button", { name: "Conversation" })).toHaveAttribute(
+          "aria-current",
+          "page",
+        ),
       );
       expect(
-        await screen.findByText("Retry coverage now includes interrupted downloads.", {}, slow),
+        await screen.findByText("Retry coverage now includes interrupted downloads."),
       ).toBeVisible();
-      await waitFor(() => expect(pin).toHaveAccessibleName("Octant"), slow);
+      await waitFor(() => expect(pin).toHaveAccessibleName("Octant"));
       expect(screen.getByText(/Needs you \(1\)/)).toBeVisible();
       await user.click(within(views).getByRole("button", { name: "Overview" }));
-      expect(await screen.findByDisplayValue("Octant", {}, slow)).toBeVisible();
+      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
       await user.click(pin);
       expect(
-        await screen.findByText("Retry coverage now includes interrupted downloads.", {}, slow),
+        await screen.findByText("Retry coverage now includes interrupted downloads."),
       ).toBeVisible();
       await openSidebarProject(user, "Octant");
-      expect(await screen.findByDisplayValue("Octant", {}, slow)).toBeVisible();
+      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
       expect(localStorage.getItem(key)).toBe("overview");
     } finally {
       localStorage.removeItem(key);
