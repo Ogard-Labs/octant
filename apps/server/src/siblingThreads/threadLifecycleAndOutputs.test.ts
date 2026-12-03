@@ -282,7 +282,11 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
           }) as never,
         execute: async (cmd) => {
           queueCmds.push(cmd);
-          return { ok: true };
+          return {
+            status: "applied",
+            requestId: cmd.requestId,
+            snapshot: { scope: cmd.scope, version: 3, paused: false, items: [] },
+          } as never;
         },
       },
       pendingRequests: {
@@ -431,12 +435,21 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
   it("enforces sibling admission on paginated reads and search, confirmation on queue/pending-requests mutations, and valid fork/merge-back commands", async () => {
     const callerThread = makeThread();
     const sameProjectSibling = makeThread({ id: siblingThreadId, title: "Sibling billing" });
+    const forkedThreadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000004");
+    const forkedThread = makeThread({
+      id: forkedThreadId,
+      title: "Billing fork",
+      forkedFrom: {
+        threadId: siblingThreadId,
+        throughOperationId: completedOpId,
+      },
+    });
     const otherProjectThread = makeThread({
       id: foreignThreadId,
       projectId: foreignProjectId,
       title: "Secret foreign OAuth",
     });
-    const allThreads = [callerThread, sameProjectSibling, otherProjectThread];
+    const allThreads = [callerThread, sameProjectSibling, forkedThread, otherProjectThread];
     const commands: Array<Record<string, unknown>> = [];
     const askApproval = vi.fn(async () => "denied" as const);
     let completedOps: ReadonlyArray<{
@@ -507,7 +520,12 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
               },
             ],
           }) as never,
-        execute: async () => ({ ok: true }),
+        execute: async (cmd) =>
+          ({
+            status: "applied",
+            requestId: cmd.requestId,
+            snapshot: { scope: cmd.scope, version: 2, paused: false, items: [] },
+          }) as never,
       },
       pendingRequests: {
         listForWindow: async () => [
@@ -532,6 +550,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
           String(siblingThreadId),
           makeSnapshot(siblingThreadId, projectId, sameProjectSibling.title),
         ],
+        [String(forkedThreadId), makeSnapshot(forkedThreadId, projectId, forkedThread.title)],
         [
           String(foreignThreadId),
           makeSnapshot(foreignThreadId, foreignProjectId, otherProjectThread.title),
@@ -630,11 +649,53 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
         throughOperationId: completedOpId,
       });
 
-      // Merge-back supplies existing completed throughOperationId and surfaces fork-context-merge refusals as isError: true.
+      // transfer status reports forkedFromThreadId accurately.
+      expect(
+        await run({
+          operation: "transfer",
+          action: "status",
+          reference: `${String(forkedThreadId)}@${String(projectId)}`,
+        }),
+      ).toMatchObject({
+        isError: false,
+        result: { status: "read", forkedFromThreadId: String(siblingThreadId) },
+      });
+
+      // Merge-back refuses non-fork threads and mismatched destinations before requesting confirmation.
+      posture = "approval-gated";
+      askApproval.mockClear();
+      const commandCountBefore = commands.length;
+      expect(
+        await run({
+          operation: "transfer",
+          action: "merge-back",
+          targetReference: `${String(siblingThreadId)}@${String(projectId)}`,
+        }),
+      ).toMatchObject({
+        isError: true,
+        result: { error: "not-a-fork" },
+      });
+      expect(
+        await run({
+          operation: "transfer",
+          action: "merge-back",
+          reference: `${String(forkedThreadId)}@${String(projectId)}`,
+          targetReference: `${String(threadId)}@${String(projectId)}`,
+        }),
+      ).toMatchObject({
+        isError: true,
+        result: { error: "invalid-merge-destination" },
+      });
+      expect(askApproval).not.toHaveBeenCalled();
+      expect(commands).toHaveLength(commandCountBefore);
+
+      // Merge-back into the fork's actual source supplies completed throughOperationId and surfaces refusals as isError: true.
+      posture = "full-access";
       mergeBackRefused = true;
       const refusedMerge = await run({
         operation: "transfer",
         action: "merge-back",
+        reference: `${String(forkedThreadId)}@${String(projectId)}`,
         targetReference: `${String(siblingThreadId)}@${String(projectId)}`,
       });
       expect(refusedMerge).toMatchObject({
@@ -643,7 +704,7 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       });
       expect(commands.at(-1)).toMatchObject({
         kind: "merge-code-fork-context",
-        threadId,
+        threadId: forkedThreadId,
         throughOperationId: completedOpId,
       });
     } finally {
@@ -765,7 +826,11 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
         read: async () => ({ version: 1, paused: false, items: [] }) as never,
         execute: async (cmd) => {
           queueCmds.push(cmd);
-          return { ok: true };
+          return {
+            status: "applied",
+            requestId: cmd.requestId,
+            snapshot: { scope: cmd.scope, version: 2, paused: false, items: [] },
+          } as never;
         },
       },
       pendingRequests: {
@@ -986,7 +1051,12 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
               },
             ],
           }) as never,
-        execute: async () => ({ ok: true }),
+        execute: async (cmd) =>
+          ({
+            status: "applied",
+            requestId: cmd.requestId,
+            snapshot: { scope: cmd.scope, version: 2, paused: false, items: [] },
+          }) as never,
       },
       pendingRequests: {
         listForWindow: async () => [
@@ -1250,5 +1320,179 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     } finally {
       close();
     }
+  });
+
+  it("refuses failed queue mutations and propagates refused initial turns when launching a thread", async () => {
+    const callerThread = makeThread({ id: threadId, projectId, title: "Caller" });
+    const createdThreadId = decodeCodeThreadId("80000000-0000-4000-8000-000000000055");
+    const outputs = new StructuredOutputStore({ clock: () => "2026-11-01T00:00:00.000Z" });
+    let nextQueueOutcome:
+      | {
+          readonly status: "refused";
+          readonly reason: "queue-full" | "not-editable";
+          readonly message?: string;
+        }
+      | { readonly status: "conflict" } = {
+      status: "refused",
+      reason: "queue-full",
+      message: "Queue is at capacity.",
+    };
+
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => String(createdThreadId),
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: (id) => (String(id) === String(threadId) ? callerThread : undefined),
+      listThreads: () => [callerThread],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      executeCodeCommand: async (_w, cmd) => {
+        if (cmd.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            bindingRevisionId: callerThread.bindingRevisionId,
+            checkout: {
+              id: callerThread.checkoutId,
+              repositoryId: callerThread.repositoryId,
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "main", oid: "c".repeat(40) },
+            },
+          } as never;
+        }
+        if (cmd.kind === "create-code-thread") {
+          return { kind: "thread-created", thread: cmd.thread } as never;
+        }
+        return { kind: "thread-updated", thread: callerThread } as never;
+      },
+      executeCodeOperation: async (_w, cmd) =>
+        ({
+          kind: "operation-failed",
+          operationId: cmd.operationId,
+          failure: { category: "approval-required", message: "Turn admission requires approval." },
+        }) as never,
+      stagePrompt: async (_w, _t, text) => ({ text }) as never,
+      readTranscript: () => [],
+      structuredOutputs: outputs,
+      queue: {
+        read: async () =>
+          ({
+            version: 4,
+            paused: false,
+            items: [
+              {
+                messageId: "90000000-0000-4000-8000-000000000001",
+                status: "queued",
+                revision: 1,
+                payload: { mode: "code", prompt: "Queued note" },
+                createdAt: "2026-11-01T00:00:00.000Z",
+              },
+            ],
+          }) as never,
+        execute: async (cmd) =>
+          nextQueueOutcome.status === "conflict"
+            ? ({
+                status: "conflict",
+                requestId: cmd.requestId,
+                snapshot: { scope: cmd.scope, version: 5, paused: false, items: [] },
+              } as never)
+            : ({
+                status: "refused",
+                requestId: cmd.requestId,
+                reason: nextQueueOutcome.reason,
+                ...(nextQueueOutcome.message === undefined
+                  ? {}
+                  : { message: nextQueueOutcome.message }),
+              } as never),
+      },
+    });
+
+    const ref = `${String(threadId)}@${String(projectId)}`;
+
+    // Direct queue/steer send surfaces queue-full refusal instead of reporting queued/steered.
+    expect(
+      await lifecycle.sendDirect({
+        windowId,
+        callerThreadId: String(threadId),
+        posture: "full-access",
+        reference: ref,
+        message: "Steer while full",
+        mode: "steer",
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { status: "refused", error: "queue-full", message: "Queue is at capacity." },
+    });
+
+    // Auto-send fallback to queue also surfaces queue conflicts as errors.
+    nextQueueOutcome = { status: "conflict" };
+    expect(
+      await lifecycle.sendDirect({
+        windowId,
+        callerThreadId: String(threadId),
+        posture: "full-access",
+        reference: ref,
+        message: "Auto fallback conflict",
+        mode: "auto",
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { status: "refused", error: "queue-conflict" },
+    });
+
+    // Queue edit/cancel/reorder/promote-to-steer surface conflicts and refusals as errors.
+    for (const action of ["edit", "cancel", "reorder", "promote-to-steer"] as const) {
+      nextQueueOutcome =
+        action === "edit"
+          ? { status: "refused", reason: "not-editable", message: "Item is dispatching." }
+          : { status: "conflict" };
+      const outcome = await lifecycle.queue({
+        windowId,
+        callerThreadId: String(threadId),
+        posture: "full-access",
+        reference: ref,
+        action,
+        queuedId: "90000000-0000-4000-8000-000000000001",
+        ...(action === "edit" ? { text: "Updated" } : {}),
+      });
+      expect(outcome).toMatchObject({
+        isError: true,
+        result: {
+          status: "refused",
+          error: action === "edit" ? "not-editable" : "queue-conflict",
+        },
+      });
+    }
+
+    // Launch propagates refused initial turn with the created thread reference and clears outputSchema.
+    const launched = await lifecycle.launch({
+      windowId,
+      callerThreadId: String(threadId),
+      posture: "full-access",
+      threads: [
+        {
+          title: "Gated worker",
+          message: "Begin migration",
+          workspaceStrategy: { type: "root" },
+          outputSchema: { type: "object", required: ["done"] },
+        },
+      ],
+    });
+    expect(launched).toMatchObject({
+      isError: false,
+      result: {
+        status: "failed",
+        threads: [
+          {
+            title: "Gated worker",
+            status: "start-failed",
+            reference: `${String(createdThreadId)}@${String(projectId)}`,
+            threadId: String(createdThreadId),
+            error: "approval-required",
+            message: "Turn admission requires approval.",
+          },
+        ],
+      },
+    });
+    expect(outputs.hasExpectedSchema(String(createdThreadId))).toBe(false);
   });
 });

@@ -2599,7 +2599,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                           execute: async (command) => {
                             const queue = deps.threadQueueSlot?.current;
                             if (queue === undefined) {
-                              return { status: "refused", reason: "unavailable" };
+                              return {
+                                status: "refused",
+                                requestId: command.requestId,
+                                reason: "storage-unavailable",
+                                message: "Thread message queue is unavailable.",
+                              };
                             }
                             return await queue.execute(windowId, command);
                           },

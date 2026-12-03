@@ -19,6 +19,7 @@ import {
   type PendingRequest,
   type ProviderExecutionPolicy,
   type ThreadMessageQueueCommand,
+  type ThreadMessageQueueResult,
   type ThreadMessageQueueScope,
   type ThreadMessageQueueSnapshot,
   type WindowId,
@@ -85,7 +86,7 @@ export interface CodeThreadLifecycleDeps {
   }>;
   readonly queue?: {
     readonly read: (scope: ThreadMessageQueueScope) => Promise<ThreadMessageQueueSnapshot>;
-    readonly execute: (command: ThreadMessageQueueCommand) => Promise<unknown>;
+    readonly execute: (command: ThreadMessageQueueCommand) => Promise<ThreadMessageQueueResult>;
   };
   readonly pendingRequests?: {
     readonly listForWindow: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
@@ -118,6 +119,24 @@ function fail(error: string, message?: string): ThreadLifecycleToolOutcome {
     result: { status: "refused", error, ...(message === undefined ? {} : { message }) },
     isError: true,
   };
+}
+
+function refuseFailedQueueOutcome(
+  outcome: ThreadMessageQueueResult,
+): ThreadLifecycleToolOutcome | undefined {
+  if (outcome.status === "refused") {
+    return fail(
+      outcome.reason,
+      outcome.message ?? `Thread message queue refused the request (${outcome.reason}).`,
+    );
+  }
+  if (outcome.status === "conflict") {
+    return fail(
+      "queue-conflict",
+      "The thread message queue changed before this update could be applied; read the queue again and retry.",
+    );
+  }
+  return undefined;
 }
 
 /**
@@ -329,7 +348,12 @@ export function createCodeThreadLifecyclePort(
         });
         launched.push(created);
       }
-      return ok({ status: "launched", threads: launched });
+      const failedCount = launched.filter(
+        (entry) => entry.status === "failed" || entry.status === "start-failed",
+      ).length;
+      const status =
+        failedCount === 0 ? "launched" : failedCount === launched.length ? "failed" : "partial";
+      return ok({ status, threads: launched });
     },
 
     sendDirect: async (input, signal) => {
@@ -396,6 +420,8 @@ export function createCodeThreadLifecyclePort(
           payload: { mode: "code", prompt: promptText },
           ...(input.mode === "queue" ? { timing: "next-turn" as const } : {}),
         });
+        const queueFailure = refuseFailedQueueOutcome(queued);
+        if (queueFailure !== undefined) return queueFailure;
         return ok({
           status: input.mode === "steer" ? "steered" : "queued",
           reference: `${String(target.id)}@${String(target.projectId)}`,
@@ -462,6 +488,8 @@ export function createCodeThreadLifecyclePort(
             payload: { mode: "code", prompt: promptText },
             timing: "next-turn",
           });
+          const queueFailure = refuseFailedQueueOutcome(queued);
+          if (queueFailure !== undefined) return queueFailure;
           return ok({
             status: "queued",
             reference: `${String(target.id)}@${String(target.projectId)}`,
@@ -499,6 +527,9 @@ export function createCodeThreadLifecyclePort(
         threadId: target.id,
         checkoutId: target.checkoutId,
       });
+      if (result.kind === "operation-failed") {
+        return fail(result.failure.category, result.failure.message);
+      }
       return ok({
         status: "interrupted",
         reference: `${String(target.id)}@${String(target.projectId)}`,
@@ -688,8 +719,9 @@ export function createCodeThreadLifecyclePort(
         return ok({
           status: "read",
           reference: `${String(target.id)}@${String(target.projectId)}`,
-          forkedFromThreadId:
-            "forkedFromThreadId" in target ? String(target.forkedFromThreadId) : undefined,
+          ...(target.forkedFrom === undefined
+            ? {}
+            : { forkedFromThreadId: String(target.forkedFrom.threadId) }),
         });
       }
       const resolveCompletedOperationId = (
@@ -741,9 +773,33 @@ export function createCodeThreadLifecyclePort(
         });
       }
       // merge-back
-      const dest = resolveThread(input.callerThreadId, input.targetReference);
-      if (dest === undefined) {
-        return fail("target-thread-not-found", "targetReference must name a valid target thread.");
+      if (target.forkedFrom === undefined) {
+        return fail(
+          "not-a-fork",
+          "Only a forked thread can merge context back into its source thread.",
+        );
+      }
+      const sourceThread = deps.readThread(target.forkedFrom.threadId);
+      if (sourceThread === undefined) {
+        return fail(
+          "source-thread-not-found",
+          "The source thread this fork originated from is unavailable.",
+        );
+      }
+      if (input.targetReference !== undefined) {
+        const requestedDest = resolveThread(input.callerThreadId, input.targetReference);
+        if (requestedDest === undefined) {
+          return fail(
+            "target-thread-not-found",
+            "targetReference must name a valid target thread.",
+          );
+        }
+        if (String(requestedDest.id) !== String(target.forkedFrom.threadId)) {
+          return fail(
+            "invalid-merge-destination",
+            `Fork "${target.title}" can only merge back into its source thread ${String(sourceThread.id)}@${String(sourceThread.projectId)} ("${sourceThread.title}").`,
+          );
+        }
       }
       const throughOperationId = resolveCompletedOperationId(target.id, input.throughOperationId);
       if (throughOperationId === undefined) {
@@ -752,7 +808,7 @@ export function createCodeThreadLifecyclePort(
       const gate = await requireApproval(
         input.callerThreadId,
         input.posture,
-        `Merge context from "${target.title}" back into "${dest.title}"?`,
+        `Merge context from "${target.title}" back into "${sourceThread.title}"?`,
         false,
         signal,
       );
@@ -772,7 +828,12 @@ export function createCodeThreadLifecyclePort(
           merged.outcome.message ?? "Fork merge-back was refused.",
         );
       }
-      return ok({ status: "merged-back", throughOperationId, result: merged });
+      return ok({
+        status: "merged-back",
+        targetReference: `${String(sourceThread.id)}@${String(sourceThread.projectId)}`,
+        throughOperationId,
+        result: merged,
+      });
     },
 
     queue: async (input, signal) => {
@@ -829,21 +890,25 @@ export function createCodeThreadLifecyclePort(
         if (input.text === undefined || input.text.trim().length === 0) {
           return fail("invalid-input", "text is required for queue edit.");
         }
-        await deps.queue.execute({
+        const edited = await deps.queue.execute({
           kind: "edit",
           ...base,
           messageId,
           prompt: input.text,
         });
-        return ok({ status: "edited", queuedId: input.queuedId });
+        const queueFailure = refuseFailedQueueOutcome(edited);
+        if (queueFailure !== undefined) return queueFailure;
+        return ok({ status: "edited", queuedId: input.queuedId, queue: edited });
       }
       if (input.action === "cancel") {
-        await deps.queue.execute({
+        const removed = await deps.queue.execute({
           kind: "remove",
           ...base,
           messageId,
         });
-        return ok({ status: "cancelled", queuedId: input.queuedId });
+        const queueFailure = refuseFailedQueueOutcome(removed);
+        if (queueFailure !== undefined) return queueFailure;
+        return ok({ status: "cancelled", queuedId: input.queuedId, queue: removed });
       }
       if (input.action === "reorder") {
         const ids = snapshot.items
@@ -856,20 +921,24 @@ export function createCodeThreadLifecyclePort(
           if (idx < 0) ids.push(messageId);
           else ids.splice(idx, 0, messageId);
         }
-        await deps.queue.execute({
+        const reordered = await deps.queue.execute({
           kind: "reorder",
           ...base,
           messageIds: ids,
         });
-        return ok({ status: "reordered", order: ids.map(String) });
+        const queueFailure = refuseFailedQueueOutcome(reordered);
+        if (queueFailure !== undefined) return queueFailure;
+        return ok({ status: "reordered", order: ids.map(String), queue: reordered });
       }
       // promote-to-steer
-      await deps.queue.execute({
+      const promoted = await deps.queue.execute({
         kind: "send-now",
         ...base,
         messageId,
       });
-      return ok({ status: "promoted", queuedId: input.queuedId });
+      const queueFailure = refuseFailedQueueOutcome(promoted);
+      if (queueFailure !== undefined) return queueFailure;
+      return ok({ status: "promoted", queuedId: input.queuedId, queue: promoted });
     },
 
     pendingRequests: async (input, signal) => {
@@ -1202,6 +1271,14 @@ async function launchOneCodeThread(input: {
   readonly signal: AbortSignal | undefined;
 }): Promise<Record<string, unknown>> {
   const { deps, windowId, caller, spec, signal } = input;
+  if (spec.outputSchema !== undefined && deps.structuredOutputs === undefined) {
+    return {
+      title: spec.title,
+      status: "failed",
+      error: "structured-output-unavailable",
+      message: "Structured output submission is unavailable on this host.",
+    };
+  }
   const ws = spec.workspaceStrategy;
   if (ws?.type === "existing_worktree") {
     const requestedPath = ws.worktreePath?.trim();
@@ -1298,6 +1375,7 @@ async function launchOneCodeThread(input: {
       return { title: spec.title, status: "failed", error: "thread-create-failed" };
     }
     const createdThread = result.thread;
+    const reference = `${String(createdThread.id)}@${String(createdThread.projectId)}`;
     if (spec.outputSchema !== undefined) {
       deps.structuredOutputs?.expect(String(createdThread.id), spec.outputSchema);
     }
@@ -1306,20 +1384,57 @@ async function launchOneCodeThread(input: {
         spec.outputSchema === undefined
           ? spec.message
           : `${spec.message}\n\nSubmit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(spec.outputSchema)}`;
-      const prompt = await deps.stagePrompt(windowId, createdThread.id, promptText);
-      await deps.executeCodeOperation(windowId, {
-        kind: "start-provider-turn",
-        operationId: decodeCodeOperationId(deps.uuid()),
-        threadId: createdThread.id,
-        checkoutId: createdThread.checkoutId,
-        sessionId: decodeProviderSessionId(deps.uuid()),
-        prompt,
-      });
+      let started: CodeOperationResult;
+      try {
+        const prompt = await deps.stagePrompt(windowId, createdThread.id, promptText);
+        started = await deps.executeCodeOperation(windowId, {
+          kind: "start-provider-turn",
+          operationId: decodeCodeOperationId(deps.uuid()),
+          threadId: createdThread.id,
+          checkoutId: createdThread.checkoutId,
+          sessionId: decodeProviderSessionId(deps.uuid()),
+          prompt,
+        });
+      } catch (error) {
+        if (spec.outputSchema !== undefined) {
+          deps.structuredOutputs?.clear(String(createdThread.id));
+        }
+        return {
+          title: createdThread.title,
+          status: "start-failed",
+          reference,
+          threadId: String(createdThread.id),
+          error: "start-turn-failed",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Created the thread, but could not start its initial turn.",
+        };
+      }
+      if (started.kind === "operation-failed") {
+        if (spec.outputSchema !== undefined) {
+          deps.structuredOutputs?.clear(String(createdThread.id));
+        }
+        return {
+          title: createdThread.title,
+          status: "start-failed",
+          reference,
+          threadId: String(createdThread.id),
+          error: started.failure.category,
+          message: started.failure.message,
+        };
+      }
+      return {
+        title: createdThread.title,
+        status: "started",
+        reference,
+        threadId: String(createdThread.id),
+      };
     }
     return {
       title: createdThread.title,
-      status: spec.message !== undefined ? "started" : "idle",
-      reference: `${String(createdThread.id)}@${String(createdThread.projectId)}`,
+      status: "idle",
+      reference,
       threadId: String(createdThread.id),
     };
   } catch (error) {
