@@ -1282,13 +1282,39 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
     nodes.push({ depth, role, name: clipped });
     return true;
   };
-  // Never collapse a container whose descendants host a shadow root, a nested
-  // frame or structural block, or any semantic control/heading/live-region role
+  const skippedSnapshotTags = new Set(["script", "style", "noscript", "template", "svg", "head"]);
+  // Visible text matching normal snapshot traversal: skips ignored tags, hidden
+  // subtrees, form controls, labels, and editable fields while following open
+  // shadow roots and assigned slot content via `shownNodes`.
+  const visibleReadableText = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+    if (!(node instanceof Element)) return "";
+    if (
+      skippedSnapshotTags.has(node.localName) ||
+      hidden(node) ||
+      node.localName === "select" ||
+      node.localName === "label" ||
+      isEditable(node)
+    ) {
+      return "";
+    }
+    return shownNodes(node).map(visibleReadableText).join(" ");
+  };
+  // Never collapse a container whose rendered descendants (via `shownNodes`,
+  // including open shadow roots and assigned slot content) hold a nested frame,
+  // structural block, label, or any semantic control/heading/live-region role
   // recognized by snapshotRoleOf (including <summary>, [role="treeitem"], etc.).
   const hasStructuredDescendant = (element: Element, allowNestedDiv: boolean): boolean => {
-    if (element.shadowRoot !== null) return true;
-    for (const descendant of Array.from(element.querySelectorAll("*"))) {
-      if (descendant.shadowRoot !== null) return true;
+    const visited = new Set<Element>();
+    const stack: Element[] = [];
+    for (const child of shownNodes(element)) {
+      if (child instanceof Element) stack.push(child);
+    }
+    while (stack.length > 0) {
+      const descendant = stack.pop();
+      if (descendant === undefined || visited.has(descendant)) continue;
+      visited.add(descendant);
+      if (skippedSnapshotTags.has(descendant.localName) || hidden(descendant)) continue;
       const tag = descendant.localName;
       if (
         tag === "iframe" ||
@@ -1297,6 +1323,7 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
         tag === "ol" ||
         tag === "table" ||
         tag === "tr" ||
+        tag === "label" ||
         textBlockTags.has(tag) ||
         (!allowNestedDiv && tag === "div")
       ) {
@@ -1312,12 +1339,15 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
       ) {
         return true;
       }
+      for (const child of shownNodes(descendant)) {
+        if (child instanceof Element) stack.push(child);
+      }
     }
     return false;
   };
   const visit = (element: Element, depth: number): void => {
     if (truncated) return;
-    if (["script", "style", "noscript", "template", "svg", "head"].includes(element.localName)) {
+    if (skippedSnapshotTags.has(element.localName)) {
       return;
     }
     if (hidden(element)) return;
@@ -1357,19 +1387,19 @@ export function readBrowserPage(request: BrowserPageReadRequest): BrowserPageRea
       childDepth = depth + 1;
     } else if (role === "alert" || role === "status") {
       if (!hasStructuredDescendant(element, true)) {
-        if (!emitText(depth, readableText(element), role)) return;
+        if (!emitText(depth, visibleReadableText(element), role)) return;
         return;
       }
     } else if (textBlockTags.has(element.localName)) {
       if (!hasStructuredDescendant(element, true)) {
-        if (!emitText(depth, readableText(element))) return;
+        if (!emitText(depth, visibleReadableText(element))) return;
         return;
       }
     } else if (
       leafContainerTags.has(element.localName) &&
       !hasStructuredDescendant(element, false)
     ) {
-      if (!emitText(depth, readableText(element))) return;
+      if (!emitText(depth, visibleReadableText(element))) return;
       return;
     } else if (element.localName === "iframe" || element.localName === "frame") {
       if (nodes.length >= request.maxNodes) {
