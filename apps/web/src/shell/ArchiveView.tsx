@@ -99,8 +99,11 @@ export function ArchiveView(props: ArchiveViewProps) {
   );
 
   return (
-    <Surface ariaLabel="Archive" measure="wide">
-      <SurfaceHeader onBack={props.onClose} title="Archive" />
+    <Surface
+      ariaLabel="Archive"
+      measure="wide"
+      header={<SurfaceHeader onBack={props.onClose} title="Archive" />}
+    >
       {nothingArchived ? null : (
         <div className="surface-toolbar">
           <OctantSelectField

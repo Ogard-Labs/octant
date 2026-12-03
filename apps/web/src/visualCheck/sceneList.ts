@@ -50,6 +50,13 @@ export const CHANNEL_TOLERANCE = 24;
  */
 export const GROUND_TOLERANCE = 6;
 
+/**
+ * A reader scene is ready once the rail's usage rings and the Inbox's two
+ * source cards have their rows: the cards read their sources after mounting.
+ */
+const READER_READY =
+  ".shell-frame:has(.rail-usage-ring):has(.inbox-page__side .inbox-card:nth-child(2) .surface-row)";
+
 export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "qa-remote-access",
@@ -183,7 +190,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-collapsed-plain", waitFor: ".rail-usage-ring" },
   { id: "shell-hidden-no-rail", waitFor: ".open-in-menu__trigger" },
   { id: "shell-open-no-rail", waitFor: ".open-in-menu__trigger" },
-  { id: "shell-reader", waitFor: ".rail-usage-ring" },
+  // The Inbox reads its sources after it mounts: wait for both cards' rows.
+  { id: "shell-reader", waitFor: READER_READY },
+  { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },
+  {
+    id: "shell-reader-scrolled",
+    scrollTo: ".inbox-layer .surface-list > li:nth-child(10)",
+    waitFor: READER_READY,
+  },
 ];
 
 /** The window sizes a scene is drawn at: wide, and narrow or full where it asks. */

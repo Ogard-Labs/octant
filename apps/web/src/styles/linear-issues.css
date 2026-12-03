@@ -1,19 +1,38 @@
+/* The page holds still and its body scrolls under the header, as a page in
+   the page shell does (surface.css, .surface--headed): pinned inside the
+   scroller, the header painted over the rows under it, a slab on glass. */
 .linear-issues {
   display: flex;
   width: min(100%, 1080px);
   flex-direction: column;
-  gap: 12px;
   height: 100%;
   min-height: 0;
   --oct-surface-gutter: clamp(16px, 3vw, 32px);
-  padding: 0 var(--oct-surface-gutter) 32px;
+  padding: 0 var(--oct-surface-gutter);
   margin: 0 auto;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .linear-issues > .surface-header {
+  position: static;
   flex: 0 0 auto;
   margin-bottom: 0;
+  animation: none;
+  background-color: transparent;
+}
+
+/* The gutters are the scroller's, so a row's focus ring is not cut at the
+   column's edge. Rows fade out over the gap under the header. */
+.linear-issues__body {
+  display: flex;
+  overflow: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--oct-space-3) var(--oct-surface-gutter) 32px;
+  margin: 0 calc(var(--oct-surface-gutter) * -1);
+  mask-image: linear-gradient(to bottom, transparent, black var(--oct-space-3));
 }
 
 .linear-issues__filters,
@@ -167,8 +186,9 @@
   font-size: var(--oct-text-sm);
 }
 
+/* The gutter, not the padding: the header and the scroller both reach into it. */
 .linear-issues[data-narrow="true"] {
-  padding-inline: var(--oct-space-3);
+  --oct-surface-gutter: var(--oct-space-3);
 }
 
 .linear-issues[data-narrow="true"] .linear-issues__panes {

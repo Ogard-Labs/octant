@@ -1587,6 +1587,59 @@ describe("App", () => {
     },
   );
 
+  it("moves focus to the sidebar control when the control that had it leaves with the sidebar's chord, and otherwise leaves it", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
+    const cluster = screen.getByRole("group", { name: "Window controls" });
+    const toggle = async () => {
+      await user.keyboard("{Control>}\\{/Control}");
+    };
+
+    // Shown, the sidebar's list offers Search and New thread, so the window's
+    // own leave: their focus fell to the page's body, and Tab began again at the
+    // window's first control.
+    for (const leaving of ["Search", "New thread"]) {
+      await toggle();
+      within(cluster).getByRole("button", { name: leaving }).focus();
+      await toggle();
+      expect(within(cluster).queryByRole("button", { name: leaving }), leaving).toBeNull();
+      expect(within(cluster).getByRole("button", { name: "Hide sidebar" }), leaving).toHaveFocus();
+    }
+
+    // Hidden, the list itself leaves.
+    within(screen.getByRole("complementary", { name: "Octant sidebar" }))
+      .getByRole("button", { name: "Search" })
+      .focus();
+    await toggle();
+    expect(within(cluster).getByRole("button", { name: "Show sidebar" })).toHaveFocus();
+
+    // What stays keeps it, and focus nobody placed is not taken up.
+    const control = within(cluster).getByRole("button", { name: "Show sidebar" });
+    control.blur();
+    await toggle();
+    expect(document.body).toHaveFocus();
+    const composer = screen.getByRole("textbox", { name: "Follow-up message" });
+    composer.focus();
+    await toggle();
+    expect(composer).toHaveFocus();
+    await toggle();
+    expect(composer).toHaveFocus();
+  });
+
   it("lets the narrow sidebar overlay be dismissed and restored", async () => {
     const user = userEvent.setup();
     render(

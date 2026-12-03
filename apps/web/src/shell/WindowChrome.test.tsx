@@ -487,6 +487,16 @@ describe("WindowChrome", () => {
     expect(projectActions).toContain("opacity: 0;");
   });
 
+  it("says Relink required on its Project's own line, so it never runs into the row under it", () => {
+    // A row is one 32px line. The words stood on a second one under the name and
+    // were drawn 11px into the first thread below the Project.
+    const copy = cssRule(".project-row__copy:has(> small)");
+    expect(copy).toContain("grid-template-columns: minmax(0, max-content) auto;");
+    expect(copy).toContain("align-items: baseline;");
+    // The name is what gives way, not the state.
+    expect(cssRule(".project-row__copy small")).toContain("white-space: nowrap;");
+  });
+
   it("keeps the ground behind the start screen rather than over its cards", () => {
     const surface = readFileSync(resolve(process.cwd(), "src/styles/surface.css"), "utf8");
     const ground =
@@ -762,7 +772,7 @@ describe("WindowChrome", () => {
     );
     expect(cssRule(".shell.shell-frame")).toContain("background: var(--octant-window-surface);");
     expect(cssRule(".shell.shell--material-translucent")).toContain(
-      "--octant-window-surface: var(--octant-workspace-translucent);",
+      "--octant-window-surface: var(\n    --octant-workspace-ground-subtle,",
     );
     expect(cssRule(".shell.shell--material-translucent")).toContain(
       "--octant-panel-surface: var(--octant-sheet-veil);",
@@ -837,6 +847,24 @@ describe("WindowChrome", () => {
     }
   });
 
+  it("washes a start screen over a ground from the sheet's top edge, so no line crosses it under the top row", () => {
+    // The start screen's own box starts one header row down, under the row the
+    // window's clusters stand in. A wash painted on it began there: in light
+    // over a dark photo the lightness jumped from 196 to 224 at that line.
+    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    const washes = [...flattened.matchAll(/([^{}]*)\{[^{}]*var\(--octant-start-wash\)[^{}]*\}/g)];
+    expect(washes.map((match) => match[1]?.trim())).toEqual([
+      '.shell--app-backdrop.shell-frame .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])',
+    ]);
+    // It keeps its place behind the question, which stands under that row.
+    expect(washes[0]?.[0]).toContain(
+      "440px at 50% calc(var(--octant-start-wash-head, 0px) + 260px)",
+    );
+    expect(flattened).toMatch(
+      /@media \(min-width: 681px\) \{ \.shell--app-backdrop\.shell-frame \{ --octant-start-wash-head: var\(--oct-pane-header-h\); \} \}/,
+    );
+  });
+
   it("keeps glass on input surfaces over a ground and washes under window glass, without enclosing agent replies", () => {
     const systemStyles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -896,14 +924,38 @@ describe("WindowChrome", () => {
         `.${fill ?? ""}`,
       );
     }
-    // A page header that fills once something scrolls under it takes the same
-    // colour, opaque in every material.
-    expect(flattened).toContain("background-color: var(--oct-surface-header-fill);");
-    expect(flattened).toMatch(
-      /\.shell-frame \.primary-workspace-layer \{ --oct-surface-header-fill: var\(--octant-sheet-page\); \}/,
+  });
+
+  it("paints nothing over a scrolled page: its header stands over the scroller, under the sheet's top row", () => {
+    // A header pinned inside the scroller hid the rows under it with an opaque
+    // fill, a dark bar across a see-through sheet, 80px tall once it covered
+    // the sheet's top row as well.
+    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    const rule = (selector: string) =>
+      new RegExp(`(?<=\\} )${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(
+        flattened,
+      )?.[1] ?? "";
+    // The page holds still and its body scrolls, so the scroller's own edge
+    // cuts the rows where the header ends.
+    expect(rule(".surface--headed")).toContain("height: 100%;");
+    expect(rule(".surface__body")).toContain("overflow: auto;");
+    expect(rule(".surface__head .surface-header")).toMatch(
+      /position: static;.*animation: none; background-color: transparent;/,
     );
-    expect(flattened).toMatch(
-      /\.shell-frame \.primary-workspace-layer \.pr-detail__bar \{ background: var\(--octant-sheet-page\); \}/,
+    // The header keeps the sheet's top row clear, where the window's clusters
+    // stand, and both columns keep a scroll bar's room so their edges agree.
+    expect(flattened).toContain(
+      ".shell-frame .primary-workspace-layer { --oct-surface-head-pad: calc(var(--oct-pane-header-h) + var(--oct-space-4)); }",
+    );
+    expect(rule(".surface__head")).toContain("padding-top: var(--oct-surface-head-pad);");
+    for (const column of [".surface__head", ".surface__body"]) {
+      expect(rule(column), column).toContain("scrollbar-gutter: stable;");
+    }
+    // Nothing in the window fills a header from the sheet's top edge any more.
+    expect(flattened).not.toContain("--oct-surface-header-top");
+    expect(flattened).not.toContain(".surface-header::before");
+    expect(flattened).not.toMatch(
+      /> :is\( \.inbox-layer,[^{]*\{ clip-path: inset\(var\(--oct-pane-header-h\) 0 0 0\); \}/,
     );
   });
 

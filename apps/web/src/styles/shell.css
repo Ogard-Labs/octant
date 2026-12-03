@@ -368,7 +368,9 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
    MIN_SIDEBAR_WIDTH). With no floor a 1280px window with Environment and a
    tool open drew the sidebar 88px wide; with the sidebar giving first, opening
    Environment beside a tool in a 1400px window moved the thread, its title and
-   its tool row 60px. */
+   its tool row 60px. What stands right of the stage counts as well, its inset and
+   Navigator's panel: left out, a 1280px window with both open drew Environment
+   46px under the sheet's edge (2026-12-03). */
 .shell.shell-frame.shell--wide-context-open {
   --octant-sidebar-target-width: max(
     min(var(--octant-sidebar-width, 232px), 220px),
@@ -376,7 +378,7 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
       var(--octant-sidebar-width, 232px),
       calc(
         100vw - var(--octant-rail-offset, 0px) - var(--octant-narrow-primary-min) -
-          var(--octant-context-sidebar-min)
+          var(--octant-context-sidebar-min) - var(--octant-sheet-right, 0px)
       )
     )
   );
@@ -391,7 +393,7 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
     calc(var(--octant-sidebar-width, 232px) + 320px),
     calc(
       100vw - var(--octant-rail-offset, 0px) - var(--octant-wide-primary-min) -
-        var(--octant-context-sidebar-min)
+        var(--octant-context-sidebar-min) - var(--octant-sheet-right, 0px)
     )
   );
 }
@@ -2975,22 +2977,16 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     background: var(--oct-meta);
   }
 
-  /* The window's clusters float over the sheet's top row. A reader page's
-     header started inside that row and crowded the controls, so the page starts
-     below it and its header pins there. */
-  .shell-frame .primary-workspace-layer :is(.surface__inner, .linear-issues) {
-    --oct-surface-header-top: var(--oct-pane-header-h);
-    padding-top: calc(var(--oct-pane-header-h) + var(--oct-space-4));
-  }
-
-  /* The page is the sheet, so its header fills with the sheet's colour once
-     something scrolls under it, and a pull request's pinned bar with it. */
+  /* The window's clusters float over the sheet's top row. A destination page's
+     header started inside that row and crowded the controls, so the page keeps
+     the row clear and its header stands a gap under it. */
   .shell-frame .primary-workspace-layer {
-    --oct-surface-header-fill: var(--octant-sheet-page);
+    --oct-surface-head-pad: calc(var(--oct-pane-header-h) + var(--oct-space-4));
   }
 
-  .shell-frame .primary-workspace-layer .pr-detail__bar {
-    background: var(--octant-sheet-page);
+  /* This page lays itself out: its header stands a gap under the row too. */
+  .shell-frame .primary-workspace-layer .linear-issues > .surface-header {
+    margin-top: calc(var(--oct-pane-header-h) + var(--oct-space-4));
   }
 
   /* A start screen has no pane heading to hold the sheet's top row open, and
@@ -3001,24 +2997,6 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
       :has(> .workspace-pane__header)
     ) {
     padding-top: var(--oct-pane-header-h);
-  }
-
-  /* The page scrolls under the sheet's top row, where the window's clusters
-     stand. With the header pinned below that row, a row scrolled past the
-     header came out again above it, over the controls. */
-  .shell-frame
-    .primary-workspace-layer
-    > :is(
-      .inbox-layer,
-      .review-layer,
-      .code-board-layer,
-      .archive-layer,
-      .artifact-library-layer,
-      .automation-center-layer,
-      .agents-center-layer,
-      .projects-page-layer
-    ) {
-    clip-path: inset(var(--oct-pane-header-h) 0 0 0);
   }
 
   /* The sheet's header, which a tile's bar beside it also takes. No hairline

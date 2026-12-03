@@ -531,18 +531,38 @@ describe("the public-block visual language", () => {
     const strip = rule(dock, ".dock-env-strip");
     expect(strip).toMatch(/padding-top:\s*var\(--oct-pane-header-h\)/);
     expect(strip).not.toMatch(/margin-top|border-left/);
-    // A page with no header of its own keeps its first line and its scrolled
-    // rows under the sheet's top row.
+    // A page has no header in that row: its own header stands a gap under it,
+    // over the page's scroller, so rows are cut where the header ends. A
+    // Project's page has no such header, so its rows are cut at the row's foot.
     expect(shell).toMatch(
-      /--oct-surface-header-top: var\(--oct-pane-header-h\); padding-top: calc\(var\(--oct-pane-header-h\) \+ var\(--oct-space-4\)\);/,
+      /\.shell-frame \.primary-workspace-layer \{ --oct-surface-head-pad: calc\(var\(--oct-pane-header-h\) \+ var\(--oct-space-4\)\); \}/,
     );
-    expect(shell).toMatch(/clip-path: inset\(var\(--oct-pane-header-h\) 0 0 0\);/);
+    expect(shell).not.toContain("clip-path: inset(var(--oct-pane-header-h)");
+    expect(rule(read("styles/project-threads.css"), ".projects-workspace--detail-only")).toContain(
+      "clip-path: inset(var(--oct-pane-header-h) 0 0 0);",
+    );
     // Navigator's panel is a second sheet beside the first, on its edges.
     expect(rule(shell, ".shell-frame > .navigator-side-panel")).toMatch(
       /margin: var\(--octant-panel-gap, 0px\) var\(--octant-panel-gap, 0px\) var\(--octant-panel-gap, 0px\) 0;/,
     );
     expect(rule(shell, ".shell--navigator-open.shell-frame")).toContain(
       "--octant-sheet-right: calc(var(--octant-panel-gap) + var(--octant-navigator-width));",
+    );
+    // Its head is a header of that row at every interface size: the name and the
+    // model are one line, where two lines made it 42px at size 16, and the model
+    // gives way before the name and the word for a reply.
+    const navigator = read("styles/navigator.css");
+    const head = rule(navigator, ".navigator-side-panel .navigator-panel__header");
+    expect(head).toMatch(/[^-]height: var\(--oct-pane-header-h\)/);
+    expect(head).toContain("min-height: 0;");
+    const about = rule(navigator, ".navigator-side-panel .navigator-panel__about");
+    expect(about).toContain("display: flex;");
+    expect(about).not.toContain("flex-direction");
+    expect(rule(navigator, ".navigator-side-panel .navigator-panel__about :is(h2, p)")).toContain(
+      "white-space: nowrap;",
+    );
+    expect(rule(navigator, ".navigator-side-panel .navigator-panel__detail")).toContain(
+      "text-overflow: ellipsis;",
     );
     // Headers that are not on the sheet keep the toolbar's 44px, and no sheet
     // reads the one height that once meant all of these.

@@ -360,9 +360,14 @@ function lightPage(): boolean {
   return document.documentElement.dataset.octantThemeMode === "light";
 }
 
+/** Waits for the picture that stands in for the desktop behind a window's Glass. */
+export async function desktopBehindGlass(): Promise<void> {
+  await decoded(lightPage() ? DESKTOP_URL.light : DESKTOP_URL.dark);
+}
+
 /** Waits for what the ground draws after the first render: a picture or a canvas. */
 async function groundSettled(ground: Ground, resolved: ResolvedAppBackground): Promise<void> {
-  if (hostGlass(ground)) await decoded(lightPage() ? DESKTOP_URL.light : DESKTOP_URL.dark);
+  if (hostGlass(ground)) await desktopBehindGlass();
   if (resolved.kind === "builtin" && resolved.effect.kind === "none") {
     const url = lightPage()
       ? (resolved.backgroundLightUrl ?? resolved.backgroundUrl)

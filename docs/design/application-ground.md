@@ -66,9 +66,11 @@ and the panes, and it is shown only while every pane holds a start screen
 (a destination page hides it, and so does a thread beside a start screen, which
 paints its own fill). Under Glass a start screen keeps the window's glass under
 its ground, whichever scope put the ground there: one veil, half a second coat
-of the window's own tint, lies in the pane's fill layer under the ground, so
+of the window's own tint, lies in the pane's fill layer, so
 the cells read and the screen stays glass, and the same start screen looks the
-same with the ground behind start screens only or behind every page. Before
+same with the ground behind start screens only or behind every page. It is half of
+the coat and not of the denser window's ground the sidebar stands on
+([Translucency](../../DESIGN.md#translucency)), which would draw every picture fainter. Before
 2026-11-16 the start-screens scope painted the theme's opaque page under the
 ground (a black slab in a window of glass) and the every-page scope lay the
 ground on the bare glass, where it was barely there (maintainer report).
@@ -185,8 +187,8 @@ in the gutters beside the conversation, with Glass on or off (v7, maintainer
 decision 2026-11-28; [Thread view](thread-view.md)). A pane's veil is the colour of what it lies on at 94%: the sheet's with the window
 opaque, the window coat's own under Glass. It starts at the sheet's top edge, under
 the pane's header, because a veil that started below the header drew it as a band; a destination page under Glass
-keeps the coat itself, and the ground steps down to an eighth while a page is
-up. A start screen (a welcome or a new thread) is the one exception and
+takes the window's own see-through ground (coat and veil together, [Translucency](../../DESIGN.md#translucency)) at 94%, and the application ground steps down to an eighth while a page is
+up. A veil of the coat alone would leave 12% of a white picture and desktop behind a page's rows in dark Strong, where the window's ground leaves 7%. A start screen (a welcome or a new thread) is the one exception and
 stays open on the ground, but only its stage, with the ground behind start
 screens or behind everything: behind everything never shows less than behind
 start screens (with Glass off the pane fill under a start screen hid the ground
@@ -211,7 +213,9 @@ Appearance › Background.
 When the ground runs behind everything, a start screen's reading column
 carries a soft wash of the sheet's colour that fades out before the edges (under
 Glass the wash is the window coat's own colour; until v7 the ground stepped down to
-half instead, maintainer decision 2026-11-28). Every line of text the start
+half instead, maintainer decision 2026-11-28). Its pane lays it from the sheet's top
+edge, as it lays a thread's veil: laid by the start screen itself, which starts under
+the sheet's top row, it began with a hard line across the sheet there (2026-12-03). Every line of text the start
 screen sets straight on the ground (the question, its hint, the row of controls
 under the composer's box, and the list's section headers) also carries a
 thin glow in the sheet's colour, in either material: under Glass Strong, Ridges'

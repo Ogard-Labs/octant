@@ -15,11 +15,11 @@
   --oct-surface-gutter: 24px;
   /* A window toolbar's row: the 28px rail button with 6px either side. */
   --oct-surface-header-h: 40px;
-  /* Where the header pins in its scroller. The workspace layer moves it below
-     the window's clusters that float over the sheet's top row. */
-  --oct-surface-header-top: 0px;
-  /* What the header fills with once something is under it: the page's colour,
-     which in the window is the sheet's. */
+  /* The room over a page's header. The workspace layer adds the sheet's top
+     row to it, where the window's clusters stand. */
+  --oct-surface-head-pad: var(--oct-space-6);
+  /* What a header pinned inside its scroller fills with once something is
+     under it: the page's colour. */
   --oct-surface-header-fill: var(--octant-workspace, var(--oct-bg));
   /* The text size: the interface size itself, 14px at the default, between
      metadata (13) and a label (15). Names, row descriptions, subtitles and
@@ -204,8 +204,50 @@
 .surface__inner {
   width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
   min-width: 0;
-  padding: var(--oct-space-6) 0 64px;
+  padding: var(--oct-surface-head-pad) 0 64px;
   margin: 0 auto;
+}
+
+/* A page with a header scrolls inside itself, and the header stands over the
+   scroller instead of pinning in it. A pinned header has to paint over the rows
+   that pass under it, and on glass that paint was a dark bar across the page,
+   80px tall once it covered the sheet's top row too (maintainer, 2026-12-03:
+   "hideous"). Here nothing is painted: the scroller's own edge cuts the rows
+   where the header ends, and the header's ground is the page's, unbroken, in
+   an opaque window and on glass alike. */
+.surface--headed {
+  height: 100%;
+  min-height: 0;
+}
+
+/* Both columns keep the room of the scroll bar, so the header's edges stay on
+   the content's when a bar is drawn in the scroller. */
+.surface__head {
+  overflow: hidden;
+  flex: 0 0 auto;
+  padding-top: var(--oct-surface-head-pad);
+  scrollbar-gutter: stable;
+}
+
+/* Rows fade out over the gap that stands under the header at rest, so a row
+   leaves under the title rather than against a line that is not drawn. */
+.surface__body {
+  display: flex;
+  overflow: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  mask-image: linear-gradient(to bottom, transparent, black var(--oct-space-3));
+  scrollbar-gutter: stable;
+}
+
+.surface__head > .surface__inner {
+  padding: 0;
+}
+
+.surface__body > .surface__inner {
+  flex: 0 0 auto;
+  padding-top: var(--oct-space-3);
 }
 
 /* A page with nothing on it centres its one line in the room under the
@@ -227,17 +269,17 @@
   align-content: center;
 }
 
-.surface--wide > .surface__inner {
+.surface--wide > .surface__inner,
+.surface--wide > :is(.surface__head, .surface__body) > .surface__inner {
   width: calc(100% - var(--oct-surface-gutter) * 2);
   max-width: none;
 }
 
 /* A toolbar, not a page heading: it stays in place while the body scrolls
-   under it. It takes a fill only once something is under it, so at rest the
-   page's ground runs unbroken behind the title. The fill is opaque because the
-   sheet's own colour is 8% white under Glass, and Glass ignores backdrop-filter
-   in the packaged window, so rows read straight through a band of it. The
-   bleed carries the fill across the gutters. */
+   under it. Over a page's scroller it needs nothing more (see .surface--headed).
+   Inside a scroller it pins, and takes a fill only once something is under it,
+   so at rest the page's ground runs unbroken behind the title. That fill is
+   opaque, and its bleed carries it across the gutters. */
 .surface-header {
   /* Surface chrome is navigation, like the sidebar: a drag across the header,
      its actions or a section label must not select words. Fields opt back in
@@ -246,7 +288,7 @@
   -webkit-user-select: none;
   position: sticky;
   z-index: 2;
-  top: var(--oct-surface-header-top);
+  top: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -270,6 +312,15 @@
   .surface-header {
     background-color: var(--oct-surface-header-fill);
   }
+}
+
+/* Over the scroller the header neither pins nor fills, and the gap under it
+   belongs to the scroller, where the rows fade. */
+.surface__head .surface-header {
+  position: static;
+  margin-bottom: 0;
+  animation: none;
+  background-color: transparent;
 }
 
 /* The glyph, not the button's empty corner, sits on the content's left edge. */
@@ -1336,8 +1387,9 @@ html[data-octant-reduced-motion="true"]
    Reduced transparency and increased contrast keep the page colour, as the
    panes under them do. */
 @media (prefers-reduced-transparency: no-preference) {
-  /* The guard weighs nothing: counted, it outranked the start screen's wash
-     over a ground (above), and under Glass the question lost its backing. */
+  /* The guard weighs nothing, so it never outranks what a ground lays behind a
+     start screen: counted, it beat the wash while the screen painted that
+     itself, and under Glass the question lost its backing. */
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
@@ -1387,20 +1439,28 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    wood grain and the dot cloud sat under a grey sentence that could not be
    read on a phone. The reading column gets a soft wash of the page colour
    that fades out well before the edges, so the ground stays visible around
-   it. Only the outermost start screen paints, so a nested one never doubles
-   the wash. The width is in viewport units because Chromium drops the whole
-   declaration when a gradient's size mixes a percentage into clamp(). */
+   it. The pane paints it, as it paints a thread's veil: the pane starts at the
+   sheet's top, and a start screen's own box starts one header row down, so a
+   wash on that box began with a hard line across the sheet under the window's
+   controls (lightness 196 to 224 in light over a night photo, 2026-12-03). The
+   width is in viewport units because Chromium drops the whole declaration when
+   a gradient's size mixes a percentage into clamp(). */
 .shell--app-backdrop.shell-frame
-  :is(.draft-thread, .work-composer-adapter, .code-composer-adapter):not(
-    :is(.draft-thread, .work-composer-adapter, .code-composer-adapter) *
-  ) {
+  .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]) {
   --octant-start-wash: var(--octant-stage-page);
   background: radial-gradient(
-    ellipse clamp(300px, 40vw, 640px) 440px at 50% 260px,
+    ellipse clamp(300px, 40vw, 640px) 440px at 50% calc(var(--octant-start-wash-head, 0px) + 260px),
     color-mix(in srgb, var(--octant-start-wash) 84%, transparent),
     color-mix(in srgb, var(--octant-start-wash) 50%, transparent) 60%,
     transparent 100%
   );
+}
+
+/* On the sheet the question stands under the top row, and the wash with it. */
+@media (min-width: 681px) {
+  .shell--app-backdrop.shell-frame {
+    --octant-start-wash-head: var(--oct-pane-header-h);
+  }
 }
 
 /* Under Glass the page colour is not what surrounds the column: on an OLED
@@ -1412,9 +1472,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    2026-11-28), and without a wash a dark picture behind a light page left the
    question unreadable, so the wash is the start screen's feathered plate. */
 .shell--app-backdrop.shell--material-translucent.shell-frame
-  :is(.draft-thread, .work-composer-adapter, .code-composer-adapter):not(
-    :is(.draft-thread, .work-composer-adapter, .code-composer-adapter) *
-  ) {
+  .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]) {
   --octant-start-wash: var(--octant-workspace);
 }
 
@@ -1463,8 +1521,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    thread" state that stands in for it while the thread loads had no surface
    at all, and the picture showed straight through. It starts at the sheet's top,
    under the pane's header: that row is the sheet's own, and a veil that started
-   below it drew it as a band. A destination page clips what scrolls under the
-   top row, which would cut its own veil there, so its column lays the veil.
+   below it drew it as a band. A destination page covers the panes, so its column
+   lays the veil.
 
    The veil is the sheet's colour, not the stage's. On a black (OLED) ground
    the stage colour turned every thread into a black hole inside the grey

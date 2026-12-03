@@ -448,11 +448,22 @@
   white-space: nowrap;
 }
 
+/* "Relink required" stands after the name, on the row's one line, and the name
+   gives way to it. On a line of its own it ran 11px into the row under it,
+   because the row keeps its 32px. */
+.project-row__copy:has(> small) {
+  grid-template-columns: minmax(0, max-content) auto;
+  align-items: baseline;
+  justify-content: start;
+  column-gap: var(--oct-space-2);
+}
+
 .project-row__copy small {
   color: var(--octant-warning-text);
   font-size: var(--oct-text-xs);
   letter-spacing: normal;
   text-transform: none;
+  white-space: nowrap;
 }
 
 /* The folded Project's roll-up shares the trailing run with the row's

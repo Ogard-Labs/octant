@@ -1446,22 +1446,32 @@ strong {
 }
 
 /* The header's lead: the title, the free run that moves the window, and the
-   pane's tool buttons. It ends where the thread box ends at its narrowest
-   (--octant-thread-box-min from the pane's left edge), and the buttons stand
-   8px in from that line. Nothing that opens beside the thread takes the box
+   pane's tool buttons where they stand in it. It is as wide as the header, which
+   already ends before the actions at the sheet's corner, so the title has the
+   room there is. */
+.workspace-pane__lead {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  align-self: stretch;
+  gap: 4px;
+}
+
+/* With the tool buttons in it, it ends where the thread box ends at its
+   narrowest (--octant-thread-box-min from the pane's left edge), and the buttons
+   stand 8px in from that line. Nothing that opens beside the thread takes the box
    under that width, so nothing moves the buttons: not Environment, not the
    first tool or the last, not a second one stacking, not a second column.
    Measured before (1800px window): x 1532 with nothing open, 960 with one
    tool, 996 with Environment beside it. A pane narrower than the line (one of
    a split, a small window) ends its lead at its own edge. The title gives way
-   before the buttons do. */
-.workspace-pane__lead {
-  display: flex;
+   before the buttons do. The line is for the buttons alone: kept while they
+   stood at the sheet's corner, less the room the window's controls reach over,
+   it cut a 140px title to 55px in a 900px window beside 524px of empty header
+   (2026-12-03). */
+.workspace-pane__lead:has(> .workspace-pane__tools) {
   flex: 0 1 calc(var(--octant-thread-box-min, 100%) - var(--pane-header-start));
-  min-width: 0;
-  align-items: center;
-  align-self: stretch;
-  gap: 4px;
 }
 
 .workspace-pane__tools {
@@ -1549,11 +1559,12 @@ html[data-octant-native-host="true"]
    a full-width tab and, being a no-drag region, left the window with no free
    run of the header to be moved by. Capped at 60%, the title and its two chips shared too
    little: a short thread name cut off beside an empty header. A fifth of the
-   row still stays free to move the window by. */
+   row still stays free to move the window by, and in a wide one 64px, which is
+   as much as a press needs: past that a fifth is room a long title was cut for. */
 .workspace-pane__grip {
   display: inline-flex;
   flex: 0 1 auto;
-  max-width: min(96ch, 80%);
+  max-width: min(96ch, max(80%, 100% - var(--oct-space-12) - var(--oct-space-4)));
   min-width: 0;
   min-height: 26px;
   align-items: center;

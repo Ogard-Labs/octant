@@ -173,12 +173,17 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
   ).length;
 
   return (
-    <Surface ariaLabel="Thread board" className="code-board" measure="wide">
-      <SurfaceHeader
-        title="Board"
-        {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
-      />
-
+    <Surface
+      ariaLabel="Thread board"
+      className="code-board"
+      measure="wide"
+      header={
+        <SurfaceHeader
+          title="Board"
+          {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
+        />
+      }
+    >
       <div aria-label="Board controls" className="surface-toolbar" role="group">
         <label className="surface-toolbar__search code-board__search">
           <span className="sr-only">Search threads</span>

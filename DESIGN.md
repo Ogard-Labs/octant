@@ -560,7 +560,8 @@ under the fill).
   the Settings sheet, in every window that shows it (the desktop app on any
   system, full screen included, and a browser), and behind a dialog in the
   desktop app's Mac window, the layers that hold content (the window's controls, the rail, the
-  sidebar, the actions at the sheet's corner, the workspace and its docks) blur past reading
+  sidebar, the actions at the sheet's corner, the workspace and its docks, and what
+  Navigator's panel holds) blur past reading
   (5px) and stay at 92%. Reduced transparency, the app's setting or the
   system's, and increased contrast draw no blur. Settings' scrim is the
   sheet's own, lighter than a dialog's (the scrim colour at 34%, 20% in a
@@ -1157,10 +1158,25 @@ left-aligned and vertically centred, starting 20px after the sheet's left edge,
 the thread column's own inset, so it stands over the transcript's left edge.
 Where the window's controls stand over the header, it starts 20px after the room
 they keep. It does not move when a thread opens or closes or the dock opens, only
-when the sidebar is resized or toggled. A destination page has no header in the top
-row. It starts under it, its own 40px page header ([Page shell](#page-shell)) pins
-there, and the page is clipped at that line, so a row never scrolls up over the
-controls.
+when the sidebar is resized or toggled. It has its header's whole room, up to the
+actions at the sheet's corner or the next pane; only the last fifth of it, at most
+64px, stays free to move the window by. Where the tool row stands in the header the
+row keeps its line and the title gives way to it. Kept to that line with the row at
+the corner, a 140px title was cut to 55px in a 900px window beside 524px of empty
+header (2026-12-03).
+
+A destination page has no header in the top row. Its own 40px page header
+([Page shell](#page-shell)) stands 16px under it, over what scrolls and not in it: the page
+holds still and its body scrolls, so the scroller's own edge cuts the rows where the header
+ends and nothing is painted over them. The header's ground is the sheet's, unbroken, in an
+opaque window and under Glass. The Pull requests reading pane does the same with its tab
+bar, and the Linear page with its header.
+
+_Why nothing is painted._ A header pinned inside its scroller has to hide the rows passing
+under it, and Glass ignores `backdrop-filter` in the packaged window, so the cover was the
+sheet's opaque colour: a dark bar across a see-through sheet. Stretched over the top row,
+so that no clear strip stood above it, the bar was 80px tall with the page's title pressed
+against the row (maintainer, 2026-12-03: "hideous"). Cutting needs no colour to match.
 
 _Why 36px, and what is unmeasured._ The Mac window draws its own buttons, and the
 headers' content is put on their line: 4px and half of 36px is y 22. It is never
@@ -1279,10 +1295,14 @@ wide. It is a sheet of its own beside the stage's: the pane fill, the pane line 
 round at `--oct-radius-md`, 4px from the window's top, right and bottom edges and
 4px from the stage, whose outline ends before it. The workspace gives it the
 room, so the dock and its Browser stay on screen beside it and the actions stay at
-the stage's corner; the rail and the
-sidebar do not change. Its head is a sheet's 36px header and starts with
+the stage's corner; the rail does not change, and the sidebar gives width only where
+the thread and the dock are both at their least (a 280px sidebar is 234px at 1280px),
+down to its 220px. Its head is a sheet's 36px header at every interface size and starts with
 Navigator's face, a 28px round tile
-in the accent's 16% wash holding the 16px compass in accent ink. On the rail
+in the accent's 16% wash holding the 16px compass in accent ink. Its words are one
+line: the name, then the model in the muted ink, which gives way first and is whole in
+its tooltip, then "Replying…", which is never cut. The popover and Zen's panel have a
+taller head with the model under the name. On the rail
 Navigator's face is round too, as the account face is, with a bot's status
 dot (the shared 6px dot) at its lower shoulder and the count of its asks as
 the badge at the upper one. A narrower window opens Navigator as the
@@ -2086,7 +2106,8 @@ sheet a step toward the ground) with its hairline drawn inside it. The
 dock has no head of its own over its panes: a top pane's bar is the sheet's top
 row in its column, on the thread header's line, with no fill or
 rule of its own, and the pane's fill starts at the sheet's top edge under it; the
-last column's top bar ends 12px before the actions at the sheet's corner. Controls are 24px with 16px glyphs; a view
+last column's top bar ends 12px before the room the actions at the sheet's corner keep (their measured
+width, `--octant-window-chrome-reserved-width`), which puts Close 24px before the first of them. Controls are 24px with 16px glyphs; a view
 choice is a 28px word tray of 24px segments; an action everyone knows is an icon
 button with a tooltip. A bar carries no Arrange button: a pane is arranged by
 dragging its bar, and the same moves are the bar's context menu (right click,
@@ -2230,8 +2251,11 @@ Surface (measure 880px, or wide)
   role (13px, secondary). The page starts 16px under the sheet's top row, which holds the window's controls.
   Detail is a fact that changes (a count, a time zone), never a sentence about
   the page.
-- At rest the header has no fill; once a row passes beneath it takes the sheet's own
-  colour, opaque (under glass too, so a row never reads through).
+- The header stands over the page's scroller (`Surface`'s `header`), so it never has a
+  fill and never moves: rows are cut where it ends and fade out over the 12px gap under
+  it ([Window frame](#window-frame)). Only a header inside a scroller of its own, on a
+  page outside the window's sheet, pins and takes the page's opaque colour once a row
+  passes beneath.
 - Back is a 28px ghost icon control at the leading edge.
 - A destination's cards are the card fill with no hairline, in two columns
   where the pane allows;
@@ -2711,8 +2735,11 @@ the pointer on the rail's Home face past the tooltip's delay. The shell scenes
 (`shellScenes.tsx`) mount the app's own shell over fixed data, one for each state
 the window takes: the sidebar open with a thread, Environment and a tool; the
 sidebar hidden beside the rail, on a Mac window with its window buttons' room and
-on a host without them; hidden with no rail; open with no rail; and a destination
-page. macOS draws the window buttons, so their room is empty in a picture. The ground scenes
+on a host without them; hidden with no rail; open with no rail; a destination
+page (the Inbox, with what its accounts have assigned beside what needs the person), and
+that page again scrolled under Glass with the sidebar hidden, where a pinned header's
+fill was a bar; and Navigator's panel open beside the stage. macOS draws the window
+buttons, so their room is empty in a picture. The ground scenes
 (`groundScenes.tsx`) draw the application ground under the sidebar and a start
 screen or the Agents page: every background, every effect, each Glass level
 with and without a Tint, both Show behind scopes, and Reduce transparency and
@@ -2723,9 +2750,9 @@ Tint over a photo, and Subtle with no ground. A
 Glass scene is drawn as the desktop app whose host confirmed its glass, over a
 fixed stand-in picture where the native material shows the person's desktop.
 Each scene is drawn in light and
-dark at 1280 by 800 (the shell scene with everything open at 1600 by 1000, because
-a tool's column beside Environment is narrower than the actions at the sheet's
-corner at 1280), and the tables, the side panel, the subagent progress,
+dark at 1280 by 800 (the shell scenes with everything open and with Navigator's panel
+at 1600 by 1000, because a tool's column beside Environment is narrower than the actions
+at the sheet's corner at 1280), and the tables, the side panel, the subagent progress,
 the transcript and the four panes again at 760 wide, from fixed data, a fixed clock, a fixed sequence of random
 numbers for the character field, bundled fonts and no motion, with no host
 behind them. A picture fails when more than 50 of

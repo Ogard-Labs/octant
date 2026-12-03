@@ -20,7 +20,7 @@ import {
   writeArtifactLibraryView,
   type ArtifactLibraryView as LibraryViewMode,
 } from "./artifactLibraryViewPreference";
-import { ArtifactLibraryView } from "./ArtifactLibraryView";
+import { ArtifactLibraryHeader, ArtifactLibraryView } from "./ArtifactLibraryView";
 import { ArtifactMirrorSettings } from "./ArtifactMirrorSettings";
 import { useArtifactLibrary } from "./useArtifactLibrary";
 import { useArtifactTags } from "./useArtifactTags";
@@ -157,8 +157,22 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
     });
 
   return (
-    <Surface ariaLabel="Artifact library" measure="wide">
+    <Surface
+      ariaLabel="Artifact library"
+      header={
+        <ArtifactLibraryHeader
+          onClose={props.onClose}
+          {...(props.onCreate === undefined ? {} : { onCreate: props.onCreate })}
+          {...(props.onOpenImageStudio === undefined
+            ? {}
+            : { onOpenImageStudio: props.onOpenImageStudio })}
+          {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
+        />
+      }
+      measure="wide"
+    >
       <ArtifactLibraryView
+        pageHeader="shell"
         busy={library.busy}
         filters={library.filters}
         listing={library.listing}

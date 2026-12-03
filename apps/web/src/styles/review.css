@@ -48,11 +48,13 @@
 
 /* ── The list ── */
 
+/* The page's header stands over the scroller, so the list pins a gap under the
+   scroller's own top and has the window's height less the header's room. */
 .review-list {
   position: sticky;
-  top: calc(var(--oct-surface-header-top) + var(--oct-surface-header-h) + var(--oct-space-3));
+  top: var(--oct-space-3);
   max-height: calc(
-    100vh - var(--oct-surface-header-top) - var(--oct-surface-header-h) - var(--oct-space-12)
+    100vh - var(--oct-surface-head-pad) - var(--oct-surface-header-h) - var(--oct-space-12)
   );
   overflow: auto;
 }

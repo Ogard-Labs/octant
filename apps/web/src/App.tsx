@@ -1599,10 +1599,18 @@ function LaunchedShell(
   // local storage so a reload does not surprise them with it back.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readSidebarCollapsed(globalThis));
   // Hiding or showing the sidebar can unmount what had focus (a row of the list,
-  // the phone drawer's own controls), and a keyboard user would be dropped on
-  // the document body. The window's one sidebar control takes the focus once
-  // the new layout has rendered; pressed itself, it already has it.
-  const sidebarToggleFocusRef = useRef<"Hide sidebar" | "Show sidebar" | undefined>(undefined);
+  // or Search and New thread among the window's controls, which stand there only
+  // while the list is hidden), and a keyboard user would be dropped on the
+  // document body. The window's one sidebar control takes the focus once the new
+  // layout has rendered; pressed itself, it already has it. With `unlessKept` it
+  // takes the focus only if that element is no longer in the page.
+  const sidebarToggleFocusRef = useRef<
+    | {
+        readonly label: "Hide sidebar" | "Show sidebar";
+        readonly unlessKept?: Element;
+      }
+    | undefined
+  >(undefined);
   // At phone width the sidebar is a drawer over the page. It opened on every
   // load and covered the whole screen with no way out but its own small hide
   // button, so there it starts closed, closes on Escape, a tap outside, or
@@ -1623,9 +1631,14 @@ function LaunchedShell(
     !sidebarIsDrawer && !isNarrow && !sidebarCollapsed && railPresentation === "always";
   const setSidebarCollapsedPersistent = useCallback(
     (collapsed: boolean, options?: { readonly keepFocus?: boolean }) => {
-      // A keyboard shortcut leaves focus where it was (often the composer).
+      const label = collapsed ? "Show sidebar" : "Hide sidebar";
+      const focused = document.activeElement;
       if (options?.keepFocus !== true) {
-        sidebarToggleFocusRef.current = collapsed ? "Show sidebar" : "Hide sidebar";
+        sidebarToggleFocusRef.current = { label };
+      } else if (focused !== null && focused !== document.body) {
+        // A keyboard shortcut leaves focus where it was (often the composer),
+        // which it cannot do for a control that leaves with the old layout.
+        sidebarToggleFocusRef.current = { label, unlessKept: focused };
       }
       if (sidebarIsDrawer) {
         setSidebarDrawerOpen(!collapsed);
@@ -1652,10 +1665,11 @@ function LaunchedShell(
     [presentedSidebarCollapsed, requestSidebarList, setSidebarCollapsedPersistent],
   );
   useLayoutEffect(() => {
-    const label = sidebarToggleFocusRef.current;
-    if (label === undefined) return;
+    const next = sidebarToggleFocusRef.current;
+    if (next === undefined) return;
     sidebarToggleFocusRef.current = undefined;
-    document.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.focus();
+    if (next.unlessKept?.isConnected === true) return;
+    document.querySelector<HTMLElement>(`button[aria-label="${next.label}"]`)?.focus();
   }, [presentedSidebarCollapsed]);
   useEffect(() => {
     if (!sidebarIsDrawer || !sidebarDrawerOpen) return;

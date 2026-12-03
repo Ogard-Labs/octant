@@ -1,3 +1,4 @@
+import { decodeMentionableThreadId } from "@octant/contracts";
 import type { SidebarCollapsedPresentation } from "@octant/contracts/shell";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
@@ -9,6 +10,7 @@ import { CodeTerminalPane } from "../code/CodeTerminalPane";
 import EnvironmentModule from "../dockModules/EnvironmentModule";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { InboxView } from "../inbox/InboxView";
+import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
@@ -55,6 +57,10 @@ import {
   SHELL_DOCKS,
   SHELL_HOST_BRIDGE,
   SHELL_INBOX_ITEMS,
+  SHELL_INBOX_SOURCES,
+  SHELL_LONG_INBOX_ITEMS,
+  SHELL_NAVIGATOR,
+  SHELL_NAVIGATOR_CONVERSATION,
   SHELL_PROJECT_ACTIONS,
   SHELL_PROJECTS,
   SHELL_THREAD,
@@ -63,6 +69,7 @@ import {
   SHELL_WINDOW_CONTROLS,
   SHELL_WORKSPACE,
 } from "./shellFixtures";
+import { desktopBehindGlass } from "./groundScenes";
 import {
   NARROW_TERMINAL_OUTPUT,
   SURFACE_IDS,
@@ -100,6 +107,12 @@ interface ShellWindow {
   readonly projectAction: boolean;
   /** The Inbox is open over the workspace instead of the thread. */
   readonly reader?: boolean;
+  /** That Inbox holds more than the window does, so it can be scrolled (`scrollTo` in the scene list). */
+  readonly longInbox?: boolean;
+  /** Navigator is open in its own panel beside the stage. */
+  readonly navigator?: boolean;
+  /** The Mac window has its Glass on, at the level it has by default. */
+  readonly glass?: boolean;
 }
 
 /*
@@ -162,6 +175,30 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     dock: "both",
     projectAction: true,
     reader: true,
+  },
+  {
+    // At 1600 wide the stage holds the thread and Environment beside Navigator.
+    id: "shell-navigator",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    navigator: true,
+  },
+  {
+    // A page scrolled under its header, which stands over the scroller and
+    // paints nothing: the rows are cut where it ends. Under Glass with the
+    // sidebar hidden, where a fill to hide them was a dark bar under the notch.
+    id: "shell-reader-scrolled",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "both",
+    projectAction: true,
+    reader: true,
+    longInbox: true,
+    glass: true,
   },
 ];
 
@@ -294,6 +331,9 @@ function ShellWindowScene(props: {
 }) {
   const { desktop, iconRail, sidebarHidden } = props.window;
   const reader = props.window.reader === true;
+  const inboxItems = props.window.longInbox === true ? SHELL_LONG_INBOX_ITEMS : SHELL_INBOX_ITEMS;
+  const navigator = props.window.navigator === true;
+  const material = props.window.glass === true ? "translucent" : "opaque";
   const settings = { ...STORED_SETTINGS, sidebarCollapsedPresentation: iconRail };
   const sidebarRail = sidebarHidden && iconRail !== "hidden";
   const sidebarRailBeside = !sidebarHidden && iconRail === "always";
@@ -366,7 +406,7 @@ function ShellWindowScene(props: {
               dockAvailable
               dockPresentedOpen={dockOnScreen}
               isNarrow={false}
-              material="opaque"
+              material={material}
             />
           }
           windowControls={
@@ -383,7 +423,26 @@ function ShellWindowScene(props: {
           {...(dockOnScreen && environmentOpen
             ? { dockEnvironmentWidth: ENVIRONMENT_STRIP_WIDTH, dockToolsShown: toolsShown }
             : {})}
-          material="opaque"
+          material={material}
+          {...(navigator
+            ? {
+                navigatorPanelOpen: true,
+                navigatorPanel: (
+                  <NavigatorSidePanel
+                    controller={SHELL_NAVIGATOR}
+                    conversation={SHELL_NAVIGATOR_CONVERSATION}
+                    onChooseModel={noop}
+                    onClose={noop}
+                    onOpenSettings={noop}
+                    open
+                    pageThread={{
+                      threadId: decodeMentionableThreadId(SHELL_THREAD_ID),
+                      title: SHELL_THREAD.title,
+                    }}
+                  />
+                ),
+              }
+            : {})}
           onCommitSidebarWidth={noop}
           onPreviewSidebarWidth={noop}
           onSidebarCollapsedChange={noop}
@@ -405,10 +464,10 @@ function ShellWindowScene(props: {
                 onOpenReview: noop,
               }}
               home={{ onOpen: noop, active: false }}
-              inboxCount={SHELL_INBOX_ITEMS.length}
+              inboxCount={inboxItems.length}
               navigatorAvailable
               navigatorRail={{
-                open: false,
+                open: navigator,
                 activity: { asks: 0, replying: false, failed: false, unread: false },
                 onToggle: noop,
               }}
@@ -457,6 +516,7 @@ function ShellWindowScene(props: {
           sidebarRail={sidebarRail}
           sidebarRailBeside={sidebarRailBeside}
           sidebarResizable
+          sidebarVibrancyMode={props.theme.sidebarBackground.vibrancyMode}
           sidebarWidth={settings.sidebarWidth}
           // The frame opens a theme root of its own. Without these it fell back
           // to the default theme, and a light window held a dark terminal.
@@ -469,7 +529,8 @@ function ShellWindowScene(props: {
                 {reader ? (
                   <div className="inbox-layer">
                     <InboxView
-                      attentionItems={SHELL_INBOX_ITEMS}
+                      {...SHELL_INBOX_SOURCES}
+                      attentionItems={inboxItems}
                       onClose={noop}
                       onOpenThread={noop}
                       onStartThread={noop}
@@ -577,8 +638,18 @@ function ShellWindowScene(props: {
 export interface ShellRenderer {
   readonly id: string;
   readonly render: (theme: ThemeSettings) => ReactNode;
-  readonly desktop?: "opaque";
+  readonly theme?: (plain: ThemeSettings) => ThemeSettings;
+  readonly desktop?: "opaque" | "glass";
   readonly settled: () => Promise<void>;
+}
+
+/** The plain theme with the Glass a Mac window has by default. */
+function glassTheme(plain: ThemeSettings): ThemeSettings {
+  return {
+    ...plain,
+    reducedTransparency: false,
+    sidebarBackground: { ...plain.sidebarBackground, vibrancyMode: "subtle" },
+  };
 }
 
 /** The whole-window scenes, each with the thread it is given in its pane. */
@@ -586,11 +657,17 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
   return WINDOWS.map((window) => ({
     id: window.id,
     render: (theme) => <ShellWindowScene theme={theme} thread={thread()} window={window} />,
-    ...(window.desktop ? { desktop: "opaque" as const } : {}),
+    ...(window.glass === true ? { theme: glassTheme } : {}),
+    ...(window.desktop
+      ? { desktop: window.glass === true ? ("glass" as const) : ("opaque" as const) }
+      : {}),
     // What loads after the first frames, each part on its own: the Mac's
     // applications, the checkout's branch in Environment, and the shell's replay.
     settled: async () => {
+      if (window.glass === true) await desktopBehindGlass();
       if (window.desktop) await drawn(".window-chrome .open-in-menu__trigger")();
+      if (window.navigator === true)
+        await drawn(".navigator-panel__conversation [role='textbox']")();
       if (window.reader === true) return;
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment"))

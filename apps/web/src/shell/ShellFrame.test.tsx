@@ -70,12 +70,27 @@ describe("the line the thread header's tool row stands on", () => {
     expect(threadBoxMinimum(1464, 1800)).toBe(1464 - WORKBENCH_DOCK_WIDTH);
   });
 
-  it("ends the header's lead on that line, measured from the pane's edge, with the row 8px in", () => {
-    expect(rootRule(".workspace-pane__lead")).toContain(
+  it("ends the header's lead on that line while the row stands in it, measured from the pane's edge, with the row 8px in", () => {
+    expect(rootRule(".workspace-pane__lead:has(> .workspace-pane__tools)")).toContain(
       squash("flex: 0 1 calc(var(--octant-thread-box-min, 100%) - var(--pane-header-start));"),
     );
     expect(rootRule(".workspace-pane__tools")).toContain(
       squash("margin-right: var(--oct-space-2);"),
+    );
+  });
+
+  it("gives the title its header's whole room while the row stands at the sheet's corner", () => {
+    // The line is worked out for the row alone. With the sidebar hidden the
+    // window's controls took their reach out of it as well, and a 900px window
+    // cut a 140px title to 55px with 524px empty after it.
+    const lead = rootRule(".workspace-pane__lead");
+    expect(lead).toContain("flex:110;");
+    expect(lead).not.toContain("--octant-thread-box-min");
+    // A fifth of it stays free to move the window by, and never more than 64px:
+    // with the Project shown in that wider room, a long title at 900px was cut
+    // shorter than before beside 120px of empty header.
+    expect(rootRule(".workspace-pane__grip")).toContain(
+      squash("max-width: min(96ch, max(80%, 100% - var(--oct-space-12) - var(--oct-space-4)));"),
     );
   });
 
@@ -105,6 +120,24 @@ describe("the line the thread header's tool row stands on", () => {
     // worked out from it before anything opens.
     expect(shellStyles.replace(/\s+/g, " ")).toContain(
       "@media (min-width: 1100px) { .shell.shell-frame { --octant-wide-primary-min: 560px; } }",
+    );
+  });
+
+  it("counts Navigator's panel before it keeps the sidebar's width, so the dock ends inside the sheet", () => {
+    // At 1280px with the sidebar and Navigator open the stage was 594px and its
+    // two columns need 640px, so Environment ran 46px under the sheet's edge.
+    for (const selector of [
+      ".shell.shell-frame.shell--wide-context-open",
+      ".shell.shell-frame.shell--wide-context-open.shell--projects-sidebar-open",
+    ]) {
+      expect(squash(cssRule(selector)), selector).toContain(
+        squash("- var(--octant-context-sidebar-min) - var(--octant-sheet-right, 0px)"),
+      );
+    }
+    expect(squash(shellStyles)).toContain(
+      squash(
+        "--octant-sheet-right: calc(var(--octant-panel-gap) + var(--octant-navigator-width));",
+      ),
     );
   });
 

@@ -112,12 +112,19 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       };
 
   return (
-    <Surface ariaLabel="Projects" className="projects-directory" landmark="nav" measure="wide">
-      <SurfaceHeader
-        title="Projects"
-        {...(actions === undefined ? {} : { actions })}
-        {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-      />
+    <Surface
+      ariaLabel="Projects"
+      className="projects-directory"
+      landmark="nav"
+      measure="wide"
+      header={
+        <SurfaceHeader
+          title="Projects"
+          {...(actions === undefined ? {} : { actions })}
+          {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+        />
+      }
+    >
       <div className="surface-toolbar">
         <label className="surface-toolbar__search">
           <Search aria-hidden="true" size={14} />

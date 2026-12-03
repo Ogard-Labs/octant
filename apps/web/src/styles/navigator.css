@@ -28,9 +28,47 @@
    own border takes the first pixel, and the head takes it back. The popover and
    Zen's assistant keep the taller head. */
 .navigator-side-panel .navigator-panel__header {
-  min-height: var(--oct-pane-header-h);
+  height: var(--oct-pane-header-h);
+  min-height: 0;
   margin-top: -1px;
   padding-block: 0;
+}
+
+/* One row of text, as the sheet's other titles are: two lines filled the 36px,
+   began on the sheet's outline at the default size and made the head 42px at
+   size 16, with its content 3px under the line (2026-12-03). The name stays
+   whole, the model after it gives way, and the word for a reply is never what
+   is cut. */
+.navigator-side-panel .navigator-panel__about {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+}
+
+/* One line height for both, so the name is what stands on the head's line: a
+   heading's is tighter than a paragraph's, and the name stood 1px over it. */
+.navigator-side-panel .navigator-panel__about :is(h2, p) {
+  flex: none;
+  line-height: var(--oct-leading-detail);
+  white-space: nowrap;
+}
+
+.navigator-side-panel .navigator-panel__about p {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.navigator-side-panel .navigator-panel__detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.navigator-side-panel .navigator-panel__answering {
+  flex: none;
+  white-space: pre;
 }
 
 /* Navigator's face beside its name: the first bot's mark on a round tile in

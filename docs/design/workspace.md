@@ -1944,8 +1944,9 @@ focuses it and the one row becomes that thread's. Until 2026-11-16 the row
 stood in the pane's header on the thread box's narrowest line, which kept it
 still but left it in the middle of the window with nothing open; each pane of a
 split had a row, and a resting one opened a tool for its own thread
-(maintainer request). A window with no slot at the corner (under 961px, or a pane
-drawn by itself) keeps that older arrangement: the row at the end of the pane's
+(maintainer request). A window 960px wide or narrower draws no row in a pane: its
+dock is a drawer whose own header carries the row (below). A pane drawn where the
+window has no slot at its corner keeps that older arrangement: the row at the end of the pane's
 header, and a split's other thread panes with **their own row at rest**: the
 tools that thread's mode has (a Chat thread beside a Code thread offers no
 Terminal), each with the quiet open dot when that thread has it open in its own
@@ -3093,7 +3094,8 @@ content; disconnect and authorization failures remain explicit unavailable
 states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. In a
 window at least 1280px wide it opens in its own panel at the window's right
 edge, 340px to 440px wide, beside the thread and its dock, which move over to
-make room; the sidebar and the icon rail keep their places, and the window
+make room; the sidebar and the icon rail keep their places (the sidebar gives
+width only as **How the width is shared** says), and the window
 stays in use while it is open. In a narrower window it opens as an app-wide
 popover (maintainer request, 2026-12-01: Navigator opens as a popup, or to
 the right in its own panel, and leaves the sidebar and rail alone). It opens
@@ -3115,7 +3117,8 @@ the panel only hides: its conversation keeps following a reply still on its
 way, and it opens again where it was, the draft in its composer included.
 The panel is Navigator's alone; other bots keep the conversation tab of
 [Bots](bots.md) (maintainer decision, 2026-12-01). The thread menu is not offered, because
-Navigator's conversation is not one to file, move or hand off. Under its name
+Navigator's conversation is not one to file, move or hand off. Beside its name
+(under it in the popover and in Zen)
 the head says which model the host has it on, and "Replying…" while a reply is
 on its way. Above the conversation Navigator shows what is waiting and what is
 in progress on every computer the window reaches, in the Board's words: one
@@ -3457,7 +3460,8 @@ Two clusters stand on that row and belong to the window, not to a pane. At its
 left are the window's controls ([Icon rail and window controls](#icon-rail-and-window-controls)).
 At the sheet's top-right corner are the actions of the open surface: the Project
 actions, Open in, and the tool row. The last header of the row ends before them, by
-their measured width. With Navigator open they stay at the sheet's corner, left of
+their measured width, and a thread's title has all the room up to there
+([Window frame](../../DESIGN.md#window-frame)). With Navigator open they stay at the sheet's corner, left of
 Navigator. The bottom panel and the right dock have no switch there; their tools
 open from the tool row. Several Browsers are one Browser
 tool: their pages sit in a row of their own at the top of the Browser, with a +
@@ -4000,7 +4004,10 @@ disabled, at its end of the history.
 
 **Hiding the sidebar.** Hide sidebar, or Mod+\ (rebindable, "Show or hide
 the sidebar", answered in text fields too and leaving focus where it was),
-hides the list. What is left is the Icon rail choice:
+hides the list. When the control that has the focus leaves with the layout (Search
+and New thread among the window's controls as the list returns, a row or a button of
+the list as it goes), the focus goes to the window's sidebar control instead of
+being dropped. What is left is the Icon rail choice:
 
 - **Always**: the rail beside the open sidebar, and the rail alone while it is
   hidden, with the mode switch and the automatic Projects added after More
@@ -4095,7 +4102,10 @@ the dock then takes 960px (or a wider dragged width), and elsewhere it keeps
 the one-column width and the second column's tiles stack under the first's.
 When the window cannot hold even the dock's own minimum (Environment and one
 280px tool column) beside the thread's 560px, the thread gives first, never
-under 360px, and only then the sidebar, down to its 220px minimum. Measured before
+under 360px, and only then the sidebar, down to its 220px minimum. Navigator's panel
+is part of what the window holds: it was left out of that sum, and at 1280px with
+the sidebar and Navigator open Environment ran 46px under the sheet's edge
+(2026-12-03). Measured before
 (1600px window, 2026-11-15): a second tool took the thread from 560px to 440px
 and moved Environment 120px, and the two tools then stacked anyway; at 1280px
 the sidebar was drawn 88px wide. With the sidebar giving first (1400px window,
@@ -4117,7 +4127,8 @@ trailing controls. Measured before (sidebar open, Environment and Files, 2026-11
 1100px and 1000px the dock ended 112px and 212px outside the window with
 Files' Close under the toggles; at 1212px the sidebar gave 60px to make it
 fit. After: at 1000px, 1100px and 1212px the dock ends on the sheet's right
-edge, Close stands 12px before the trailing controls, and the sidebar keeps its width.
+edge, Close stands clear of the trailing controls (24px before the first of them,
+measured 2026-12-03), and the sidebar keeps its width.
 
 **The thread box and the tool row.** The thread and its Environment section,
 open or not, are one box, and that box has a narrowest width for a window

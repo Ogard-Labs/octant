@@ -13,7 +13,7 @@
   }
 }
 
-.todos-page > .surface__inner {
+.todos-page .surface__inner {
   margin-inline: var(--oct-surface-gutter) auto;
 }
 

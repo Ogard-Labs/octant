@@ -9,22 +9,42 @@ export interface SurfaceProps {
   readonly landmark?: "section" | "nav";
   /** Boards and canvases use the full width; lists keep the reading measure. */
   readonly measure?: "reading" | "wide";
+  /**
+   * The page's `SurfaceHeader`, for a page that scrolls. It stands over what
+   * scrolls, not in it: a header pinned inside the scroller had to paint over
+   * the rows passing under it, and on a see-through window that paint was a
+   * dark bar across the page.
+   */
+  readonly header?: ReactNode;
   readonly children: ReactNode;
 }
 
 /**
  * The one page shell for lists, boards, readers, and preference pages. It
- * owns the reading measure and the ground; the header, toolbar, and sections
- * inside it come from `SurfaceHeader` and the `surface-*` recipes.
+ * owns the reading measure and the ground, and with a `header` the scrolling
+ * too; the header, toolbar, and sections inside it come from `SurfaceHeader`
+ * and the `surface-*` recipes.
  */
 export function Surface(props: SurfaceProps) {
   const classes = ["surface"];
   if (props.measure === "wide") classes.push("surface--wide");
+  if (props.header !== undefined) classes.push("surface--headed");
   if (props.className !== undefined) classes.push(props.className);
   const Landmark = props.landmark ?? "section";
   return (
     <Landmark aria-label={props.ariaLabel} className={classes.join(" ")}>
-      <div className="surface__inner">{props.children}</div>
+      {props.header === undefined ? (
+        <div className="surface__inner">{props.children}</div>
+      ) : (
+        <>
+          <div className="surface__head">
+            <div className="surface__inner">{props.header}</div>
+          </div>
+          <div className="surface__body">
+            <div className="surface__inner">{props.children}</div>
+          </div>
+        </>
+      )}
     </Landmark>
   );
 }
