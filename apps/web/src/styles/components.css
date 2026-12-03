@@ -1144,16 +1144,6 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   margin: var(--oct-space-2) 0 0;
 }
 
-.turn-header[data-outcome="completed"] .turn-header__time {
-  margin-inline-start: 0;
-}
-
-.turn-header__time {
-  margin-inline-start: auto;
-  flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
-}
-
 /* The reason is a sentence to read, in the primary ink a reply is read in:
    the status word above it already carries the outcome's colour, and a
    paragraph in the danger ink shouted the same thing twice. */

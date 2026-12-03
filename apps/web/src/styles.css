@@ -553,21 +553,6 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   border: 0;
 }
 
-/* The picture is a button so it opens the tab, but the button recipe sizes
-   itself to its content and centres it; a tall capture of a narrow pane then
-   sat as a sliver in the middle of the card. The picture is the whole card
-   width, cropped from its top. */
-.thread-activity-pip__visual--interactive {
-  display: block;
-  height: 148px;
-  padding: 0;
-  cursor: default;
-}
-
-.thread-activity-pip__visual--interactive:disabled {
-  cursor: default;
-}
-
 .thread-activity-pip__visual [role="status"] {
   position: absolute;
   right: 8px;
@@ -597,18 +582,6 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   color: var(--octant-text-muted);
   font-size: var(--oct-text-xs);
   line-height: 1.45;
-}
-
-.thread-activity-pip__approval {
-  display: flex;
-  justify-content: center;
-  gap: var(--oct-space-1);
-  margin-top: 4px;
-}
-
-.thread-activity-pip__approval button {
-  height: 28px;
-  font-size: var(--oct-text-xs);
 }
 
 @keyframes thread-activity-pip-enter {
@@ -650,10 +623,6 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   .thread-activity-pip__empty > svg,
   .thread-activity-pip__empty > span:not(:has(+ .thread-activity-pip__approval)) {
     display: none;
-  }
-
-  .thread-activity-pip__footer {
-    min-height: 32px;
   }
 }
 
@@ -865,9 +834,7 @@ strong {
 .new-project--subtle:hover {
   color: var(--octant-text-secondary);
 }
-
-.new-project:active,
-.shell-boundary__action:active {
+.new-project:active {
   background: var(--octant-control-pressed);
 }
 
@@ -1828,18 +1795,6 @@ html[data-octant-native-host="true"]
   padding: var(--oct-menu-inset);
 }
 
-.workspace-tab-launcher {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-}
-
-.workspace-tab-launcher__disclosure {
-  top: calc(100% + 4px);
-  right: auto;
-  left: 0;
-}
-
 /* A menu row reads down a single left edge: one icon column, then the labels
    all starting at the same x. The button recipe centres its contents, and
    `text-align: left` does not undo that for a flex box — every row was
@@ -1993,26 +1948,6 @@ html[data-octant-native-host="true"]
   min-height: 100%;
   padding: 32px;
   background: var(--octant-workspace);
-}
-
-/* Native boundary fallback. Settings actions use OctantButton, so shadcn owns
-   their paint and interaction states. */
-.shell-boundary__action {
-  min-height: var(--oct-control-height-sm);
-  padding: 0 var(--oct-space-4);
-  color: var(--oct-fg);
-  background: transparent;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  cursor: default;
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-}
-
-.shell-boundary__action:hover {
-  color: var(--oct-fg);
-  background: var(--oct-surface-warm);
-  border-color: var(--oct-fg);
 }
 
 .settings-view__section-heading {
@@ -3043,16 +2978,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
    the Mono style too, so it loses the colours with it. */
 :root[data-octant-style="mono"] .provider-glyph:not(.provider-glyph--monogram) {
   color: inherit;
-}
-
-.provider-glyph--brand {
-  background-color: currentColor;
-  mask-position: center;
-  mask-repeat: no-repeat;
-  mask-size: contain;
-  -webkit-mask-position: center;
-  -webkit-mask-repeat: no-repeat;
-  -webkit-mask-size: contain;
 }
 
 .provider-glyph--monogram {
@@ -4295,85 +4220,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   color: var(--octant-text-secondary);
   background: color-mix(in srgb, var(--octant-surface) 90%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--octant-border) 80%, transparent);
-}
-
-/* ── Cross-host continuation (Post-preview B5) ─────────────────────────── */
-
-.cross-host-continuation-dialog__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.cross-host-continuation-dialog__eyebrow {
-  display: block;
-  margin-bottom: 0.25rem;
-  font-size: var(--oct-text-detail);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--octant-text-muted);
-}
-
-.cross-host-continuation-dialog__scopes {
-  display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0;
-}
-
-.cross-host-continuation-dialog__scopes dt {
-  font-size: var(--oct-text-detail);
-  color: var(--octant-text-muted);
-}
-
-.cross-host-continuation-dialog__host-select {
-  min-width: 12rem;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-}
-
-.cross-host-continuation-dialog__package,
-.cross-host-continuation-dialog__omissions,
-.cross-host-continuation-receipt {
-  margin: 1rem 0;
-}
-
-.cross-host-continuation-dialog__package ul,
-.cross-host-continuation-dialog__omissions ul {
-  display: grid;
-  gap: 0.35rem;
-  padding-left: 1rem;
-}
-
-.cross-host-continuation-dialog__meta {
-  margin-left: 0.5rem;
-  font-size: var(--oct-text-detail);
-  color: var(--octant-text-muted);
-}
-
-.cross-host-continuation-dialog__transfer-notice,
-.cross-host-continuation-dialog__loading,
-.cross-host-continuation-dialog__error {
-  margin: 0.75rem 0;
-  font-size: var(--oct-text-base);
-}
-
-.cross-host-continuation-dialog__error {
-  color: var(--octant-danger-text);
-}
-
-.cross-host-continuation-dialog__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1rem;
-}
-
-.cross-host-continuation-receipt dl {
-  display: grid;
-  gap: 0.5rem;
 }
 
 .inbox-layer,
