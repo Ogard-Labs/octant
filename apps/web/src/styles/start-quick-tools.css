@@ -37,7 +37,7 @@
 .start-quick-tools__head {
   display: flex;
   align-items: center;
-  min-height: var(--oct-title-rail-h);
+  min-height: var(--oct-pane-header-h);
   padding: 0 var(--oct-space-2);
 }
 

@@ -91,18 +91,18 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .settings-view__sidebar-titlebar,
 .settings-view__workspace-titlebar {
-  height: var(--oct-title-rail-h);
-  min-height: var(--oct-title-rail-h);
+  height: var(--oct-toolbar-h);
+  min-height: var(--oct-toolbar-h);
 }
 
-/* Settings takes the window's frame and sheet (see shell.css): the
-   navigation rail and the gutters are the frame, and the page is the sheet
-   inside it. Under Glass both are the window's tint over the native
-   material, as in the window Settings replaces; the page used to stay the
-   opaque page colour, one black card in a window of glass. The titlebar drops
-   to the title rail the workspace's pane header uses, so leaving Settings
-   does not shift the first line. The narrow layout stacks the rail over the
-   page and keeps the flat shape. */
+/* Settings takes the window's ground and sheet (see shell.css): the
+   navigation rail and the gutters are the ground, and the page is a sheet on
+   it, in the sheet's own colour. Under Glass both are the window's tint over
+   the native material, as in the window Settings replaces; the page used to
+   stay the opaque page colour, one black card in a window of glass. The
+   titlebar keeps the 44px toolbar of a header that is not on the workspace's
+   sheet. The narrow layout stacks the rail over the page and keeps the flat
+   shape. */
 @media (min-width: 681px) {
   .settings-view:not(.settings-view--narrow),
   .shell--material-translucent .settings-view:not(.settings-view--narrow) {
@@ -116,19 +116,19 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 
   .settings-view:not(.settings-view--narrow) > .settings-view__workspace {
-    grid-template-rows: var(--oct-title-rail-h) minmax(0, 1fr);
+    grid-template-rows: var(--oct-toolbar-h) minmax(0, 1fr);
     margin: var(--oct-space-2);
-    background: var(--octant-sheet-surface);
+    background: var(--octant-panel-opaque);
     border: 1px solid var(--octant-border-soft);
     border-radius: var(--oct-radius-md);
   }
 
-  /* The native band matches the page's title rail, so the two read as one
-     band across the window. */
+  /* The native band matches the page's toolbar, so the two read as one band
+     across the window. */
   .settings-view:not(.settings-view--narrow) .settings-view__sidebar-titlebar,
   .settings-view:not(.settings-view--narrow) .settings-view__workspace-titlebar {
-    height: var(--oct-title-rail-h);
-    min-height: var(--oct-title-rail-h);
+    height: var(--oct-toolbar-h);
+    min-height: var(--oct-toolbar-h);
     border-bottom-color: var(--oct-border);
   }
 
@@ -240,7 +240,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: var(--oct-title-rail-h) minmax(0, 1fr);
+  grid-template-rows: var(--oct-toolbar-h) minmax(0, 1fr);
   overflow: clip;
   background: var(--octant-app-background);
 }

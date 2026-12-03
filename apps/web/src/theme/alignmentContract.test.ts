@@ -64,16 +64,20 @@ describe("the shell's edges and gaps", () => {
     expect(rule(dock, ".dock-tile__control > svg")).toContain("var(--oct-icon-md)");
   });
 
-  it("makes each rail button its 36px face, and centres the first face on the title rail", () => {
+  it("makes each rail button its 36px face, and starts the first face 4px down, under the window row where there is one", () => {
     // The rail variant of the button draws no border, so the button is its
     // face and no negative margin gives a border back.
     expect(rule(shell, ".sidebar-rail__button")).not.toMatch(/margin/);
     expect(source("ui/shadcn/button.tsx")).toMatch(/rail:\s*"[^"]*border-0/);
     const scroll = rule(shell, ".sidebar-rail__scroll");
-    expect(scroll).toMatch(
-      /--sidebar-rail-top:\s*calc\(\(var\(--oct-title-rail-h\) - 36px\) \/ 2\)/,
-    );
+    // In the desktop window the traffic lights' row stands over the rail, so
+    // the first face starts 4px under it (y 44). With no lights the same 4px
+    // centres a 36px face on y 22, the sheet's header line.
+    expect(scroll).toMatch(/--sidebar-rail-top:\s*var\(--oct-space-1\)/);
     expect(scroll).toMatch(/padding:\s*var\(--sidebar-rail-top\) 0/);
+    expect(rule(shell, ".sidebar-rail__traffic-lights")).toMatch(
+      /flex:\s*0 0 var\(--oct-window-row-h\)/,
+    );
   });
 
   it("keeps the dock bar's content box at the dock's width less 16px, from the 280px minimum up", () => {

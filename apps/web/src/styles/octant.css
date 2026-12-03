@@ -286,15 +286,19 @@
      carry no vertical padding, so changing these actually resizes them. */
   --oct-control-height: 44px;
   --oct-control-height-sm: 34px;
-  /* The shell frame's grid. The title rail is the height of the thread tab
-     band; the window controls, the right dock head, and the bottom panel
-     toolbar take the same height so their hairlines meet and a 30px tab and
-     a 28px icon control share one centreline. The sidebar's header row is
-     its part of that rail; below it the sidebar runs 30px rows down to a
-     40px account row, and every leading icon in it sits on one 12px inset. */
-  --oct-title-rail-h: 44px;
-  /* The icon rail is 52px, a little wider than the band is tall, so its 36px
-     faces have 8px either side. */
+  /* The window's rows. The stage is a sheet 4px inside the window, and every
+     header on it (a pane's, a tile's bar, a tool's own row, the bottom panel's)
+     is one 36px row, so a top header's 28px controls centre on y 22, the Mac
+     window buttons' line. The window row is the two together, 40px: where the
+     rail, the list and every pane body start, and the height of the layer that
+     drags the window. It is written as their sum because one number for all
+     three (44px) could not be a header's height and a pane's start at once. */
+  --oct-pane-header-h: 36px;
+  --oct-window-row-h: calc(var(--oct-space-1) + var(--oct-pane-header-h));
+  /* A header that is not on the sheet: Settings, the design studio, the list's
+     own head, and the one row of a window 680px wide or narrower. */
+  --oct-toolbar-h: 44px;
+  /* The icon rail is 52px, so its 36px faces have 8px either side. */
   --oct-rail-w: 52px;
   --oct-rail-tab-h: 30px;
   --oct-rail-button-h: 28px;
@@ -2790,9 +2794,8 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   padding: 12px 0 32px;
   overflow: auto;
   overscroll-behavior: contain;
-  /* Text scrolling under the frame's top edge, which is the sheet's hairline
-     below the title band, or into the composer at its foot, fades out over
-     the frame's own padding instead of ending in half a line cut flat by the
+  /* Text scrolling under the thread's header, which draws no line, or into the
+     composer at its foot, fades out over the frame's own padding instead of ending in half a line cut flat by the
      edge. At rest the first line sits below the fade. */
   mask-image: linear-gradient(
     to bottom,

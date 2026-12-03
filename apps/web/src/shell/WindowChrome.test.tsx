@@ -321,11 +321,13 @@ describe("WindowChrome", () => {
   });
 
   it("keeps compact native chrome geometry and neutral tool controls", () => {
-    // The chrome is the title rail: the same height as the thread tab band
-    // beside it, so its 28px controls and the band's 30px tabs share one
-    // centreline. The earlier 34px row sat its buttons two pixels above them.
-    expect(cssRule(".shell-frame > .window-chrome")).toContain("height: var(--oct-title-rail-h);");
-    expect(cssRule(".shell-frame > .window-chrome")).toContain("top: 0;");
+    // The clusters stand on the sheet's top row: 4px down and one 36px header
+    // tall, so their 28px controls share the headers' centreline (y 22), which
+    // is the Mac window buttons' own.
+    expect(cssRule(".shell-frame > .window-chrome")).toContain("height: var(--oct-pane-header-h);");
+    expect(cssRule(".shell-frame > .window-chrome")).toContain(
+      "top: var(--octant-panel-gap, 0px);",
+    );
     expect(cssRule(".shell-frame > .window-chrome")).not.toContain(
       "top: calc(var(--oct-space-2) + 4px);",
     );
@@ -574,7 +576,14 @@ describe("WindowChrome", () => {
     expect(cssRule(":root")).toContain("--octant-border: #303030;");
     expect(cssRule(":root")).toContain("--octant-border-strong: #4d4d4d;");
     expect(cssRule(".sidebar__native-leading")).not.toMatch(/background|border|box-shadow/);
-    expect(cssRule(".sidebar__native-leading")).toContain("padding: 0 var(--oct-space-3);");
+    // The controls beside the window buttons stand in the window row, over the
+    // ground: 40px tall with the inset above them, so they centre where the
+    // sheet's headers do.
+    expect(cssRule(".sidebar__native-leading")).toContain("height: var(--oct-window-row-h);");
+    expect(cssRule(".sidebar__native-leading")).toContain("flex: 0 0 var(--oct-window-row-h);");
+    expect(cssRule(".sidebar__native-leading")).toContain(
+      "padding: var(--octant-panel-gap, 0px) var(--oct-space-3) 0;",
+    );
     expect(
       cssRule(".shell--rail-beside.shell-frame > .sidebar .sidebar__native-leading"),
     ).toContain("padding-left: max(");
@@ -739,12 +748,15 @@ describe("WindowChrome", () => {
     expect(cssRule(".shell--sidebar-collapsed .workspace-pane__header")).toContain(
       "--pane-header-start: var(--octant-window-chrome-leading-width",
     );
-    expect(
-      cssRule('html[data-octant-increased-contrast="true"] .workspace-pane[data-active="true"]'),
-    ).toContain("background: var(--octant-control-hover);");
-    expect(
-      cssRule('html[data-octant-increased-contrast="true"] .workspace-pane[data-active="true"]'),
-    ).not.toMatch(/accent|purple/i);
+    // The mark is the pane's header row, and only in a split: as a fill of the
+    // whole pane it covered the sheet under a page that paints none of its own.
+    const activePane = cssRule(
+      'html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[data-active="true"]',
+    ).replace(/\s+/g, " ");
+    expect(activePane).toContain(
+      "background: linear-gradient(var(--octant-control-hover), var(--octant-control-hover)) 0 0 / 100% var(--oct-pane-header-h) no-repeat;",
+    );
+    expect(activePane).not.toMatch(/accent|purple/i);
     expect(increasedContrastRules()).toContain(".workspace-pane__header");
     expect(increasedContrastRules()).toContain('.workspace-pane[data-active="true"]');
   });
@@ -851,21 +863,25 @@ describe("WindowChrome", () => {
     expect(cssRule(".shell.shell-frame", 1)).toContain("isolation: isolate;");
   });
 
-  it("lays a veil over the application ground behind a thread, below the title band", () => {
-    const flattened = styles.replace(/\s+/g, " ");
-    // The veil starts under the band, so the frame stays the frame in a thread.
-    expect(flattened).toContain(
-      "transparent var(--oct-title-rail-h), var(--octant-thread-veil) var(--oct-title-rail-h)",
+  it("lays a veil over the application ground behind a thread or a page, its header row included", () => {
+    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    // The header is the sheet's own top row now, so the veil runs from the
+    // sheet's top edge: started under the row it drew the row as a band.
+    const veil =
+      /\{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-sheet-page\)\); ([^}]*)\}/.exec(
+        flattened,
+      )?.[1] ?? "";
+    expect(veil).toContain("background: var(--octant-thread-veil);");
+    // A destination page clips what scrolls under the top row, so its column
+    // lays the veil: on the page itself the clip would take the row out of it.
+    expect(flattened).toMatch(
+      /\.shell--app-backdrop\.shell-frame :is\( \.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\(/,
     );
     // Opaque unless transparency is allowed; then the ground shows faintly.
-    // It takes the sheet's colour, so a thread on a black ground is not a
-    // black hole inside the grey sheet.
+    // It takes the sheet's own colour, so the veil is not a darker slab on it.
     // Under Glass the sheet is clear, so the veil is the window's one coat.
     expect(flattened).toContain(
-      "--octant-thread-veil: var(--octant-veil-surface, var(--octant-sheet-surface));",
-    );
-    expect(flattened).toContain(
-      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-surface)) var(--octant-reading-surface-keep, 94%), transparent );",
+      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 94%), transparent );",
     );
     // The thread's own container stays clear under the veil and under Glass,
     // or it paints a solid slab over both.
@@ -886,7 +902,7 @@ describe("WindowChrome", () => {
     ];
     const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
     const veiled =
-      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer > :is\([^)]*\)) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-sheet-surface\)\);/.exec(
+      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\([^)]*\) \)) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-sheet-page\)\);/.exec(
         flattened,
       )?.[1] ?? "";
     expect(veiled).toContain(
@@ -918,6 +934,52 @@ describe("WindowChrome", () => {
     );
     expect(systemStyles).toMatch(
       /\.shell--material-translucent \.turn-user \.bubble \{ background: var\(--octant-card\); backdrop-filter: none;/,
+    );
+  });
+
+  it("draws every thread, start screen, page and tool on the sheet's own colour, with no fill that starts under the top row", () => {
+    // Each painted a page colour of its own below the header row: a thread at
+    // #1a1a1a and a start screen at #151515 under a #1e1e1e row drew the row as
+    // a band, and a page darker than the ground turned the sheet inside out.
+    const railSource = readFileSync(
+      resolve(process.cwd(), "src/shell/WorkspaceRailLayers.tsx"),
+      "utf8",
+    );
+    const layers = [
+      ...new Set([...railSource.matchAll(/className="([a-z-]+-layer)"/g)].map((match) => match[1])),
+    ];
+    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    const cleared =
+      /\.shell-frame > \.workspace-layer :is\(([^)]*)\) \{ background: transparent; \}/.exec(
+        flattened,
+      )?.[1] ?? "";
+    for (const fill of [
+      ...layers,
+      "projects-page-layer",
+      "pr-page",
+      "chat-workspace",
+      "work-thread-workspace",
+      "code-thread-workspace",
+      "draft-thread",
+      "chat-welcome",
+      "work-composer-adapter",
+      "code-composer-adapter",
+      "browser-workspace",
+      "code-delivery-pane",
+      "code-diff-pane",
+    ]) {
+      expect(cleared.trim().split(", "), `${fill ?? ""} paints its own page`).toContain(
+        `.${fill ?? ""}`,
+      );
+    }
+    // A page header that fills once something scrolls under it takes the same
+    // colour, opaque in every material.
+    expect(flattened).toContain("background-color: var(--oct-surface-header-fill);");
+    expect(flattened).toMatch(
+      /\.shell-frame \.primary-workspace-layer \{ --oct-surface-header-fill: var\(--octant-sheet-page\); \}/,
+    );
+    expect(flattened).toMatch(
+      /\.shell-frame \.primary-workspace-layer \.pr-detail__bar \{ background: var\(--octant-sheet-page\); \}/,
     );
   });
 

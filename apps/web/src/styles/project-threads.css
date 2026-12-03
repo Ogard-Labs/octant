@@ -916,10 +916,10 @@
   width: 100%;
   height: 100%;
   overflow: auto;
-  /* The page scrolls under the title band, which belongs to the window frame.
-     Clear text vanished there unseen, but the overview's cards are filled and
-     slid into the band over the window controls' row. */
-  clip-path: inset(var(--oct-title-rail-h) 0 0 0);
+  /* The page scrolls under the sheet's top row, where the window's clusters
+     stand. Clear text vanished there unseen, but the overview's cards are
+     filled and slid up over the controls. */
+  clip-path: inset(var(--oct-pane-header-h) 0 0 0);
 }
 
 .projects-directory__row {
@@ -986,9 +986,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   max-width: 944px;
   min-height: 0;
   margin-inline: auto;
-  /* The page scrolls under the title band, so it starts below the band as a
-     reader page does: at a flat 32px the Project's tile ran into it. */
-  padding: calc(var(--oct-title-rail-h) + var(--oct-space-6)) 32px 64px;
+  /* The page scrolls under the sheet's top row, so it starts below the row as
+     a reader page does: at a flat 32px the Project's tile ran into it. */
+  padding: calc(var(--oct-pane-header-h) + var(--oct-space-6)) 32px 64px;
   overflow: auto;
 }
 
@@ -1073,8 +1073,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .shell--app-backdrop.shell-frame
   :is(.project-overview__name, .project-overview__type, .project-overview__section-label) {
   text-shadow:
-    0 0 var(--oct-space-1) var(--octant-app-background),
-    0 0 var(--oct-space-3) var(--octant-app-background);
+    0 0 var(--oct-space-1) var(--octant-stage-page),
+    0 0 var(--oct-space-3) var(--octant-stage-page);
 }
 
 .project-overview__actions {
@@ -1339,7 +1339,7 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 @media (max-width: 680px) {
   .projects-workspace--detail-only > .project-overview {
     gap: var(--oct-space-6);
-    padding: calc(var(--oct-title-rail-h) + var(--oct-space-4)) var(--oct-space-4) 40px;
+    padding: calc(var(--oct-toolbar-h) + var(--oct-space-4)) var(--oct-space-4) 40px;
   }
 
   .project-overview__context {

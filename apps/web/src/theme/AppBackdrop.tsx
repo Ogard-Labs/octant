@@ -18,7 +18,7 @@ const START_SCREEN_SELECTOR = ".draft-thread, .work-composer-adapter, .code-comp
 /**
  * Where the ground is drawn: in the window frame, as one layer, for as long as
  * a start screen is open, masked away behind its composer and running on under
- * the sidebar so the sidebar's translucent fill shows it softly; under the
+ * the sidebar, where the window's ground over it leaves a whisper; under the
  * whole shell, where there is no composer to clear and only the edges soften;
  * or under a Zen space, which fills the window edge to edge.
  */

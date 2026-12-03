@@ -605,7 +605,7 @@ export const GROUPS: ReadonlyArray<Group> = [
     id: "size",
     label: "Control, row and avatar sizes",
     pattern:
-      /^--oct-(?:control-height(?:-sm)?|menu-row-h|menu-row-inset|menu-inset|nav-row-h|nav-inset|rail-button-h|rail-tab-h|title-rail-h|touch-min|avatar-[a-z]+|surface-header-h)$/,
+      /^--oct-(?:control-height(?:-sm)?|menu-row-h|menu-row-inset|menu-inset|nav-row-h|nav-inset|pane-header-h|rail-button-h|rail-tab-h|toolbar-h|window-row-h|touch-min|avatar-[a-z]+|surface-header-h)$/,
   },
   { id: "opacity", label: "Opacity", pattern: /^--oct-(disabled|window-inactive)-opacity$/ },
   { id: "radius", label: "Radii", pattern: /^--oct-radius-[a-z-]+$/ },

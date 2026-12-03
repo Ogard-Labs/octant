@@ -251,11 +251,13 @@
   --oct-menu-row-inset: var(--oct-space-2);
   --oct-nav-inset: 12px;
   --oct-nav-row-h: 32px;
+  --oct-pane-header-h: 36px;
   --oct-rail-button-h: 28px;
   --oct-rail-tab-h: 30px;
   --oct-surface-header-h: 40px;
-  --oct-title-rail-h: 44px;
+  --oct-toolbar-h: 44px;
   --oct-touch-min: 44px;
+  --oct-window-row-h: calc(var(--oct-space-1) + var(--oct-pane-header-h));
   /* ── Opacity ── */
   --oct-disabled-opacity: 0.75;
   --oct-window-inactive-opacity: 0.55;

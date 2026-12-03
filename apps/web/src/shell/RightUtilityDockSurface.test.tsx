@@ -54,7 +54,7 @@ const ICON =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 describe("the right sidebar surface", () => {
-  it("puts every tool's toolbar on the dock's own rail", () => {
+  it("makes every tool's toolbar a 36px row, as the tile's bar over it is", () => {
     const rail = dockStylesheet.match(/\.right-utility-dock__tool\s+:is\(([^)]*)\)\s*\{([^}]*)\}/);
     expect(rail).not.toBeNull();
     for (const toolbar of [
@@ -65,7 +65,7 @@ describe("the right sidebar surface", () => {
     ]) {
       expect(rail?.[1]).toContain(toolbar);
     }
-    expect(rail?.[2]).toMatch(/min-height:\s*var\(--oct-title-rail-h\)/);
+    expect(rail?.[2]).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
     expect(rail?.[2]).toMatch(/background:\s*transparent/);
   });
 

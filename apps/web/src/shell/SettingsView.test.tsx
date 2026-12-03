@@ -1401,7 +1401,7 @@ describe("SettingsView", () => {
     );
   });
 
-  it("wears the window's frame and sheet under Glass rather than an opaque page", () => {
+  it("wears the window's ground and sheet, under Glass too, rather than an opaque page", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ");
@@ -1409,8 +1409,10 @@ describe("SettingsView", () => {
     expect(styles).toContain(
       ".settings-view:not(.settings-view--narrow), .shell--material-translucent .settings-view:not(.settings-view--narrow) { background: var(--octant-window-surface); }",
     );
+    // The page is the colour of the window's own sheet, one step over the ground
+    // it shares with it; the plain workspace colour is hardly off that ground.
     expect(styles).toMatch(
-      /\.settings-view:not\(\.settings-view--narrow\) > \.settings-view__workspace \{[^}]*background: var\(--octant-sheet-surface\);/,
+      /\.settings-view:not\(\.settings-view--narrow\) > \.settings-view__workspace \{[^}]*background: var\(--octant-panel-opaque\);/,
     );
     // The narrow page and its header lie on the stage rather than painting the
     // page colour.

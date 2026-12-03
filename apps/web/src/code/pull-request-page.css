@@ -19,7 +19,7 @@
   grid-template-columns: 384px minmax(0, 1fr);
   height: 100%;
   min-height: 0;
-  padding-top: var(--oct-title-rail-h, 44px);
+  padding-top: var(--oct-pane-header-h);
 }
 
 .pr-page[data-detail="off"] .pr-page__frame {

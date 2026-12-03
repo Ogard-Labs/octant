@@ -1369,7 +1369,7 @@ strong {
   background: transparent;
 }
 
-/* The window controls sit in this same band. Keep the reserve a margin, not
+/* The window's clusters stand on this same row. Keep the reserve a margin, not
    padding: padding stays inside the header's box, so the header still won the
    hit test over every control and swallowed their clicks. A margin ends the
    box — and with it the trailing drag region — before the controls begin. */
@@ -1391,9 +1391,8 @@ strong {
 /* A header that shows a title (data-header-kind="title") starts its text 20px
    after the stage's left edge, on the thread column's own inset (the 40px
    gutter is 20px a side), so the mark stands over the transcript's left edge as
-   the band's actions end over its right edge: left-aligned and vertically
-   centred in the band. The edge is the
-   pane's own, so the title does not move when a thread opens or closes or the
+   the row's actions end over its right edge: left-aligned and vertically
+   centred in the header. The edge is the pane's own, so the title does not move when a thread opens or closes or the
    dock opens; only a resize or toggle of the sidebar moves the stage. The
    grip's own 4px padding and 1px border are taken off so the text, not the
    grip's fill, stands on the 20px. A header that shows content tabs keeps its
@@ -1416,8 +1415,8 @@ strong {
 }
 
 /* One pane and its Environment section are one box under one header. The
-   section stands beside the pane and starts under the band, so the pane's
-   header runs on over it: the tool buttons at its end stand above the section,
+   section stands beside the pane and its list starts under the sheet's top row,
+   so the pane's header runs on over it: the tool buttons at its end stand above the section,
    and stay where they are when the section opens or closes. With nothing after
    the section the box ends at the window's edge, where the window's own
    controls are, and the header stops before them as it does with no dock at
@@ -1469,14 +1468,14 @@ strong {
 }
 
 /* A start screen has no title to show, so its header is the tool row alone,
-   laid over the band where the row has always stood. It takes no row of the
+   laid over the sheet's top row where the buttons always stand. It takes no row of the
    pane and only the buttons take the pointer. */
 .workspace-pane__header[data-header-kind="tools"] {
   position: absolute;
   top: 0;
   right: 0;
   left: 0;
-  min-height: var(--oct-title-rail-h);
+  min-height: var(--oct-pane-header-h);
   pointer-events: none;
 }
 .workspace-pane__header[data-header-kind="tools"] .workspace-pane__tools {
@@ -2649,9 +2648,14 @@ html[data-octant-increased-contrast="true"] .workspace-pane__header {
   border-color: var(--octant-border-strong);
 }
 
-html[data-octant-increased-contrast="true"] .workspace-pane[data-active="true"] {
+/* In a split the pane that has the keyboard is marked by its header row. The
+   mark used to fill the whole pane and show only where the pane's own page left
+   it; a page is clear on the sheet, so the row is all it paints, and a pane alone
+   has nothing to be told from. */
+html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[data-active="true"] {
   box-shadow: none;
-  background: var(--octant-control-hover);
+  background: linear-gradient(var(--octant-control-hover), var(--octant-control-hover)) 0 0 / 100%
+    var(--oct-pane-header-h) no-repeat;
 }
 
 html[data-octant-increased-contrast="true"] .environment-checkout {

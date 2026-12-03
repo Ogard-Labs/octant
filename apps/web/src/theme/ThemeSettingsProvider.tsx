@@ -87,13 +87,14 @@ function thinGlassLevels(mode: "light" | "dark", tint: number | undefined): stri
 }
 
 /**
- * Under Glass the framed panel lays one sheet veil of the workspace colour over
- * the coat, so the window reads as one pane on the glass (maintainer decision,
- * 2026-11-29). Coat and veil together stay under the coat at which muted ink
- * holds 4.5:1 on its own (90% dark, 92% light, DESIGN.md: Translucency): over
- * that the stacked sheet reads nearly opaque, which one coat exists to prevent.
- * So the veil is 55% or what is left under that floor, whichever is less, and
- * none once the coat alone reaches it (a high Tint).
+ * Under Glass the stage lays one sheet veil of the workspace colour over the
+ * coat, so it reads as one pane on the glass (maintainer decision, 2026-11-29);
+ * the rail and the list stand on the coat alone. Coat and veil together stay
+ * under the coat at which muted ink holds 4.5:1 on its own (90% dark, 92% light,
+ * DESIGN.md: Translucency): over that the stacked sheet reads nearly opaque,
+ * which one coat exists to prevent. So the veil is 55% or what is left under
+ * that floor, whichever is less, and none once the coat alone reaches it (a high
+ * Tint).
  */
 const SHEET_VEIL_SHARE = 55;
 const SHEET_COAT_CEILING = { light: 92, dark: 90 } as const;

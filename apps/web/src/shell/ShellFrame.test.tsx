@@ -297,7 +297,7 @@ describe("ShellFrame", () => {
     expect(band).toContain("top: 0;");
     expect(band).toContain("left: 0;");
     expect(band).toContain("right: 0;");
-    expect(band).toContain("height: var(--oct-title-rail-h);");
+    expect(band).toContain("height: var(--oct-window-row-h);");
   });
 
   it("puts the navigation sidebar ahead of the window chrome in tab order", () => {
@@ -598,12 +598,26 @@ describe("ShellFrame", () => {
     expect(screen.queryByRole("separator", { name: "Resize navigation sidebar" })).toBeNull();
   });
 
-  it("keeps the grab edge of a hidden sidebar inside the window", () => {
-    expect(
-      cssRule(
-        ".shell--sidebar-collapsed.shell-frame:not(.shell--sidebar-rail) > .shell-frame__sidebar-resize",
-      ),
-    ).toContain("left: 0;");
+  it("centres the sidebar's grab edge on the sheet's left outline, inside the window when the sidebar is hidden", () => {
+    const handle = cssRule(".shell-frame__sidebar-resize").replace(/\s+/g, " ");
+    // The sheet's left edge is the sidebar's right edge, or the 4px inset when
+    // nothing stands before it, so 3px before that edge is still in the window.
+    expect(handle).toMatch(
+      /left: calc\( var\(--octant-rail-offset, 0px\) \+ var\(--octant-rendered-sidebar-width\) \+ var\(--octant-stage-gap-left, 0px\) - 3px \);/,
+    );
+    expect(handle).toContain("width: 7px;");
+    expect(cssRule(".shell--sidebar-collapsed.shell-frame:not(.shell--sidebar-rail)")).toContain(
+      "--octant-stage-gap-left: var(--octant-panel-gap);",
+    );
+    // The line a grab lights stands on the outline's straight run, not across
+    // its round corners, and over the outline rather than under it.
+    const line =
+      [...shellStyles.matchAll(/\.shell-frame__sidebar-resize::before \{([^}]*)\}/g)].at(-1)?.[1] ??
+      "";
+    expect(line).toContain("top: calc(var(--octant-panel-gap) + var(--oct-radius-md));");
+    expect(line).toContain("bottom: calc(var(--octant-panel-gap) + var(--oct-radius-md));");
+    const layer = (source: string) => Number(/z-index:\s*(\d+)/.exec(source)?.[1]);
+    expect(layer(handle)).toBeGreaterThan(layer(cssRule(".shell-frame::after")));
   });
 
   it("keeps the primary workspace full-height while the narrow sidebar becomes an overlay", () => {
@@ -620,14 +634,16 @@ describe("ShellFrame", () => {
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell\.shell-frame\s*\{[\s\S]*grid-template-columns:\s*minmax\(0, 1fr\);/,
     );
-    // The chrome row is the title rail (`--oct-title-rail-h`), the
-    // same height the thread tab band takes, so the narrow drawer starts
-    // where the rail ends instead of four pixels above it.
+    // A phone-width page has no sheet and keeps its 44px toolbar row, so the
+    // drawer starts where that row ends instead of under it.
     expect(shellStyles).toMatch(
-      /@media \(max-width: 680px\)[\s\S]*\.shell\.shell-frame\s*\{[\s\S]*grid-template-rows:\s*var\(--oct-title-rail-h\) minmax\(0, 1fr\);/,
+      /@media \(max-width: 680px\)[\s\S]*\.shell\.shell-frame\s*\{[\s\S]*grid-template-rows:\s*var\(--oct-toolbar-h\) minmax\(0, 1fr\);/,
     );
     expect(shellStyles).toMatch(
-      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.sidebar\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*var\(--oct-title-rail-h\) auto 0 0;[^}]*box-shadow:\s*var\(--octant-shadow-overlay\);/,
+      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.sidebar\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*var\(--oct-toolbar-h\) auto 0 0;[^}]*box-shadow:\s*var\(--octant-shadow-overlay\);/,
+    );
+    expect(shellStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.window-chrome\s*\{[^}]*height:\s*var\(--oct-toolbar-h\);/,
     );
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.workspace-layer\s*\{[\s\S]*grid-column:\s*1;/,
@@ -646,7 +662,7 @@ describe("ShellFrame", () => {
     expect(projectsPane).not.toContain("box-shadow:");
   });
 
-  it("shares the wide Electron titlebar row with workspace tabs without a separator", () => {
+  it("floats the window's clusters over the sheet's top row without a separator", () => {
     const chrome = cssRule(".shell-frame > .window-chrome");
     const workspace = cssRule(".shell-frame > .workspace-layer");
     const trailing = cssRule(".window-chrome__trailing");

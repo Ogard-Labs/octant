@@ -332,11 +332,11 @@
 }
 
 /* ── Panes ─────────────────────────────────────────────────────────────
-   Square and flush, sharing edges. The title band and the sidebar are the
-   ground, with no panel behind their rows; the stage is a pane one step
-   lighter, divided from the ground by one 1px line on its top and left edges
-   (--oct-hairline, the ink at 10%). No rim and no seat shadow: a shadow would
-   fall on the neighbour. */
+   One ground with one sheet on it. The sidebar stands on the ground, with
+   nothing drawn round its rows; the stage is a sheet one step lighter, the
+   same small step in from the other three edges, with the container corner and
+   one hairline all the way round (--oct-hairline, the ink at 10%). Its header
+   is its top row. No rim and no seat shadow. */
 .oct-panes {
   display: grid;
   grid-template-columns: var(--oct-sidebar-w) minmax(0, 1fr);
@@ -347,27 +347,29 @@
 .oct-panes__sidebar {
   display: flex;
   flex-direction: column;
-  padding: 0 var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2) 0;
 }
 .oct-panes__stage {
   display: flex;
   min-width: 0;
+  margin: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) 0;
   flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-workspace);
 }
 .oct-panes__band {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--oct-space-2);
-  height: var(--oct-title-rail-h);
+  height: var(--oct-pane-header-h);
   padding: 0 var(--oct-space-4);
 }
 .oct-panes__body {
   flex: 1;
   padding: var(--oct-space-4);
-  border-top: 1px solid var(--oct-hairline);
-  border-left: 1px solid var(--oct-hairline);
-  background: var(--octant-workspace);
 }
 
 /* A navigation row: one icon column, one text edge, one row height. The row

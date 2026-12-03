@@ -234,8 +234,35 @@ describe("native feel", () => {
     }
   });
 
-  it("makes the title band 44px, the Mac toolbar height, with a 52px icon rail beside it", () => {
-    expect(octant).toMatch(/--oct-title-rail-h:\s*44px;/);
+  it("starts the rail, the list and every pane body 40px down: the sheet's 4px inset and one 36px header", () => {
+    const shell = read("styles/shell.css");
+    const declared = (source: string, name: string) =>
+      new RegExp(`${name}:\\s*([^;]+);`).exec(source)?.[1]?.trim() ?? "";
+    const px = (value: string): number => {
+      const token = /^var\((--[a-z0-9-]+)\)$/.exec(value)?.[1];
+      if (token !== undefined) return px(declared(octant, token));
+      return Number(/^(\d+)px$/.exec(value)?.[1]);
+    };
+    const inset = declared(shell, "--octant-panel-gap");
+    const header = declared(octant, "--oct-pane-header-h");
+    expect(px(inset)).toBe(4);
+    expect(px(header)).toBe(36);
+    // The row's height is written as the sum of the other two, so neither can
+    // move without it: the rail and the list would stop lining up with the
+    // thread and the dock, and the drag layer with both.
+    const sum = /^calc\((var\([^)]+\)) \+ (var\([^)]+\))\)$/.exec(
+      declared(octant, "--oct-window-row-h"),
+    );
+    expect(sum?.[1]).toBe(inset);
+    expect(sum?.[2]).toBe("var(--oct-pane-header-h)");
+    expect(px(sum?.[1] ?? "") + px(sum?.[2] ?? "")).toBe(40);
+    // A header's content centres on the Mac window buttons' line.
+    expect(px(inset) + px(header) / 2).toBe(22);
+    // Headers that are not on the sheet keep their own 44px.
+    expect(px(declared(octant, "--oct-toolbar-h"))).toBe(44);
+  });
+
+  it("gives the icon rail one width in both sidebar states", () => {
     expect(read("styles/shell.css")).toMatch(
       /\.shell\.shell-frame\.shell--sidebar-rail \{\s*--octant-sidebar-target-width: var\(--oct-rail-w\);/,
     );

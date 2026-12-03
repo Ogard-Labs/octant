@@ -637,8 +637,8 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
           </div>
         </section>
         {split.toolTabIds.length === 0 ? null : (
-          // No spacer over the tiles: a pane's bar is as tall as the title
-          // band and stands in it, on the thread header's line.
+          // No spacer over the tiles: a top pane's bar is the sheet's top row,
+          // on the thread header's line.
           <div className="dock-tool-column">
             {props.toolResizeHandle}
             <div className="dock-body right-utility-dock__content">
@@ -651,10 +651,10 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     );
   }
 
-  // Docked, a pane's bar stands in the title band, on the thread header's
+  // Docked, a top pane's bar is the sheet's top row, on the thread header's
   // line, so the tiles start at the dock's top. Everything else the dock shows
-  // (its overview, a notice) starts under the
-  // band, and the drawer keeps its own head with the tool row and Close.
+  // (its overview, a notice) starts under that row, and the drawer keeps its own
+  // head with the tool row and Close.
   const tilesLead =
     tiles !== undefined &&
     !tiles.narrow &&

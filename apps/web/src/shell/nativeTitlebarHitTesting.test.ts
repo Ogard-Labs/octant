@@ -51,9 +51,10 @@ describe("native titlebar hit-test boundary", () => {
     const chromeLayer = Number(/z-index:\s*(\d+)/.exec(chrome)?.[1] ?? "0");
     const headerLayer = Number(/z-index:\s*(\d+)/.exec(header)?.[1] ?? "0");
     expect(chromeLayer).toBeGreaterThan(headerLayer);
-    // The compact row lines up with AppKit's default hiddenInset lights, so
-    // the chrome takes no downward shift of its own.
-    expect(chrome).toContain("top: 0;");
+    // The clusters stand on the sheet's top row: the inset down, one header
+    // tall, so their centre is the window buttons' line.
+    expect(chrome).toContain("top: var(--octant-panel-gap, 0px);");
+    expect(chrome).toContain("height: var(--oct-pane-header-h);");
   });
 
   it("uses one traffic-light reserve so collapsed recovery lines up with Hide sidebar", () => {
@@ -67,7 +68,7 @@ describe("native titlebar hit-test boundary", () => {
     );
   });
 
-  it("covers the whole title band with one drag layer instead of partial strips", () => {
+  it("drags the window by one layer over the whole window row, which ends where the pane bodies start", () => {
     const layer = cssRule(
       shellStyles,
       'html[data-octant-native-host="true"] .shell-frame__title-band-drag',
@@ -76,7 +77,9 @@ describe("native titlebar hit-test boundary", () => {
     expect(layer).toContain("top: 0;");
     expect(layer).toContain("right: 0;");
     expect(layer).toContain("left: 0;");
-    expect(layer).toContain("height: var(--oct-title-rail-h);");
+    // 40px, the inset and one header: a taller layer would lie over the first
+    // pixels of every pane body, and a shorter one would leave a dead strip.
+    expect(layer).toContain("height: var(--oct-window-row-h);");
     expect(shellStyles).not.toContain("native-drag-strip");
     expect(workspaceStyles).not.toContain("native-drag-strip");
   });
