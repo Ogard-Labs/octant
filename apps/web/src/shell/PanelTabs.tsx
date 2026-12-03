@@ -90,7 +90,7 @@ export function PanelTab(props: {
   }
   return (
     <span
-      className="content-tab panel-tab"
+      className="content-tab panel-tab window-no-drag"
       data-dirty={props.dirty === true ? "true" : undefined}
       data-preview={props.preview === true ? "true" : undefined}
       onAuxClick={onAuxClick}

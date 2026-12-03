@@ -429,10 +429,11 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         pages !== undefined ? (
           pagesRow(pages, tab.id)
         ) : (
-          <>
+          // What the pane is picked up by, where the rest of the bar moves the window.
+          <span className="dock-tile__handle window-no-drag">
             <DockToolIcon surface={tool.id} />
             <span className="dock-tile__name">{label}</span>
-          </>
+          </span>
         ),
       moves: {
         left: movable("left"),

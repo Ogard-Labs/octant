@@ -10,6 +10,7 @@ const withoutComments = (path: string) =>
   readFileSync(resolve(process.cwd(), path), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const shellStyles = withoutComments("src/styles/shell.css");
 const workspaceStyles = withoutComments("src/styles.css");
+const octantStyles = withoutComments("src/styles/octant.css");
 
 function cssRule(source: string, selector: string): string {
   const match = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/gs)].find((candidate) =>
@@ -151,12 +152,46 @@ describe("WindowControls", () => {
     expect(NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH).toBe(80);
   });
 
-  it("starts the first header after the window's controls while the sidebar is hidden, and no other header", () => {
+  it("keeps the window's controls clear of the sheet's edge where there are no window buttons", () => {
+    // From 681px, where the window has a rail and a sheet.
+    const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
+    const gap = cssRule(wide, ".window-controls > .window-chrome__button:first-child");
+    // Touching, the controls stood at x 8 and 36, and Back's chevron lay on the
+    // sheet's round corner at x 44. The sidebar control keeps the rail's column,
+    // and the ones after it start as far past the rail as it stands from the
+    // window's edge: the rail's width less the control's own.
+    expect(gap).toContain("margin-right: calc(var(--oct-rail-w) - var(--oct-rail-button-h));");
+    const token = (name: string) =>
+      Number(new RegExp(`${name}: (\\d+)px;`).exec(octantStyles)?.[1]);
+    const inset = 8;
+    const button = token("--oct-rail-button-h");
+    const back = inset + button + (token("--oct-rail-w") - button);
+    expect([back, back + button]).toEqual([52, 80]);
+    // The sheet's edge, after the rail or 4px from the window's, lies between
+    // two controls and under none of them.
+    expect(inset + button).toBeLessThan(token("--oct-rail-w"));
+    expect(back).toBe(token("--oct-rail-w") + inset);
+    // The room is inside the cluster's box, so the first header keeps it too.
+    // After the window buttons the controls touch: the sheet steps aside there.
+    expect(
+      cssRule(
+        wide,
+        'html[data-octant-native-host="true"] .window-controls > .window-chrome__button:first-child',
+      ),
+    ).toContain("margin-right: 0;");
+  });
+
+  it("starts the first header after the notch on a Mac window, after the floating controls elsewhere, and no other header", () => {
     // How far the controls reach over the sheet: their end and the 8px after
     // it, less where the sheet starts. With the sidebar open the sheet starts
     // past them, so nothing is kept.
     expect(shellStyles.replace(/\s+/g, " ")).toContain(
       "--octant-window-controls-reach: max( 0px, calc( var(--octant-window-chrome-leading-width) + var(--oct-space-2) - var(--octant-sheet-left) ) );",
+    );
+    // The notch is cut exactly that far, so one number ends it and starts the
+    // title, whether the sheet steps aside or the controls lie on it.
+    expect(shellStyles).toContain(
+      "--octant-sheet-notch-width: var(--octant-window-controls-reach);",
     );
     const header = cssRule(workspaceStyles, ".workspace-pane__header");
     expect(header).toMatch(

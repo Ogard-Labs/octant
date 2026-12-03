@@ -372,7 +372,7 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
   app-region: drag;
 }
 
-.shell-frame__title-band-drag {
+.shell-frame__window-row-drag {
   display: none;
 }
 
@@ -385,7 +385,7 @@ html[data-octant-native-host="true"] .shell.shell-frame--standalone {
    `window-no-drag` on its own box. No container that spans empty space in the
    row is no-drag, and nothing after this layer is a drag region over it: either
    would carve a hole or cover a control. */
-html[data-octant-native-host="true"] .shell-frame__title-band-drag {
+html[data-octant-native-host="true"] .shell-frame__window-row-drag {
   position: fixed;
   top: 0;
   right: 0;
@@ -436,10 +436,12 @@ html[data-octant-native-host="true"] .shell-frame__title-band-drag {
    from the window's corner and read nothing of the sidebar or the rail, so they
    stand at one place in the window while everything under them opens, shuts and
    slides. On the same line as the headers (y 22), 28px each and touching, as
-   the design draws them. With the sidebar open they stand on the ground over
-   the rail and the list; hidden, over the sheet's first header, which starts
-   after them (--octant-window-controls-reach). One step above the chrome, which
-   paints a row of its own at phone width. */
+   the design draws them after the window buttons. With the sidebar open they
+   stand on the ground over the rail and the list. Hidden, a Mac window's sheet
+   steps aside for them ("The notch" below), and on every other host they lie
+   over the sheet's first header. Either way that header starts after them
+   (--octant-window-controls-reach). One step above the chrome, which paints a
+   row of its own at phone width. */
 .shell-frame > .window-controls {
   position: absolute;
   z-index: 8;
@@ -470,6 +472,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .window-controls__zen {
   display: flex;
+}
+
+/* The line round the notch; drawn only while there is one (see below). */
+.shell-frame__notch-line {
+  display: none;
 }
 
 .window-controls__zen > .window-chrome__button {
@@ -2535,6 +2542,135 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     --octant-stage-gap-left: var(--octant-panel-gap);
   }
 
+  /* With no window buttons before them the controls start at the window's inset,
+     and touching, the second lay across the sheet's left edge: Back stood at x 36
+     to 64 with the edge at x 44, its chevron on the round corner (2026-12-03). So
+     the sidebar control keeps the rail's column, straight above its faces, and
+     the ones after it start as far past the rail as it stands from the window's
+     edge (x 52), whatever the sidebar and the rail are doing. */
+  .window-controls > .window-chrome__button:first-child {
+    margin-right: calc(var(--oct-rail-w) - var(--oct-rail-button-h));
+  }
+
+  html[data-octant-native-host="true"] .window-controls > .window-chrome__button:first-child {
+    margin-right: 0;
+  }
+
+  /* The notch. Hidden on a Mac window, the sheet steps aside for the window
+     buttons and the controls after them: its top-left gives up one header row,
+     as far right as 8px past the last control, so they stand on the ground and
+     never on the stage. In full screen and on every other host the page does not
+     carry the mark this asks for, and has none of it.
+
+     The step is the sheet's own shape. Painting the ground over the sheet there,
+     as a still of it can, is a second coat under Glass and reads as a darker
+     rectangle. So the shape is said here once, as a mask over the sheet's box,
+     and whatever has the sheet's shape takes it: the stage below, and an
+     application ground (surface.css). It lets through, in order: all that is
+     right of the notch; all that is under it; the strip beside its upright edge;
+     the strip under its level one; the round corner where it meets the sheet's
+     top; the one where it meets the sheet's left edge; and the corner between,
+     which is round the other way. It ends at the inside of the line drawn round
+     it, as the stage's own clip does at the other corners, and the half pixel
+     about each arc is its antialiasing. The box it is measured in is the
+     content's, so a ground that starts left of the sheet says where the sheet
+     lies by its padding.
+
+     It is placed by the window's controls and not by the sheet's edge, so it has
+     no part in the slide: hiding, it forms once the edge has passed it; showing,
+     it is gone before the edge moves. */
+  html[data-octant-native-host="true"]
+    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding]) {
+    --octant-sheet-notch-width: var(--octant-window-controls-reach);
+    --octant-sheet-notch-height: var(--oct-pane-header-h);
+    --octant-sheet-shape:
+      linear-gradient(currentColor, currentColor) 100% 0 /
+        calc(100% - var(--octant-sheet-notch-width) - var(--oct-radius-md)) 100% no-repeat
+        content-box,
+      linear-gradient(currentColor, currentColor) 0 100% / 100%
+        calc(100% - var(--octant-sheet-notch-height) - var(--oct-radius-md)) no-repeat content-box,
+      linear-gradient(currentColor, currentColor) calc(var(--octant-sheet-notch-width) + 1px)
+        var(--oct-radius-md) / var(--oct-radius-md) var(--octant-sheet-notch-height) no-repeat
+        content-box,
+      linear-gradient(currentColor, currentColor) var(--oct-radius-md)
+        calc(var(--octant-sheet-notch-height) + 1px) / var(--octant-sheet-notch-width)
+        var(--oct-radius-md) no-repeat content-box,
+      radial-gradient(
+          circle at 100% 100%,
+          currentColor calc(var(--oct-radius-md) - 1.25px),
+          transparent calc(var(--oct-radius-md) - 0.75px)
+        )
+        var(--octant-sheet-notch-width) 0 / var(--oct-radius-md) var(--oct-radius-md) no-repeat
+        content-box,
+      radial-gradient(
+          circle at 100% 100%,
+          currentColor calc(var(--oct-radius-md) - 1.25px),
+          transparent calc(var(--oct-radius-md) - 0.75px)
+        )
+        0 var(--octant-sheet-notch-height) / var(--oct-radius-md) var(--oct-radius-md) no-repeat
+        content-box,
+      radial-gradient(
+          circle at 0 0,
+          transparent calc(var(--oct-radius-md) - 0.25px),
+          currentColor calc(var(--oct-radius-md) + 0.25px)
+        )
+        calc(var(--octant-sheet-notch-width) + 1px - var(--oct-radius-md))
+        calc(var(--octant-sheet-notch-height) + 1px - var(--oct-radius-md)) / var(--oct-radius-md)
+        var(--oct-radius-md) no-repeat content-box;
+  }
+
+  /* A border cannot follow the step, so the sheet's outline gives up the corner
+     the notch is in, up to where its two straight runs begin again. */
+  html[data-octant-native-host="true"]
+    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])::after {
+    mask:
+      linear-gradient(currentColor, currentColor) 100% 0 /
+        calc(100% - var(--octant-sheet-notch-width) - var(--oct-radius-md)) 100% no-repeat,
+      linear-gradient(currentColor, currentColor) 0 100% / 100%
+        calc(100% - var(--octant-sheet-notch-height) - var(--oct-radius-md)) no-repeat;
+  }
+
+  /* The line goes round it in three pieces that meet end to end: the notch's two
+     sides with the corner between them, and at each end a round corner that
+     hands over to the outline. They are lines alone, in the outline's colour: a
+     fill would be a coat. */
+  html[data-octant-native-host="true"]
+    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])
+    > .shell-frame__notch-line {
+    position: absolute;
+    z-index: 3;
+    top: calc(var(--octant-panel-gap) + var(--oct-radius-md));
+    left: calc(var(--octant-sheet-left) + var(--oct-radius-md));
+    display: block;
+    width: calc(var(--octant-sheet-notch-width) + 1px - var(--oct-radius-md));
+    height: calc(var(--octant-sheet-notch-height) + 1px - var(--oct-radius-md));
+    border: solid var(--octant-pane-line);
+    border-width: 0 1px 1px 0;
+    border-bottom-right-radius: var(--oct-radius-md);
+    pointer-events: none;
+  }
+
+  .shell-frame__notch-line::before,
+  .shell-frame__notch-line::after {
+    position: absolute;
+    width: var(--oct-radius-md);
+    height: var(--oct-radius-md);
+    border: solid var(--octant-pane-line);
+    border-width: 1px 0 0 1px;
+    border-top-left-radius: var(--oct-radius-md);
+    content: "";
+  }
+
+  .shell-frame__notch-line::before {
+    top: calc(-1 * var(--oct-radius-md));
+    left: 100%;
+  }
+
+  .shell-frame__notch-line::after {
+    top: 100%;
+    left: calc(-1 * var(--oct-radius-md));
+  }
+
   /* With Navigator's own sheet beside it the stage ends one inset before that,
      as it ends one inset from the window's edge. */
   .shell--navigator-open.shell-frame {
@@ -2637,12 +2773,14 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   /* The stage stands on the outline's own box and clips to its inside, so no
      pane paints over a round corner or doubles the line. Its headers are its
-     top row, so nothing of it lies outside that box. */
+     top row, so nothing of it lies outside that box. The notch is cut from it by
+     the shape said above. */
   .shell-frame > .workspace-layer {
     position: relative;
     margin: var(--octant-panel-gap) var(--octant-panel-gap) var(--octant-panel-gap)
       var(--octant-stage-gap-left);
     clip-path: inset(1px round calc(var(--oct-radius-md) - 1px));
+    mask: var(--octant-sheet-shape, none);
   }
 
   /* The thread's pane. It is a grid item rather than an absolute piece, so it
@@ -2745,6 +2883,21 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     top: calc(var(--octant-panel-gap) + var(--oct-radius-md));
     bottom: calc(var(--octant-panel-gap) + var(--oct-radius-md));
     background: transparent;
+  }
+
+  /* Beside the notch the sheet has no left edge to grab: at full height the
+     handle was a stripe of the window row that moved nothing, in among the
+     window buttons. Its line starts where the corner under the notch ends. */
+  html[data-octant-native-host="true"]
+    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])
+    > .shell-frame__sidebar-resize {
+    top: var(--oct-window-row-h);
+  }
+
+  html[data-octant-native-host="true"]
+    .shell--sidebar-collapsed.shell-frame:not([data-octant-sidebar-sliding])
+    > .shell-frame__sidebar-resize::before {
+    top: var(--oct-radius-md);
   }
 
   /* The edge between the thread and the dock is the handle: no line of its own

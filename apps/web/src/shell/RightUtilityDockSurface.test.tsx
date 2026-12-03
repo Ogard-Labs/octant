@@ -38,6 +38,7 @@ import {
   type ThreadUtilityDockState,
 } from "./rightUtilityDockSelection";
 import { DockMiniCard } from "./DockShelf";
+import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 
 const browser = surface("browser");
 const terminal = surface("terminal");
@@ -553,9 +554,39 @@ describe("tool tiles in the right sidebar", () => {
     expect(screen.queryByRole("button", { name: "Show another tool" })).toBeNull();
   });
 
-  it("leaves the dock header's empty space to the band's one drag layer", () => {
+  it("leaves the dock header's empty space to the window's one drag layer", () => {
     render(<TiledDock initial={rowState()} />);
     expect(document.querySelector(".right-utility-dock__toolbar .window-drag-region")).toBeNull();
+  });
+
+  it("moves the window by the empty run of a tile's bar in the top row, and takes a press on its name, its tabs and its controls", () => {
+    const held = () => {
+      const bars = [...document.querySelectorAll('[data-dock-tile-edge="top"] > .dock-tile__bar')];
+      for (const bar of bars) {
+        expect(bar.querySelector("button")).not.toBeNull();
+        expect(controlsTheWindowTakes(bar)).toEqual([]);
+        expect(runsTheWindowMisses(bar)).toEqual([]);
+      }
+      return bars.length;
+    };
+    const { unmount } = render(<TiledDock initial={rowState()} />);
+    expect(held()).toBe(2);
+    // A tile with no tabs is picked up by its name: the mark and the word, as
+    // tall as a control, and not the run beside them.
+    const name = screen.getByText("Files", { selector: ".dock-tile__name" });
+    const handle = name.closest(".window-no-drag");
+    expect(handle).toHaveClass("dock-tile__handle");
+    expect(handle?.querySelector("svg")).not.toBeNull();
+    expect(ruleBody(dockStylesheet, ".dock-tile__handle")).not.toMatch(/flex:\s*1|flex-grow/);
+    unmount();
+
+    // A tile that leads with its tabs is picked up by one of them, the whole
+    // chip, and the run after the last tab is the window's.
+    render(<TiledDock initial={opened("files", "browser")} />);
+    expect(held()).toBe(1);
+    const chips = [...document.querySelectorAll(".dock-tile__bar .content-tab")];
+    expect(chips.length).toBeGreaterThan(0);
+    for (const chip of chips) expect(chip).toHaveClass("window-no-drag");
   });
 
   it("keeps the drawer's tool buttons and close button out of the drag region", () => {

@@ -7,7 +7,7 @@ import {
   NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH,
 } from "@octant/contracts/shell";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MIN_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
 import {
   ENVIRONMENT_STRIP_WIDTH,
@@ -151,7 +151,11 @@ describe("the line the thread header's tool row stands on", () => {
 });
 
 describe("ShellFrame", () => {
-  function frameFor(collapsed: boolean, width: number) {
+  function frameFor(
+    collapsed: boolean,
+    width: number,
+    onSidebarCollapsedChange?: (collapsed: boolean) => void,
+  ) {
     return (
       <ShellFrame
         chrome={<header>Chrome</header>}
@@ -167,6 +171,7 @@ describe("ShellFrame", () => {
         sidebarCollapsed={collapsed}
         sidebarResizable
         sidebarWidth={width}
+        {...(onSidebarCollapsedChange === undefined ? {} : { onSidebarCollapsedChange })}
         wideContextOpen={false}
         workspace={<main>Workspace</main>}
       />
@@ -199,6 +204,85 @@ describe("ShellFrame", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  describe("the notch the sheet steps aside with", () => {
+    const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
+    /** Every rule from 681px whose body matches, as the selector a page is held to. */
+    const selectorsOf = (body: RegExp) =>
+      [...wide.matchAll(/([^{}]+)\{([^{}]*)\}/gs)]
+        .filter((match) => body.test(match[2] ?? ""))
+        .map((match) => (match[1] ?? "").trim().replace(/\s+/g, " "));
+    const stepped = (shell: Element | null) =>
+      selectorsOf(/--octant-sheet-shape:/).some((selector) => shell?.matches(selector) === true);
+
+    afterEach(() => {
+      delete document.documentElement.dataset.octantNativeHost;
+      vi.unstubAllGlobals();
+    });
+
+    it("steps the sheet aside for the window controls when the sidebar is hidden on a Mac window, and not in full screen or under a system frame", () => {
+      stubWindowMedia(true);
+      const { container, rerender } = render(frameFor(true, 232));
+      const shell = container.querySelector(".shell-frame");
+      const line = container.querySelector(".shell-frame__notch-line");
+      const drawn = () =>
+        selectorsOf(/display: block;/).some((selector) => line?.matches(selector) === true);
+
+      // Windows, Linux and the browser client never carry the Mac window's
+      // mark, and a Mac window drops it for as long as it is in full screen.
+      // One switch, so nothing of the notch is left when it goes.
+      expect([stepped(shell), drawn()]).toEqual([false, false]);
+      document.documentElement.dataset.octantNativeHost = "true";
+      expect([stepped(shell), drawn()]).toEqual([true, true]);
+      delete document.documentElement.dataset.octantNativeHost;
+      expect([stepped(shell), drawn()]).toEqual([false, false]);
+      document.documentElement.dataset.octantNativeHost = "true";
+
+      rerender(frameFor(false, 232));
+      expect([stepped(shell), drawn()]).toEqual([false, false]);
+      // Nor at phone width, where the window has no sheet: the shape is said
+      // only from 681px, and the line is not drawn unless it is.
+      expect(shellStyles.match(/--octant-sheet-shape:/g)).toHaveLength(1);
+      expect(cssRule(".shell-frame__notch-line")).toContain("display: none;");
+    });
+
+    it("draws no notch while the sidebar slides, and draws it once the slide has ended on the rendered width", () => {
+      stubWindowMedia(false);
+      document.documentElement.dataset.octantNativeHost = "true";
+      const { container, rerender } = render(frameFor(false, 232));
+      const shell = container.querySelector(".shell-frame");
+
+      // Hiding, the sheet's edge has to pass the place first.
+      rerender(frameFor(true, 232));
+      expect(shell).toHaveAttribute("data-octant-sidebar-sliding", "true");
+      expect(stepped(shell)).toBe(false);
+      fireEvent.transitionEnd(shell as Element, { propertyName: "--octant-stage-gap-left" });
+      expect(stepped(shell)).toBe(false);
+      fireEvent.transitionEnd(shell as Element, {
+        propertyName: "--octant-rendered-sidebar-width",
+      });
+      expect(stepped(shell)).toBe(true);
+
+      // Showing, it is gone in the same change that lets the edge move.
+      rerender(frameFor(false, 232));
+      expect(shell).toHaveAttribute("data-octant-sidebar-sliding", "true");
+      expect(stepped(shell)).toBe(false);
+    });
+
+    it("keeps the sidebar's grab edge to the sheet's own left edge, under the window row", () => {
+      stubWindowMedia(true);
+      document.documentElement.dataset.octantNativeHost = "true";
+      const { container } = render(frameFor(true, 232, vi.fn()));
+      const handle = container.querySelector(".shell-frame__sidebar-resize");
+      // At the window's full height it was a dead stripe across the row, 3px
+      // from the window buttons, where the sheet no longer has an edge.
+      expect(
+        selectorsOf(/top: var\(--oct-window-row-h\);/).some(
+          (selector) => handle?.matches(selector) === true,
+        ),
+      ).toBe(true);
+    });
   });
 
   it("does not slide when the sidebar's edge is dragged to a new width", () => {
@@ -288,16 +372,16 @@ describe("ShellFrame", () => {
       />,
     );
 
-    const dragTarget = container.querySelector("[data-window-drag-band]");
-    expect(dragTarget).toHaveClass("shell-frame__title-band-drag", "window-drag-region");
+    const dragTarget = container.querySelector("[data-window-row-drag]");
+    expect(dragTarget).toHaveClass("shell-frame__window-row-drag", "window-drag-region");
     expect(container.firstElementChild?.firstElementChild).toBe(dragTarget);
-    expect(cssRule(".shell-frame__title-band-drag")).toContain("display: none;");
-    const band = cssRule('html[data-octant-native-host="true"] .shell-frame__title-band-drag');
-    expect(band).toContain("position: fixed;");
-    expect(band).toContain("top: 0;");
-    expect(band).toContain("left: 0;");
-    expect(band).toContain("right: 0;");
-    expect(band).toContain("height: var(--oct-window-row-h);");
+    expect(cssRule(".shell-frame__window-row-drag")).toContain("display: none;");
+    const layer = cssRule('html[data-octant-native-host="true"] .shell-frame__window-row-drag');
+    expect(layer).toContain("position: fixed;");
+    expect(layer).toContain("top: 0;");
+    expect(layer).toContain("left: 0;");
+    expect(layer).toContain("right: 0;");
+    expect(layer).toContain("height: var(--oct-window-row-h);");
   });
 
   it("moves focus through the window in reading order: its controls, the sidebar, the workspace's actions, the stage", () => {
@@ -361,14 +445,18 @@ describe("ShellFrame", () => {
       "--octant-sidebar-width": "244px",
     });
     expect(shell).not.toHaveAttribute("data-client-frame");
-    expect(shell?.children).toHaveLength(6);
-    expect(shell?.children[0]).toHaveClass("shell-frame__title-band-drag");
+    expect(shell?.children).toHaveLength(7);
+    expect(shell?.children[0]).toHaveClass("shell-frame__window-row-drag");
     // After the drag layer, so each control subtracts itself from it.
     expect(shell?.children[1]).toBe(screen.getByRole("group", { name: "Window controls" }));
     expect(shell?.children[2]).toBe(screen.getByRole("complementary", { name: "Octant sidebar" }));
     expect(shell?.children[3]).toHaveClass("shell-frame__sidebar-resize");
     expect(shell?.children[4]).toBe(screen.getByRole("banner", { name: "Workspace actions" }));
     expect(shell?.children[5]).toHaveClass("workspace-layer");
+    // The line round the notch: drawn only, so no one hears or presses it.
+    expect(shell?.children[6]).toHaveClass("shell-frame__notch-line");
+    expect(shell?.children[6]).toHaveAttribute("aria-hidden", "true");
+    expect(shell?.children[6]).toBeEmptyDOMElement();
     expect(screen.getAllByRole("banner")).toHaveLength(1);
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });
@@ -616,8 +704,9 @@ describe("ShellFrame", () => {
     // The line a grab lights stands on the outline's straight run, not across
     // its round corners, and over the outline rather than under it.
     const line =
-      [...shellStyles.matchAll(/\.shell-frame__sidebar-resize::before \{([^}]*)\}/g)].at(-1)?.[1] ??
-      "";
+      [...shellStyles.matchAll(/\n\s*\.shell-frame__sidebar-resize::before \{([^}]*)\}/g)].at(
+        -1,
+      )?.[1] ?? "";
     expect(line).toContain("top: calc(var(--octant-panel-gap) + var(--oct-radius-md));");
     expect(line).toContain("bottom: calc(var(--octant-panel-gap) + var(--oct-radius-md));");
     const layer = (source: string) => Number(/z-index:\s*(\d+)/.exec(source)?.[1]);

@@ -985,6 +985,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     border-radius: var(--oct-radius-md);
     background: linear-gradient(var(--oct-ground-page), var(--oct-ground-page)) right top /
       calc(100% - var(--oct-ground-under, 0px)) 100% no-repeat;
+    /* The notch too, where the sheet has one: by the one shape the stage is cut
+       by, so the picture cannot show behind the window's controls. */
+    mask: var(--octant-sheet-shape, none);
   }
 }
 
@@ -993,9 +996,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    inside the window, drew that edge through the rows. It runs from every edge of
    the window, and the ground's own colour lies over it at the reading keep
    everywhere but in the sheet: one shadow spread from the sheet's box, whose
-   corners it keeps. Only with the window opaque, with the sidebar open for a
-   start screen, and never where less transparency or more contrast was asked
-   for: there the ground keeps to the sheet. */
+   corners it keeps, and where the sheet steps aside for the window's controls
+   the same colour once in what its shape leaves of that box. Only with the
+   window opaque, with the sidebar open for a start screen, and never where less
+   transparency or more contrast was asked for: there the ground keeps to the
+   sheet. */
 @media (min-width: 681px) and (prefers-reduced-transparency: no-preference) {
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
@@ -1010,6 +1015,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     --oct-ground-under: var(--octant-sheet-left);
     inset: 0;
     border-radius: 0;
+    mask: none;
   }
 
   :where(
@@ -1031,16 +1037,43 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     content: "";
   }
 
+  :where(
+      html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    )
+    .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
+    > .app-backdrop[data-placement="shell"]::before {
+    position: absolute;
+    z-index: 1;
+    inset: var(--octant-panel-gap) var(--octant-sheet-right) var(--octant-panel-gap)
+      var(--octant-sheet-left);
+    border-radius: var(--oct-radius-md);
+    background: color-mix(
+      in srgb,
+      var(--octant-ground-opaque) var(--octant-sidebar-keep),
+      transparent
+    );
+    mask:
+      linear-gradient(currentColor, currentColor) exclude,
+      var(--octant-sheet-shape, linear-gradient(currentColor, currentColor));
+    content: "";
+  }
+
   /* Under Glass that wash would be a second coat on the rail and the list, so
      there the picture itself steps down to the same share at the sheet's left
-     edge and eases in past it. It keeps the sheet's other three edges. */
+     edge and eases in past it. It keeps the sheet's other three edges, and gives
+     up the notch: what little of it a hidden sidebar's rail keeps at that height
+     (about one part in a hundred) is not missed beside the controls. */
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
     .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar
     > .app-backdrop[data-placement="shell"] {
     left: 0;
+    padding-left: var(--octant-sheet-left);
     border-radius: 0 var(--oct-radius-md) var(--oct-radius-md) 0;
+    mask:
+      linear-gradient(currentColor, currentColor) 0 0 / var(--octant-sheet-left) 100% no-repeat,
+      var(--octant-sheet-shape, linear-gradient(currentColor, currentColor));
   }
 
   :where(

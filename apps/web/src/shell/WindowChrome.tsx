@@ -30,7 +30,7 @@ export function WindowChrome(props: WindowChromeProps) {
       className={`window-chrome window-chrome--material-${props.material}`}
     >
       <span aria-hidden="true" className="window-chrome__drag-space" />
-      <div className="window-chrome__trailing window-no-drag" ref={trailing}>
+      <div className="window-chrome__trailing" ref={trailing}>
         <span className="window-chrome__open-in-action" data-octant-project-actions />
         <span className="window-chrome__open-in-action" data-octant-open-in-action />
         {props.isNarrow ? (

@@ -371,8 +371,8 @@ export function ShellFrame(props: ShellFrameProps) {
             {/* First in the shell, so every control after it can subtract itself. */}
             <div
               aria-hidden="true"
-              className="shell-frame__title-band-drag window-drag-region"
-              data-window-drag-band
+              className="shell-frame__window-row-drag window-drag-region"
+              data-window-row-drag
             />
             {props.backdrop}
             {props.welcomeGround}
@@ -422,6 +422,12 @@ export function ShellFrame(props: ShellFrameProps) {
             >
               {props.workspace}
             </div>
+            {/*
+              The line round the notch a hidden sidebar's sheet makes for the
+              window's controls. Always here, and drawn by the stylesheet alone:
+              a Mac window enters and leaves full screen with no render.
+            */}
+            <div aria-hidden="true" className="shell-frame__notch-line" />
             {props.navigatorPanel}
           </>
         )}

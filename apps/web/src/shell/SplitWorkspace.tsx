@@ -820,7 +820,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                     >
                       {navigation.map((entry) => (
                         <div
-                          className="workspace-content-tabs__entry content-tab"
+                          className="workspace-content-tabs__entry content-tab window-no-drag"
                           data-selected={selectedTabIds.has(String(entry.id)) ? "true" : undefined}
                           key={entry.id}
                           onContextMenu={() => setMenuTabId(String(entry.id))}
@@ -890,7 +890,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       ))}
                       {localViews.map((view) => (
                         <div
-                          className="workspace-content-tabs__entry content-tab"
+                          className="workspace-content-tabs__entry content-tab window-no-drag"
                           key={view.key}
                           role="presentation"
                         >
