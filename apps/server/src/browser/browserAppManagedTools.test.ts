@@ -3305,6 +3305,30 @@ describe("enhanced browser control capabilities", () => {
       operation: "navigate",
       url: "https://example.com",
     });
+
+    // Flow recording treats `status` as an unstored read and serializes coordinate clicks back to x/y.
+    expect(flowDecision({ operation: "status" })).toEqual({ kind: "unstored" });
+    const coordClick = parse({
+      operation: "click",
+      x: 120,
+      y: 240,
+      button: "right",
+      clickCount: 2,
+    });
+    expect(coordClick).toBeDefined();
+    if (coordClick !== undefined && coordClick.operation !== "steps") {
+      const serialized = browserToolInputRecord(coordClick);
+      expect(serialized).toEqual({
+        operation: "click",
+        x: 120,
+        y: 240,
+        button: "right",
+        clickCount: 2,
+      });
+      expect(parseBrowserToolInput(JSON.stringify(serialized), { allowProfile: false })).toEqual(
+        coordClick,
+      );
+    }
   });
 
   it("reports browser status with live tabs when open and open:false when closed", async () => {
