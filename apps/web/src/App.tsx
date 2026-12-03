@@ -503,8 +503,6 @@ import {
   resolveDockPresentationWidth,
   resolveTwoColumnDockWidth,
   splitPrimaryMinimum,
-  dockTotalWidth,
-  ENVIRONMENT_STRIP_WIDTH,
   resolveRightUtilityDockSurface,
   type RightUtilityDockResolution,
   type RightUtilityDockSurfaceId,
@@ -550,11 +548,9 @@ import {
 } from "./shell/rightUtilityDockSelection";
 import {
   environmentApart,
-  environmentGivenWay,
-  splitEnvironmentStrip,
+  splitEnvironmentCard,
   withEnvironmentOpen,
-  workspaceHoldsEnvironmentBesideTools,
-} from "./shell/dockEnvironmentStrip";
+} from "./shell/dockEnvironmentCard";
 import { describeUtilityTabs } from "./shell/utilityTabs";
 import { sidebarRowMode, threadDragSurface } from "./shell/threadDragSurface";
 import { deliverComposerThreadDrop } from "./chat/composerThreadDrop";
@@ -1107,13 +1103,6 @@ function LaunchedShell(
   useEffect(() => markInteractionAfterPaint("shell-committed"), []);
   const viewportIsNarrow = useNarrowViewport();
   const isNarrow = props.isNarrow ?? viewportIsNarrow;
-  // Whether the workspace holds the Environment section beside a tool column.
-  // Only the answer is kept, so a window resize renders the shell when it
-  // crosses that width and not on every frame.
-  const [workspaceHoldsEnvironment, setWorkspaceHoldsEnvironment] = useState(true);
-  const noteWorkspaceWidth = useCallback((width: number) => {
-    setWorkspaceHoldsEnvironment(workspaceHoldsEnvironmentBesideTools(width));
-  }, []);
   const nativeHost = props.nativeHost ?? props.hostBridge;
   const controller = useShellController({
     ...(props.shellClient === undefined ? {} : { client: props.shellClient }),
@@ -4414,13 +4403,9 @@ function LaunchedShell(
             new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface)),
           )
         : retained;
-      // Beside the tool columns Environment is a section of its own, never a
-      // tile; the drawer has no section and shows it as any tool.
-      if (isNarrow) return held;
-      // Where the window cannot hold the section and a tool column together,
-      // the section gives way while a tool pane is shown.
-      const apart = environmentApart(held);
-      return workspaceHoldsEnvironment ? apart : environmentGivenWay(apart);
+      // Over the stage Environment is a card of its own, never a tile; the
+      // drawer has no card and shows it as any tool.
+      return isNarrow ? held : environmentApart(held);
     };
     const displayedDockState = displayDockState(dockState);
     const dockSurface = displayedDockState.tabs.find(
@@ -4429,9 +4414,9 @@ function LaunchedShell(
     const dockResolution = resolveDockSurface(dockSurface);
     // The modal dock has room for one tool, so a stored layout is not drawn
     // there and only the focused tool is on screen.
-    // Beside the tool columns the Environment section is on screen whenever its
-    // tab is open, though it is never a tile: left out of the shown tabs, the
-    // section was drawn with nothing in it.
+    // Over the stage the Environment card is on screen whenever its tab is
+    // open, though it is never a tile: left out of the shown tabs, the card
+    // was drawn with nothing in it.
     const dockShownTabIds = isNarrow
       ? shownUtilityTabIds(withoutTileLayout(displayedDockState))
       : [
@@ -4511,7 +4496,6 @@ function LaunchedShell(
     fallbackBottomPanelState,
     isNarrow,
     projectPullRequestReviewOpen,
-    workspaceHoldsEnvironment,
   ]);
   const {
     activeBottomSurface,
@@ -5760,9 +5744,9 @@ function LaunchedShell(
   function minimiseDockTool(tabId: string) {
     changeDockTiles((state) => {
       const next = minimiseUtilityTool(state, tabId);
-      // The card stands in the Environment section, so a tool minimised while
-      // the section is closed opens it: at the foot of an empty dock the card
-      // read as the tool having gone.
+      // The minimised tool's card stands in the Environment card, so a tool
+      // minimised while Environment is closed opens it: at the foot of an empty
+      // dock the card read as the tool having gone.
       return next === state || isNarrow ? next : withEnvironmentOpen(next);
     });
   }
@@ -7297,15 +7281,6 @@ function LaunchedShell(
           bottomActive: activeBottomSurface?.id,
           capsFull: dockCapsFull,
           environmentSection: !isNarrow,
-          ...(!isNarrow &&
-          !workspaceHoldsEnvironment &&
-          splitEnvironmentStrip(displayedDockState).toolTabIds.length > 0
-            ? {
-                environmentGaveWay: {
-                  open: dockState.tabs.some((tab) => tab.surface === "environment"),
-                },
-              }
-            : {}),
         })
       : NO_DOCK_TOOL_BUTTONS,
   );
@@ -8053,14 +8028,18 @@ function LaunchedShell(
     }));
   }
 
-  // Environment is a strip beside the tool columns, so the stored and the
-  // presented widths are the tool columns'; the strip adds its own.
-  const dockSplit = splitEnvironmentStrip(displayedDockState);
+  // Environment is a card over the stage, so the stored and the presented
+  // widths are the tool columns' and the dock is exactly them.
+  const dockSplit = splitEnvironmentCard(displayedDockState);
   const dockEnvironmentOpen = !isNarrow && dockSplit.environmentTabId !== undefined;
+  // The dock takes a column of the stage only for its tools: with nothing but
+  // Environment open, the card floats and the thread keeps the whole sheet.
+  const dockColumnOpen =
+    dockPresentedOpen && !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0);
   const dockToolColumns = dockEnvironmentOpen
     ? (dockSplit.toolLayout?.columns.length ?? 1)
     : dockTileColumns;
-  const dockToolsWidth = resolveDockPresentationWidth({
+  const dockPresentationWidth = resolveDockPresentationWidth({
     storedWidth: contextSidebarWidth,
     widthChosen: dockWidthChosen || previewContextWidth !== undefined,
     tabSurfaces: dockTabs.map((tab) => tab.surface.id),
@@ -8069,13 +8048,9 @@ function LaunchedShell(
   // chooses between the two widths, since it knows the room.
   const dockTwoColumnWidth =
     dockToolColumns >= 2
-      ? dockTotalWidth({
-          toolsWidth: resolveTwoColumnDockWidth({
-            storedWidth: contextSidebarWidth,
-            widthChosen: dockWidthChosen || previewContextWidth !== undefined,
-          }),
-          environmentOpen: dockEnvironmentOpen,
-          toolsShown: true,
+      ? resolveTwoColumnDockWidth({
+          storedWidth: contextSidebarWidth,
+          widthChosen: dockWidthChosen || previewContextWidth !== undefined,
         })
       : undefined;
   // The panes of a split keep 440px each beside the dock; the tool columns
@@ -8083,11 +8058,6 @@ function LaunchedShell(
   const dockSplitPrimaryMinimum = isNarrow
     ? undefined
     : splitPrimaryMinimum(controller.presentedLayout);
-  const dockPresentationWidth = dockTotalWidth({
-    toolsWidth: dockToolsWidth,
-    environmentOpen: dockEnvironmentOpen,
-    toolsShown: dockSplit.toolTabIds.length > 0,
-  });
 
   /** The pages back and forward can return to, by the destination that opens them. */
   function windowPageOpeners(): Partial<Record<WindowPage, () => void>> {
@@ -10435,18 +10405,11 @@ function LaunchedShell(
           }
           sidebarResizable={!isNarrow}
           sidebarWidth={sidebarWidth}
-          onWorkspaceWidth={noteWorkspaceWidth}
           splitPrimaryMinimum={dockSplitPrimaryMinimum}
-          wideContextOpen={!isNarrow && dockPresentedOpen}
-          dockTileColumns={dockPresentedOpen ? dockToolColumns : 1}
-          {...(dockPresentedOpen && dockTwoColumnWidth !== undefined
+          wideContextOpen={!isNarrow && dockColumnOpen}
+          dockTileColumns={dockColumnOpen ? dockToolColumns : 1}
+          {...(dockColumnOpen && dockTwoColumnWidth !== undefined
             ? { contextSidebarTwoColumnWidth: dockTwoColumnWidth }
-            : {})}
-          {...(dockPresentedOpen && dockEnvironmentOpen
-            ? {
-                dockEnvironmentWidth: ENVIRONMENT_STRIP_WIDTH,
-                dockToolsShown: dockSplit.toolTabIds.length > 0,
-              }
             : {})}
           workspace={
             <ThreadNativeSetupProvider services={threadNativeSetupServices}>

@@ -83,7 +83,6 @@ export function ChatThreadEnvironment(props: ChatThreadEnvironmentProps) {
             })}
         open={environmentOpen}
         mode="chat"
-        projectName={project?.name}
         summary={{ identity: projection.identity }}
       >
         <ChatEnvironmentFacts

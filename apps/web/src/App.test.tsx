@@ -6179,10 +6179,50 @@ describe("App", () => {
     const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
     await openQuickDockTool(user, dock, "Environment");
     expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
-    expect(await within(dock).findByRole("region", { name: "Environment details" })).toBeVisible();
+    // The card floats in the shell's own place for it, outside the dock.
+    const card = await screen.findByRole("region", { name: "Environment" });
+    expect(dock.contains(card)).toBe(false);
+    expect(await within(card).findByRole("region", { name: "Environment details" })).toBeVisible();
     expect(shellApi.execute.mock.calls.map(([command]) => command.kind)).not.toContain(
       "set-environment-presentation",
     );
+  });
+
+  it("floats Environment over the stage's top-right corner and gives the thread the sheet's whole width", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await findToolRow();
+    await user.click(bandTool("Environment"));
+    const card = await screen.findByRole("region", { name: "Environment" });
+    // In the shell's own place for it, not in a column of the stage.
+    expect(card.closest(".shell-frame__environment")).not.toBeNull();
+    expect(card.closest(".workspace-layer")).toBeNull();
+    // Alone it takes no column: the stage is one column wide.
+    const shell = document.querySelector(".shell-frame");
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    // A tool opens its own column beside the thread, and the card stays over it.
+    await user.click(bandTool("Files"));
+    await screen.findByRole("region", { name: "Files" });
+    expect(shell).toHaveClass("shell--wide-context-open");
+    expect(screen.getByRole("region", { name: "Environment" })).toBe(card);
+    // A press in the thread leaves it open.
+    await user.click(screen.getByRole("region", { name: "Workspace pane: Controller foundation" }));
+    expect(screen.getByRole("region", { name: "Environment" })).toBe(card);
+    expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
   });
 
   it.each([

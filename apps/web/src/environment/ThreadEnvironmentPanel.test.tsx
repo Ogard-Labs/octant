@@ -28,10 +28,26 @@ describe("the thread environment panel", () => {
     );
     const region = await screen.findByRole("region", { name: "Environment details" });
     expect(region).toHaveAttribute("data-environment-status", "available");
-    expect(screen.getByRole("heading", { name: "Environment" })).toBeVisible();
     expect(screen.getByText("Octant · feature/name · Dirty · 2 servers")).toBeVisible();
     expect(screen.getByText("Checkout facts")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Open Environment" })).not.toBeInTheDocument();
+  });
+
+  it("leaves the name Environment to the card that holds it, with no heading or caption of its own", async () => {
+    render(
+      <>
+        <div data-octant-environment-dock />
+        <ThreadEnvironmentPanel open summary={{ identity, branch: "feature/name" }}>
+          <p>Checkout facts</p>
+        </ThreadEnvironmentPanel>
+      </>,
+    );
+    const region = await screen.findByRole("region", { name: "Environment details" });
+    expect(within(region).queryByRole("heading", { name: "Environment" })).toBeNull();
+    expect(within(region).queryByRole("button", { name: "Environment" })).toBeNull();
+    expect(within(region).queryByText("Environment")).toBeNull();
+    // The checkout's rows are still there.
+    expect(within(region).getByText("Octant")).toBeVisible();
   });
 
   it("moves into a dock host that mounts after the panel opened", async () => {

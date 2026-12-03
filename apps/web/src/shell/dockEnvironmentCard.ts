@@ -1,5 +1,3 @@
-import { MIN_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
-import { ENVIRONMENT_STRIP_WIDTH, NARROW_PRIMARY_MIN } from "./rightUtilityDockModel";
 import type {
   DockTileColumn,
   DockTileLayout,
@@ -7,10 +5,10 @@ import type {
 } from "./rightUtilityDockSelection";
 
 /**
- * How the dock divides between the Environment strip and the tool columns.
- * Environment is a thin, static strip of its own; every other shown tool is in
- * the tile layout beside it. Pure, so the width model, the surface and the
- * resize handle read one answer.
+ * How the dock divides between the Environment card and the tool columns.
+ * Environment is a card of its own over the stage; every other shown tool is in
+ * the tile layout. Pure, so the width model, the surface and the resize handle
+ * read one answer.
  */
 export interface DockEnvironmentSplit {
   /** The open Environment tab, absent when Environment is not open. */
@@ -23,7 +21,7 @@ export interface DockEnvironmentSplit {
   readonly columnOrigins: ReadonlyArray<number>;
 }
 
-export function splitEnvironmentStrip(state: ThreadUtilityDockState): DockEnvironmentSplit {
+export function splitEnvironmentCard(state: ThreadUtilityDockState): DockEnvironmentSplit {
   const environmentTabId = state.tabs.find((tab) => tab.surface === "environment")?.id;
   if (environmentTabId === undefined) return layoutOf(state, undefined);
   return { environmentTabId, ...layoutOf(state, environmentTabId) };
@@ -60,7 +58,7 @@ function layoutOf(
   const isTool = (id: string) =>
     id !== environmentTabId && !minimised.has(id) && state.tabs.some((tab) => tab.id === id);
   // Environment in front with a tool open behind it: the tool stays on screen,
-  // because the strip never takes the tool's place.
+  // because the card never takes the tool's place.
   const shown =
     state.active !== undefined && isTool(state.active)
       ? state.active
@@ -80,8 +78,8 @@ function layoutOf(
  * in the layout and never the tool in front while another tool is shown. As a
  * tile it counted toward the caps, made a second column out of one tool
  * (Environment | Browser), and was the tile a press replaced, which took the
- * section off screen while its tab stayed open. Tile changes are made on this
- * state, so no placement, cap or replacement can reach the section.
+ * card off screen while its tab stayed open. Tile changes are made on this
+ * state, so no placement, cap or replacement can reach the card.
  */
 export function environmentApart(state: ThreadUtilityDockState): ThreadUtilityDockState {
   const environmentId = state.tabs.find((tab) => tab.surface === "environment")?.id;
@@ -108,7 +106,7 @@ export function environmentApart(state: ThreadUtilityDockState): ThreadUtilityDo
 }
 
 /**
- * Opens the Environment section and changes nothing else: the tools shown, the
+ * Opens the Environment card and changes nothing else: the tools shown, the
  * tool in front and every tile stay as they are.
  */
 export function withEnvironmentOpen(state: ThreadUtilityDockState): ThreadUtilityDockState {
@@ -163,33 +161,4 @@ export function storedTileShares(
       return at === -1 ? tile.share : (toolShares[at] ?? 0) * kept;
     }),
   };
-}
-
-/**
- * The narrowest workspace that holds the thread at its least (360px), the
- * Environment section and one tool column at its least (280px) side by side.
- */
-export const ENVIRONMENT_BESIDE_TOOLS_MIN_WORKSPACE =
-  NARROW_PRIMARY_MIN + ENVIRONMENT_STRIP_WIDTH + MIN_CONTEXT_SIDEBAR_WIDTH;
-
-/** Whether a workspace this wide holds the Environment section beside a tool column. */
-export function workspaceHoldsEnvironmentBesideTools(workspaceWidth: number): boolean {
-  return workspaceWidth >= ENVIRONMENT_BESIDE_TOOLS_MIN_WORKSPACE;
-}
-
-/**
- * What the dock draws in a workspace too narrow for the section and a tool
- * column together: while a tool pane is shown the section gives way, so the
- * state is returned without it. Its tab stays in the stored state, so the
- * section is back when the last pane leaves the view or the window widens.
- * Without this the dock kept both at their minimums and ran past the window's
- * edge: at 1100px with the sidebar open it ended 112px outside, with the top
- * pane's Close under the window's own toggles. Takes a state Environment is
- * already apart in (`environmentApart`).
- */
-export function environmentGivenWay(state: ThreadUtilityDockState): ThreadUtilityDockState {
-  const split = splitEnvironmentStrip(state);
-  if (split.environmentTabId === undefined || split.toolTabIds.length === 0) return state;
-  const { environmentTabId } = split;
-  return { ...state, tabs: state.tabs.filter((tab) => tab.id !== environmentTabId) };
 }

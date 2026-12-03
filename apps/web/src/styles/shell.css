@@ -432,6 +432,26 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
   app-region: no-drag;
 }
 
+/* Where the Environment card floats: over the stage's top-right corner, 10px
+   inside the sheet's right edge and 8px under its top row, as tall as its
+   content down to 12px above the sheet's foot (the card's body scrolls past
+   that). It stands outside the stage's grid, so the thread keeps the sheet's
+   whole width whether the card is open or not, and above the stage's panes but
+   under every menu, popover and dialog, which stand on the popup layer. Only
+   the card takes presses; the rest of its place is the stage's. */
+.shell-frame > .shell-frame__environment {
+  position: absolute;
+  z-index: var(--oct-z-sticky);
+  top: calc(var(--oct-window-row-h) + var(--oct-space-2));
+  right: calc(var(--octant-sheet-right, 0px) + 10px);
+  display: flex;
+  max-height: calc(
+    100% - var(--oct-window-row-h) - var(--oct-space-2) - var(--octant-panel-gap, 0px) - 12px
+  );
+  flex-direction: column;
+  pointer-events: none;
+}
+
 /* The chrome, the open surface's actions at the sheet's corner, shares the
    sheet's top row with the drag layer, the pane header, and whatever the
    workspace column paints under it; its controls explicitly opt out of dragging
@@ -2902,8 +2922,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   /* Tool tiles are panes of their own (see dock.css). Before any tool is
      open the dock shows its overview cards, and those sit on one pane. */
-  .shell-frame
-    .right-utility-dock:not(:has(.dock-tiles)):not([data-dock-environment="true"])::before {
+  .shell-frame .right-utility-dock:not(:has(.dock-tiles))::before {
     position: absolute;
     z-index: -1;
     inset: 0;
@@ -2917,8 +2936,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      with the one above or beside it: that edge is the other pane's bottom or
      right, which draws nothing. An edge of the sheet is the outline's. A border
      rather than a shadow, so forced colours keeps it. */
-  .shell-frame
-    .right-utility-dock:not(:has(.dock-tiles)):not([data-dock-environment="true"])::after {
+  .shell-frame .right-utility-dock:not(:has(.dock-tiles))::after {
     position: absolute;
     z-index: 4;
     inset: 0;

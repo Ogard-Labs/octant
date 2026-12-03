@@ -9,11 +9,7 @@ import {
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MIN_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
-import {
-  ENVIRONMENT_STRIP_WIDTH,
-  threadBoxMinimum,
-  WORKBENCH_DOCK_WIDTH,
-} from "./rightUtilityDockModel";
+import { threadBoxMinimum, WIDE_PRIMARY_MIN, WORKBENCH_DOCK_WIDTH } from "./rightUtilityDockModel";
 import { ShellFrame } from "./ShellFrame";
 
 // Comments are stripped before matching: `cssRule` reads a rule's prelude as
@@ -57,17 +53,19 @@ function squash(css: string): string {
 describe("the line the thread header's tool row stands on", () => {
   it("is the thread box's minimum, worked out in the stylesheet as the dock model works it out", () => {
     const layer = rootRule(".workspace-layer");
-    // threadBoxMinimum: the thread's minimum and the section at most, what a
-    // tool region at its asked width leaves, and the thread's own minimum.
+    // threadBoxMinimum: the thread's minimum at most, what a tool region at
+    // its asked width leaves, and the thread's own minimum. Environment floats
+    // over the stage and adds nothing to it.
     expect(layer).toContain(
       squash(
-        "--octant-thread-box-min: min( calc(var(--octant-wide-primary-min) + var(--octant-env-strip-width, 300px)), max( " +
+        "--octant-thread-box-min: min( var(--octant-wide-primary-min), max( " +
           `calc(var(--octant-workspace-width, 100%) - ${WORKBENCH_DOCK_WIDTH}px), max( ` +
           "var(--octant-narrow-primary-min), min( var(--octant-wide-primary-min), " +
           `calc(var(--octant-workspace-width, 100%) - ${MIN_CONTEXT_SIDEBAR_WIDTH}px) ) ) ) );`,
       ),
     );
-    expect(threadBoxMinimum(1464, 1800)).toBe(1464 - WORKBENCH_DOCK_WIDTH);
+    expect(threadBoxMinimum(1464, 1800)).toBe(WIDE_PRIMARY_MIN);
+    expect(1464 - WORKBENCH_DOCK_WIDTH).toBeGreaterThan(WIDE_PRIMARY_MIN);
   });
 
   it("ends the header's lead on that line while the row stands in it, measured from the pane's edge, with the row 8px in", () => {
@@ -94,10 +92,10 @@ describe("the line the thread header's tool row stands on", () => {
     );
   });
 
-  it("keeps the tool region out of the thread box's minimum, with Environment open or closed", () => {
+  it("keeps the tool region out of the thread's minimum, with Environment open or closed", () => {
     expect(rootRule(".workspace-layer")).toContain(
       squash(
-        "--octant-dock-thread-keep: max( var(--octant-wide-primary-min), calc(var(--octant-thread-box-min) - var(--octant-dock-env-width, 0px)), var(--octant-split-primary-min, 0px) );",
+        "--octant-dock-thread-keep: max( var(--octant-wide-primary-min), var(--octant-split-primary-min, 0px) );",
       ),
     );
     const one = rootRule(".workspace-layer--wide-context-open");
@@ -105,10 +103,10 @@ describe("the line the thread header's tool row stands on", () => {
     expect(one).toContain(squash("calc(100% - var(--octant-dock-thread-keep))"));
     expect(two).toContain(squash("calc(100% - var(--octant-dock-thread-keep))"));
     expect(two).toContain(
-      squash(
-        "--octant-dock-tool-room: calc( 100% - var(--octant-dock-thread-keep) - var(--octant-dock-env-width, 0px) );",
-      ),
+      squash("--octant-dock-tool-room: calc( 100% - var(--octant-dock-thread-keep) );"),
     );
+    // Environment takes no width from either grid.
+    expect(one + two).not.toContain("--octant-dock-env-width");
   });
 
   it("lets the thread give before the sidebar, so opening Environment beside a tool does not move the thread", () => {
@@ -162,7 +160,7 @@ describe("the line the thread header's tool row stands on", () => {
     expect(frame(undefined)).not.toContain("--octant-split-primary-min");
   });
 
-  it("publishes the Environment section's width to the stylesheet whether or not it is open", () => {
+  it("publishes no width for Environment, which takes none from the thread, open or closed", () => {
     const { container } = render(
       <ShellFrame
         chrome={<header>Chrome</header>}
@@ -177,9 +175,43 @@ describe("the line the thread header's tool row stands on", () => {
         workspace={<main>Workspace</main>}
       />,
     );
-    expect(container.firstElementChild?.getAttribute("style")).toContain(
-      `--octant-env-strip-width: ${ENVIRONMENT_STRIP_WIDTH}px`,
+    const frame = container.firstElementChild;
+    expect(frame?.getAttribute("style")).not.toMatch(/env/);
+    expect(frame?.getAttribute("style")).not.toContain("--octant-context-sidebar-min");
+    expect(frame).not.toHaveAttribute("data-thread-environment");
+  });
+
+  it("floats Environment over the stage's top-right corner and gives the thread the sheet's whole width", () => {
+    const { container } = render(
+      <ShellFrame
+        chrome={<header>Chrome</header>}
+        contextSidebarWidth={420}
+        material="opaque"
+        onCommitSidebarWidth={vi.fn()}
+        onPreviewSidebarWidth={vi.fn()}
+        sidebar={<aside>Sidebar</aside>}
+        sidebarResizable={false}
+        sidebarWidth={232}
+        wideContextOpen={false}
+        workspace={<main>Workspace</main>}
+      />,
     );
+    // The card's place belongs to the shell, beside the stage and not in a column of it.
+    const host = container.querySelector(".shell-frame__environment");
+    expect(host).not.toBeNull();
+    expect(host?.parentElement).toBe(container.firstElementChild);
+    expect(host?.closest(".workspace-layer")).toBeNull();
+    const place = squash(cssRule(".shell-frame > .shell-frame__environment"));
+    expect(place).toContain("position:absolute;");
+    // 10px inside the sheet's right edge, 8px under its top row.
+    expect(place).toContain("right:calc(var(--octant-sheet-right,0px)+10px);");
+    expect(place).toContain("top:calc(var(--oct-window-row-h)+var(--oct-space-2));");
+    // As tall as its content, down to 12px above the sheet's foot.
+    expect(place).toContain(
+      "max-height:calc(100%-var(--oct-window-row-h)-var(--oct-space-2)-var(--octant-panel-gap,0px)-12px);",
+    );
+    expect(place).toContain("z-index:var(--oct-z-sticky);");
+    expect(place).toContain("pointer-events:none;");
   });
 });
 
@@ -478,7 +510,7 @@ describe("ShellFrame", () => {
       "--octant-sidebar-width": "244px",
     });
     expect(shell).not.toHaveAttribute("data-client-frame");
-    expect(shell?.children).toHaveLength(7);
+    expect(shell?.children).toHaveLength(8);
     expect(shell?.children[0]).toHaveClass("shell-frame__window-row-drag");
     // After the drag layer, so each control subtracts itself from it.
     expect(shell?.children[1]).toBe(screen.getByRole("group", { name: "Window controls" }));
@@ -490,6 +522,8 @@ describe("ShellFrame", () => {
     expect(shell?.children[6]).toHaveClass("shell-frame__notch-line");
     expect(shell?.children[6]).toHaveAttribute("aria-hidden", "true");
     expect(shell?.children[6]).toBeEmptyDOMElement();
+    // The card's place stands after the stage, so the card follows it in the keyboard's order.
+    expect(shell?.children[7]).toHaveClass("shell-frame__environment");
     expect(screen.getAllByRole("banner")).toHaveLength(1);
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });

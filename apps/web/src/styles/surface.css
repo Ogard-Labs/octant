@@ -977,24 +977,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));
 }
 
-/* The Environment section beside a thread is the thread's own surface
-   continued, not a tool, so under a ground that runs behind everything it lets
-   the ground through as faintly as the sidebar does: the pane colour at the
-   sidebar's keep, which is whole under reduced transparency and increased
-   contrast (v7, maintainer decision 2026-11-28). It is set on the section
-   itself and its fill declared again there: set on the dock, it reached the
-   tool tiles beside it through the dock's own pane fill. Tool tiles stay
-   solid. */
-.shell--app-backdrop.shell-frame .right-utility-dock[data-dock-environment="true"] .dock-env-strip {
-  --octant-panel-surface: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--octant-workspace) 98%, var(--octant-text-primary))
-      var(--octant-sidebar-keep),
-    transparent
-  );
-  --octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));
-}
-
 /* A lone tool beside a start screen has no pane under it (the stage's fill is
    cleared above), so the dock lays the same solid fill under its tiles. */
 @media (min-width: 681px) {

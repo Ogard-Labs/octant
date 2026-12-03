@@ -532,9 +532,6 @@ describe("window glass", () => {
     expect(surface).not.toMatch(/--octant-start-pane-(fill|veil)/);
     const dock = read("styles/dock.css");
     expect(dock).toMatch(/\.dock-tile \{[^}]*background: var\(--octant-pane-fill\);/);
-    expect(dock).toMatch(
-      /\.dock-env-strip \{[^}]*background: var\(--octant-pane-fill, var\(--oct-bg\)\);/,
-    );
     expect(read("styles/shell.css")).toMatch(
       /\.bottom-utility-panel \{[^}]*background: var\(--octant-pane-fill\);/,
     );
@@ -792,28 +789,25 @@ describe("the ground behind a thread and Home", () => {
     expect(selector).not.toContain(".workspace-pane");
   });
 
-  it("lets the ground through the Environment panel as faintly as through the sidebar, and keeps tool tiles solid", () => {
+  it("draws the Environment card as a float over the stage, never as a pane that lets the ground through", () => {
     const surface = flat(read("styles/surface.css"));
-    const strip =
-      /\.shell--app-backdrop\.shell-frame \.right-utility-dock\[data-dock-environment="true"\] \.dock-env-strip \{([^}]*)\}/.exec(
-        surface,
-      )?.[1] ?? "";
-    expect(strip).toContain(
-      "--octant-panel-surface: color-mix( in srgb, color-mix(in srgb, var(--octant-workspace) 98%, var(--octant-text-primary)) var(--octant-sidebar-keep), transparent );",
+    expect(surface).not.toContain("dock-env-strip");
+    expect(surface).not.toMatch(/\.floating-environment[^{]*\{[^}]*--octant-panel-surface/);
+    // It joins the float recipe, so the frosted fill, the dense float under
+    // reduced transparency and increased contrast, and the system's own
+    // fallback all reach it as they reach a menu.
+    const components = flat(read("styles/components.css"));
+    expect(components).toMatch(
+      /\.thread-info__panel, \.floating-environment, [^{]*\{ background: var\(--octant-float-glass\);/,
     );
-    // Its fill is declared again on the section, so the colour stops there.
-    expect(strip).toContain(
-      "--octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));",
-    );
-    expect(strip).not.toMatch(/backdrop-filter/);
-    // Nothing sets a see-through colour on the dock itself, whose own pane
-    // fill the tool tiles beside the section read.
-    expect(surface).not.toMatch(
-      /\.right-utility-dock\[data-dock-environment="true"\] \{[^}]*--octant-panel-surface/,
-    );
-    // The sidebar's keep is whole under reduced transparency and increased contrast.
-    expect(read("styles/shell.css")).toMatch(
-      /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.shell, \.shell\[data-octant-sidebar-vibrancy\]\) \{[^}]*--octant-sidebar-keep: 100%;/,
+    // Every list that names the thread's info panel as a float names the card
+    // after it: the glass, the three fallbacks (reduced transparency, increased
+    // contrast, the system's setting), the forced-colours edge and the strong
+    // border.
+    const lists = components.match(/\.thread-info__panel, /g) ?? [];
+    expect(lists.length).toBeGreaterThanOrEqual(7);
+    expect(components.match(/\.thread-info__panel, \.floating-environment, /g) ?? []).toHaveLength(
+      lists.length,
     );
     // A tile in the dock keeps the solid pane fill.
     expect(read("styles/dock.css")).toMatch(

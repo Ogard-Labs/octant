@@ -1022,18 +1022,17 @@ strong {
   overflow: hidden;
 }
 
-/* The narrowest the thread box (the thread and its Environment section, open
-   or not) gets in this workspace, whatever stands in the tool region:
-   threadBoxMinimum. It is the thread's own minimum, or what a tool region at
-   its asked width (640px) leaves where that is more, up to the thread's
-   minimum and the section together. The tool region takes only the room past
-   it, and the thread header's tool row ends on it (see .workspace-pane__lead),
-   so opening or closing Environment or a tool, stacking one, or a second
-   column never moves the row. The shell publishes the workspace's width; in
-   the grid's own template the fallback is the same number. */
+/* The narrowest the thread box gets in this workspace, whatever stands in the
+   tool region: threadBoxMinimum. It is the thread's own minimum, or what a tool
+   region at its asked width (640px) leaves where that is less. The tool region
+   takes only the room past it, and the thread header's tool row ends on it (see
+   .workspace-pane__lead), so opening or closing a tool, stacking one, or a
+   second column never moves the row. Environment floats and adds nothing. The
+   shell publishes the workspace's width; in the grid's own template the
+   fallback is the same number. */
 .workspace-layer {
   --octant-thread-box-min: min(
-    calc(var(--octant-wide-primary-min) + var(--octant-env-strip-width, 300px)),
+    var(--octant-wide-primary-min),
     max(
       calc(var(--octant-workspace-width, 100%) - 640px),
       max(
@@ -1042,14 +1041,11 @@ strong {
       )
     )
   );
-  /* What the thread column keeps beside the dock: its minimum, whatever more
-     the thread box's minimum asks of it once the open section's width is
-     taken off, and in a split 440px for each pane side by side
-     (splitPrimaryMinimum), so the tool region gives before a pane's header
-     loses its tool buttons. */
+  /* What the thread column keeps beside the dock: its minimum, and in a split
+     440px for each pane side by side (splitPrimaryMinimum), so the tool region
+     gives before a pane's header loses its tool buttons. */
   --octant-dock-thread-keep: max(
     var(--octant-wide-primary-min),
-    calc(var(--octant-thread-box-min) - var(--octant-dock-env-width, 0px)),
     var(--octant-split-primary-min, 0px)
   );
 }
@@ -1083,9 +1079,7 @@ strong {
    minimum or moves Environment. dockWidthCeiling stops the handle at the same
    room. */
 .workspace-layer--wide-context-open[data-dock-tile-columns="2"] {
-  --octant-dock-tool-room: calc(
-    100% - var(--octant-dock-thread-keep) - var(--octant-dock-env-width, 0px)
-  );
+  --octant-dock-tool-room: calc(100% - var(--octant-dock-thread-keep));
   grid-template-columns:
     minmax(
       max(
@@ -1100,10 +1094,7 @@ strong {
         calc(100% - var(--octant-dock-thread-keep)),
         var(--octant-context-two-column-width, var(--octant-context-sidebar-width, 360px)),
         max(
-          min(
-            var(--octant-context-sidebar-width, 360px),
-            calc(50% + var(--octant-dock-env-width, 0px))
-          ),
+          min(var(--octant-context-sidebar-width, 360px), 50%),
           calc((var(--octant-dock-tool-room) - 567px) * 9999)
         )
       )
@@ -1135,7 +1126,7 @@ strong {
          one column never past half the workspace. The handle stops there too. */ min(
         var(--octant-context-sidebar-width, 360px),
         calc(100% - var(--octant-dock-thread-keep)),
-        calc(50% + var(--octant-dock-env-width, 0px))
+        50%
       )
     );
 }
@@ -1395,33 +1386,6 @@ strong {
 }
 .shell--wide-context-open .workspace-pane__header {
   margin-right: 0;
-}
-
-/* One pane and its Environment section are one box under one header. The
-   section stands beside the pane and its list starts under the sheet's top row,
-   so the pane's header runs on over it: the tool buttons at its end stand above the section,
-   and stay where they are when the section opens or closes. With nothing after
-   the section the box ends at the window's edge, where the window's own
-   controls are, and the header stops before them as it does with no dock at
-   all. A split keeps every header inside its own pane: the section shows the
-   focused pane's thread, which need not be the pane it stands beside. */
-.shell[data-thread-environment] .workspace-root > .workspace-pane > .workspace-pane__header {
-  margin-right: calc(-1 * var(--octant-dock-env-width, 0px));
-}
-.shell[data-thread-environment="alone"]
-  .workspace-root
-  > .workspace-pane
-  > .workspace-pane__header {
-  margin-right: calc(
-    var(--octant-window-chrome-reserved-width, 148px) - var(--octant-dock-env-width, 0px)
-  );
-}
-/* The pane's column clips what it holds; in this one state its header is let
-   out sideways over the section, and nothing is let out up or down. */
-.shell[data-thread-environment]
-  :is(.primary-workspace-layer, .workspace):not(:has(.workspace-split)) {
-  overflow-x: visible;
-  overflow-y: clip;
 }
 
 /* The header's lead: the title, the free run that moves the window, and the

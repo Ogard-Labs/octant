@@ -8,11 +8,10 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   RIGHT_UTILITY_DOCK_SURFACES,
-  dockTotalWidth,
   dockWidthCeiling,
   COMPACT_DOCK_WIDTH,
   dockColumnIsFixed,
-  ENVIRONMENT_STRIP_WIDTH,
+  ENVIRONMENT_CARD_WIDTH,
   FLEXIBLE_DOCK_MIN_WIDTH,
   flexibleDockMinimum,
   resolveDockPresentationWidth,
@@ -158,39 +157,24 @@ describe("how wide the right utility dock is", () => {
     // own handle, so an offered place is never drawn stacked.
     expect(TILED_DOCK_MIN_WIDTH).toBeGreaterThanOrEqual(2 * DOCK_COLUMN_MIN_WIDTH + 7);
     expect(TILED_DOCK_MIN_WIDTH).toBeLessThan(600);
-    // A 1920px screen with the sidebar and Environment open: 1576px of
-    // workspace leaves 716px of tool room, under the 960px the dock asks for
-    // and over the two columns' floor.
-    const room = dockWidthCeiling(1576, {
-      reservedWidth: ENVIRONMENT_STRIP_WIDTH,
-      tileColumns: 2,
-      viewportWidth: 1920,
-    });
+    // A 1920px screen with the sidebar open: 1276px of workspace leaves 716px
+    // of tool room, under the 960px the dock asks for and over the two
+    // columns' floor. Environment floats over the stage and takes none of it.
+    const room = dockWidthCeiling(1276, { tileColumns: 2, viewportWidth: 1920 });
     expect(room).toBe(716);
     expect(room).toBeLessThan(TILED_DOCK_WIDTH);
     expect(room).toBeGreaterThanOrEqual(TILED_DOCK_MIN_WIDTH);
   });
 });
 
-describe("how wide the whole dock is around the Environment strip", () => {
-  it("is exactly the strip while only Environment is open", () => {
-    expect(dockTotalWidth({ toolsWidth: 640, environmentOpen: true, toolsShown: false })).toBe(
-      ENVIRONMENT_STRIP_WIDTH,
+describe("the Environment card's width", () => {
+  it("is 308px, and the dock reserves none of it", () => {
+    expect(ENVIRONMENT_CARD_WIDTH).toBe(308);
+    // The dock's room is the workspace less the thread's minimum, with or
+    // without a card over the stage.
+    expect(dockWidthCeiling(1268, { tileColumns: 2, viewportWidth: 1400 })).toBe(
+      1268 - WIDE_PRIMARY_MIN,
     );
-  });
-
-  it("adds the tool columns to the strip without changing the strip", () => {
-    expect(dockTotalWidth({ toolsWidth: 640, environmentOpen: true, toolsShown: true })).toBe(
-      ENVIRONMENT_STRIP_WIDTH + 640,
-    );
-  });
-
-  it("is only the tool columns while Environment is closed", () => {
-    expect(dockTotalWidth({ toolsWidth: 640, environmentOpen: false, toolsShown: true })).toBe(640);
-  });
-
-  it("keeps the strip at 300px", () => {
-    expect(ENVIRONMENT_STRIP_WIDTH).toBe(300);
   });
 });
 
@@ -204,17 +188,12 @@ describe("how wide the right utility dock may get", () => {
     expect(dockWidthCeiling(400)).toBe(MIN_CONTEXT_SIDEBAR_WIDTH);
   });
 
-  it("leaves the thread's minimum and Environment out of what the tool columns may take", () => {
-    const options = { tileColumns: 2, viewportWidth: 1400 };
-    // With Environment closed the thread box still keeps its own minimum.
-    expect(dockWidthCeiling(1268, options)).toBe(1268 - threadBoxMinimum(1268, 1400));
-    expect(dockWidthCeiling(1268, { ...options, reservedWidth: ENVIRONMENT_STRIP_WIDTH })).toBe(
-      1268 - ENVIRONMENT_STRIP_WIDTH - WIDE_PRIMARY_MIN,
+  it("leaves the thread's minimum out of what the tool columns may take", () => {
+    expect(dockWidthCeiling(1268, { tileColumns: 2, viewportWidth: 1400 })).toBe(
+      1268 - WIDE_PRIMARY_MIN,
     );
-    // One column beside Environment: the same room, and never past half.
-    expect(
-      dockWidthCeiling(1268, { viewportWidth: 1600, reservedWidth: ENVIRONMENT_STRIP_WIDTH }),
-    ).toBe(408);
+    // One column: the same room, and never past half.
+    expect(dockWidthCeiling(1268, { viewportWidth: 1600 })).toBe(634);
   });
 
   it("does not guess before the workspace has been measured", () => {
@@ -526,8 +505,8 @@ describe("how wide the dock may get with two columns of tools", () => {
   it("keeps half of the workspace for one column where the thread's minimum leaves it", () => {
     expect(dockWidthCeiling(840, { tileColumns: 1, viewportWidth: 1100 })).toBe(280);
     expect(dockWidthCeiling(1180, { tileColumns: 1, viewportWidth: 1440 })).toBe(590);
-    // From here up the thread box's minimum, not half the workspace, is the stop.
-    expect(dockWidthCeiling(1468, { tileColumns: 1, viewportWidth: 1728 })).toBe(640);
+    // From here up half the workspace is the stop.
+    expect(dockWidthCeiling(1468, { tileColumns: 1, viewportWidth: 1728 })).toBe(734);
     expect(dockWidthCeiling(2068, { tileColumns: 1, viewportWidth: 2400 })).toBe(
       Math.min(MAX_CONTEXT_SIDEBAR_WIDTH, 1034),
     );
@@ -538,9 +517,11 @@ describe("how wide the dock may get with two columns of tools", () => {
     // A second column never asks the thread for less than one column does.
     expect(dockWidthCeiling(840, { tileColumns: 2, viewportWidth: 1100 })).toBe(280);
     expect(dockWidthCeiling(1180, { tileColumns: 2, viewportWidth: 1440 })).toBe(620);
-    expect(dockWidthCeiling(1468, { tileColumns: 2, viewportWidth: 1728 })).toBe(640);
+    expect(dockWidthCeiling(1468, { tileColumns: 2, viewportWidth: 1728 })).toBe(
+      Math.min(MAX_CONTEXT_SIDEBAR_WIDTH, 1468 - WIDE_PRIMARY_MIN),
+    );
     expect(dockWidthCeiling(2068, { tileColumns: 2, viewportWidth: 2400 })).toBe(
-      Math.min(MAX_CONTEXT_SIDEBAR_WIDTH, 2068 - WIDE_PRIMARY_MIN - ENVIRONMENT_STRIP_WIDTH),
+      Math.min(MAX_CONTEXT_SIDEBAR_WIDTH, 2068 - WIDE_PRIMARY_MIN),
     );
   });
 
@@ -550,15 +531,15 @@ describe("how wide the dock may get with two columns of tools", () => {
 });
 
 describe("the narrowest the thread box gets", () => {
-  // The thread header's tool row ends on this line, so it is the one number
-  // every dock state has to respect for the row to stay where it is.
-  it("is the thread's minimum and the Environment section where a 640px tool region fits beside them", () => {
-    expect(threadBoxMinimum(1500, 1836)).toBe(WIDE_PRIMARY_MIN + ENVIRONMENT_STRIP_WIDTH);
-    expect(threadBoxMinimum(2068, 2400)).toBe(860);
+  // The thread header's lead ends on this line, so it is the one number every
+  // dock state has to respect for the header to stay where it is.
+  it("is the thread's own minimum where a 640px tool region fits beside it", () => {
+    expect(threadBoxMinimum(1500, 1836)).toBe(WIDE_PRIMARY_MIN);
+    expect(threadBoxMinimum(2068, 2400)).toBe(WIDE_PRIMARY_MIN);
   });
 
-  it("is what a 640px tool region leaves in a workspace between 1200px and 1500px", () => {
-    expect(threadBoxMinimum(1464, 1800)).toBe(824);
+  it("is the thread's minimum in a workspace between 1200px and 1500px too", () => {
+    expect(threadBoxMinimum(1464, 1800)).toBe(WIDE_PRIMARY_MIN);
     expect(threadBoxMinimum(1200, 1536)).toBe(WIDE_PRIMARY_MIN);
   });
 
@@ -568,25 +549,6 @@ describe("the narrowest the thread box gets", () => {
     expect(threadBoxMinimum(600, 1100)).toBe(360);
     // Under 1100px the thread's minimum is the smaller one.
     expect(threadBoxMinimum(900, 1000)).toBe(360);
-  });
-
-  it("leaves the tool region the same room whether Environment is open or closed where the window holds both", () => {
-    for (const [workspace, viewport] of [
-      [1464, 1800],
-      [2068, 2400],
-    ] as const) {
-      for (const tileColumns of [1, 2]) {
-        const closed = dockWidthCeiling(workspace, { tileColumns, viewportWidth: viewport });
-        const open = dockWidthCeiling(workspace, {
-          tileColumns,
-          viewportWidth: viewport,
-          reservedWidth: ENVIRONMENT_STRIP_WIDTH,
-        });
-        // The thread box (thread plus section) never goes under its minimum.
-        expect(workspace - closed).toBeGreaterThanOrEqual(threadBoxMinimum(workspace, viewport));
-        expect(workspace - open).toBeGreaterThanOrEqual(threadBoxMinimum(workspace, viewport));
-      }
-    }
   });
 });
 
@@ -635,16 +597,12 @@ describe("what the panes of a split keep beside the dock", () => {
   });
 
   it("makes the tool columns give first, so two threads keep their tool buttons at 1800px", () => {
-    // 1464px of workspace: one pane leaves the tools 640px, two leave 577px.
-    expect(dockWidthCeiling(1464, { viewportWidth: 1800 })).toBe(640);
+    // 1464px of workspace: one pane leaves the tools half of it, two leave 577px.
+    expect(dockWidthCeiling(1464, { viewportWidth: 1800 })).toBe(732);
     expect(dockWidthCeiling(1464, { viewportWidth: 1800, primaryMinimum: 887 })).toBe(577);
     // Never under the tool column's own minimum: then the panes give.
-    expect(
-      dockWidthCeiling(1464, {
-        viewportWidth: 1800,
-        primaryMinimum: 887,
-        reservedWidth: ENVIRONMENT_STRIP_WIDTH,
-      }),
-    ).toBe(MIN_CONTEXT_SIDEBAR_WIDTH);
+    expect(dockWidthCeiling(1464, { viewportWidth: 1800, primaryMinimum: 1300 })).toBe(
+      MIN_CONTEXT_SIDEBAR_WIDTH,
+    );
   });
 });

@@ -8,12 +8,8 @@ import {
 } from "@octant/contracts/shell";
 import type { SidebarVibrancyMode, ThemeSettings, ThemeTypography } from "@octant/contracts/theme";
 import type { ResolvedSidebarMaterial } from "./hostBridge";
-import {
-  MIN_CONTEXT_SIDEBAR_WIDTH,
-  type TranscriptTextSize,
-  type TranscriptWidth,
-} from "@octant/contracts/shell";
-import { ENVIRONMENT_STRIP_WIDTH } from "./rightUtilityDockModel";
+import type { TranscriptTextSize, TranscriptWidth } from "@octant/contracts/shell";
+import { setEnvironmentCardHost } from "./environmentCardHost";
 import { ShellResizeHandle } from "./ShellResizeHandle";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
@@ -37,12 +33,6 @@ export interface ShellFrameProps {
    * is hidden the edge stays grabbable wherever the sidebar can be resized.
    */
   readonly onSidebarCollapsedChange?: (collapsed: boolean) => void;
-  /**
-   * The workspace's width (everything right of the sidebar), told on mount and
-   * whenever it changes. The caller decides what fits in it; it should keep
-   * only the answer, since this runs on every frame of a window resize.
-   */
-  readonly onWorkspaceWidth?: (width: number) => void;
   /** What the panes of a split keep between them beside the dock; absent for one pane. */
   readonly splitPrimaryMinimum?: number | undefined;
   readonly sidebar: ReactNode;
@@ -94,13 +84,6 @@ export interface ShellFrameProps {
    * column, stacked) otherwise.
    */
   readonly contextSidebarTwoColumnWidth?: number;
-  /**
-   * The Environment strip's width while it is open in the dock, so the grid
-   * keeps it out of what the tool columns may shrink to. Absent otherwise.
-   */
-  readonly dockEnvironmentWidth?: number;
-  /** A tool is shown beside the strip, so the dock may not shrink past one tool column too. */
-  readonly dockToolsShown?: boolean;
   readonly bottomPanelOpen?: boolean;
   readonly bottomPanelHeight?: number;
   readonly workspace: ReactNode;
@@ -232,13 +215,7 @@ function useClosingSidebarCopy(
  * with whatever opens beside it, cannot measure the workspace in CSS. Written
  * straight to the element: a window resize must not render the shell.
  */
-function useWorkspaceWidthVariable(
-  layer: RefObject<HTMLDivElement | null>,
-  present: boolean,
-  onWidth: ((width: number) => void) | undefined,
-) {
-  const report = useRef(onWidth);
-  report.current = onWidth;
+function useWorkspaceWidthVariable(layer: RefObject<HTMLDivElement | null>, present: boolean) {
   useLayoutEffect(() => {
     const node = layer.current;
     if (!present || node === null) return undefined;
@@ -246,7 +223,6 @@ function useWorkspaceWidthVariable(
       const width = node.clientWidth;
       if (width <= 0) return;
       node.style.setProperty("--octant-workspace-width", `${width}px`);
-      report.current?.(width);
     };
     publish();
     if (typeof ResizeObserver === "undefined") return undefined;
@@ -268,11 +244,7 @@ function renderedSidebarWidth(frame: HTMLElement | null): number | undefined {
 export function ShellFrame(props: ShellFrameProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const workspaceLayerRef = useRef<HTMLDivElement | null>(null);
-  useWorkspaceWidthVariable(
-    workspaceLayerRef,
-    props.standaloneSurface === undefined,
-    props.onWorkspaceWidth,
-  );
+  useWorkspaceWidthVariable(workspaceLayerRef, props.standaloneSurface === undefined);
   const { sliding, settle } = useSidebarSliding(props.sidebarCollapsed === true);
   useClosingSidebarCopy(shellRef, props.sidebarCollapsed === true, sliding);
   return (
@@ -315,15 +287,6 @@ export function ShellFrame(props: ShellFrameProps) {
             ? "true"
             : undefined
         }
-        // The Environment section is open beside the thread: alone, or with
-        // tool panes after it. A single pane's header then runs on over it.
-        data-thread-environment={
-          props.standaloneSurface !== undefined || props.dockEnvironmentWidth === undefined
-            ? undefined
-            : props.dockToolsShown === true
-              ? "tools"
-              : "alone"
-        }
         data-octant-sidebar-vibrancy={props.sidebarVibrancyMode ?? "off"}
         data-thread-provider-icons={props.showThreadProviderIcons === false ? "false" : "true"}
         data-transcript-text-size={props.transcriptTextSize ?? "medium"}
@@ -336,7 +299,6 @@ export function ShellFrame(props: ShellFrameProps) {
                     ? {}
                     : { "--octant-bottom-panel-height": `${props.bottomPanelHeight}px` }),
                   "--octant-context-sidebar-width": `${Math.round(props.contextSidebarWidth)}px`,
-                  "--octant-env-strip-width": `${ENVIRONMENT_STRIP_WIDTH}px`,
                   ...(props.splitPrimaryMinimum === undefined
                     ? {}
                     : { "--octant-split-primary-min": `${props.splitPrimaryMinimum}px` }),
@@ -344,15 +306,6 @@ export function ShellFrame(props: ShellFrameProps) {
                     ? {}
                     : {
                         "--octant-context-two-column-width": `${Math.round(props.contextSidebarTwoColumnWidth)}px`,
-                      }),
-                  ...(props.dockEnvironmentWidth === undefined
-                    ? {}
-                    : {
-                        "--octant-dock-env-width": `${props.dockEnvironmentWidth}px`,
-                        "--octant-context-sidebar-min": `${
-                          props.dockEnvironmentWidth +
-                          (props.dockToolsShown === true ? MIN_CONTEXT_SIDEBAR_WIDTH : 0)
-                        }px`,
                       }),
                   "--octant-native-hidden-inset-titlebar-height": `${NATIVE_HIDDEN_INSET_TITLEBAR_HEIGHT}px`,
                   "--octant-native-traffic-light-leading-width": `${NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH}px`,
@@ -428,6 +381,12 @@ export function ShellFrame(props: ShellFrameProps) {
               a Mac window enters and leaves full screen with no render.
             */}
             <div aria-hidden="true" className="shell-frame__notch-line" />
+            {/*
+              Where the Environment card floats: over the stage's top-right
+              corner, under its top row, out of the grid so the thread keeps the
+              sheet's whole width. The dock draws the card and portals it here.
+            */}
+            <div className="shell-frame__environment" ref={setEnvironmentCardHost} />
             {props.navigatorPanel}
           </>
         )}

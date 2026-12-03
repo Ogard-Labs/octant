@@ -376,8 +376,7 @@ describe("the public-block visual language", () => {
     expect(panel(".shell-frame .bottom-utility-panel")).toMatch(
       /background:\s*var\(--octant-pane-fill\)/,
     );
-    const overview =
-      '.shell-frame .right-utility-dock:not(:has(.dock-tiles)):not([data-dock-environment="true"])';
+    const overview = ".shell-frame .right-utility-dock:not(:has(.dock-tiles))";
     expect(panel(`${overview}::before`)).toMatch(/inset:\s*0/);
     // A pane has no corner, shadow or gap of its own.
     const panes = frame.slice(0, frame.indexOf("The window's clusters float"));
@@ -535,11 +534,12 @@ describe("the public-block visual language", () => {
     const top = '[data-dock-lead="tiles"] .dock-tile[data-dock-tile-edge="top"]';
     expect(rule(dock, `${top} > .dock-tile__bar`)).toMatch(/background:\s*transparent/);
     expect(dock).not.toContain(`${top} {`);
-    // The thread's header runs on over Environment, so the section's fill
-    // starts with the sheet and its line and its list start under the header.
-    const strip = rule(dock, ".dock-env-strip");
-    expect(strip).toMatch(/padding-top:\s*var\(--oct-pane-header-h\)/);
-    expect(strip).not.toMatch(/margin-top|border-left/);
+    // Environment is a card under the top row, not a column of the sheet: its
+    // head is one header tall and nothing of it stands in the row.
+    expect(rule(dock, ".floating-environment__head")).toMatch(
+      /height:\s*var\(--oct-pane-header-h\)/,
+    );
+    expect(dock).not.toContain("dock-env-strip");
     // A page has no header in that row: its own header stands a gap under it,
     // over the page's scroller, so rows are cut where the header ends. A
     // Project's page has no such header, so its rows are cut at the row's foot.
