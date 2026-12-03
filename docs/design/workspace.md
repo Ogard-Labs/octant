@@ -282,7 +282,8 @@ reach the Project; the original file is never read again, and a refusal's
 reason shows in the page's status line, under the buttons, so New thread does not
 move. The page's cards follow one family: a 14px title row with a one-line status
 or action at its end, 12px one-line descriptions with the full rule in a
-tooltip, one primary button per view, and Manage panels that open as one inset
+tooltip (a description too long for its card wraps rather than ending in an
+ellipsis), one primary button per view, and panels that open as one inset
 section under their row with the row's label not repeated. The renderer draws it as an `<img>` at
 the row's own icon size (a step of the [icon scale](../../DESIGN.md#icons)) with a small radius; it never
 inlines SVG markup. The picture is fetched once per Project per session, not
@@ -307,17 +308,27 @@ Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 At 880px of page width and up the page has two columns: the main column holds
-Threads, then Context, then Access and limits, and a 300px side column holds
-the Repository card (Folders on a Work Project), then Planner and Starting
-workers. Below that it is one column in the order Threads, Context, Access and
-limits, Repository, Planner, Starting workers. The side cards float beside the
+Threads, then Context, then Access and limits, and a 320px side column holds
+the Repository card (Folders on a Work Project), then on a Code Project one
+card whose sections, divided by an inset hairline, are Planner (its refresh an
+icon control at the section's end), Starting workers and Show workers. Below
+that it is one column in the order Threads, Context, Access and limits,
+Repository, then that card. The side cards float beside the
 main column rather than sharing rows with it, so a short card never stretches
 to the list's height and Context follows Threads whatever the side's height;
-in the source the planner cards therefore precede the list. Cards are the
+in the source the planner card therefore precedes the list. A refused Starting
+workers or Show workers choice says so in place of that section's one-line
+description, so the card neither grows nor keeps a blank line for it. Until
+December 2026 the three were cards of their own, and their descriptions ended
+in an ellipsis at the side column's width (maintainer request). Every heading
+on the page above a card (Threads, Context, Access and limits) and every card's
+title is the section label. Cards are the
 Settings family: a 12px radius, a 2% ink fill, a hairline. The Repository card
 holds the project's folders (the main folder first, labelled Main directory
 or Main repository, in mono, read from home as `~/…` with the full path on
-hover and for screen readers; then each extra folder as an Extra folder row
+hover and for screen readers; when the main folder is the only repository the
+host found there, its branch stands on that row and no Repositories list names
+the folder a second time; then each extra folder as an Extra folder row
 with Remove; then one line saying extra folders get the main folder's access
 while checkouts and Git stay in the main folder (a terminal or saved action
 can start in any folder), and **Add folder…**, which opens the native folder
@@ -339,14 +350,21 @@ in one card. A row holds the title, the status as a small dot and a word in
 a column of its own (the dot is filled for in progress, hollow for ready, warm
 for waiting, cool-grey for done, red for interrupted; the word always says it),
 and under the title one quiet line of branch, change size (`+6 −0`) and age,
-with the New activity, Follow-up and Pinned tags. **Details** holds the rest:
-approval posture, the full change count with staged and committed-ahead, checks,
+with the New activity, Follow-up and Pinned tags. **Details**, a chevron in a
+slot kept at the end of the title line (so every row's status stands in one
+column), opens the rest under the row: approval posture, the full change count
+with staged and committed-ahead, checks,
 review, pull request, agents, recovery, why the thread is blocked, the
-worktree, delivery and last activity. An empty list says so and offers **New
+worktree, delivery and last activity. It was a third line under every row
+until December 2026. An empty list says so and offers **New
 thread**. A Work Project's thread list takes the same labelled card. Settings
 rows keep a 13px label, a one-line 12px description (a longer explanation is the
 description's tooltip and its accessible description, never a paragraph) and the
-control at the right, with switches in neutral ink. Settings
+control at the right, with switches in neutral ink. A row that opens a panel is
+one button across the card (a heading around it, named "Manage" and the row's
+label), with a chevron at its end and the hover wash edge to edge; a ghost
+**Manage** button on each of them repeated one word down the page until
+December 2026. Settings
 rows split into **Context** (Memory, Instructions ([Octant instructions](octant-instructions.md#settings)), Design system on a Work or Code Project ([Project design systems](design-systems.md#the-design-system-panel)), Brand kit, Canvases) and **Access and
 limits** (Provider access, Guardrail level, Developer tools on a Work
 Project, Disposable desktop, Status file, Spend ceiling); a group with no
@@ -3615,7 +3633,15 @@ reports 0 and "Hidden"; the arrow that widens it shows the sidebar at its saved
 width, and Home and End show it at the minimum and maximum. No key hides it from
 the separator. At 960px and narrower, the phone drawer included, there is no
 edge to drag.
-The directory provides search and All, Chat, Work, and Code filters. Project
+The directory provides search and All, Chat, Work, and Code filters, and is the
+[page table](../../DESIGN.md#lists-and-rows): a row is the Project's mark (its
+icon, else its letter tile), its name over its folder read from home in mono
+(with Relink required, Unverified or Archived after it, and a healthy Project
+saying nothing more), its mode, and how many threads it holds. With no
+Projects the page is its empty state alone. Until December 2026 it was a list
+of full-width rows whose name and thread count stood the window's width apart,
+the mode repeated under every name and the folder shown nowhere (maintainer
+request). Project
 detail is thread-first, with memory, provider access, and canvases in compact
 expandable rows below the primary work; its layout is in
 [Workspace](#navigation-and-projects). A Work Project other than the default

@@ -14,6 +14,7 @@ import {
   decodeBindingReceiptId,
   type AgentRunAuthority,
   type AutomationDefinitionDraft,
+  type AutomationIntegrationEventTrigger,
   type AutomationMode,
   type AutomationMissedRunPolicy,
   type AutomationScheduledTrigger,
@@ -67,7 +68,10 @@ export interface ThreadRoutineDraftInput {
   readonly projectId: ProjectId;
   readonly displayName: string;
   readonly taskPrompt: string;
-  readonly trigger: AutomationScheduledTrigger | AutomationThreadFinishedTrigger;
+  readonly trigger:
+    | AutomationScheduledTrigger
+    | AutomationThreadFinishedTrigger
+    | AutomationIntegrationEventTrigger;
   readonly missedRunPolicy: AutomationMissedRunPolicy;
   readonly targetPolicy?: AutomationTargetPolicy | undefined;
 }

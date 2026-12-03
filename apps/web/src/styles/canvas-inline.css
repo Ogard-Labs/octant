@@ -72,12 +72,14 @@
   position: relative;
 }
 
-/* An inline summary shows whole up to 1,200px, so metric tiles and a few charts
-   read without a click; 560px cut most of them off mid-chart. The host's
-   preview warns past the same height (CANVAS_INLINE_SHOWN_WHOLE_HEIGHT). */
+/* An inline summary shows whole up to 2,000px, so metric tiles, a few charts,
+   and a review's screenshots read without a click; 560px cut most of them off
+   mid-chart, and 1,200px still hid the screenshots under a benchmark (about
+   1,480px at the thread's width). The host's preview warns past the same
+   height (CANVAS_INLINE_SHOWN_WHOLE_HEIGHT). */
 
 .thread-canvas__body {
-  max-height: 1200px;
+  max-height: 2000px;
   overflow: hidden;
 }
 
@@ -87,7 +89,7 @@
    minimum height) would clip a Canvas that fit before it was expanded. */
 
 .thread-canvas[data-shown-as="expanded"] .thread-canvas__body {
-  max-height: max(1200px, calc(100dvh - 14rem));
+  max-height: max(2000px, calc(100dvh - 14rem));
 }
 
 /* A focused region takes the wheel; an unfocused one is not a scroll

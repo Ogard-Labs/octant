@@ -86,6 +86,12 @@ import { RUNWAY_GEN4_TURBO, RUNWAY_GEN45 } from "../video/runwayVideoAdapter";
 import { describeReadyModels } from "../video/videoAgentTools";
 import { ZEN_ASSISTANT_TOOL_DEFINITION } from "../zen/zenAssistantTools";
 import { NAVIGATOR_TOOL_DEFINITION } from "../navigatorAssistant/navigatorTools";
+import { PROJECTS_TOOL_DEFINITION } from "../projects/projectAgentTools";
+import { ENVIRONMENT_TOOL_DEFINITION } from "../environment/environmentAgentTools";
+import { THEME_TOOL_DEFINITION } from "../theme/themeAgentTools";
+import { HTML_VISUAL_TOOL_DEFINITION } from "../canvas/htmlVisualTools";
+import { SEND_TO_USER_TOOL_DEFINITION } from "../midTurnMessage/sendToUserTools";
+import { SUBMIT_OUTPUT_TOOL_DEFINITION } from "../structuredOutput/structuredOutputService";
 
 /**
  * How much Octant itself puts in front of a model: the widest tool list and
@@ -279,6 +285,11 @@ const EVERYWHERE: ReadonlyArray<ProviderToolDefinition> = [
   projectMemoryDefinition,
   PAST_THREADS_TOOL_DEFINITION,
   REMEMBER_PERSON_TOOL_DEFINITION,
+  PROJECTS_TOOL_DEFINITION,
+  ENVIRONMENT_TOOL_DEFINITION,
+  THEME_TOOL_DEFINITION,
+  HTML_VISUAL_TOOL_DEFINITION,
+  SUBMIT_OUTPUT_TOOL_DEFINITION,
 ];
 
 const ALL_MEDIA = [
@@ -327,6 +338,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
     case "code":
       return [
         ...EVERYWHERE,
+        SEND_TO_USER_TOOL_DEFINITION,
         ...mediaTools("code", ALL_MEDIA),
         canvasTool("code", "thread"),
         BROWSER_TOOL_DEFINITION,
@@ -344,11 +356,23 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
           "list",
           "read",
           "wait",
+          "search",
           "send",
           "acknowledge",
           "receipts",
           "board",
           "start",
+          "launch",
+          "interrupt",
+          "organize",
+          "update",
+          "configure",
+          "transfer",
+          "queue",
+          "pending-requests",
+          "attach",
+          "worktree-status",
+          "worktree-list",
           "move-to-worktree",
           "help",
         ]),

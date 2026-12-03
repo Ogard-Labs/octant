@@ -15,10 +15,21 @@ import {
 import { noticeFor, type TrackerIssueWrites } from "./trackerIssueWrites";
 import { redactHostSecrets } from "../process/secretRedaction";
 
+export interface AgentIssueLinkPort {
+  readonly link: (issue: LinkedIssueRef) => {
+    readonly status: "linked" | "unchanged" | "refused";
+    readonly reason?: string;
+  };
+  readonly unlink: (issue: LinkedIssueRef) => {
+    readonly status: "unlinked" | "refused";
+    readonly reason?: string;
+  };
+}
+
 /**
  * What a turn gives the Linear and GitHub tools so their agent may change
- * the state of, or comment on, the issues linked to its thread. Absent, the
- * tools stay read-only.
+ * the state of, comment on, create, or link/unlink issues for its thread.
+ * Absent, the tools stay read-only.
  */
 export interface AgentIssueUpdates {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
@@ -31,20 +42,39 @@ export interface AgentIssueUpdates {
     summary: string,
     signal?: AbortSignal,
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
-  readonly writes: Pick<TrackerIssueWrites, "agentSetState" | "agentComment">;
+  readonly writes: Pick<TrackerIssueWrites, "agentSetState" | "agentComment"> &
+    Partial<Pick<TrackerIssueWrites, "agentCreateGithub" | "agentCreateLinear">>;
+  readonly links?: AgentIssueLinkPort;
+  readonly allowUnlinked?: boolean;
 }
 
 export type AgentIssueAction =
   | { readonly kind: "set-state"; readonly state: string }
   | { readonly kind: "comment"; readonly body: string };
 
+export type AgentIssueCreateInput =
+  | {
+      readonly forge: "github";
+      readonly owner: string;
+      readonly repository: string;
+      readonly title: string;
+      readonly body?: string;
+      readonly labels?: ReadonlyArray<string>;
+      readonly assignees?: ReadonlyArray<string>;
+    }
+  | {
+      readonly forge: "linear";
+      readonly teamId: string;
+      readonly title: string;
+      readonly description?: string;
+      readonly projectId?: string;
+    };
+
 type ToolResult = { readonly result: unknown; readonly isError: boolean };
 
 /**
- * What the Linear and GitHub tools receive: the thread's links, and one call
- * that makes an agent's write with the host's checks. The tools never reach
- * the host's tracker writes or approvals themselves, so a tool a plugin
- * provides could be handed the same port.
+ * What the Linear and GitHub tools receive: the thread's links, and calls
+ * that make an agent's write/create/link/unlink with the host's checks.
  */
 export interface LinkedIssueUpdatePort {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
@@ -55,19 +85,265 @@ export interface LinkedIssueUpdatePort {
     readonly action: AgentIssueAction;
     readonly signal?: AbortSignal;
   }) => Promise<ToolResult>;
+  readonly create?: (input: {
+    readonly turnThread: CodeThread;
+    readonly current: CodeThread | undefined;
+    readonly issue: AgentIssueCreateInput;
+    readonly signal?: AbortSignal;
+  }) => Promise<ToolResult>;
+  readonly link?: (input: {
+    readonly turnThread: CodeThread;
+    readonly current: CodeThread | undefined;
+    readonly issue: LinkedIssueRef;
+    readonly signal?: AbortSignal;
+  }) => Promise<ToolResult>;
+  readonly unlink?: (input: {
+    readonly turnThread: CodeThread;
+    readonly current: CodeThread | undefined;
+    readonly issue: LinkedIssueRef;
+    readonly signal?: AbortSignal;
+  }) => Promise<ToolResult>;
 }
 
 export function linkedIssueUpdatePort(updates: AgentIssueUpdates): LinkedIssueUpdatePort {
+  const links = updates.links;
   return {
     linked: updates.linked,
     update: (input) => runAgentIssueUpdate({ ...input, updates }),
+    ...(updates.writes.agentCreateGithub !== undefined ||
+    updates.writes.agentCreateLinear !== undefined
+      ? {
+          create: (input) => runAgentIssueCreate({ ...input, updates }),
+        }
+      : {}),
+    ...(links === undefined
+      ? {}
+      : {
+          link: (input) => runAgentIssueLink({ ...input, links, updates }),
+          unlink: (input) => runAgentIssueUnlink({ ...input, links, updates }),
+        }),
+  };
+}
+
+async function runAgentIssueLink(input: {
+  readonly turnThread: CodeThread;
+  readonly current: CodeThread | undefined;
+  readonly issue: LinkedIssueRef;
+  readonly links: AgentIssueLinkPort;
+  readonly updates: AgentIssueUpdates;
+  readonly signal?: AbortSignal;
+}): Promise<ToolResult> {
+  const posture = clampTurnAccessPosture({
+    requested: input.turnThread.executionPolicy,
+    thread: input.current?.executionPolicy ?? input.turnThread.executionPolicy,
+  });
+  const decision = decideAgentIssueUpdate({
+    posture,
+    issue: input.issue,
+    linked: input.updates.linked(),
+    projectAllowsUpdates: input.updates.projectAllowsUpdates(),
+    readOutsideContent: input.updates.readOutsideContent(),
+    allowUnlinked: true,
+  });
+  if (decision.decision === "refuse") {
+    return failure("plan-mode-read-only", "Plan does not change linked issues.");
+  }
+  if (decision.decision === "ask") {
+    const label = linkedIssueLabel(input.issue);
+    const answer = await input.updates.ask(`Link issue ${label} to this thread?`, input.signal);
+    if (answer !== "approved") {
+      return failure(
+        `issue-link-${answer}`,
+        answer === "denied"
+          ? `The person declined linking ${label}.`
+          : "Linking this issue was not approved.",
+      );
+    }
+  }
+  const res = input.links.link(input.issue);
+  if (res.status === "refused") {
+    return failure(res.reason ?? "link-refused", "Could not link issue to this thread.");
+  }
+  return {
+    result: {
+      operation: "link",
+      issue: linkedIssueLabel(input.issue),
+      status: res.status,
+    },
+    isError: false,
+  };
+}
+
+async function runAgentIssueUnlink(input: {
+  readonly turnThread: CodeThread;
+  readonly current: CodeThread | undefined;
+  readonly issue: LinkedIssueRef;
+  readonly links: AgentIssueLinkPort;
+  readonly updates: AgentIssueUpdates;
+  readonly signal?: AbortSignal;
+}): Promise<ToolResult> {
+  const posture = clampTurnAccessPosture({
+    requested: input.turnThread.executionPolicy,
+    thread: input.current?.executionPolicy ?? input.turnThread.executionPolicy,
+  });
+  const decision = decideAgentIssueUpdate({
+    posture,
+    issue: input.issue,
+    linked: input.updates.linked(),
+    projectAllowsUpdates: input.updates.projectAllowsUpdates(),
+    readOutsideContent: input.updates.readOutsideContent(),
+    allowUnlinked: true,
+  });
+  if (decision.decision === "refuse") {
+    return failure("plan-mode-read-only", "Plan does not change linked issues.");
+  }
+  if (decision.decision === "ask") {
+    const label = linkedIssueLabel(input.issue);
+    const answer = await input.updates.ask(`Unlink issue ${label} from this thread?`, input.signal);
+    if (answer !== "approved") {
+      return failure(
+        `issue-unlink-${answer}`,
+        answer === "denied"
+          ? `The person declined unlinking ${label}.`
+          : "Unlinking this issue was not approved.",
+      );
+    }
+  }
+  const res = input.links.unlink(input.issue);
+  if (res.status === "refused") {
+    return failure(
+      res.reason ?? "issue-not-linked",
+      `${linkedIssueLabel(input.issue)} is not linked to this thread.`,
+    );
+  }
+  return {
+    result: {
+      operation: "unlink",
+      issue: linkedIssueLabel(input.issue),
+      status: "unlinked",
+    },
+    isError: false,
+  };
+}
+
+async function runAgentIssueCreate(input: {
+  readonly turnThread: CodeThread;
+  readonly current: CodeThread | undefined;
+  readonly issue: AgentIssueCreateInput;
+  readonly updates: AgentIssueUpdates;
+  readonly signal?: AbortSignal;
+}): Promise<ToolResult> {
+  const posture = clampTurnAccessPosture({
+    requested: input.turnThread.executionPolicy,
+    thread: input.current?.executionPolicy ?? input.turnThread.executionPolicy,
+  });
+  if (posture === "plan") {
+    return failure("plan-mode-read-only", "Plan does not create issues.");
+  }
+  const title = redactSecretsAndPrivateKeys(redactHostSecrets(input.issue.title)).trim();
+  if (title.length === 0 || Buffer.byteLength(title) > 512) {
+    return failure("invalid-issue", "An issue title must be 1 to 512 bytes.");
+  }
+  const rawBody = input.issue.forge === "github" ? input.issue.body : input.issue.description;
+  const body =
+    rawBody === undefined
+      ? undefined
+      : redactSecretsAndPrivateKeys(redactHostSecrets(rawBody)).trim();
+  if (body !== undefined && Buffer.byteLength(body) > 16 * 1024) {
+    return failure("invalid-issue", "An issue description must be at most 16 KB.");
+  }
+  if (posture !== "full-access") {
+    const scope =
+      input.issue.forge === "github"
+        ? `${input.issue.owner}/${input.issue.repository}`
+        : `Linear team ${input.issue.teamId}${
+            input.issue.projectId === undefined ? "" : ` (project ${input.issue.projectId})`
+          }`;
+    const lines: string[] = [`Create issue in ${scope} under your name?`, `Title: ${title}`];
+    if (input.issue.forge === "github") {
+      if ((input.issue.labels?.length ?? 0) > 0) {
+        lines.push(`Labels: ${input.issue.labels?.join(", ")}`);
+      }
+      if ((input.issue.assignees?.length ?? 0) > 0) {
+        lines.push(`Assignees: ${input.issue.assignees?.join(", ")}`);
+      }
+    }
+    if (body !== undefined && body.length > 0) {
+      lines.push("Description:", body);
+    }
+    const summary = lines.join("\n");
+    if (Buffer.byteLength(summary.trim()) > MAX_CODE_OPERATION_SUMMARY_BYTES) {
+      return failure(
+        "issue-too-long-to-approve",
+        "This issue needs the person's approval, and an approval shows the whole text: shorten it to about 1.8 KB and ask again. Nothing reached the tracker.",
+      );
+    }
+    const answer = await input.updates.ask(summary, input.signal);
+    if (answer !== "approved") {
+      return failure(
+        `issue-create-${answer}`,
+        answer === "denied"
+          ? "The person declined creating this issue. Nothing reached the tracker."
+          : "Issue creation was not approved. Nothing reached the tracker.",
+      );
+    }
+  }
+  const threadId = String(input.turnThread.id);
+  const created =
+    input.issue.forge === "github"
+      ? await input.updates.writes.agentCreateGithub?.(
+          {
+            owner: input.issue.owner,
+            repository: input.issue.repository,
+            title,
+            ...(body === undefined ? {} : { body }),
+            ...(input.issue.labels === undefined ? {} : { labels: input.issue.labels }),
+            ...(input.issue.assignees === undefined ? {} : { assignees: input.issue.assignees }),
+          },
+          input.signal,
+        )
+      : await input.updates.writes.agentCreateLinear?.(
+          threadId,
+          {
+            teamId: input.issue.teamId,
+            title,
+            ...(body === undefined ? {} : { description: body }),
+            ...(input.issue.projectId === undefined ? {} : { projectId: input.issue.projectId }),
+          },
+          input.signal,
+        );
+  if (created === undefined) {
+    return failure("unavailable", "Issue creation is unavailable on this host.");
+  }
+  if (created.status !== "created") {
+    return failure(
+      created.reason,
+      created.reason === "missing-scope"
+        ? LINEAR_MISSING_WRITE_SCOPE
+        : (created.message ?? "Octant could not create this issue."),
+    );
+  }
+  // Automatically link every issue the agent files to this thread so it shows beside the thread.
+  input.updates.links?.link(created.issue);
+  return {
+    result: {
+      operation: "create",
+      issue: linkedIssueLabel(created.issue),
+      ...(created.issue.forge === "github"
+        ? { number: created.issue.number }
+        : { id: created.issue.issueId, identifier: created.issue.identifier }),
+      title: created.title,
+      url: created.url,
+      linked: input.updates.links !== undefined,
+    },
+    isError: false,
   };
 }
 
 /**
- * One agent write to a linked issue: reach, Plan and the ask are decided
- * before any tracker call, the comment is redacted and capped, and the
- * approval shows the whole text that will be posted.
+ * One agent write to an issue: reach, Plan and the ask are decided before any
+ * tracker call, the comment is redacted and capped, and the approval shows the
+ * whole text that will be posted.
  */
 export async function runAgentIssueUpdate(input: {
   readonly turnThread: CodeThread;
@@ -87,6 +363,9 @@ export async function runAgentIssueUpdate(input: {
     linked: input.updates.linked(),
     projectAllowsUpdates: input.updates.projectAllowsUpdates(),
     readOutsideContent: input.updates.readOutsideContent(),
+    ...(input.updates.allowUnlinked === undefined
+      ? {}
+      : { allowUnlinked: input.updates.allowUnlinked }),
   });
   if (decision.decision === "refuse") {
     return failure(
@@ -112,9 +391,6 @@ export async function runAgentIssueUpdate(input: {
         : input.issue.forge === "github"
           ? `Close ${label} as completed?`
           : `Move ${label} to ${action.state}?`;
-    // An approval shows the whole comment, and an approval's text is capped
-    // in the journal; a longer comment would come back "not approved" with
-    // nothing the agent could act on.
     if (Buffer.byteLength(summary.trim()) > MAX_CODE_OPERATION_SUMMARY_BYTES) {
       return failure(
         "comment-too-long-to-approve",
@@ -130,9 +406,10 @@ export async function runAgentIssueUpdate(input: {
           : "The issue update was not approved. Nothing reached the tracker.",
       );
     }
-    // The person may have unlinked the issue while the card waited, and an
-    // approval never reaches past the links the thread has when it is used.
-    if (!input.updates.linked().some((linked) => sameLinkedIssue(linked, input.issue))) {
+    if (
+      input.updates.allowUnlinked !== true &&
+      !input.updates.linked().some((linked) => sameLinkedIssue(linked, input.issue))
+    ) {
       return failure(
         "issue-not-linked",
         `${linkedIssueLabel(input.issue)} was unlinked from this thread before the update ran. Nothing reached the tracker.`,

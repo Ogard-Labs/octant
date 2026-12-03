@@ -20,6 +20,7 @@ import type {
   CodeProjectPullRequestFreshness,
   CodeProjectPullRequestLinkedThread,
   CodeProjectPullRequestMergeCommand,
+  CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
   CodeProjectPullRequestMergeRecorded,
   CodeProjectPullRequestQuery,
@@ -172,11 +173,21 @@ export interface CodeProjectPullRequestMergePort {
       readonly owner: string;
       readonly name: string;
       readonly number: number;
-      readonly method: CodeProjectPullRequestMergeCommand["method"];
+      readonly method: CodeProjectPullRequestMergeMethod;
       /** The head commit the reviewer approved. */
       readonly headSha: string;
       readonly expectedBaseBranch?: string;
       readonly expectedPullRequestNodeId?: string;
+    },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestMergeResult>;
+  fastForwardMergeByIdentity?(
+    request: {
+      readonly owner: string;
+      readonly name: string;
+      readonly number: number;
+      readonly headSha: string;
+      readonly expectedBaseBranch?: string;
     },
     signal: AbortSignal,
   ): Promise<GhPullRequestMergeResult>;
@@ -946,20 +957,38 @@ export class CodeProjectPullRequestService {
       result = confirmedRefusal;
     } else {
       try {
-        result = await this.#merge.mergeByIdentity(
-          {
-            owner: canonical.repositoryOwner,
-            name: canonical.repositoryName,
-            number: command.number,
-            method: command.method,
-            headSha: command.headSha,
-            ...(command.baseBranch === undefined ? {} : { expectedBaseBranch: command.baseBranch }),
-            ...(link?.pullRequestNodeId === undefined
-              ? {}
-              : { expectedPullRequestNodeId: link.pullRequestNodeId }),
-          },
-          signal,
-        );
+        result =
+          command.method === "fast-forward"
+            ? this.#merge.fastForwardMergeByIdentity === undefined
+              ? { status: "unavailable", reason: "unavailable" }
+              : await this.#merge.fastForwardMergeByIdentity(
+                  {
+                    owner: canonical.repositoryOwner,
+                    name: canonical.repositoryName,
+                    number: command.number,
+                    headSha: command.headSha,
+                    ...(command.baseBranch === undefined
+                      ? {}
+                      : { expectedBaseBranch: command.baseBranch }),
+                  },
+                  signal,
+                )
+            : await this.#merge.mergeByIdentity(
+                {
+                  owner: canonical.repositoryOwner,
+                  name: canonical.repositoryName,
+                  number: command.number,
+                  method: command.method,
+                  headSha: command.headSha,
+                  ...(command.baseBranch === undefined
+                    ? {}
+                    : { expectedBaseBranch: command.baseBranch }),
+                  ...(link?.pullRequestNodeId === undefined
+                    ? {}
+                    : { expectedPullRequestNodeId: link.pullRequestNodeId }),
+                },
+                signal,
+              );
       } catch (error) {
         // The attempt still reached GitHub's merge path, so it is recorded;
         // the error itself is rethrown unchanged and never journaled.

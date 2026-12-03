@@ -55,6 +55,7 @@ import {
   CANVAS_MAX_MINDMAP_NOTE_LENGTH,
   CANVAS_MAX_TABLE_ROWS,
   CANVAS_PRESENTATION_SCHEMA_VERSION,
+  CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
   CANVAS_TABLE_ROW_ID_SCHEMA_VERSION,
   CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION,
@@ -74,6 +75,8 @@ import {
   decodeCanvasSourceManifestEntry,
   decodeCanvasVersion,
   decodeCanvasVersionAppended,
+  canvasImageBlockAssets,
+  canvasImageBlockDrawsPicture,
   canvasTableRowCells,
   canvasTableRowId,
 } from "./canvas";
@@ -2375,7 +2378,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_DESIGN_FIELDS_SCHEMA_VERSION).toBe(21);
     expect(CANVAS_DECISION_FORM_SCHEMA_VERSION).toBe(29);
     expect(CANVAS_GENERATED_IMAGE_BLOCK_SCHEMA_VERSION).toBe(30);
-    expect(CANVAS_SCHEMA_VERSION).toBe(32);
+    expect(CANVAS_REVIEW_READINGS_SCHEMA_VERSION).toBe(33);
+    expect(CANVAS_SCHEMA_VERSION).toBe(33);
   });
 
   it("gates Design Studio custom frame sizes and declarative design fonts at version 32", () => {
@@ -2413,6 +2417,201 @@ describe("tabs and columns layout groups", () => {
         blocks: [{ ...studioDesign, schemaVersion: 31 }],
       }),
     ).toThrow(/32/);
+  });
+
+  describe("review readings at version 33", () => {
+    const benchmark = {
+      blockId: "latency",
+      schemaVersion: 33,
+      kind: "chart" as const,
+      chartType: "grouped-bar" as const,
+      orientation: "horizontal" as const,
+      scale: "log" as const,
+      unit: "ms",
+      valueLabels: true as const,
+      referenceLines: [
+        { value: 8.33, label: "8.3 ms (120 Hz)", tone: "success" as const },
+        { value: 16.67, label: "16.7 ms budget", tone: "danger" as const, flags: "above" as const },
+      ],
+      series: [
+        {
+          seriesId: "small",
+          label: "2,541 messages",
+          points: [
+            { x: "Scroll 25 rows (p99)", y: 1.17 },
+            { x: "Gmail text search", y: 51.5, note: "3× budget" },
+          ],
+        },
+        {
+          seriesId: "large",
+          label: "5,041 messages",
+          points: [
+            { x: "Scroll 25 rows (p99)", y: 1.13 },
+            { x: "Gmail text search", y: 144.1 },
+          ],
+        },
+      ],
+    };
+    const metric = {
+      blockId: "scroll",
+      schemaVersion: 33,
+      kind: "metric" as const,
+      label: "Scroll 25 rows (p99)",
+      value: 1.17,
+      unit: "ms",
+      target: 8.33,
+      goodDirection: "down" as const,
+    };
+    const screenshot = {
+      blockId: "workspace-dark",
+      schemaVersion: 33,
+      kind: "image" as const,
+      keptImage: { sha256: "c".repeat(64), byteLength: 48_213 },
+      alt: "The full workspace in dark mode",
+      title: "Full workspace (dark)",
+      badge: { label: "P1", tone: "danger" as const },
+      caption: "Toolbar pills break after late width-based insertion.",
+    };
+
+    it("decodes every new field at version 33 and refuses each one under it as a future version", () => {
+      const decoded = decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 33,
+        blocks: [benchmark, metric, screenshot],
+      });
+      expect(decoded.blocks.map((block) => block.kind)).toEqual(["chart", "metric", "image"]);
+      for (const block of [benchmark, metric, screenshot]) {
+        expect(() =>
+          decodeCanvasDefinition({
+            ...definition,
+            schemaVersion: 32,
+            blocks: [{ ...block, schemaVersion: 32 }],
+          }),
+        ).toThrow(/version 33/);
+      }
+    });
+
+    it("refuses a grouped-bar callout under version 33, where an older runtime never drew one", () => {
+      const called = {
+        ...benchmark,
+        schemaVersion: 32,
+        orientation: undefined,
+        scale: undefined,
+        unit: undefined,
+        valueLabels: undefined,
+        referenceLines: undefined,
+      };
+      expect(() =>
+        decodeCanvasDefinition({ ...definition, schemaVersion: 32, blocks: [called] }),
+      ).toThrow(/version 33/);
+    });
+
+    it.each([
+      [
+        "a pie that lies horizontally",
+        { chartType: "pie", orientation: "horizontal" },
+        /Only a bar or grouped bar chart lies horizontally/,
+      ],
+      [
+        "value labels on a line",
+        { chartType: "line", valueLabels: true },
+        /Only a bar or grouped bar chart writes each value/,
+      ],
+      ["a unit on a pie", { chartType: "pie", unit: "ms" }, /writes a unit after its readings/],
+      [
+        "a flagging line on a line chart",
+        { chartType: "line", referenceLines: [{ value: 5, label: "Limit", flags: "above" }] },
+        /flags the bars past a reference line/,
+      ],
+      [
+        "a reference line on a pie",
+        { chartType: "pie", referenceLines: [{ value: 5, label: "Limit" }] },
+        /draws reference lines/,
+      ],
+      [
+        "five reference lines",
+        {
+          chartType: "bar",
+          referenceLines: [1, 2, 3, 4, 5].map((value) => ({ value, label: `L${String(value)}` })),
+        },
+        /Expected an array of at most 4 items|at most 4/,
+      ],
+      ["a stacked bar on a log scale", { chartType: "stacked-bar", scale: "log" }, /log scale/],
+      [
+        "a log scale over a zero reading",
+        { chartType: "bar", scale: "log", points: [{ x: "Idle", y: 0 }] },
+        /every reading and reference line is above zero/,
+      ],
+      [
+        "a log scale under a negative reference line",
+        { chartType: "bar", scale: "log", referenceLines: [{ value: -1, label: "Floor" }] },
+        /every reading and reference line is above zero/,
+      ],
+    ])("refuses %s with the rule it broke", (_name, fields, message) => {
+      const { chartType, points, ...rest } = fields as {
+        readonly chartType: string;
+        readonly points?: ReadonlyArray<{ readonly x: string; readonly y: number }>;
+      };
+      const twoSeries = chartType === "stacked-bar";
+      const series = [
+        {
+          seriesId: "a",
+          label: "A",
+          points: points ?? [
+            { x: "One", y: 2 },
+            { x: "Two", y: 3 },
+          ],
+        },
+        ...(twoSeries
+          ? [
+              {
+                seriesId: "b",
+                label: "B",
+                points: [
+                  { x: "One", y: 1 },
+                  { x: "Two", y: 4 },
+                ],
+              },
+            ]
+          : []),
+      ];
+      expect(() =>
+        decodeCanvasBlock({
+          blockId: "chart",
+          schemaVersion: 33,
+          kind: "chart",
+          chartType,
+          series,
+          ...rest,
+        }),
+      ).toThrow(message);
+    });
+
+    it("refuses an image block that names two pictures or none", () => {
+      expect(() =>
+        decodeCanvasBlock({
+          ...screenshot,
+          browserCaptureId: "22222222-2222-4222-8222-222222222222",
+        }),
+      ).toThrow(/exactly one of sourceId, generatedImageId, keptImage, or browserCaptureId/);
+      const { keptImage: _keptImage, ...none } = screenshot;
+      expect(() => decodeCanvasBlock(none)).toThrow(/exactly one of/);
+    });
+
+    it("declares an image block's kept copy as the one asset the host resolves, by digest and size", () => {
+      const keptImage = { sha256: "c".repeat(64), byteLength: 48_213 };
+      expect(canvasImageBlockAssets({ keptImage })).toEqual([
+        { assetId: "image", source: { kind: "kept-image", ...keptImage } },
+      ]);
+      expect(canvasImageBlockDrawsPicture({})).toBe(false);
+      // A path never reaches a definition: the host keeps the file's bytes when the block is written.
+      expect(() =>
+        decodeCanvasBlock({ ...screenshot, keptImage: undefined, projectFile: "a.png" }),
+      ).toThrow();
+      expect(() =>
+        decodeCanvasBlock({ ...screenshot, keptImage: { sha256: "not-a-digest", byteLength: 1 } }),
+      ).toThrow();
+    });
   });
 
   it("gates video, spreadsheet, mockup layout/style, flow scenarios, and directions at version 31", () => {

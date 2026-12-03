@@ -2596,6 +2596,9 @@ export class CodeOperationService {
                       ...(command.toolCatalogHandoff === undefined
                         ? {}
                         : { toolCatalogHandoff: command.toolCatalogHandoff }),
+                      ...(command.freshContext === undefined
+                        ? {}
+                        : { freshContext: command.freshContext }),
                       providerInstanceId: scope.thread.providerInstanceId,
                       modelId: scope.thread.modelId,
                       sessionId: command.sessionId,
@@ -8638,6 +8641,7 @@ function sameConversationStart(
     event.modelId === thread.modelId &&
     event.sessionId === command.sessionId &&
     (event.toolCatalogHandoff === true) === (command.toolCatalogHandoff === true) &&
+    (event.freshContext === true) === (command.freshContext === true) &&
     (event.checkoutId === undefined || event.checkoutId === command.checkoutId) &&
     event.prompt.contentId === command.prompt.contentId &&
     event.prompt.digest === command.prompt.digest &&

@@ -45,12 +45,12 @@ const strict = { parseOptions: { onExcessProperty: "error" as const } };
 // flow-chart-carrying v14, dashboard-carrying v15,
 // design-document-carrying v16, design-asset-carrying v17,
 // running-design-carrying v18, layout-group-carrying v19, thread-owned v20,
-// design-field-carrying v21, and chart-callout-carrying v22, flow-carrying v23, library-carrying v24, deck-carrying v25, and flow-callout-carrying v26, decision-form-carrying v29, and generated-image-block-carrying v30 documents)
+// design-field-carrying v21, and chart-callout-carrying v22, flow-carrying v23, library-carrying v24, deck-carrying v25, and flow-callout-carrying v26, decision-form-carrying v29, generated-image-block-carrying v30, and design-studio-carrying v32 documents)
 // remains decodable so a host does not lose its history at the bump. The
 // literal set names each earlier version explicitly and ends at the current
 // one, so a future bump cannot silently drop an intermediate version from the
 // set that decodes.
-export const CANVAS_SCHEMA_VERSION = 32 as const;
+export const CANVAS_SCHEMA_VERSION = 33 as const;
 export const CanvasSchemaVersion = Schema.Literals([
   1,
   2,
@@ -83,6 +83,7 @@ export const CanvasSchemaVersion = Schema.Literals([
   29,
   30,
   31,
+  32,
   CANVAS_SCHEMA_VERSION,
 ]);
 export type CanvasSchemaVersion = typeof CanvasSchemaVersion.Type;

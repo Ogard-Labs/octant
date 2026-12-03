@@ -32,22 +32,28 @@ const BROADEST = [
   "octant_create_video",
   "octant_credential",
   "octant_debug",
+  "octant_environment",
   "octant_github",
+  "octant_html",
   "octant_linear",
   "octant_look",
   "octant_memory",
   "octant_narrate",
   "octant_offer_side_task",
   "octant_past_threads",
+  "octant_projects",
   "octant_propose_routine",
   "octant_pull_request",
   "octant_remember_person",
   "octant_report_finished",
   "octant_routines",
+  "octant_send_to_user",
   "octant_side_chat_list_files",
   "octant_side_chat_read_file",
   "octant_side_chat_search_files",
+  "octant_submit_output",
   "octant_terminal",
+  "octant_theme",
   "octant_threads",
   "octant_transcribe",
   "octant_zen",
@@ -120,6 +126,9 @@ describe("appToolHostLines", () => {
     expect(canvas?.text).toContain("findings carry numbers, a trend, or a comparison");
     expect(canvas?.text).toContain("above your reply");
     expect(canvas?.text).not.toMatch(/below/);
+    // A visual review's screenshots lead the same summary on every surface.
+    expect(canvas?.text).toContain("screenshots");
+    expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("screenshots from a visual review");
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("inline Canvas summary drawn above your reply");
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("reply with only what it does not already say");
   });
@@ -168,10 +177,11 @@ describe("appToolHostLines", () => {
     const characters = lines.reduce((total, line) => total + line.text.length + 1, 0);
     // Raised from 1,000 to 1,050 when adding octant_create_video and
     // octant_linear on top of the expanded Canvas routing line, to 1,075
-    // when adding octant_remember_person, and to 1,095 when the widest guide
-    // was measured with octant_credential's thread-secrets line, which tells
-    // the agent to ask for a password manager's value in Octant's card.
-    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_095);
+    // when adding octant_remember_person, to 1,095 when the widest guide
+    // was measured with octant_credential's thread-secrets line, and to
+    // 1,220 when adding octant_environment, octant_html, octant_projects,
+    // octant_send_to_user, octant_submit_output, and octant_theme.
+    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_220);
   });
 
   it("fails for a first-party tool name with no line and passes for the names deliberately left out", () => {
@@ -185,5 +195,24 @@ describe("appToolHostLines", () => {
   it("lists every guided tool in the agent tools specification", () => {
     const specification = readFileSync(join(REPOSITORY, "docs/design/agent-tools.md"), "utf8");
     for (const name of BROADEST) expect(specification).toContain(`\`${name}\``);
+  });
+
+  it("advertises read-only guidance when platform tools withhold mutation operations", () => {
+    const withOps = (name: string, operations: ReadonlyArray<string>) => ({
+      name,
+      inputSchema: {
+        type: "object",
+        properties: { operation: { type: "string", enum: [...operations] } },
+      },
+    });
+    const lines = appToolHostLines([
+      withOps("octant_projects", ["help", "list", "read"]),
+      withOps("octant_environment", ["help", "read"]),
+      withOps("octant_theme", ["help", "read"]),
+    ]);
+    const byTool = new Map(lines.map((line) => [line.tool, line.text]));
+    expect(byTool.get("octant_projects")).not.toMatch(/create|update|archive|clone/);
+    expect(byTool.get("octant_environment")).not.toMatch(/update preferences/);
+    expect(byTool.get("octant_theme")).not.toMatch(/restyle/);
   });
 });

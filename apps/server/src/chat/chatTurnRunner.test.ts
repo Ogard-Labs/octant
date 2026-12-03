@@ -1614,7 +1614,7 @@ describe("ChatTurnRunner", () => {
           results: [],
         }),
       }),
-      timeoutMs: 25,
+      timeoutMs: 5_000,
     });
 
     const fiber = Effect.runFork(

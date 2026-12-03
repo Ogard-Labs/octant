@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import {
+  CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_REFRESH_MAX_SKILL_OPTIONS,
   type CanvasId,
   type CanvasRefreshRequest,
@@ -65,7 +66,9 @@ import type {
   CanvasProvenance,
 } from "@octant/contracts/canvas";
 import { CanvasDesignRunTickets } from "../canvas/canvasDesignPage";
+import { CanvasKeptImageStore } from "../canvas/canvasKeptImageStore";
 import { CanvasShareImageStore } from "../canvas/canvasShareImageStore";
+import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { CanvasNetworkAccessService } from "../canvas/canvasNetworkAccessService";
 import { CanvasNetworkProxy } from "../canvas/canvasNetworkProxy";
 import { DesignSystemFiles, designSystemFolders } from "../designSystems/designSystemFiles";
@@ -424,6 +427,9 @@ export function wireCanvas(deps: CanvasDependencies) {
    * a Work file only under the Project root while the thread is bound to its
    * current revision, and a Code file only under the thread's checkout.
    */
+  // The pictures image blocks keep with their Project when an agent writes
+  // them from a file, kept apart from the journal.
+  const canvasKeptImages = new CanvasKeptImageStore(persistence.dataDirectory);
   const canvasDesignAssetPorts: CanvasDesignAssetPorts = {
     generatedImage: async ({ imageId, projectId, threadId, maximumBytes }) => {
       const job = imageJobService.completedJobFor(imageId);
@@ -489,6 +495,41 @@ export function wireCanvas(deps: CanvasDependencies) {
         pathRefused: isProtectedSecretPath,
       });
     },
+    keptImage: (input) => canvasKeptImages.read(input),
+  };
+  /**
+   * Keep a picture an agent named by a file in its thread's folder or
+   * checkout. The file is read through the same confined read a design's
+   * Project image uses (no path that leaves the folder, no protected secret
+   * file), under the thread's own binding, and only a raster image is kept.
+   */
+  const keepCanvasImageFile: NonNullable<CanvasAgentToolPort["keepImageFile"]> = async (input) => {
+    const root = await threadProjectAssetRoot(input);
+    if (root === undefined) {
+      return { status: "refused", reason: "This thread's folder is unavailable." };
+    }
+    const read = await readCanvasDesignAssetFile({
+      filesystem: liveWorkFilesystem,
+      root,
+      path: input.path,
+      maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
+      pathRefused: isProtectedSecretPath,
+    });
+    if (read.status !== "read") {
+      return {
+        status: "refused",
+        reason:
+          read.reason === "missing"
+            ? `No file at ${input.path} in this thread's folder.`
+            : read.reason === "too-large"
+              ? `${input.path} is over the ${String(CANVAS_DESIGN_ASSET_MAX_BYTES / (1024 * 1024))} MB image cap.`
+              : `${input.path} must be a path inside this thread's folder, and not a protected file.`,
+      };
+    }
+    if (sniffGeneratedImageMediaType(read.bytes) === undefined) {
+      return { status: "refused", reason: `${input.path} is not a PNG, JPEG, GIF, or WebP image.` };
+    }
+    return canvasKeptImages.keep(input.projectId, read.bytes);
   };
   const canvasVersionImages = new CanvasVersionImageStore({
     journal: persistence.journal,
@@ -1026,6 +1067,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     resolveWorkspace: resolveCanvasWorkspace,
     documentRecipes: () =>
       offeredCanvasDocumentRecipes(extensionApiService.snapshot().skills ?? []),
+    keepImageFile: keepCanvasImageFile,
   };
   // A managed child writes into a Canvas through the same port, inside the
   // workspace its own run recorded rather than one a window shows.
@@ -1119,11 +1161,44 @@ export function wireCanvas(deps: CanvasDependencies) {
   void canvasShareImages
     .reconcile((snapshotId, sha256) => canvasShareService.namesImage(snapshotId, sha256))
     .catch(() => undefined);
-  /** Remove the images the snapshots of purged Canvases kept. */
-  const forgetCanvasShareImages = async (canvasIds: ReadonlyArray<string>): Promise<void> => {
+  /**
+   * Whether any Canvas of a Project, other than those being purged, has a
+   * version whose image block names this kept picture. Every version counts,
+   * so restoring an older version still finds its screenshots.
+   */
+  const keptImageNamed =
+    (purged: ReadonlySet<string>) =>
+    (projectId: string, sha256: string): boolean => {
+      let project: ProjectId;
+      try {
+        project = decodeProjectId(projectId);
+      } catch {
+        return true;
+      }
+      return persistence.canvasProjection
+        .byProject(project)
+        .some(
+          (entry) =>
+            !purged.has(String(entry.canvasId)) &&
+            entry.versions.some((version) =>
+              version.definition.blocks.some(
+                (block) => block.kind === "image" && block.keptImage?.sha256 === sha256,
+              ),
+            ),
+        );
+    };
+  // A copy no Canvas names, kept for a write that never committed or by a
+  // Canvas a purge erased while the host was down, goes at start.
+  void canvasKeptImages.sweep(keptImageNamed(new Set())).catch(() => undefined);
+  /**
+   * Remove the images the snapshots of purged Canvases kept, and the
+   * pictures their image blocks kept that no other Canvas still names.
+   */
+  const forgetPurgedCanvasImages = async (canvasIds: ReadonlyArray<string>): Promise<void> => {
     for (const snapshotId of canvasShareService.snapshotIdsOf(canvasIds)) {
       await canvasShareImages.forget(snapshotId).catch(() => undefined);
     }
+    await canvasKeptImages.sweep(keptImageNamed(new Set(canvasIds))).catch(() => undefined);
   };
   // Where a Project's exports are written, and whether that folder is still
   // usable. Choosing one is a person's act on this machine: the host resolves
@@ -1561,6 +1636,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     artifactLibraryService,
     artifactMirrorRoutes,
     canvasAgentToolPort,
+    canvasPreviewRenderer,
     canvasChoiceAnswerService,
     canvasCommentService,
     canvasNetworkAccess,
@@ -1568,7 +1644,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     canvasRoutes,
     canvasService,
     canvasVersionImages,
-    forgetCanvasShareImages,
+    forgetPurgedCanvasImages,
     replicaArtifactSync,
     resolveCanvasWorkspace,
     threadProjectAssetRoot,

@@ -384,6 +384,11 @@ export function threadsToolOperations(input: {
    */
   readonly worktreeMoveOffered?: boolean;
   /**
+   * Whether the host exposes extended thread lifecycle, queue, search,
+   * pending-request, transfer, attachment, and worktree inspection operations.
+   */
+  readonly extendedLifecycleOffered?: boolean;
+  /**
    * Whether the turn is Navigator's own conversation, the one Chat thread the
    * tool reaches. It reads and waits; it messages, starts, and moves nothing.
    */
@@ -395,6 +400,10 @@ export function threadsToolOperations(input: {
   if (input.mode !== "work" && input.mode !== "code") return [];
   const operations: ThreadsToolOperation[] = [];
   if (input.profileAllowsRead) operations.push("list", "read", "wait");
+  if (input.profileAllowsRead && input.extendedLifecycleOffered === true) {
+    operations.push("search");
+    if (input.mode === "code") operations.push("worktree-status", "worktree-list");
+  }
   const writingLevel = input.coordinatorLevel ?? input.posture;
   if (input.messagingCarried && input.profileAllowsSend && writingLevel !== "plan") {
     operations.push("send", "acknowledge", "receipts");
@@ -409,6 +418,25 @@ export function threadsToolOperations(input: {
     input.profileAllowsStart === true
   ) {
     operations.push("start");
+  }
+  if (input.profileAllowsRead && input.extendedLifecycleOffered === true) {
+    if (input.posture === "plan") {
+      // Advertise lifecycle operation families that support Plan-safe reads;
+      // execution enforces read-only sub-actions and refuses mutations in Plan.
+      operations.push("configure", "transfer", "queue", "pending-requests");
+    } else {
+      operations.push(
+        ...(input.profileAllowsSend ? (["launch"] as const) : []),
+        "interrupt",
+        "organize",
+        "update",
+        "configure",
+        "transfer",
+        "queue",
+        "pending-requests",
+        ...(input.profileAllowsSend ? (["attach"] as const) : []),
+      );
+    }
   }
   if (
     input.mode === "code" &&

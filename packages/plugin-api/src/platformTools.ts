@@ -1,0 +1,258 @@
+/**
+ * The public, provider-neutral platform tool port.
+ *
+ * Platform tool plugins (built-in or third-party) compose their tool
+ * definitions and execution solely over a turn-scoped `PlatformToolHostPort`.
+ * All authoritative boundaries remain host-owned:
+ * - window/thread authority and live turn admission,
+ * - persistence, project/theme/environment command execution, and git cloning,
+ * - workspace file confinement, HTML sandboxing, and inline canvas rendering,
+ * - secret redaction and journaled mid-turn conversation delivery,
+ * - user confirmation cards below Full access.
+ */
+import type { OctantMode, ProviderToolDefinition, ProviderToolImage } from "@octant/contracts";
+
+export const PLATFORM_TOOL_CONTRIBUTION_KIND = "platform-tool" as const;
+export type PlatformToolContributionKind = typeof PLATFORM_TOOL_CONTRIBUTION_KIND;
+
+export type PlatformToolConfirmOutcome =
+  | "approved"
+  | "denied"
+  | "cancelled"
+  | "expired"
+  | "unavailable";
+
+export interface PlatformToolTurnContext {
+  readonly mode: OctantMode;
+  /** Live check for whether this turn is currently in Plan mode. */
+  readonly inPlan: () => boolean;
+  /** Live check for whether this turn is currently at Full access. */
+  readonly fullAccess: () => boolean;
+  /** Live check for whether the turn's window/thread still holds authority. */
+  readonly allowed: () => boolean;
+}
+
+export interface PlatformToolCallInput {
+  readonly name: string;
+  readonly inputJson: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface PlatformToolResult {
+  readonly result: unknown;
+  readonly isError?: boolean;
+  readonly images?: ReadonlyArray<ProviderToolImage>;
+  /**
+   * Set only by a host-owned bridge when the host itself refused the call
+   * before or instead of returning plugin-produced output. Contributed tool
+   * wrappers strip any plugin-supplied value so plugins cannot forge a refusal.
+   */
+  readonly hostRefused?: true;
+}
+
+export interface PlatformToolSet {
+  readonly definitions: ReadonlyArray<ProviderToolDefinition>;
+  readonly execute: (call: PlatformToolCallInput) => Promise<PlatformToolResult>;
+  readonly close: () => Promise<void> | void;
+}
+
+/** Capability-scoped host port for Project listing, inspection, and lifecycle commands. */
+export interface PlatformProjectsHostPort {
+  readonly list: (input: { readonly cursor?: number; readonly limit?: number }) => Promise<
+    | {
+        readonly status: "listed";
+        readonly total: number;
+        readonly projects: ReadonlyArray<Readonly<Record<string, unknown>>>;
+        readonly nextCursor?: number;
+      }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+  readonly read: (
+    projectId: string,
+  ) => Promise<
+    | { readonly status: "read"; readonly project: Readonly<Record<string, unknown>> }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+  readonly create: (
+    input: {
+      readonly title: string;
+      readonly type: "code" | "work" | "chat";
+      readonly workspaceRoot?: string;
+      readonly createWorkspaceRootIfMissing?: boolean;
+    },
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "created"; readonly result: unknown }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+  readonly update: (
+    input: {
+      readonly projectId: string;
+      readonly title?: string;
+      readonly archived?: boolean;
+      readonly defaultThreadEnvMode?: "local" | "worktree";
+    },
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "updated"; readonly result: unknown }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+  readonly delete: (
+    input: {
+      readonly projectId: string;
+      readonly force?: boolean;
+    },
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "deleted"; readonly projectId: string; readonly result: unknown }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+  readonly clone: (
+    input: {
+      readonly remoteUrl: string;
+      readonly destinationPath: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "cloned"; readonly path: string; readonly remoteUrl: string }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+}
+
+export interface PlatformEnvironmentPreferencesPatch {
+  readonly defaultThreadEnvMode?: "local" | "worktree";
+  readonly newWorktreesStartFromOrigin?: boolean;
+  readonly enableProviderUpdateChecks?: boolean;
+  readonly backgroundActivityProfile?: "balanced" | "performance" | "battery-saver";
+  readonly sourceControlWritingStyle?: {
+    readonly mode?: "repo_conventions" | "conventional_commits" | "custom";
+    readonly customInstructions?: string;
+    readonly followChangeRequestTemplates?: boolean;
+  };
+}
+
+/** Capability-scoped host port for reading host identity/settings and updating environment preferences. */
+export interface PlatformEnvironmentHostPort {
+  readonly read: () => Promise<Readonly<Record<string, unknown>>>;
+  readonly updatePreferences?: (
+    patch: PlatformEnvironmentPreferencesPatch,
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "updated"; readonly preferences: Readonly<Record<string, unknown>> }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+}
+
+export interface PlatformThemeOverrideInput {
+  readonly tokenId: string;
+  readonly value: string;
+  readonly mode?: "light" | "dark";
+}
+
+export interface PlatformThemeSetRequest {
+  readonly themeId?: string;
+  readonly appearance?: "light" | "dark" | "system";
+  readonly semanticOverrides?: ReadonlyArray<PlatformThemeOverrideInput>;
+  readonly clearOverrides?: boolean;
+}
+
+/** Capability-scoped host port for reading and updating Octant's appearance/theme. */
+export interface PlatformThemeHostPort {
+  readonly read: () =>
+    | Promise<Readonly<Record<string, unknown>>>
+    | Readonly<Record<string, unknown>>;
+  readonly set: (
+    request: PlatformThemeSetRequest,
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "updated"; readonly theme: Readonly<Record<string, unknown>> }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+}
+
+export interface PlatformHtmlPreviewOutcome {
+  readonly status: "previewed";
+  readonly contentHeight: number;
+  readonly width: number;
+  readonly appearance: "dark" | "light";
+  readonly image?: ProviderToolImage;
+  readonly consoleOutput?: ReadonlyArray<string>;
+  readonly warnings?: ReadonlyArray<string>;
+}
+
+/** Capability-scoped host port for sandboxed HTML preview and inline thread rendering. */
+export interface PlatformHtmlVisualHostPort {
+  readonly readSource: (input: {
+    readonly html?: string;
+    readonly path?: string;
+  }) => Promise<
+    | { readonly ok: true; readonly html: string }
+    | { readonly ok: false; readonly error: string; readonly message: string }
+  >;
+  readonly preview: (
+    input: {
+      readonly html: string;
+      readonly width: number;
+      readonly appearance: "dark" | "light";
+    },
+    signal?: AbortSignal,
+  ) => Promise<
+    PlatformHtmlPreviewOutcome | { readonly status: "unavailable"; readonly message: string }
+  >;
+  readonly render: (
+    input: {
+      readonly title: string;
+      readonly html: string;
+      readonly height: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "rendered"; readonly canvasId: string; readonly versionId?: string }
+    | { readonly status: "refused"; readonly message: string }
+  >;
+}
+
+/** Capability-scoped host port for submitting schema-validated structured turn outputs. */
+export interface PlatformStructuredOutputHostPort {
+  readonly submit: (json: string) => Promise<
+    | { readonly status: "submitted"; readonly value: unknown }
+    | {
+        readonly status: "rejected";
+        readonly error: string;
+        readonly message: string;
+        readonly errors?: ReadonlyArray<string>;
+      }
+  >;
+}
+
+/** Capability-scoped host port for journaled mid-turn verbatim Markdown delivery. */
+export interface PlatformMidTurnMessageHostPort {
+  readonly deliver: (
+    message: string,
+  ) => Promise<
+    | { readonly status: "sent"; readonly bytes: number }
+    | { readonly status: "refused"; readonly error: string; readonly message: string }
+  >;
+}
+
+/**
+ * Capability-scoped turn port handed to built-in and contributed platform tool plugins.
+ * Exposes no window id, thread id, filesystem handle, persistence handle, or raw host service.
+ */
+export interface PlatformToolHostPort {
+  readonly turn: PlatformToolTurnContext;
+  readonly confirm?: (summary: string, signal?: AbortSignal) => Promise<PlatformToolConfirmOutcome>;
+  readonly projects?: PlatformProjectsHostPort;
+  readonly environment?: PlatformEnvironmentHostPort;
+  readonly theme?: PlatformThemeHostPort;
+  readonly html?: PlatformHtmlVisualHostPort;
+  readonly structuredOutput?: PlatformStructuredOutputHostPort;
+  readonly midTurnMessage?: PlatformMidTurnMessageHostPort;
+}
+
+export interface PlatformToolPluginDefinition {
+  readonly kind: PlatformToolContributionKind;
+  readonly id: string;
+  readonly modes: ReadonlyArray<OctantMode>;
+  readonly createTools: (port: PlatformToolHostPort) => PlatformToolSet | undefined;
+}

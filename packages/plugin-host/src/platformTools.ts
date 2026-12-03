@@ -1,0 +1,1345 @@
+/**
+ * Host-side bridge, activation, registration, and built-in platform tool
+ * plugins over the public `@octant/plugin-api/platform-tools` port.
+ *
+ * Every built-in platform tool (`octant_projects`, `octant_environment`,
+ * `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`)
+ * and any third-party platform tool plugin composes its tool definitions and
+ * execution strictly through `PlatformToolHostPort`. Window/thread authority,
+ * persistence, filesystem confinement, git cloning, secret redaction,
+ * confirmation prompts, and journaled conversation delivery remain host-owned.
+ */
+import type { OctantMode, ProviderToolDefinition } from "@octant/contracts";
+import {
+  PLATFORM_TOOL_CONTRIBUTION_KIND,
+  type PlatformEnvironmentPreferencesPatch,
+  type PlatformThemeOverrideInput,
+  type PlatformToolHostPort,
+  type PlatformToolPluginDefinition,
+  type PlatformToolResult,
+  type PlatformToolSet,
+} from "@octant/plugin-api/platform-tools";
+
+export const PROJECTS_TOOL_NAME = "octant_projects" as const;
+export const ENVIRONMENT_TOOL_NAME = "octant_environment" as const;
+export const THEME_TOOL_NAME = "octant_theme" as const;
+export const HTML_VISUAL_TOOL_NAME = "octant_html" as const;
+export const SUBMIT_OUTPUT_TOOL_NAME = "octant_submit_output" as const;
+export const SEND_TO_USER_TOOL_NAME = "octant_send_to_user" as const;
+
+export const BUILTIN_PLATFORM_TOOL_NAMES = [
+  PROJECTS_TOOL_NAME,
+  ENVIRONMENT_TOOL_NAME,
+  THEME_TOOL_NAME,
+  HTML_VISUAL_TOOL_NAME,
+  SUBMIT_OUTPUT_TOOL_NAME,
+  SEND_TO_USER_TOOL_NAME,
+] as const;
+
+const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const MAX_HTML_BYTES = 128 * 1024;
+const MIN_HTML_WIDTH = 240;
+const MAX_HTML_WIDTH = 1_600;
+const DEFAULT_HTML_WIDTH = 728;
+const MIN_HTML_HEIGHT = 80;
+const MAX_HTML_HEIGHT = 2_000;
+const MAX_SEND_TO_USER_BYTES = 32 * 1024;
+const MAX_SUBMIT_OUTPUT_BYTES = 128 * 1024;
+
+const textEncoder = new TextEncoder();
+
+export const PROJECTS_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: PROJECTS_TOOL_NAME,
+  description:
+    "List, read, create, update, archive/delete, or clone Octant Projects. list and read are Plan-safe reads; create, update, delete, and clone are refused in Plan and ask below Full access. Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: {
+        type: "string",
+        enum: ["help", "list", "read", "create", "update", "delete", "clone"],
+      },
+      projectId: { type: "string" },
+      title: { type: "string", maxLength: 160 },
+      type: { type: "string", enum: ["code", "work", "chat"] },
+      workspaceRoot: { type: "string", maxLength: 1_024 },
+      createWorkspaceRootIfMissing: { type: "boolean" },
+      archived: { type: "boolean" },
+      defaultThreadEnvMode: { type: "string", enum: ["local", "worktree"] },
+      force: { type: "boolean" },
+      remoteUrl: { type: "string", maxLength: 512 },
+      repository: { type: "string", maxLength: 256 },
+      destinationPath: { type: "string", maxLength: 1_024 },
+      cursor: { type: "integer", minimum: 0 },
+      limit: { type: "integer", minimum: 1, maximum: 100 },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const PROJECTS_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: PROJECTS_TOOL_NAME,
+  description:
+    "List or read Octant Projects visible in this window (read-only in this turn). Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: {
+        type: "string",
+        enum: ["help", "list", "read"],
+      },
+      projectId: { type: "string" },
+      cursor: { type: "integer", minimum: 0 },
+      limit: { type: "integer", minimum: 1, maximum: 100 },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const PROJECTS_READ_ONLY_TOOL_HELP = [
+  "list { cursor?, limit? }: list Projects visible in this window (read-only).",
+  "read { projectId }: read one Project's workspace root, settings, and actions (read-only).",
+].join("\n");
+
+export const PROJECTS_TOOL_HELP = [
+  "list { cursor?, limit? }: list Projects visible in this window (Plan-safe).",
+  "read { projectId }: read one Project's workspace root, settings, and actions (Plan-safe).",
+  "create { title, type?, workspaceRoot?, createWorkspaceRootIfMissing? }: register a Project folder (creates folder if requested). Refused in Plan; asks below Full access.",
+  "update { projectId, title?, archived?, defaultThreadEnvMode? }: update Project settings (omitted fields stay unchanged). Refused in Plan; asks below Full access.",
+  "delete { projectId, force? }: archive/remove a Project from Octant (folder on disk stays; force true required when nonempty). Refused in Plan; asks below Full access.",
+  "clone { repository or remoteUrl, destinationPath }: clone a git repository into a new or empty destinationPath, then register with create. Refused in Plan; asks below Full access.",
+].join("\n");
+
+export const ENVIRONMENT_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: ENVIRONMENT_TOOL_NAME,
+  description:
+    "Read this host's identity, linked hub environments, and environment-wide preferences (read-only in this turn). Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: {
+        type: "string",
+        enum: ["help", "read"],
+      },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const ENVIRONMENT_READ_ONLY_TOOL_HELP =
+  "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (read-only).";
+
+export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: ENVIRONMENT_TOOL_NAME,
+  description:
+    "Read this host's identity, linked hub environments, and environment-wide preferences, or update environment preferences. read is Plan-safe; update-preferences is refused in Plan and asks below Full access. Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: {
+        type: "string",
+        enum: ["help", "read", "update-preferences"],
+      },
+      defaultThreadEnvMode: { type: "string", enum: ["local", "worktree"] },
+      newWorktreesStartFromOrigin: { type: "boolean" },
+      enableProviderUpdateChecks: { type: "boolean" },
+      backgroundActivityProfile: {
+        type: "string",
+        enum: ["balanced", "performance", "battery-saver"],
+      },
+      sourceControlWritingStyle: {
+        type: "object",
+        properties: {
+          mode: {
+            type: "string",
+            enum: ["repo_conventions", "conventional_commits", "custom"],
+          },
+          customInstructions: { type: "string", maxLength: 4_096 },
+          followChangeRequestTemplates: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const ENVIRONMENT_TOOL_HELP = [
+  "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (Plan-safe).",
+  'update-preferences { defaultThreadEnvMode?, newWorktreesStartFromOrigin?, enableProviderUpdateChecks?, backgroundActivityProfile?, sourceControlWritingStyle? }: updates only the given environment preferences (pass customInstructions: "" to clear). Refused in Plan; asks below Full access.',
+].join("\n");
+
+export const THEME_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: THEME_TOOL_NAME,
+  description:
+    "Read Octant's current theme, available built-in/plugin themes, and semantic color token roles (read-only in this turn). Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: { type: "string", enum: ["help", "read"] },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const THEME_READ_ONLY_TOOL_HELP =
+  "read: returns active theme settings, version, built-in and plugin theme IDs, and semantic color role names (read-only).";
+
+export const THEME_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: THEME_TOOL_NAME,
+  description:
+    "Read Octant's current theme, available built-in/plugin themes, and color token roles, or restyle Octant (only when the person asks) by switching themeId, appearance (light/dark/system), or validated semantic color overrides. read is Plan-safe; set is refused in Plan and asks below Full access.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: { type: "string", enum: ["help", "read", "set"] },
+      themeId: { type: "string", maxLength: 128 },
+      appearance: { type: "string", enum: ["light", "dark", "system"] },
+      semanticOverrides: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            tokenId: { type: "string", maxLength: 64 },
+            value: { type: "string", maxLength: 64 },
+            mode: { type: "string", enum: ["light", "dark"] },
+          },
+          required: ["tokenId", "value"],
+        },
+        maxItems: 40,
+      },
+      clearOverrides: { type: "boolean" },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const THEME_TOOL_HELP = [
+  "read: returns active theme settings, version, built-in and plugin theme IDs, and semantic color role names (Plan-safe). Always call read before set.",
+  "set { themeId?, appearance?, semanticOverrides?, clearOverrides? }: switch Octant's theme or appearance (light/dark/system) or apply contrast-validated semantic color overrides. Use only when the person asks to restyle Octant. Refused in Plan; asks below Full access.",
+].join("\n");
+
+export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: HTML_VISUAL_TOOL_NAME,
+  description:
+    "Preview and render self-contained HTML visuals (charts, diagrams, interactive mockups) inline in this thread. Call preview first to verify layout (returns PNG image, measured contentHeight, and console output; Plan-safe), then render to display it inline above your final reply.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: { type: "string", enum: ["help", "preview", "render"] },
+      title: { type: "string", maxLength: 160 },
+      html: { type: "string", maxLength: MAX_HTML_BYTES },
+      path: { type: "string", maxLength: 1_024 },
+      width: { type: "integer", minimum: MIN_HTML_WIDTH, maximum: MAX_HTML_WIDTH },
+      height: { type: "integer", minimum: MIN_HTML_HEIGHT, maximum: MAX_HTML_HEIGHT },
+      appearance: { type: "string", enum: ["dark", "light"] },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const HTML_VISUAL_TOOL_HELP = [
+  "preview { html or path, width? (240-1600, default 728), appearance? (dark|light, default dark) }: renders a self-contained HTML document in Octant's sandboxed previewer and returns a PNG screenshot, measured contentHeight, and console output (Plan-safe).",
+  "render { title, height (80-2000), html or path }: displays the finished HTML visual inline in this thread above your final reply via Octant's inline Canvas design frame. Avoid vh units or height:100% on html/body; use fluid widths and theme CSS variables.",
+].join("\n");
+
+export const SUBMIT_OUTPUT_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: SUBMIT_OUTPUT_TOOL_NAME,
+  description:
+    "Return this turn's structured result as JSON matching the outputSchema requested for this turn or delegated task. A rejection reports what did not match so you can fix and submit again.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      json: {
+        type: "string",
+        description: "JSON text matching the requested outputSchema.",
+      },
+    },
+    required: ["json"],
+    additionalProperties: false,
+  },
+};
+
+export const SEND_TO_USER_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: SEND_TO_USER_TOOL_NAME,
+  description:
+    "Show the person a Markdown message verbatim in this thread before your turn ends. Use for drafts, tables, code blocks, or context a question refers to. Do not repeat the same text in your final reply.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      message: {
+        type: "string",
+        minLength: 1,
+        maxLength: MAX_SEND_TO_USER_BYTES,
+        description: "Markdown message shown verbatim to the person.",
+      },
+    },
+    required: ["message"],
+    additionalProperties: false,
+  },
+};
+
+export interface PlatformToolActivationFacts {
+  readonly installed: boolean;
+  readonly trusted: boolean;
+  readonly enabled: boolean;
+}
+
+export type PlatformToolPluginOffer =
+  | { readonly status: "offered" }
+  | {
+      readonly status: "withheld";
+      readonly reason: "not-installed" | "not-trusted" | "disabled";
+    };
+
+/** Installation, trust, and enablement stay separate preconditions for contributed platform tools. */
+export function offerPlatformToolPlugin(
+  facts: PlatformToolActivationFacts,
+): PlatformToolPluginOffer {
+  if (!facts.installed) return { status: "withheld", reason: "not-installed" };
+  if (!facts.trusted) return { status: "withheld", reason: "not-trusted" };
+  if (!facts.enabled) return { status: "withheld", reason: "disabled" };
+  return { status: "offered" };
+}
+
+/** Names for contributed platform tools are assigned from host-owned identity. */
+export function contributedPlatformToolName(
+  packageId: string,
+  componentId: string,
+  toolIndex?: number,
+): string {
+  const base = `octant_plugin_${packageId.replaceAll("-", "")}_${componentId.replaceAll("-", "_")}`;
+  return toolIndex === undefined ? base : `${base}_${String(toolIndex)}`;
+}
+
+export function isReservedBuiltinPlatformToolName(name: string): boolean {
+  return (BUILTIN_PLATFORM_TOOL_NAMES as ReadonlyArray<string>).includes(name);
+}
+
+function isAsciiDigit(code: number): boolean {
+  return code >= 48 && code <= 57;
+}
+
+function isAsciiWordChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95
+  );
+}
+
+function isAsciiSpace(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13 || code === 12;
+}
+
+function selectorTargetsHtmlOrBody(selector: string): boolean {
+  let pos = 0;
+  while (pos < selector.length) {
+    const htmlIdx = selector.indexOf("html", pos);
+    const bodyIdx = selector.indexOf("body", pos);
+    const matchIdx =
+      htmlIdx === -1 ? bodyIdx : bodyIdx === -1 ? htmlIdx : Math.min(htmlIdx, bodyIdx);
+    if (matchIdx === -1) return false;
+    const before = matchIdx === 0 ? -1 : selector.charCodeAt(matchIdx - 1);
+    const after = matchIdx + 4 >= selector.length ? -1 : selector.charCodeAt(matchIdx + 4);
+    const beforeOk =
+      before === -1 ||
+      (!isAsciiWordChar(before) &&
+        before !== 45 /* - */ &&
+        before !== 46 /* . */ &&
+        before !== 35) /* # */;
+    const afterOk = after === -1 || (!isAsciiWordChar(after) && after !== 45) /* - */;
+    if (beforeOk && afterOk) return true;
+    pos = matchIdx + 4;
+  }
+  return false;
+}
+
+function hasRootFullHeightRule(lower: string): boolean {
+  let lastDelim = 0;
+  let open = -1;
+  let selectorStart = 0;
+  for (let i = 0; i < lower.length; i += 1) {
+    const ch = lower.charCodeAt(i);
+    if (ch === 123 /* { */) {
+      selectorStart = lastDelim;
+      open = i;
+      lastDelim = i + 1;
+    } else if (ch === 125 /* } */) {
+      if (open !== -1) {
+        const selector = lower.slice(selectorStart, open);
+        if (selectorTargetsHtmlOrBody(selector)) {
+          const block = lower.slice(open + 1, i);
+          for (const decl of block.split(";")) {
+            const colon = decl.indexOf(":");
+            if (colon === -1) continue;
+            const prop = decl.slice(0, colon).trim();
+            const val = decl.slice(colon + 1).trim();
+            if (prop === "height" && val.startsWith("100%")) {
+              return true;
+            }
+          }
+        }
+        open = -1;
+      }
+      lastDelim = i + 1;
+    } else if ((ch === 59 /* ; */ || ch === 62) /* > */ && open === -1) {
+      lastDelim = i + 1;
+    }
+  }
+  return false;
+}
+
+function hasViewportHeightUnit(lower: string): boolean {
+  let idx = lower.indexOf("vh");
+  while (idx !== -1) {
+    const after = idx + 2;
+    if (after >= lower.length || !isAsciiWordChar(lower.charCodeAt(after))) {
+      let cursor = idx - 1;
+      if (
+        cursor >= 0 &&
+        (lower[cursor] === "d" || lower[cursor] === "s" || lower[cursor] === "l")
+      ) {
+        cursor -= 1;
+      }
+      while (cursor >= 0 && isAsciiSpace(lower.charCodeAt(cursor))) {
+        cursor -= 1;
+      }
+      if (cursor >= 0 && isAsciiDigit(lower.charCodeAt(cursor))) {
+        return true;
+      }
+    }
+    idx = lower.indexOf("vh", idx + 2);
+  }
+  return false;
+}
+
+/**
+ * Checks in linear time for common viewport-unit layout traps (`100vh` /
+ * `height: 100%` on `html`/`body`) that cause resize loops in auto-sized
+ * inline frames.
+ */
+export function detectHtmlInlineLayoutIssues(html: string): ReadonlyArray<string> {
+  const lower = html.toLowerCase();
+  const issues: string[] = [];
+  if (hasRootFullHeightRule(lower)) {
+    issues.push("Avoid height: 100% on html or body; let content determine frame height.");
+  }
+  if (hasViewportHeightUnit(lower)) {
+    issues.push(
+      "Avoid vh units in inline HTML frames; use explicit pixel heights for charts/boxes.",
+    );
+  }
+  return issues;
+}
+
+function ok(result: unknown): PlatformToolResult {
+  return { result, isError: false };
+}
+
+function fail(error: string, message?: string): PlatformToolResult {
+  return { result: { error, ...(message === undefined ? {} : { message }) }, isError: true };
+}
+
+function parseObjectInput(
+  inputJson: string,
+):
+  | { readonly ok: true; readonly fields: Readonly<Record<string, unknown>> }
+  | { readonly ok: false } {
+  try {
+    const parsed: unknown = JSON.parse(inputJson);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return { ok: false };
+    }
+    return { ok: true, fields: parsed as Readonly<Record<string, unknown>> };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * Provenance-aware outside-content admission predicate for built-in platform
+ * tools. Content-bearing reads and previews mark the calling thread as having
+ * read outside content (Project names/settings, linked host names, plugin theme
+ * metadata, and rendered HTML previews); static `help` text and pure host
+ * receipts (`octant_submit_output`, `octant_send_to_user`, `octant_html`
+ * `render`, `octant_environment` `update-preferences`) do not, while still
+ * running through Octant Shield's Watcher. Unknown tools fail closed (`true`).
+ */
+export function platformToolResultTaintsThread(call: {
+  readonly name: string;
+  readonly inputJson: string;
+}): boolean {
+  if (call.name === SUBMIT_OUTPUT_TOOL_NAME || call.name === SEND_TO_USER_TOOL_NAME) {
+    return false;
+  }
+  const parsed = parseObjectInput(call.inputJson);
+  const operation =
+    parsed.ok && typeof parsed.fields.operation === "string" ? parsed.fields.operation : undefined;
+  if (operation === "help") return false;
+  if (call.name === PROJECTS_TOOL_NAME) return true;
+  if (call.name === ENVIRONMENT_TOOL_NAME) return operation !== "update-preferences";
+  if (call.name === THEME_TOOL_NAME) return true;
+  if (call.name === HTML_VISUAL_TOOL_NAME) return operation !== "render";
+  return true;
+}
+
+function canAuthorizeMutations(port: PlatformToolHostPort): boolean {
+  return port.confirm !== undefined || port.turn.fullAccess();
+}
+
+function unavailableMutationGate(port: PlatformToolHostPort): PlatformToolResult | undefined {
+  if (port.turn.inPlan()) {
+    return fail("plan-mode-read-only", "Plan mode is read-only.");
+  }
+  if (!port.turn.fullAccess() && port.confirm === undefined) {
+    return fail("approval-unavailable", "Human confirmation is required for this change.");
+  }
+  return undefined;
+}
+
+const MAX_APPROVAL_SUMMARY_BYTES = 2_048;
+
+async function requireMutationApproval(
+  port: PlatformToolHostPort,
+  summary: string,
+  signal: AbortSignal | undefined,
+): Promise<PlatformToolResult | undefined> {
+  const unavailable = unavailableMutationGate(port);
+  if (unavailable !== undefined) return unavailable;
+  if (port.turn.fullAccess()) return undefined;
+  const confirm = port.confirm;
+  if (confirm === undefined) {
+    return fail("approval-unavailable", "Human confirmation is required for this change.");
+  }
+  const trimmed = summary.trim();
+  if (trimmed === "" || new TextEncoder().encode(trimmed).byteLength > MAX_APPROVAL_SUMMARY_BYTES) {
+    return fail(
+      "approval-too-large",
+      "This change is too long to show whole in the approval. Shorten the values and try again.",
+    );
+  }
+  const decision = await confirm(trimmed, signal);
+  if (decision !== "approved") {
+    return fail(
+      `action-${decision}`,
+      decision === "denied" ? "The person declined this change." : "The change was not approved.",
+    );
+  }
+  return undefined;
+}
+
+export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-projects",
+  modes: ALL_MODES,
+  createTools(port) {
+    const projects = port.projects;
+    if (projects === undefined) return undefined;
+    const mutationsOffered = canAuthorizeMutations(port);
+    return {
+      definitions: [
+        mutationsOffered ? PROJECTS_TOOL_DEFINITION : PROJECTS_READ_ONLY_TOOL_DEFINITION,
+      ],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) return fail("tool-interrupted");
+        if (name !== PROJECTS_TOOL_NAME) return fail("tool-unavailable");
+        const parsed = parseObjectInput(inputJson);
+        if (!parsed.ok) return fail("invalid-input", "Expected JSON object.");
+        const { fields } = parsed;
+        const operation = fields.operation;
+        if (operation === "help") {
+          return ok({
+            tool: PROJECTS_TOOL_NAME,
+            help: mutationsOffered ? PROJECTS_TOOL_HELP : PROJECTS_READ_ONLY_TOOL_HELP,
+          });
+        }
+        if (operation === "list") {
+          const cursor =
+            typeof fields.cursor === "number" &&
+            Number.isInteger(fields.cursor) &&
+            fields.cursor >= 0
+              ? fields.cursor
+              : undefined;
+          const limit =
+            typeof fields.limit === "number" && Number.isInteger(fields.limit)
+              ? Math.min(100, Math.max(1, fields.limit))
+              : undefined;
+          const res = await projects.list({
+            ...(cursor === undefined ? {} : { cursor }),
+            ...(limit === undefined ? {} : { limit }),
+          });
+          return res.status === "listed" ? ok(res) : fail(res.error, res.message);
+        }
+        if (operation === "read") {
+          if (typeof fields.projectId !== "string" || fields.projectId.trim().length === 0) {
+            return fail("invalid-input", "projectId is required.");
+          }
+          const res = await projects.read(fields.projectId.trim());
+          return res.status === "read" ? ok(res) : fail(res.error, res.message);
+        }
+        if (operation === "create") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
+          if (typeof fields.title !== "string" || fields.title.trim().length === 0) {
+            return fail("invalid-input", "title is required.");
+          }
+          const title = fields.title.trim();
+          const type =
+            fields.type === "work" || fields.type === "chat" ? fields.type : ("code" as const);
+          const workspaceRoot =
+            typeof fields.workspaceRoot === "string" && fields.workspaceRoot.trim().length > 0
+              ? fields.workspaceRoot.trim()
+              : undefined;
+          const createIfMissing = fields.createWorkspaceRootIfMissing === true;
+          const gate = await requireMutationApproval(
+            port,
+            `Create ${type} Project "${title}"${workspaceRoot === undefined ? "" : ` at ${workspaceRoot}`}${createIfMissing ? " (creating folder if missing)" : ""}?`,
+            signal,
+          );
+          if (gate !== undefined) return gate;
+          const res = await projects.create(
+            {
+              title,
+              type,
+              ...(workspaceRoot === undefined ? {} : { workspaceRoot }),
+              ...(createIfMissing ? { createWorkspaceRootIfMissing: true } : {}),
+            },
+            signal,
+          );
+          return res.status === "created" ? ok(res) : fail(res.error, res.message);
+        }
+        if (operation === "update") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
+          if (typeof fields.projectId !== "string" || fields.projectId.trim().length === 0) {
+            return fail("invalid-input", "projectId is required.");
+          }
+          const projectId = fields.projectId.trim();
+          const title =
+            typeof fields.title === "string" && fields.title.trim().length > 0
+              ? fields.title.trim()
+              : undefined;
+          const archived = typeof fields.archived === "boolean" ? fields.archived : undefined;
+          const defaultThreadEnvMode =
+            fields.defaultThreadEnvMode === "local" || fields.defaultThreadEnvMode === "worktree"
+              ? fields.defaultThreadEnvMode
+              : undefined;
+          const projectChanges: string[] = [];
+          if (title !== undefined) projectChanges.push(`title="${title}"`);
+          if (archived !== undefined) projectChanges.push(`archived=${String(archived)}`);
+          if (defaultThreadEnvMode !== undefined) {
+            projectChanges.push(`defaultThreadEnvMode=${defaultThreadEnvMode}`);
+          }
+          const gate = await requireMutationApproval(
+            port,
+            `Update Project ${projectId}${
+              projectChanges.length === 0 ? "" : ` (${projectChanges.join(", ")})`
+            }?`,
+            signal,
+          );
+          if (gate !== undefined) return gate;
+          const res = await projects.update(
+            {
+              projectId,
+              ...(title === undefined ? {} : { title }),
+              ...(archived === undefined ? {} : { archived }),
+              ...(defaultThreadEnvMode === undefined ? {} : { defaultThreadEnvMode }),
+            },
+            signal,
+          );
+          return res.status === "updated" ? ok(res.result) : fail(res.error, res.message);
+        }
+        if (operation === "delete") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
+          if (typeof fields.projectId !== "string" || fields.projectId.trim().length === 0) {
+            return fail("invalid-input", "projectId is required.");
+          }
+          const projectId = fields.projectId.trim();
+          const force = fields.force === true;
+          const gate = await requireMutationApproval(
+            port,
+            `Remove Project ${projectId} from Octant${force ? " (force)" : ""} (folder on disk stays)?`,
+            signal,
+          );
+          if (gate !== undefined) return gate;
+          const res = await projects.delete(
+            { projectId, ...(force ? { force: true } : {}) },
+            signal,
+          );
+          return res.status === "deleted" ? ok(res) : fail(res.error, res.message);
+        }
+        if (operation === "clone") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
+          const remoteUrl =
+            typeof fields.remoteUrl === "string" && fields.remoteUrl.trim().length > 0
+              ? fields.remoteUrl.trim()
+              : typeof fields.repository === "string" && fields.repository.trim().length > 0
+                ? fields.repository.trim().includes("://") ||
+                  fields.repository.trim().startsWith("git@")
+                  ? fields.repository.trim()
+                  : `https://github.com/${fields.repository.trim()}.git`
+                : undefined;
+          const destinationPath =
+            typeof fields.destinationPath === "string" && fields.destinationPath.trim().length > 0
+              ? fields.destinationPath.trim()
+              : undefined;
+          if (remoteUrl === undefined || destinationPath === undefined) {
+            return fail(
+              "invalid-input",
+              "clone requires repository or remoteUrl and destinationPath.",
+            );
+          }
+          const gate = await requireMutationApproval(
+            port,
+            `Clone ${remoteUrl} into ${destinationPath}?`,
+            signal,
+          );
+          if (gate !== undefined) return gate;
+          const res = await projects.clone({ remoteUrl, destinationPath }, signal);
+          return res.status === "cloned" ? ok(res) : fail(res.error, res.message);
+        }
+        return fail(
+          "invalid-input",
+          mutationsOffered
+            ? "operation must be help, list, read, create, update, delete, or clone."
+            : "operation must be help, list, or read.",
+        );
+      },
+    };
+  },
+};
+
+export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-environment",
+  modes: ALL_MODES,
+  createTools(port) {
+    const environment = port.environment;
+    if (environment === undefined) return undefined;
+    const mutationsOffered =
+      environment.updatePreferences !== undefined && canAuthorizeMutations(port);
+    return {
+      definitions: [
+        mutationsOffered ? ENVIRONMENT_TOOL_DEFINITION : ENVIRONMENT_READ_ONLY_TOOL_DEFINITION,
+      ],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) return fail("tool-interrupted");
+        if (name !== ENVIRONMENT_TOOL_NAME) return fail("tool-unavailable");
+        const parsed = parseObjectInput(inputJson);
+        if (!parsed.ok) return fail("invalid-input", "Expected JSON object.");
+        const { fields } = parsed;
+        const operation = fields.operation;
+        if (operation === "help") {
+          return ok({
+            tool: ENVIRONMENT_TOOL_NAME,
+            help: mutationsOffered ? ENVIRONMENT_TOOL_HELP : ENVIRONMENT_READ_ONLY_TOOL_HELP,
+          });
+        }
+        if (operation === "read") {
+          return ok(await environment.read());
+        }
+        if (operation === "update-preferences") {
+          if (environment.updatePreferences === undefined) {
+            return fail("unavailable", "Updating environment preferences is unavailable.");
+          }
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
+          const defaultThreadEnvMode =
+            fields.defaultThreadEnvMode === "local" || fields.defaultThreadEnvMode === "worktree"
+              ? fields.defaultThreadEnvMode
+              : undefined;
+          const newWorktreesStartFromOrigin =
+            typeof fields.newWorktreesStartFromOrigin === "boolean"
+              ? fields.newWorktreesStartFromOrigin
+              : undefined;
+          const enableProviderUpdateChecks =
+            typeof fields.enableProviderUpdateChecks === "boolean"
+              ? fields.enableProviderUpdateChecks
+              : undefined;
+          const backgroundActivityProfile =
+            fields.backgroundActivityProfile === "balanced" ||
+            fields.backgroundActivityProfile === "performance" ||
+            fields.backgroundActivityProfile === "battery-saver"
+              ? fields.backgroundActivityProfile
+              : undefined;
+          let sourceControlWritingStyle:
+            | PlatformEnvironmentPreferencesPatch["sourceControlWritingStyle"]
+            | undefined;
+          if (
+            typeof fields.sourceControlWritingStyle === "object" &&
+            fields.sourceControlWritingStyle !== null &&
+            !Array.isArray(fields.sourceControlWritingStyle)
+          ) {
+            const sc = fields.sourceControlWritingStyle as Record<string, unknown>;
+            const mode =
+              sc.mode === "repo_conventions" ||
+              sc.mode === "conventional_commits" ||
+              sc.mode === "custom"
+                ? sc.mode
+                : undefined;
+            sourceControlWritingStyle = {
+              ...(mode === undefined ? {} : { mode }),
+              ...(typeof sc.customInstructions === "string"
+                ? { customInstructions: sc.customInstructions }
+                : {}),
+              ...(typeof sc.followChangeRequestTemplates === "boolean"
+                ? { followChangeRequestTemplates: sc.followChangeRequestTemplates }
+                : {}),
+            };
+          }
+          const patch: PlatformEnvironmentPreferencesPatch = {
+            ...(defaultThreadEnvMode === undefined ? {} : { defaultThreadEnvMode }),
+            ...(newWorktreesStartFromOrigin === undefined ? {} : { newWorktreesStartFromOrigin }),
+            ...(enableProviderUpdateChecks === undefined ? {} : { enableProviderUpdateChecks }),
+            ...(backgroundActivityProfile === undefined ? {} : { backgroundActivityProfile }),
+            ...(sourceControlWritingStyle === undefined ? {} : { sourceControlWritingStyle }),
+          };
+          if (Object.keys(patch).length === 0) {
+            return fail(
+              "invalid-input",
+              "Provide at least one preference field to update-preferences.",
+            );
+          }
+          const gate = await requireMutationApproval(
+            port,
+            `Update environment preferences?\n${JSON.stringify(patch)}`,
+            signal,
+          );
+          if (gate !== undefined) return gate;
+          const res = await environment.updatePreferences(patch, signal);
+          return res.status === "updated" ? ok(res) : fail(res.error, res.message);
+        }
+        return fail(
+          "invalid-input",
+          mutationsOffered
+            ? "operation must be help, read, or update-preferences."
+            : "operation must be help or read.",
+        );
+      },
+    };
+  },
+};
+
+export const builtinThemeToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-theme",
+  modes: ALL_MODES,
+  createTools(port) {
+    const theme = port.theme;
+    if (theme === undefined) return undefined;
+    const mutationsOffered = canAuthorizeMutations(port);
+    return {
+      definitions: [mutationsOffered ? THEME_TOOL_DEFINITION : THEME_READ_ONLY_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) return fail("tool-interrupted");
+        if (name !== THEME_TOOL_NAME) return fail("tool-unavailable");
+        const parsed = parseObjectInput(inputJson);
+        if (!parsed.ok) return fail("invalid-input", "Expected JSON object.");
+        const { fields } = parsed;
+        const operation = fields.operation;
+        if (operation === "help") {
+          return ok({
+            tool: THEME_TOOL_NAME,
+            help: mutationsOffered ? THEME_TOOL_HELP : THEME_READ_ONLY_TOOL_HELP,
+          });
+        }
+        if (operation === "read") {
+          return ok(await theme.read());
+        }
+        if (operation === "set") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
+          const themeId =
+            typeof fields.themeId === "string" && fields.themeId.trim().length > 0
+              ? fields.themeId.trim()
+              : undefined;
+          const appearance =
+            fields.appearance === "light" ||
+            fields.appearance === "dark" ||
+            fields.appearance === "system"
+              ? fields.appearance
+              : undefined;
+          const clearOverrides = fields.clearOverrides === true;
+          let semanticOverrides: ReadonlyArray<PlatformThemeOverrideInput> | undefined;
+          if (Array.isArray(fields.semanticOverrides)) {
+            const list: PlatformThemeOverrideInput[] = [];
+            for (const entry of fields.semanticOverrides) {
+              if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+                return fail("invalid-input", "Each semantic override must be an object.");
+              }
+              const rec = entry as Record<string, unknown>;
+              if (
+                typeof rec.tokenId !== "string" ||
+                rec.tokenId.trim().length === 0 ||
+                typeof rec.value !== "string" ||
+                rec.value.trim().length === 0
+              ) {
+                return fail("invalid-input", "Each semantic override requires tokenId and value.");
+              }
+              list.push({
+                tokenId: rec.tokenId.trim(),
+                value: rec.value.trim(),
+                ...(rec.mode === "light" || rec.mode === "dark" ? { mode: rec.mode } : {}),
+              });
+            }
+            semanticOverrides = list;
+          }
+          if (
+            themeId === undefined &&
+            appearance === undefined &&
+            !clearOverrides &&
+            (semanticOverrides === undefined || semanticOverrides.length === 0)
+          ) {
+            return fail(
+              "invalid-input",
+              "Provide themeId, appearance, semanticOverrides, or clearOverrides.",
+            );
+          }
+          const changes = [
+            ...(themeId === undefined ? [] : [`theme=${themeId}`]),
+            ...(appearance === undefined ? [] : [`appearance=${appearance}`]),
+            ...(clearOverrides ? ["clear semantic overrides"] : []),
+            ...(semanticOverrides !== undefined && semanticOverrides.length > 0
+              ? [
+                  `overrides=[${semanticOverrides
+                    .map(
+                      (entry) =>
+                        `${entry.tokenId}=${entry.value}${entry.mode === undefined ? "" : ` (${entry.mode})`}`,
+                    )
+                    .join(", ")}]`,
+                ]
+              : []),
+          ].join(", ");
+          const gate = await requireMutationApproval(port, `Restyle Octant (${changes})?`, signal);
+          if (gate !== undefined) return gate;
+          const res = await theme.set(
+            {
+              ...(themeId === undefined ? {} : { themeId }),
+              ...(appearance === undefined ? {} : { appearance }),
+              ...(semanticOverrides === undefined ? {} : { semanticOverrides }),
+              ...(clearOverrides ? { clearOverrides: true } : {}),
+            },
+            signal,
+          );
+          return res.status === "updated"
+            ? ok({ status: "applied", ...res.theme })
+            : fail(res.error, res.message);
+        }
+        return fail(
+          "invalid-input",
+          mutationsOffered
+            ? "operation must be help, read, or set."
+            : "operation must be help or read.",
+        );
+      },
+    };
+  },
+};
+
+export const builtinHtmlVisualToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-html-visual",
+  modes: ALL_MODES,
+  createTools(port) {
+    const htmlPort = port.html;
+    if (htmlPort === undefined) return undefined;
+    return {
+      definitions: [HTML_VISUAL_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) return fail("tool-interrupted");
+        if (name !== HTML_VISUAL_TOOL_NAME) return fail("tool-unavailable");
+        const parsed = parseObjectInput(inputJson);
+        if (!parsed.ok) return fail("invalid-input", "Expected JSON object.");
+        const { fields } = parsed;
+        const operation = fields.operation;
+        if (operation === "help") {
+          return ok({ tool: HTML_VISUAL_TOOL_NAME, help: HTML_VISUAL_TOOL_HELP });
+        }
+        if (operation !== "preview" && operation !== "render") {
+          return fail("invalid-input", "operation must be help, preview, or render.");
+        }
+        const rawHtml = typeof fields.html === "string" ? fields.html : undefined;
+        const rawPath = typeof fields.path === "string" ? fields.path : undefined;
+        if (
+          (rawHtml === undefined && rawPath === undefined) ||
+          (rawHtml !== undefined && rawPath !== undefined)
+        ) {
+          return fail("invalid-input", "Provide exactly one of html or path.");
+        }
+        const source = await htmlPort.readSource({
+          ...(rawHtml === undefined ? {} : { html: rawHtml }),
+          ...(rawPath === undefined ? {} : { path: rawPath }),
+        });
+        if (!source.ok) return fail(source.error, source.message);
+        if (textEncoder.encode(source.html).byteLength > MAX_HTML_BYTES) {
+          return fail("html-too-large", `HTML exceeds ${MAX_HTML_BYTES} bytes.`);
+        }
+        const layoutIssues = detectHtmlInlineLayoutIssues(source.html);
+        if (operation === "preview") {
+          const width =
+            typeof fields.width === "number" && Number.isInteger(fields.width)
+              ? Math.min(MAX_HTML_WIDTH, Math.max(MIN_HTML_WIDTH, fields.width))
+              : DEFAULT_HTML_WIDTH;
+          const appearance = fields.appearance === "light" ? "light" : "dark";
+          const preview = await htmlPort.preview({ html: source.html, width, appearance }, signal);
+          if (preview.status === "unavailable") {
+            return fail("preview-unavailable", preview.message);
+          }
+          const warnings = [...(preview.warnings ?? []), ...layoutIssues];
+          return {
+            result: {
+              status: "previewed",
+              contentHeight: preview.contentHeight,
+              width: preview.width,
+              appearance: preview.appearance,
+              ...(preview.consoleOutput !== undefined && preview.consoleOutput.length > 0
+                ? { consoleOutput: preview.consoleOutput }
+                : {}),
+              ...(warnings.length > 0 ? { warnings } : {}),
+            },
+            ...(preview.image === undefined ? {} : { images: [preview.image] }),
+            isError: false,
+          };
+        }
+        if (typeof fields.title !== "string" || fields.title.trim().length === 0) {
+          return fail("invalid-input", "render requires a non-empty title.");
+        }
+        if (
+          typeof fields.height !== "number" ||
+          !Number.isInteger(fields.height) ||
+          fields.height < MIN_HTML_HEIGHT ||
+          fields.height > MAX_HTML_HEIGHT
+        ) {
+          return fail(
+            "invalid-input",
+            `render requires integer height between ${MIN_HTML_HEIGHT} and ${MAX_HTML_HEIGHT}.`,
+          );
+        }
+        if (layoutIssues.length > 0) {
+          return fail("invalid-html-layout", layoutIssues.join(" "));
+        }
+        const rendered = await htmlPort.render(
+          {
+            title: fields.title.trim(),
+            html: source.html,
+            height: fields.height,
+          },
+          signal,
+        );
+        if (rendered.status === "refused") {
+          return fail("render-refused", rendered.message);
+        }
+        return ok({
+          status: "rendered",
+          title: fields.title.trim(),
+          height: fields.height,
+          canvasId: rendered.canvasId,
+          ...(rendered.versionId === undefined ? {} : { versionId: rendered.versionId }),
+          note: "Shown inline above your final reply; do not announce or restate its contents.",
+        });
+      },
+    };
+  },
+};
+
+export const builtinSubmitOutputToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-submit-output",
+  modes: ALL_MODES,
+  createTools(port) {
+    const structuredOutput = port.structuredOutput;
+    if (structuredOutput === undefined) return undefined;
+    return {
+      definitions: [SUBMIT_OUTPUT_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) return fail("tool-interrupted");
+        if (name !== SUBMIT_OUTPUT_TOOL_NAME) return fail("tool-unavailable");
+        const parsed = parseObjectInput(inputJson);
+        if (!parsed.ok || typeof parsed.fields.json !== "string") {
+          return fail("invalid-input", "Expected JSON object with json string field.");
+        }
+        if (textEncoder.encode(parsed.fields.json).byteLength > MAX_SUBMIT_OUTPUT_BYTES) {
+          return fail("output-too-large", `Output exceeds ${MAX_SUBMIT_OUTPUT_BYTES} bytes.`);
+        }
+        const res = await structuredOutput.submit(parsed.fields.json);
+        if (res.status === "rejected") {
+          return {
+            result: {
+              error: res.error,
+              message: res.message,
+              ...(res.errors === undefined ? {} : { details: res.errors }),
+            },
+            isError: true,
+          };
+        }
+        return ok({ status: "accepted", output: res.value });
+      },
+    };
+  },
+};
+
+export const builtinSendToUserToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-send-to-user",
+  modes: ALL_MODES,
+  createTools(port) {
+    const midTurnMessage = port.midTurnMessage;
+    if (midTurnMessage === undefined) return undefined;
+    return {
+      definitions: [SEND_TO_USER_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) return fail("tool-interrupted");
+        if (name !== SEND_TO_USER_TOOL_NAME) return fail("tool-unavailable");
+        const parsed = parseObjectInput(inputJson);
+        if (!parsed.ok || typeof parsed.fields.message !== "string") {
+          return fail("invalid-input", "message string is required.");
+        }
+        const raw = parsed.fields.message;
+        const rawBytes = textEncoder.encode(raw.trim()).byteLength;
+        if (rawBytes === 0 || rawBytes > MAX_SEND_TO_USER_BYTES) {
+          return fail(
+            "invalid-input",
+            `message must be 1 to ${MAX_SEND_TO_USER_BYTES} UTF-8 bytes.`,
+          );
+        }
+        const res = await midTurnMessage.deliver(raw);
+        if (res.status === "refused") {
+          return fail(res.error, res.message);
+        }
+        return ok({
+          status: "sent",
+          bytes: res.bytes,
+          note: "Shown verbatim to the user; do not repeat it in your final reply.",
+        });
+      },
+    };
+  },
+};
+
+export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefinition> = [
+  builtinSubmitOutputToolPlugin,
+  builtinSendToUserToolPlugin,
+  builtinProjectsToolPlugin,
+  builtinEnvironmentToolPlugin,
+  builtinThemeToolPlugin,
+  builtinHtmlVisualToolPlugin,
+];
+
+const CONTRIBUTED_REFUSED: PlatformToolResult = {
+  result: { error: "tool-unavailable" },
+  isError: true,
+  hostRefused: true,
+};
+
+function isValidContributedDefinition(definition: ProviderToolDefinition): boolean {
+  return (
+    typeof definition.name === "string" &&
+    definition.name.trim().length > 0 &&
+    typeof definition.description === "string" &&
+    definition.description.trim().length > 0 &&
+    typeof definition.inputSchema === "object" &&
+    definition.inputSchema !== null &&
+    !Array.isArray(definition.inputSchema)
+  );
+}
+
+/**
+ * Wraps one contributed platform tool plugin with host-owned name assignment,
+ * live authority checking, and `hostRefused` stripping.
+ */
+export function createContributedPlatformTool(input: {
+  readonly packageId: string;
+  readonly componentId: string;
+  readonly plugin: PlatformToolPluginDefinition;
+  readonly facts: PlatformToolActivationFacts;
+  readonly port: PlatformToolHostPort;
+}): PlatformToolSet | undefined {
+  if (offerPlatformToolPlugin(input.facts).status !== "offered") return undefined;
+  if (input.plugin.kind !== PLATFORM_TOOL_CONTRIBUTION_KIND) return undefined;
+  if (!input.plugin.modes.includes(input.port.turn.mode)) return undefined;
+  const inner = input.plugin.createTools(input.port);
+  if (inner === undefined) return undefined;
+  if (inner.definitions.length === 0) {
+    closeWithheldPlatformTool(inner);
+    return undefined;
+  }
+  const seenInternal = new Set<string>();
+  const routed = new Map<string, string>();
+  const definitions: ProviderToolDefinition[] = [];
+  for (let index = 0; index < inner.definitions.length; index += 1) {
+    const definition = inner.definitions[index];
+    if (
+      definition === undefined ||
+      !isValidContributedDefinition(definition) ||
+      seenInternal.has(definition.name)
+    ) {
+      closeWithheldPlatformTool(inner);
+      return undefined;
+    }
+    seenInternal.add(definition.name);
+    const assignedName = contributedPlatformToolName(
+      input.packageId,
+      input.componentId,
+      inner.definitions.length === 1 ? undefined : index,
+    );
+    if (isReservedBuiltinPlatformToolName(assignedName)) {
+      closeWithheldPlatformTool(inner);
+      return undefined;
+    }
+    routed.set(assignedName, definition.name);
+    definitions.push({ ...definition, name: assignedName });
+  }
+  let closed = false;
+  let closing: Promise<void> | undefined;
+  return {
+    definitions,
+    close: () => {
+      closed = true;
+      closing ??= Promise.resolve(inner.close());
+      return closing;
+    },
+    execute: async (call) => {
+      const targetName = routed.get(call.name);
+      const isAborted = () => call.signal?.aborted === true;
+      if (targetName === undefined || closed || isAborted() || !input.port.turn.allowed()) {
+        return CONTRIBUTED_REFUSED;
+      }
+      const outcome = await inner.execute({ ...call, name: targetName });
+      if (closed || isAborted() || !input.port.turn.allowed()) {
+        return CONTRIBUTED_REFUSED;
+      }
+      return {
+        result: outcome.result,
+        ...(outcome.isError === undefined ? {} : { isError: outcome.isError }),
+        ...(outcome.images === undefined ? {} : { images: outcome.images }),
+      };
+    },
+  };
+}
+
+export interface ContributedPlatformToolRegistration {
+  readonly packageId: string;
+  readonly componentId: string;
+  readonly plugin: PlatformToolPluginDefinition;
+  readonly facts: PlatformToolActivationFacts;
+}
+
+/** Activates non-colliding contributed platform tool plugins for one turn port. */
+export function registerContributedPlatformTools(input: {
+  readonly contributions: ReadonlyArray<ContributedPlatformToolRegistration>;
+  readonly port: PlatformToolHostPort;
+}): ReadonlyArray<PlatformToolSet> {
+  const componentClaims = new Map<string, number>();
+  for (const contribution of input.contributions) {
+    const key = `${contribution.packageId}:${contribution.componentId}`;
+    componentClaims.set(key, (componentClaims.get(key) ?? 0) + 1);
+  }
+  const candidates: PlatformToolSet[] = [];
+  for (const contribution of input.contributions) {
+    const key = `${contribution.packageId}:${contribution.componentId}`;
+    if (componentClaims.get(key) !== 1) continue;
+    const set = createContributedPlatformTool({ ...contribution, port: input.port });
+    if (set !== undefined) candidates.push(set);
+  }
+  const assignedNameCounts = new Map<string, number>();
+  for (const set of candidates) {
+    for (const definition of set.definitions) {
+      assignedNameCounts.set(definition.name, (assignedNameCounts.get(definition.name) ?? 0) + 1);
+    }
+  }
+  const active: PlatformToolSet[] = [];
+  for (const set of candidates) {
+    const collides = set.definitions.some(
+      (definition) => (assignedNameCounts.get(definition.name) ?? 0) > 1,
+    );
+    if (collides) {
+      closeWithheldPlatformTool(set);
+      continue;
+    }
+    active.push(set);
+  }
+  return active;
+}
+
+/**
+ * Composes built-in platform tool plugins strictly through `PlatformToolHostPort`,
+ * applying live `port.turn.allowed()` checks and optional tool-name allowlisting.
+ */
+export function composeBuiltinPlatformToolSet(input: {
+  readonly plugins?: ReadonlyArray<PlatformToolPluginDefinition>;
+  readonly port: PlatformToolHostPort;
+  readonly allowTool?: (toolName: string) => boolean;
+}): PlatformToolSet {
+  const plugins = input.plugins ?? BUILTIN_PLATFORM_TOOL_PLUGINS;
+  const sets: PlatformToolSet[] = [];
+  const definitions: ProviderToolDefinition[] = [];
+  const byName = new Map<string, PlatformToolSet>();
+  for (const plugin of plugins) {
+    if (plugin.kind !== PLATFORM_TOOL_CONTRIBUTION_KIND) continue;
+    if (!plugin.modes.includes(input.port.turn.mode)) continue;
+    const built = plugin.createTools(input.port);
+    if (built === undefined) continue;
+    const kept = built.definitions.filter((def) => input.allowTool?.(def.name) ?? true);
+    if (kept.length === 0) {
+      closeWithheldPlatformTool(built);
+      continue;
+    }
+    sets.push(built);
+    for (const def of kept) {
+      definitions.push(def);
+      byName.set(def.name, built);
+    }
+  }
+  let closed = false;
+  return {
+    definitions,
+    close: async () => {
+      closed = true;
+      await Promise.allSettled(sets.map((set) => set.close()));
+    },
+    execute: async (call) => {
+      const isAborted = (): boolean => call.signal?.aborted === true;
+      if (closed || isAborted() || !input.port.turn.allowed()) {
+        return CONTRIBUTED_REFUSED;
+      }
+      const owner = byName.get(call.name);
+      if (owner === undefined) {
+        return fail("tool-unavailable");
+      }
+      const outcome = await owner.execute(call);
+      if (closed || isAborted() || !input.port.turn.allowed()) {
+        return CONTRIBUTED_REFUSED;
+      }
+      return {
+        result: outcome.result,
+        ...(outcome.isError === undefined ? {} : { isError: outcome.isError }),
+        ...(outcome.images === undefined ? {} : { images: outcome.images }),
+      };
+    },
+  };
+}
+
+function closeWithheldPlatformTool(set: PlatformToolSet): void {
+  try {
+    void Promise.resolve(set.close()).catch(() => undefined);
+  } catch {
+    // Ignore close errors on withheld plugins.
+  }
+}

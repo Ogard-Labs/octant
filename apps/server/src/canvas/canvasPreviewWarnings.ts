@@ -1,11 +1,13 @@
 import {
   CANVAS_IMAGE_BLOCK_ASSET_ID,
   CANVAS_DESIGN_ASSET_SCHEME,
+  canvasImageBlockDrawsPicture,
   type CanvasBlock,
   type CanvasDefinition,
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetUnavailableReason,
 } from "@octant/contracts/canvas";
+import { layoutCanvasHorizontalBars } from "@octant/domain/canvas-chart-readings";
 import {
   canvasDashboardCellWidth,
   canvasReadingOrder,
@@ -362,6 +364,19 @@ function clippedChartLabels(
 ): ReadonlyArray<CanvasPreviewWarning> {
   const first = block.series[0];
   if (first === undefined) return [];
+  // A chart on its side names its categories in a gutter the shared layout
+  // sizes, and cuts a longer name there exactly as the screen does.
+  if (block.orientation === "horizontal") {
+    const layout = layoutCanvasHorizontalBars({ block, width: width - PLOT_CHROME_PX });
+    return layout.categories
+      .filter((category) => category.text !== category.label)
+      .map((category) => ({
+        kind: "clipped-label" as const,
+        blockId: block.blockId,
+        label: category.label,
+        availablePx: Math.round(layout.plot.left),
+      }));
+  }
   const slots = first.points.length;
   const availablePx = (width - PLOT_CHROME_PX) / slots;
   return first.points
@@ -402,15 +417,16 @@ function designAssetWarnings(
 }
 
 /**
- * An image block's generated image the host could not draw, so the block
- * says the image is unavailable: a deleted job, an image from another
- * Project's thread, or one past the image cap. It has no frames to name.
+ * An image block's picture the host could not draw, so the block says the
+ * image is unavailable: a deleted job, an image from another Project's
+ * thread, a Project file that is missing, changed, or not a raster image, a
+ * capture that is gone, or one past the image cap. It has no frames to name.
  */
 function generatedImageWarnings(
   block: Extract<CanvasBlock, { readonly kind: "image" }>,
   input: CanvasPreviewWarningInput,
 ): ReadonlyArray<CanvasPreviewWarning> {
-  if (block.generatedImageId === undefined) return [];
+  if (!canvasImageBlockDrawsPicture(block)) return [];
   const id = String(CANVAS_IMAGE_BLOCK_ASSET_ID);
   const outcome = input.designAssets
     ?.get(String(block.blockId))

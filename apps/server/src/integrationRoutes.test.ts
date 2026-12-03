@@ -138,7 +138,7 @@ describe("integration authentication routes", () => {
 
   it("refuses a Linear issue write from any client, the local window included", async () => {
     const handler = createHandler();
-    for (const operationId of ["set-issue-state", "comment-issue"]) {
+    for (const operationId of ["set-issue-state", "comment-issue", "create-issue"]) {
       const value = new Request("http://127.0.0.1/api/integrations/linear/operations", {
         method: "POST",
         headers: { "content-type": "application/json", origin: "http://127.0.0.1" },

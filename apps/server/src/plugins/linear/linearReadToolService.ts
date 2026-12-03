@@ -70,7 +70,7 @@ export const linearUpdateDefinition = {
   ...linearReadDefinition,
   description: linearReadDefinition.description.replace(
     "this tool cannot read another team or change anything in Linear.",
-    "this tool cannot read another team. set-state moves, and comment comments on, an issue linked to this thread only; below Full access each asks the person unless the Project allows it, and Plan refuses both.",
+    "this tool cannot read another team. create files an issue (and links it), link/unlink/linked manage thread-linked issues, set-state moves an issue, and comment posts on one. Plan refuses writes (linked is read-only); below Full access writes ask the person unless Project settings cover linked updates.",
   ),
   inputSchema: {
     ...linearReadDefinition.inputSchema,
@@ -78,8 +78,21 @@ export const linearUpdateDefinition = {
       ...linearReadDefinition.inputSchema.properties,
       operation: {
         type: "string",
-        enum: ["list", "get", "search", "set-state", "comment", "help"],
+        enum: [
+          "list",
+          "get",
+          "search",
+          "create",
+          "set-state",
+          "comment",
+          "link",
+          "unlink",
+          "linked",
+          "help",
+        ],
       },
+      title: { type: "string", minLength: 1, maxLength: 512 },
+      description: { type: "string", maxLength: 16384 },
       state: { type: "string", minLength: 1, maxLength: 64 },
       body: { type: "string", minLength: 1, maxLength: 4096 },
     },
@@ -87,7 +100,7 @@ export const linearUpdateDefinition = {
 } as const;
 
 const LINEAR_UPDATE_HELP =
-  "set-state takes identifier (an issue linked to this thread, such as ENG-42) and state, the name or type of one of its team's states (for example In Review, or completed). comment takes identifier and body (up to 4 KB; credential-shaped text is redacted) and posts under the person's name. Both reach only this thread's linked issues; Plan refuses them, Full access does not ask, and below it the person is asked unless the Project lets agents update linked issues and the thread has read no outside content.";
+  "create takes title and optional description to file an issue in this Project's bound Linear team (and project, if configured) and automatically link it to this thread. link and unlink take identifier (such as ENG-42) to attach or detach a Linear issue on this thread; linked lists issues linked to this thread (Plan-safe). set-state takes identifier and state (name or type, e.g. In Review or completed). comment takes identifier and body (up to 4 KB; credential-shaped text is redacted). Plan refuses writes; below Full access writes ask the person.";
 
 const LINEAR_READ_HELP = [
   "Every operation reads this Code Project's bound Linear team (and Linear project when configured); none takes a team, project, or workspace.",
@@ -125,6 +138,30 @@ export interface LinearIssueUpdatePort {
     readonly action:
       | { readonly kind: "set-state"; readonly state: string }
       | { readonly kind: "comment"; readonly body: string };
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  readonly create?: (input: {
+    readonly turnThread: CodeThread;
+    readonly current: CodeThread | undefined;
+    readonly issue: {
+      readonly forge: "linear";
+      readonly teamId: string;
+      readonly title: string;
+      readonly description?: string;
+      readonly projectId?: string;
+    };
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  readonly link?: (input: {
+    readonly turnThread: CodeThread;
+    readonly current: CodeThread | undefined;
+    readonly issue: LinkedIssueRef;
+    readonly signal?: AbortSignal;
+  }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  readonly unlink?: (input: {
+    readonly turnThread: CodeThread;
+    readonly current: CodeThread | undefined;
+    readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<{ readonly result: unknown; readonly isError: boolean }>;
 }
@@ -193,39 +230,129 @@ export class LinearReadToolService {
         if (profileConstraint.status === "refused") {
           return failure("profile-tool-refused", profileConstraint.reason);
         }
-        const update =
-          context.issueUpdates === undefined ? undefined : parseLinearUpdateInput(inputJson);
-        if (update !== undefined && context.issueUpdates !== undefined) {
-          // A write is authorized on every call as a read is: the thread must
-          // be live and the Project still bound to an effective Linear.
+        const management =
+          context.issueUpdates === undefined ? undefined : parseLinearManagementInput(inputJson);
+        if (management !== undefined && context.issueUpdates !== undefined) {
+          if (management.kind === "linked") {
+            const items = context.issueUpdates
+              .linked()
+              .filter(
+                (entry): entry is Extract<LinkedIssueRef, { readonly forge: "linear" }> =>
+                  entry.forge === "linear",
+              )
+              .map((entry) => ({ identifier: entry.identifier, issueId: entry.issueId }));
+            return { result: { operation: "linked", issues: items }, isError: false };
+          }
+          const activeSignal = signal ?? new AbortController().signal;
           const projectLinearTarget = context.readProjectLinearTarget();
           const writeDecision = decideLinearAgentRead({
             mode: "code",
             threadLifecycle: current?.lifecycle ?? "missing",
             threadAuthority: threadAuthority(context.thread, current),
             projectLinearTarget,
-            snapshot: await this.#reader.snapshot(
-              signal ?? new AbortController().signal,
-              projectLinearTarget?.accountRef,
-            ),
+            snapshot: await this.#reader.snapshot(activeSignal, projectLinearTarget?.accountRef),
             snapshotFreshness: "fresh",
             providerToolPolicy: "allowed",
           });
           if (writeDecision.decision === "deny") {
             return failure(writeDecision.code, writeDecision.remediation);
           }
-          const issue = context.issueUpdates
+          const target = writeDecision.target;
+          if (management.kind === "create") {
+            if (context.issueUpdates.create === undefined) return failure("tool-unavailable");
+            return context.issueUpdates.create({
+              turnThread: context.thread,
+              current,
+              issue: {
+                forge: "linear",
+                teamId: target.teamId,
+                title: management.title,
+                ...(management.description === undefined
+                  ? {}
+                  : { description: management.description }),
+                ...(target.projectId === undefined ? {} : { projectId: target.projectId }),
+              },
+              ...(signal === undefined ? {} : { signal }),
+            });
+          }
+          const linkedMatch = context.issueUpdates
             .linked()
-            .find((linked) => linked.forge === "linear" && linked.identifier === update.identifier);
-          return context.issueUpdates.update({
-            turnThread: context.thread,
-            current,
-            // An identifier the thread is not linked to still reaches the
-            // policy, which refuses it by name; the node id is never guessed.
-            issue: issue ?? { forge: "linear", identifier: update.identifier, issueId: "unlinked" },
-            action: update.action,
-            ...(signal === undefined ? {} : { signal }),
-          });
+            .find(
+              (linked) => linked.forge === "linear" && linked.identifier === management.identifier,
+            );
+          if (management.kind === "unlink") {
+            if (context.issueUpdates.unlink === undefined) return failure("tool-unavailable");
+            return await context.issueUpdates.unlink({
+              turnThread: context.thread,
+              current,
+              issue: linkedMatch ?? {
+                forge: "linear",
+                identifier: management.identifier,
+                issueId: "unlinked",
+              },
+              ...(signal === undefined ? {} : { signal }),
+            });
+          }
+          // Resolve the real Linear issue node id when not already linked, ensuring it belongs to this Project's bound team/project.
+          let resolvedIssue: LinkedIssueRef | undefined = linkedMatch;
+          if (resolvedIssue === undefined) {
+            const lookup =
+              target.accountRef === undefined
+                ? await this.#reader.executeOperation(
+                    LINEAR_ISSUE_GET_BY_IDENTIFIER_OPERATION,
+                    { identifier: management.identifier },
+                    activeSignal,
+                  )
+                : await this.#reader.executeOperation(
+                    LINEAR_ISSUE_GET_BY_IDENTIFIER_OPERATION,
+                    { identifier: management.identifier },
+                    activeSignal,
+                    target.accountRef,
+                  );
+            if (lookup?.kind === "ok") {
+              try {
+                const detail = decodeLinearIssueDetail(sanitizeIssueDetailPayload(lookup.value));
+                if (issueBelongsToTarget(detail, target)) {
+                  resolvedIssue = {
+                    forge: "linear",
+                    identifier: detail.identifier,
+                    issueId: detail.id,
+                  };
+                }
+              } catch {
+                resolvedIssue = undefined;
+              }
+            }
+          }
+          if (management.kind === "link") {
+            if (context.issueUpdates.link === undefined) return failure("tool-unavailable");
+            if (resolvedIssue === undefined) {
+              return failure(
+                "issue-not-found",
+                "No Linear issue with that identifier was found in this Project's bound Linear scope.",
+              );
+            }
+            return await context.issueUpdates.link({
+              turnThread: context.thread,
+              current,
+              issue: resolvedIssue,
+              ...(signal === undefined ? {} : { signal }),
+            });
+          }
+          if (management.kind === "update") {
+            return context.issueUpdates.update({
+              turnThread: context.thread,
+              current,
+              issue: resolvedIssue ?? {
+                forge: "linear",
+                identifier: management.identifier,
+                issueId: "unlinked",
+              },
+              action: management.action,
+              ...(signal === undefined ? {} : { signal }),
+            });
+          }
+          return failure("invalid-linear-input");
         }
         const input = parseLinearReadInput(inputJson);
         if (input === undefined) return failure("invalid-linear-input");
@@ -531,10 +658,14 @@ function parseLinearReadInput(value: string): LinearReadToolInput | undefined {
   };
 }
 
-function parseLinearUpdateInput(
-  value: string,
-): { readonly identifier: string; readonly action: IssueUpdateAction } | undefined {
-  if (Buffer.byteLength(value, "utf8") > 2 * MAX_TOOL_INPUT_BYTES) return undefined;
+type LinearManagementInput =
+  | { readonly kind: "linked" }
+  | { readonly kind: "link" | "unlink"; readonly identifier: string }
+  | { readonly kind: "create"; readonly title: string; readonly description?: string }
+  | { readonly kind: "update"; readonly identifier: string; readonly action: IssueUpdateAction };
+
+function parseLinearManagementInput(value: string): LinearManagementInput | undefined {
+  if (Buffer.byteLength(value, "utf8") > 5 * MAX_TOOL_INPUT_BYTES) return undefined;
   let parsed: unknown;
   try {
     parsed = JSON.parse(value);
@@ -543,6 +674,30 @@ function parseLinearUpdateInput(
   }
   if (!isPlainRecord(parsed)) return undefined;
   const { operation, identifier } = parsed;
+  if (operation === "linked") {
+    return Object.keys(parsed).length === 1 ? { kind: "linked" } : undefined;
+  }
+  if (operation === "create") {
+    const allowed = ["operation", "title", "description", "body"];
+    if (Object.keys(parsed).some((key) => !allowed.includes(key))) return undefined;
+    if (typeof parsed.title !== "string" || parsed.title.trim().length === 0) return undefined;
+    const rawDesc = parsed.description ?? parsed.body;
+    if (rawDesc !== undefined && typeof rawDesc !== "string") return undefined;
+    return {
+      kind: "create",
+      title: parsed.title,
+      ...(typeof rawDesc === "string" ? { description: rawDesc } : {}),
+    };
+  }
+  if (operation === "link" || operation === "unlink") {
+    if (Object.keys(parsed).some((key) => key !== "operation" && key !== "identifier")) {
+      return undefined;
+    }
+    if (typeof identifier !== "string") return undefined;
+    const normalized = identifier.trim().toUpperCase();
+    if (!IDENTIFIER_PATTERN.test(normalized)) return undefined;
+    return { kind: operation, identifier: normalized };
+  }
   if (operation !== "set-state" && operation !== "comment") return undefined;
   const allowed =
     operation === "set-state"
@@ -554,11 +709,15 @@ function parseLinearUpdateInput(
   if (!IDENTIFIER_PATTERN.test(normalized)) return undefined;
   if (operation === "set-state") {
     return typeof parsed.state === "string" && parsed.state.trim().length > 0
-      ? { identifier: normalized, action: { kind: "set-state", state: parsed.state.trim() } }
+      ? {
+          kind: "update",
+          identifier: normalized,
+          action: { kind: "set-state", state: parsed.state.trim() },
+        }
       : undefined;
   }
   return typeof parsed.body === "string"
-    ? { identifier: normalized, action: { kind: "comment", body: parsed.body } }
+    ? { kind: "update", identifier: normalized, action: { kind: "comment", body: parsed.body } }
     : undefined;
 }
 

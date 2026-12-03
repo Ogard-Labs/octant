@@ -1395,7 +1395,7 @@ function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly la
   if (Children.toArray(props.children).length === 0) return null;
   return (
     <section aria-labelledby={headingId} className="project-overview__group">
-      <h2 className="project-overview__section-label" id={headingId}>
+      <h2 className="oct-section-label project-overview__section-label" id={headingId}>
         {props.label}
       </h2>
       <div className="project-overview__card">{props.children}</div>
@@ -1403,35 +1403,44 @@ function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly la
   );
 }
 
+/**
+ * A setting row that opens its panel under itself. The whole row is the
+ * disclosure, a heading around one button, with a chevron at its end: a
+ * "Manage" button on every row said one word fifteen times down the page
+ * (December 2026).
+ */
 function ProjectOverviewInspector(props: {
   readonly children: ReactNode;
   readonly label: string;
   readonly summary: string;
 }) {
   const [open, setOpen] = useState(false);
+  const summaryId = useId();
   return (
-    <section className="project-overview-inspector">
-      <div className="project-overview-inspector__row">
-        <div>
-          <h3>{props.label}</h3>
-          <p>{props.summary}</p>
-        </div>
+    <section className="project-overview-inspector" data-open={open ? "true" : undefined}>
+      <h3 className="project-overview-inspector__heading">
         <OctantButton
+          aria-describedby={summaryId}
           aria-expanded={open}
           aria-label={`Manage ${props.label}`}
+          className="project-overview-inspector__row project-overview-inspector__toggle"
           onClick={() => setOpen((current) => !current)}
-          size="sm"
           type="button"
-          variant="ghost"
+          variant="bare"
         >
-          Manage
+          <span className="project-overview-inspector__copy">
+            <span className="project-overview-inspector__label">{props.label}</span>
+            <span className="project-overview-inspector__summary" id={summaryId}>
+              {props.summary}
+            </span>
+          </span>
           <ChevronDown
             aria-hidden="true"
             className="project-overview-inspector__chevron"
-            size={14}
+            size={16}
           />
         </OctantButton>
-      </div>
+      </h3>
       {open ? <div className="project-overview-inspector__content">{props.children}</div> : null}
     </section>
   );

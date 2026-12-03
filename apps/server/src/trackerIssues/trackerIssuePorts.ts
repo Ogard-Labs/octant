@@ -3,6 +3,7 @@ import {
   decodeLinearIssueDetail,
   decodeLinearIssueWorkflow,
   LINEAR_ISSUE_COMMENT_OPERATION,
+  LINEAR_ISSUE_CREATE_OPERATION,
   LINEAR_ISSUE_GET_BY_IDENTIFIER_OPERATION,
   LINEAR_ISSUE_SET_STATE_OPERATION,
   LINEAR_ISSUE_WORKFLOW_OPERATION,
@@ -67,6 +68,34 @@ export function createTrackerIssuePort(input: {
           accountRef,
         ),
       ),
+    linearCreate: async (createInput, signal, accountRef) => {
+      const result = await input.linear(
+        LINEAR_ISSUE_CREATE_OPERATION,
+        createInput,
+        signalOf(signal),
+        accountRef,
+      );
+      if (result.kind !== "ok") return linearFailure(result);
+      const val =
+        typeof result.value === "object" && result.value !== null
+          ? (result.value as Record<string, unknown>)
+          : undefined;
+      if (
+        val === undefined ||
+        typeof val.id !== "string" ||
+        typeof val.identifier !== "string" ||
+        typeof val.url !== "string" ||
+        typeof val.title !== "string"
+      ) {
+        return { status: "failed", reason: "unavailable" };
+      }
+      return {
+        status: "created",
+        issue: { forge: "linear", issueId: val.id, identifier: val.identifier },
+        url: val.url,
+        title: val.title,
+      };
+    },
     githubOpen: async (issue, signal) => {
       const github = githubOf();
       if (github === undefined) return noGithub;
@@ -84,6 +113,23 @@ export function createTrackerIssuePort(input: {
     githubClose: async (issue, signal) => {
       const github = githubOf();
       return github === undefined ? noGithub : githubResult(await github.close(issue, signal));
+    },
+    githubCreate: async (createInput, signal) => {
+      const github = githubOf();
+      if (github === undefined) return noGithub;
+      const result = await github.create(createInput, signal);
+      if (result.status !== "created") return githubFailure(result);
+      return {
+        status: "created",
+        issue: {
+          forge: "github",
+          owner: createInput.owner,
+          repository: createInput.repository,
+          number: result.number,
+        },
+        url: result.url,
+        title: createInput.title,
+      };
     },
   };
 }

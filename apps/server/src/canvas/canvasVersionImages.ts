@@ -251,6 +251,9 @@ export class CanvasVersionImageStore {
             continue;
           }
 
+          // A kept copy is named by its digest already, so there is nothing to
+          // record; only an image block names one.
+          if (asset.source.kind === "kept-image") continue;
           if (provenance.mode === "chat" || provenance.projectId === null || maximumBytes <= 0) {
             images.push({
               blockId: block.blockId,

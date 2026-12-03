@@ -1539,6 +1539,99 @@ describe("design frames", () => {
     ).toBe("accepted");
   });
 
+  it("refuses a sheet-bound log chart once its sheet gives it a blank or zero reading", () => {
+    const withLatencies = (cells: ReadonlyArray<number | null>) => ({
+      ...baseDefinition,
+      blocks: [
+        {
+          blockId: "timings",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "spreadsheet",
+          title: "Timings",
+          sheets: [
+            {
+              sheetId: "runs",
+              name: "Runs",
+              columns: [
+                { id: "c1", label: "Operation", type: "text" },
+                { id: "c2", label: "Latency", type: "number" },
+              ],
+              rows: cells.map((value, index) => ({
+                id: `r${String(index + 1)}`,
+                cells: [`Op ${String(index + 1)}`, value],
+              })),
+            },
+          ],
+        },
+        {
+          blockId: "latency",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "chart",
+          chartType: "bar",
+          scale: "log",
+          series: [],
+          sourceSheet: {
+            blockId: "timings",
+            sheetId: "runs",
+            categoryRange: "A1:A2",
+            series: [{ label: "Latency", valueRange: "B1:B2" }],
+          },
+        },
+      ],
+    });
+    expect(() => validateCanvasDefinition(withLatencies([1.17, 144.1]))).not.toThrow();
+    expectPolicyCode(
+      () => validateCanvasDefinition(withLatencies([1.17, null])),
+      "chart-log-scale-refused",
+    );
+  });
+
+  it("lets an image block show a kept copy or a capture in Work and Code, never in Chat, and keeps kept copies out of designs", () => {
+    const shown = (
+      picture: Readonly<Record<string, unknown>>,
+      mode: "chat" | "work" | "code" = "work",
+    ) => {
+      try {
+        validateCanvasDefinition({
+          ...baseDefinition,
+          provenance: { ...baseDefinition.provenance, mode },
+          blocks: [
+            {
+              blockId: "shot",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "image",
+              alt: "The inbox in dark mode",
+              ...picture,
+            },
+          ],
+        });
+      } catch (error) {
+        if (error instanceof CanvasPolicyRejected) return `${error.code}: ${error.message}`;
+        throw error;
+      }
+      return "accepted";
+    };
+    const kept = { keptImage: { sha256: "a".repeat(64), byteLength: 2_048 } };
+    const capture = { browserCaptureId: "66666666-6666-4666-8666-666666666666" };
+    expect(shown(kept)).toBe("accepted");
+    expect(shown(kept, "code")).toBe("accepted");
+    expect(shown(capture, "code")).toBe("accepted");
+    expect(shown(kept, "chat")).toMatch(/^image-source-refused: .*a Chat Project has no folder/);
+    expect(shown(capture, "chat")).toMatch(/^image-source-refused: .*Chat keeps no captures/);
+    expect(() =>
+      validateCanvasDefinition({
+        ...baseDefinition,
+        provenance: { ...baseDefinition.provenance, mode: "work" },
+        blocks: [
+          {
+            ...design([{ frameId: "home", html: '<img src="octant-asset:shot" alt="">' }]),
+            assets: [{ assetId: "shot", source: { kind: "kept-image", ...kept.keptImage } }],
+          },
+        ],
+      }),
+    ).toThrow(/names a kept copy/);
+  });
+
   it("refuses design assets inside a document declaring version 16", () => {
     expectPolicyCode(
       () =>

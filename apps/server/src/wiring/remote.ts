@@ -422,7 +422,7 @@ export type RemoteDependencies = {
     | "canvasPublicShareService"
     | "canvasService"
     | "canvasVersionImages"
-    | "forgetCanvasShareImages"
+    | "forgetPurgedCanvasImages"
   > &
   Pick<
     AutomationWiring,
@@ -432,6 +432,7 @@ export type RemoteDependencies = {
     | "heldSecretValues"
     | "hubPushHandoffSlot"
     | "webhookEventSourceSlot"
+    | "webhookEndpointSlot"
     | "pushNotificationTokenStore"
     | "pushSenderService"
   > &
@@ -536,6 +537,7 @@ export function wireRemote(deps: RemoteDependencies) {
     octantInstructions,
     hubPushHandoffSlot,
     webhookEventSourceSlot,
+    webhookEndpointSlot,
     pairedMergeUnlockSlot,
     hubActScopeSlot,
     nativeHarnessSessions,
@@ -546,7 +548,7 @@ export function wireRemote(deps: RemoteDependencies) {
     canvasPublicShareService,
     canvasRoutes,
     canvasVersionImages,
-    forgetCanvasShareImages,
+    forgetPurgedCanvasImages,
     chatAttachmentStore,
     codeAttachments,
     codeProjectAccess,
@@ -1512,6 +1514,19 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   webhookEventSourceSlot.bind(spokeWebhooks.eventSources());
+  webhookEndpointSlot.bind({
+    view: () => spokeWebhooks.view(),
+    create: (input) => spokeWebhooks.create(input),
+    remove: (endpointId) => spokeWebhooks.remove(endpointId),
+    publicOrigin: () =>
+      hubService.status().enabled
+        ? hubPublicOrigin(
+            hubStateStore.load(),
+            hubService.hubMemberId(),
+            publicEntrance.funnelName(),
+          )
+        : undefined,
+  });
   // Visitor links (decisions H31 and H32): the spoke that owns a thread signs
   // each link and decides every fetch; the acting hub checks the grant and the
   // browser's proof, then asks the spoke. Send taints the thread as the
@@ -3455,8 +3470,9 @@ export function wireRemote(deps: RemoteDependencies) {
       // Drop cached per-version image digests for purged Canvases.
       canvasVersionImages.evict(canvasIds);
       // So do the image bytes its shared snapshots kept, which no revoke can
-      // reach once the Canvas is gone.
-      void forgetCanvasShareImages(canvasIds);
+      // reach once the Canvas is gone, and the screenshots its image blocks
+      // kept that no other Canvas names.
+      void forgetPurgedCanvasImages(canvasIds);
     },
     purgeCanvasFiles: (canvasIds) => removeMirrorFiles(persistence.connection, canvasIds),
     forgetProjectData: (projectId) => {

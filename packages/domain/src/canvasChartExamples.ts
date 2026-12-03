@@ -248,6 +248,51 @@ export const monthlyGrowthExample = {
   ],
 };
 
+/**
+ * A benchmark judged against its frame budgets: bars on their side so the
+ * operation names read whole, a log scale because the readings span three
+ * orders of magnitude, each value written at its bar, and the bars past the
+ * 60 Hz budget drawn in its danger tone.
+ */
+export const latencyBudgetExample = {
+  blockId: "latency-budget",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "chart" as const,
+  chartType: "grouped-bar" as const,
+  orientation: "horizontal" as const,
+  scale: "log" as const,
+  unit: "ms",
+  valueLabels: true as const,
+  title: "Search and date grouping miss the 60 Hz budget past 5,000 messages",
+  subtitle: "Release build, median of 20 runs, at 2,541 and 5,041 messages",
+  referenceLines: [
+    { value: 8.33, label: "8.3 ms (120 Hz)", tone: "success" as const },
+    { value: 16.67, label: "16.7 ms (60 Hz)", tone: "danger" as const, flags: "above" as const },
+  ],
+  series: [
+    {
+      seriesId: "small",
+      label: "2,541 messages",
+      points: [
+        { x: "Scroll 25 rows (p99)", y: 1.17 },
+        { x: "Sender search", y: 0.15 },
+        { x: "Date grouping", y: 27.6 },
+        { x: "Text search", y: 51.5 },
+      ],
+    },
+    {
+      seriesId: "large",
+      label: "5,041 messages",
+      points: [
+        { x: "Scroll 25 rows (p99)", y: 1.13 },
+        { x: "Sender search", y: 47.4, note: "316× slower" },
+        { x: "Date grouping", y: 33.3 },
+        { x: "Text search", y: 144.1 },
+      ],
+    },
+  ],
+};
+
 export const chartExamples = [
   revenueShareExample,
   costSplitExample,
@@ -259,6 +304,7 @@ export const chartExamples = [
   trafficSankeyExample,
   subscriberTrendExample,
   monthlyGrowthExample,
+  latencyBudgetExample,
 ] as const;
 
 function chartBlock(value: unknown): CanvasChartBlock {

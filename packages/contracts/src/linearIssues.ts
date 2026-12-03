@@ -234,6 +234,7 @@ export const decodeLinearIssueFilterOptions = Schema.decodeUnknownSync(
 export const LINEAR_ISSUE_WORKFLOW_OPERATION = "read-issue-workflow";
 export const LINEAR_ISSUE_SET_STATE_OPERATION = "set-issue-state";
 export const LINEAR_ISSUE_COMMENT_OPERATION = "comment-issue";
+export const LINEAR_ISSUE_CREATE_OPERATION = "create-issue";
 /**
  * The writes the host alone makes, for a thread's linked issues and with
  * its checks. The integration route refuses them from every client.
@@ -241,6 +242,7 @@ export const LINEAR_ISSUE_COMMENT_OPERATION = "comment-issue";
 export const LINEAR_HOST_ONLY_OPERATIONS: ReadonlyArray<string> = [
   LINEAR_ISSUE_SET_STATE_OPERATION,
   LINEAR_ISSUE_COMMENT_OPERATION,
+  LINEAR_ISSUE_CREATE_OPERATION,
 ];
 
 /** The refusal a write answers when the stored Linear token may only read. */
@@ -283,6 +285,20 @@ export const LinearIssueCommentInput = Schema.Struct({
 });
 export type LinearIssueCommentInput = typeof LinearIssueCommentInput.Type;
 
+export const LinearIssueCreateInput = Schema.Struct({
+  teamId: LinearNodeId,
+  title: safeText(512),
+  description: Schema.optional(
+    Schema.String.check(
+      Schema.makeFilter((value) => !value.includes("\0") && utf8ByteLength(value) <= 16 * 1024),
+    ),
+  ),
+  projectId: Schema.optional(LinearNodeId),
+  assigneeId: Schema.optional(LinearNodeId),
+  labelIds: Schema.optional(Schema.Array(LinearNodeId).check(Schema.isMaxLength(20))),
+});
+export type LinearIssueCreateInput = typeof LinearIssueCreateInput.Type;
+
 export const decodeLinearIssueWorkflow = Schema.decodeUnknownSync(
   LinearIssueWorkflow,
   STRICT_DECODE_OPTIONS,
@@ -293,5 +309,9 @@ export const decodeLinearIssueSetStateInput = Schema.decodeUnknownSync(
 );
 export const decodeLinearIssueCommentInput = Schema.decodeUnknownSync(
   LinearIssueCommentInput,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeLinearIssueCreateInput = Schema.decodeUnknownSync(
+  LinearIssueCreateInput,
   STRICT_DECODE_OPTIONS,
 );

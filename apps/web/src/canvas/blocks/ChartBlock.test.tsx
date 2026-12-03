@@ -248,6 +248,98 @@ describe("chart titles and callouts", () => {
   });
 });
 
+describe("benchmarks against a budget", () => {
+  function benchmark(): CanvasChartBlock {
+    const block = chartExampleBlocks().find(
+      (candidate) => String(candidate.blockId) === "latency-budget",
+    );
+    if (block === undefined) throw new Error("Benchmark example is missing.");
+    return block;
+  }
+
+  it("lays the bars on their side with each operation named whole and each value written at its bar", () => {
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [benchmark()] }} />);
+    const figure = document.querySelector(".canvas-block__chart--grouped-bar");
+    if (!(figure instanceof HTMLElement)) throw new Error("Benchmark chart was not drawn.");
+
+    const categories = [...figure.querySelectorAll("svg .canvas-chart__category")].map(
+      (node) => node.textContent,
+    );
+    expect(categories).toEqual([
+      "Scroll 25 rows (p99)",
+      "Sender search",
+      "Date grouping",
+      "Text search",
+    ]);
+    const written = [...figure.querySelectorAll("svg .canvas-chart__value")].map(
+      (node) => node.textContent,
+    );
+    expect(written).toContain("144.1 ms");
+    expect(written).toContain("47.4 ms  316× slower");
+    // A log axis reads decades through the values' own reading, and the unit
+    // is written once on the largest.
+    const ticks = [...figure.querySelectorAll("svg .canvas-chart__tick")].map(
+      (node) => node.textContent,
+    );
+    expect(ticks).toEqual(["0.1", "1", "10", "100", "1,000 ms"]);
+    expect(
+      [...figure.querySelectorAll("svg .canvas-chart__reference-label")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["8.3 ms (120 Hz)", "16.7 ms (60 Hz)"]);
+  });
+
+  it("draws a bar past the 60 Hz budget in its danger tone and names the budget aloud, in the legend, and in the table", async () => {
+    const user = userEvent.setup();
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [benchmark()] }} />);
+    const figure = document.querySelector(".canvas-block__chart--grouped-bar");
+    if (!(figure instanceof HTMLElement)) throw new Error("Benchmark chart was not drawn.");
+
+    const flagged = figure.querySelector(
+      "rect[aria-label='5,041 messages: 144.1 ms, above 16.7 ms (60 Hz)']",
+    );
+    expect(flagged).toHaveAttribute("data-tone", "danger");
+    const within60 = figure.querySelector("rect[aria-label='2,541 messages: 1.17 ms']");
+    expect(within60).not.toHaveAttribute("data-tone");
+    // The tone is keyed in words beside the series.
+    expect(within(figure).getByText("Above 16.7 ms (60 Hz)")).toBeVisible();
+
+    fireEvent.focus(flagged as Element);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("144.1 ms · above 16.7 ms (60 Hz)");
+    fireEvent.blur(flagged as Element);
+
+    await user.click(within(figure).getByText("View chart data"));
+    const readings = within(figure).getByRole("table", { name: "Chart readings" });
+    expect(within(readings).getByRole("row", { name: /Text search/ })).toHaveTextContent(
+      "51.5 ms · above 16.7 ms (60 Hz)144.1 ms · above 16.7 ms (60 Hz)",
+    );
+    const lines = within(figure).getByRole("table", { name: "Reference lines" });
+    expect(within(lines).getByRole("row", { name: /16.7 ms \(60 Hz\)/ })).toHaveTextContent(
+      "16.67 msBars above it",
+    );
+  });
+
+  it("draws upright grouped bars on a value axis with their budget line and values", () => {
+    const upright = chartBlock({
+      ...benchmark(),
+      blockId: "upright",
+      orientation: undefined,
+      scale: undefined,
+    });
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [upright] }} />);
+    const figure = document.querySelector(".canvas-block__chart--grouped-bar");
+    if (!(figure instanceof HTMLElement)) throw new Error("Upright chart was not drawn.");
+    // Grouped bars now read against labelled gridlines like a bar chart.
+    expect(figure.querySelectorAll("svg .canvas-chart__tick").length).toBeGreaterThan(1);
+    expect(figure.querySelectorAll("svg rect.canvas-chart__bar")).toHaveLength(8);
+    // 27.6, 51.5, 47.4, 33.3, and 144.1 ms are past the 16.67 ms budget.
+    expect(figure.querySelectorAll("svg rect.canvas-chart__bar[data-tone='danger']")).toHaveLength(
+      5,
+    );
+    expect(figure.querySelectorAll("svg .canvas-chart__reference-line")).toHaveLength(2);
+  });
+});
+
 describe("chart tooltip", () => {
   function barBlock(format?: "compact" | "bytes") {
     return chartBlock({

@@ -1,5 +1,6 @@
 import {
   CanvasBlock,
+  CanvasImageBlock,
   CanvasDesignFrameCustomSize,
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_DESIGN_ASSETS_MAX_BYTES,
@@ -64,6 +65,7 @@ import {
   comparisonMatrixExamples,
   mathExamples,
   metricExamples,
+  reviewGalleryExample,
   tabbedOverviewExample,
   designBriefExample,
   launchGanttExample,
@@ -124,6 +126,21 @@ function memberKind(member: (typeof CanvasBlock.members)[number]): string {
 // The kind catalogue derives one entry per union member; a heatmap has one
 // member per layout, so the catalogue is deduped to keep the enum unique.
 const blockKinds = [...new Set(CanvasBlock.members.map(memberKind))];
+
+/**
+ * The image block as an agent writes it, which describe shows in place of the
+ * stored shape: a picture from the thread's folder is named by `file`, and
+ * the host keeps a copy and names it `keptImage`. An agent never writes a
+ * digest itself; one it read back from a block is kept as it is.
+ */
+const CanvasImageBlockAsWritten = (() => {
+  const { keptImage, ...fields } = CanvasImageBlock.fields;
+  return Schema.Struct({
+    ...fields,
+    file: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024))),
+    keptImage,
+  });
+})();
 
 export const canvasDefinitionSchema = {
   type: "object",
@@ -305,6 +322,20 @@ export interface CanvasAgentToolPort {
    * enabled. Describe does not read a Project to build this list.
    */
   readonly documentRecipes?: () => ReadonlyArray<CanvasDocumentRecipe>;
+  /**
+   * Keep a copy of a picture an image block names by `file`, read from the
+   * thread's folder or checkout under its own binding. Absent, a block that
+   * names a file is refused.
+   */
+  readonly keepImageFile?: (input: {
+    readonly mode: "work" | "code";
+    readonly projectId: string;
+    readonly threadId: string;
+    readonly path: string;
+  }) => Promise<
+    | { readonly status: "kept"; readonly sha256: string; readonly byteLength: number }
+    | { readonly status: "refused"; readonly reason: string }
+  >;
 }
 
 /** The Work or Code thread a Canvas tool authors for. */
@@ -379,6 +410,7 @@ function describedExamples(kinds: ReadonlyArray<string>): ReadonlyArray<unknown>
     if (kind === "comparison-matrix") examples.push(...comparisonMatrixExamples);
     if (kind === "math") examples.push(...mathExamples);
     if (kind === "metric") examples.push(...metricExamples);
+    if (kind === "image") examples.push(...reviewGalleryExample);
     if (kind === "tabs" || kind === "columns") examples.push(tabbedOverviewExample);
     if (kind === "diagram") {
       examples.push(
@@ -536,9 +568,9 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
         "For a plan, use a plan block: phases, and tasks that name their phase, with a status (todo, doing, blocked, done), and optional owner, estimate, acceptance notes, dates, and dependsOn. Give tasks startAt and dueAt and set view to gantt to open the plan as bars on days with its dependency arrows; a task without dates is listed under the chart. The person can work the plan too, so read the Canvas before revising it and keep their progress.",
     },
     image: {
-      use: "A picture on its own: a generated image drawn in place.",
+      use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
       detail:
-        'An image block shows a generated image when it names generatedImageId, the attachment id of a completed image made in this thread or its Project (not sourceId), with alt text and an optional caption. The host draws it each time it is read, says "Image unavailable" when the image is gone, and preview names it then. Saved HTML files carry the picture; Markdown, destination exports, and shares carry its alt text and caption. Use a design only when the picture sits in a laid-out page.',
+        'An image block draws exactly one picture: generatedImageId, the attachment id of a completed image made in this thread or its Project; in Work and Code also file, a PNG, JPEG, GIF, or WebP path relative to the thread\'s folder or checkout (no .., no absolute path), or browserCaptureId, a screenshot this thread\'s Browser kept. For file, Octant keeps a copy with the Canvas when you create or revise it and the block then names that copy as keptImage, so the picture stays after the file is gone: copy screenshots taken elsewhere (another machine, a temporary folder) into the folder first, and delete the files once the Canvas is written so they are never committed. Leave a keptImage you read back as it is. Give it alt text, and for a finding a short title, a badge { label, tone } such as { "label": "P1", "tone": "danger" } or { "label": "Fixed", "tone": "success" } (tone neutral, info, success, warning, or danger; the label says what it means), and a caption that says what the reader should see. For a visual review, show the screenshots inline in a columns block (two per row) under the summary numbers, one image block each, so the person sees the evidence above your reply. The host says "Image unavailable" when it cannot draw a picture, and preview names it then. Saved HTML files and shares carry the picture; Markdown and destination exports carry its badge, title, alt text, and caption. Use a design only when the picture sits in a laid-out page.',
     },
     sequence: {
       use: "A login or request flow between participants.",
@@ -586,9 +618,9 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
         "An app or site flow is a flow block: it places screens the same Canvas already holds and connects them. Each screen names a mockup block (with its variantId when the mockup declares variants) or one frame of a design that runs no script (with its frameId); a screen never copies its block, so revise the mockup or design and the board follows. An edge names fromScreenId and toScreenId, an optional label and tone, and optionally fromNodeId: the control a person taps, a node of the from-screen's mockup that is a button, list-row, nav, tabs, select, checkbox, toggle, search, menu, pagination, stepper, or slider, or on a design screen the id of an anchor in that frame written as <a id='...' href='#octant-flow:<toScreenId>'>. A block is placed once in the whole Canvas, so a screen is never also a dashboard cell or a tab child. People drag screens on the board and walk the flow with Play, so read the Canvas before revising and keep their placements.",
     },
     chart: {
-      use: "A pie, donut, stacked or grouped bar, bar-line, funnel, radar, or sankey chart, or a line or bar chart that calls out its finding.",
+      use: "A pie, donut, stacked or grouped bar, bar-line, funnel, radar, or sankey chart, a line or bar chart that calls out its finding, or a benchmark against its budget.",
       detail:
-        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink.",
+        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, grouped-bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump or 316x slower; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink. For a benchmark or any reading judged against a budget: a unit such as ms (line, area, scatter, bar, grouped-bar, distribution) is written after every reading; orientation horizontal lays a bar or grouped-bar on its side so long operation names read whole; scale log (line, scatter, bar, grouped-bar; every reading positive) gives each power of ten equal room when readings span orders of magnitude; up to 4 referenceLines { value, label, tone, flags } draw a budget or limit across a line, area, scatter, bar, or grouped-bar chart, and on a bar or grouped-bar flags above (a ceiling such as a frame budget) or below (a floor) draws every bar past the line in its tone, listing the stricter line last; valueLabels true writes each bar's value at its end.",
     },
     mockup: {
       use: "A wireframe or UI mockup of a screen, with states or alternatives.",
@@ -633,7 +665,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     metric: {
       use: "Headline numbers, gathered into a tile row.",
       detail:
-        "Headline numbers are metric blocks. Give each a label and a value, and add an optional format, unit, delta, a goodDirection of up, down, or neutral so a delta's tone is never guessed, a caption, and a sparkline of at most 256 recent readings. Consecutive metric blocks are gathered into a responsive tile row of two to four tiles.",
+        "Headline numbers are metric blocks. Give each a label and a value, and add an optional format, unit, delta, a goodDirection of up, down, or neutral so a delta's tone is never guessed, a caption, and a sparkline of at most 256 recent readings. A target (a budget or goal in the value's own unit) with a goodDirection of up or down draws the value in the success or danger tone by which side of the target it is on, and the tile says so in words. Consecutive metric blocks are gathered into a responsive tile row of two to four tiles.",
     },
     "code-excerpt": {
       use: "Code, or a Mermaid diagram you already have, which the host imports as a typed diagram.",
@@ -788,7 +820,7 @@ export function canvasToolDescription(
     "Operations: describe, list, read, create, revise, preview. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds it returns their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
     "Author the content in blocks, not in prompt. Use structured blocks rather than HTML, JavaScript, or CSS; only a design block's frames are HTML and CSS; they load nothing, and run script only in a design that declares it. Mermaid is never drawn; describe code-excerpt for how a Mermaid diagram you already have becomes a typed diagram. rich-text renders safe Markdown (lists, emphasis, tasks, links); use heading blocks for sections and typed blocks for data, tables, charts, or spreadsheets.",
     "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Do not claim the user has read it or invent a download URL.",
-    "Choose where the thread shows it. A visualization that answers the current question goes inline, and so does a summary of findings that carry numbers, a trend, or a comparison: a chart, a few metrics, a small dashboard, a short table, a diagram, or an interactive visual as a document-size design. It shows above your reply, so do not describe it; reply with only what it does not already say. Longer documents, plans, mockups, device-size designs, and work the user will keep editing stay in the sidebar (leave presentation out), beside a summary when one helps; when the host shows a card instead, the result says why in presentationNote.",
+    "Choose where the thread shows it. A visualization that answers the current question goes inline, and so does a summary of findings that carry numbers, a trend, or a comparison (or screenshots from a visual review): a chart, a few metrics, a small dashboard, a short table, a diagram, or an interactive visual as a document-size design. It shows above your reply, so do not describe it; reply with only what it does not already say. Longer documents, plans, mockups, device-size designs, and work the user will keep editing stay in the sidebar (leave presentation out), beside a summary when one helps; when the host shows a card instead, the result says why in presentationNote.",
     "Revise with the canvasId, the last observed expectedSequence, and the complete replacement blocks; people edit Canvases too, so read before revising and keep their changes. Reference blocks require source ids already in the Canvas source manifest; create attaches no sources. Never invent file or artifact references.",
     "Preview once after you create or revise a chart, treemap, design, or inline Canvas, revise to fix what its warnings or picture show, then reply. An unchanged document previews the same.",
   ].join(" ");
@@ -1214,6 +1246,74 @@ function documentAuthority(): {
   };
 }
 
+/**
+ * An image block an agent writes with `file` names a picture in its thread's
+ * folder or checkout. The host keeps a copy now and the block names the copy
+ * (`keptImage`), so the picture outlives the file, the worktree, and a later
+ * edit, and the agent can delete the file so it is never committed. Every
+ * other input passes through unchanged, and a file that cannot be kept
+ * refuses the whole call with its reason, before anything is written.
+ */
+async function keepNamedImageFiles(
+  inputJson: string,
+  options: {
+    readonly port: Pick<CanvasAgentToolPort, "keepImageFile">;
+    readonly originThreadId: string;
+    readonly resolveTarget: () => Promise<ResolvedCanvasTarget>;
+  },
+): Promise<{ readonly inputJson: string } | { readonly error: string }> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(inputJson);
+  } catch {
+    return { inputJson };
+  }
+  if (typeof raw !== "object" || raw === null) return { inputJson };
+  const record = raw as Record<string, unknown>;
+  if (record["operation"] !== "create" && record["operation"] !== "revise") return { inputJson };
+  const edits = Array.isArray(record["blockEdits"]) ? record["blockEdits"] : [];
+  const written = [
+    ...(Array.isArray(record["blocks"]) ? record["blocks"] : []),
+    ...edits.map((edit: unknown) =>
+      typeof edit === "object" && edit !== null
+        ? (edit as Record<string, unknown>)["block"]
+        : undefined,
+    ),
+  ];
+  const naming = written.filter(
+    (block): block is Record<string, unknown> =>
+      typeof block === "object" &&
+      block !== null &&
+      (block as Record<string, unknown>)["kind"] === "image" &&
+      typeof (block as Record<string, unknown>)["file"] === "string",
+  );
+  if (naming.length === 0) return { inputJson };
+  const target = await options.resolveTarget();
+  if (target.kind === "refused") return { error: target.error };
+  if (target.mode === "chat" || target.project === undefined) {
+    return {
+      error:
+        "A Chat Canvas has no folder to keep a picture from; show a generated image with generatedImageId instead.",
+    };
+  }
+  const keep = options.port.keepImageFile;
+  if (keep === undefined) return { error: "This host cannot keep a picture from a file." };
+  for (const block of naming) {
+    const outcome = await keep({
+      mode: target.mode,
+      projectId: target.project.id,
+      threadId: options.originThreadId,
+      path: String(block["file"]),
+    });
+    if (outcome.status === "refused") {
+      return { error: `Image block ${String(block["blockId"])}: ${outcome.reason}` };
+    }
+    delete block["file"];
+    block["keptImage"] = { sha256: outcome.sha256, byteLength: outcome.byteLength };
+  }
+  return { inputJson: JSON.stringify(record) };
+}
+
 function parseInput(inputJson: string): CanvasToolInput | { readonly error: string } {
   let raw: unknown;
   try {
@@ -1625,7 +1725,9 @@ function canvasToolSet(options: {
     execute: async ({ name, inputJson }) => {
       if (name !== CANVAS_TOOL_NAME)
         return { result: { error: "tool-unavailable" }, isError: true };
-      let input = parseInput(inputJson);
+      const kept = await keepNamedImageFiles(inputJson, options);
+      if ("error" in kept) return { result: { error: kept.error }, isError: true };
+      let input = parseInput(kept.inputJson);
       if ("error" in input) return { result: { error: input.error }, isError: true };
       if (input.operation === "describe") {
         let projectBrand: CanvasProjectBrand | undefined;
@@ -1669,9 +1771,9 @@ function canvasToolSet(options: {
           };
         }
         const requested = input.blockKinds;
-        const selected = CanvasBlock.members.filter((block) =>
-          requested.includes(memberKind(block)),
-        );
+        const selected = CanvasBlock.members
+          .filter((block) => requested.includes(memberKind(block)))
+          .map((block) => (memberKind(block) === "image" ? CanvasImageBlockAsWritten : block));
         const examples = describedExamples(requested);
         const targetSchema =
           selected.length === 1 && selected[0] !== undefined ? selected[0] : Schema.Union(selected);

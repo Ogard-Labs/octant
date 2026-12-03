@@ -33,14 +33,20 @@ import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integrat
 import { liveWorkFileWatchPort } from "../work/workFileWatchPort";
 import type { HarnessWiring } from "./harness";
 import {
+  AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  AUTOMATION_WEBHOOK_SOURCE_ID,
   AutomationDefinitionSnapshot,
+  type AutomationCommand,
   type AutomationDefinition,
   type AutomationFinishWaitTargetCandidate,
   type AutomationMode,
   decodeAutomationCommand,
   decodeAutomationId,
   decodeAutomationRunId,
+  decodeAutomationThreadId,
   decodeAgentRunParentThreadId,
+  decodeProjectId,
   decodeThreadMessageQueueScope,
   type CapacityReservationId,
   type AutomationRun,
@@ -51,6 +57,7 @@ import {
   decodeWorkTurnRequestId,
   LOCAL_HOST_ID,
   type UtcTimestamp,
+  type WebhookSignatureScheme,
   type WorkThreadId,
 } from "@octant/contracts";
 import { AutomationThreadFinishWatcher } from "../automation/automationThreadFinishWatcher";
@@ -82,7 +89,11 @@ import { hydrateAutomationProjection } from "../automation/automationProjection"
 import { createAutomationRouteHandler } from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
-import { createRoutineTools } from "../automation/routineTools";
+import {
+  createRoutineManagementOperations,
+  createRoutineTools,
+  type RoutineManagementOperations,
+} from "../automation/routineTools";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { buildThreadRoutineDraft } from "../automation/threadRoutineDraft";
@@ -188,9 +199,52 @@ export type AutomationDependencies = {
     | "resolveThreadStrict"
   >;
 
+export interface WebhookEndpointPort {
+  readonly view: () => {
+    readonly endpoints: ReadonlyArray<{
+      readonly endpointId: string;
+      readonly scheme: WebhookSignatureScheme;
+      readonly path: string;
+      readonly awaitingSecret: boolean;
+    }>;
+    readonly published: boolean;
+  };
+  readonly create: (input: {
+    readonly scheme: WebhookSignatureScheme;
+    readonly label: string;
+  }) => Promise<
+    | {
+        readonly status: "created";
+        readonly endpointId: string;
+        readonly path: string;
+        readonly published: boolean;
+      }
+    | {
+        readonly status: "awaiting-secret";
+        readonly endpointId: string;
+        readonly path: string;
+      }
+    | {
+        readonly status: "refused";
+        readonly kind: "public-not-granted" | "unknown-endpoint" | "full";
+      }
+  >;
+  readonly remove: (endpointId: string) => Promise<unknown>;
+  readonly publicOrigin: () => string | undefined;
+}
+
 export function wireAutomation(deps: AutomationDependencies) {
-  // The webhook source belongs to the hub services, which are wired later.
+  // The webhook source and endpoint creator belong to the hub services, which are wired later.
   const webhookEventSourceSlot = lateIntegrationEventSources();
+  let webhookEndpointPort: WebhookEndpointPort | undefined;
+  const webhookEndpointSlot = {
+    bind(port: WebhookEndpointPort): void {
+      webhookEndpointPort = port;
+    },
+    current(): WebhookEndpointPort | undefined {
+      return webhookEndpointPort;
+    },
+  };
   const integrationEventSources = combineIntegrationEventSources([
     deps.integrationEventSources,
     webhookEventSourceSlot.provider,
@@ -1364,6 +1418,94 @@ export function wireAutomation(deps: AutomationDependencies) {
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .completedThreadArchiveAfterDays,
   });
+  const prepareEventSource = ({
+    command,
+    current,
+    signal,
+  }: {
+    readonly command: Extract<
+      AutomationCommand,
+      { readonly kind: "create-automation" | "update-automation" }
+    >;
+    readonly current: () => boolean;
+    readonly signal: AbortSignal;
+  }) => {
+    const previous = persistence.automationProjection.getDefinition(command.automationId);
+    const checkpoint = persistence.automationProjection.getEventSource(command.automationId);
+    const snapshot = Schema.decodeUnknownSync(AutomationDefinitionSnapshot)({
+      ...command.definition,
+      automationId: command.automationId,
+      definitionRevision: previous === undefined ? 1 : previous.definitionRevision + 1,
+    });
+    return prepareAutomationEventDefinition({
+      definition: command.definition,
+      sources: integrationEventSources,
+      ...(previous === undefined ? {} : { previous }),
+      ...(checkpoint === undefined ? {} : { checkpoint }),
+      rearm: command.kind === "update-automation" && command.rearmEvents === true,
+      current: () =>
+        current() &&
+        routineSnapshotAuthorityCurrent(snapshot) &&
+        (command.kind !== "update-automation" ||
+          command.rearmEvents !== true ||
+          previous === undefined ||
+          routineEventActivity(previous) === "quiet"),
+      signal,
+      now: () => new Date().toISOString() as UtcTimestamp,
+    });
+  };
+  const prepareFileSource = async ({
+    command,
+    current,
+    signal,
+  }: {
+    readonly command: Extract<
+      AutomationCommand,
+      { readonly kind: "create-automation" | "update-automation" }
+    >;
+    readonly current: () => boolean;
+    readonly signal: AbortSignal;
+  }) => {
+    const previous = persistence.automationProjection.getDefinition(command.automationId);
+    const snapshot = Schema.decodeUnknownSync(AutomationDefinitionSnapshot)({
+      ...command.definition,
+      automationId: command.automationId,
+      definitionRevision: previous === undefined ? 1 : previous.definitionRevision + 1,
+    });
+    const authority = resolveAutomationFileSourceAuthority(
+      automationAuthorityDeps,
+      snapshot,
+      new Date().toISOString() as UtcTimestamp,
+    );
+    if (authority === undefined) throw new Error("File source authority is unavailable.");
+    return prepareAutomationFileDefinition({
+      automationId: command.automationId,
+      expectedVersion: command.expectedVersion,
+      filesystem: liveWorkFilesystem,
+      authority,
+      definition: command.definition,
+      current,
+      signal,
+      now: () => new Date().toISOString() as UtcTimestamp,
+    });
+  };
+  const routineManagement: RoutineManagementOperations = createRoutineManagementOperations({
+    historyAvailable: () => automationHistoryAvailable,
+    getDefinition: (id) => persistence.automationProjection.getDefinition(id),
+    execute: (command, prepared) =>
+      automationCommandService.execute(
+        command,
+        undefined,
+        prepared?.fileSource,
+        prepared?.eventSource,
+      ),
+    prepareEventSource,
+    prepareFileSource,
+    offerRun: (input) => automationDispatch.offer(input),
+    pokeScheduler: () => automationScheduler.poke(),
+    uuid: randomUUID,
+  });
+  routineProposalService.bindManagement(routineManagement);
   // A Code turn's routine tools ride the seam later areas use to add tools to
   // a Code turn; the Work turn adds the same tools where it composes its own.
   // Each run's own turn, which acts as the host, is refused proposals and
@@ -1374,6 +1516,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     thread,
     readThread,
     routineRun,
+    askPerson,
   }: Parameters<Parameters<typeof contributeServerCodeTools>[0]>[0]) => {
     const turn = {
       windowId,
@@ -1385,6 +1528,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       createRoutineProposalTools({
         ...turn,
         proposals: routineProposalService,
+        ...(askPerson === undefined ? {} : { askWebhookConfirm: askPerson }),
         startsActiveAtFullAccess: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .agentRoutinesStartActiveAtFullAccess,
@@ -1410,6 +1554,10 @@ export function wireAutomation(deps: AutomationDependencies) {
           projection: persistence.automationProjection,
           store: automationEventStore,
           changes: routineProposalService,
+          management: {
+            ...routineManagement,
+            ...(askPerson === undefined ? {} : { askConfirm: askPerson }),
+          },
         },
         recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
         uuid: randomUUID,
@@ -1565,31 +1713,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     );
   const automationRoutes = createAutomationRouteHandler({
     eventSourceChoices: integrationEventSources.choices,
-    prepareEventSource: ({ command, current, signal }) => {
-      const previous = persistence.automationProjection.getDefinition(command.automationId);
-      const checkpoint = persistence.automationProjection.getEventSource(command.automationId);
-      const snapshot = Schema.decodeUnknownSync(AutomationDefinitionSnapshot)({
-        ...command.definition,
-        automationId: command.automationId,
-        definitionRevision: previous === undefined ? 1 : previous.definitionRevision + 1,
-      });
-      return prepareAutomationEventDefinition({
-        definition: command.definition,
-        sources: integrationEventSources,
-        ...(previous === undefined ? {} : { previous }),
-        ...(checkpoint === undefined ? {} : { checkpoint }),
-        rearm: command.kind === "update-automation" && command.rearmEvents === true,
-        current: () =>
-          current() &&
-          routineSnapshotAuthorityCurrent(snapshot) &&
-          (command.kind !== "update-automation" ||
-            command.rearmEvents !== true ||
-            previous === undefined ||
-            routineEventActivity(previous) === "quiet"),
-        signal,
-        now: () => new Date().toISOString() as UtcTimestamp,
-      });
-    },
+    prepareEventSource,
     projection: persistence.automationProjection,
     commands: {
       // Every authenticated command wakes the scheduler so pause/resume/
@@ -1634,30 +1758,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           readDeviceAccessLevel(persistence.connection, deviceId) === "full",
       }).actsAsHostPerson(scopeId),
     prepareFileRearm: (input) => automationFileSources.prepareRearm(input),
-    prepareFileSource: async ({ command, current, signal }) => {
-      const previous = persistence.automationProjection.getDefinition(command.automationId);
-      const snapshot = Schema.decodeUnknownSync(AutomationDefinitionSnapshot)({
-        ...command.definition,
-        automationId: command.automationId,
-        definitionRevision: previous === undefined ? 1 : previous.definitionRevision + 1,
-      });
-      const authority = resolveAutomationFileSourceAuthority(
-        automationAuthorityDeps,
-        snapshot,
-        new Date().toISOString() as UtcTimestamp,
-      );
-      if (authority === undefined) throw new Error("File source authority is unavailable.");
-      return prepareAutomationFileDefinition({
-        automationId: command.automationId,
-        expectedVersion: command.expectedVersion,
-        filesystem: liveWorkFilesystem,
-        authority,
-        definition: command.definition,
-        current,
-        signal,
-        now: () => new Date().toISOString() as UtcTimestamp,
-      });
-    },
+    prepareFileSource,
     proposals: {
       service: routineProposalService,
       draft: draftThreadRoutine,
@@ -1704,6 +1805,174 @@ export function wireAutomation(deps: AutomationDependencies) {
               : "The routine was not created.",
         };
   });
+  // Webhook routines bind to a real spoke webhook endpoint on this host and
+  // create an integration-event routine through the authoritative Automation
+  // command path. Because the hub public entrance is wired after Automation,
+  // `webhookEndpointSlot` is late-bound alongside `webhookEventSourceSlot`.
+  routineProposalService.bindWebhookCreator(async (input) => {
+    if (!automationHistoryAvailable) {
+      return {
+        status: "refused",
+        reason: "history-unavailable",
+        message: "Automation history could not be loaded, so Automations cannot change.",
+      };
+    }
+    const endpoints = webhookEndpointSlot.current();
+    if (endpoints === undefined) {
+      return {
+        status: "refused",
+        reason: "unsupported",
+        message: "Webhook routines require hub/webhook delivery to be configured on this host.",
+      };
+    }
+    let endpointId: string;
+    let scheme: WebhookSignatureScheme;
+    let webhookPath: string;
+    let published: boolean;
+    let awaitingSecret = false;
+    let endpointCreated = false;
+    if (input.endpointId !== undefined) {
+      const view = endpoints.view();
+      const existing = view.endpoints.find((entry) => entry.endpointId === input.endpointId);
+      if (existing === undefined) {
+        return {
+          status: "refused",
+          reason: "unknown-endpoint",
+          message: `Webhook endpoint "${input.endpointId}" was not found on this host.`,
+        };
+      }
+      if (input.scheme !== undefined && existing.scheme !== input.scheme) {
+        return {
+          status: "refused",
+          reason: "invalid-routine-input",
+          message: `Webhook endpoint "${input.endpointId}" uses "${existing.scheme}", not "${input.scheme}".`,
+        };
+      }
+      endpointId = existing.endpointId;
+      scheme = existing.scheme;
+      webhookPath = existing.path;
+      published = view.published;
+      awaitingSecret = existing.awaitingSecret;
+    } else {
+      const requestedScheme: WebhookSignatureScheme = input.scheme ?? "standard-webhooks";
+      const minted = await endpoints.create({
+        scheme: requestedScheme,
+        label: input.name,
+      });
+      if (minted.status === "refused") {
+        const message =
+          minted.kind === "public-not-granted"
+            ? "Tick Public in this computer's hub grant first before creating a webhook routine."
+            : minted.kind === "full"
+              ? "This computer already has 64 webhook endpoints. Remove one first."
+              : "Could not create a webhook endpoint on this host.";
+        return { status: "refused", reason: minted.kind, message };
+      }
+      endpointId = minted.endpointId;
+      scheme = requestedScheme;
+      webhookPath = minted.path;
+      published = minted.status === "created" ? minted.published : false;
+      awaitingSecret = minted.status === "awaiting-secret";
+      endpointCreated = true;
+    }
+    const cleanupEndpoint = async () => {
+      if (endpointCreated) {
+        await endpoints.remove(endpointId).catch(() => undefined);
+      }
+    };
+    const built = draftThreadRoutine({
+      threadId: decodeAutomationThreadId(input.threadId),
+      mode: input.mode,
+      projectId: decodeProjectId(input.projectId),
+      displayName: input.name,
+      taskPrompt: input.prompt,
+      trigger: {
+        kind: "integration-event",
+        integrationId: AUTOMATION_WEBHOOK_INTEGRATION_ID,
+        sourceId: AUTOMATION_WEBHOOK_SOURCE_ID,
+        filters: { [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: endpointId },
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+      missedRunPolicy: "skip",
+      targetPolicy: "new-thread",
+    });
+    if (built.status === "refused") {
+      await cleanupEndpoint();
+      return { status: "refused", reason: "not-created", message: built.message };
+    }
+    let preparation;
+    try {
+      preparation = await prepareAutomationEventDefinition({
+        definition: built.draft,
+        sources: integrationEventSources,
+        rearm: false,
+        current: () => !input.signal?.aborted,
+        signal: input.signal ?? new AbortController().signal,
+        now: () => new Date().toISOString() as UtcTimestamp,
+      });
+    } catch {
+      await cleanupEndpoint();
+      return {
+        status: "refused",
+        reason: "webhook-source-unavailable",
+        message: "The webhook event source could not be prepared.",
+      };
+    }
+    if (preparation === undefined) {
+      await cleanupEndpoint();
+      return {
+        status: "refused",
+        reason: "webhook-source-unavailable",
+        message:
+          "The webhook event source is unavailable. Tick Public in this computer's hub grant first.",
+      };
+    }
+    const created = automationCommandService.execute(
+      decodeAutomationCommand({
+        kind: "create-automation",
+        automationId: decodeAutomationId(randomUUID()),
+        expectedVersion: 0,
+        principal: {
+          kind: "local-window",
+          windowId: String(input.windowId),
+          capabilityGeneration: 0,
+        },
+        origin: { kind: "interactive" },
+        definition: preparation.definition,
+        ...(input.active === true ? {} : { initialLifecycle: "paused" }),
+      }),
+      { originThreadId: decodeAutomationThreadId(input.threadId) },
+      undefined,
+      preparation,
+    );
+    if (created.kind !== "automation-created") {
+      await cleanupEndpoint();
+      return {
+        status: "refused",
+        reason: "not-created",
+        message:
+          created.kind === "automation-command-failed"
+            ? created.message
+            : "The webhook routine was not created.",
+      };
+    }
+    automationScheduler.poke();
+    const origin = endpoints.publicOrigin();
+    const webhookUrl = origin === undefined ? webhookPath : `${origin}${webhookPath}`;
+    return {
+      status: "created",
+      routineId: String(created.automation.id),
+      endpointId,
+      scheme,
+      webhookPath,
+      webhookUrl,
+      published,
+      ...(awaitingSecret ? { awaitingSecret: true } : {}),
+      endpointCreated,
+      paused: input.active !== true,
+    };
+  });
   return {
     automationCommandService,
     automationNotificationRoutes,
@@ -1715,6 +1984,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     heldSecretValues,
     hubPushHandoffSlot,
     webhookEventSourceSlot,
+    webhookEndpointSlot,
     pushComputerLabel,
     pushDeliveryTransport,
     pushNotificationTokenStore,

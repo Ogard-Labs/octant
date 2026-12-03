@@ -114,6 +114,11 @@ export interface AgentRunDelegationInput {
   readonly targetMemberId?: string;
   /** The member's own id for the Project to run in; required with a target member. */
   readonly targetProjectId?: string;
+  /**
+   * Invoked once the run is accepted with its assigned `runId`, before
+   * `orchestration.start` builds child tools and launches the session.
+   */
+  readonly beforeStart?: (runId: string) => void;
 }
 
 /**
@@ -352,13 +357,14 @@ export async function startAgentRunDelegation(
       input.after !== undefined ||
       input.compareGroup !== undefined ||
       input.includeParentContext === true ||
-      input.contextInputPolicy !== undefined
+      input.contextInputPolicy !== undefined ||
+      input.beforeStart !== undefined
     )
       return {
         status: "refused",
         reason: "remote-delegation-options-unsupported",
         message:
-          "A helper on another member takes only a task: it cannot name a model, wait on siblings, or receive this thread's conversation.",
+          "A helper on another member takes only a task: it cannot name a model, wait on siblings, request structured output, or receive this thread's conversation.",
       };
     if (options.remote === undefined)
       return {
@@ -565,6 +571,7 @@ export async function startAgentRunDelegation(
     return { status: "refused", reason: accepted.reason, message: accepted.message };
   if (selected === undefined) return { status: "refused", reason: "delegate-routing-unavailable" };
   let run: AgentRun = accepted.run;
+  input.beforeStart?.(String(run.id));
   if (run.lifecycleStatus === "queued" && run.recoveryReason === undefined) {
     const started = options.orchestration.start(run.id, run.version, admission.liveAuthority, {
       ownerWindowId: options.windowId,
@@ -594,6 +601,8 @@ export interface AgentRunFollowUpInput {
   readonly runId: string;
   readonly expectedVersion: number;
   readonly message: string;
+  /** Runs synchronously when resume commits, before the resumed child turn starts. */
+  readonly onAccepted?: (run: AgentRun) => void;
 }
 
 export type AgentRunFollowUpResult =
@@ -733,7 +742,11 @@ export async function followUpAgentRunDelegation(
 ): Promise<AgentRunFollowUpResult> {
   let request: ReturnType<typeof decodeAgentRunResumeRequest>;
   try {
-    request = decodeAgentRunResumeRequest(input);
+    request = decodeAgentRunResumeRequest({
+      runId: input.runId,
+      expectedVersion: input.expectedVersion,
+      message: input.message,
+    });
   } catch {
     return { status: "refused", reason: "invalid-follow-up" };
   }
@@ -828,12 +841,14 @@ export async function followUpAgentRunDelegation(
           if (!isAgentRunTargetEligible(run, options.listTargets())) return undefined;
           return currentParent.liveAuthority;
         },
-        onExecutionAccepted: (accepted) =>
+        onExecutionAccepted: (accepted) => {
+          input.onAccepted?.(accepted);
           options.admission.onExecutionAccepted?.({
             run: accepted,
             windowId: options.windowId,
             operation: "resume",
-          }),
+          });
+        },
       },
     );
     if (result.kind === "run-command-failed")

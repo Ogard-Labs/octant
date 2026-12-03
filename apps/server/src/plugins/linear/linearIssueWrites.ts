@@ -1,6 +1,7 @@
 import type { IntegrationExecutionResult } from "@octant/contracts/integration";
 import {
   decodeLinearIssueCommentInput,
+  decodeLinearIssueCreateInput,
   decodeLinearIssueGetInput,
   decodeLinearIssueSetStateInput,
   decodeLinearIssueWorkflow,
@@ -37,6 +38,13 @@ const SET_STATE_MUTATION = `mutation SetIssueState($id: String!, $stateId: Strin
 
 const COMMENT_MUTATION = `mutation CommentIssue($issueId: String!, $body: String!) {
   commentCreate(input: { issueId: $issueId, body: $body }) { success }
+}`;
+
+const CREATE_ISSUE_MUTATION = `mutation CreateIssue($input: IssueCreateInput!) {
+  issueCreate(input: $input) {
+    success
+    issue { id identifier title url }
+  }
 }`;
 
 /** Reads an issue's current state and its team's states. Needs only `read`. */
@@ -89,6 +97,69 @@ export async function commentLinearIssue(
     "commentCreate",
     signal,
   );
+}
+
+export async function createLinearIssue(
+  hostPort: IntegrationHostPort,
+  input: unknown,
+  signal?: AbortSignal,
+): Promise<IntegrationExecutionResult> {
+  let request;
+  try {
+    request = decodeLinearIssueCreateInput(input);
+  } catch {
+    return refused("The Linear issue creation request is invalid.");
+  }
+  const credential = await requestLinearCredential(hostPort);
+  if (credential.kind === "unauthorized") return refused(reconnectReason(credential.reconnect));
+  if (credential.kind === "unavailable") return failed(LINEAR_ISSUE_UNAVAILABLE, true);
+  if (credential.scopes !== undefined && !credential.scopes.includes("write")) {
+    return refused(LINEAR_MISSING_WRITE_SCOPE);
+  }
+  const variables = {
+    input: {
+      teamId: request.teamId,
+      title: request.title,
+      ...(request.description === undefined ? {} : { description: request.description }),
+      ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
+      ...(request.assigneeId === undefined ? {} : { assigneeId: request.assigneeId }),
+      ...(request.labelIds === undefined ? {} : { labelIds: request.labelIds }),
+    },
+  };
+  const result = await graphqlWithReference(
+    hostPort,
+    credential.reference,
+    credential.source,
+    CREATE_ISSUE_MUTATION,
+    variables,
+    signal,
+  );
+  if (result.kind === "forbidden") return refused(LINEAR_MISSING_WRITE_SCOPE);
+  if (result.kind !== "ok") return failure(result);
+  const data = isRecord(result.body) && isRecord(result.body.data) ? result.body.data : undefined;
+  const payload = data !== undefined && isRecord(data.issueCreate) ? data.issueCreate : undefined;
+  const issue =
+    payload !== undefined && payload.success === true && isRecord(payload.issue)
+      ? payload.issue
+      : undefined;
+  if (
+    issue === undefined ||
+    typeof issue.id !== "string" ||
+    typeof issue.identifier !== "string" ||
+    typeof issue.title !== "string" ||
+    typeof issue.url !== "string"
+  ) {
+    return failed(LINEAR_ISSUE_UNAVAILABLE, true);
+  }
+  return {
+    kind: "ok",
+    value: {
+      id: issue.id,
+      identifier: issue.identifier,
+      title: issue.title,
+      url: issue.url,
+    },
+  };
 }
 
 /**

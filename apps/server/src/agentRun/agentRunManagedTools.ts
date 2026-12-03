@@ -27,6 +27,10 @@ import {
 } from "./agentRunDelegation";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
+import type {
+  StoredStructuredOutput,
+  StructuredOutputStore,
+} from "../structuredOutput/structuredOutputService";
 
 export type { AgentsToolTarget } from "./agentRunDelegation";
 
@@ -79,6 +83,8 @@ export interface AgentsManagedToolsOptions {
   readonly sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
   /** The longest one `wait` may block, in milliseconds, from Settings; absent is 120 seconds. */
   readonly waitLimitMs?: () => number;
+  /** Optional structured JSON output store for `outputSchema` / `untilOutput`. */
+  readonly structuredOutputs?: StructuredOutputStore;
 }
 
 const AGENTS_TOOL_NAME = "octant_agents";
@@ -200,6 +206,15 @@ export const AGENTS_TOOL_DEFINITION = {
         description:
           "How long wait blocks before returning the current status. Octant holds it to the limit the person set in Settings, 120000 unless they changed it.",
       },
+      outputSchema: {
+        type: "object",
+        description:
+          "Optional JSON Schema for delegate: requires the child to return structured data via octant_submit_output, read back as output from wait.",
+      },
+      untilOutput: {
+        type: "boolean",
+        description: "For wait: also wait for the structured output requested by outputSchema.",
+      },
     },
     additionalProperties: false,
     required: ["operation"],
@@ -237,6 +252,8 @@ interface AgentsToolInput {
   readonly runIds?: ReadonlyArray<string>;
   readonly waitFor?: "any" | "all";
   readonly timeoutMs?: number;
+  readonly outputSchema?: Readonly<Record<string, unknown>>;
+  readonly untilOutput?: boolean;
 }
 
 function failure(reason: AgentsToolFailure, message?: string) {
@@ -357,6 +374,20 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
   const timeoutMs = record.timeoutMs;
   if (timeoutMs !== undefined && (typeof timeoutMs !== "number" || !Number.isInteger(timeoutMs)))
     return undefined;
+  const outputSchema = record.outputSchema;
+  if (
+    outputSchema !== undefined &&
+    (operation !== "delegate" ||
+      typeof outputSchema !== "object" ||
+      outputSchema === null ||
+      Array.isArray(outputSchema))
+  ) {
+    return undefined;
+  }
+  const untilOutput = record.untilOutput;
+  if (untilOutput !== undefined && (operation !== "wait" || typeof untilOutput !== "boolean")) {
+    return undefined;
+  }
   return {
     operation,
     ...(task === undefined ? {} : { task: task.trim() }),
@@ -376,6 +407,10 @@ function parseInput(inputJson: string): AgentsToolInput | undefined {
     ...(expectedVersion === undefined ? {} : { expectedVersion }),
     ...(message === undefined ? {} : { message }),
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(outputSchema === undefined
+      ? {}
+      : { outputSchema: outputSchema as Readonly<Record<string, unknown>> }),
+    ...(untilOutput === undefined ? {} : { untilOutput }),
   };
 }
 
@@ -593,11 +628,39 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
 
       if (input.operation === "delegate") {
         if (input.task === undefined) return failure("invalid-agents-input");
+        const outputSchema = input.outputSchema;
+        if (input.targetMemberId !== undefined && outputSchema !== undefined) {
+          return answer({
+            status: "refused",
+            reason: "remote-delegation-options-unsupported",
+            message:
+              "A helper on another member takes only a task: it cannot name a model, wait on siblings, request structured output, or receive this thread's conversation.",
+          });
+        }
+        const taskText =
+          outputSchema === undefined
+            ? input.task
+            : `${input.task}\n\nSubmit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(outputSchema)}`;
+        let registeredRunId: string | undefined;
         const result = await startAgentRunDelegation(
           options,
-          { ...input, task: input.task },
+          {
+            ...input,
+            task: taskText,
+            ...(outputSchema === undefined
+              ? {}
+              : {
+                  beforeStart: (runId) => {
+                    registeredRunId = runId;
+                    options.structuredOutputs?.expect(runId, outputSchema, 1);
+                  },
+                }),
+          },
           signal,
         );
+        if (result.status !== "accepted" && registeredRunId !== undefined) {
+          options.structuredOutputs?.clear(registeredRunId);
+        }
         if (
           result.status === "refused" &&
           (result.reason === "delegate-tainted" || result.reason === "delegate-target-unavailable")
@@ -613,17 +676,26 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
           input.message === undefined
         )
           return failure("invalid-agents-input");
-        return answer(
-          await followUpAgentRunDelegation(
-            options,
-            {
-              runId: input.runId,
-              expectedVersion: input.expectedVersion,
-              message: input.message,
+        const followUpRunId = input.runId;
+        const followUpResult = await followUpAgentRunDelegation(
+          options,
+          {
+            runId: followUpRunId,
+            expectedVersion: input.expectedVersion,
+            message: input.message,
+            onAccepted: (accepted) => {
+              options.structuredOutputs?.resetForGeneration(
+                String(accepted.id),
+                accepted.generation ?? 1,
+              );
             },
-            signal,
-          ),
+          },
+          signal,
         );
+        if (followUpResult.status === "accepted") {
+          options.structuredOutputs?.resetForGeneration(followUpRunId, followUpResult.generation);
+        }
+        return answer(followUpResult);
       }
 
       if (input.operation === "wait") {
@@ -631,15 +703,96 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (runIds === undefined) return failure("invalid-agents-input");
         const waitLimitMs = options.waitLimitMs?.() ?? DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS * 1_000;
         const deadline = Date.now() + Math.min(Math.max(input.timeoutMs ?? 30_000, 0), waitLimitMs);
+        const readCurrentOutput = (runId: string): StoredStructuredOutput | undefined => {
+          const run = childRun(runId);
+          return options.structuredOutputs?.readForGeneration(runId, run?.generation ?? 1);
+        };
+        const attachAdmittedStructuredOutput = (
+          run: AgentRun | undefined,
+          settledEntry: { readonly result: Record<string, unknown>; readonly isError?: boolean },
+          stored: StoredStructuredOutput | undefined,
+        ): { readonly result: Record<string, unknown>; readonly isError?: boolean } => {
+          if (
+            run === undefined ||
+            settledEntry.isError === true ||
+            stored === undefined ||
+            stored.submittedAt === undefined
+          ) {
+            return settledEntry;
+          }
+          // Completed runs with a result already ran `recordWaitedResultIngestion`
+          // inside `collectAgentRunResult`. Failed, cancelled, or resultless runs
+          // must still admit provenance before exposing untrusted child JSON.
+          const alreadyAdmitted = run.lifecycleStatus === "completed" && run.result !== undefined;
+          if (!alreadyAdmitted && !recordWaitedResultIngestion(run)) {
+            return failure(
+              "result-delivery-unavailable",
+              "The host could not record outside-content provenance before returning this child's structured output.",
+            );
+          }
+          return { ...settledEntry, result: { ...settledEntry.result, output: stored.output } };
+        };
+        const awaitingOutput = (runId: string): boolean => {
+          if (input.untilOutput !== true) return false;
+          const run = childRun(runId);
+          if (run?.lifecycleStatus !== "completed") return false;
+          if (options.structuredOutputs?.hasExpectedSchema(runId) !== true) return false;
+          const stored = readCurrentOutput(runId);
+          return stored?.submittedAt === undefined;
+        };
         if (input.runIds === undefined) {
           // One child keeps its original answer shape.
+          const targetRunId = runIds[0] ?? "";
           for (;;) {
             if (signal?.aborted) return failure("tool-interrupted");
-            const settled = settleWait(runIds[0] ?? "");
-            if (settled !== undefined) return settled;
+            if (waitSettles(targetRunId)) {
+              const remaining = deadline - Date.now();
+              if (awaitingOutput(targetRunId)) {
+                if (remaining > 0) {
+                  await options.structuredOutputs?.waitForOutput(
+                    targetRunId,
+                    Math.min(250, remaining),
+                    signal,
+                    childRun(targetRunId)?.generation ?? 1,
+                  );
+                  continue;
+                }
+                const run = childRun(targetRunId);
+                return answer({
+                  status: "still-running",
+                  lifecycleStatus: run?.lifecycleStatus,
+                  awaitingOutput: true,
+                });
+              }
+              const run = childRun(targetRunId);
+              const stored = readCurrentOutput(targetRunId);
+              const hasOutput = stored?.submittedAt !== undefined;
+              if (hasOutput) {
+                const text =
+                  run?.lifecycleStatus === "completed" && run.result !== undefined
+                    ? options.persistence.resultText(run.id)
+                    : undefined;
+                const textBytes =
+                  text === undefined ? 0 : Buffer.byteLength(JSON.stringify(text), "utf8");
+                const outputBytes = Buffer.byteLength(JSON.stringify(stored.output), "utf8");
+                if (
+                  textBytes + outputBytes + WAIT_ENTRY_OVERHEAD_BYTES >
+                  MAX_PROVIDER_TOOL_RESULT_BYTES
+                ) {
+                  return failure(
+                    "result-too-large",
+                    "This result exceeds the tool response budget. It remains owed; wait for delivery to the parent before following up.",
+                  );
+                }
+              }
+              const settled = settleWait(targetRunId);
+              if (settled !== undefined) {
+                return attachAdmittedStructuredOutput(run, settled, stored);
+              }
+            }
             const remaining = deadline - Date.now();
             if (remaining <= 0) {
-              const run = childRun(runIds[0] ?? "");
+              const run = childRun(targetRunId);
               return answer({ status: "still-running", lifecycleStatus: run?.lifecycleStatus });
             }
             try {
@@ -661,7 +814,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         const waitFor = input.waitFor ?? "all";
         for (;;) {
           if (signal?.aborted) return failure("tool-interrupted");
-          const ready = runIds.filter((runId) => waitSettles(runId));
+          const ready = runIds.filter((runId) => waitSettles(runId) && !awaitingOutput(runId));
           const done = waitFor === "any" ? ready.length > 0 : ready.length === runIds.length;
           const remaining = deadline - Date.now();
           if (done || remaining <= 0) {
@@ -674,15 +827,30 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 run?.lifecycleStatus === "completed" && run.result !== undefined
                   ? options.persistence.resultText(run.id)
                   : undefined;
+              const stored = readCurrentOutput(runId);
+              const hasOutput = stored?.submittedAt !== undefined;
+              const textBytes =
+                text === undefined ? 0 : Buffer.byteLength(JSON.stringify(text), "utf8");
+              const outputBytes = hasOutput
+                ? Buffer.byteLength(JSON.stringify(stored.output), "utf8")
+                : 0;
               if (
-                text !== undefined &&
-                answerBytes + Buffer.byteLength(text, "utf8") + WAIT_ENTRY_OVERHEAD_BYTES >
+                (text !== undefined || hasOutput) &&
+                answerBytes + textBytes + outputBytes + WAIT_ENTRY_OVERHEAD_BYTES >
                   MAX_PROVIDER_TOOL_RESULT_BYTES
               ) {
                 withheld.push(runId);
                 continue;
               }
-              const entry = { runId, ...(settleWait(runId)?.result ?? {}) };
+              const settledEntry = settleWait(runId);
+              const admittedEntry =
+                settledEntry === undefined
+                  ? undefined
+                  : attachAdmittedStructuredOutput(run, settledEntry, stored);
+              const entry = {
+                runId,
+                ...admittedEntry?.result,
+              };
               answerBytes += Buffer.byteLength(JSON.stringify(entry), "utf8");
               settled.push(entry);
             }
@@ -700,8 +868,24 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                   }),
             });
           }
+          const waitingForOutput = runIds.filter(
+            (runId) => waitSettles(runId) && awaitingOutput(runId),
+          );
+          const stepMs = Math.min(250, remaining);
           try {
-            await sleep(Math.min(250, remaining), signal);
+            if (waitingForOutput.length > 0 && options.structuredOutputs !== undefined) {
+              const store = options.structuredOutputs;
+              const outputWaits = waitingForOutput.map((runId) =>
+                store.waitForOutput(runId, stepMs, signal, childRun(runId)?.generation ?? 1),
+              );
+              if (waitingForOutput.length === runIds.length) {
+                await Promise.race(outputWaits);
+              } else {
+                await Promise.race([sleep(stepMs, signal), ...outputWaits]);
+              }
+            } else {
+              await sleep(stepMs, signal);
+            }
           } catch {
             return failure("tool-interrupted");
           }

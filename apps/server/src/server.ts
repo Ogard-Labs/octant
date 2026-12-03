@@ -5,7 +5,19 @@ import type {
   ConversationInputQuery,
   ConversationInputReceipt,
 } from "@octant/contracts/conversation-inputs";
-import { isToolAllowedByAllowlist } from "@octant/domain";
+import {
+  decideProfileToolConstraint,
+  defaultShellSettings,
+  importCanvasHtmlPage,
+  isToolAllowedByAllowlist,
+} from "@octant/domain";
+import type { PlatformToolHostPort } from "@octant/plugin-api/platform-tools";
+import {
+  composeBuiltinPlatformToolSet,
+  platformToolResultTaintsThread,
+} from "@octant/plugin-host/platform-tools";
+import { taintAppManagedToolResults } from "./providers/appManagedToolTaint";
+import { effectiveContributedThemes } from "@octant/plugin-host/themes";
 import { commandCredentialPostureAllowed } from "@octant/domain/command-credential-policy";
 import { CommandCredentialBindings } from "./secretStores/commandCredentialBindings";
 import { commandCredentialContext } from "./secretStores/commandCredentialContext";
@@ -76,11 +88,28 @@ import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import {
+  CANVAS_SCHEMA_VERSION,
+  LOCAL_HOST_ID,
+  decodeCanvasActor,
   decodeThreadMessageQueueScope,
   type DiagnosticLanguageServers,
+  type ProviderExecutionPolicy,
   type PublishedSnapshotRunRequest,
+  type ThreadMessageQueueCommand,
+  type ThreadMessageQueueReadResult,
+  type ThreadMessageQueueResult,
+  type ThreadMessageQueueScope,
   type WindowId,
 } from "@octant/contracts";
+import { createStructuredOutputHostPort } from "./structuredOutput/structuredOutputService";
+import {
+  createMidTurnMessageHostPort,
+  type MidTurnMessageDeliveryResult,
+} from "./midTurnMessage/sendToUserTools";
+import { createProjectsHostPort } from "./projects/projectAgentTools";
+import { createEnvironmentHostPort } from "./environment/environmentAgentTools";
+import { createThemeHostPort } from "./theme/themeAgentTools";
+import { createHtmlVisualHostPort } from "./canvas/htmlVisualTools";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
@@ -431,6 +460,7 @@ export function startOctantServer(
       finishedReceipts,
       spendCeiling,
       spendCeilingHolder,
+      structuredOutputs,
       threadAwaitsHarnessApproval,
       threadFollowUpSuggestions,
       turnMetrics,
@@ -627,6 +657,7 @@ export function startOctantServer(
       shipRoutes,
       spendCeilingService,
       themeRoutes,
+      themeService,
       workProjectStatusFiles,
       workProjectStatusReader,
     } = yield* wireWorkspace({
@@ -952,6 +983,7 @@ export function startOctantServer(
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,
       pullRequestLinkService,
+      ghPullRequestActions,
       projectPullRequestActionService,
       projectPullRequestSummary,
       observeProjectRemotes,
@@ -1021,6 +1053,7 @@ export function startOctantServer(
       artifactLibraryService,
       artifactMirrorRoutes,
       canvasAgentToolPort,
+      canvasPreviewRenderer,
       canvasChoiceAnswerService,
       canvasCommentService,
       canvasNetworkAccess,
@@ -1028,7 +1061,7 @@ export function startOctantServer(
       canvasRoutes,
       canvasService,
       canvasVersionImages,
-      forgetCanvasShareImages,
+      forgetPurgedCanvasImages,
       replicaArtifactSync,
       resolveCanvasWorkspace,
       snapshotCanvas,
@@ -1180,6 +1213,18 @@ export function startOctantServer(
       () => new Date().toISOString(),
     );
     yield* Effect.addFinalizer(() => Effect.sync(() => projectHooks.close()));
+    const threadQueueSlot: {
+      current?: {
+        readonly read: (
+          windowId: WindowId,
+          scope: ThreadMessageQueueScope,
+        ) => Promise<ThreadMessageQueueReadResult>;
+        readonly execute: (
+          windowId: WindowId,
+          command: ThreadMessageQueueCommand,
+        ) => Promise<ThreadMessageQueueResult>;
+      };
+    } = {};
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
@@ -1219,6 +1264,10 @@ export function startOctantServer(
       resolveThreadStrict,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
+      structuredOutputs,
+      threadQueueSlot,
+      readStartFromOriginDefault: () =>
+        persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince("code", threadIds) ?? new Map(),
       windowAuthorityStore,
@@ -1313,6 +1362,7 @@ export function startOctantServer(
       resolveFeedbackThread,
       bindPullRequestSwitchReconciler,
       pullRequestLinkService,
+      ghPullRequestActions,
       projectPullRequestActionService,
       projectPullRequestSummary,
       observeProjectRemotes,
@@ -1688,6 +1738,10 @@ export function startOctantServer(
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince("work", threadIds) ?? new Map(),
     });
+    threadQueueSlot.current = {
+      read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),
+      execute: (targetWindowId, command) => threadMessageQueue.execute(targetWindowId, command),
+    };
     threadWaitsService = new ThreadWaitsService({
       hostStartedAt,
       isThreadActive: (mode, threadId) => {
@@ -1980,6 +2034,7 @@ export function startOctantServer(
       heldSecretValues,
       hubPushHandoffSlot,
       webhookEventSourceSlot,
+      webhookEndpointSlot,
       pushComputerLabel,
       pushDeliveryTransport,
       pushNotificationTokenStore,
@@ -2260,6 +2315,372 @@ export function startOctantServer(
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "full-access",
       }),
     );
+    const buildInlineHtmlHostPort = (input: {
+      readonly mode: "code" | "chat";
+      readonly threadId: string;
+      readonly projectId: string | null;
+      readonly workspaceRoot?: string;
+    }) =>
+      createHtmlVisualHostPort({
+        ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
+        previewHtml: async ({ html, width, appearance }) => {
+          const rendered = await canvasPreviewRenderer.previewStandaloneHtml?.({
+            html,
+            width,
+            appearance,
+          });
+          if (rendered === undefined || rendered.kind !== "rendered") {
+            return {
+              status: "unavailable",
+              message:
+                rendered?.reason === "no-browser"
+                  ? "No headless Chromium executable was found on this host to preview HTML."
+                  : "HTML preview failed to render.",
+            };
+          }
+          return {
+            status: "previewed",
+            contentHeight: rendered.height,
+            width,
+            appearance,
+            image: {
+              mimeType: "image/png",
+              data: Buffer.from(rendered.png).toString("base64"),
+            },
+            consoleOutput: rendered.consoleOutput,
+          };
+        },
+        renderInlineHtml: async ({ title, html, height }) => {
+          const imported = importCanvasHtmlPage(html, { title });
+          if (imported.status === "refused") {
+            return { status: "refused", message: imported.message };
+          }
+          const firstFrame = imported.block.frames[0];
+          const clampedHeight = Math.max(240, Math.min(4_096, Math.round(height)));
+          const block =
+            firstFrame === undefined
+              ? imported.block
+              : {
+                  ...imported.block,
+                  frames: [
+                    {
+                      ...firstFrame,
+                      customSize: { width: 728, height: clampedHeight },
+                    },
+                    ...imported.block.frames.slice(1),
+                  ],
+                };
+          const workspace = await resolveCanvasWorkspace({
+            mode: input.mode,
+            threadId: input.threadId,
+          });
+          if (workspace === undefined) {
+            return {
+              status: "refused",
+              message: "Thread workspace is unavailable for inline HTML.",
+            };
+          }
+          const project =
+            input.projectId === null
+              ? undefined
+              : (() => {
+                  const found = persistence.readProject(decodeProjectId(input.projectId));
+                  return found === undefined
+                    ? undefined
+                    : { id: String(found.id), type: found.type, lifecycle: found.lifecycle };
+                })();
+          const created = canvasService.create(
+            {
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "canvas-create",
+              requestId: randomUUID(),
+              intent: "blank",
+              hostId: LOCAL_HOST_ID,
+              mode: input.mode,
+              workspace,
+              originThreadId: input.threadId,
+              title,
+              sourceManifest: [],
+              requestedAuthority: {
+                filesystem: false,
+                shell: false,
+                git: false,
+                network: false,
+                tools: false,
+                subagents: false,
+                executionPolicy: "plan",
+                permissionPersistence: "current-session",
+              },
+            },
+            {
+              mode: input.mode,
+              projectId: input.projectId,
+              hostId: String(LOCAL_HOST_ID),
+              workspace,
+              originThreadId: input.threadId,
+            },
+            project,
+            [block],
+            decodeCanvasActor({ kind: "agent", actorId: randomUUID() }),
+            "inline",
+          );
+          if (created.kind !== "accepted") {
+            return { status: "refused", message: created.message };
+          }
+          return {
+            status: "rendered",
+            canvasId: String(created.card.canvasId),
+            versionId: String(created.card.versionId),
+          };
+        },
+      });
+    const buildPlatformTools = (input: {
+      readonly windowId: WindowId;
+      readonly mode: "code" | "chat";
+      readonly threadId: string;
+      readonly projectId: string | null;
+      readonly workspaceRoot?: string;
+      readonly readPosture?: () => ProviderExecutionPolicy | undefined;
+      readonly askConfirm?: (
+        summary: string,
+        signal?: AbortSignal,
+      ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
+      readonly deliverMidTurnMessage?: (
+        message: string,
+      ) => Promise<MidTurnMessageDeliveryResult> | MidTurnMessageDeliveryResult;
+      readonly toolConstraints?: ReadonlyArray<string>;
+      readonly profileDisplayName?: string;
+    }) => {
+      const allowlist = input.toolConstraints ?? [];
+      const structuredOutput = createStructuredOutputHostPort(input.threadId, structuredOutputs);
+      const port: PlatformToolHostPort = {
+        turn: {
+          mode: input.mode,
+          inPlan: () => input.readPosture?.() === "plan",
+          fullAccess: () => input.readPosture?.() === "full-access",
+          allowed: () =>
+            windowAuthorityStore
+              .listWindowIds()
+              .some((id) => String(id) === String(input.windowId)),
+        },
+        ...(input.askConfirm === undefined ? {} : { confirm: input.askConfirm }),
+        ...(structuredOutput === undefined ? {} : { structuredOutput }),
+        ...(input.deliverMidTurnMessage === undefined
+          ? {}
+          : { midTurnMessage: createMidTurnMessageHostPort(input.deliverMidTurnMessage) }),
+        projects: createProjectsHostPort({
+          windowId: input.windowId,
+          hostId: LOCAL_HOST_ID,
+          uuid: randomUUID,
+          bootstrap: (targetWindowId) => projectService.bootstrap(targetWindowId),
+          readProject: (projectId) => persistence.readProject(projectId),
+          executeProject: (targetWindowId, command) =>
+            projectService.executeProject(targetWindowId, command),
+          prepareFolderBinding: async ({
+            windowId: targetWindowId,
+            projectType,
+            path: folderPath,
+          }) => {
+            const canonicalBinding = await projectRootPort.validate(projectType, folderPath);
+            const receipt = bindingReceiptStore.issue({
+              windowId: targetWindowId,
+              projectType,
+              canonicalBinding,
+              now: Date.now(),
+            });
+            return receipt.receiptId;
+          },
+          countProjectThreads: (projectId) =>
+            persistence
+              .readCodeThreads()
+              .filter((candidate) => String(candidate.projectId) === String(projectId)).length +
+            workThreadProjection
+              .list()
+              .filter((candidate) => String(candidate.projectId) === String(projectId)).length,
+        }),
+        environment: createEnvironmentHostPort({
+          windowId: input.windowId,
+          readIdentity: () => ({
+            hostId: String(LOCAL_HOST_ID),
+            displayName: localHostDisplayName(),
+            platform: process.platform,
+            version,
+          }),
+          readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+          readEnvironmentPreferences: () => ({
+            newWorktreesStartFromOrigin:
+              persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
+            enableProviderUpdateChecks: (
+              persistence.readShellSettings()?.settings ?? defaultShellSettings()
+            ).providerSelfUpdate,
+          }),
+          readLinkedEnvironments: async () => {
+            const targets = (await remoteDelegationHolder.port?.listTargets?.()) ?? [];
+            return targets.map((target) => ({
+              memberId: target.memberId,
+              displayName: target.name,
+              reachable: target.accepting !== false,
+            }));
+          },
+          updatePreferences: async (patch) => {
+            const unsupported: string[] = [];
+            if (patch.defaultThreadEnvMode !== undefined) unsupported.push("defaultThreadEnvMode");
+            if (patch.backgroundActivityProfile !== undefined) {
+              unsupported.push("backgroundActivityProfile");
+            }
+            if (patch.sourceControlWritingStyle !== undefined) {
+              unsupported.push("sourceControlWritingStyle");
+            }
+            if (unsupported.length > 0) {
+              return {
+                status: "refused",
+                message: `Unsupported host preference field(s): ${unsupported.join(", ")}. Only enableProviderUpdateChecks and newWorktreesStartFromOrigin are persisted host-wide settings (set defaultThreadEnvMode per Project via octant_projects).`,
+              };
+            }
+            try {
+              if (patch.enableProviderUpdateChecks !== undefined) {
+                const stored = persistence.readShellSettings();
+                const current = stored?.settings ?? defaultShellSettings();
+                shellService.execute({
+                  kind: "replace-settings",
+                  windowId: input.windowId,
+                  expectedVersion: stored?.aggregateVersion ?? 0,
+                  settings: {
+                    ...current,
+                    providerSelfUpdate: patch.enableProviderUpdateChecks,
+                  },
+                });
+              }
+              if (patch.newWorktreesStartFromOrigin !== undefined) {
+                const currentCodeSettings =
+                  persistence.readCodeSettings()?.settings ??
+                  (await codeService.bootstrap(input.windowId)).settings;
+                await codeService.execute(input.windowId, {
+                  kind: "update-code-settings",
+                  expectedVersion: currentCodeSettings.version,
+                  defaultExecutionPolicy: currentCodeSettings.defaultExecutionPolicy,
+                  defaultPermissionPersistence: currentCodeSettings.defaultPermissionPersistence,
+                  ...(currentCodeSettings.externalEditor === undefined
+                    ? {}
+                    : { externalEditor: currentCodeSettings.externalEditor }),
+                  worktrees: {
+                    ...currentCodeSettings.worktrees,
+                    startFromOrigin: patch.newWorktreesStartFromOrigin,
+                  },
+                });
+              }
+            } catch (error) {
+              return {
+                status: "refused",
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : "Could not persist environment preference update.",
+              };
+            }
+            const nextShell = persistence.readShellSettings()?.settings ?? defaultShellSettings();
+            const nextCode = persistence.readCodeSettings()?.settings;
+            return {
+              status: "updated",
+              preferences: {
+                enableProviderUpdateChecks: nextShell.providerSelfUpdate,
+                newWorktreesStartFromOrigin: nextCode?.worktrees?.startFromOrigin ?? true,
+              },
+            };
+          },
+        }),
+        theme: createThemeHostPort({
+          bootstrap: () => themeService.bootstrap(),
+          execute: (command) => themeService.execute(command),
+          contributedThemes: () =>
+            effectiveContributedThemes(extensionApiService.snapshot().packages),
+        }),
+        html: buildInlineHtmlHostPort(input),
+      };
+      const set = composeBuiltinPlatformToolSet({
+        port,
+        allowTool: (toolName) => isToolAllowedByAllowlist(allowlist, toolName),
+      });
+      const rawTools = {
+        definitions: set.definitions,
+        close: async () => {
+          await set.close();
+        },
+        execute: async ({
+          name,
+          inputJson,
+          signal,
+        }: {
+          readonly name: string;
+          readonly inputJson: string;
+          readonly signal?: AbortSignal;
+        }) => {
+          const profile = decideProfileToolConstraint({
+            toolId: name,
+            toolConstraints: allowlist,
+            profileDisplayName: input.profileDisplayName ?? "the bound profile",
+          });
+          if (profile.status === "refused") {
+            return {
+              result: { error: "profile-tool-refused", message: profile.reason },
+              isError: true,
+            };
+          }
+          const outcome = await set.execute({
+            name,
+            inputJson,
+            ...(signal === undefined ? {} : { signal }),
+          });
+          return {
+            result: outcome.result,
+            isError: outcome.isError === true,
+            ...(outcome.images === undefined ? {} : { images: outcome.images }),
+          };
+        },
+      };
+      return taintAppManagedToolResults({
+        tools: rawTools,
+        threadId: input.threadId,
+        recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
+        uuid: randomUUID,
+        resultTaintsThread: platformToolResultTaintsThread,
+      });
+    };
+    contributeCodeTools(
+      ({ windowId, thread, readThread, folders, askPerson, deliverMidTurnMessage }) =>
+        buildPlatformTools({
+          windowId,
+          mode: "code",
+          threadId: String(thread.id),
+          projectId: String(thread.projectId),
+          ...(folders[0] === undefined ? {} : { workspaceRoot: folders[0] }),
+          readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
+          askConfirm: askPerson,
+          ...(deliverMidTurnMessage === undefined ? {} : { deliverMidTurnMessage }),
+          ...(thread.toolConstraints === undefined
+            ? {}
+            : { toolConstraints: thread.toolConstraints }),
+          ...(thread.profileDisplayName === undefined
+            ? {}
+            : { profileDisplayName: thread.profileDisplayName }),
+        }),
+    );
+    // Chat turns omit askConfirm, so octant_projects, octant_environment, and
+    // octant_theme advertise read-only schemas here. buildPlatformTools already
+    // wraps every tool with provenance-aware taintAppManagedToolResults (marking
+    // content-bearing reads/previews while keeping static help and pure host
+    // receipts clean), so { results: "host-answers" } avoids double-tainting in
+    // wiring/chat.ts.
+    contributeChatTools(
+      (windowId, thread) =>
+        buildPlatformTools({
+          windowId,
+          mode: "chat",
+          threadId: String(thread.id),
+          projectId: thread.projectId === undefined ? null : String(thread.projectId),
+        }),
+      { results: "host-answers" },
+    );
     const { settleChildDevices } = wireChildTools({
       androidToolchainService,
       appleToolchainService,
@@ -2271,6 +2692,7 @@ export function startOctantServer(
       contributeChildTools,
       credentialOperations,
       credentialRequests,
+      structuredOutputs,
       debugService,
       externalContentIngestionStore,
       githubExtensionSnapshot,
@@ -2781,7 +3203,7 @@ export function startOctantServer(
       canvasNetworkAccess,
       canvasPublicShareService,
       canvasVersionImages,
-      forgetCanvasShareImages,
+      forgetPurgedCanvasImages,
       threadExportService,
       threadHandOffProvider,
       agentMessageService,
@@ -2797,6 +3219,7 @@ export function startOctantServer(
       codeAttachments,
       hubPushHandoffSlot,
       webhookEventSourceSlot,
+      webhookEndpointSlot,
       pairedMergeUnlockSlot,
       hubActScopeSlot,
       directPushSender,

@@ -1,0 +1,250 @@
+import type { ProviderExecutionPolicy, WindowId } from "@octant/contracts";
+
+export type ThreadSendMode = "auto" | "queue" | "steer" | "restart";
+
+export type ThreadOrganizeAction =
+  | "pin"
+  | "unpin"
+  | "snooze"
+  | "unsnooze"
+  | "settle"
+  | "unsettle"
+  | "archive"
+  | "unarchive"
+  | "mark-unread";
+
+export type ThreadQueueAction =
+  | "list"
+  | "read"
+  | "edit"
+  | "cancel"
+  | "reorder"
+  | "promote-to-steer";
+
+export type ThreadPendingRequestAction = "list" | "read" | "respond";
+
+export type ThreadTransferAction = "fork" | "merge-back" | "status";
+
+export type ThreadUpdateAction = "rename" | "regenerate-title";
+
+export interface ThreadWorkspaceStrategy {
+  readonly type: "root" | "worktree" | "existing_worktree";
+  readonly baseRef?: string;
+  readonly branch?: string;
+  readonly startFromOrigin?: boolean;
+  readonly worktreePath?: string;
+}
+
+export interface ThreadLaunchSpec {
+  readonly title: string;
+  readonly message?: string;
+  readonly workspaceStrategy?: ThreadWorkspaceStrategy;
+  readonly providerInstanceId?: string;
+  readonly modelId?: string;
+  readonly level?: "approval-gated" | "auto-accept-edits" | "full-access";
+  readonly outputSchema?: Readonly<Record<string, unknown>>;
+}
+
+export interface ThreadLifecycleToolOutcome {
+  readonly result: unknown;
+  readonly isError: boolean;
+}
+
+/**
+ * Extended thread lifecycle, queue, pending-request, search, attachment, and
+ * worktree control port for `octant_threads`.
+ *
+ * Every mutation re-checks thread identity, access level, and Plan mode on the
+ * server; read operations stay Plan-safe and mark external content where they
+ * expose text from other threads.
+ */
+export interface ThreadLifecycleToolPort {
+  readonly search: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly query: string;
+      readonly projectId?: string;
+      readonly limit?: number;
+      /** Authoritative admission check for candidate threads before reading metadata/transcript. */
+      readonly admitCandidate?: (reference: string) => boolean;
+      /** Authoritative admission check (including provider history policy) before reading transcript text. */
+      readonly canReadTranscript?: (reference: string) => Promise<boolean>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly readPaginated?: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly reference?: string;
+      readonly view?: "messages" | "activity";
+      readonly afterPosition?: number;
+      readonly beforePosition?: number;
+      readonly limit?: number;
+      readonly itemId?: string;
+      readonly textOffset?: number;
+      readonly maxCharsPerItem?: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly launch: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly threads: ReadonlyArray<ThreadLaunchSpec>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly sendDirect: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly reference: string;
+      readonly message: string;
+      readonly mode: ThreadSendMode;
+      readonly freshContext?: boolean;
+      readonly outputSchema?: Readonly<Record<string, unknown>>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly interrupt: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly reference?: string;
+      readonly reason?: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly organize: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly reference?: string;
+      readonly action: ThreadOrganizeAction;
+      readonly snoozedUntil?: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly update: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly reference?: string;
+      readonly action: ThreadUpdateAction;
+      readonly title?: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly configure: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly reference?: string;
+      readonly modelSelection?: {
+        readonly providerInstanceId?: string;
+        readonly modelId: string;
+        readonly reasoning?: string;
+      };
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly transfer: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly reference?: string;
+      readonly action: ThreadTransferAction;
+      readonly title?: string;
+      readonly targetReference?: string;
+      readonly throughOperationId?: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly queue: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly reference?: string;
+      readonly action: ThreadQueueAction;
+      readonly queuedId?: string;
+      readonly text?: string;
+      readonly beforeId?: string | null;
+      readonly limit?: number;
+      readonly cursor?: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly pendingRequests: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly reference?: string;
+      readonly action: ThreadPendingRequestAction;
+      readonly requestId?: string;
+      readonly answers?: Readonly<Record<string, unknown>>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly attach: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly posture: ProviderExecutionPolicy;
+      readonly reference?: string;
+      readonly paths: ReadonlyArray<string>;
+      readonly message?: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly worktreeStatus?: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly worktreeList?: (
+    input: {
+      readonly windowId: WindowId;
+      readonly callerThreadId: string;
+      readonly reference?: string;
+      readonly query?: string;
+      readonly refKind?: "all" | "local" | "remote";
+      readonly limit?: number;
+      readonly cursor?: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ThreadLifecycleToolOutcome>;
+
+  readonly waitForOutput?: (
+    input: {
+      readonly reference: string;
+      readonly timeoutMs: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<{ readonly submitted: boolean; readonly output?: unknown }>;
+}

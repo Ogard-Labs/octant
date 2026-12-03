@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CanvasDesignAssetId,
+  canvasImageBlockAssets,
   decodeBrowserCaptureId,
   decodeImageArtifactId,
   type CanvasDesignBlock,
@@ -80,6 +81,39 @@ const file = (assetId: string, path: string) =>
   >[number];
 
 describe("resolveCanvasDesignAssets", () => {
+  it("draws an image block's kept screenshot from its Project's copies, and never in Chat", async () => {
+    const keptImage = vi.fn(async () => ({ status: "read" as const, bytes: PNG }));
+    const kept = canvasImageBlockAssets({
+      keptImage: { sha256: "a".repeat(64), byteLength: PNG.byteLength },
+    });
+    const work = await resolveCanvasDesignAssets(
+      { assets: kept },
+      { mode: "code", projectId: projectId as never, threadId: threadId as never },
+      { ...filePorts(), keptImage },
+    );
+    expect(work).toEqual([
+      {
+        assetId: "image",
+        status: "resolved",
+        mediaType: "image/png",
+        data: Buffer.from(PNG).toString("base64"),
+      },
+    ]);
+    expect(keptImage).toHaveBeenCalledWith({
+      projectId,
+      sha256: "a".repeat(64),
+      byteLength: PNG.byteLength,
+      maximumBytes: expect.any(Number),
+    });
+    const chat = await resolveCanvasDesignAssets(
+      { assets: kept },
+      { mode: "chat", projectId: projectId as never, threadId: threadId as never },
+      { ...filePorts(), keptImage },
+    );
+    expect(chat).toEqual([{ assetId: "image", status: "unavailable", reason: "refused" }]);
+    expect(keptImage).toHaveBeenCalledTimes(1);
+  });
+
   it("resolves a Project screenshot by id in Work and Code", async () => {
     for (const mode of ["work", "code"] as const) {
       const ports = filePorts();

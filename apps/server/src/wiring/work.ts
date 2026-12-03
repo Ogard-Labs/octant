@@ -751,10 +751,34 @@ export function wireWork(deps: WorkDependencies) {
         const access = runningWorkTurns.get(String(input.thread.id))?.access;
         return access === undefined ? undefined : workThreadAccessOf(access).executionPolicy;
       };
+      const askWorkRoutineConfirm = routineTurn.isAutomationOrigin
+        ? undefined
+        : async (summary: string, signal?: AbortSignal) => {
+            const outcome = await nativeHarnessApprovals.ask({
+              threadId: String(input.thread.id),
+              mode: "work",
+              projectId: input.thread.projectId,
+              lead: {
+                hostId: LOCAL_HOST_ID,
+                providerInstanceId: input.thread.providerInstanceId,
+                modelId: input.thread.modelId,
+              },
+              toolName: "provider-action",
+              summary,
+              approvalClass: "routines.manage",
+              singleUse: true,
+              signal,
+            });
+            return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
+          };
+      const routineManagement = routineProposalService.managementPort(askWorkRoutineConfirm);
       return combineAppManagedToolSets(
         createRoutineProposalTools({
           ...routineTurn,
           proposals: routineProposalService,
+          ...(askWorkRoutineConfirm === undefined
+            ? {}
+            : { askWebhookConfirm: askWorkRoutineConfirm }),
           startsActiveAtFullAccess: () =>
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .agentRoutinesStartActiveAtFullAccess,
@@ -773,6 +797,7 @@ export function wireWork(deps: WorkDependencies) {
             projection: persistence.automationProjection,
             store: automationEventStore,
             changes: routineProposalService,
+            ...(routineManagement === undefined ? {} : { management: routineManagement }),
           },
           recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
           uuid: randomUUID,

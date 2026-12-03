@@ -162,6 +162,7 @@ export type CanvasPolicyRejectionCode =
   | "duplicate-design-frame-id"
   | "design-markup-refused"
   | "design-asset-refused"
+  | "image-source-refused"
   | "design-run-refused"
   | "bar-list-rows-budget-exceeded"
   | "duplicate-bar-list-label"
@@ -189,6 +190,7 @@ export type CanvasPolicyRejectionCode =
   | "math-runs-budget-exceeded"
   | "math-paragraph-budget-exceeded"
   | "chart-label-budget-exceeded"
+  | "chart-log-scale-refused"
   | "funnel-stages-budget-exceeded"
   | "funnel-negative-value"
   | "funnel-not-narrowing"
@@ -1050,6 +1052,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
     if (block.kind === "mindmap") validateMindmap(block);
     if (block.kind === "mockup") validateMockup(block, definition.schemaVersion);
     if (block.kind === "design") validateDesign(block, definition.provenance.mode);
+    if (block.kind === "image") validateImageSource(block, definition.provenance.mode);
     if (block.kind === "flow") validateFlow(block, definition.blocks);
     if (block.kind === "deck") validateDeck(block, definition.blocks);
     if (block.kind === "treemap") validateTreemap(block);
@@ -1314,6 +1317,14 @@ function validateDesign(
     }
     assetIds.add(id);
     if (asset.source.kind === "generated-image") continue;
+    // A kept copy is made when an image block is written from a file; a
+    // design names its own images by file, so it never carries one.
+    if (asset.source.kind === "kept-image") {
+      reject(
+        "design-asset-refused",
+        `Canvas design ${block.blockId} asset ${id} names a kept copy; a design names a Project file, a capture, or a generated image.`,
+      );
+    }
     if (mode === "chat") {
       reject(
         "design-asset-refused",
@@ -1353,6 +1364,31 @@ function validateDesign(
     if (refusal !== undefined) {
       reject("design-markup-refused", `Canvas design ${block.blockId} frame ${id} ${refusal}`);
     }
+  }
+}
+
+/**
+ * An image block's kept copy or Browser capture reaches no further than a
+ * design's assets do: a kept copy comes from a folder and Chat has none, and
+ * Chat keeps no captures. The host still resolves the picture under the
+ * thread's authority each time it is drawn; this only tells the author early.
+ */
+function validateImageSource(
+  block: Extract<CanvasBlock, { readonly kind: "image" }>,
+  mode: CanvasDefinition["provenance"]["mode"],
+): void {
+  if (mode !== "chat") return;
+  if (block.keptImage !== undefined) {
+    reject(
+      "image-source-refused",
+      `Canvas image ${block.blockId} names a picture kept from a folder; a Chat Project has no folder, so use a generated image.`,
+    );
+  }
+  if (block.browserCaptureId !== undefined) {
+    reject(
+      "image-source-refused",
+      `Canvas image ${block.blockId} names a captured page; Chat keeps no captures, so use a generated image.`,
+    );
   }
 }
 
@@ -2835,6 +2871,23 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
           : block,
       )
     : normalizedBlocks;
+  // A sheet-bound chart's readings exist only now, so the log scale's
+  // positive-reading rule the decode skipped is applied to what the sheet
+  // gave: a blank cell reads as zero, which a log axis cannot place.
+  for (const block of resolvedBlocks) {
+    if (block.kind !== "chart" || block.sourceSheet === undefined || block.scale !== "log")
+      continue;
+    const readings = [
+      ...block.series.flatMap((series) => series.points.map((point) => point.y)),
+      ...(block.referenceLines ?? []).map((line) => line.value),
+    ];
+    if (readings.some((value) => !(value > 0))) {
+      reject(
+        "chart-log-scale-refused",
+        `Canvas chart ${block.blockId} reads its sheet on a log scale, which places only positive values; a blank, zero, or negative cell in its ranges is not one.`,
+      );
+    }
+  }
   const normalizedDefinition: CanvasDefinition = hasSpreadsheet
     ? { ...definition, blocks: resolvedBlocks }
     : definition;

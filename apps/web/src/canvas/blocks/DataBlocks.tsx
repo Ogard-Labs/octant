@@ -4,6 +4,7 @@ import type {
   CanvasMetricDirection,
   CanvasNumberFormat,
 } from "@octant/contracts/canvas";
+import { canvasMetricTargetStanding } from "@octant/domain/canvas-chart-readings";
 import { ArrowDownRight, ArrowUpRight, Minus } from "../../ui/icons";
 import { Fragment, useId } from "react";
 import { formatCanvasValue, formatScalar } from "../canvasRuntime";
@@ -25,14 +26,20 @@ const statusToneClass: Record<Extract<Block, { readonly kind: "status" }>["tone"
 
 export function DataBlocks({ block }: { readonly block: Block }) {
   switch (block.kind) {
-    case "metric":
+    case "metric": {
+      const standing = canvasMetricTargetStanding(block);
       return (
         <div className="cmetric canvas-block__metric">
           <span className="cmetric-label">{block.label}</span>
-          <span className="cmetric-value">
+          <span className="cmetric-value" data-standing={standing}>
             {formatCanvasValue(block.value, block.format)}
             {block.unit !== undefined ? <span className="cmetric-unit">{block.unit}</span> : null}
           </span>
+          {block.target === undefined ? null : (
+            <span className="cmetric-target" data-standing={standing}>
+              {targetReading(block.target, block, standing)}
+            </span>
+          )}
           {block.delta !== undefined ? (
             <MetricDelta
               delta={block.delta}
@@ -46,6 +53,7 @@ export function DataBlocks({ block }: { readonly block: Block }) {
           )}
         </div>
       );
+    }
     case "progress":
       return <ProgressBlock block={block} />;
     case "status":
@@ -71,6 +79,27 @@ export function DataBlocks({ block }: { readonly block: Block }) {
         </dl>
       );
   }
+}
+
+/**
+ * Which side of its target a metric is on, in words, so the value's tone is
+ * never the only thing that says it. Where lower is better the target reads
+ * as a budget, and where higher is better as a goal; a direction that names
+ * no good side states the goal alone.
+ */
+function targetReading(
+  target: number,
+  block: Pick<Extract<Block, { readonly kind: "metric" }>, "format" | "unit" | "goodDirection">,
+  standing: "met" | "missed" | undefined,
+): string {
+  const reading = `${formatCanvasValue(target, block.format)}${block.unit === undefined ? "" : ` ${block.unit}`}`;
+  if (block.goodDirection === "down" && standing !== undefined) {
+    return `${standing === "met" ? "Within" : "Over"} the ${reading} budget`;
+  }
+  if (block.goodDirection === "up" && standing !== undefined) {
+    return `${standing === "met" ? "Meets" : "Short of"} the ${reading} goal`;
+  }
+  return `Goal ${reading}`;
 }
 
 /**
