@@ -282,12 +282,6 @@ export class CodeProjectPullRequestSwitchService
    */
   readonly #vouchingWindows = new Map<string, WindowId>();
   /**
-   * Optional per-watch stop mode (`checks` stops the watch automatically after
-   * delivering the wake when checks settle; `merged` or absent watches until
-   * merge, close, expiry, or manual unwatch).
-   */
-  readonly #watchUntilMode = new Map<string, "checks" | "merged">();
-  /**
    * Vouched watches and Auto-fix the last pass could not poll or wake. Kept
    * per switch: two threads can hold one each on the same pull request, and
    * one losing its link must not read the other as paused. Not journaled: the
@@ -605,8 +599,18 @@ export class CodeProjectPullRequestSwitchService
     const resolved = this.#resolveIdentity(admitted.canonicalTarget);
     const canonicalTarget = resolved.target;
     if (admitted.alreadyWatching) {
-      if (input.until !== undefined) {
-        this.#watchUntilMode.set(resolved.key, input.until);
+      const currentWatch = this.#fold(canonicalTarget).watch;
+      if (
+        input.until !== undefined &&
+        currentWatch.status === "on" &&
+        currentWatch.until !== input.until
+      ) {
+        this.#recordWatch(
+          canonicalTarget,
+          input.threadId,
+          { kind: "mode-updated", until: input.until },
+          agentActor(input.threadId, input.providerInstanceId, this.#uuid),
+        );
       }
       // Asking again from a window that may act renews the vouch a restart lost.
       this.#resumeWaits(resolved.key, input.windowId);
@@ -650,16 +654,12 @@ export class CodeProjectPullRequestSwitchService
       {
         kind: "enabled",
         baseline: pullRequestWatchBaseline(watchObservation(observation, observation.activity)),
+        ...(input.until === undefined ? {} : { until: input.until }),
       },
       agentActor(input.threadId, input.providerInstanceId, this.#uuid),
     );
     const latestKey = this.#resolveIdentity(latestTarget).key;
     this.#vouchingWindows.set(latestKey, input.windowId);
-    if (input.until === "checks") {
-      this.#watchUntilMode.set(latestKey, "checks");
-    } else {
-      this.#watchUntilMode.delete(latestKey);
-    }
     return this.#watchingOutcome(latestTarget, false);
   }
 
@@ -679,7 +679,6 @@ export class CodeProjectPullRequestSwitchService
       if (fold.watch.status !== "on" || fold.watch.threadId !== String(input.threadId)) continue;
       if (targetKey !== undefined && key !== targetKey) continue;
       const canonicalTarget = this.#resolveIdentity(fold.target).target;
-      this.#watchUntilMode.delete(key);
       this.#recordWatch(
         canonicalTarget,
         input.threadId,
@@ -1707,13 +1706,13 @@ export class CodeProjectPullRequestSwitchService
       },
       systemActor(),
     );
-    const watchKey = this.#resolveIdentity(target).key;
+    const currentWatch = this.#fold(target).watch;
     if (
       result === "started" &&
-      this.#watchUntilMode.get(watchKey) === "checks" &&
+      currentWatch.status === "on" &&
+      currentWatch.until === "checks" &&
       decision.signals.some((sig) => sig.kind === "checks-passed" || sig.kind === "checks-failed")
     ) {
-      this.#watchUntilMode.delete(watchKey);
       this.#recordWatch(target, threadId, { kind: "disabled" }, systemActor());
     }
   }
@@ -1725,7 +1724,6 @@ export class CodeProjectPullRequestSwitchService
     const fold = this.#fold(target).watch;
     if (fold.status !== "on") return;
     const threadId = decodeCodeThreadId(fold.threadId);
-    this.#watchUntilMode.delete(this.#resolveIdentity(target).key);
     this.#recordWatch(target, threadId, { kind: "stopped", reason }, systemActor());
     // The person allowed a watch with these bounds; reaching one is news to
     // them, while a merge, a close, or a gone thread already says itself.

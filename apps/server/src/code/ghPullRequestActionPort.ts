@@ -651,6 +651,9 @@ export class GhPullRequestActionPort {
                 path: entry.path,
                 side: entry.side,
                 line: entry.line,
+                ...(entry.startLine !== undefined && entry.startLine < entry.line
+                  ? { start_line: entry.startLine, start_side: entry.side }
+                  : {}),
                 body: entry.body,
               })),
             }),
@@ -1205,6 +1208,10 @@ function validLineComment(comment: CodeProjectPullRequestReviewLineComment): boo
     (comment.side === "LEFT" || comment.side === "RIGHT") &&
     Number.isSafeInteger(comment.line) &&
     comment.line > 0 &&
+    (comment.startLine === undefined ||
+      (Number.isSafeInteger(comment.startLine) &&
+        comment.startLine > 0 &&
+        comment.startLine <= comment.line)) &&
     validComment(comment.body)
   );
 }

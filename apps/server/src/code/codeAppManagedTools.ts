@@ -4344,7 +4344,7 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
           typeof rec.path !== "string" ||
           rec.path.trim().length === 0 ||
           lineNum === undefined ||
-          (rec.startLine !== undefined && startNum === undefined) ||
+          (rec.startLine !== undefined && (startNum === undefined || startNum > lineNum)) ||
           (rec.side !== undefined && rec.side !== "new" && rec.side !== "old") ||
           typeof rec.body !== "string" ||
           rec.body.trim().length === 0

@@ -443,9 +443,18 @@ export function createPullRequestExtendedPort(
           `Head moved to ${summary.headSha}; re-read the pull request before submitting a review.`,
         );
       }
+      for (const entry of input.comments ?? []) {
+        if (entry.startLine !== undefined && entry.startLine > entry.line) {
+          return fail(
+            "invalid-pull-request-input",
+            `Review comment startLine (${entry.startLine}) cannot be greater than line (${entry.line}).`,
+          );
+        }
+      }
       const mappedComments = input.comments?.map((entry) => ({
         path: entry.path,
         line: entry.line,
+        ...(entry.startLine === undefined ? {} : { startLine: entry.startLine }),
         side: entry.side === "old" ? ("LEFT" as const) : ("RIGHT" as const),
         body: entry.body,
       }));

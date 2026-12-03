@@ -451,8 +451,13 @@ export const CodeProjectPullRequestReviewLineComment = Schema.Struct({
   ),
   side: Schema.Literals(["LEFT", "RIGHT"]),
   line: PositiveInt,
+  startLine: Schema.optional(PositiveInt),
   body: boundedNonEmptyText(65_536),
-});
+}).check(
+  Schema.makeFilter(
+    (comment) => comment.startLine === undefined || comment.startLine <= comment.line,
+  ),
+);
 export type CodeProjectPullRequestReviewLineComment =
   typeof CodeProjectPullRequestReviewLineComment.Type;
 

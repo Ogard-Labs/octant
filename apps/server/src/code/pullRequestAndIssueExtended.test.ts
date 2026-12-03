@@ -528,6 +528,62 @@ describe("extended pull-request forge actions", () => {
       expect.objectContaining({ target: expect.objectContaining({ number: 77 }) }),
     );
   });
+
+  it("preserves review-comment startLine ranges and refuses inverted ranges", async () => {
+    const thread = makeThread();
+    const headSha = "e".repeat(40);
+    const review = vi.fn(async () => ({ status: "done" as const }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      refreshBoard: async () => ({ rows: [] }) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      actions: {
+        summary: async () => ({
+          status: "read",
+          state: "open",
+          headSha,
+          baseBranch: "main",
+          headBranch: "feature/test",
+          url: "https://github.com/octant/core/pull/42",
+        }),
+        review,
+      } as never,
+    });
+
+    expect(
+      await service.review({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        verdict: "comment",
+        comments: [{ path: "src/a.ts", startLine: 5, line: 9, side: "old", body: "Check range." }],
+      }),
+    ).toMatchObject({ isError: false, result: { status: "reviewed", lineComments: 1 } });
+    expect(review).toHaveBeenCalledWith(
+      expect.objectContaining({
+        comments: [{ path: "src/a.ts", startLine: 5, line: 9, side: "LEFT", body: "Check range." }],
+      }),
+      expect.anything(),
+    );
+
+    expect(
+      await service.review({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        verdict: "comment",
+        comments: [{ path: "src/a.ts", startLine: 12, line: 9, body: "Invalid range." }],
+      }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-pull-request-input" } });
+    expect(review).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("extended octant_pull_request tool operations", () => {
