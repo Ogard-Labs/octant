@@ -61,12 +61,12 @@ describe("an image block that draws a generated image", () => {
 describe("an image block that draws a review screenshot", () => {
   afterEach(cleanup);
 
-  it("asks the host for a Project file and leads its caption with the badge and title", async () => {
+  it("asks the host for a kept screenshot and leads its caption with the badge and title", async () => {
     const screenshot = decodeCanvasBlock({
       blockId: "workspace-dark",
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "image",
-      projectFile: "review/workspace-dark.png",
+      keptImage: { sha256: "c".repeat(64), byteLength: 2_048 },
       alt: "The full workspace in dark mode",
       title: "Full workspace (dark)",
       badge: { label: "P1", tone: "danger" },

@@ -277,7 +277,7 @@ describe("rendering a canvas as a document", () => {
       blockId: "workspace-dark",
       schemaVersion: CANVAS_SCHEMA_VERSION,
       kind: "image",
-      projectFile: "review/workspace-dark.png",
+      keptImage: { sha256: "c".repeat(64), byteLength: 2_048 },
       alt: "The full workspace in dark mode",
       title: "Full workspace (dark)",
       badge: { label: "P1", tone: "danger" },

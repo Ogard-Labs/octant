@@ -1,5 +1,6 @@
 import {
   CanvasBlock,
+  CanvasImageBlock,
   CanvasDesignFrameCustomSize,
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_DESIGN_ASSETS_MAX_BYTES,
@@ -125,6 +126,21 @@ function memberKind(member: (typeof CanvasBlock.members)[number]): string {
 // The kind catalogue derives one entry per union member; a heatmap has one
 // member per layout, so the catalogue is deduped to keep the enum unique.
 const blockKinds = [...new Set(CanvasBlock.members.map(memberKind))];
+
+/**
+ * The image block as an agent writes it, which describe shows in place of the
+ * stored shape: a picture from the thread's folder is named by `file`, and
+ * the host keeps a copy and names it `keptImage`. An agent never writes a
+ * digest itself; one it read back from a block is kept as it is.
+ */
+const CanvasImageBlockAsWritten = (() => {
+  const { keptImage, ...fields } = CanvasImageBlock.fields;
+  return Schema.Struct({
+    ...fields,
+    file: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024))),
+    keptImage,
+  });
+})();
 
 export const canvasDefinitionSchema = {
   type: "object",
@@ -306,6 +322,20 @@ export interface CanvasAgentToolPort {
    * enabled. Describe does not read a Project to build this list.
    */
   readonly documentRecipes?: () => ReadonlyArray<CanvasDocumentRecipe>;
+  /**
+   * Keep a copy of a picture an image block names by `file`, read from the
+   * thread's folder or checkout under its own binding. Absent, a block that
+   * names a file is refused.
+   */
+  readonly keepImageFile?: (input: {
+    readonly mode: "work" | "code";
+    readonly projectId: string;
+    readonly threadId: string;
+    readonly path: string;
+  }) => Promise<
+    | { readonly status: "kept"; readonly sha256: string; readonly byteLength: number }
+    | { readonly status: "refused"; readonly reason: string }
+  >;
 }
 
 /** The Work or Code thread a Canvas tool authors for. */
@@ -538,9 +568,9 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
         "For a plan, use a plan block: phases, and tasks that name their phase, with a status (todo, doing, blocked, done), and optional owner, estimate, acceptance notes, dates, and dependsOn. Give tasks startAt and dueAt and set view to gantt to open the plan as bars on days with its dependency arrows; a task without dates is listed under the chart. The person can work the plan too, so read the Canvas before revising it and keep their progress.",
     },
     image: {
-      use: "A picture on its own: a generated image, a screenshot file, or a Browser capture drawn in place.",
+      use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
       detail:
-        'An image block draws exactly one picture: generatedImageId, the attachment id of a completed image made in this thread or its Project; in Work and Code also projectFile, a PNG, JPEG, GIF, or WebP path relative to the thread\'s folder or checkout (no .., no absolute path), or browserCaptureId, a screenshot this thread\'s Browser kept. Give it alt text, and for a finding a short title, a badge { label, tone } such as { "label": "P1", "tone": "danger" } or { "label": "Fixed", "tone": "success" } (tone neutral, info, success, warning, or danger; the label says what it means), and a caption that says what the reader should see. For a visual review, save each screenshot in the folder, show them inline in a columns block (two per row) under the summary numbers, one image block each, so the person sees the evidence above your reply. The host draws the picture each time it is read, says "Image unavailable" when it is gone or changed, and preview names it then. Saved HTML files and shares carry the picture; Markdown and destination exports carry its badge, title, alt text, and caption. Use a design only when the picture sits in a laid-out page.',
+        'An image block draws exactly one picture: generatedImageId, the attachment id of a completed image made in this thread or its Project; in Work and Code also file, a PNG, JPEG, GIF, or WebP path relative to the thread\'s folder or checkout (no .., no absolute path), or browserCaptureId, a screenshot this thread\'s Browser kept. For file, Octant keeps a copy with the Canvas when you create or revise it and the block then names that copy as keptImage, so the picture stays after the file is gone: copy screenshots taken elsewhere (another machine, a temporary folder) into the folder first, and delete the files once the Canvas is written so they are never committed. Leave a keptImage you read back as it is. Give it alt text, and for a finding a short title, a badge { label, tone } such as { "label": "P1", "tone": "danger" } or { "label": "Fixed", "tone": "success" } (tone neutral, info, success, warning, or danger; the label says what it means), and a caption that says what the reader should see. For a visual review, show the screenshots inline in a columns block (two per row) under the summary numbers, one image block each, so the person sees the evidence above your reply. The host says "Image unavailable" when it cannot draw a picture, and preview names it then. Saved HTML files and shares carry the picture; Markdown and destination exports carry its badge, title, alt text, and caption. Use a design only when the picture sits in a laid-out page.',
     },
     sequence: {
       use: "A login or request flow between participants.",
@@ -1216,6 +1246,74 @@ function documentAuthority(): {
   };
 }
 
+/**
+ * An image block an agent writes with `file` names a picture in its thread's
+ * folder or checkout. The host keeps a copy now and the block names the copy
+ * (`keptImage`), so the picture outlives the file, the worktree, and a later
+ * edit, and the agent can delete the file so it is never committed. Every
+ * other input passes through unchanged, and a file that cannot be kept
+ * refuses the whole call with its reason, before anything is written.
+ */
+async function keepNamedImageFiles(
+  inputJson: string,
+  options: {
+    readonly port: Pick<CanvasAgentToolPort, "keepImageFile">;
+    readonly originThreadId: string;
+    readonly resolveTarget: () => Promise<ResolvedCanvasTarget>;
+  },
+): Promise<{ readonly inputJson: string } | { readonly error: string }> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(inputJson);
+  } catch {
+    return { inputJson };
+  }
+  if (typeof raw !== "object" || raw === null) return { inputJson };
+  const record = raw as Record<string, unknown>;
+  if (record["operation"] !== "create" && record["operation"] !== "revise") return { inputJson };
+  const edits = Array.isArray(record["blockEdits"]) ? record["blockEdits"] : [];
+  const written = [
+    ...(Array.isArray(record["blocks"]) ? record["blocks"] : []),
+    ...edits.map((edit: unknown) =>
+      typeof edit === "object" && edit !== null
+        ? (edit as Record<string, unknown>)["block"]
+        : undefined,
+    ),
+  ];
+  const naming = written.filter(
+    (block): block is Record<string, unknown> =>
+      typeof block === "object" &&
+      block !== null &&
+      (block as Record<string, unknown>)["kind"] === "image" &&
+      typeof (block as Record<string, unknown>)["file"] === "string",
+  );
+  if (naming.length === 0) return { inputJson };
+  const target = await options.resolveTarget();
+  if (target.kind === "refused") return { error: target.error };
+  if (target.mode === "chat" || target.project === undefined) {
+    return {
+      error:
+        "A Chat Canvas has no folder to keep a picture from; show a generated image with generatedImageId instead.",
+    };
+  }
+  const keep = options.port.keepImageFile;
+  if (keep === undefined) return { error: "This host cannot keep a picture from a file." };
+  for (const block of naming) {
+    const outcome = await keep({
+      mode: target.mode,
+      projectId: target.project.id,
+      threadId: options.originThreadId,
+      path: String(block["file"]),
+    });
+    if (outcome.status === "refused") {
+      return { error: `Image block ${String(block["blockId"])}: ${outcome.reason}` };
+    }
+    delete block["file"];
+    block["keptImage"] = { sha256: outcome.sha256, byteLength: outcome.byteLength };
+  }
+  return { inputJson: JSON.stringify(record) };
+}
+
 function parseInput(inputJson: string): CanvasToolInput | { readonly error: string } {
   let raw: unknown;
   try {
@@ -1627,7 +1725,9 @@ function canvasToolSet(options: {
     execute: async ({ name, inputJson }) => {
       if (name !== CANVAS_TOOL_NAME)
         return { result: { error: "tool-unavailable" }, isError: true };
-      let input = parseInput(inputJson);
+      const kept = await keepNamedImageFiles(inputJson, options);
+      if ("error" in kept) return { result: { error: kept.error }, isError: true };
+      let input = parseInput(kept.inputJson);
       if ("error" in input) return { result: { error: input.error }, isError: true };
       if (input.operation === "describe") {
         let projectBrand: CanvasProjectBrand | undefined;
@@ -1671,9 +1771,9 @@ function canvasToolSet(options: {
           };
         }
         const requested = input.blockKinds;
-        const selected = CanvasBlock.members.filter((block) =>
-          requested.includes(memberKind(block)),
-        );
+        const selected = CanvasBlock.members
+          .filter((block) => requested.includes(memberKind(block)))
+          .map((block) => (memberKind(block) === "image" ? CanvasImageBlockAsWritten : block));
         const examples = describedExamples(requested);
         const targetSchema =
           selected.length === 1 && selected[0] !== undefined ? selected[0] : Schema.Union(selected);

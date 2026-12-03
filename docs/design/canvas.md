@@ -269,7 +269,7 @@ block's `sections` and per-question `allowNote` at version 29 (see
 at version 30 (see [Image block](#image-block)), and at version 33 a chart's
 `orientation`, `scale`, `unit`, `referenceLines`, and `valueLabels` and a
 callout on a grouped bar (see [Charts and dashboards](#charts-and-dashboards)),
-a metric's `target`, and an image block's `projectFile`, `browserCaptureId`,
+a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
 `title`, and `badge`, so a document that declares an earlier version and
 carries one is refused as a declared future version. A share keeps share
 version 20 and names a version 33 block as 32: it drops the chart and metric
@@ -449,7 +449,7 @@ warning rather than being left out as if it were clean. A design with a frame
 that did not answer gets the same warning, beside the warnings of its frames
 that did. The budget is checked before each frame, so a frame it does not
 reach counts as one that did not answer. An inline Canvas drawn taller than
-the thread shows whole (1,200 px, `CANVAS_INLINE_SHOWN_WHOLE_HEIGHT`) gets an
+the thread shows whole (2,000 px, `CANVAS_INLINE_SHOWN_WHOLE_HEIGHT`) gets an
 `inline-past-cap` warning with its drawn height and the cap, measured in the
 drawn page, so a summary is not cut off behind **Show the whole Canvas**
 unseen; a model shown no picture of a Canvas without a design gets no such
@@ -1685,23 +1685,42 @@ An `image` block is a picture with its `alt` text and an optional `caption`.
 It names exactly one of a manifest `sourceId`, which draws as its description,
 or, from Canvas version 30, a `generatedImageId`: the attachment id of a
 completed generated image, which it draws. From version 33 it may instead name
-a `projectFile` (a path inside the Work folder or Code checkout) or a
-`browserCaptureId` (a screenshot the Browser kept for the Canvas's own
-thread), which is how a visual review shows the screenshots it took. Each
-resolves exactly as a design's asset of the same kind does (see
+a `keptImage` or a `browserCaptureId` (a screenshot the Browser kept for the
+Canvas's own thread), which is how a visual review shows the screenshots it
+took. Each resolves exactly as a design's asset does (see
 [Design block](#design-block)): through `GET /api/canvas/design-assets` for
 that version and block, as one asset named `image`, under the window
 authorization `get` runs and the version's own provenance. A generated image
 resolves only when the image job's thread belongs to the Canvas's Project, or
-is the Canvas's own thread when a Chat thread owns it. A Project file and a
-capture are refused in Chat (`image-source-refused`), as a design's are, and
-a path that leaves the folder is refused; a Project file's digest is recorded
-with the version, so an older version never shows a replaced file as the
-original. Nothing is cached and the definition holds only the reference, so a
-replayed version keeps it and a reader is asked again each time the block is
-drawn. The image is named on the block rather than in the source manifest
+is the Canvas's own thread when a Chat thread owns it. A kept copy and a
+capture are refused in Chat (`image-source-refused`), and a design never names
+a kept copy (`design-asset-refused`). The definition holds only the reference,
+so a replayed version keeps it and a reader is asked again each time the block
+is drawn. The image is named on the block rather than in the source manifest
 because a manifest entry names a Project, and a Canvas its Chat thread owns
 has none.
+
+**Kept copies** (maintainer decision, 2026-12-03). An agent writes a
+screenshot as `file`, a path inside its thread's folder or checkout. When it
+creates or revises the Canvas, the host reads the file through the same
+confined read a design's Project image uses (no `..`, absolute path, link that
+leaves the folder, or protected secret file; a raster image up to 3 MiB) and
+keeps a copy with the Canvas's Project, outside the journal, named by its
+SHA-256; the block is written with `keptImage` { `sha256`, `byteLength` } and
+never holds the path. A file that cannot be kept refuses the whole call with
+its reason before anything is written. Every read checks the bytes against
+the digest and size, so a version shows exactly the picture it was written
+with, and the copy outlives the file and a removed worktree. This replaced
+reading a Project file each time the block was drawn: in a Code thread that
+file either got committed or, left untracked, kept the worktree from being
+cleaned up, and once the worktree went the block said "Image unavailable". The
+host copies only from the thread's own folder: Octant gives a thread no other
+folder it may write to, and reading another folder for a confined agent would
+widen what it can reach, so a screenshot taken elsewhere is copied into the
+folder first. A sweep at start and after a purge removes every copy no version
+of any Canvas of its Project names, sparing one kept in the last ten minutes
+for a write still on its way to the journal, so a purged Canvas's screenshots
+go with it.
 
 From version 33 an image may also carry a `title` of at most 120 characters
 and a `badge` (a label of at most 32 characters and a status tone), drawn
@@ -1726,7 +1745,7 @@ export and the destination's Markdown and HTML exports write the block as its
 badge, title, `alt`, and caption, as they write a design's declared images as placeholders. A share, public or authenticated, carries the
 picture itself (maintainer decision, 2026-11-22): the host resolves it under
 the version's provenance when the share is made, the block names it by the
-share's own `imageRef`, and `generatedImageId`, `projectFile`, and
+share's own `imageRef`, and `generatedImageId`, `keptImage`, and
 `browserCaptureId` never leave. A shared image
 whose job is gone when the share is made is not carried, and the block reads
 as its description.
