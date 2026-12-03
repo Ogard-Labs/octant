@@ -1899,11 +1899,15 @@ export class BrowserAutomationService {
         pageToolCall.status !== "refused"
           ? { pageToolCall: { name: input.request.pageTool.name, outcome: pageToolCall.status } }
           : {}),
-        // Reading what a page declares changes nothing on it, so a call can
-        // read the declaration before it acts without making the agent's
-        // revision stale.
+        // Reading what a page declares or listing tabs changes nothing on the
+        // page itself, so a call can inspect them before acting without making
+        // the agent's revision stale unless the tab or URL moved on.
         revision:
-          RECORDING_ACTIONS.has(input.request.kind) || input.request.kind === "page-tools"
+          RECORDING_ACTIONS.has(input.request.kind) ||
+          input.request.kind === "page-tools" ||
+          (input.request.kind === "tab-list" &&
+            observed.tabChanged !== true &&
+            (owned.observation === undefined || observed.url === owned.observation.url))
             ? owned.observationRevision
             : ++owned.observationRevision,
         observedAt: this.#clock() as BrowserObservation["observedAt"],
@@ -1979,7 +1983,7 @@ export class BrowserAutomationService {
       } else if (
         owned.refs !== undefined &&
         (input.request.kind === "navigate" ||
-          input.request.kind.startsWith("tab-") ||
+          (input.request.kind.startsWith("tab-") && input.request.kind !== "tab-list") ||
           observed.tabChanged === true ||
           observed.url !== owned.refs.url)
       ) {

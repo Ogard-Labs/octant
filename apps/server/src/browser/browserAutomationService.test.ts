@@ -1523,6 +1523,61 @@ describe("BrowserAutomationService", () => {
     expect(afterNavigation.failure?.category).toBe("stale");
   });
 
+  it("preserves snapshot refs and revision across read-only tab-list when the page has not moved", async () => {
+    const { runtime, service } = harness();
+    await service.create({ windowId, threadId: threadOne, action: action(), policy });
+    vi.mocked(runtime.act).mockResolvedValueOnce({
+      url: "https://example.com/start",
+      snapshot: '- button "Save" [ref=e1]',
+      snapshotRefs: [{ ref: "e1", selector: "#save", role: "button", name: "Save" }],
+    });
+    const read = await service.act({
+      windowId,
+      request: request({ kind: "snapshot", target: undefined }),
+    });
+    const snapshotRev = read.observation?.revision;
+    expect(snapshotRev).toBeDefined();
+
+    // Read-only tab-list (also used by status) on the same URL keeps refs and revision intact.
+    vi.mocked(runtime.act).mockResolvedValueOnce({
+      url: "https://example.com/start",
+      tabs: [{ tabId: "t1", url: "https://example.com/start", title: "Start", active: true }],
+    });
+    const listed = await service.act({
+      windowId,
+      request: request({ kind: "tab-list", target: undefined }),
+    });
+    expect(listed.observation?.revision).toBe(snapshotRev);
+
+    vi.mocked(runtime.act).mockResolvedValueOnce({ url: "https://example.com/start" });
+    const clicked = await service.act({
+      windowId,
+      request: request({
+        kind: "click",
+        target: undefined,
+        ref: "e1",
+        expectedObservationRevision: snapshotRev,
+      }),
+    });
+    expect(clicked.failure).toBeUndefined();
+
+    // If tab-list sees a URL change, refs are cleared and the revision advances.
+    vi.mocked(runtime.act).mockResolvedValueOnce({
+      url: "https://example.com/other",
+      tabs: [{ tabId: "t1", url: "https://example.com/other", title: "Other", active: true }],
+    });
+    const moved = await service.act({
+      windowId,
+      request: request({ kind: "tab-list", target: undefined }),
+    });
+    expect(moved.observation?.revision).toBeGreaterThan(snapshotRev ?? 0);
+    const staleClick = await service.act({
+      windowId,
+      request: request({ kind: "click", target: undefined, ref: "e1" }),
+    });
+    expect(staleClick.failure?.category).toBe("stale");
+  });
+
   it("answers an audit in its shaped form, naming a finding by the ref the latest snapshot gave its element", async () => {
     const ingested = vi.fn(() => ({ kind: "recorded" as const }));
     const { runtime, service } = harness({ recordExternalContentIngestion: ingested as never });
