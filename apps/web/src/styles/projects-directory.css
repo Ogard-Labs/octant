@@ -1,0 +1,69 @@
+/* The Projects page. Its own sheet, loaded with the page, so the window's
+   first paint does not carry it (scripts/initial-renderer-budget.json). */
+
+/* The Projects page is the page table (surface-table.css): the Project (its
+   mark, name and folder), its mode, and how many threads it holds. Until
+   December 2026 it was a list of full-width rows whose name and count stood
+   a window's width apart, with the mode repeated under every name and the
+   folder nowhere (maintainer request). */
+.projects-table {
+  --surface-table-columns: minmax(0, 1fr) 6rem 5rem;
+
+  container-type: inline-size;
+}
+
+.projects-table__open {
+  grid-column: 1 / -1;
+}
+
+.projects-table__project {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-3);
+}
+
+.projects-table__project > :is(.project-tile, .project-icon) {
+  flex: none;
+}
+
+.projects-table__name {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.projects-table__path {
+  font-family: var(--oct-font-mono);
+}
+
+.projects-table__state[data-status="Relink required"] {
+  color: var(--octant-warning-text);
+}
+
+.projects-table__row[data-archived="true"] .surface-table__label {
+  color: var(--oct-fg-2);
+}
+
+.projects-table__mode {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+}
+
+.projects-table__figure {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* Narrow, the mode goes first so the name keeps the room. */
+@container (max-width: 520px) {
+  .projects-table :is(.surface-table__head, .surface-table__row) {
+    --surface-table-columns: minmax(0, 1fr) 4rem;
+  }
+
+  .projects-table :is(.surface-table__head > :nth-child(2), .projects-table__mode) {
+    display: none;
+  }
+}

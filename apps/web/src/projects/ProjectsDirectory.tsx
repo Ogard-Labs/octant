@@ -1,4 +1,5 @@
 import "../styles/surface-table.css";
+import "../styles/projects-directory.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { FolderGit2, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
