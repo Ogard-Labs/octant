@@ -1172,7 +1172,7 @@ export function createThreadsTools(input: {
         readonly runSetupScript?: boolean;
         readonly continuationPrompt?: string;
       },
-    ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable">;
+    ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable" | "too-large">;
   };
   /** Extended lifecycle, queue, search, transfer, pending-requests, attachment, and worktree port. */
   readonly lifecycle?: ThreadLifecycleToolPort;
@@ -1724,14 +1724,18 @@ export function createThreadsTools(input: {
               result: {
                 status: "scheduled",
                 message:
-                  "The person allowed the move. It happens after this turn ends; finish the turn normally, and the next one continues in the new worktree.",
+                  moveOptions.continuationPrompt === undefined
+                    ? "The person allowed the move. It happens after this turn ends; finish the turn normally, and the next one continues in the new worktree."
+                    : "The person allowed the move and automatic continuation. It happens after this turn ends; finish the turn normally, and the next turn starts automatically in the new worktree.",
               },
               isError: false,
             }
           : policy(
               answer === "denied"
                 ? "The person declined the move. The thread stays on its current checkout."
-                : "The move was not allowed, so the thread stays on its current checkout.",
+                : answer === "too-large"
+                  ? "The move approval (including continuationPrompt) is too long to show whole. Shorten continuationPrompt and try again."
+                  : "The move was not allowed, so the thread stays on its current checkout.",
             );
       }
       if (operation === "board") {

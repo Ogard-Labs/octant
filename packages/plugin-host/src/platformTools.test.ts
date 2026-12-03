@@ -12,6 +12,7 @@ import {
   ENVIRONMENT_TOOL_NAME,
   HTML_VISUAL_TOOL_NAME,
   offerPlatformToolPlugin,
+  platformToolResultTaintsThread,
   PROJECTS_TOOL_NAME,
   registerContributedPlatformTools,
   SEND_TO_USER_TOOL_NAME,
@@ -225,5 +226,207 @@ describe("public platform tool host bridge and built-in plugins", () => {
       inputJson: JSON.stringify({ operation: "read" }),
     });
     expect(revokedRead).toMatchObject({ isError: true, result: { error: "tool-unavailable" } });
+  });
+
+  it("withholds unavailable mutation operations when confirmation and Full access are both absent", async () => {
+    const createProject = vi.fn(async () => ({ status: "created" as const, result: {} }));
+    const updatePreferences = vi.fn(async () => ({ status: "updated" as const, preferences: {} }));
+    const setTheme = vi.fn(async () => ({ status: "updated" as const, theme: {} }));
+
+    const chatSet = composeBuiltinPlatformToolSet({
+      plugins: BUILTIN_PLATFORM_TOOL_PLUGINS,
+      port: {
+        turn: {
+          mode: "chat",
+          inPlan: () => false,
+          fullAccess: () => false,
+          allowed: () => true,
+        },
+        projects: {
+          list: async () => ({ status: "listed", total: 0, projects: [] }),
+          read: async () => ({ status: "read", project: { id: "p-1", name: "Core" } }),
+          create: createProject,
+          update: async () => ({ status: "updated", result: {} }),
+          delete: async () => ({ status: "deleted", projectId: "p-1", result: {} }),
+          clone: async () => ({
+            status: "cloned",
+            path: "/tmp/repo",
+            remoteUrl: "https://example.invalid/repo.git",
+          }),
+        },
+        environment: {
+          read: async () => ({
+            status: "read",
+            identity: {},
+            preferences: {},
+            linkedEnvironments: [],
+          }),
+          updatePreferences,
+        },
+        theme: {
+          read: () => ({
+            status: "read",
+            active: {},
+            version: 1,
+            themes: [],
+            colorRoles: [],
+          }),
+          set: setTheme,
+        },
+      },
+    });
+
+    const opsOf = (toolName: string): ReadonlyArray<unknown> => {
+      const def = chatSet.definitions.find((d) => d.name === toolName);
+      const schema = def?.inputSchema as { properties?: { operation?: { enum?: unknown[] } } };
+      return schema?.properties?.operation?.enum ?? [];
+    };
+
+    expect(opsOf(PROJECTS_TOOL_NAME)).toEqual(["help", "list", "read"]);
+    expect(opsOf(ENVIRONMENT_TOOL_NAME)).toEqual(["help", "read"]);
+    expect(opsOf(THEME_TOOL_NAME)).toEqual(["help", "read"]);
+
+    // Help matches the read-only operations advertised.
+    const projectsHelp = await chatSet.execute({
+      name: PROJECTS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "help" }),
+    });
+    expect(String((projectsHelp.result as { help?: string }).help)).not.toContain("create");
+
+    // Calling withheld mutations directly still refuses cleanly without side effects.
+    expect(
+      await chatSet.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "create" }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "approval-unavailable" } });
+    expect(
+      await chatSet.execute({
+        name: ENVIRONMENT_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update-preferences",
+          newWorktreesStartFromOrigin: false,
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "approval-unavailable" } });
+    expect(
+      await chatSet.execute({
+        name: THEME_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "set", appearance: "dark" }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "approval-unavailable" } });
+    expect(createProject).not.toHaveBeenCalled();
+    expect(updatePreferences).not.toHaveBeenCalled();
+    expect(setTheme).not.toHaveBeenCalled();
+  });
+
+  it("shows full mutation details in confirmations, refuses oversized payloads, and classifies outside-content reads", async () => {
+    const prompts: string[] = [];
+    const confirm = vi.fn(async (summary: string) => {
+      prompts.push(summary);
+      return "approved" as const;
+    });
+    const setTheme = vi.fn(async () => ({ status: "updated" as const, theme: {} }));
+    const composed = composeBuiltinPlatformToolSet({
+      plugins: BUILTIN_PLATFORM_TOOL_PLUGINS,
+      port: {
+        turn: {
+          mode: "code",
+          inPlan: () => false,
+          fullAccess: () => false,
+          allowed: () => true,
+        },
+        confirm,
+        theme: {
+          read: () => ({ status: "read", active: {}, version: 1, themes: [], colorRoles: [] }),
+          set: setTheme,
+        },
+      },
+    });
+
+    await composed.execute({
+      name: THEME_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "set",
+        themeId: "moss",
+        semanticOverrides: [{ tokenId: "accent", value: "#22aa66", mode: "dark" }],
+      }),
+    });
+    expect(prompts[0]).toContain("theme=moss");
+    expect(prompts[0]).toContain("accent=#22aa66 (dark)");
+
+    // Oversized theme overrides are refused before asking.
+    const hugeOverrides = Array.from({ length: 40 }, (_, i) => ({
+      tokenId: `token_${i}_${"a".repeat(30)}`,
+      value: `#${String(i).padStart(6, "0")}_${"b".repeat(30)}`,
+    }));
+    const tooLarge = await composed.execute({
+      name: THEME_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "set", semanticOverrides: hugeOverrides }),
+    });
+    expect(tooLarge).toMatchObject({ isError: true, result: { error: "approval-too-large" } });
+    expect(confirm).toHaveBeenCalledTimes(1);
+
+    // Provenance classification marks content-bearing reads/previews and keeps static help and host receipts clean.
+    expect(
+      platformToolResultTaintsThread({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "list" }),
+      }),
+    ).toBe(true);
+    expect(
+      platformToolResultTaintsThread({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "read", projectId: "p-1" }),
+      }),
+    ).toBe(true);
+    expect(
+      platformToolResultTaintsThread({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "help" }),
+      }),
+    ).toBe(false);
+    expect(
+      platformToolResultTaintsThread({
+        name: ENVIRONMENT_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "read" }),
+      }),
+    ).toBe(true);
+    expect(
+      platformToolResultTaintsThread({
+        name: ENVIRONMENT_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "update-preferences" }),
+      }),
+    ).toBe(false);
+    expect(
+      platformToolResultTaintsThread({
+        name: THEME_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "read" }),
+      }),
+    ).toBe(true);
+    expect(
+      platformToolResultTaintsThread({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "preview" }),
+      }),
+    ).toBe(true);
+    expect(
+      platformToolResultTaintsThread({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "render" }),
+      }),
+    ).toBe(false);
+    expect(
+      platformToolResultTaintsThread({
+        name: SUBMIT_OUTPUT_TOOL_NAME,
+        inputJson: JSON.stringify({ json: "{}" }),
+      }),
+    ).toBe(false);
+    expect(
+      platformToolResultTaintsThread({
+        name: SEND_TO_USER_TOOL_NAME,
+        inputJson: JSON.stringify({ message: "hi" }),
+      }),
+    ).toBe(false);
   });
 });

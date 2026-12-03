@@ -119,15 +119,24 @@ const COORDINATOR_THREADS_LINE =
 const THREAD_SECRETS_CREDENTIAL_LINE =
   "Use octant_credential for a credential the person holds; for a password manager's value (op read, op run), ask with request-secret and run with run-with-secret, not the manager's command line, whose approval shows only on this computer.";
 
-function offersOperation(tool: OfferedAppTool, operation: string): boolean {
+const READ_ONLY_PROJECTS_LINE = "List and read Octant Projects with octant_projects.";
+const READ_ONLY_ENVIRONMENT_LINE =
+  "Read host identity, linked hosts, and environment preferences with octant_environment.";
+const READ_ONLY_THEME_LINE = "Read Octant's themes and color roles with octant_theme.";
+
+function operationEnum(tool: OfferedAppTool): ReadonlyArray<unknown> | undefined {
   const schema = tool.inputSchema;
-  if (typeof schema !== "object" || schema === null || !("properties" in schema)) return false;
+  if (typeof schema !== "object" || schema === null || !("properties" in schema)) return undefined;
   const properties = schema.properties;
   if (typeof properties !== "object" || properties === null || !("operation" in properties))
-    return false;
+    return undefined;
   const property = properties.operation;
-  if (typeof property !== "object" || property === null || !("enum" in property)) return false;
-  return Array.isArray(property.enum) && property.enum.includes(operation);
+  if (typeof property !== "object" || property === null || !("enum" in property)) return undefined;
+  return Array.isArray(property.enum) ? property.enum : undefined;
+}
+
+function offersOperation(tool: OfferedAppTool, operation: string): boolean {
+  return operationEnum(tool)?.includes(operation) === true;
 }
 
 function lineFor(tool: OfferedAppTool): string | undefined {
@@ -135,6 +144,14 @@ function lineFor(tool: OfferedAppTool): string | undefined {
     return COORDINATOR_THREADS_LINE;
   if (tool.name === "octant_credential" && offersOperation(tool, "request-secret"))
     return THREAD_SECRETS_CREDENTIAL_LINE;
+  const operations = operationEnum(tool);
+  if (operations !== undefined) {
+    if (tool.name === "octant_projects" && !operations.includes("create"))
+      return READ_ONLY_PROJECTS_LINE;
+    if (tool.name === "octant_environment" && !operations.includes("update-preferences"))
+      return READ_ONLY_ENVIRONMENT_LINE;
+    if (tool.name === "octant_theme" && !operations.includes("set")) return READ_ONLY_THEME_LINE;
+  }
   return GUIDE_LINES[tool.name];
 }
 

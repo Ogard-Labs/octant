@@ -12,7 +12,11 @@ import {
   isToolAllowedByAllowlist,
 } from "@octant/domain";
 import type { PlatformToolHostPort } from "@octant/plugin-api/platform-tools";
-import { composeBuiltinPlatformToolSet } from "@octant/plugin-host/platform-tools";
+import {
+  composeBuiltinPlatformToolSet,
+  platformToolResultTaintsThread,
+} from "@octant/plugin-host/platform-tools";
+import { taintAppManagedToolResults } from "./providers/appManagedToolTaint";
 import { effectiveContributedThemes } from "@octant/plugin-host/themes";
 import { commandCredentialPostureAllowed } from "@octant/domain/command-credential-policy";
 import { CommandCredentialBindings } from "./secretStores/commandCredentialBindings";
@@ -2597,8 +2601,11 @@ export function startOctantServer(
         port,
         allowTool: (toolName) => isToolAllowedByAllowlist(allowlist, toolName),
       });
-      return {
+      const rawTools = {
         definitions: set.definitions,
+        close: async () => {
+          await set.close();
+        },
         execute: async ({
           name,
           inputJson,
@@ -2631,6 +2638,13 @@ export function startOctantServer(
           };
         },
       };
+      return taintAppManagedToolResults({
+        tools: rawTools,
+        threadId: input.threadId,
+        recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
+        uuid: randomUUID,
+        resultTaintsThread: platformToolResultTaintsThread,
+      });
     };
     contributeCodeTools(
       ({ windowId, thread, readThread, folders, askPerson, deliverMidTurnMessage }) =>
@@ -2651,6 +2665,12 @@ export function startOctantServer(
             : { profileDisplayName: thread.profileDisplayName }),
         }),
     );
+    // Chat turns omit askConfirm, so octant_projects, octant_environment, and
+    // octant_theme advertise read-only schemas here. buildPlatformTools already
+    // wraps every tool with provenance-aware taintAppManagedToolResults (marking
+    // content-bearing reads/previews while keeping static help and pure host
+    // receipts clean), so { results: "host-answers" } avoids double-tainting in
+    // wiring/chat.ts.
     contributeChatTools(
       (windowId, thread) =>
         buildPlatformTools({

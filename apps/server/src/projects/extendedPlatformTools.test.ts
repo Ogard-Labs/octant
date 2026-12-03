@@ -13,6 +13,8 @@ import {
   type Project,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
+import { platformToolResultTaintsThread } from "@octant/plugin-host/platform-tools";
+import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { RoutineProposalService } from "../automation/routineProposalService";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import { createRoutineTools } from "../automation/routineTools";
@@ -819,5 +821,72 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       rmSync(wsDir, { recursive: true, force: true });
       rmSync(outsideDir, { recursive: true, force: true });
     }
+  });
+
+  it("records outside-content ingestion on platform reads and withholds them if recording fails", async () => {
+    const project = {
+      id: projectId,
+      name: "Agent-named Project",
+      type: "code",
+      lifecycle: "active",
+      version: 1,
+      binding: { canonicalRoot: "/repos/core" },
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    } as unknown as Project;
+    const recorded: Array<{ readonly provenance: unknown }> = [];
+    let refuseRecording = false;
+    const rawTools = createProjectAgentTools({
+      windowId,
+      hostId,
+      uuid: () => "20000000-0000-4000-8000-000000000098",
+      bootstrap: async () => ({ active: [project], archived: [] }) as never,
+      readProject: (id) => (String(id) === String(projectId) ? project : undefined),
+      executeProject: async () => ({ kind: "project-updated" }) as never,
+      prepareFolderBinding: async () => "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE" as never,
+      countProjectThreads: () => 0,
+    });
+    const tools = taintAppManagedToolResults({
+      tools: rawTools,
+      threadId: "50000000-0000-4000-8000-000000000001",
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+      recordExternalContentIngestion: (entry) => {
+        if (refuseRecording) return { kind: "refused", reason: "contended" };
+        recorded.push({ provenance: entry.provenance });
+        return { kind: "recorded", taint: {} as never };
+      },
+      resultTaintsThread: platformToolResultTaintsThread,
+    });
+
+    // Static help does not mark the thread.
+    const helpRes = await tools.execute({
+      name: PROJECTS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "help" }),
+    });
+    expect(helpRes.isError).toBe(false);
+    expect(recorded).toHaveLength(0);
+
+    // Reading a Project marks outside content before returning it.
+    const readRes = await tools.execute({
+      name: PROJECTS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "read", projectId: String(projectId) }),
+    });
+    expect(readRes).toMatchObject({
+      isError: false,
+      result: { status: "read", project: { name: "Agent-named Project" } },
+    });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.provenance).toMatchObject({
+      origin: "tool-result",
+      sourceLabel: PROJECTS_TOOL_NAME,
+    });
+
+    // If ingestion cannot be recorded, the read is withheld.
+    refuseRecording = true;
+    const withheld = await tools.execute({
+      name: PROJECTS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "list" }),
+    });
+    expect(withheld).toMatchObject({ isError: true, result: { error: "tool-unavailable" } });
   });
 });

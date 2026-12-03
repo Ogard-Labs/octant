@@ -16803,6 +16803,133 @@ describe("the threads tool on Code turns", () => {
     }
   });
 
+  it("includes continuationPrompt and automatic restart in the worktree move approval and refuses oversized prompts", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const moveThreadToWorktree = vi.fn(async () => undefined);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      moveThreadToWorktree,
+      actsAsPerson: () => true,
+      threads: ({ windowId: turnWindowId, thread: caller, readPosture, worktreeMove }) =>
+        createThreadsTools({
+          mode: "code",
+          windowId: turnWindowId,
+          service: { answer: async () => waited() },
+          source: quietSource,
+          callerThreadId: String(caller.id),
+          toolConstraints: [],
+          profileDisplayName: "Reviewer",
+          readPosture,
+          ...(worktreeMove === undefined ? {} : { worktreeMove }),
+        }),
+    });
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "full-access" }));
+    const startOperation = operationId(1304);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+
+      // An oversized continuationPrompt is refused before requesting approval.
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "move-too-large",
+            toolName: SIBLING_THREADS_TOOL_NAME,
+            inputJson: JSON.stringify({
+              operation: "move-to-worktree",
+              continuationPrompt: "x".repeat(3_000),
+            }),
+          }),
+        ),
+      );
+      await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalledTimes(1));
+      expect(connection.answerTool).toHaveBeenCalledWith(
+        expect.objectContaining({
+          requestId: "move-too-large",
+          isError: true,
+          resultJson: expect.stringContaining("too long to show whole"),
+        }),
+      );
+      const framesAfterOversized = await fixture.runtime.subscribe(
+        windowId,
+        threadId,
+        startOperation,
+        0,
+        50,
+      );
+      expect(framesAfterOversized.some((frame) => frame.event.kind === "approval-requested")).toBe(
+        false,
+      );
+
+      // A fitting continuationPrompt is disclosed in full alongside the automatic restart.
+      const continuation = "Run the migration tests and summarize any schema diffs.";
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "move-with-continuation",
+            toolName: SIBLING_THREADS_TOOL_NAME,
+            inputJson: JSON.stringify({
+              operation: "move-to-worktree",
+              branch: "feat/migrate",
+              continuationPrompt: continuation,
+            }),
+          }),
+        ),
+      );
+      let frames: readonly OperationFrame[] = [];
+      await vi.waitFor(async () => {
+        frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+        expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
+      });
+      const approval = frames.find(
+        (
+          frame,
+        ): frame is OperationFrame & {
+          event: { kind: "approval-requested"; approvalId: string; summary: string };
+        } => frame.event.kind === "approval-requested",
+      );
+      if (approval === undefined) throw new Error("expected an approval");
+      expect(approval.event.summary).toContain("automatically start a new turn");
+      expect(approval.event.summary).toContain(continuation);
+
+      await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1305),
+        threadId,
+        checkoutId,
+        approvalId: approval.event.approvalId,
+        decision: "approved",
+      });
+      await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalledTimes(2));
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(moveThreadToWorktree).toHaveBeenCalledWith({
+          windowId,
+          threadId,
+          branchName: "feat/migrate",
+          continuationPrompt: continuation,
+          turnCompleted: true,
+        }),
+      );
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("a hub-introduced device's turn cannot move the thread", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const starts: Array<ProviderSessionStart> = [];

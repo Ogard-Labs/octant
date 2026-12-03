@@ -193,4 +193,23 @@ describe("appToolHostLines", () => {
     const specification = readFileSync(join(REPOSITORY, "docs/design/agent-tools.md"), "utf8");
     for (const name of BROADEST) expect(specification).toContain(`\`${name}\``);
   });
+
+  it("advertises read-only guidance when platform tools withhold mutation operations", () => {
+    const withOps = (name: string, operations: ReadonlyArray<string>) => ({
+      name,
+      inputSchema: {
+        type: "object",
+        properties: { operation: { type: "string", enum: [...operations] } },
+      },
+    });
+    const lines = appToolHostLines([
+      withOps("octant_projects", ["help", "list", "read"]),
+      withOps("octant_environment", ["help", "read"]),
+      withOps("octant_theme", ["help", "read"]),
+    ]);
+    const byTool = new Map(lines.map((line) => [line.tool, line.text]));
+    expect(byTool.get("octant_projects")).not.toMatch(/create|update|archive|clone/);
+    expect(byTool.get("octant_environment")).not.toMatch(/update preferences/);
+    expect(byTool.get("octant_theme")).not.toMatch(/restyle/);
+  });
 });

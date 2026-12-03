@@ -78,6 +78,31 @@ export const PROJECTS_TOOL_DEFINITION: ProviderToolDefinition = {
   },
 };
 
+export const PROJECTS_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: PROJECTS_TOOL_NAME,
+  description:
+    "List or read Octant Projects visible in this window (read-only in this turn). Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: {
+        type: "string",
+        enum: ["help", "list", "read"],
+      },
+      projectId: { type: "string" },
+      cursor: { type: "integer", minimum: 0 },
+      limit: { type: "integer", minimum: 1, maximum: 100 },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const PROJECTS_READ_ONLY_TOOL_HELP = [
+  "list { cursor?, limit? }: list Projects visible in this window (read-only).",
+  "read { projectId }: read one Project's workspace root, settings, and actions (read-only).",
+].join("\n");
+
 export const PROJECTS_TOOL_HELP = [
   "list { cursor?, limit? }: list Projects visible in this window (Plan-safe).",
   "read { projectId }: read one Project's workspace root, settings, and actions (Plan-safe).",
@@ -86,6 +111,26 @@ export const PROJECTS_TOOL_HELP = [
   "delete { projectId, force? }: archive/remove a Project from Octant (folder on disk stays; force true required when nonempty). Refused in Plan; asks below Full access.",
   "clone { repository or remoteUrl, destinationPath }: clone a git repository into a new or empty destinationPath, then register with create. Refused in Plan; asks below Full access.",
 ].join("\n");
+
+export const ENVIRONMENT_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: ENVIRONMENT_TOOL_NAME,
+  description:
+    "Read this host's identity, linked hub environments, and environment-wide preferences (read-only in this turn). Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: {
+        type: "string",
+        enum: ["help", "read"],
+      },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const ENVIRONMENT_READ_ONLY_TOOL_HELP =
+  "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (read-only).";
 
 export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
   name: ENVIRONMENT_TOOL_NAME,
@@ -127,6 +172,23 @@ export const ENVIRONMENT_TOOL_HELP = [
   "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (Plan-safe).",
   'update-preferences { defaultThreadEnvMode?, newWorktreesStartFromOrigin?, enableProviderUpdateChecks?, backgroundActivityProfile?, sourceControlWritingStyle? }: updates only the given environment preferences (pass customInstructions: "" to clear). Refused in Plan; asks below Full access.',
 ].join("\n");
+
+export const THEME_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: THEME_TOOL_NAME,
+  description:
+    "Read Octant's current theme, available built-in/plugin themes, and semantic color token roles (read-only in this turn). Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: { type: "string", enum: ["help", "read"] },
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const THEME_READ_ONLY_TOOL_HELP =
+  "read: returns active theme settings, version, built-in and plugin theme IDs, and semantic color role names (read-only).";
 
 export const THEME_TOOL_DEFINITION: ProviderToolDefinition = {
   name: THEME_TOOL_NAME,
@@ -302,6 +364,47 @@ function parseObjectInput(
   }
 }
 
+/**
+ * Provenance-aware outside-content admission predicate for built-in platform
+ * tools. Content-bearing reads and previews mark the calling thread as having
+ * read outside content (Project names/settings, linked host names, plugin theme
+ * metadata, and rendered HTML previews); static `help` text and pure host
+ * receipts (`octant_submit_output`, `octant_send_to_user`, `octant_html`
+ * `render`, `octant_environment` `update-preferences`) do not, while still
+ * running through Octant Shield's Watcher. Unknown tools fail closed (`true`).
+ */
+export function platformToolResultTaintsThread(call: {
+  readonly name: string;
+  readonly inputJson: string;
+}): boolean {
+  if (call.name === SUBMIT_OUTPUT_TOOL_NAME || call.name === SEND_TO_USER_TOOL_NAME) {
+    return false;
+  }
+  const parsed = parseObjectInput(call.inputJson);
+  const operation =
+    parsed.ok && typeof parsed.fields.operation === "string" ? parsed.fields.operation : undefined;
+  if (operation === "help") return false;
+  if (call.name === PROJECTS_TOOL_NAME) return true;
+  if (call.name === ENVIRONMENT_TOOL_NAME) return operation !== "update-preferences";
+  if (call.name === THEME_TOOL_NAME) return true;
+  if (call.name === HTML_VISUAL_TOOL_NAME) return operation !== "render";
+  return true;
+}
+
+function canAuthorizeMutations(port: PlatformToolHostPort): boolean {
+  return port.confirm !== undefined || port.turn.fullAccess();
+}
+
+function unavailableMutationGate(port: PlatformToolHostPort): PlatformToolResult | undefined {
+  if (port.turn.inPlan()) {
+    return fail("plan-mode-read-only", "Plan mode is read-only.");
+  }
+  if (!port.turn.fullAccess() && port.confirm === undefined) {
+    return fail("approval-unavailable", "Human confirmation is required for this change.");
+  }
+  return undefined;
+}
+
 const MAX_APPROVAL_SUMMARY_BYTES = 2_048;
 
 async function requireMutationApproval(
@@ -309,11 +412,11 @@ async function requireMutationApproval(
   summary: string,
   signal: AbortSignal | undefined,
 ): Promise<PlatformToolResult | undefined> {
-  if (port.turn.inPlan()) {
-    return fail("plan-mode-read-only", "Plan mode is read-only.");
-  }
+  const unavailable = unavailableMutationGate(port);
+  if (unavailable !== undefined) return unavailable;
   if (port.turn.fullAccess()) return undefined;
-  if (port.confirm === undefined) {
+  const confirm = port.confirm;
+  if (confirm === undefined) {
     return fail("approval-unavailable", "Human confirmation is required for this change.");
   }
   const trimmed = summary.trim();
@@ -323,7 +426,7 @@ async function requireMutationApproval(
       "This change is too long to show whole in the approval. Shorten the values and try again.",
     );
   }
-  const decision = await port.confirm(trimmed, signal);
+  const decision = await confirm(trimmed, signal);
   if (decision !== "approved") {
     return fail(
       `action-${decision}`,
@@ -340,8 +443,11 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
   createTools(port) {
     const projects = port.projects;
     if (projects === undefined) return undefined;
+    const mutationsOffered = canAuthorizeMutations(port);
     return {
-      definitions: [PROJECTS_TOOL_DEFINITION],
+      definitions: [
+        mutationsOffered ? PROJECTS_TOOL_DEFINITION : PROJECTS_READ_ONLY_TOOL_DEFINITION,
+      ],
       close: () => undefined,
       execute: async ({ name, inputJson, signal }) => {
         if (signal?.aborted) return fail("tool-interrupted");
@@ -351,7 +457,10 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
         const { fields } = parsed;
         const operation = fields.operation;
         if (operation === "help") {
-          return ok({ tool: PROJECTS_TOOL_NAME, help: PROJECTS_TOOL_HELP });
+          return ok({
+            tool: PROJECTS_TOOL_NAME,
+            help: mutationsOffered ? PROJECTS_TOOL_HELP : PROJECTS_READ_ONLY_TOOL_HELP,
+          });
         }
         if (operation === "list") {
           const cursor =
@@ -378,6 +487,8 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
           return res.status === "read" ? ok(res) : fail(res.error, res.message);
         }
         if (operation === "create") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
           if (typeof fields.title !== "string" || fields.title.trim().length === 0) {
             return fail("invalid-input", "title is required.");
           }
@@ -391,7 +502,7 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
           const createIfMissing = fields.createWorkspaceRootIfMissing === true;
           const gate = await requireMutationApproval(
             port,
-            `Create ${type} Project "${title}"${workspaceRoot === undefined ? "" : ` at ${workspaceRoot}`}?`,
+            `Create ${type} Project "${title}"${workspaceRoot === undefined ? "" : ` at ${workspaceRoot}`}${createIfMissing ? " (creating folder if missing)" : ""}?`,
             signal,
           );
           if (gate !== undefined) return gate;
@@ -407,6 +518,8 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
           return res.status === "created" ? ok(res) : fail(res.error, res.message);
         }
         if (operation === "update") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
           if (typeof fields.projectId !== "string" || fields.projectId.trim().length === 0) {
             return fail("invalid-input", "projectId is required.");
           }
@@ -446,6 +559,8 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
           return res.status === "updated" ? ok(res.result) : fail(res.error, res.message);
         }
         if (operation === "delete") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
           if (typeof fields.projectId !== "string" || fields.projectId.trim().length === 0) {
             return fail("invalid-input", "projectId is required.");
           }
@@ -453,7 +568,7 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
           const force = fields.force === true;
           const gate = await requireMutationApproval(
             port,
-            `Remove Project ${projectId} from Octant (folder on disk stays)?`,
+            `Remove Project ${projectId} from Octant${force ? " (force)" : ""} (folder on disk stays)?`,
             signal,
           );
           if (gate !== undefined) return gate;
@@ -464,6 +579,8 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
           return res.status === "deleted" ? ok(res) : fail(res.error, res.message);
         }
         if (operation === "clone") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
           const remoteUrl =
             typeof fields.remoteUrl === "string" && fields.remoteUrl.trim().length > 0
               ? fields.remoteUrl.trim()
@@ -494,7 +611,9 @@ export const builtinProjectsToolPlugin: PlatformToolPluginDefinition = {
         }
         return fail(
           "invalid-input",
-          "operation must be help, list, read, create, update, delete, or clone.",
+          mutationsOffered
+            ? "operation must be help, list, read, create, update, delete, or clone."
+            : "operation must be help, list, or read.",
         );
       },
     };
@@ -508,8 +627,12 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
   createTools(port) {
     const environment = port.environment;
     if (environment === undefined) return undefined;
+    const mutationsOffered =
+      environment.updatePreferences !== undefined && canAuthorizeMutations(port);
     return {
-      definitions: [ENVIRONMENT_TOOL_DEFINITION],
+      definitions: [
+        mutationsOffered ? ENVIRONMENT_TOOL_DEFINITION : ENVIRONMENT_READ_ONLY_TOOL_DEFINITION,
+      ],
       close: () => undefined,
       execute: async ({ name, inputJson, signal }) => {
         if (signal?.aborted) return fail("tool-interrupted");
@@ -519,7 +642,10 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
         const { fields } = parsed;
         const operation = fields.operation;
         if (operation === "help") {
-          return ok({ tool: ENVIRONMENT_TOOL_NAME, help: ENVIRONMENT_TOOL_HELP });
+          return ok({
+            tool: ENVIRONMENT_TOOL_NAME,
+            help: mutationsOffered ? ENVIRONMENT_TOOL_HELP : ENVIRONMENT_READ_ONLY_TOOL_HELP,
+          });
         }
         if (operation === "read") {
           return ok(await environment.read());
@@ -528,6 +654,8 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
           if (environment.updatePreferences === undefined) {
             return fail("unavailable", "Updating environment preferences is unavailable.");
           }
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
           const defaultThreadEnvMode =
             fields.defaultThreadEnvMode === "local" || fields.defaultThreadEnvMode === "worktree"
               ? fields.defaultThreadEnvMode
@@ -593,7 +721,12 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
           const res = await environment.updatePreferences(patch, signal);
           return res.status === "updated" ? ok(res) : fail(res.error, res.message);
         }
-        return fail("invalid-input", "operation must be help, read, or update-preferences.");
+        return fail(
+          "invalid-input",
+          mutationsOffered
+            ? "operation must be help, read, or update-preferences."
+            : "operation must be help or read.",
+        );
       },
     };
   },
@@ -606,8 +739,9 @@ export const builtinThemeToolPlugin: PlatformToolPluginDefinition = {
   createTools(port) {
     const theme = port.theme;
     if (theme === undefined) return undefined;
+    const mutationsOffered = canAuthorizeMutations(port);
     return {
-      definitions: [THEME_TOOL_DEFINITION],
+      definitions: [mutationsOffered ? THEME_TOOL_DEFINITION : THEME_READ_ONLY_TOOL_DEFINITION],
       close: () => undefined,
       execute: async ({ name, inputJson, signal }) => {
         if (signal?.aborted) return fail("tool-interrupted");
@@ -617,12 +751,17 @@ export const builtinThemeToolPlugin: PlatformToolPluginDefinition = {
         const { fields } = parsed;
         const operation = fields.operation;
         if (operation === "help") {
-          return ok({ tool: THEME_TOOL_NAME, help: THEME_TOOL_HELP });
+          return ok({
+            tool: THEME_TOOL_NAME,
+            help: mutationsOffered ? THEME_TOOL_HELP : THEME_READ_ONLY_TOOL_HELP,
+          });
         }
         if (operation === "read") {
           return ok(await theme.read());
         }
         if (operation === "set") {
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
           const themeId =
             typeof fields.themeId === "string" && fields.themeId.trim().length > 0
               ? fields.themeId.trim()
@@ -674,7 +813,14 @@ export const builtinThemeToolPlugin: PlatformToolPluginDefinition = {
             ...(appearance === undefined ? [] : [`appearance=${appearance}`]),
             ...(clearOverrides ? ["clear semantic overrides"] : []),
             ...(semanticOverrides !== undefined && semanticOverrides.length > 0
-              ? [`${semanticOverrides.length} color override(s)`]
+              ? [
+                  `overrides=[${semanticOverrides
+                    .map(
+                      (entry) =>
+                        `${entry.tokenId}=${entry.value}${entry.mode === undefined ? "" : ` (${entry.mode})`}`,
+                    )
+                    .join(", ")}]`,
+                ]
               : []),
           ].join(", ");
           const gate = await requireMutationApproval(port, `Restyle Octant (${changes})?`, signal);
@@ -692,7 +838,12 @@ export const builtinThemeToolPlugin: PlatformToolPluginDefinition = {
             ? ok({ status: "applied", ...res.theme })
             : fail(res.error, res.message);
         }
-        return fail("invalid-input", "operation must be help, read, or set.");
+        return fail(
+          "invalid-input",
+          mutationsOffered
+            ? "operation must be help, read, or set."
+            : "operation must be help or read.",
+        );
       },
     };
   },

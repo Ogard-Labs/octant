@@ -839,7 +839,7 @@ export interface CodeOperationRuntimeOptions {
           readonly runSetupScript?: boolean;
           readonly continuationPrompt?: string;
         },
-      ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable">;
+      ) => Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable" | "too-large">;
     };
   }) => AppManagedToolSet | undefined;
   /**
@@ -6055,25 +6055,34 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       readonly runSetupScript?: boolean;
       readonly continuationPrompt?: string;
     },
-  ): Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable"> {
+  ): Promise<"scheduled" | "denied" | "cancelled" | "expired" | "unavailable" | "too-large"> {
     if (!this.#worktreeMoveOffered(active)) return "unavailable";
-    const shown = `Move this task into a new worktree${
-      branchName === undefined ? "" : ` on branch ${branchName}`
-    } when this turn ends? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn continues in the worktree.`;
+    if (
+      options?.baseRef !== undefined ||
+      options?.startFromOrigin !== undefined ||
+      options?.runSetupScript !== undefined
+    ) {
+      return "unavailable";
+    }
+    const continuationPrompt =
+      options?.continuationPrompt !== undefined && options.continuationPrompt.trim().length > 0
+        ? options.continuationPrompt.trim()
+        : undefined;
+    const shown =
+      continuationPrompt === undefined
+        ? `Move this task into a new worktree${
+            branchName === undefined ? "" : ` on branch ${branchName}`
+          } when this turn ends? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn continues in the worktree.`
+        : `Move this task into a new worktree${
+            branchName === undefined ? "" : ` on branch ${branchName}`
+          } when this turn ends, and automatically start a new turn in that worktree? Its uncommitted changes are copied there and the Project's folder keeps them; the session ends and the next turn starts automatically with these instructions:\n${continuationPrompt}`;
     const summary = boundProviderSummary(shown);
-    if (summary === undefined || summary !== shown.trim()) return "unavailable";
+    if (summary === undefined || summary !== shown.trim()) return "too-large";
     const answer = await this.#askToolApproval(active, summary, undefined, signal, true);
     if (answer !== "approved") return answer;
     active.pendingWorktreeMove = {
       ...(branchName === undefined ? {} : { branchName }),
-      ...(options?.baseRef === undefined ? {} : { baseRef: options.baseRef }),
-      ...(options?.startFromOrigin === undefined
-        ? {}
-        : { startFromOrigin: options.startFromOrigin }),
-      ...(options?.runSetupScript === undefined ? {} : { runSetupScript: options.runSetupScript }),
-      ...(options?.continuationPrompt === undefined
-        ? {}
-        : { continuationPrompt: options.continuationPrompt }),
+      ...(continuationPrompt === undefined ? {} : { continuationPrompt }),
     };
     return "scheduled";
   }
