@@ -37,6 +37,7 @@ import {
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AUTOMATION_WEBHOOK_SOURCE_ID,
   AutomationDefinitionSnapshot,
+  type AutomationCommand,
   type AutomationDefinition,
   type AutomationFinishWaitTargetCandidate,
   type AutomationMode,
@@ -1417,10 +1418,89 @@ export function wireAutomation(deps: AutomationDependencies) {
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .completedThreadArchiveAfterDays,
   });
+  const prepareEventSource = ({
+    command,
+    current,
+    signal,
+  }: {
+    readonly command: Extract<
+      AutomationCommand,
+      { readonly kind: "create-automation" | "update-automation" }
+    >;
+    readonly current: () => boolean;
+    readonly signal: AbortSignal;
+  }) => {
+    const previous = persistence.automationProjection.getDefinition(command.automationId);
+    const checkpoint = persistence.automationProjection.getEventSource(command.automationId);
+    const snapshot = Schema.decodeUnknownSync(AutomationDefinitionSnapshot)({
+      ...command.definition,
+      automationId: command.automationId,
+      definitionRevision: previous === undefined ? 1 : previous.definitionRevision + 1,
+    });
+    return prepareAutomationEventDefinition({
+      definition: command.definition,
+      sources: integrationEventSources,
+      ...(previous === undefined ? {} : { previous }),
+      ...(checkpoint === undefined ? {} : { checkpoint }),
+      rearm: command.kind === "update-automation" && command.rearmEvents === true,
+      current: () =>
+        current() &&
+        routineSnapshotAuthorityCurrent(snapshot) &&
+        (command.kind !== "update-automation" ||
+          command.rearmEvents !== true ||
+          previous === undefined ||
+          routineEventActivity(previous) === "quiet"),
+      signal,
+      now: () => new Date().toISOString() as UtcTimestamp,
+    });
+  };
+  const prepareFileSource = async ({
+    command,
+    current,
+    signal,
+  }: {
+    readonly command: Extract<
+      AutomationCommand,
+      { readonly kind: "create-automation" | "update-automation" }
+    >;
+    readonly current: () => boolean;
+    readonly signal: AbortSignal;
+  }) => {
+    const previous = persistence.automationProjection.getDefinition(command.automationId);
+    const snapshot = Schema.decodeUnknownSync(AutomationDefinitionSnapshot)({
+      ...command.definition,
+      automationId: command.automationId,
+      definitionRevision: previous === undefined ? 1 : previous.definitionRevision + 1,
+    });
+    const authority = resolveAutomationFileSourceAuthority(
+      automationAuthorityDeps,
+      snapshot,
+      new Date().toISOString() as UtcTimestamp,
+    );
+    if (authority === undefined) throw new Error("File source authority is unavailable.");
+    return prepareAutomationFileDefinition({
+      automationId: command.automationId,
+      expectedVersion: command.expectedVersion,
+      filesystem: liveWorkFilesystem,
+      authority,
+      definition: command.definition,
+      current,
+      signal,
+      now: () => new Date().toISOString() as UtcTimestamp,
+    });
+  };
   const routineManagement: RoutineManagementOperations = createRoutineManagementOperations({
     historyAvailable: () => automationHistoryAvailable,
     getDefinition: (id) => persistence.automationProjection.getDefinition(id),
-    execute: (command) => automationCommandService.execute(command),
+    execute: (command, prepared) =>
+      automationCommandService.execute(
+        command,
+        undefined,
+        prepared?.fileSource,
+        prepared?.eventSource,
+      ),
+    prepareEventSource,
+    prepareFileSource,
     offerRun: (input) => automationDispatch.offer(input),
     pokeScheduler: () => automationScheduler.poke(),
     uuid: randomUUID,
@@ -1633,31 +1713,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     );
   const automationRoutes = createAutomationRouteHandler({
     eventSourceChoices: integrationEventSources.choices,
-    prepareEventSource: ({ command, current, signal }) => {
-      const previous = persistence.automationProjection.getDefinition(command.automationId);
-      const checkpoint = persistence.automationProjection.getEventSource(command.automationId);
-      const snapshot = Schema.decodeUnknownSync(AutomationDefinitionSnapshot)({
-        ...command.definition,
-        automationId: command.automationId,
-        definitionRevision: previous === undefined ? 1 : previous.definitionRevision + 1,
-      });
-      return prepareAutomationEventDefinition({
-        definition: command.definition,
-        sources: integrationEventSources,
-        ...(previous === undefined ? {} : { previous }),
-        ...(checkpoint === undefined ? {} : { checkpoint }),
-        rearm: command.kind === "update-automation" && command.rearmEvents === true,
-        current: () =>
-          current() &&
-          routineSnapshotAuthorityCurrent(snapshot) &&
-          (command.kind !== "update-automation" ||
-            command.rearmEvents !== true ||
-            previous === undefined ||
-            routineEventActivity(previous) === "quiet"),
-        signal,
-        now: () => new Date().toISOString() as UtcTimestamp,
-      });
-    },
+    prepareEventSource,
     projection: persistence.automationProjection,
     commands: {
       // Every authenticated command wakes the scheduler so pause/resume/
@@ -1702,30 +1758,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           readDeviceAccessLevel(persistence.connection, deviceId) === "full",
       }).actsAsHostPerson(scopeId),
     prepareFileRearm: (input) => automationFileSources.prepareRearm(input),
-    prepareFileSource: async ({ command, current, signal }) => {
-      const previous = persistence.automationProjection.getDefinition(command.automationId);
-      const snapshot = Schema.decodeUnknownSync(AutomationDefinitionSnapshot)({
-        ...command.definition,
-        automationId: command.automationId,
-        definitionRevision: previous === undefined ? 1 : previous.definitionRevision + 1,
-      });
-      const authority = resolveAutomationFileSourceAuthority(
-        automationAuthorityDeps,
-        snapshot,
-        new Date().toISOString() as UtcTimestamp,
-      );
-      if (authority === undefined) throw new Error("File source authority is unavailable.");
-      return prepareAutomationFileDefinition({
-        automationId: command.automationId,
-        expectedVersion: command.expectedVersion,
-        filesystem: liveWorkFilesystem,
-        authority,
-        definition: command.definition,
-        current,
-        signal,
-        now: () => new Date().toISOString() as UtcTimestamp,
-      });
-    },
+    prepareFileSource,
     proposals: {
       service: routineProposalService,
       draft: draftThreadRoutine,

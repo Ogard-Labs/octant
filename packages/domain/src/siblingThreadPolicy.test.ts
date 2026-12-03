@@ -324,6 +324,15 @@ describe("sibling thread policy", () => {
         "wait",
       ]);
       expect(threadsToolOperations({ ...code, profileAllowsSend: false })).not.toContain("send");
+      const readOnlyExtended = threadsToolOperations({
+        ...code,
+        extendedLifecycleOffered: true,
+        profileAllowsSend: false,
+      });
+      expect(readOnlyExtended).not.toContain("launch");
+      expect(readOnlyExtended).not.toContain("attach");
+      expect(readOnlyExtended).toContain("queue");
+      expect(readOnlyExtended).toContain("pending-requests");
     });
 
     it("offers a Work turn messaging where the host carries messages into Work turns, and never board or start", () => {

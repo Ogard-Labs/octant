@@ -19,6 +19,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { AutomationCommandService } from "./automationCommandService";
+import { prepareAutomationEventDefinition } from "./automationEventSources";
 import { createRoutineManagementOperations } from "./routineTools";
 import {
   AUTOMATION_BLOCKED,
@@ -848,5 +849,101 @@ describe("automation command service", () => {
       status: "deleted",
     });
     expect(projection.getDefinition(followUpId)?.lifecycle).toBe("archived");
+
+    // Updating name or prompt on a webhook (integration-event) routine prepares and verifies its event source.
+    const webhookId = automationId("9903");
+    let sourceAvailable = true;
+    const webhookSources = {
+      choices: async () => [],
+      bind: async () =>
+        sourceAvailable
+          ? {
+              identity: "a".repeat(64),
+              label: "Webhook endpoint",
+              semantics: "append" as const,
+              current: () => sourceAvailable,
+              read: async () => ({ kind: "complete" as const, events: [] }),
+            }
+          : undefined,
+    };
+    const webhookDraft = automationDefinitionDraftFixture({
+      displayName: "Deploy Hook",
+      taskPrompt: "Summarize the deploy webhook.",
+      missedRunPolicy: "skip",
+      trigger: {
+        kind: "integration-event",
+        integrationId: "webhook",
+        sourceId: "incoming",
+        filters: { endpointId: "endpoint-1" },
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+    });
+    const initialPrep = await prepareAutomationEventDefinition({
+      definition: webhookDraft,
+      sources: webhookSources,
+      rearm: false,
+      current: () => true,
+      signal: new AbortController().signal,
+      now: () => now as UtcTimestamp,
+    });
+    expect(initialPrep).toBeDefined();
+    if (initialPrep === undefined) return;
+    const createdWebhook = service.execute(
+      createCommand(webhookId, { definition: initialPrep.definition }),
+      undefined,
+      undefined,
+      initialPrep,
+    );
+    expect(createdWebhook.kind).toBe("automation-created");
+    if (createdWebhook.kind !== "automation-created") return;
+
+    const webhookManagement = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: (targetId) => projection.getDefinition(targetId),
+      execute: (command, prepared) =>
+        service.execute(command, undefined, prepared?.fileSource, prepared?.eventSource),
+      prepareEventSource: ({ command, current, signal }) => {
+        const previous = projection.getDefinition(command.automationId);
+        const checkpoint = projection.getEventSource(command.automationId);
+        return prepareAutomationEventDefinition({
+          definition: command.definition,
+          sources: webhookSources,
+          ...(previous === undefined ? {} : { previous }),
+          ...(checkpoint === undefined ? {} : { checkpoint }),
+          rearm: false,
+          current,
+          signal,
+          now: () => now as UtcTimestamp,
+        });
+      },
+      offerRun: () => undefined,
+      pokeScheduler: () => undefined,
+      uuid: nextUuid,
+      now: () => Date.parse(now),
+    });
+
+    const updatedWebhook = await webhookManagement.update({
+      windowId,
+      routine: createdWebhook.automation,
+      name: "Deploy Hook v2",
+      prompt: "Summarize the deploy webhook with release links.",
+    });
+    expect(updatedWebhook).toEqual({ status: "updated" });
+    const afterWebhookUpdate = projection.getDefinition(webhookId);
+    expect(afterWebhookUpdate?.displayName).toBe("Deploy Hook v2");
+    expect(afterWebhookUpdate?.taskPrompt).toBe("Summarize the deploy webhook with release links.");
+    expect(afterWebhookUpdate?.trigger.kind).toBe("integration-event");
+
+    // When the event source is unavailable, updating refuses cleanly without altering the routine.
+    sourceAvailable = false;
+    if (afterWebhookUpdate === undefined) throw new Error("expected webhook routine");
+    const refusedWebhook = await webhookManagement.update({
+      windowId,
+      routine: afterWebhookUpdate,
+      name: "Deploy Hook v3",
+    });
+    expect(refusedWebhook.status).toBe("refused");
+    expect(projection.getDefinition(webhookId)?.displayName).toBe("Deploy Hook v2");
   });
 });

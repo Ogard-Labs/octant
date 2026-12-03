@@ -425,7 +425,7 @@ export function threadsToolOperations(input: {
     input.posture !== "plan"
   ) {
     operations.push(
-      "launch",
+      ...(input.profileAllowsSend ? (["launch"] as const) : []),
       "interrupt",
       "organize",
       "update",
@@ -433,7 +433,7 @@ export function threadsToolOperations(input: {
       "transfer",
       "queue",
       "pending-requests",
-      "attach",
+      ...(input.profileAllowsSend ? (["attach"] as const) : []),
     );
   }
   if (

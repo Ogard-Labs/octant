@@ -34,7 +34,9 @@ import type {
 } from "../context/externalContentIngestionStore";
 import { withToolFamilyHelp, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
+import type { AutomationEventSourcePreparation } from "./automationEventSources";
 import { AutomationEventStoreError, type AutomationEventStore } from "./automationEventStore";
+import type { AutomationFileSourcePreparation } from "./automationFileSourceAuthority";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
 
@@ -99,7 +101,23 @@ export type RoutineManagementOperations = Omit<RoutineManagementPort, "askConfir
 export interface RoutineManagementServiceDeps {
   readonly historyAvailable: () => boolean;
   readonly getDefinition: (id: AutomationId) => AutomationDefinition | undefined;
-  readonly execute: (command: AutomationCommand) => AutomationCommandResult;
+  readonly execute: (
+    command: AutomationCommand,
+    prepared?: {
+      readonly fileSource?: AutomationFileSourcePreparation;
+      readonly eventSource?: AutomationEventSourcePreparation;
+    },
+  ) => AutomationCommandResult;
+  readonly prepareEventSource?: (input: {
+    readonly command: Extract<AutomationCommand, { readonly kind: "update-automation" }>;
+    readonly current: () => boolean;
+    readonly signal: AbortSignal;
+  }) => Promise<AutomationEventSourcePreparation | undefined>;
+  readonly prepareFileSource?: (input: {
+    readonly command: Extract<AutomationCommand, { readonly kind: "update-automation" }>;
+    readonly current: () => boolean;
+    readonly signal: AbortSignal;
+  }) => Promise<AutomationFileSourcePreparation>;
   readonly offerRun: (input: {
     readonly definition: AutomationDefinition;
     readonly run: AutomationRun;
@@ -183,8 +201,73 @@ export function createRoutineManagementOperations(
       }
       // Apply and validate the definition update before any lifecycle change so
       // an invalid or refused update never leaves the routine paused or resumed.
-      if (updateCommand !== undefined) {
-        const updateRes = deps.execute(updateCommand);
+      if (updateCommand !== undefined && updateCommand.kind === "update-automation") {
+        let commandToExecute = updateCommand;
+        let eventSource: AutomationEventSourcePreparation | undefined;
+        let fileSource: AutomationFileSourcePreparation | undefined;
+        const expectedVersion = updateCommand.expectedVersion;
+        const automationId = updateCommand.automationId;
+        const abortController = new AbortController();
+        const isCurrent = () =>
+          !abortController.signal.aborted &&
+          deps.getDefinition(automationId)?.version === expectedVersion;
+        if (updateCommand.definition.trigger.kind === "integration-event") {
+          if (deps.prepareEventSource === undefined) {
+            return {
+              status: "refused",
+              message: "The connected event source for this routine cannot be verified right now.",
+            };
+          }
+          try {
+            eventSource = await deps.prepareEventSource({
+              command: updateCommand,
+              current: isCurrent,
+              signal: abortController.signal,
+            });
+          } catch {
+            eventSource = undefined;
+          }
+          if (eventSource === undefined || !eventSource.current() || !isCurrent()) {
+            return {
+              status: "refused",
+              message:
+                "The routine's event source is unavailable or changed. Check its connection and try again.",
+            };
+          }
+          commandToExecute = { ...updateCommand, definition: eventSource.definition };
+        } else if (updateCommand.definition.trigger.kind === "file-arrival") {
+          if (deps.prepareFileSource === undefined) {
+            return {
+              status: "refused",
+              message: "The local input folder for this file routine cannot be verified right now.",
+            };
+          }
+          try {
+            fileSource = await deps.prepareFileSource({
+              command: updateCommand,
+              current: isCurrent,
+              signal: abortController.signal,
+            });
+          } catch {
+            fileSource = undefined;
+          }
+          if (fileSource === undefined || !fileSource.current() || !isCurrent()) {
+            return {
+              status: "refused",
+              message:
+                "The local input folder for this file routine is unavailable or changed. Check the Project and try again.",
+            };
+          }
+        }
+        const updateRes = deps.execute(
+          commandToExecute,
+          eventSource === undefined && fileSource === undefined
+            ? undefined
+            : {
+                ...(fileSource === undefined ? {} : { fileSource }),
+                ...(eventSource === undefined ? {} : { eventSource }),
+              },
+        );
         if (updateRes.kind === "automation-command-failed") {
           return { status: "refused", message: updateRes.message };
         }

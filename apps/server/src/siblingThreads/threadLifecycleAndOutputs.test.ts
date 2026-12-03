@@ -1384,6 +1384,61 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
           }),
         }),
       ).toMatchObject({ isError: true, result: { status: "refused", reason: "policy" } });
+      expect(
+        await readOnlyTools.execute({
+          name: SIBLING_THREADS_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "queue",
+            action: "edit",
+            reference: `${String(siblingThreadId)}@${String(projectId)}`,
+            queuedId: "q-1",
+            text: "Injected prompt",
+          }),
+        }),
+      ).toMatchObject({ isError: true, result: { status: "refused", reason: "policy" } });
+      expect(
+        await readOnlyTools.execute({
+          name: SIBLING_THREADS_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "queue",
+            action: "promote-to-steer",
+            reference: `${String(siblingThreadId)}@${String(projectId)}`,
+            queuedId: "q-1",
+          }),
+        }),
+      ).toMatchObject({ isError: true, result: { status: "refused", reason: "policy" } });
+      expect(
+        await readOnlyTools.execute({
+          name: SIBLING_THREADS_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "pending-requests",
+            action: "respond",
+            reference: `${String(siblingThreadId)}@${String(projectId)}`,
+            requestId: "req-1",
+            answers: { q: "injected" },
+          }),
+        }),
+      ).toMatchObject({ isError: true, result: { status: "refused", reason: "policy" } });
+      expect(
+        await readOnlyTools.execute({
+          name: SIBLING_THREADS_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "launch",
+            title: "Should be refused",
+            message: "Injected",
+          }),
+        }),
+      ).toMatchObject({ isError: true, result: { status: "refused", reason: "policy" } });
+      // Read-only queue listing still succeeds under a read-only profile.
+      expect(
+        await readOnlyTools.execute({
+          name: SIBLING_THREADS_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "queue",
+            action: "list",
+          }),
+        }),
+      ).toMatchObject({ isError: false });
 
       // attach propagates operation-failed instead of claiming success, and refuses symlinks escaping the workspace.
       const attachWorkspace = mkdtempSync(join(tmpdir(), "octant-attach-ws-"));

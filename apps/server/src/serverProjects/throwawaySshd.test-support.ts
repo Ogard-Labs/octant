@@ -145,11 +145,29 @@ export async function startThrowawaySshd(): Promise<ThrowawaySshd> {
       relayed.clear();
     },
     stop: () => {
+      const removeDirectory = (directory: string) => {
+        // `sshd` unlinks `sshd.pid` and `ssh-agent` unlinks its socket on
+        // SIGTERM; in Node's `rmSync(..., { force: true })` a concurrent ENOENT
+        // during traversal can return early without removing the directory.
+        for (let attempt = 0; attempt < 5 && existsSync(directory); attempt++) {
+          try {
+            rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+          } catch {
+            // Re-attempted below and once the killed child exits.
+          }
+        }
+      };
+      const cleanup = () => {
+        removeDirectory(root);
+        removeDirectory(socketRoot);
+      };
       relay.close();
       for (const socket of relayed) socket.destroy();
-      for (const child of started) child.kill();
-      rmSync(root, { recursive: true, force: true });
-      rmSync(socketRoot, { recursive: true, force: true });
+      for (const child of started) {
+        child.once("exit", cleanup);
+        child.kill();
+      }
+      cleanup();
     },
   };
 }
