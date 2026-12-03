@@ -1137,4 +1137,90 @@ describe("agents managed tools", () => {
     expect(refused.result).toMatchObject({ status: "refused", reason: "unavailable" });
     expect(failingStore.hasExpectedSchema(ids.run)).toBe(false);
   });
+
+  it("returns structured outputs from multi-run waits, honors untilOutput, and budgets output bytes", async () => {
+    const second = "00000000-0000-4000-8000-0000000000a2";
+    const schema = {
+      type: "object",
+      required: ["summary"],
+      properties: { summary: { type: "string" } },
+    };
+    const done = (id: string) =>
+      queuedRun({ id: id as never, lifecycleStatus: "completed", result: { text: "ok" } as never });
+
+    // 1. Multi-run wait with untilOutput waits for delayed output submission and returns it.
+    const asyncStore = new StructuredOutputStore();
+    asyncStore.expect(ids.run, schema);
+    const { set: asyncSet } = tool({
+      runs: [done(ids.run)],
+      resultTexts: { [ids.run]: "done" },
+      structuredOutputs: asyncStore,
+    });
+    setTimeout(() => {
+      asyncStore.submit(ids.run, JSON.stringify({ summary: "ready" }));
+    }, 15);
+    const waited = await call(asyncSet, {
+      operation: "wait",
+      runIds: [ids.run],
+      untilOutput: true,
+      timeoutMs: 500,
+    });
+    expect(waited.isError).toBeUndefined();
+    expect(waited.result).toMatchObject({
+      status: "settled",
+      waitFor: "all",
+      settled: [{ runId: ids.run, status: "completed", output: { summary: "ready" } }],
+      pending: [],
+    });
+
+    // 2. When untilOutput times out before submission, the child remains pending and uncollected.
+    const pendingStore = new StructuredOutputStore();
+    pendingStore.expect(ids.run, schema);
+    const { set: pendingSet, settlements: pendingSettlements } = tool({
+      runs: [done(ids.run)],
+      resultTexts: { [ids.run]: "done" },
+      structuredOutputs: pendingStore,
+    });
+    const timedOut = await call(pendingSet, {
+      operation: "wait",
+      runIds: [ids.run],
+      untilOutput: true,
+      timeoutMs: 0,
+    });
+    expect(timedOut.result).toMatchObject({
+      status: "still-running",
+      waitFor: "all",
+      settled: [],
+      pending: [ids.run],
+    });
+    expect(pendingSettlements).toEqual([]);
+
+    // 3. Large structured outputs count toward the tool response budget and withhold overflow runs.
+    const largeStore = new StructuredOutputStore();
+    largeStore.expect(ids.run, schema);
+    largeStore.expect(second, schema);
+    largeStore.submit(ids.run, JSON.stringify({ summary: "a".repeat(40_000) }));
+    largeStore.submit(second, JSON.stringify({ summary: "b".repeat(40_000) }));
+    const { set: budgetSet, settlements: budgetSettlements } = tool({
+      runs: [done(ids.run), done(second)],
+      resultTexts: { [ids.run]: "ok", [second]: "ok" },
+      structuredOutputs: largeStore,
+    });
+    const budgeted = await call(budgetSet, {
+      operation: "wait",
+      runIds: [ids.run, second],
+      timeoutMs: 0,
+    });
+    expect(budgeted.isError).toBeUndefined();
+    expect(budgeted.result).toMatchObject({
+      status: "settled",
+      settled: [{ runId: ids.run, status: "completed", output: { summary: "a".repeat(40_000) } }],
+      withheld: [second],
+      pending: [],
+    });
+    expect(Buffer.byteLength(JSON.stringify(budgeted.result), "utf8")).toBeLessThanOrEqual(65_536);
+    expect(
+      budgetSettlements.map((command) => ("runId" in command ? String(command.runId) : "")),
+    ).toEqual([ids.run]);
+  });
 });

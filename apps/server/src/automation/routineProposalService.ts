@@ -12,6 +12,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
+import type { RoutineManagementOperations, RoutineManagementPort } from "./routineTools";
 
 /**
  * Host-wide cap on waiting proposals and change requests together, as the
@@ -90,6 +91,7 @@ export class RoutineProposalService {
   readonly #pending = new Map<string, PendingProposal>();
   readonly #options: RoutineProposalServiceOptions;
   #createRequested: RequestedRoutineCreator | undefined;
+  #management: RoutineManagementOperations | undefined;
 
   constructor(options: RoutineProposalServiceOptions) {
     this.#options = options;
@@ -107,6 +109,30 @@ export class RoutineProposalService {
 
   bindRequestedCreate(create: RequestedRoutineCreator): void {
     this.#createRequested = create;
+  }
+
+  /**
+   * Bind the authoritative routine management operations from the Automation
+   * layer so Work turns composed earlier can execute resume, update, delete,
+   * and run-now through the same command path as Code turns.
+   */
+  bindManagement(management: RoutineManagementOperations): void {
+    this.#management = management;
+  }
+
+  /**
+   * Return the bound routine management port paired with the caller's
+   * confirmation callback, or undefined when management is unbound.
+   */
+  managementPort(
+    askConfirm?: RoutineManagementPort["askConfirm"],
+  ): RoutineManagementPort | undefined {
+    const bound = this.#management;
+    if (bound === undefined) return undefined;
+    return {
+      ...bound,
+      ...(askConfirm === undefined ? {} : { askConfirm }),
+    };
   }
 
   /**

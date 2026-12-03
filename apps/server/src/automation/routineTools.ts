@@ -88,6 +88,8 @@ const HELP = [
   `report-result { outcome, summary }: only in a turn a routine's run started. Records how the run went (succeeded, nothing-to-do, needs-attention, failed) with a summary of at most ${MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES} bytes.`,
 ].join("\n");
 
+export type RoutineManagementOperations = Omit<RoutineManagementPort, "askConfirm">;
+
 export interface RoutineManagementPort {
   readonly update: (input: {
     readonly windowId: WindowId;

@@ -683,37 +683,55 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         if (runIds === undefined) return failure("invalid-agents-input");
         const waitLimitMs = options.waitLimitMs?.() ?? DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS * 1_000;
         const deadline = Date.now() + Math.min(Math.max(input.timeoutMs ?? 30_000, 0), waitLimitMs);
+        const awaitingOutput = (runId: string): boolean => {
+          if (input.untilOutput !== true) return false;
+          const run = childRun(runId);
+          if (run?.lifecycleStatus !== "completed") return false;
+          const stored = options.structuredOutputs?.read(runId);
+          return stored !== undefined && stored.submittedAt === undefined;
+        };
         if (input.runIds === undefined) {
           // One child keeps its original answer shape.
           const targetRunId = runIds[0] ?? "";
           for (;;) {
             if (signal?.aborted) return failure("tool-interrupted");
-            const settled = settleWait(targetRunId);
-            if (settled !== undefined) {
-              const stored = options.structuredOutputs?.read(targetRunId);
-              if (
-                input.untilOutput === true &&
-                stored !== undefined &&
-                stored.submittedAt === undefined &&
-                deadline - Date.now() > 0
-              ) {
+            if (waitSettles(targetRunId)) {
+              const remaining = deadline - Date.now();
+              if (awaitingOutput(targetRunId) && remaining > 0) {
                 await options.structuredOutputs?.waitForOutput(
                   targetRunId,
-                  Math.min(250, Math.max(0, deadline - Date.now())),
+                  Math.min(250, remaining),
                   signal,
                 );
-                const updated = options.structuredOutputs?.read(targetRunId);
-                if (updated?.submittedAt !== undefined) {
-                  return {
-                    ...settled,
-                    result: { ...settled.result, output: updated.output },
-                  };
-                }
                 continue;
               }
-              return stored?.submittedAt !== undefined
-                ? { ...settled, result: { ...settled.result, output: stored.output } }
-                : settled;
+              const stored = options.structuredOutputs?.read(targetRunId);
+              const hasOutput = stored?.submittedAt !== undefined;
+              if (hasOutput) {
+                const run = childRun(targetRunId);
+                const text =
+                  run?.lifecycleStatus === "completed" && run.result !== undefined
+                    ? options.persistence.resultText(run.id)
+                    : undefined;
+                const textBytes =
+                  text === undefined ? 0 : Buffer.byteLength(JSON.stringify(text), "utf8");
+                const outputBytes = Buffer.byteLength(JSON.stringify(stored.output), "utf8");
+                if (
+                  textBytes + outputBytes + WAIT_ENTRY_OVERHEAD_BYTES >
+                  MAX_PROVIDER_TOOL_RESULT_BYTES
+                ) {
+                  return failure(
+                    "result-too-large",
+                    "This result exceeds the tool response budget. It remains owed; wait for delivery to the parent before following up.",
+                  );
+                }
+              }
+              const settled = settleWait(targetRunId);
+              if (settled !== undefined) {
+                return hasOutput && settled.isError !== true
+                  ? { ...settled, result: { ...settled.result, output: stored.output } }
+                  : settled;
+              }
             }
             const remaining = deadline - Date.now();
             if (remaining <= 0) {
@@ -739,7 +757,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
         const waitFor = input.waitFor ?? "all";
         for (;;) {
           if (signal?.aborted) return failure("tool-interrupted");
-          const ready = runIds.filter((runId) => waitSettles(runId));
+          const ready = runIds.filter((runId) => waitSettles(runId) && !awaitingOutput(runId));
           const done = waitFor === "any" ? ready.length > 0 : ready.length === runIds.length;
           const remaining = deadline - Date.now();
           if (done || remaining <= 0) {
@@ -752,15 +770,27 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                 run?.lifecycleStatus === "completed" && run.result !== undefined
                   ? options.persistence.resultText(run.id)
                   : undefined;
+              const stored = options.structuredOutputs?.read(runId);
+              const hasOutput = stored?.submittedAt !== undefined;
+              const textBytes =
+                text === undefined ? 0 : Buffer.byteLength(JSON.stringify(text), "utf8");
+              const outputBytes = hasOutput
+                ? Buffer.byteLength(JSON.stringify(stored.output), "utf8")
+                : 0;
               if (
-                text !== undefined &&
-                answerBytes + Buffer.byteLength(text, "utf8") + WAIT_ENTRY_OVERHEAD_BYTES >
+                (text !== undefined || hasOutput) &&
+                answerBytes + textBytes + outputBytes + WAIT_ENTRY_OVERHEAD_BYTES >
                   MAX_PROVIDER_TOOL_RESULT_BYTES
               ) {
                 withheld.push(runId);
                 continue;
               }
-              const entry = { runId, ...(settleWait(runId)?.result ?? {}) };
+              const settledEntry = settleWait(runId);
+              const entry = {
+                runId,
+                ...settledEntry?.result,
+                ...(hasOutput && settledEntry?.isError !== true ? { output: stored.output } : {}),
+              };
               answerBytes += Buffer.byteLength(JSON.stringify(entry), "utf8");
               settled.push(entry);
             }
@@ -778,8 +808,24 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
                   }),
             });
           }
+          const waitingForOutput = runIds.filter(
+            (runId) => waitSettles(runId) && awaitingOutput(runId),
+          );
+          const stepMs = Math.min(250, remaining);
           try {
-            await sleep(Math.min(250, remaining), signal);
+            if (waitingForOutput.length > 0 && options.structuredOutputs !== undefined) {
+              const store = options.structuredOutputs;
+              const outputWaits = waitingForOutput.map((runId) =>
+                store.waitForOutput(runId, stepMs, signal),
+              );
+              if (waitingForOutput.length === runIds.length) {
+                await Promise.race(outputWaits);
+              } else {
+                await Promise.race([sleep(stepMs, signal), ...outputWaits]);
+              }
+            } else {
+              await sleep(stepMs, signal);
+            }
           } catch {
             return failure("tool-interrupted");
           }

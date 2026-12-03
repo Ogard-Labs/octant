@@ -13,6 +13,7 @@ import {
   type Project,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
+import { RoutineProposalService } from "../automation/routineProposalService";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import { createRoutineTools } from "../automation/routineTools";
 import { createProjectAgentTools, PROJECTS_TOOL_NAME } from "./projectAgentTools";
@@ -91,6 +92,42 @@ describe("extended routine proposals and management", () => {
       result: { status: "created", routineId, webhookUrl: "https://hub.example/hooks/abc" },
     });
     expect(createWebhook).toHaveBeenCalledTimes(1);
+
+    // Non-webhook triggers refuse freshSession instead of silently discarding it.
+    for (const invalidInput of [
+      {
+        name: "Bad follow-up",
+        prompt: "Check reply",
+        trigger: "follow-up",
+        at: "2026-11-02T10:00:00.000Z",
+        freshSession: true,
+      },
+      {
+        name: "Bad interval",
+        prompt: "Check build",
+        trigger: "interval",
+        everyMinutes: 15,
+        freshSession: true,
+      },
+      {
+        name: "Bad wait",
+        prompt: "Continue",
+        trigger: "thread-finished",
+        targetThreadId: "50000000-0000-4000-8000-000000000002",
+        targetMode: "code",
+        targetProjectId: String(projectId),
+        freshSession: true,
+      },
+    ]) {
+      const refused = await tools.execute({
+        name: ROUTINE_PROPOSAL_TOOL_NAME,
+        inputJson: JSON.stringify(invalidInput),
+      });
+      expect(refused).toMatchObject({
+        isError: true,
+        result: { status: "refused", reason: "invalid-routine-input" },
+      });
+    }
   });
 
   it("supports resume, update, delete, and run-now on octant_routines while enforcing Plan refusal", async () => {
@@ -188,6 +225,99 @@ describe("extended routine proposals and management", () => {
         inputJson: JSON.stringify({ operation: "run-now", routineId }),
       }),
     ).toMatchObject({ isError: true, result: { reason: "plan-mode-read-only" } });
+  });
+
+  it("wires bound routine management into Work turns through RoutineProposalService", async () => {
+    const workRoutine = {
+      id: routineId,
+      hostId,
+      mode: "work",
+      projectId,
+      displayName: "Weekly summary",
+      taskPrompt: "Summarize notes",
+      lifecycle: "paused",
+      version: 1,
+      trigger: { kind: "interval", anchorAt: "2026-11-01T10:00:00.000Z", intervalMinutes: 60 },
+      missedRunPolicy: "skip",
+    } as unknown as AutomationDefinition;
+
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000002",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const askConfirm = vi.fn(async () => "approved" as const);
+    expect(proposals.managementPort(askConfirm)).toBeUndefined();
+
+    const ops = {
+      update: vi.fn(async () => ({ status: "updated" as const })),
+      resume: vi.fn(async () => ({ status: "resumed" as const })),
+      deleteRoutine: vi.fn(async () => ({ status: "deleted" as const })),
+      runNow: vi.fn(async () => ({ status: "started" as const, runId: "run-work-1" })),
+    };
+    proposals.bindManagement(ops);
+
+    let posture: "full-access" | "approval-gated" = "approval-gated";
+    const management = proposals.managementPort(askConfirm);
+    const workTools = createRoutineTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000009",
+        mode: "work",
+        projectId: String(projectId),
+      },
+      readPosture: () => posture,
+      isAutomationOrigin: false,
+      routines: {
+        hostId,
+        projection: {
+          listSummaries: () => ({ items: [] }),
+          getDefinition: () => workRoutine,
+          listRuns: () => ({ runs: [] }),
+          getRun: () => undefined,
+          latestRun: () => undefined,
+          runForThread: () => undefined,
+        },
+        store: { appendRunResultReported: vi.fn() },
+        changes: proposals,
+        ...(management === undefined ? {} : { management }),
+      },
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+      uuid: () => "60000000-0000-4000-8000-000000000003",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+
+    expect(
+      await workTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "resume", routineId }),
+      }),
+    ).toMatchObject({ result: { status: "resumed", routineId } });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
+    expect(ops.resume).toHaveBeenCalledTimes(1);
+
+    posture = "full-access";
+    expect(
+      await workTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "update", routineId, everyMinutes: 10 }),
+      }),
+    ).toMatchObject({ result: { status: "updated", routineId } });
+    expect(
+      await workTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "run-now", routineId }),
+      }),
+    ).toMatchObject({ result: { status: "started", runId: "run-work-1" } });
+    expect(
+      await workTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "delete", routineId }),
+      }),
+    ).toMatchObject({ result: { status: "deleted", routineId } });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
   });
 });
 

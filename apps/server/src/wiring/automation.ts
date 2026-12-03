@@ -82,7 +82,7 @@ import { hydrateAutomationProjection } from "../automation/automationProjection"
 import { createAutomationRouteHandler } from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
-import { createRoutineTools } from "../automation/routineTools";
+import { createRoutineTools, type RoutineManagementOperations } from "../automation/routineTools";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { buildThreadRoutineDraft } from "../automation/threadRoutineDraft";
@@ -1364,6 +1364,158 @@ export function wireAutomation(deps: AutomationDependencies) {
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .completedThreadArchiveAfterDays,
   });
+  const routineManagement: RoutineManagementOperations = {
+    update: async ({ windowId: wId, routine, name, prompt, enabled, everyMinutes }) => {
+      if (!automationHistoryAvailable) {
+        return {
+          status: "refused",
+          message: "Automation history could not be loaded, so Automations cannot change.",
+        };
+      }
+      const principal = {
+        kind: "local-window" as const,
+        windowId: String(wId),
+        capabilityGeneration: 0,
+      };
+      if (enabled !== undefined) {
+        const kind = enabled ? "resume-automation" : "pause-automation";
+        const lifecycleRes = automationCommandService.execute(
+          decodeAutomationCommand({
+            kind,
+            automationId: routine.id,
+            expectedVersion: routine.version,
+            principal,
+            origin: { kind: "interactive" },
+          }),
+        );
+        if (lifecycleRes.kind === "automation-command-failed") {
+          return { status: "refused", message: lifecycleRes.message };
+        }
+      }
+      if (name !== undefined || prompt !== undefined || everyMinutes !== undefined) {
+        const latest = persistence.automationProjection.getDefinition(routine.id) ?? routine;
+        const nextTrigger =
+          everyMinutes !== undefined
+            ? {
+                kind: "interval" as const,
+                anchorAt: new Date(Date.now() + everyMinutes * 60_000).toISOString(),
+                intervalMinutes: everyMinutes,
+              }
+            : latest.trigger;
+        const updateRes = automationCommandService.execute(
+          decodeAutomationCommand({
+            kind: "update-automation",
+            automationId: latest.id,
+            expectedVersion: latest.version,
+            principal,
+            origin: { kind: "interactive" },
+            displayName: name ?? latest.displayName,
+            taskPrompt: prompt ?? latest.taskPrompt,
+            trigger: nextTrigger,
+            missedRunPolicy: latest.missedRunPolicy,
+          }),
+        );
+        if (updateRes.kind === "automation-command-failed") {
+          return { status: "refused", message: updateRes.message };
+        }
+      }
+      automationScheduler.poke();
+      return { status: "updated" };
+    },
+    resume: async ({ windowId: wId, routine }) => {
+      if (!automationHistoryAvailable) {
+        return {
+          status: "refused",
+          message: "Automation history could not be loaded, so Automations cannot change.",
+        };
+      }
+      const res = automationCommandService.execute(
+        decodeAutomationCommand({
+          kind: "resume-automation",
+          automationId: routine.id,
+          expectedVersion: routine.version,
+          principal: {
+            kind: "local-window",
+            windowId: String(wId),
+            capabilityGeneration: 0,
+          },
+          origin: { kind: "interactive" },
+        }),
+      );
+      if (res.kind === "automation-command-failed") {
+        return { status: "refused", message: res.message };
+      }
+      automationScheduler.poke();
+      return { status: "resumed" };
+    },
+    deleteRoutine: async ({ windowId: wId, routine }) => {
+      if (!automationHistoryAvailable) {
+        return {
+          status: "refused",
+          message: "Automation history could not be loaded, so Automations cannot change.",
+        };
+      }
+      const res = automationCommandService.execute(
+        decodeAutomationCommand({
+          kind: "archive-automation",
+          automationId: routine.id,
+          expectedVersion: routine.version,
+          principal: {
+            kind: "local-window",
+            windowId: String(wId),
+            capabilityGeneration: 0,
+          },
+          origin: { kind: "interactive" },
+        }),
+      );
+      if (res.kind === "automation-command-failed") {
+        return { status: "refused", message: res.message };
+      }
+      automationScheduler.poke();
+      return { status: "deleted" };
+    },
+    runNow: async ({ windowId: wId, routine }) => {
+      if (!automationHistoryAvailable) {
+        return {
+          status: "refused",
+          message: "Automation history could not be loaded, so Automations cannot change.",
+        };
+      }
+      const res = automationCommandService.execute(
+        decodeAutomationCommand({
+          kind: "run-now-automation",
+          automationId: routine.id,
+          requestId: randomUUID(),
+          principal: {
+            kind: "local-window",
+            windowId: String(wId),
+            capabilityGeneration: 0,
+          },
+          origin: { kind: "interactive" },
+        }),
+      );
+      if (res.kind === "automation-command-failed") {
+        return { status: "refused", message: res.message };
+      }
+      if (res.kind === "automation-run-accepted") {
+        const latest = persistence.automationProjection.getDefinition(routine.id) ?? routine;
+        automationDispatch.offer({
+          definition: latest,
+          run: res.run,
+          confirmedByWindowId: wId,
+        });
+        automationScheduler.poke();
+        return {
+          status: "started",
+          runId: String(res.run.id),
+          ...(res.run.threadId === undefined ? {} : { threadId: String(res.run.threadId) }),
+        };
+      }
+      automationScheduler.poke();
+      return { status: "started", runId: randomUUID() };
+    },
+  };
+  routineProposalService.bindManagement(routineManagement);
   // A Code turn's routine tools ride the seam later areas use to add tools to
   // a Code turn; the Work turn adds the same tools where it composes its own.
   // Each run's own turn, which acts as the host, is refused proposals and
@@ -1412,120 +1564,8 @@ export function wireAutomation(deps: AutomationDependencies) {
           store: automationEventStore,
           changes: routineProposalService,
           management: {
+            ...routineManagement,
             ...(askPerson === undefined ? {} : { askConfirm: askPerson }),
-            update: async ({ windowId: wId, routine, name, prompt, enabled, everyMinutes }) => {
-              const principal = {
-                kind: "local-window" as const,
-                windowId: String(wId),
-                capabilityGeneration: 0,
-              };
-              if (enabled !== undefined) {
-                const kind = enabled ? "resume-automation" : "pause-automation";
-                const lifecycleRes = automationCommandService.execute(
-                  decodeAutomationCommand({
-                    kind,
-                    automationId: routine.id,
-                    expectedVersion: routine.version,
-                    principal,
-                    origin: { kind: "interactive" },
-                  }),
-                );
-                if (lifecycleRes.kind === "automation-command-failed") {
-                  return { status: "refused", message: lifecycleRes.message };
-                }
-              }
-              if (name !== undefined || prompt !== undefined || everyMinutes !== undefined) {
-                const latest =
-                  persistence.automationProjection.getDefinition(routine.id) ?? routine;
-                const nextTrigger =
-                  everyMinutes !== undefined
-                    ? {
-                        kind: "interval" as const,
-                        anchorAt: new Date(Date.now() + everyMinutes * 60_000).toISOString(),
-                        intervalMinutes: everyMinutes,
-                      }
-                    : latest.trigger;
-                const updateRes = automationCommandService.execute(
-                  decodeAutomationCommand({
-                    kind: "update-automation",
-                    automationId: latest.id,
-                    expectedVersion: latest.version,
-                    principal,
-                    origin: { kind: "interactive" },
-                    displayName: name ?? latest.displayName,
-                    taskPrompt: prompt ?? latest.taskPrompt,
-                    trigger: nextTrigger,
-                    missedRunPolicy: latest.missedRunPolicy,
-                  }),
-                );
-                if (updateRes.kind === "automation-command-failed") {
-                  return { status: "refused", message: updateRes.message };
-                }
-              }
-              return { status: "updated" };
-            },
-            resume: async ({ windowId: wId, routine }) => {
-              const res = automationCommandService.execute(
-                decodeAutomationCommand({
-                  kind: "resume-automation",
-                  automationId: routine.id,
-                  expectedVersion: routine.version,
-                  principal: {
-                    kind: "local-window",
-                    windowId: String(wId),
-                    capabilityGeneration: 0,
-                  },
-                  origin: { kind: "interactive" },
-                }),
-              );
-              return res.kind === "automation-command-failed"
-                ? { status: "refused", message: res.message }
-                : { status: "resumed" };
-            },
-            deleteRoutine: async ({ windowId: wId, routine }) => {
-              const res = automationCommandService.execute(
-                decodeAutomationCommand({
-                  kind: "archive-automation",
-                  automationId: routine.id,
-                  expectedVersion: routine.version,
-                  principal: {
-                    kind: "local-window",
-                    windowId: String(wId),
-                    capabilityGeneration: 0,
-                  },
-                  origin: { kind: "interactive" },
-                }),
-              );
-              return res.kind === "automation-command-failed"
-                ? { status: "refused", message: res.message }
-                : { status: "deleted" };
-            },
-            runNow: async ({ windowId: wId, routine }) => {
-              const res = automationCommandService.execute(
-                decodeAutomationCommand({
-                  kind: "run-now-automation",
-                  automationId: routine.id,
-                  requestId: randomUUID(),
-                  principal: {
-                    kind: "local-window",
-                    windowId: String(wId),
-                    capabilityGeneration: 0,
-                  },
-                  origin: { kind: "interactive" },
-                }),
-              );
-              if (res.kind === "automation-command-failed") {
-                return { status: "refused", message: res.message };
-              }
-              if (res.kind === "automation-run-accepted") {
-                return {
-                  status: "started",
-                  runId: String(res.run.id),
-                  ...(res.run.threadId === undefined ? {} : { threadId: String(res.run.threadId) }),
-                };
-              }
-              return { status: "started", runId: randomUUID() };
-            },
           },
         },
         recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
