@@ -1539,6 +1539,53 @@ describe("design frames", () => {
     ).toBe("accepted");
   });
 
+  it("refuses a sheet-bound log chart once its sheet gives it a blank or zero reading", () => {
+    const withLatencies = (cells: ReadonlyArray<number | null>) => ({
+      ...baseDefinition,
+      blocks: [
+        {
+          blockId: "timings",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "spreadsheet",
+          title: "Timings",
+          sheets: [
+            {
+              sheetId: "runs",
+              name: "Runs",
+              columns: [
+                { id: "c1", label: "Operation", type: "text" },
+                { id: "c2", label: "Latency", type: "number" },
+              ],
+              rows: cells.map((value, index) => ({
+                id: `r${String(index + 1)}`,
+                cells: [`Op ${String(index + 1)}`, value],
+              })),
+            },
+          ],
+        },
+        {
+          blockId: "latency",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "chart",
+          chartType: "bar",
+          scale: "log",
+          series: [],
+          sourceSheet: {
+            blockId: "timings",
+            sheetId: "runs",
+            categoryRange: "A1:A2",
+            series: [{ label: "Latency", valueRange: "B1:B2" }],
+          },
+        },
+      ],
+    });
+    expect(() => validateCanvasDefinition(withLatencies([1.17, 144.1]))).not.toThrow();
+    expectPolicyCode(
+      () => validateCanvasDefinition(withLatencies([1.17, null])),
+      "chart-log-scale-refused",
+    );
+  });
+
   it("lets an image block show a kept copy or a capture in Work and Code, never in Chat, and keeps kept copies out of designs", () => {
     const shown = (
       picture: Readonly<Record<string, unknown>>,

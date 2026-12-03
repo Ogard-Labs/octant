@@ -1,6 +1,7 @@
 import type {
   CanvasChartBlock,
   CanvasChartPoint,
+  CanvasMetricBlock,
   CanvasChartReferenceLine,
   CanvasChartScale,
   CanvasNumberFormat,
@@ -8,11 +9,26 @@ import type {
 import { formatCanvasNumber } from "./canvasNumberFormat";
 
 /**
- * How a chart reads its values against a scale, a budget, and a unit, worked
- * out from the block alone so the screen renderer and the static SVG export
- * draw the same axis, the same flagged bars, and the same horizontal rows.
- * Nothing here reads view state: which series a reader hid is passed in.
+ * How a chart or a metric reads its values against a scale, a budget, and a
+ * unit, worked out from the block alone so the screen renderer and the static
+ * exports draw the same axis, the same flagged bars, the same horizontal rows,
+ * and the same judgement of a metric against its target. Nothing here reads
+ * view state: which series a reader hid is passed in.
  */
+
+/**
+ * Which side of its target a metric's value sits on, or undefined when the
+ * metric names no target, its value is not a number, or its direction does
+ * not say which side is good. A value exactly on the target meets it.
+ */
+export function canvasMetricTargetStanding(
+  block: Pick<CanvasMetricBlock, "value" | "target" | "goodDirection">,
+): "met" | "missed" | undefined {
+  if (block.target === undefined || typeof block.value !== "number") return undefined;
+  if (block.goodDirection === "down") return block.value <= block.target ? "met" : "missed";
+  if (block.goodDirection === "up") return block.value >= block.target ? "met" : "missed";
+  return undefined;
+}
 
 /** A reading as the chart writes it: the shared number reading, then the unit. */
 export function formatCanvasChartReading(

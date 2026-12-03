@@ -190,6 +190,7 @@ export type CanvasPolicyRejectionCode =
   | "math-runs-budget-exceeded"
   | "math-paragraph-budget-exceeded"
   | "chart-label-budget-exceeded"
+  | "chart-log-scale-refused"
   | "funnel-stages-budget-exceeded"
   | "funnel-negative-value"
   | "funnel-not-narrowing"
@@ -2870,6 +2871,23 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
           : block,
       )
     : normalizedBlocks;
+  // A sheet-bound chart's readings exist only now, so the log scale's
+  // positive-reading rule the decode skipped is applied to what the sheet
+  // gave: a blank cell reads as zero, which a log axis cannot place.
+  for (const block of resolvedBlocks) {
+    if (block.kind !== "chart" || block.sourceSheet === undefined || block.scale !== "log")
+      continue;
+    const readings = [
+      ...block.series.flatMap((series) => series.points.map((point) => point.y)),
+      ...(block.referenceLines ?? []).map((line) => line.value),
+    ];
+    if (readings.some((value) => !(value > 0))) {
+      reject(
+        "chart-log-scale-refused",
+        `Canvas chart ${block.blockId} reads its sheet on a log scale, which places only positive values; a blank, zero, or negative cell in its ranges is not one.`,
+      );
+    }
+  }
   const normalizedDefinition: CanvasDefinition = hasSpreadsheet
     ? { ...definition, blocks: resolvedBlocks }
     : definition;

@@ -1,6 +1,7 @@
 import { decodeCanvasBlock, type CanvasChartBlock } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
 import {
+  canvasMetricTargetStanding,
   canvasChartAxisShare,
   canvasChartFlaggingLine,
   canvasChartValueAxis,
@@ -178,5 +179,28 @@ describe("chart readings", () => {
   it("writes the unit after the shared number reading", () => {
     expect(formatCanvasChartReading(1.17, { unit: "ms" }, "en-US")).toBe("1.17 ms");
     expect(formatCanvasChartReading(1_360_000, { format: "compact" }, "en-US")).toBe("1.36M");
+  });
+});
+
+describe("metric target", () => {
+  it("judges a metric against its target only when its direction says which side is good", () => {
+    expect(canvasMetricTargetStanding({ value: 1.17, target: 8.33, goodDirection: "down" })).toBe(
+      "met",
+    );
+    expect(canvasMetricTargetStanding({ value: 33.3, target: 16.67, goodDirection: "down" })).toBe(
+      "missed",
+    );
+    expect(canvasMetricTargetStanding({ value: 900, target: 1000, goodDirection: "up" })).toBe(
+      "missed",
+    );
+    expect(canvasMetricTargetStanding({ value: 8.33, target: 8.33, goodDirection: "down" })).toBe(
+      "met",
+    );
+    expect(canvasMetricTargetStanding({ value: 3, target: 4, goodDirection: "neutral" })).toBe(
+      undefined,
+    );
+    expect(canvasMetricTargetStanding({ value: "n/a", target: 4, goodDirection: "up" })).toBe(
+      undefined,
+    );
   });
 });

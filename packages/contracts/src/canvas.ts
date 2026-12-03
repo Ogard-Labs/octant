@@ -790,20 +790,6 @@ export const CanvasMetricBlock = Schema.Struct({
 });
 export type CanvasMetricBlock = typeof CanvasMetricBlock.Type;
 
-/**
- * Which side of its target a metric's value sits on, or undefined when the
- * metric names no target, its value is not a number, or its direction does
- * not say which side is good. A value exactly on the target meets it.
- */
-export function canvasMetricTargetStanding(
-  block: Pick<CanvasMetricBlock, "value" | "target" | "goodDirection">,
-): "met" | "missed" | undefined {
-  if (block.target === undefined || typeof block.value !== "number") return undefined;
-  if (block.goodDirection === "down") return block.value <= block.target ? "met" : "missed";
-  if (block.goodDirection === "up") return block.value >= block.target ? "met" : "missed";
-  return undefined;
-}
-
 export const CanvasProgressBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("progress"),

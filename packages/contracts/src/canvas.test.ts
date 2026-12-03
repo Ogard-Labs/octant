@@ -77,7 +77,6 @@ import {
   decodeCanvasVersionAppended,
   canvasImageBlockAssets,
   canvasImageBlockDrawsPicture,
-  canvasMetricTargetStanding,
   canvasTableRowCells,
   canvasTableRowId,
 } from "./canvas";
@@ -2612,27 +2611,6 @@ describe("tabs and columns layout groups", () => {
       expect(() =>
         decodeCanvasBlock({ ...screenshot, keptImage: { sha256: "not-a-digest", byteLength: 1 } }),
       ).toThrow();
-    });
-
-    it("judges a metric against its target only when its direction says which side is good", () => {
-      expect(canvasMetricTargetStanding({ value: 1.17, target: 8.33, goodDirection: "down" })).toBe(
-        "met",
-      );
-      expect(
-        canvasMetricTargetStanding({ value: 33.3, target: 16.67, goodDirection: "down" }),
-      ).toBe("missed");
-      expect(canvasMetricTargetStanding({ value: 900, target: 1000, goodDirection: "up" })).toBe(
-        "missed",
-      );
-      expect(canvasMetricTargetStanding({ value: 8.33, target: 8.33, goodDirection: "down" })).toBe(
-        "met",
-      );
-      expect(canvasMetricTargetStanding({ value: 3, target: 4, goodDirection: "neutral" })).toBe(
-        undefined,
-      );
-      expect(canvasMetricTargetStanding({ value: "n/a", target: 4, goodDirection: "up" })).toBe(
-        undefined,
-      );
     });
   });
 
