@@ -1509,6 +1509,9 @@ async function pullRequestExtendedUpdateTool(
     const parts: string[] = [];
     if (input.title !== undefined) parts.push("title");
     if (input.body !== undefined) parts.push("body");
+    if (input.draft !== undefined) {
+      parts.push(input.draft ? "convert to draft" : "mark ready for review");
+    }
     if (input.state !== undefined) parts.push(`state=${input.state}`);
     if ((input.addLabels?.length ?? 0) + (input.removeLabels?.length ?? 0) > 0)
       parts.push("labels");

@@ -409,6 +409,11 @@ export function createPullRequestExtendedPort(
         if (input.title !== undefined) updated.push("title");
         if (input.body !== undefined) updated.push("body");
       }
+      if (input.draft !== undefined) {
+        const res = await deps.actions.setDraft({ ...identity, draft: input.draft }, activeSignal);
+        if (res.status !== "done") return fail(`pull-request-update-${res.reason}`);
+        updated.push("draft");
+      }
       const addLabels = input.addLabels ?? [];
       const removeLabels = input.removeLabels ?? [];
       if (addLabels.length > 0 || removeLabels.length > 0) {
@@ -429,7 +434,12 @@ export function createPullRequestExtendedPort(
         if (res.status !== "done") return fail(`pull-request-update-${res.reason}`);
         updated.push("reviewers");
       }
-      return ok({ status: "updated", number: target.number, updated });
+      return ok({
+        status: "updated",
+        number: target.number,
+        updated,
+        ...(input.draft === undefined ? {} : { draft: input.draft }),
+      });
     },
 
     mergeExtended: async (input, signal) => {

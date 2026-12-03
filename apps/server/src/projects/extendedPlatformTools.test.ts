@@ -201,14 +201,20 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       updatedAt: "2026-11-01T00:00:00.000Z",
     } as unknown as Project;
     const executeProject = vi.fn(async () => ({ kind: "project-updated" }) as never);
+    const prepareFolderBinding = vi.fn(
+      async () => "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE" as never,
+    );
     const cloneRepository = vi.fn(async () => ({ status: "cloned" as const, path: "/tmp/cloned" }));
     let posture: "full-access" | "plan" = "plan";
     const tools = createProjectAgentTools({
       windowId,
+      hostId,
+      uuid: () => "20000000-0000-4000-8000-000000000099",
       readPosture: () => posture,
       bootstrap: async () => ({ active: [project], archived: [] }) as never,
       readProject: (id) => (String(id) === String(projectId) ? project : undefined),
       executeProject,
+      prepareFolderBinding,
       countProjectThreads: () => 2,
       cloneRepository,
     });
@@ -234,6 +240,78 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
     ).toMatchObject({ isError: true, result: { error: "plan-mode-read-only" } });
 
     posture = "full-access";
+    // Chat create sends create-chat-project with identity, version, and hostId.
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "create", title: "Notes", type: "chat" }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "created" } });
+    expect(executeProject).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({
+        kind: "create-chat-project",
+        name: "Notes",
+        expectedVersion: 0,
+        hostId,
+      }),
+    );
+
+    // Code create prepares a folder binding receipt and sends create-code-project.
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "create",
+          title: "Backend",
+          type: "code",
+          workspaceRoot: "/repos/backend",
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "created" } });
+    expect(prepareFolderBinding).toHaveBeenCalledWith({
+      windowId,
+      projectType: "code",
+      path: "/repos/backend",
+    });
+    expect(executeProject).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({
+        kind: "create-code-project",
+        name: "Backend",
+        receiptId: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",
+        expectedVersion: 0,
+        hostId,
+      }),
+    );
+
+    // Code create without workspaceRoot refuses cleanly.
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "create", title: "MissingRoot", type: "code" }),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+
+    // Update defaultThreadEnvMode uses the authoritative CodeNewThreadWorkspace literal.
+    expect(
+      await tools.execute({
+        name: PROJECTS_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          projectId: String(projectId),
+          defaultThreadEnvMode: "worktree",
+        }),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "updated" } });
+    expect(executeProject).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({
+        kind: "change-code-project-new-thread-workspace",
+        newThreadWorkspace: "managed-worktree",
+      }),
+    );
+
     // Nonempty delete refused without force
     expect(
       await tools.execute({

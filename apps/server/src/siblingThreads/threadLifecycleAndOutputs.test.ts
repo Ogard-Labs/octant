@@ -927,4 +927,227 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
       close();
     }
   });
+
+  it("enforces sibling-read admission and outside-content framing on queue, pending-requests, and wait untilOutput, handles outputSchema catalog handoffs, and refuses unavailable title regeneration", async () => {
+    const callerThread = makeThread({ id: threadId, projectId, title: "Caller" });
+    const foreignThread = makeThread({
+      id: foreignThreadId,
+      projectId: foreignProjectId,
+      title: "Secret foreign thread",
+    });
+    const outputs = new StructuredOutputStore({ clock: () => "2026-11-01T00:00:00.000Z" });
+    outputs.expect(String(foreignThreadId), { type: "object" });
+    outputs.submit(String(foreignThreadId), JSON.stringify({ secret: "foreign-output" }));
+
+    const ops: Array<Record<string, unknown>> = [];
+    const askApproval = vi.fn(async () => "approved" as const);
+    let failTurnStart = false;
+
+    const lifecycle = createCodeThreadLifecyclePort({
+      uuid: () => "80000000-0000-4000-8000-000000000099",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: (id) =>
+        String(id) === String(threadId)
+          ? callerThread
+          : String(id) === String(foreignThreadId)
+            ? foreignThread
+            : undefined,
+      listThreads: () => [callerThread, foreignThread],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      executeCodeCommand: async () => ({ kind: "thread-updated", thread: callerThread }) as never,
+      executeCodeOperation: async (_w, cmd) => {
+        ops.push(cmd as unknown as Record<string, unknown>);
+        if (failTurnStart) {
+          failTurnStart = false;
+          return {
+            kind: "operation-failed",
+            operationId: cmd.operationId,
+            failure: { category: "conflict", message: "Busy" },
+          } as never;
+        }
+        return { kind: "provider-turn-state", state: "running" } as never;
+      },
+      stagePrompt: async (_w, _t, text) => ({ text }) as never,
+      readTranscript: () => [],
+      structuredOutputs: outputs,
+      askApproval,
+      queue: {
+        read: async () =>
+          ({
+            version: 1,
+            paused: false,
+            items: [
+              {
+                messageId: "90000000-0000-4000-8000-000000000001",
+                status: "queued",
+                payload: { mode: "code", prompt: "Foreign queued secret" },
+                createdAt: "2026-11-01T00:00:00.000Z",
+              },
+            ],
+          }) as never,
+        execute: async () => ({ ok: true }),
+      },
+      pendingRequests: {
+        listForWindow: async () => [
+          {
+            mode: "code",
+            kind: "question",
+            projectId: foreignProjectId,
+            threadId: foreignThreadId,
+            threadTitle: foreignThread.title,
+            text: "Foreign pending question",
+            options: [],
+            requestedAt: "2026-11-01T00:00:00.000Z",
+            answer: {
+              threadId: foreignThreadId,
+              checkoutId,
+              requestId: "foreign-req-1",
+            },
+          } as never,
+        ],
+      },
+    });
+
+    const { service, close } = createTestSiblingService();
+    try {
+      let allowForeignReads = false;
+      const callerSnap = makeSnapshot(threadId, projectId, callerThread.title);
+      const foreignSnap = (): SiblingThreadSnapshot => ({
+        ...makeSnapshot(foreignThreadId, foreignProjectId, foreignThread.title),
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: allowForeignReads,
+      });
+      const source: SiblingThreadSource = {
+        widerView: true,
+        thread: (id) =>
+          String(id) === String(threadId)
+            ? callerSnap
+            : String(id) === String(foreignThreadId)
+              ? foreignSnap()
+              : undefined,
+        projectThreads: (pid) =>
+          String(pid) === String(projectId)
+            ? [callerSnap]
+            : String(pid) === String(foreignProjectId)
+              ? [foreignSnap()]
+              : [],
+        readTranscript: async () => [],
+      };
+      const tools = createThreadsTools({
+        mode: "code",
+        windowId,
+        service,
+        source,
+        callerThreadId: String(threadId),
+        toolConstraints: [],
+        profileDisplayName: "Default",
+        readPosture: () => "approval-gated",
+        readsPerTurn: () => 20,
+        lifecycle,
+      });
+      const run = (input: Record<string, unknown>) =>
+        tools.execute({ name: SIBLING_THREADS_TOOL_NAME, inputJson: JSON.stringify(input) });
+      const foreignRef = `${String(foreignThreadId)}@${String(foreignProjectId)}`;
+
+      // Cross-Project reads disabled: queue list/read, pending-requests list/read, and wait untilOutput refuse.
+      for (const call of [
+        { operation: "queue", reference: foreignRef, action: "list" },
+        {
+          operation: "queue",
+          reference: foreignRef,
+          action: "read",
+          queuedId: "90000000-0000-4000-8000-000000000001",
+        },
+        { operation: "pending-requests", reference: foreignRef, action: "list" },
+        {
+          operation: "pending-requests",
+          reference: foreignRef,
+          action: "read",
+          requestId: "foreign-req-1",
+        },
+        { operation: "wait", reference: foreignRef, untilOutput: true, timeoutMs: 100 },
+      ]) {
+        const res = await run(call);
+        expect(res.isError).toBe(true);
+        expect(JSON.stringify(res.result)).not.toContain("Foreign");
+        expect(JSON.stringify(res.result)).not.toContain("foreign-output");
+      }
+
+      // Cross-Project reads enabled: payloads are delivered through outside-content framing.
+      allowForeignReads = true;
+      const foreignQueue = await run({ operation: "queue", reference: foreignRef, action: "list" });
+      expect(foreignQueue.isError).toBe(false);
+      expect(String(foreignQueue.result)).toContain("Foreign queued secret");
+      expect(String(foreignQueue.result)).toContain("external-content");
+
+      const foreignPending = await run({
+        operation: "pending-requests",
+        reference: foreignRef,
+        action: "list",
+      });
+      expect(foreignPending.isError).toBe(false);
+      expect(String(foreignPending.result)).toContain("Foreign pending question");
+      expect(String(foreignPending.result)).toContain("external-content");
+
+      const foreignWait = await run({
+        operation: "wait",
+        reference: foreignRef,
+        untilOutput: true,
+        timeoutMs: 100,
+      });
+      expect(foreignWait.isError).toBe(false);
+      expect(String(foreignWait.result)).toContain("foreign-output");
+      expect(String(foreignWait.result)).toContain("external-content");
+
+      // outputSchema refuses queue/steer, sets toolCatalogHandoff: true on direct send, and clears on failure.
+      expect(
+        await run({
+          operation: "send",
+          reference: `${String(threadId)}@${String(projectId)}`,
+          message: "Return JSON",
+          mode: "steer",
+          outputSchema: { type: "object" },
+        }),
+      ).toMatchObject({ isError: true, result: { error: "output-schema-requires-direct-turn" } });
+
+      expect(
+        await run({
+          operation: "send",
+          reference: `${String(threadId)}@${String(projectId)}`,
+          message: "Return JSON",
+          mode: "auto",
+          outputSchema: { type: "object", required: ["ok"] },
+        }),
+      ).toMatchObject({ isError: false, result: { status: "sent", toolCatalogHandoff: true } });
+      expect(ops.at(-1)).toMatchObject({
+        kind: "start-provider-turn",
+        toolCatalogHandoff: true,
+      });
+      expect(outputs.hasExpectedSchema(String(threadId))).toBe(true);
+
+      failTurnStart = true;
+      expect(
+        await run({
+          operation: "send",
+          reference: `${String(threadId)}@${String(projectId)}`,
+          message: "Busy target",
+          mode: "auto",
+          outputSchema: { type: "object" },
+        }),
+      ).toMatchObject({ isError: true, result: { error: "conflict" } });
+      expect(outputs.hasExpectedSchema(String(threadId))).toBe(false);
+
+      // regenerate-title refuses BEFORE asking approval when no regenerator is wired.
+      askApproval.mockClear();
+      expect(await run({ operation: "update", action: "regenerate-title" })).toMatchObject({
+        isError: true,
+        result: { error: "regenerate-title-unavailable" },
+      });
+      expect(askApproval).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
 });

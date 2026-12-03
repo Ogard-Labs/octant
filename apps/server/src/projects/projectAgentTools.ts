@@ -1,12 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import {
+  LOCAL_HOST_ID,
   decodeAggregateVersion,
   decodeProjectId,
+  type BindingReceiptId,
+  type HostId,
   type Project,
   type ProjectBootstrap,
+  type ProjectCommand,
   type ProjectCommandResult,
   type ProjectId,
   type ProviderExecutionPolicy,
@@ -31,10 +36,20 @@ export { PROJECTS_TOOL_DEFINITION, PROJECTS_TOOL_NAME };
 
 export interface ProjectAgentToolDeps {
   readonly windowId: WindowId;
+  readonly hostId?: HostId;
+  readonly uuid?: () => string;
   readonly readPosture?: () => ProviderExecutionPolicy | undefined;
   readonly bootstrap: (windowId: WindowId) => Promise<ProjectBootstrap>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
-  readonly executeProject: (windowId: WindowId, command: unknown) => Promise<ProjectCommandResult>;
+  readonly executeProject: (
+    windowId: WindowId,
+    command: ProjectCommand,
+  ) => Promise<ProjectCommandResult>;
+  readonly prepareFolderBinding?: (input: {
+    readonly windowId: WindowId;
+    readonly projectType: "work" | "code";
+    readonly path: string;
+  }) => Promise<BindingReceiptId>;
   readonly countProjectThreads?: (projectId: ProjectId) => number;
   readonly askConfirm?: (
     summary: string,
@@ -87,20 +102,88 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
       return { status: "read", project: summarizeProject(project, true) };
     },
     create: async ({ title, type, workspaceRoot, createWorkspaceRootIfMissing }) => {
+      const trimmedTitle = title.trim();
+      if (trimmedTitle.length === 0) {
+        return {
+          status: "refused",
+          error: "invalid-input",
+          message: "title must be a non-empty string.",
+        };
+      }
       const resolvedRoot =
         workspaceRoot !== undefined && workspaceRoot.trim().length > 0
           ? path.resolve(workspaceRoot.trim())
           : undefined;
-      if (resolvedRoot !== undefined && createWorkspaceRootIfMissing === true) {
-        await mkdir(resolvedRoot, { recursive: true });
+      const projectId = decodeProjectId((deps.uuid ?? randomUUID)());
+      const expectedVersion = decodeAggregateVersion(0);
+      const hostId = deps.hostId ?? LOCAL_HOST_ID;
+      if (type === "chat") {
+        if (resolvedRoot !== undefined) {
+          return {
+            status: "refused",
+            error: "invalid-input",
+            message: "Chat projects do not bind a workspaceRoot folder.",
+          };
+        }
+        try {
+          const result = await deps.executeProject(deps.windowId, {
+            kind: "create-chat-project",
+            projectId,
+            expectedVersion,
+            name: trimmedTitle,
+            hostId,
+          });
+          return { status: "created", result };
+        } catch (error) {
+          return {
+            status: "refused",
+            error: "project-create-failed",
+            message: error instanceof Error ? error.message : "Could not create project.",
+          };
+        }
+      }
+      if (resolvedRoot === undefined) {
+        return {
+          status: "refused",
+          error: "invalid-input",
+          message: `${type} projects require workspaceRoot.`,
+        };
+      }
+      if (deps.prepareFolderBinding === undefined) {
+        return {
+          status: "refused",
+          error: "project-binding-unavailable",
+          message: "Folder binding preparation is unavailable on this host.",
+        };
       }
       try {
-        const result = await deps.executeProject(deps.windowId, {
-          kind: "create-project",
-          name: title,
-          type,
-          ...(resolvedRoot === undefined ? {} : { rootPath: resolvedRoot }),
+        if (createWorkspaceRootIfMissing === true) {
+          await mkdir(resolvedRoot, { recursive: true });
+        }
+        const receiptId = await deps.prepareFolderBinding({
+          windowId: deps.windowId,
+          projectType: type,
+          path: resolvedRoot,
         });
+        const command: ProjectCommand =
+          type === "work"
+            ? {
+                kind: "create-work-project",
+                projectId,
+                expectedVersion,
+                name: trimmedTitle,
+                receiptId,
+                hostId,
+              }
+            : {
+                kind: "create-code-project",
+                projectId,
+                expectedVersion,
+                name: trimmedTitle,
+                receiptId,
+                hostId,
+              };
+        const result = await deps.executeProject(deps.windowId, command);
         return { status: "created", result };
       } catch (error) {
         return {
@@ -123,6 +206,13 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
       }
       const project = deps.readProject(id);
       if (project === undefined) return { status: "refused", error: "project-not-found" };
+      if (defaultThreadEnvMode !== undefined && project.type !== "code") {
+        return {
+          status: "refused",
+          error: "invalid-input",
+          message: "defaultThreadEnvMode is only supported on Code projects.",
+        };
+      }
       const updated: string[] = [];
       try {
         let expectedVersion = project.version;
@@ -152,7 +242,7 @@ export function createProjectsHostPort(deps: ProjectAgentToolDeps): PlatformProj
             projectId: id,
             expectedVersion,
             newThreadWorkspace:
-              defaultThreadEnvMode === "worktree" ? "new-worktree" : "shared-checkout",
+              defaultThreadEnvMode === "worktree" ? "managed-worktree" : "current-checkout",
           });
           updated.push("defaultThreadEnvMode");
         }

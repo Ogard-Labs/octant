@@ -1354,6 +1354,89 @@ export function createThreadsTools(input: {
         return { result: delivered.providerResult, isError: false };
       }
 
+      const isSelfReference = (ref: string | undefined): boolean => {
+        if (ref === undefined || ref === String(callerThreadId)) return true;
+        const parsedRef = parseSiblingThreadReference(ref);
+        return parsedRef !== undefined && String(parsedRef.threadId) === String(callerThreadId);
+      };
+      const admitSiblingContentRead = async (
+        ref: string,
+      ): Promise<
+        | {
+            readonly ok: true;
+            readonly targetThreadId: SiblingThreadId;
+            readonly connectorSource?: ConnectorHistoryHandoffSource;
+          }
+        | {
+            readonly ok: false;
+            readonly response: { readonly result: unknown; readonly isError: boolean };
+          }
+      > => {
+        const admitTargetReadFn = input.service.admitTargetRead;
+        const deliverStructuredReadFn = input.service.deliverStructuredRead;
+        if (admitTargetReadFn === undefined || deliverStructuredReadFn === undefined) {
+          return { ok: false, response: policy("Thread read authorization is unavailable.") };
+        }
+        const readLimit = input.readsPerTurn?.();
+        const waitLimit = input.waitsPerTurn?.();
+        const bound = decideSiblingThreadCall({
+          action: "read",
+          readsThisTurn,
+          waitsThisTurn,
+          strict: input.strict?.() ?? true,
+          ...(readLimit === undefined ? {} : { readLimit }),
+          ...(waitLimit === undefined ? {} : { waitLimit }),
+        });
+        if (bound.status === "refused") {
+          return { ok: false, response: answered(refused(bound.reason, bound.message)) };
+        }
+        readsThisTurn += 1;
+        const admitted = await admitTargetReadFn.call(input.service, {
+          callerThreadId,
+          source: input.source,
+          reference: ref,
+          connectorHistory: input.connectorHistory,
+          signal,
+        });
+        if (admitted.status === "refused") {
+          return { ok: false, response: answered(admitted.outcome) };
+        }
+        return {
+          ok: true,
+          targetThreadId: admitted.target.threadId,
+          ...(admitted.connectorSource === undefined
+            ? {}
+            : { connectorSource: admitted.connectorSource }),
+        };
+      };
+      const deliverSiblingContentRead = (
+        payload: unknown,
+        admittedTarget: {
+          readonly targetThreadId: SiblingThreadId;
+          readonly connectorSource?: ConnectorHistoryHandoffSource;
+        },
+      ): { readonly result: unknown; readonly isError: boolean } => {
+        const deliverStructuredReadFn = input.service.deliverStructuredRead;
+        if (deliverStructuredReadFn === undefined) {
+          return policy("Thread read authorization is unavailable.");
+        }
+        const delivered = deliverStructuredReadFn.call(
+          input.service,
+          callerThreadId,
+          input.source,
+          "read",
+          payload,
+          {
+            ...admittedTarget,
+            ...(input.connectorHistory === undefined
+              ? {}
+              : { connectorHistory: input.connectorHistory }),
+          },
+        );
+        if (!delivered.ok) return answered(delivered.outcome);
+        return { result: delivered.providerResult, isError: false };
+      };
+
       if (operation === "worktree-status") {
         if (input.mode !== "code" || lifecycle?.worktreeStatus === undefined) {
           return policy("Worktree status is only available in Code mode.");
@@ -1372,6 +1455,24 @@ export function createThreadsTools(input: {
         }
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);
+        const worktreeRef = typeof fields.reference === "string" ? fields.reference : undefined;
+        if (worktreeRef !== undefined && !isSelfReference(worktreeRef)) {
+          const admitCandidateFn = input.service.admitSearchCandidate;
+          if (admitCandidateFn === undefined) {
+            return policy("Thread read authorization is unavailable.");
+          }
+          if (
+            !admitCandidateFn.call(input.service, {
+              callerThreadId,
+              source: input.source,
+              reference: worktreeRef,
+              connectorHistory: input.connectorHistory,
+              signal,
+            })
+          ) {
+            return answered(refused("unauthorized", SIBLING_THREAD_UNREACHABLE));
+          }
+        }
         const refKind =
           fields.refKind === "all" || fields.refKind === "local" || fields.refKind === "remote"
             ? fields.refKind
@@ -1419,7 +1520,32 @@ export function createThreadsTools(input: {
         if (posture === "plan" && !isReadOnlySubAction) {
           return policy(`Plan mode is read-only; operation "${operation}" is refused.`);
         }
-        return await executeLifecycleOperation({
+        const isContentReadLifecycle =
+          (operation === "queue" && (fields.action === "list" || fields.action === "read")) ||
+          (operation === "pending-requests" &&
+            (fields.action === "list" || fields.action === "read"));
+        const lifecycleRef = typeof fields.reference === "string" ? fields.reference : undefined;
+        let admittedLifecycleRead:
+          | {
+              readonly targetThreadId: SiblingThreadId;
+              readonly connectorSource?: ConnectorHistoryHandoffSource;
+            }
+          | undefined;
+        if (
+          isContentReadLifecycle &&
+          lifecycleRef !== undefined &&
+          !isSelfReference(lifecycleRef)
+        ) {
+          const admitted = await admitSiblingContentRead(lifecycleRef);
+          if (!admitted.ok) return admitted.response;
+          admittedLifecycleRead = {
+            targetThreadId: admitted.targetThreadId,
+            ...(admitted.connectorSource === undefined
+              ? {}
+              : { connectorSource: admitted.connectorSource }),
+          };
+        }
+        const lifecycleOutcome = await executeLifecycleOperation({
           operation,
           fields,
           lifecycle,
@@ -1428,6 +1554,10 @@ export function createThreadsTools(input: {
           posture,
           signal,
         });
+        if (lifecycleOutcome.isError || admittedLifecycleRead === undefined) {
+          return lifecycleOutcome;
+        }
+        return deliverSiblingContentRead(lifecycleOutcome.result, admittedLifecycleRead);
       }
 
       if (operation === "send" || operation === "acknowledge" || operation === "receipts") {
@@ -1601,45 +1731,18 @@ export function createThreadsTools(input: {
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);
         const ref = typeof fields.reference === "string" ? fields.reference : undefined;
-        const parsedRef = ref === undefined ? undefined : parseSiblingThreadReference(ref);
-        const isSelfRead =
-          ref === undefined ||
-          ref === String(callerThreadId) ||
-          (parsedRef !== undefined && String(parsedRef.threadId) === String(callerThreadId));
+        const isSelfRead = isSelfReference(ref);
         let admittedTarget:
           | {
               readonly targetThreadId: SiblingThreadId;
               readonly connectorSource?: ConnectorHistoryHandoffSource;
             }
           | undefined;
-        if (!isSelfRead) {
-          const admitTargetReadFn = input.service.admitTargetRead;
-          const deliverStructuredReadFn = input.service.deliverStructuredRead;
-          if (admitTargetReadFn === undefined || deliverStructuredReadFn === undefined) {
-            return policy("Thread read authorization is unavailable.");
-          }
-          const readLimit = input.readsPerTurn?.();
-          const waitLimit = input.waitsPerTurn?.();
-          const bound = decideSiblingThreadCall({
-            action: "read",
-            readsThisTurn,
-            waitsThisTurn,
-            strict: input.strict?.() ?? true,
-            ...(readLimit === undefined ? {} : { readLimit }),
-            ...(waitLimit === undefined ? {} : { waitLimit }),
-          });
-          if (bound.status === "refused") return answered(refused(bound.reason, bound.message));
-          readsThisTurn += 1;
-          const admitted = await admitTargetReadFn.call(input.service, {
-            callerThreadId,
-            source: input.source,
-            reference: ref,
-            connectorHistory: input.connectorHistory,
-            signal,
-          });
-          if (admitted.status === "refused") return answered(admitted.outcome);
+        if (!isSelfRead && ref !== undefined) {
+          const admitted = await admitSiblingContentRead(ref);
+          if (!admitted.ok) return admitted.response;
           admittedTarget = {
-            targetThreadId: admitted.target.threadId,
+            targetThreadId: admitted.targetThreadId,
             ...(admitted.connectorSource === undefined
               ? {}
               : { connectorSource: admitted.connectorSource }),
@@ -1672,26 +1775,8 @@ export function createThreadsTools(input: {
           },
           signal,
         );
-        if (paginated.isError || isSelfRead) return paginated;
-        const deliverStructuredReadFn = input.service.deliverStructuredRead;
-        if (deliverStructuredReadFn === undefined) {
-          return policy("Thread read authorization is unavailable.");
-        }
-        const delivered = deliverStructuredReadFn.call(
-          input.service,
-          callerThreadId,
-          input.source,
-          "read",
-          paginated.result,
-          {
-            ...(admittedTarget === undefined ? {} : admittedTarget),
-            ...(input.connectorHistory === undefined
-              ? {}
-              : { connectorHistory: input.connectorHistory }),
-          },
-        );
-        if (!delivered.ok) return answered(delivered.outcome);
-        return { result: delivered.providerResult, isError: false };
+        if (paginated.isError || isSelfRead || admittedTarget === undefined) return paginated;
+        return deliverSiblingContentRead(paginated.result, admittedTarget);
       }
       const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
       if (profile !== undefined) return policy(profile);
@@ -1704,6 +1789,22 @@ export function createThreadsTools(input: {
         call = decodeSiblingThreadsToolInput(decodeFields);
       } catch {
         return policy("The tool input is invalid.");
+      }
+      let preAdmittedOutputRead:
+        | {
+            readonly targetThreadId: SiblingThreadId;
+            readonly connectorSource?: ConnectorHistoryHandoffSource;
+          }
+        | undefined;
+      if (call.operation === "wait" && wantsUntilOutput && lifecycle?.waitForOutput !== undefined) {
+        const admitted = await admitSiblingContentRead(call.reference);
+        if (!admitted.ok) return admitted.response;
+        preAdmittedOutputRead = {
+          targetThreadId: admitted.targetThreadId,
+          ...(admitted.connectorSource === undefined
+            ? {}
+            : { connectorSource: admitted.connectorSource }),
+        };
       }
       if (call.operation !== "list") {
         const readLimit = input.readsPerTurn?.();
@@ -1734,6 +1835,7 @@ export function createThreadsTools(input: {
           call.operation === "wait" &&
           wantsUntilOutput &&
           lifecycle?.waitForOutput !== undefined &&
+          preAdmittedOutputRead !== undefined &&
           outcome.answer.status !== "refused"
         ) {
           const out = await lifecycle.waitForOutput(
@@ -1744,15 +1846,29 @@ export function createThreadsTools(input: {
             signal,
           );
           if (out.submitted) {
-            return {
-              result: {
-                ...(typeof outcome.providerResult === "object" && outcome.providerResult !== null
-                  ? (outcome.providerResult as Record<string, unknown>)
-                  : {}),
-                output: out.output,
-              },
-              isError: false,
+            // Re-verify text-read admission after waiting in case Project policy
+            // changed while the caller was waiting for structured output.
+            const recheck = await input.service.admitTargetRead?.({
+              callerThreadId,
+              source: input.source,
+              reference: call.reference,
+              connectorHistory: input.connectorHistory,
+              signal,
+            });
+            if (recheck === undefined) return policy("Thread read authorization is unavailable.");
+            if (recheck.status === "refused") return answered(recheck.outcome);
+            const payload = {
+              ...(typeof outcome.providerResult === "object" && outcome.providerResult !== null
+                ? (outcome.providerResult as Record<string, unknown>)
+                : {}),
+              output: out.output,
             };
+            return deliverSiblingContentRead(payload, {
+              targetThreadId: recheck.target.threadId,
+              ...(recheck.connectorSource === undefined
+                ? {}
+                : { connectorSource: recheck.connectorSource }),
+            });
           }
         }
         return answered(outcome);

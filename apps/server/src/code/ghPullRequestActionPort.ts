@@ -915,6 +915,30 @@ export class GhPullRequestActionPort {
     );
   }
 
+  /**
+   * Marks a draft pull request ready for review (`draft: false`) or converts
+   * an open pull request back into a draft (`draft: true`).
+   */
+  async setDraft(
+    request: GhPullRequestIdentityRequest & { readonly draft: boolean },
+    signal: AbortSignal,
+  ): Promise<GhPullRequestActionResult> {
+    const repository = repositoryOf(request);
+    if (repository === undefined) return { status: "refused", reason: "invalid" };
+    return this.#act(
+      [
+        "pr",
+        "ready",
+        String(request.number),
+        "--repo",
+        repository,
+        ...(request.draft ? ["--undo"] : []),
+      ],
+      undefined,
+      signal,
+    );
+  }
+
   async #act(
     arguments_: readonly string[],
     stdin: string | undefined,

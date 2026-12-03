@@ -10,6 +10,7 @@ import {
   type CodeThread,
 } from "@octant/contracts";
 import { GhPullRequestActionPort } from "./ghPullRequestActionPort";
+import { createPullRequestExtendedPort } from "./pullRequestExtendedService";
 import { createCodeAppManagedTools, CODE_PULL_REQUEST_TOOL_NAME } from "./codeAppManagedTools";
 import {
   parseGithubPullRequestUrl,
@@ -143,6 +144,60 @@ describe("extended pull-request forge actions", () => {
       ),
     ).toEqual({ status: "done" });
     expect(payloads).toEqual([JSON.stringify({ sha, force: false })]);
+  });
+
+  it("marks pull requests ready or converts them back to draft in both GhPullRequestActionPort and updateExtended", async () => {
+    const calls: Array<readonly string[]> = [];
+    const actions = new GhPullRequestActionPort({
+      command: {
+        run: async (args) => {
+          calls.push(args);
+          return { exitCode: 0, stdout: "" };
+        },
+      },
+    });
+    const service = createPullRequestExtendedPort({
+      readThread: () => makeThread(),
+      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      refreshBoard: vi.fn(),
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      actions,
+      links: { listForThread: () => [], recordLink: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+    });
+
+    expect(
+      await service.updateExtended({
+        windowId,
+        threadId: makeThread().id,
+        number: 42,
+        draft: false,
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "updated", number: 42, updated: ["draft"], draft: false },
+    });
+    expect(
+      await service.updateExtended({
+        windowId,
+        threadId: makeThread().id,
+        number: 42,
+        draft: true,
+        requestReviewers: ["alice"],
+      }),
+    ).toMatchObject({
+      isError: false,
+      result: { status: "updated", number: 42, updated: ["draft", "reviewers"], draft: true },
+    });
+    expect(calls).toEqual([
+      ["pr", "ready", "42", "--repo", "octant/core"],
+      ["pr", "ready", "42", "--repo", "octant/core", "--undo"],
+      ["pr", "edit", "42", "--repo", "octant/core", "--add-reviewer", "alice"],
+    ]);
   });
 
   it("parses GitHub pull request URLs and rejects invalid URLs", () => {

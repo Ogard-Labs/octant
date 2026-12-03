@@ -335,10 +335,28 @@ export function createCodeThreadLifecyclePort(
     sendDirect: async (input, signal) => {
       const target = resolveThread(input.callerThreadId, input.reference);
       if (target === undefined) return fail("thread-not-found", "Target thread not found.");
+      if (input.outputSchema !== undefined) {
+        if (deps.structuredOutputs === undefined) {
+          return fail(
+            "structured-output-unavailable",
+            "Structured output submission is unavailable on this host.",
+          );
+        }
+        if (input.mode === "queue" || input.mode === "steer") {
+          return fail(
+            "output-schema-requires-direct-turn",
+            "outputSchema cannot be queued or steered; send directly to an idle thread or pass mode: 'restart'.",
+          );
+        }
+      }
+      const modeDetail =
+        input.outputSchema !== undefined && input.freshContext !== true
+          ? `${input.mode}, structured output; may hand off session tools`
+          : input.mode;
       const gate = await requireApproval(
         input.callerThreadId,
         input.posture,
-        `Send message (${input.mode}) to thread "${target.title}"?\n\n${input.message.slice(0, 800)}`,
+        `Send message (${modeDetail}) to thread "${target.title}"?\n\n${input.message.slice(0, 800)}`,
         false,
         signal,
       );
@@ -366,7 +384,8 @@ export function createCodeThreadLifecyclePort(
       if (
         (input.mode === "queue" || input.mode === "steer") &&
         deps.queue !== undefined &&
-        input.freshContext !== true
+        input.freshContext !== true &&
+        input.outputSchema === undefined
       ) {
         const scope = queueScopeOf(target.id);
         const snap = await deps.queue.read(scope);
@@ -388,21 +407,45 @@ export function createCodeThreadLifecyclePort(
         });
       }
 
-      const prompt = await deps.stagePrompt(input.windowId, target.id, promptText);
-      const started = await deps.executeCodeOperation(input.windowId, {
-        kind: "start-provider-turn",
-        operationId: decodeCodeOperationId(deps.uuid()),
-        threadId: target.id,
-        checkoutId: target.checkoutId,
-        sessionId: decodeProviderSessionId(deps.uuid()),
-        prompt,
-        ...(input.freshContext === true ? { freshContext: true } : {}),
-      });
+      let started: CodeOperationResult;
+      try {
+        const prompt = await deps.stagePrompt(input.windowId, target.id, promptText);
+        // Requesting structured output adds `octant_submit_output` to the target
+        // thread's tool catalog. Pass `toolCatalogHandoff: true` when reusing
+        // prior context so immutable-catalog providers (e.g. Codex) perform an
+        // authorized journaled context handoff instead of parking on `tools-changed`.
+        started = await deps.executeCodeOperation(input.windowId, {
+          kind: "start-provider-turn",
+          operationId: decodeCodeOperationId(deps.uuid()),
+          threadId: target.id,
+          checkoutId: target.checkoutId,
+          sessionId: decodeProviderSessionId(deps.uuid()),
+          prompt,
+          ...(input.freshContext === true
+            ? { freshContext: true }
+            : input.outputSchema !== undefined
+              ? { toolCatalogHandoff: true }
+              : {}),
+        });
+      } catch (error) {
+        if (input.outputSchema !== undefined) {
+          deps.structuredOutputs?.clear(String(target.id));
+        }
+        throw error;
+      }
       if (started.kind === "operation-failed") {
+        if (input.outputSchema !== undefined) {
+          deps.structuredOutputs?.clear(String(target.id));
+        }
         // When mode is auto and a turn is already active, fall back to enqueueing
-        // unless freshContext was explicitly requested (queued messages do not carry
-        // fresh-session resets).
-        if (input.mode === "auto" && deps.queue !== undefined && input.freshContext !== true) {
+        // unless freshContext or outputSchema was requested (queued messages do not
+        // carry fresh-session resets or tool-catalog handoffs).
+        if (
+          input.mode === "auto" &&
+          deps.queue !== undefined &&
+          input.freshContext !== true &&
+          input.outputSchema === undefined
+        ) {
           const scope = queueScopeOf(target.id);
           const snap = await deps.queue.read(scope);
           const messageId = decodeQueueMessageId(deps.uuid());
@@ -429,6 +472,9 @@ export function createCodeThreadLifecyclePort(
         mode: input.mode,
         reference: `${String(target.id)}@${String(target.projectId)}`,
         ...(input.freshContext === true ? { freshContext: true } : {}),
+        ...(input.outputSchema !== undefined && input.freshContext !== true
+          ? { toolCatalogHandoff: true }
+          : {}),
       });
     },
 
@@ -539,6 +585,12 @@ export function createCodeThreadLifecyclePort(
       if (input.action === "rename" && input.title === undefined) {
         return fail("invalid-input", "title is required for rename.");
       }
+      if (input.action === "regenerate-title" && deps.regenerateTitle === undefined) {
+        return fail(
+          "regenerate-title-unavailable",
+          "Automatic title regeneration is unavailable on this host.",
+        );
+      }
       const gate = await requireApproval(
         input.callerThreadId,
         input.posture,
@@ -551,11 +603,17 @@ export function createCodeThreadLifecyclePort(
       if (gate !== undefined) return gate;
       if (input.action === "regenerate-title") {
         const nextTitle = await deps.regenerateTitle?.(input.windowId, target.id);
+        if (nextTitle === undefined || nextTitle.trim().length === 0) {
+          return fail(
+            "regenerate-title-unavailable",
+            "Could not regenerate a title for this thread.",
+          );
+        }
         return ok({
           status: "updated",
           action: "regenerate-title",
           reference: `${String(target.id)}@${String(target.projectId)}`,
-          title: nextTitle ?? target.title,
+          title: nextTitle,
         });
       }
       if (input.title === undefined) return fail("invalid-input", "title is required for rename.");

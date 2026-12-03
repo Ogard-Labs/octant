@@ -2465,10 +2465,26 @@ export function startOctantServer(
           : { midTurnMessage: createMidTurnMessageHostPort(input.deliverMidTurnMessage) }),
         projects: createProjectsHostPort({
           windowId: input.windowId,
+          hostId: LOCAL_HOST_ID,
+          uuid: randomUUID,
           bootstrap: (targetWindowId) => projectService.bootstrap(targetWindowId),
           readProject: (projectId) => persistence.readProject(projectId),
           executeProject: (targetWindowId, command) =>
             projectService.executeProject(targetWindowId, command),
+          prepareFolderBinding: async ({
+            windowId: targetWindowId,
+            projectType,
+            path: folderPath,
+          }) => {
+            const canonicalBinding = await projectRootPort.validate(projectType, folderPath);
+            const receipt = bindingReceiptStore.issue({
+              windowId: targetWindowId,
+              projectType,
+              canonicalBinding,
+              now: Date.now(),
+            });
+            return receipt.receiptId;
+          },
           countProjectThreads: (projectId) =>
             persistence
               .readCodeThreads()
