@@ -5,6 +5,7 @@ import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   decodeAutomationCommandResult,
+  decodeWindowId,
   type AutomationCommand,
   type AutomationDefinition,
   type AutomationId,
@@ -18,6 +19,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { AutomationCommandService } from "./automationCommandService";
+import { createRoutineManagementOperations } from "./routineTools";
 import {
   AUTOMATION_BLOCKED,
   AUTOMATION_DEFINITION_AGGREGATE_TYPE,
@@ -756,5 +758,95 @@ describe("automation command service", () => {
     expect(hydrateAutomationProjection({ store, projection: replayed })).toBe("ok");
     expect(replayed.getRun(run.id)?.lifecycle).toBe("cancelled");
     expect(replayed.getRun(run.id)?.cancellationTombstone).toBeDefined();
+  });
+
+  it("executes routine management update, run-now, resume, and delete through real AutomationCommand decoding", async () => {
+    const { service, projection } = createHarness();
+    const id = automationId("9901");
+    const created = service.execute(createCommand(id));
+    expect(created.kind).toBe("automation-created");
+    if (created.kind !== "automation-created") return;
+
+    const offeredRuns: Array<string> = [];
+    let pokes = 0;
+    const management = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: (targetId) => projection.getDefinition(targetId),
+      execute: (command) => service.execute(command),
+      offerRun: ({ run }) => {
+        offeredRuns.push(String(run.id));
+      },
+      pokeScheduler: () => {
+        pokes += 1;
+      },
+      uuid: nextUuid,
+      now: () => Date.parse(now),
+    });
+    const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
+
+    // Updating definition fields together with enabled persists both via update-automation + pause-automation.
+    const updated = await management.update({
+      windowId,
+      routine: created.automation,
+      name: "Renamed Triage",
+      prompt: "Check CI failures and open PRs.",
+      everyMinutes: 15,
+      enabled: false,
+    });
+    expect(updated).toEqual({ status: "updated" });
+    const afterUpdate = projection.getDefinition(id);
+    expect(afterUpdate?.displayName).toBe("Renamed Triage");
+    expect(afterUpdate?.taskPrompt).toBe("Check CI failures and open PRs.");
+    expect(afterUpdate?.trigger).toMatchObject({ kind: "interval", intervalMinutes: 15 });
+    expect(afterUpdate?.lifecycle).toBe("paused");
+    expect(pokes).toBe(1);
+    if (afterUpdate === undefined) throw new Error("expected updated routine");
+
+    // Resume succeeds and enables the routine.
+    expect(await management.resume({ windowId, routine: afterUpdate })).toEqual({
+      status: "resumed",
+    });
+    const afterResume = projection.getDefinition(id);
+    expect(afterResume?.lifecycle).toBe("enabled");
+    if (afterResume === undefined) throw new Error("expected resumed routine");
+
+    // run-now passes expectedVersion + runNowRequestId, starts a run, and refuses an active conflict without fabricating a runId.
+    const started = await management.runNow({ windowId, routine: afterResume });
+    expect(started.status).toBe("started");
+    expect(offeredRuns).toHaveLength(1);
+    if (started.status === "started") {
+      expect(started.runId).toBe(offeredRuns[0]);
+    }
+    const conflict = await management.runNow({ windowId, routine: afterResume });
+    expect(conflict.status).toBe("refused");
+
+    // An invalid update combined with enabled refuses without altering lifecycle.
+    const followUpId = automationId("9902");
+    const followUp = service.execute(
+      createCommand(followUpId, {
+        definition: automationDefinitionDraftFixture({
+          targetPolicy: "same-thread",
+          missedRunPolicy: "run-once",
+          trigger: { kind: "once", scheduledAt: "2026-09-01T10:00:00.000Z" as UtcTimestamp },
+        }),
+      }),
+      { originThreadId: "00000000-0000-4000-8000-000000000079" as never },
+    );
+    expect(followUp.kind).toBe("automation-created");
+    if (followUp.kind !== "automation-created") return;
+    const refusedInvalid = await management.update({
+      windowId,
+      routine: followUp.automation,
+      everyMinutes: 10,
+      enabled: false,
+    });
+    expect(refusedInvalid.status).toBe("refused");
+    expect(projection.getDefinition(followUpId)?.lifecycle).toBe("enabled");
+
+    // Delete archives the routine.
+    expect(await management.deleteRoutine({ windowId, routine: followUp.automation })).toEqual({
+      status: "deleted",
+    });
+    expect(projection.getDefinition(followUpId)?.lifecycle).toBe("archived");
   });
 });

@@ -323,16 +323,117 @@ export function isReservedBuiltinPlatformToolName(name: string): boolean {
   return (BUILTIN_PLATFORM_TOOL_NAMES as ReadonlyArray<string>).includes(name);
 }
 
+function isAsciiDigit(code: number): boolean {
+  return code >= 48 && code <= 57;
+}
+
+function isAsciiWordChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95
+  );
+}
+
+function isAsciiSpace(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13 || code === 12;
+}
+
+function selectorTargetsHtmlOrBody(selector: string): boolean {
+  let pos = 0;
+  while (pos < selector.length) {
+    const htmlIdx = selector.indexOf("html", pos);
+    const bodyIdx = selector.indexOf("body", pos);
+    const matchIdx =
+      htmlIdx === -1 ? bodyIdx : bodyIdx === -1 ? htmlIdx : Math.min(htmlIdx, bodyIdx);
+    if (matchIdx === -1) return false;
+    const before = matchIdx === 0 ? -1 : selector.charCodeAt(matchIdx - 1);
+    const after = matchIdx + 4 >= selector.length ? -1 : selector.charCodeAt(matchIdx + 4);
+    const beforeOk =
+      before === -1 ||
+      (!isAsciiWordChar(before) &&
+        before !== 45 /* - */ &&
+        before !== 46 /* . */ &&
+        before !== 35) /* # */;
+    const afterOk = after === -1 || (!isAsciiWordChar(after) && after !== 45) /* - */;
+    if (beforeOk && afterOk) return true;
+    pos = matchIdx + 4;
+  }
+  return false;
+}
+
+function hasRootFullHeightRule(lower: string): boolean {
+  let lastDelim = 0;
+  let open = -1;
+  let selectorStart = 0;
+  for (let i = 0; i < lower.length; i += 1) {
+    const ch = lower.charCodeAt(i);
+    if (ch === 123 /* { */) {
+      selectorStart = lastDelim;
+      open = i;
+      lastDelim = i + 1;
+    } else if (ch === 125 /* } */) {
+      if (open !== -1) {
+        const selector = lower.slice(selectorStart, open);
+        if (selectorTargetsHtmlOrBody(selector)) {
+          const block = lower.slice(open + 1, i);
+          for (const decl of block.split(";")) {
+            const colon = decl.indexOf(":");
+            if (colon === -1) continue;
+            const prop = decl.slice(0, colon).trim();
+            const val = decl.slice(colon + 1).trim();
+            if (prop === "height" && val.startsWith("100%")) {
+              return true;
+            }
+          }
+        }
+        open = -1;
+      }
+      lastDelim = i + 1;
+    } else if ((ch === 59 /* ; */ || ch === 62) /* > */ && open === -1) {
+      lastDelim = i + 1;
+    }
+  }
+  return false;
+}
+
+function hasViewportHeightUnit(lower: string): boolean {
+  let idx = lower.indexOf("vh");
+  while (idx !== -1) {
+    const after = idx + 2;
+    if (after >= lower.length || !isAsciiWordChar(lower.charCodeAt(after))) {
+      let cursor = idx - 1;
+      if (
+        cursor >= 0 &&
+        (lower[cursor] === "d" || lower[cursor] === "s" || lower[cursor] === "l")
+      ) {
+        cursor -= 1;
+      }
+      while (cursor >= 0 && isAsciiSpace(lower.charCodeAt(cursor))) {
+        cursor -= 1;
+      }
+      if (cursor >= 0 && isAsciiDigit(lower.charCodeAt(cursor))) {
+        return true;
+      }
+    }
+    idx = lower.indexOf("vh", idx + 2);
+  }
+  return false;
+}
+
 /**
- * Checks for common viewport-unit layout traps (`100vh` / `height: 100%` on
- * `html`/`body`) that cause resize loops in auto-sized inline frames.
+ * Checks in linear time for common viewport-unit layout traps (`100vh` /
+ * `height: 100%` on `html`/`body`) that cause resize loops in auto-sized
+ * inline frames.
  */
 export function detectHtmlInlineLayoutIssues(html: string): ReadonlyArray<string> {
+  const lower = html.toLowerCase();
   const issues: string[] = [];
-  if (/(?:^|[>{\s;,])(?:html|body)[^{]*\{[^}]*height\s*:\s*100%/is.test(html)) {
+  if (hasRootFullHeightRule(lower)) {
     issues.push("Avoid height: 100% on html or body; let content determine frame height.");
   }
-  if (/\d+(?:\.\d+)?\s*(?:d|s|l)?vh\b/i.test(html)) {
+  if (hasViewportHeightUnit(lower)) {
     issues.push(
       "Avoid vh units in inline HTML frames; use explicit pixel heights for charts/boxes.",
     );

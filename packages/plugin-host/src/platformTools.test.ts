@@ -9,6 +9,7 @@ import {
   composeBuiltinPlatformToolSet,
   contributedPlatformToolName,
   createContributedPlatformTool,
+  detectHtmlInlineLayoutIssues,
   ENVIRONMENT_TOOL_NAME,
   HTML_VISUAL_TOOL_NAME,
   offerPlatformToolPlugin,
@@ -428,5 +429,23 @@ describe("public platform tool host bridge and built-in plugins", () => {
         inputJson: JSON.stringify({ message: "hi" }),
       }),
     ).toBe(false);
+  });
+
+  it("detects inline HTML height/vh layout traps in linear time without false positives", () => {
+    expect(detectHtmlInlineLayoutIssues("<style>html { height: 100%; }</style>")).toHaveLength(1);
+    expect(
+      detectHtmlInlineLayoutIssues("<style>@media screen { body { height: 100%; } }</style>"),
+    ).toHaveLength(1);
+    expect(detectHtmlInlineLayoutIssues("<style>.card { height: 100dvh; }</style>")).toHaveLength(
+      1,
+    );
+    expect(
+      detectHtmlInlineLayoutIssues(
+        "<style>.body-box { height: 100%; } html { line-height: 100%; } .navheader { height: 240px; }</style>",
+      ),
+    ).toEqual([]);
+    // Pathological inputs from polynomial-regex attacks finish linearly with no match.
+    expect(detectHtmlInlineLayoutIssues(`\thtml{{${"\tbody{{".repeat(10_000)}`)).toEqual([]);
+    expect(detectHtmlInlineLayoutIssues("0".repeat(50_000))).toEqual([]);
   });
 });

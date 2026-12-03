@@ -1,4 +1,5 @@
 import {
+  decodeAutomationCommand,
   decodeAutomationId,
   decodeAutomationRunReportedResult,
   decodeAutomationThreadId,
@@ -8,6 +9,8 @@ import {
   MAX_AUTOMATION_TASK_PROMPT_LENGTH,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
   ROUTINES_TOOL_NAME,
+  type AutomationCommand,
+  type AutomationCommandResult,
   type AutomationDefinition,
   type AutomationId,
   type AutomationRun,
@@ -92,6 +95,199 @@ const HELP = [
 ].join("\n");
 
 export type RoutineManagementOperations = Omit<RoutineManagementPort, "askConfirm">;
+
+export interface RoutineManagementServiceDeps {
+  readonly historyAvailable: () => boolean;
+  readonly getDefinition: (id: AutomationId) => AutomationDefinition | undefined;
+  readonly execute: (command: AutomationCommand) => AutomationCommandResult;
+  readonly offerRun: (input: {
+    readonly definition: AutomationDefinition;
+    readonly run: AutomationRun;
+    readonly confirmedByWindowId: WindowId;
+  }) => void;
+  readonly pokeScheduler: () => void;
+  readonly uuid: () => string;
+  readonly now?: () => number;
+}
+
+/**
+ * Production command adapter backing `octant_routines` `update`, `resume`,
+ * `delete`, and `run-now` through the authoritative `AutomationCommandService`.
+ */
+export function createRoutineManagementOperations(
+  deps: RoutineManagementServiceDeps,
+): RoutineManagementOperations {
+  const unavailable = {
+    status: "refused" as const,
+    message: "Automation history could not be loaded, so Automations cannot change.",
+  };
+  const now = deps.now ?? Date.now;
+  const principalOf = (windowId: WindowId) => ({
+    kind: "local-window" as const,
+    windowId: String(windowId),
+    capabilityGeneration: 0,
+  });
+
+  return {
+    update: async ({ windowId, routine, name, prompt, enabled, everyMinutes }) => {
+      if (!deps.historyAvailable()) return unavailable;
+      const principal = principalOf(windowId);
+      let current = deps.getDefinition(routine.id) ?? routine;
+      const hasDefinitionChange =
+        name !== undefined || prompt !== undefined || everyMinutes !== undefined;
+      let updateCommand: AutomationCommand | undefined;
+      if (hasDefinitionChange) {
+        const nextTrigger =
+          everyMinutes !== undefined
+            ? {
+                kind: "interval" as const,
+                anchorAt: new Date(now() + everyMinutes * 60_000).toISOString(),
+                intervalMinutes: everyMinutes,
+              }
+            : current.trigger;
+        try {
+          updateCommand = decodeAutomationCommand({
+            kind: "update-automation",
+            automationId: current.id,
+            expectedVersion: current.version,
+            principal,
+            origin: { kind: "interactive" },
+            definition: {
+              displayName: name ?? current.displayName,
+              taskPrompt: prompt ?? current.taskPrompt,
+              hostId: current.hostId,
+              mode: current.mode,
+              projectId: current.projectId,
+              projectVersion: current.projectVersion,
+              binding: current.binding,
+              executionProfile: current.executionProfile,
+              authorityProfile: current.authorityProfile,
+              deliveryTarget: current.deliveryTarget,
+              trigger: nextTrigger,
+              missedRunPolicy: current.missedRunPolicy,
+              targetPolicy: current.targetPolicy,
+              ...(current.projectLevel === undefined ? {} : { projectLevel: current.projectLevel }),
+              ...(current.runLevel === undefined ? {} : { runLevel: current.runLevel }),
+              ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
+            },
+          });
+        } catch (error) {
+          return {
+            status: "refused",
+            message:
+              error instanceof Error
+                ? error.message
+                : "The requested routine update is not valid for this routine.",
+          };
+        }
+      }
+      // Apply and validate the definition update before any lifecycle change so
+      // an invalid or refused update never leaves the routine paused or resumed.
+      if (updateCommand !== undefined) {
+        const updateRes = deps.execute(updateCommand);
+        if (updateRes.kind === "automation-command-failed") {
+          return { status: "refused", message: updateRes.message };
+        }
+        if (updateRes.kind === "automation-updated") {
+          current = updateRes.automation;
+        } else {
+          current = deps.getDefinition(routine.id) ?? current;
+        }
+      }
+      if (enabled !== undefined) {
+        const kind = enabled ? "resume-automation" : "pause-automation";
+        const lifecycleRes = deps.execute(
+          decodeAutomationCommand({
+            kind,
+            automationId: current.id,
+            expectedVersion: current.version,
+            principal,
+            origin: { kind: "interactive" },
+          }),
+        );
+        if (lifecycleRes.kind === "automation-command-failed") {
+          return { status: "refused", message: lifecycleRes.message };
+        }
+      }
+      deps.pokeScheduler();
+      return { status: "updated" };
+    },
+    resume: async ({ windowId, routine }) => {
+      if (!deps.historyAvailable()) return unavailable;
+      const current = deps.getDefinition(routine.id) ?? routine;
+      const res = deps.execute(
+        decodeAutomationCommand({
+          kind: "resume-automation",
+          automationId: current.id,
+          expectedVersion: current.version,
+          principal: principalOf(windowId),
+          origin: { kind: "interactive" },
+        }),
+      );
+      if (res.kind === "automation-command-failed") {
+        return { status: "refused", message: res.message };
+      }
+      deps.pokeScheduler();
+      return { status: "resumed" };
+    },
+    deleteRoutine: async ({ windowId, routine }) => {
+      if (!deps.historyAvailable()) return unavailable;
+      const current = deps.getDefinition(routine.id) ?? routine;
+      const res = deps.execute(
+        decodeAutomationCommand({
+          kind: "archive-automation",
+          automationId: current.id,
+          expectedVersion: current.version,
+          principal: principalOf(windowId),
+          origin: { kind: "interactive" },
+        }),
+      );
+      if (res.kind === "automation-command-failed") {
+        return { status: "refused", message: res.message };
+      }
+      deps.pokeScheduler();
+      return { status: "deleted" };
+    },
+    runNow: async ({ windowId, routine }) => {
+      if (!deps.historyAvailable()) return unavailable;
+      const current = deps.getDefinition(routine.id) ?? routine;
+      const res = deps.execute(
+        decodeAutomationCommand({
+          kind: "run-now-automation",
+          automationId: current.id,
+          expectedVersion: current.version,
+          runNowRequestId: deps.uuid(),
+          principal: principalOf(windowId),
+          origin: { kind: "interactive" },
+        }),
+      );
+      if (res.kind === "automation-command-failed") {
+        return { status: "refused", message: res.message };
+      }
+      if (res.kind === "automation-run-active-conflict") {
+        return {
+          status: "refused",
+          message: `Another run (${String(res.runId)}) is already ${res.lifecycle}.`,
+        };
+      }
+      if (res.kind !== "automation-run-accepted") {
+        return { status: "refused", message: "The routine run could not be started." };
+      }
+      const latest = deps.getDefinition(current.id) ?? current;
+      deps.offerRun({
+        definition: latest,
+        run: res.run,
+        confirmedByWindowId: windowId,
+      });
+      deps.pokeScheduler();
+      return {
+        status: "started",
+        runId: String(res.run.id),
+        ...(res.run.threadId === undefined ? {} : { threadId: String(res.run.threadId) }),
+      };
+    },
+  };
+}
 
 export interface RoutineManagementPort {
   readonly update: (input: {
@@ -497,7 +693,7 @@ export function createRoutineTools(input: {
           const updated = await management.update({
             windowId: input.windowId,
             routine,
-            ...(updateFields ?? {}),
+            ...updateFields,
             ...(signal === undefined ? {} : { signal }),
           });
           return updated.status === "updated"
