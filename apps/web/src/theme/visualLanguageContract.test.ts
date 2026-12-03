@@ -304,7 +304,7 @@ describe("the public-block visual language", () => {
     expect(leftovers).toEqual([]);
   });
 
-  it("draws the stage as one sheet 2px inside the window's top edge and 4px inside its right and bottom edges, and draws no line or fill round the sidebar", () => {
+  it("draws the stage as one sheet 2px inside the window's top edge and 4px inside its right and bottom edges, with no fill round the sidebar and one hairline between the rail and the list", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8")
       .replace(/\s+/g, " ")
       .replace(/inset\( /g, "inset(");
@@ -416,11 +416,19 @@ describe("the public-block visual language", () => {
       /\.dock-tile\[data-dock-tile-edge="top"\]::after \{\s*border-top: 0;/,
     );
     expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:[^;]*--octant-pane-line/);
-    // The rail and the list stand on the ground: no fill, no line, no gap under
-    // them, in either state.
+    // The rail and the list stand on the ground: no fill and no gap under them,
+    // in either state. One hairline parts them while the list stands beside the
+    // rail, from under the window row to the window's foot, in the sheet's own
+    // line colour; hidden, the sheet's outline is the line and none is drawn.
     expect(shell).not.toContain(".shell-frame::before {");
-    expect(shell).not.toContain(".sidebar-rail::after");
     expect(shell).not.toContain(".shell-frame > .sidebar::before");
+    const divider = inFrame(".shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after");
+    expect(divider).toMatch(/top:\s*var\(--oct-window-row-h\)/);
+    expect(divider).toMatch(/right:\s*0/);
+    expect(divider).toMatch(/bottom:\s*0/);
+    expect(divider).toMatch(/width:\s*1px/);
+    expect(divider).toMatch(/background:\s*var\(--octant-pane-line\)/);
+    expect(shell.match(/\.sidebar-rail::after/g)).toHaveLength(1);
     const sidebar = inFrame(".shell-frame > .sidebar");
     expect(sidebar).toMatch(/border-right:\s*0/);
     expect(sidebar).not.toMatch(/background|margin|padding|box-shadow/);

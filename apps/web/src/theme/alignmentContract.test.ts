@@ -375,10 +375,12 @@ describe("the shell's edges and gaps", () => {
   it("seats a rail badge on its face's top-right corner, ringed in the ground", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
     expect(badge).toContain("top: -4px;");
-    expect(badge).toContain("right: -4px;");
+    expect(badge).toContain("right: -3px;");
     expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-ground-opaque, var(--oct-bg));");
-    // The ring ends on the rail's own edge (6 + 32 + 4 + 2), so nothing clips it.
-    expect(6 + 32 + 4 + 2).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
+    // The ring ends where the hairline between the rail and the list starts, one
+    // pixel inside the rail's edge (6 + 32 + 3 + 2 + 1), so it neither clips nor
+    // paints over that line.
+    expect(6 + 32 + 3 + 2 + 1).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
 
   it("draws a rail glyph at its own 20px in the 32px face, and a mode's at 16px in the tray", () => {

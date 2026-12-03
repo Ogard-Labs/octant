@@ -1118,8 +1118,12 @@ row is written as the sum of the other two.
 **The ground.** It is painted once, on the shell (`--octant-window-surface`: the
 ground colour, or under Glass the Glass ground: the coat with the ground's share
 of the veil, [Translucency](#translucency)). The rail and the list are read straight
-on it, with no fill, line or gap drawn round them or between them, and both run to
-the window's bottom edge. Where a picture runs under the list, the ground keeps
+on it, with no fill or gap drawn round them or between them, and both run to
+the window's bottom edge. One hairline in the pane line's colour stands between
+them while the list is shown, from under the window row to the window's bottom
+edge; without it the two read as one column (maintainer request, 2026-12-03).
+While the list is hidden the sheet's outline stands at the rail's edge and is
+the line. Where a picture runs under the list, the ground keeps
 94% of its own colour over it (`--octant-sidebar-keep`; all of it under reduced
 transparency and increased contrast).
 
@@ -1279,7 +1283,8 @@ list (maintainer request, 2026-12-03). A divider is a 16px rule centred in an 8p
 it on the same grid. The current face takes
 `--oct-wash-selected`, the pointed-at face `--oct-wash-hover`, no border.
 A control whose menu is open keeps `--oct-wash-selected`. A count is a 16px badge
-at the face's top right with a 2px ring of the ground round it. The mode tray a
+at the face's top right with a 2px ring of the ground round it, which ends where
+the hairline between the rail and the list starts. The mode tray a
 hidden sidebar adds stands on end: two 24px segments 2px apart inside 2px, with
 16px glyphs (ink 6%, the mode that is on ink 12%, as the sidebar's). The foot is
 one 26px usage ring per

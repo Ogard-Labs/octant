@@ -734,15 +734,16 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* A count is a small filled badge on the face's top-right corner, covering the
    glyph's shoulder as a Dock badge does. As a plain numeral there, two digits
    were drawn across the glyph's own strokes ("32" over the Inbox tray,
-   maintainer request, 2026-11-30). It hangs 4px past the face and grows inward,
-   and a ring of the ground parts it from the glyph, so the ring ends on the
-   rail's edge whatever the count is. The fill is the destination's hue in the
+   maintainer request, 2026-11-30). It hangs 3px past the face and grows inward,
+   and a ring of the ground parts it from the glyph, so the ring ends a pixel
+   inside the rail's edge, where the line between the rail and the list starts,
+   whatever the count is. The fill is the destination's hue in the
    colour style and the ink in Mono; the digits take the ground's colour, which
    reads on both. */
 .sidebar-rail__badge {
   position: absolute;
   top: -4px;
-  right: -4px;
+  right: -3px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -2811,6 +2812,26 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      own outline. */
   .shell-frame > .sidebar {
     border-right: 0;
+  }
+
+  /* One hairline parts the rail from the list while the list stands beside it,
+     from under the window row to the window's bottom edge, in the sheet's own
+     line colour. Without it the rail and the list read as one column of marks
+     and words (maintainer request, 2026-12-03). Hidden, the sheet's outline
+     stands at the rail's edge and is the line, so none is drawn twice. */
+  .shell-frame > .sidebar-rail {
+    position: relative;
+  }
+
+  .shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after {
+    position: absolute;
+    top: var(--oct-window-row-h);
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--octant-pane-line);
+    content: "";
+    pointer-events: none;
   }
 
   /* The stage stands on the outline's own box and clips to its inside, so no
