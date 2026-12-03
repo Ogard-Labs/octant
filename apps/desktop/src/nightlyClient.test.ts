@@ -389,7 +389,9 @@ it("centres the window again when its bounds are reset", async () => {
   f.window.maximized = true;
   await invoke(DESKTOP_IPC_CHANNELS.resetBounds, f.event);
   expect(f.window.maximized).toBe(false);
-  expect(f.window.bounds).toEqual({ x: 280, y: 150, width: 1440, height: 900 });
+  // The fixture's display is 2000 by 1200: a reset window takes 80% of its width and 85% of its
+  // height, as a first window does.
+  expect(f.window.bounds).toEqual({ x: 200, y: 90, width: 1600, height: 1020 });
 });
 
 it("registers no Linux window while its renderers would run without Chromium's sandbox", async () => {
