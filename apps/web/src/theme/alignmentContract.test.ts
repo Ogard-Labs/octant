@@ -561,6 +561,22 @@ describe("the shell's edges and gaps", () => {
     expect(rule(surface, ".new-thread-foot__home")).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(rule(surface, ".new-thread-foot")).not.toMatch(/overflow:/);
   });
+
+  it("ends New thread's foot line with Home on a column too narrow for the counts to fit half of it", () => {
+    // On a 390px phone the column is about 350px, and the middle column left
+    // the counts half the line: "2 threads need you · 1 working" was cut to
+    // "2 threads need you · 1…" while the line's right third stayed empty.
+    // The column is the container, so two panes side by side ask their own
+    // width, and the width is in em so the step follows the window's text size.
+    expect(rule(surface, ".welcome")).toMatch(/container:\s*new-thread \/ inline-size/);
+    const from = surface.indexOf("\n@container new-thread (");
+    expect(from, "the foot line has a narrow-column rule").toBeGreaterThanOrEqual(0);
+    const narrow = surface.slice(from, surface.indexOf("\n}", from));
+    expect(narrow).toMatch(/^\n@container new-thread \(width < [\d.]+em\) \{/);
+    expect(narrow).toMatch(
+      /\.new-thread-foot \{\s*grid-template-columns:\s*minmax\(0, 1fr\) auto;/,
+    );
+  });
   it("stands an Inbox card's rows, group heads and notes on the 16px its label and filters stand on", () => {
     // The card's body takes 8px and each row 8px more; a row at 12px put its
     // glyph and text 4px right of the label above it.

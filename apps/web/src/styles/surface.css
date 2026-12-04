@@ -595,6 +595,7 @@
    would still move whenever the window or the foot line changed. */
 .welcome {
   --oct-welcome-top: max(min(8vh, 64px), 30vh - 48px);
+  container: new-thread / inline-size;
   display: flex;
   width: min(100% - var(--oct-thread-gutter), var(--oct-composer-width));
   min-width: 0;
@@ -644,10 +645,16 @@
 
 /* New thread's foot line: what needs the person, what is working, and Home.
    One height whatever it says, at the column's foot, so a count that comes or
-   goes moves nothing above it. Home holds the middle column and the counts
-   grow leftward from it: centred as one run of text, Home moved about 100px
-   right when the window's first counts arrived, and again whenever a thread
-   started or stopped working. */
+   goes moves nothing above it. Home is placed by the column's width alone and
+   the counts end against it, so a count that changes never moves Home:
+   centred as one run of text, Home moved about 100px right when the window's
+   first counts arrived, and again whenever a thread started or stopped
+   working. Where two-digit counts of both kinds (211px at the default text
+   size, Home 46px) fit in half the line, Home holds the middle. On a narrower
+   column (a phone's 350px, or two panes side by side) half the line cut
+   "2 threads need you · 1 working" to "2 threads need you · 1…" and left the
+   right third empty, so there Home ends the line and the counts take the
+   rest. The step is in the column's em, so it follows the window's text size. */
 .new-thread-foot {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -657,6 +664,12 @@
   font-size: var(--oct-text-xs);
   line-height: var(--oct-composer-cell);
   white-space: nowrap;
+}
+
+@container new-thread (width < 34em) {
+  .new-thread-foot {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 
 .new-thread-foot__counts {
