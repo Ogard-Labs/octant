@@ -398,7 +398,7 @@ describe("the public-block visual language", () => {
     // in light, where the sheet is near white and needs the firmer edge; the
     // strong border under increased contrast.
     expect(shell).toMatch(
-      /--octant-pane-line: color-mix\( in oklab, var\(--octant-text-primary\) calc\( var\(--octant-pane-line-ink, var\(--octant-sheet-edge-ink\)\) \* var\(--oct-contrast-scale, 1\) \), var\(--octant-pane-line-under, var\(--octant-panel-opaque\)\) \);/,
+      /--octant-pane-line: color-mix\( in oklab, var\(--octant-text-strong\) calc\( var\(--octant-pane-line-ink, var\(--octant-sheet-edge-ink\)\) \* var\(--oct-contrast-scale, 1\) \), var\(--octant-pane-line-under, var\(--octant-panel-opaque\)\) \);/,
     );
     expect(panel('html[data-octant-theme-mode="light"] .shell.shell-frame')).toMatch(
       /--octant-sheet-edge-ink:\s*14%/,
@@ -705,7 +705,7 @@ describe("the public-block visual language", () => {
     // and shorter, so the box sits on the page rather than hovering over it.
     expect(system).toMatch(/--oct-shadow-rest:\s*0 2px 12px -6px rgb\(0 0 0 \/ 30%\);/);
     expect(system).toMatch(
-      /--oct-shadow-rest:\s*0 2px 12px -6px color-mix\(in srgb, var\(--octant-text-primary\) 7%, transparent\);/,
+      /--oct-shadow-rest:\s*0 2px 12px -6px color-mix\(in srgb, var\(--octant-text-strong\) 7%, transparent\);/,
     );
     // A carded composer's box is the surface inside it: the frame draws no
     // second line around it.
@@ -790,7 +790,7 @@ describe("the public-block visual language", () => {
     const family =
       ":is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout)";
     expect(flat).toContain(
-      `html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent:not(.shell--app-backdrop) ${family} { background: color-mix( in srgb, color-mix(in srgb, var(--octant-text-primary) 7%, var(--octant-workspace)) 50%, transparent ); }`,
+      `html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent:not(.shell--app-backdrop) ${family} { background: color-mix( in srgb, color-mix(in srgb, var(--octant-text-strong) 7%, var(--octant-workspace)) 50%, transparent ); --oct-fg-2: var(--octant-text-primary); --octant-text-muted: var(--octant-text-primary); --oct-meta: var(--octant-text-primary); }`,
     );
     // Reduced transparency and increased contrast make the whole family,
     // notices included, the opaque float with the strong edge, like every
@@ -917,12 +917,12 @@ describe("the public-block visual language", () => {
     const send =
       /\.composer-field__actions button\[data-variant="default"\]\s*\{([^}]*)\}/.exec(css)?.[1] ??
       "";
-    expect(send).toMatch(/background:\s*var\(--octant-text-primary\)/);
+    expect(send).toMatch(/background:\s*var\(--octant-text-strong\)/);
     expect(send).toMatch(/color:\s*var\(--octant-workspace\)/);
     // Nothing to send: a quiet ink-8% disc with a secondary-ink arrow, which
     // reads as "not yet" and not as a broken control.
     expect(css).toMatch(
-      /\.composer-field__actions button\[data-variant="default"\]:disabled\s*\{[^}]*background:\s*color-mix\(in oklab, var\(--octant-text-primary\) 8%, transparent\);[^}]*color:\s*var\(--octant-text-secondary\);[^}]*opacity:\s*1/,
+      /\.composer-field__actions button\[data-variant="default"\]:disabled\s*\{[^}]*background:\s*color-mix\(in oklab, var\(--octant-text-strong\) 8%, transparent\);[^}]*color:\s*var\(--octant-text-secondary\);[^}]*opacity:\s*1/,
     );
     const grown =
       /\.thread-composer__surface\[data-shape="box"\] \.composer-field\s*\{([^}]*)\}/.exec(
@@ -1477,7 +1477,7 @@ describe("the public-block visual language", () => {
         expect(toneRule(index + 1)?.body).toContain(`var(--octant-palette-${hue},`);
         const shaded = toneRule(index + 8)?.body ?? "";
         expect(shaded).toContain(`var(--octant-palette-${hue},`);
-        expect(shaded).toContain("var(--octant-text-primary)");
+        expect(shaded).toContain("var(--octant-text-strong)");
       });
       expect(toneRule(15)).toBeUndefined();
       expect(css).not.toMatch(/data-tone[^{]*\{[^}]*--octant-palette-red/);
@@ -1503,7 +1503,7 @@ describe("the public-block visual language", () => {
 
       // A segment with no tone takes the neutral fill: ink over the panel.
       expect(neutral?.body).toMatch(
-        /--context-window-tone:\s*color-mix\(\s*in oklab,\s*var\(--octant-text-primary\)[^;]*var\(--octant-floating\)\s*\)/,
+        /--context-window-tone:\s*color-mix\(\s*in oklab,\s*var\(--octant-text-strong\)[^;]*var\(--octant-floating\)\s*\)/,
       );
       expect(neutral?.body).not.toContain("--octant-palette-");
       // Free space is the empty track, drawn as the track.
@@ -1612,7 +1612,7 @@ describe("the public-block visual language", () => {
         const grab = (name: string) =>
           new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, "i").exec(sheet)?.[1] ?? "";
         const floating = rgb(grab("--octant-floating"));
-        const ink = rgb(grab("--octant-text-primary"));
+        const ink = rgb(grab("--octant-text-strong"));
         const tones = new Map<number, [number, number, number]>();
         hues.forEach((hue, index) => {
           const base = rgb(grab(`--octant-palette-${hue}`));
@@ -2203,7 +2203,7 @@ describe("shared recipes against the global stylesheets", () => {
     // rule strips the outline there. A field and the combobox share one rule.
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     expect(system).toMatch(
-      /\[data-slot="input"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="textarea"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="combobox-input-group"\]:focus-within\s*\{\s*border-color: color-mix\(in srgb, var\(--octant-text-primary\) 30%, transparent\);/,
+      /\[data-slot="input"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="textarea"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="combobox-input-group"\]:focus-within\s*\{\s*border-color: color-mix\(in srgb, var\(--octant-text-strong\) 30%, transparent\);/,
     );
   });
 

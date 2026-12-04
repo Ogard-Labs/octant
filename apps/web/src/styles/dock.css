@@ -480,9 +480,9 @@
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .dock-card__action:hover,
 .dock-card__action:focus-visible {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 .dock-card__action:active:not(:has(:is(button, a, [role="button"]):active)) {
@@ -1910,7 +1910,7 @@
 .octant-dialog__title,
 .octant-confirmation__title {
   margin: 0;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
   line-height: 1.35;

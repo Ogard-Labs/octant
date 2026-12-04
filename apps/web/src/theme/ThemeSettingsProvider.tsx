@@ -54,9 +54,11 @@ const VARIABLE_ALIASES: Readonly<Record<string, ReadonlyArray<string>>> = {
 // Roles the stylesheet repoints at their `-high-contrast` values under
 // `data-octant-increased-contrast`; an inline colour would outrank that rule.
 const HIGH_CONTRAST_TEXT_ROLES: ReadonlySet<string> = new Set([
+  "text-strong",
   "text-primary",
   "text-secondary",
   "text-muted",
+  "text-faint",
 ]);
 
 /**

@@ -764,6 +764,9 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       data-open={
         props.openThreadIds?.some((candidate) => candidate === rowId) === true ? "true" : undefined
       }
+      data-idle={
+        activity === "idle" && rowState.state === undefined && !rowState.unread ? "true" : undefined
+      }
       data-follow-up={
         props.thread.followUp === undefined ? undefined : props.thread.followUp ? "true" : "false"
       }

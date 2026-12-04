@@ -1430,7 +1430,7 @@ describe("SettingsView", () => {
     );
     // A section card is a 2% wash of ink over the sheet, not a mix into the page.
     expect(styles).toMatch(
-      /\.shell--material-translucent \.settings-view \{ --oct-settings-card-fill: color-mix\(in srgb, var\(--octant-text-primary\) 2%, transparent\); \}/,
+      /\.shell--material-translucent \.settings-view \{ --oct-settings-card-fill: color-mix\(in srgb, var\(--octant-text-strong\) 2%, transparent\); \}/,
     );
   });
 

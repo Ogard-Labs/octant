@@ -64,25 +64,28 @@
      where the surface crosses something lighter. A card and a popup drew
      the theme's one floating colour, a hair off the page, and both read as
      flat outlines. */
-  --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-primary));
-  --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-primary));
+  --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-strong));
+  --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-strong));
   /* Frost, the tone of a frosted pane on window Glass (a start screen's
      cards): a further step up from the float, so the pane reads as lit glass
      while it keeps well under half of its own colour. At the float's own tone
      and that share a card fell back to the colour of the pane under it. */
-  --octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-primary));
+  --octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-strong));
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
   /* What sits on a floating surface steps up from that surface: the page's
      own control fills are darker than a lifted menu, so a pointed-at row
      showed as a dent or not at all. */
-  --octant-float-control: color-mix(in oklab, var(--octant-float) 94%, var(--octant-text-primary));
-  --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-primary));
-  --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-primary));
-  --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-primary));
-  --octant-text-primary: #f5f5f7;
-  --octant-text-secondary: #bcbcc2;
-  --octant-text-muted: #a8a8ad;
+  --octant-float-control: color-mix(in oklab, var(--octant-float) 94%, var(--octant-text-strong));
+  --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-strong));
+  --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-strong));
+  --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
+  --octant-float-meta: var(--octant-text-primary);
+  --octant-text-strong: #dcdcde;
+  --octant-text-primary: #b8b8ba;
+  --octant-text-secondary: #9c9c9f;
+  --octant-text-muted: #858587;
+  --octant-text-faint: #666668;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
   --octant-text-muted-high-contrast: #c2c2c7;
@@ -199,9 +202,11 @@ html[data-octant-theme-mode="light"] {
   --octant-border-subtle: #e0e0de;
   --octant-border-strong: #bdbdbb;
   --octant-divider-strong: #6f6f6d;
-  --octant-text-primary: #141414;
-  --octant-text-secondary: #45454a;
-  --octant-text-muted: #666666;
+  --octant-text-strong: #1f1f21;
+  --octant-text-primary: #4a4a4e;
+  --octant-text-secondary: #646468;
+  --octant-text-muted: #737377;
+  --octant-text-faint: #a0a0a4;
   --octant-primary-foreground: #ffffff;
   --octant-focus-ring: #1f6f96;
   --octant-focus: #1f6f96;
@@ -239,6 +244,7 @@ html[data-octant-theme-mode="light"] {
   --octant-float-hover: var(--octant-control-hover);
   --octant-float-pressed: var(--octant-control-pressed);
   --octant-float-line: var(--octant-border);
+  --octant-float-meta: var(--octant-text-muted);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;
@@ -249,7 +255,7 @@ html[data-octant-theme-mode="light"] {
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 78%, transparent);
   --octant-float-blur: blur(40px) saturate(180%) contrast(0.5) brightness(1.5);
   /* The theme's own ink, so a tinted preset's tray is not a bluish grey. */
-  --octant-well: color-mix(in srgb, var(--octant-text-primary) 5%, transparent);
+  --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
   --octant-shadow-pop:
     var(--octant-float-rim), 0 0 0 1px rgb(16 24 40 / 10%), 0 16px 40px -14px rgb(16 24 40 / 28%);
@@ -1591,6 +1597,8 @@ html[data-octant-native-host="true"]
 /* Also carries `oct-nav-name`, which owns the size, weight and leading; this
    rule gives it its share of the row and truncates it. */
 .workspace-pane__title {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
   flex: 0 8 auto;
   min-width: 0;
   overflow: hidden;
@@ -2527,9 +2535,11 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
 }
 
 :root[data-octant-increased-contrast="true"] {
+  --octant-text-strong: var(--octant-text-primary-high-contrast);
   --octant-text-primary: var(--octant-text-primary-high-contrast);
   --octant-text-secondary: var(--octant-text-secondary-high-contrast);
   --octant-text-muted: var(--octant-text-muted-high-contrast);
+  --octant-text-faint: var(--octant-text-muted-high-contrast);
 }
 
 html[data-octant-increased-contrast="true"] .workspace-pane__header {
@@ -3086,9 +3096,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .composer-model-picker__row:hover,
 .composer-model-picker__row:focus-within {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 .composer-model-picker__row:active:not(:has(:is(button, a, [role="button"]):active)) {
@@ -4508,9 +4518,9 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--oct-wash-pressed);
 }
 
-/* The open tab is clearly filled, in the primary ink, with no tinted ring. */
+/* The open tab is clearly filled, in the strong ink, with no tinted ring. */
 .content-tab:has([role="tab"][aria-selected="true"]) {
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   background: var(--oct-fill-1);
 }
 .content-tab > .content-tab__select {

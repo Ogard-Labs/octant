@@ -67,7 +67,7 @@
   --octant-panel-opaque: color-mix(
     in srgb,
     var(--octant-sheet-surface) var(--octant-panel-keep, 98%),
-    var(--octant-text-primary)
+    var(--octant-text-strong)
   );
   --octant-panel-surface: var(--octant-panel-opaque);
   /* The sheet's own colour, opaque in every material: the page an application
@@ -78,7 +78,7 @@
   --octant-sheet-page: color-mix(
     in srgb,
     var(--octant-workspace) var(--octant-panel-keep, 98%),
-    var(--octant-text-primary)
+    var(--octant-text-strong)
   );
   --octant-stage-page: var(--octant-app-background);
   /* A surface that holds running text (the thread's reading veil, the sidebar's
@@ -131,7 +131,7 @@ html[data-octant-theme-mode="light"] .shell {
   --octant-ground-opaque: color-mix(
     in srgb,
     var(--octant-sidebar-opaque) 97%,
-    var(--octant-text-primary)
+    var(--octant-text-strong)
   );
   --octant-panel-keep: 99.5%;
 }
@@ -179,7 +179,7 @@ html[data-octant-theme-mode="light"] .shell {
      (surface.css). Half of the denser ground would draw every picture fainter;
      a page's veil is the ground itself (below). */
   --octant-veil-surface: var(--octant-workspace-translucent);
-  --octant-card: color-mix(in srgb, var(--octant-text-primary) 4%, transparent);
+  --octant-card: color-mix(in srgb, var(--octant-text-strong) 4%, transparent);
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
   /* A frosted pane on the glass: the frost tone at a share of the level's own
@@ -259,7 +259,7 @@ html[data-octant-desktop-window="true"]:not(
   .shell.shell--app-backdrop.shell--material-translucent {
   --octant-card: color-mix(
     in srgb,
-    color-mix(in srgb, var(--octant-text-primary) 4%, var(--octant-workspace)) 94%,
+    color-mix(in srgb, var(--octant-text-strong) 4%, var(--octant-workspace)) 94%,
     transparent
   );
   --card: var(--octant-card);
@@ -1758,11 +1758,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    ink wash, the row the workspace is showing gets the selection fill and a
    hairline edge, the two states the thread tab strip draws. This row is the
    only place that answers "which thread am I in" now that the thread carries
-   no identity header of its own. The weight stays at 400 so the list keeps
-   one weight; the fill and the primary ink are what say "you are here".
-   The fill is a neutral wash of the ink, as on the rail: the selection role
-   carries the theme's hue, and on a tinted preset (Onyx) the open row read as
-   a green slab, louder than anything else in the list. */
+   no identity header of its own. Its title alone takes the strong ink at
+   medium weight, with the fill: the list reads in 400, so the one name in 500
+   is where you are. The fill is a neutral wash of the ink, as on the rail:
+   the selection role carries the theme's hue, and on a tinted preset (Onyx)
+   the open row read as a green slab, louder than anything else in the list. */
 .sidebar-navigation__thread[aria-current="page"] {
   color: var(--oct-fg);
   background: var(--oct-wash-selected);
@@ -1777,24 +1777,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* A window can show several threads at once, and exactly one marked row
    misstates that. Every open thread takes the darker ink; only the focused
-   one also takes the fill and the weight, so "open" and "the one I am in"
-   stay two readable states rather than one. */
+   one also takes the fill and the strong title, so "open" and "the one I am
+   in" stay two readable states rather than one. */
 .sidebar-navigation__thread[data-open="true"] {
   color: var(--oct-fg);
-}
-
-.sidebar-navigation__thread[data-open="true"]::before {
-  position: absolute;
-  left: 0;
-  width: 2px;
-  height: 14px;
-  border-radius: 0 1px 1px 0;
-  background: var(--oct-fg-soft);
-  content: "";
-}
-
-.sidebar-navigation__thread[aria-current="page"]::before {
-  background: var(--oct-fg);
 }
 
 html[data-octant-density="compact"] .sidebar-navigation__thread {
@@ -2136,10 +2122,20 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   /* Whole-pixel lines, so a row is a whole number of pixels tall. */
   line-height: var(--thread-line-title);
   color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A thread with nothing to report (not running, waiting or ready for review)
+   reads one step down, so the rows that want a look stand out of the list. */
+.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title {
+  color: var(--oct-fg-2);
+}
+
+.sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 .sidebar-navigation__thread-unread {
@@ -2566,7 +2562,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     --octant-sheet-edge-ink: 9%;
     --octant-pane-line: color-mix(
       in oklab,
-      var(--octant-text-primary)
+      var(--octant-text-strong)
         calc(
           var(--octant-pane-line-ink, var(--octant-sheet-edge-ink)) * var(--oct-contrast-scale, 1)
         ),
@@ -3467,9 +3463,9 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
    pointer, and lifts its meta the same way (see `.oct-menu-option`); a chosen
    Project is only the check at its end. */
 .composer-folder-selector__option[data-active="true"] {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 
@@ -4468,8 +4464,8 @@ form > .work-composer-adapter__attachments {
     ),
     linear-gradient(
       135deg,
-      color-mix(in oklab, var(--octant-text-primary) 6%, transparent),
-      color-mix(in oklab, var(--octant-text-primary) 2%, transparent)
+      color-mix(in oklab, var(--octant-text-strong) 6%, transparent),
+      color-mix(in oklab, var(--octant-text-strong) 2%, transparent)
     );
 }
 

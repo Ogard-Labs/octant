@@ -104,7 +104,7 @@ describe("window glass", () => {
     // white in light, where nothing is lighter.
     const root = read("styles.css");
     expect(root).toContain(
-      "--octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-primary));",
+      "--octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-strong));",
     );
     expect(root).toContain("--octant-frost-tone: var(--octant-floating);");
     // Only under Glass, and never for reduced transparency or increased
@@ -145,7 +145,7 @@ describe("window glass", () => {
     );
     expect(grounds).toEqual([
       "color-mix( in srgb, var(--octant-workspace) 80%, var(--octant-sidebar-opaque) )",
-      "color-mix( in srgb, var(--octant-sidebar-opaque) 97%, var(--octant-text-primary) )",
+      "color-mix( in srgb, var(--octant-sidebar-opaque) 97%, var(--octant-text-strong) )",
     ]);
     const mix = (a: string, share: number, b: string) =>
       [1, 3, 5].map((at) =>
@@ -163,13 +163,13 @@ describe("window glass", () => {
         const ground =
           mode === "dark"
             ? mix(role("workspace"), 0.8, role("sidebar"))
-            : mix(role("sidebar"), 0.97, role("text-primary"));
-        const sheet = mix(role("workspace"), mode === "dark" ? 0.98 : 0.995, role("text-primary"));
+            : mix(role("sidebar"), 0.97, role("text-strong"));
+        const sheet = mix(role("workspace"), mode === "dark" ? 0.98 : 0.995, role("text-strong"));
         // The sheet is lighter than what it lies on, on a true-black page too.
         expect(tone(sheet), `${preset.id} ${mode}`).toBeGreaterThan(tone(ground));
         if (preset.id !== mode) continue;
         // The design's pair, at the default theme.
-        expect(ground).toEqual(mode === "dark" ? [0x18, 0x18, 0x18] : [0xf3, 0xf3, 0xf2]);
+        expect(ground).toEqual(mode === "dark" ? [0x18, 0x18, 0x18] : [0xf3, 0xf3, 0xf3]);
         expect(sheet).toEqual(mode === "dark" ? [0x1e, 0x1e, 0x1e] : [0xfe, 0xfe, 0xfe]);
       }
     }
@@ -326,7 +326,7 @@ describe("window glass", () => {
       )?.[1] ?? "";
     expect(wash).toContain("background: var(--octant-control);");
     expect(read("styles/octant-bridge.css")).toMatch(
-      /--octant-control: color-mix\(in srgb, var\(--octant-text-primary\) 7%, transparent\);/,
+      /--octant-control: color-mix\(in srgb, var\(--octant-text-strong\) 7%, transparent\);/,
     );
   });
 
@@ -522,7 +522,7 @@ describe("window glass", () => {
       )?.[1];
     expect(solid).toBeDefined();
     expect(solid).toMatch(
-      /--octant-panel-surface: color-mix\(\s*in srgb,\s*var\(--octant-workspace\) 98%,\s*var\(--octant-text-primary\)\s*\);/,
+      /--octant-panel-surface: color-mix\(\s*in srgb,\s*var\(--octant-workspace\) 98%,\s*var\(--octant-text-strong\)\s*\);/,
     );
     expect(solid).toMatch(
       /--octant-pane-fill: linear-gradient\(var\(--octant-panel-surface\), var\(--octant-panel-surface\)\);/,

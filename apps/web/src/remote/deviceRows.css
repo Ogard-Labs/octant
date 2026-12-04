@@ -6,7 +6,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  background: color-mix(in srgb, var(--octant-text-primary) 2%, transparent);
+  background: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;

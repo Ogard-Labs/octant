@@ -424,8 +424,11 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     expect(score(meta, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
     expect(score(state, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
     // The keyboard's row with the pointer elsewhere: the button's own fill and
-    // no lift, which the meta ink clears on its own.
-    const keyboard = menu.child(new Map([["background", "var(--secondary)"]]));
+    // the lift a lit row takes.
+    const keyboard = menu.child(
+      new Map([["background", "var(--secondary)"]]),
+      declarations(chat, '.thread-mention__option > button[data-variant="secondary"]'),
+    );
     const keyboardMeta = keyboard.child(metaRun(chat, ".thread-mention__meta"));
     expect(score(keyboardMeta, [keyboard, menu], page())).toBeGreaterThanOrEqual(TEXT);
     expect(score(attention, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);

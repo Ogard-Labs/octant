@@ -171,7 +171,7 @@ html:not([data-octant-reduced-transparency="true"])
     .code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]),
     .terminal-leave-hint
   ) {
-  background: color-mix(in srgb, var(--octant-workspace), var(--octant-text-primary) 12%);
+  background: color-mix(in srgb, var(--octant-workspace), var(--octant-text-strong) 12%);
 }
 
 /* The code editor and the terminal draw their scrollbars as elements of their
@@ -1279,9 +1279,9 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .code-where__row:is(button):not(:disabled):hover,
 .code-where__row:is(button)[aria-expanded="true"] {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 

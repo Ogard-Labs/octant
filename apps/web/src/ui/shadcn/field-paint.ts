@@ -11,4 +11,4 @@
  * 4.43:1 on light control hover and 4.04:1 in a dark float (2026-11-28).
  */
 export const fieldPaint =
-  "rounded-lg border border-input bg-transparent hover:border-muted-foreground focus-visible:bg-accent focus-visible:placeholder:text-(--octant-text-secondary)";
+  "rounded-lg border border-input bg-transparent hover:border-muted-foreground focus-visible:bg-accent focus-visible:placeholder:text-(--octant-text-primary)";

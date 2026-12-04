@@ -182,9 +182,9 @@
 
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 button.environment-card__toggle:hover {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 
@@ -313,9 +313,9 @@ button.environment-card__toggle:hover .environment-card__chevron {
    the secondary ink (see `.oct-menu-option`). */
 button.environment-group__header:hover,
 button.environment-link:hover {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
   text-decoration: none;
 }

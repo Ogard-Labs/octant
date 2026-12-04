@@ -290,6 +290,30 @@ describe("ProjectThreadRows", () => {
     expect(within(row).getByTitle("Working 14m")).toHaveTextContent(/^14m$/);
   });
 
+  it("marks a thread with nothing to report as idle, so its title reads a step down from a running or waiting one", () => {
+    const { rerender } = render(
+      <ProjectThreadRows
+        onSelectThread={vi.fn()}
+        threads={[{ ...thread, activity: "idle", unread: false }]}
+      />,
+    );
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    expect(row).toHaveAttribute("data-idle", "true");
+
+    rerender(
+      <ProjectThreadRows onSelectThread={vi.fn()} threads={[{ ...thread, activity: "working" }]} />,
+    );
+    expect(row).not.toHaveAttribute("data-idle");
+
+    rerender(
+      <ProjectThreadRows
+        onSelectThread={vi.fn()}
+        threads={[{ ...thread, activity: "unread", unread: true }]}
+      />,
+    );
+    expect(row).not.toHaveAttribute("data-idle");
+  });
+
   it("says what a working thread is doing in plain words under its title, and names no host for a local Project", () => {
     render(
       <ProjectThreadRows

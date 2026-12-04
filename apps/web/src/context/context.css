@@ -40,7 +40,7 @@
 }
 
 .composer-context-meter__track {
-  stroke: color-mix(in oklab, var(--octant-text-primary) 20%, transparent);
+  stroke: color-mix(in oklab, var(--octant-text-strong) 20%, transparent);
   stroke-width: 2;
 }
 
@@ -97,11 +97,7 @@
 .context-window-popover,
 .context-entry-card,
 .environment-context {
-  --context-window-tone: color-mix(
-    in oklab,
-    var(--octant-text-primary) 38%,
-    var(--octant-floating)
-  );
+  --context-window-tone: color-mix(in oklab, var(--octant-text-strong) 38%, var(--octant-floating));
 }
 
 :is(.context-window-popover, .context-entry-card, .environment-context) [data-tone="1"] {
@@ -135,56 +131,56 @@
 :is(.context-window-popover, .context-entry-card, .environment-context) [data-tone="8"] {
   --context-window-tone: color-mix(
     in oklab,
-    var(--octant-palette-blue, var(--oct-fg)) 55%,
-    var(--octant-text-primary)
+    var(--octant-palette-blue, var(--oct-fg)) 50%,
+    var(--octant-text-strong)
   );
 }
 
 :is(.context-window-popover, .context-entry-card, .environment-context) [data-tone="9"] {
   --context-window-tone: color-mix(
     in oklab,
-    var(--octant-palette-orange, var(--oct-fg)) 55%,
-    var(--octant-text-primary)
+    var(--octant-palette-orange, var(--oct-fg)) 50%,
+    var(--octant-text-strong)
   );
 }
 
 :is(.context-window-popover, .context-entry-card, .environment-context) [data-tone="10"] {
   --context-window-tone: color-mix(
     in oklab,
-    var(--octant-palette-purple, var(--oct-fg)) 55%,
-    var(--octant-text-primary)
+    var(--octant-palette-purple, var(--oct-fg)) 50%,
+    var(--octant-text-strong)
   );
 }
 
 :is(.context-window-popover, .context-entry-card, .environment-context) [data-tone="11"] {
   --context-window-tone: color-mix(
     in oklab,
-    var(--octant-palette-teal, var(--oct-fg)) 55%,
-    var(--octant-text-primary)
+    var(--octant-palette-teal, var(--oct-fg)) 50%,
+    var(--octant-text-strong)
   );
 }
 
 :is(.context-window-popover, .context-entry-card, .environment-context) [data-tone="12"] {
   --context-window-tone: color-mix(
     in oklab,
-    var(--octant-palette-green, var(--oct-fg)) 55%,
-    var(--octant-text-primary)
+    var(--octant-palette-green, var(--oct-fg)) 50%,
+    var(--octant-text-strong)
   );
 }
 
 :is(.context-window-popover, .context-entry-card, .environment-context) [data-tone="13"] {
   --context-window-tone: color-mix(
     in oklab,
-    var(--octant-palette-pink, var(--oct-fg)) 55%,
-    var(--octant-text-primary)
+    var(--octant-palette-pink, var(--oct-fg)) 50%,
+    var(--octant-text-strong)
   );
 }
 
 :is(.context-window-popover, .context-entry-card, .environment-context) [data-tone="14"] {
   --context-window-tone: color-mix(
     in oklab,
-    var(--octant-palette-yellow, var(--oct-fg)) 55%,
-    var(--octant-text-primary)
+    var(--octant-palette-yellow, var(--oct-fg)) 50%,
+    var(--octant-text-strong)
   );
 }
 

@@ -92,6 +92,29 @@ describe("built-in theme preset catalog", () => {
     }
   });
 
+  it("gives every preset five ink steps that quiet down in order and keep meta readable on the sheet and sidebar", () => {
+    const steps = ["text-strong", "text-primary", "text-secondary", "text-muted", "text-faint"];
+    for (const preset of THEME_PRESETS) {
+      for (const mode of preset.supportedModes) {
+        const tokens = preset.tokens[mode] ?? {};
+        const ratios = steps.map((step) =>
+          contrastRatio(tokens[step] ?? "", tokens.workspace ?? ""),
+        );
+        for (let index = 1; index < ratios.length; index += 1) {
+          expect(ratios[index], `${preset.id} ${mode} ${steps[index]}`).toBeLessThan(
+            ratios[index - 1] ?? 0,
+          );
+        }
+        for (const ground of ["workspace", "sidebar"]) {
+          expect(
+            contrastRatio(tokens["text-muted"] ?? "", tokens[ground] ?? ""),
+            `${preset.id} ${mode} meta on ${ground}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
   it("gives every preset the chart scale roles, inherited unless the preset overrides them", () => {
     // A custom preset that overrides nothing still needs a usable scale, so a
     // preset carries the default steps. A preset that overrides one keeps the

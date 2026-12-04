@@ -391,14 +391,16 @@ describe("WindowChrome", () => {
   it("names a Project in the primary ink and reserves status ink for active work", () => {
     const projectName = cssRule(".project-row__copy > span");
     expect(projectName).toContain("font-family: var(--oct-font-display);");
-    // A Project's name is the text size at medium weight in the primary ink,
+    // A Project's name is the text size at regular weight in the primary ink,
     // the same weight as the thread titles filed under it.
     expect(projectName).toContain("color: var(--oct-fg);");
-    expect(projectName).toContain("font-weight: var(--oct-weight-medium);");
+    expect(projectName).toContain("font-weight: var(--oct-weight-regular);");
     expect(projectName).not.toMatch(/text-transform|letter-spacing|mono/);
     // A thread row spends colour on its state mark and the Project's mark only:
     // a running turn's spinner and age take the accent, a wait on the person
-    // the warning tone, and the title is the strongest ink in the row.
+    // the warning tone, and the title is the one name in the row: regular in
+    // the reading ink, one step down when the thread is idle, and the strong
+    // ink at medium weight on the selected row alone.
     expect(cssRule('.sidebar-navigation__thread-state[data-activity="working"]')).toContain(
       "var(--octant-accent-text)",
     );
@@ -406,9 +408,15 @@ describe("WindowChrome", () => {
       "var(--oct-warn-fg)",
     );
     expect(cssRule(".sidebar-navigation__thread-title")).toContain("color: var(--oct-fg);");
-    expect(cssRule(".sidebar-navigation__thread-title")).toContain(
-      "font-weight: var(--oct-weight-medium);",
+    expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
+    expect(
+      cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
+    ).toContain("color: var(--oct-fg-2);");
+    const selectedTitle = cssRule(
+      '.sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title',
     );
+    expect(selectedTitle).toContain("color: var(--oct-fg-strong);");
+    expect(selectedTitle).toContain("font-weight: var(--oct-weight-medium);");
     // The provider's mark sits small at the end of the row's quiet line.
     expect(cssRule(".sidebar-navigation__thread-provider")).toContain("opacity: 0.78;");
     expect(cssRule(".sidebar-navigation__thread-provider")).toContain("margin-inline-start: auto;");

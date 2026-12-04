@@ -143,11 +143,11 @@ export function flowingPaletteRgb(palette: FlowingPalette): {
 }
 
 /**
- * Whether primary light-theme text clears WCAG AA against every stop. Used by
+ * Whether the strongest light-theme ink clears WCAG AA against every stop. Used by
  * tests; the renderer does not call it.
  */
 export function flowingPaletteMeetsLightTextContrast(palette: FlowingPalette): boolean {
-  const ink = DEFAULT_LIGHT_TOKENS["text-primary"] ?? "#141414";
+  const ink = DEFAULT_LIGHT_TOKENS["text-strong"] ?? "#1f1f21";
   return [palette.deep, palette.mid, palette.light, palette.glow].every(
     (stopHex) => contrastRatio(ink, stopHex) >= 4.5,
   );

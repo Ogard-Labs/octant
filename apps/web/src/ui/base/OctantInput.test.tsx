@@ -7,7 +7,7 @@ describe("OctantInput", () => {
     render(<OctantInput aria-label="Name" />);
     const field = screen.getByRole("textbox", { name: "Name" });
     expect(field.className).toContain("border-input");
-    expect(field.className).toContain("placeholder:text-muted-foreground");
+    expect(field.className).toContain("placeholder:text-(--oct-fg-faint)");
   });
 
   it("drops only the frame when a feature draws the box itself", () => {
@@ -17,7 +17,7 @@ describe("OctantInput", () => {
     expect(field.className).not.toContain("rounded-lg");
     expect(field.className).not.toContain("hover:border");
     expect(field.className).not.toContain("focus-visible:bg");
-    expect(field.className).toContain("placeholder:text-muted-foreground");
+    expect(field.className).toContain("placeholder:text-(--oct-fg-faint)");
     expect(field.className).toContain("selection:bg-primary");
   });
 });

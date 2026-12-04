@@ -2015,6 +2015,11 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
       })}
       className="sidebar-navigation__thread activity-nav__thread justify-start"
       data-attention={props.thread.attention}
+      data-idle={
+        props.thread.activity === "idle" && rowState.state === undefined && !rowState.unread
+          ? "true"
+          : undefined
+      }
       data-thread-id={props.thread.threadId}
       onClick={() => {
         // The click that ends a drag belongs to the drop, not to the row.
