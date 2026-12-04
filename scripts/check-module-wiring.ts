@@ -104,12 +104,12 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "Conformance kit that sqlitePort.test.ts and sqlitePort.smoke.ts run against the SQLite port; test scaffolding by intent, and reachable only from tests is its correct state. Remove once a product runner imports it or the port's last conformance test is retired.",
   ],
   [
-    "packages/plugin-host/src/octantHomeWidgets.ts",
-    "Octant's own Home widgets as a bundled package of home-widget components, built before the board that draws them; only Home's lazy page is to import it, so it stays out of the window's start-up code. Remove once Home's board imports it.",
+    "apps/web/src/home/PullRequestsCard.tsx",
+    "The start list's Pull requests card, which Home's board replaced with the pull-requests read; its tests still drive the start list. Remove when the start list retires.",
   ],
   [
-    "packages/domain/src/homeBoardPolicy.ts",
-    "The Home board's default tiles, arranging rules and tile geometry, built before the board that draws them. Remove once Home's board or its loading outline imports it.",
+    "apps/web/src/home/NeedsYouCard.tsx",
+    "The start list's Needs you card, which Home's board replaced with the waiting-requests read; the board imports only its source types, and its tests still drive the start list. Remove when the start list retires.",
   ],
   // ── Reached only through another island, so an island with it ──
   [

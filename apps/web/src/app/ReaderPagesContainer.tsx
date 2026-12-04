@@ -27,7 +27,6 @@ import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
-import type { HomeThreadStart } from "../home/HomePage";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
 import type { createReviewSource } from "../review/reviewSource";
@@ -40,7 +39,7 @@ import type { CodeController } from "../code/useCodeController";
 import { codeBoardCoordinators, coordinatorTitleByWorker } from "../code/codeBoardGrouping";
 import { workerListingFor } from "../code/coordinatorWorkerListing";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
-import type { HomePageContainerProps } from "./HomePageContainer";
+import type { HomePageContainerProps, HomeThreadStart } from "./HomePageContainer";
 import type { HomeSources } from "./homeStart";
 import type { ShellActions } from "./shellActions";
 
@@ -149,12 +148,8 @@ export interface ReaderPagesContainerProps {
   readonly githubPluginEffective: boolean;
   /** Home's page is open: what waits and what works, in Work and Code. */
   readonly homeOpen: boolean;
-  /** What Home's cards read from and act through, handed over whole for the page to build them. */
+  /** What Home's reads read from and act through, handed over whole for the page to build them. */
   readonly homeSources: HomeSources;
-  /** The Linear issues assigned to the person, read for Home without marking the Inbox's rows seen. */
-  readonly loadHomeAssignedLinearIssues: () => Promise<{
-    readonly rows: ReadonlyArray<HomeLinearIssueRow>;
-  }>;
   /** Open Linear issues nobody is assigned, for Home. */
   readonly loadOpenLinearIssues: () => Promise<{
     readonly rows: ReadonlyArray<HomeLinearIssueRow>;
@@ -246,7 +241,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     githubViewerLogin,
     homeOpen,
     homeSources,
-    loadHomeAssignedLinearIssues,
     loadOpenLinearIssues,
     linearPluginEffective,
     imageLibraryOpen,
@@ -546,10 +540,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   // The pull-request destination reads a pull request beside its list. It is
   // the dock review's loader and commands on a query the page itself holds, so
   // nothing here widens what a pull request lets the person do.
-  const homeProjectNames = useMemo(
-    () => new Map(codeBoardProjects.map((project) => [String(project.id), project.name])),
-    [codeBoardProjects],
-  );
   const homeCodeProjects = useMemo(
     () =>
       allProjects.filter(
@@ -585,43 +575,32 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       void actions.openDraftThread("code", projectId);
     };
     return {
-      mode: activeMode,
       sources: homeSources,
       coordinatorTitles: workerCoordinatorTitles,
-      cacheScope: ["home", activeMode, serverUrl].join("|"),
-      rows:
-        activeMode === "code"
-          ? {
-              ...(githubPluginEffective ? { githubClient } : {}),
-              ...(linearPluginEffective
-                ? {
-                    loadAssignedLinearIssues: loadHomeAssignedLinearIssues,
-                    loadOpenLinearIssues,
-                  }
-                : {}),
-              projectNames: homeProjectNames,
-              codeProjects: homeCodeProjects,
-              onOpenThread: (target) => {
-                const thread = codeThreads?.find(
-                  (candidate) => String(candidate.id) === String(target.threadId),
-                );
-                // Home covers the workspace, and the thread opened under it
-                // was never seen: the click seemed to do nothing.
-                actions.closeWorkspaceReaders();
-                void actions.openCodeThread(
-                  target.threadId,
-                  thread?.title ?? "Code thread",
-                  undefined,
-                  target.projectId,
-                );
-              },
-              onOpenInbox: actions.openInbox,
-              onOpenIssues: () => {
-                actions.closeWorkspaceReaders();
-                actions.setGithubIssuesOpen(true);
-              },
-            }
-          : {},
+      // Home is one board in every mode, so its issue rows read in Work too.
+      rows: {
+        ...(githubPluginEffective ? { githubClient } : {}),
+        ...(linearPluginEffective ? { loadOpenLinearIssues } : {}),
+        codeProjects: homeCodeProjects,
+        onOpenThread: (target) => {
+          const thread = codeThreads?.find(
+            (candidate) => String(candidate.id) === String(target.threadId),
+          );
+          // Home covers the workspace, and the thread opened under it
+          // was never seen: the click seemed to do nothing.
+          actions.closeWorkspaceReaders();
+          void actions.openCodeThread(
+            target.threadId,
+            thread?.title ?? "Code thread",
+            undefined,
+            target.projectId,
+          );
+        },
+        onOpenIssues: () => {
+          actions.closeWorkspaceReaders();
+          actions.setGithubIssuesOpen(true);
+        },
+      },
       onStartThread: startThread,
       onClose: actions.closeHome,
     };
@@ -633,12 +612,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     githubPluginEffective,
     homeCodeProjects,
     homeOpen,
-    homeProjectNames,
     homeSources,
     linearPluginEffective,
-    loadHomeAssignedLinearIssues,
     loadOpenLinearIssues,
-    serverUrl,
     workerCoordinatorTitles,
   ]);
 

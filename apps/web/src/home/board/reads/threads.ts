@@ -1,0 +1,105 @@
+import { useMemo } from "react";
+import { compactRelativeTimeLabel } from "../../../lib/relativeTime";
+import { useMinuteNow } from "../../../polling/useMinuteTick";
+import { threadRowActivity } from "../../../shell/navigationModel";
+import { threadListId, workingNowListRow } from "../../homeListRows";
+import { continueBadge, continueListRow } from "../../useStartListRows";
+import { useWorkingNowRows } from "../../WorkingNowCard";
+import type { WorkingNowThread } from "../../workingNow";
+import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
+import { boardRowOf } from "./rows";
+import type { HomeBoardSources } from "./sources";
+
+/**
+ * Threads that are running, then agent runs whose thread is resting, from the
+ * rows and runs the window already holds: full on the board's first frame.
+ */
+export function useWorkingThreadsReading(sources: HomeBoardSources): HomeWidgetReading {
+  const source = sources.workingNow;
+  const now = useMinuteNow(sources.now);
+  const rows = useWorkingNowRows(source);
+  return useMemo(
+    () =>
+      readyReading(
+        rows.map((row) => boardRowOf(workingNowListRow(row, now, () => source.onOpenRow(row)))),
+      ),
+    [now, rows, source],
+  );
+}
+
+/**
+ * Whether a thread is somewhere else on Home already: running (Working now)
+ * or waiting on the person (Needs you). Recent work leaves those out, judged
+ * by the status the window's thread rows carry.
+ */
+function busyThreadIds(threads: ReadonlyArray<WorkingNowThread>): ReadonlySet<string> {
+  return new Set(
+    threads.flatMap(({ thread }) => {
+      const activity = threadRowActivity(thread);
+      return activity === "working" || activity === "attention" || thread.awaitingKind !== undefined
+        ? [thread.threadId]
+        : [];
+    }),
+  );
+}
+
+/**
+ * The threads to pick back up: Code's from its board, with where each stands;
+ * elsewhere the latest of the threads the window lists, newest first. Threads
+ * that are running or waiting on the person are left out: they are on Home
+ * already.
+ */
+export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetReading {
+  const source = sources.recentWork;
+  const now = useMinuteNow(sources.now);
+  return useMemo(() => {
+    const busy = busyThreadIds(source.threads);
+    const { continueCards } = source;
+    if (continueCards !== undefined) {
+      if (continueCards.kind === "loading") return LOADING;
+      // Code's board falls back to idle when its first read fails.
+      if (continueCards.kind === "idle") {
+        return { status: "failed", sentence: "Octant could not read your Code threads." };
+      }
+      return readyReading(
+        continueCards.cards
+          .filter((card) => !card.executing && !busy.has(String(card.threadId)))
+          .map((card) =>
+            boardRowOf(
+              continueListRow({
+                card,
+                badge: continueBadge(card),
+                projectName: source.projectNames.get(String(card.projectId)),
+                now,
+                onOpen: () => source.onOpenCard(card),
+              }),
+            ),
+          ),
+      );
+    }
+    const rows = source.threads
+      .filter(({ thread }) => thread.shelf === undefined && !busy.has(thread.threadId))
+      .toSorted((left, right) =>
+        (right.thread.updatedAt ?? "").localeCompare(left.thread.updatedAt ?? ""),
+      )
+      .map((entry): HomeBoardRow => {
+        const { thread } = entry;
+        const project =
+          thread.projectId === undefined ? undefined : source.projectNames.get(thread.projectId);
+        return {
+          id: threadListId(thread.threadId),
+          glyph: "thread",
+          tone: "neutral",
+          label: "Thread",
+          title: thread.title,
+          meta: [
+            project ?? "",
+            thread.updatedAt === undefined ? "" : compactRelativeTimeLabel(thread.updatedAt, now),
+          ],
+          ...(thread.updatedAt === undefined ? {} : { at: thread.updatedAt }),
+          onOpen: () => source.onOpenThread(entry),
+        };
+      });
+    return readyReading(rows);
+  }, [now, source]);
+}

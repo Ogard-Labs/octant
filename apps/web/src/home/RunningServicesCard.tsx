@@ -121,27 +121,47 @@ function useRunningServicesListRows(source: RunningServicesCardSource): HomeList
  * forwards. A service that answered only on `[::1]` would not be the one
  * reached, so it is not offered.
  */
-function RunningServiceListItem(props: {
+export function RunningServiceListItem(props: {
   readonly controller: RunningServicesController;
   readonly service: RunningService;
   readonly source: RunningServicesCardSource;
+  /**
+   * Drawn in one of a Home tile's fixed slots: the name over one line, which
+   * says a refusal or a note in place of the server's facts.
+   */
+  readonly slot?: true;
 }) {
   const { controller, service, source } = props;
   const [confirming, setConfirming] = useState(false);
+  // The host's refusal of an Open or Stop names no server, so it is said on
+  // the row the person last acted on.
+  const [acted, setActed] = useState(false);
   const { host, openLive, forwardPort } = source;
   return (
     <>
       <RunningServiceRow
         busy={controller.busyListenerId === service.listenerId}
         onOpen={async () => {
+          setActed(true);
           const target = await controller.open(service);
           if (target !== undefined) await source.onOpenTarget(service, target);
         }}
-        onStop={() =>
-          service.stop.status === "available" && service.stop.confirmationRequired
-            ? setConfirming(true)
-            : void controller.stop(service, false)
-        }
+        onStop={() => {
+          setActed(true);
+          if (service.stop.status === "available" && service.stop.confirmationRequired) {
+            setConfirming(true);
+          } else {
+            void controller.stop(service, false);
+          }
+        }}
+        {...(props.slot === undefined
+          ? {}
+          : {
+              slot:
+                acted && controller.failure !== undefined
+                  ? { refusal: controller.failure.message }
+                  : {},
+            })}
         openable={source.canOpen(service)}
         {...(openLive === undefined || host === undefined
           ? {}
@@ -197,6 +217,8 @@ function RunningServiceRow(props: {
   readonly forwardPort?: () => Promise<RemoteForwardOutcome>;
   readonly onOpen: () => Promise<void>;
   readonly onStop: () => void;
+  /** Present in a Home tile's slot, with the host's last refusal for this row. */
+  readonly slot?: { readonly refusal?: string };
 }) {
   const { service } = props;
   const [openFailed, setOpenFailed] = useState(false);
@@ -247,62 +269,102 @@ function RunningServiceRow(props: {
     service.ownership === "left-over" ? NOT_OWNED_LABEL : undefined,
     props.host,
   ].filter((part): part is string => part !== undefined);
+  // In a slot the row is two lines: the name, then the one thing the person
+  // most needs, a refusal before a note before the server's facts. Stacked,
+  // each note a line of its own, a server stood five lines tall.
+  const slotLine =
+    props.slot === undefined
+      ? undefined
+      : (liveRefusal ??
+        props.slot.refusal ??
+        (openFailed ? "Octant could not open this server." : undefined) ??
+        liveNotice ??
+        (forwardedPort === undefined ? undefined : remoteForwardNote(forwardedPort)) ??
+        (service.stop.status === "available" ? undefined : service.stop.reason));
   return (
-    <div className="running-services__row" data-ownership={service.ownership}>
-      <div className="running-services__main">
-        <span className="running-services__head">
-          <span className="oct-row-label running-services__name">{name}</span>
-          <span className="oct-meta oct-meta--mono">{`:${String(service.port)}`}</span>
-          {/* On the name's line: as a line of its own each server stood three
+    <div
+      className="running-services__row"
+      data-ownership={service.ownership}
+      {...(props.slot === undefined ? {} : { "data-slot-row": "" })}
+    >
+      {props.slot === undefined ? (
+        <div className="running-services__main">
+          <span className="running-services__head">
+            <span className="oct-row-label running-services__name">{name}</span>
+            <span className="oct-meta oct-meta--mono">{`:${String(service.port)}`}</span>
+            {/* On the name's line: as a line of its own each server stood three
               lines tall, and five of them ran the card past the fold. */}
-          <span className="oct-meta running-services__origin" title={runningServiceOrigin(service)}>
-            {runningServiceOrigin(service)}
-          </span>
-        </span>
-        <span className="oct-meta running-services__detail">
-          <HealthIcon aria-hidden="true" size={12} />
-          <span className="running-services__detail-text">{detail.join(" · ")}</span>
-        </span>
-        {service.stop.status === "available" ? null : (
-          <span className="oct-meta running-services__detail">
-            <span className="running-services__detail-text" title={service.stop.reason}>
-              {service.stop.reason}
+            <span
+              className="oct-meta running-services__origin"
+              title={runningServiceOrigin(service)}
+            >
+              {runningServiceOrigin(service)}
             </span>
           </span>
-        )}
-        {props.remote?.offer?.kind === "explained" ? (
           <span className="oct-meta running-services__detail">
-            <span className="running-services__detail-text">{props.remote.offer.reason}</span>
+            <HealthIcon aria-hidden="true" size={12} />
+            <span className="running-services__detail-text">{detail.join(" · ")}</span>
           </span>
-        ) : null}
-        {live === undefined ? null : (
-          <span className="oct-meta running-services__detail">
-            <span className="running-services__detail-text">{REMOTE_OPEN_LIMITS}</span>
+          {service.stop.status === "available" ? null : (
+            <span className="oct-meta running-services__detail">
+              <span className="running-services__detail-text" title={service.stop.reason}>
+                {service.stop.reason}
+              </span>
+            </span>
+          )}
+          {props.remote?.offer?.kind === "explained" ? (
+            <span className="oct-meta running-services__detail">
+              <span className="running-services__detail-text">{props.remote.offer.reason}</span>
+            </span>
+          ) : null}
+          {live === undefined ? null : (
+            <span className="oct-meta running-services__detail">
+              <span className="running-services__detail-text">{REMOTE_OPEN_LIMITS}</span>
+            </span>
+          )}
+          {forwardedPort === undefined ? null : (
+            <span className="oct-meta running-services__detail">
+              <span className="running-services__detail-text">
+                {remoteForwardNote(forwardedPort)}
+              </span>
+            </span>
+          )}
+          {liveNotice === undefined ? null : (
+            <span className="oct-meta running-services__detail">
+              <span className="running-services__detail-text">{liveNotice}</span>
+            </span>
+          )}
+          {liveRefusal === undefined ? null : (
+            <OctantAlert className="running-services__alert" tone="danger">
+              {liveRefusal}
+            </OctantAlert>
+          )}
+          {openFailed ? (
+            <OctantAlert className="running-services__alert" tone="danger">
+              Octant could not open this server.
+            </OctantAlert>
+          ) : null}
+        </div>
+      ) : (
+        <div className="running-services__main">
+          <span className="running-services__head">
+            <span className="oct-row-label running-services__name">{name}</span>
+            <span className="oct-meta oct-meta--mono">{`:${String(service.port)}`}</span>
           </span>
-        )}
-        {forwardedPort === undefined ? null : (
-          <span className="oct-meta running-services__detail">
-            <span className="running-services__detail-text">
-              {remoteForwardNote(forwardedPort)}
+          <span
+            className="oct-meta running-services__detail"
+            {...(slotLine !== undefined &&
+            (slotLine === liveRefusal || slotLine === props.slot.refusal)
+              ? { role: "status" }
+              : {})}
+          >
+            <HealthIcon aria-hidden="true" size={12} />
+            <span className="running-services__detail-text" title={slotLine ?? detail.join(" · ")}>
+              {slotLine ?? detail.join(" · ")}
             </span>
           </span>
-        )}
-        {liveNotice === undefined ? null : (
-          <span className="oct-meta running-services__detail">
-            <span className="running-services__detail-text">{liveNotice}</span>
-          </span>
-        )}
-        {liveRefusal === undefined ? null : (
-          <OctantAlert className="running-services__alert" tone="danger">
-            {liveRefusal}
-          </OctantAlert>
-        )}
-        {openFailed ? (
-          <OctantAlert className="running-services__alert" tone="danger">
-            Octant could not open this server.
-          </OctantAlert>
-        ) : null}
-      </div>
+        </div>
+      )}
       <div className="running-services__actions">
         {live !== undefined ? (
           <>

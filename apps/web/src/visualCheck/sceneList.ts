@@ -173,9 +173,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   // The start screen's card grid: CI failures as list rows with their action.
   { id: "home-cards", narrow: true },
-  // Home's own page: the header with its date and actions, the list, the grid
-  // and Code's Activity panel.
+  // Home's own page: the header with its date and actions, the status line,
+  // the board of fixed tiles and Code's Activity panel.
   { id: "home-page", narrow: true },
+  // Home while its page's code loads: the board's outline at the stored sizes.
+  { id: "home-board-outline", narrow: true },
   { id: "terminal-pane", narrow: true },
   {
     id: "files-pane",

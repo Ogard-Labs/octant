@@ -1,0 +1,615 @@
+import type { AutomationClient } from "@octant/client-runtime";
+import type { CodeProjectPullRequestView } from "@octant/contracts";
+import type { HomeBoardPlacements, HomeCardCustomization } from "@octant/contracts/shell";
+import { HOME_TILE_GEOMETRY, homeBoardOf } from "@octant/domain/home-board";
+import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
+import { NewThreadFoot } from "../../shell/NewThreadFoot";
+import { SurfaceLoading } from "../../surface/SurfaceLoading";
+import { homeBoardOutline } from "../homeBoardOutline";
+import { HomePage } from "../HomePage";
+import type { HomeThreadCounts } from "../HomeStatusLine";
+import { HomeBoard } from "./HomeBoard";
+import {
+  boardSources,
+  listedThread,
+  NOW,
+  pullRequest,
+  pullRequestView,
+} from "./HomeBoard.test-fixtures";
+import type { HomeBoardSources } from "./reads/sources";
+
+const COUNTS: HomeThreadCounts = { needYou: 0, working: 0 };
+const NO_CHOICES: HomeCardCustomization = { order: [], visibility: [] };
+
+function never<T>(): Promise<T> {
+  return new Promise<T>(() => undefined);
+}
+
+function deferred<T>() {
+  let resolveIt: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => {
+    resolveIt = done;
+  });
+  return { promise, resolve: resolveIt };
+}
+
+function renderBoard(
+  placements: HomeBoardPlacements,
+  sources: HomeBoardSources,
+  options: { readonly counts?: HomeThreadCounts; readonly pullRequestsPart?: boolean } = {},
+) {
+  return render(
+    <HomeBoard
+      counts={options.counts ?? COUNTS}
+      generation={0}
+      placements={placements}
+      pullRequestsPart={options.pullRequestsPart ?? false}
+      sources={sources}
+    />,
+  );
+}
+
+function renderPage(sources: HomeBoardSources, customization: HomeCardCustomization) {
+  const page = (next: HomeBoardSources, choices: HomeCardCustomization) => (
+    <HomePage
+      continuesHandovers
+      counts={COUNTS}
+      customization={choices}
+      mode="work"
+      onClose={vi.fn()}
+      onCustomizationChange={vi.fn()}
+      pullRequestsPart
+      sources={next}
+    />
+  );
+  const rendered = render(page(sources, customization));
+  return {
+    ...rendered,
+    rerenderPage: (next: HomeBoardSources, choices: HomeCardCustomization) =>
+      rendered.rerender(page(next, choices)),
+  };
+}
+
+/** Every tile in reading order, with its widget, its size and its slots. */
+function tiles(container: HTMLElement) {
+  return [...container.querySelectorAll<HTMLElement>(".home-tile")].map((tile) => ({
+    widget: tile.dataset.widget,
+    size: tile.dataset.size,
+    slots: tile.querySelectorAll(".home-tile__slot").length,
+  }));
+}
+
+function tile(widget: string): HTMLElement {
+  const found = document.querySelector<HTMLElement>(`.home-tile[data-widget="${widget}"]`);
+  if (found === null) throw new Error(`No ${widget} tile on the board.`);
+  return found;
+}
+
+/** The titles a list tile draws, slot by slot, with blank slots as "". */
+function slotTitles(widget: string): ReadonlyArray<string> {
+  return [...tile(widget).querySelectorAll<HTMLElement>(".home-tile__slot")].map(
+    (slot) => slot.querySelector(".home-tile__row-title")?.textContent ?? "",
+  );
+}
+
+describe("Home's board", () => {
+  it("draws every placed widget's box on the first frame, in the stored order and size, before any read answers", () => {
+    const placements: HomeBoardPlacements = [
+      { id: "pull-requests", size: "large" },
+      { id: "new-issues", size: "small" },
+      { id: "computers", size: "wide" },
+      { id: "plugin:20000000-0000-4000-8000-000000000099:status", size: "small" },
+      { id: "usage", size: "small" },
+      { id: "ci-failures", size: "wide" },
+    ];
+    const load = vi.fn(() => never<CodeProjectPullRequestView>());
+    const sources = boardSources({
+      pullRequests: { ...boardSources().pullRequests, load },
+      issues: { loadOpenLinearIssues: () => never(), onPickIssue: vi.fn() },
+    });
+    const { container } = renderBoard(placements, sources);
+
+    expect(tiles(container)).toEqual(
+      placements.map((placement) => ({
+        widget: placement.id,
+        size: placement.size,
+        slots: HOME_TILE_GEOMETRY[placement.size].slots,
+      })),
+    );
+    expect(tile("pull-requests")).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("keeps each widget's slots in every state: loading, empty, partly filled and full", async () => {
+    const placements: HomeBoardPlacements = [{ id: "pull-requests", size: "wide" }];
+    const answers: ReadonlyArray<ReadonlyArray<number>> = [[], [1, 2], [1, 2, 3, 4, 5]];
+    const states: Array<{ state: string | undefined; slots: number }> = [];
+    const loading = renderBoard(
+      placements,
+      boardSources({
+        pullRequests: { ...boardSources().pullRequests, load: () => never() },
+      }),
+    );
+    states.push({
+      state: tile("pull-requests").dataset.state,
+      slots: tiles(loading.container)[0]?.slots ?? 0,
+    });
+    loading.unmount();
+    for (const numbers of answers) {
+      const answered = renderBoard(
+        placements,
+        boardSources({
+          pullRequests: {
+            ...boardSources().pullRequests,
+            load: async () => pullRequestView(numbers.map((number) => pullRequest(number))),
+          },
+        }),
+      );
+      await waitFor(() => expect(tile("pull-requests").dataset.state).not.toBe("loading"));
+      states.push({
+        state: tile("pull-requests").dataset.state,
+        slots: tiles(answered.container)[0]?.slots ?? 0,
+      });
+      answered.unmount();
+    }
+
+    expect(states).toEqual([
+      { state: "loading", slots: 3 },
+      { state: "empty", slots: 3 },
+      { state: "ready", slots: 3 },
+      { state: "ready", slots: 3 },
+    ]);
+  });
+
+  it("says in one sentence that a widget is empty and leaves its other slots blank", () => {
+    renderBoard([{ id: "recent-work", size: "small" }], boardSources());
+
+    const slots = [...tile("recent-work").querySelectorAll(".home-tile__slot")];
+    expect(slots.map((slot) => slot.textContent)).toEqual(["Nothing to continue yet.", "", ""]);
+  });
+
+  it("says in one sentence that a read failed, rather than that nothing is there", async () => {
+    renderBoard(
+      [{ id: "ci-failures", size: "wide" }],
+      boardSources({
+        pullRequests: {
+          ...boardSources().pullRequests,
+          load: async () => {
+            throw new Error("offline");
+          },
+        },
+      }),
+    );
+
+    expect(
+      await within(tile("ci-failures")).findByText("Octant could not read checks."),
+    ).toBeVisible();
+    expect(within(tile("ci-failures")).queryByText(/No failing checks/)).toBeNull();
+  });
+
+  const automationClient = (): AutomationClient =>
+    ({ list: vi.fn(async () => ({ items: [] })) }) as unknown as AutomationClient;
+  const pendingRequests = (): PendingRequestClient => ({
+    list: vi.fn(async () => ({ requests: [], truncated: false })),
+  });
+  const seeAll: ReadonlyArray<{
+    readonly widget: string;
+    readonly name: string;
+    readonly owner: string;
+    readonly sources: (open: () => void) => HomeBoardSources;
+  }> = [
+    {
+      widget: "needs-you",
+      name: "Needs you",
+      owner: "the Inbox",
+      sources: (open) =>
+        boardSources({
+          needsYou: {
+            pendingRequestClient: pendingRequests(),
+            answerClients: {},
+            feedRevision: 0,
+            settings: {},
+            workspace: {},
+            modes: ["code"],
+            projectNames: new Map(),
+            threadProviders: new Map(),
+            now: NOW,
+            onOpenThread: vi.fn(),
+            onOpenInbox: open,
+          } as never,
+        }),
+    },
+    {
+      widget: "working-now",
+      name: "Working now",
+      owner: "Running",
+      sources: (open) =>
+        boardSources({ workingNow: { ...boardSources().workingNow, onOpenRunning: open } }),
+    },
+    {
+      widget: "pull-requests",
+      name: "Your pull requests",
+      owner: "Pull requests",
+      sources: (open) =>
+        boardSources({ pullRequests: { ...boardSources().pullRequests, onOpenAll: open } }),
+    },
+    {
+      widget: "ci-failures",
+      name: "CI failures",
+      owner: "Pull requests",
+      sources: (open) =>
+        boardSources({ pullRequests: { ...boardSources().pullRequests, onOpenAll: open } }),
+    },
+    {
+      widget: "recent-work",
+      name: "Recent work",
+      owner: "the sidebar's threads",
+      sources: (open) =>
+        boardSources({ recentWork: { ...boardSources().recentWork, onOpenList: open } }),
+    },
+    {
+      widget: "new-issues",
+      name: "New issues",
+      owner: "Issues",
+      sources: (open) =>
+        boardSources({
+          issues: {
+            loadOpenLinearIssues: async () => ({ rows: [] }),
+            onPickIssue: vi.fn(),
+            onOpenAll: open,
+          },
+        }),
+    },
+    {
+      widget: "open-issues",
+      name: "Open issues",
+      owner: "Issues",
+      sources: (open) =>
+        boardSources({
+          issues: {
+            loadOpenLinearIssues: async () => ({ rows: [] }),
+            onPickIssue: vi.fn(),
+            onOpenAll: open,
+          },
+        }),
+    },
+    {
+      widget: "computers",
+      name: "Computers",
+      owner: "Running",
+      sources: (open) =>
+        boardSources({ computers: { ...boardSources().computers, onOpenAll: open } }),
+    },
+    {
+      widget: "automations",
+      name: "Automations",
+      owner: "Automations",
+      sources: (open) =>
+        boardSources({
+          automations: { client: automationClient(), onOpen: vi.fn(), onOpenAll: open },
+        }),
+    },
+  ];
+
+  it.each(seeAll)(
+    "leads See all to the place that owns the list: $name to $owner",
+    async ({ widget, name, sources }) => {
+      const user = userEvent.setup();
+      const open = vi.fn();
+      renderBoard([{ id: widget, size: "wide" }], sources(open));
+
+      await user.click(screen.getByRole("button", { name: `See all of ${name}` }));
+
+      expect(open).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("offers no See all on a widget whose whole list it already shows", () => {
+    renderBoard(
+      [
+        { id: "running-services", size: "small" },
+        { id: "handovers", size: "small" },
+      ],
+      boardSources(),
+    );
+
+    expect(screen.queryByRole("button", { name: /^See all/ })).toBeNull();
+  });
+
+  it("adds or removes no widget while the page is open, even when GitHub turns out to be off", () => {
+    const stored: HomeCardCustomization = {
+      ...NO_CHOICES,
+      board: [
+        { id: "pull-requests", size: "wide" },
+        { id: "recent-work", size: "small" },
+        { id: "ci-failures", size: "wide" },
+      ],
+    };
+    const before = boardSources({
+      pullRequests: { ...boardSources().pullRequests, availability: { status: "loading" } },
+      failingChecks: { ...boardSources().failingChecks, availability: { status: "loading" } },
+    });
+    const { container, rerenderPage } = renderPage(before, stored);
+    const drawn = tiles(container);
+
+    const off = { status: "unavailable", sentence: "GitHub is off." } as const;
+    rerenderPage(
+      boardSources({
+        pullRequests: { ...before.pullRequests, availability: off },
+        failingChecks: { ...before.failingChecks, availability: off },
+      }),
+      // Another window arranged the board meanwhile; it shows on the next open.
+      { ...NO_CHOICES, board: [{ id: "recent-work", size: "large" }] },
+    );
+
+    expect(tiles(container)).toEqual(drawn);
+    expect(within(tile("pull-requests")).getByText("GitHub is off.")).toBeVisible();
+    expect(within(tile("ci-failures")).getByText("GitHub is off.")).toBeVisible();
+  });
+
+  it("reads once for two widgets that declare the same read, and not at all for a widget not on the board", async () => {
+    const linear = vi.fn(async () => ({ rows: [] }));
+    const load = vi.fn(async () => pullRequestView([]));
+    const automations = automationClient();
+    const readResources = vi.fn(async () => ({ status: "refused" as const }));
+    const sources = boardSources({
+      pullRequests: { ...boardSources().pullRequests, load },
+      issues: { loadOpenLinearIssues: linear, onPickIssue: vi.fn() },
+      automations: { client: automations, onOpen: vi.fn(), onOpenAll: vi.fn() },
+      computers: {
+        ...boardSources().computers,
+        hosts: [
+          { hostId: "local", name: "This computer", connection: "connected", figuresAllowed: true },
+          { hostId: "devbox", name: "Devbox", connection: "connected", figuresAllowed: true },
+        ],
+        readResources,
+      },
+    });
+    const both = renderBoard(
+      [
+        // A widget whose read is not made yet stands first and stops none after it.
+        { id: "usage", size: "small" },
+        { id: "open-issues", size: "small" },
+        { id: "new-issues", size: "small" },
+        { id: "pull-requests", size: "wide" },
+        { id: "ci-failures", size: "wide" },
+      ],
+      sources,
+      { pullRequestsPart: true },
+    );
+    await waitFor(() => expect(tile("new-issues").dataset.state).toBe("empty"));
+    await waitFor(() => expect(tile("ci-failures").dataset.state).toBe("empty"));
+    expect(linear).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(automations.list).toHaveBeenCalledTimes(1);
+    expect(readResources).not.toHaveBeenCalled();
+    both.unmount();
+
+    linear.mockClear();
+    load.mockClear();
+    vi.mocked(automations.list).mockClear();
+    renderBoard([{ id: "recent-work", size: "small" }], sources);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(linear).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    expect(automations.list).not.toHaveBeenCalled();
+  });
+
+  it("keeps the last answer drawn while Refresh reads again", async () => {
+    const user = userEvent.setup();
+    const second = deferred<CodeProjectPullRequestView>();
+    const load = vi
+      .fn<() => Promise<CodeProjectPullRequestView>>()
+      .mockResolvedValueOnce(pullRequestView([pullRequest(1)]))
+      .mockReturnValueOnce(second.promise);
+    renderPage(boardSources({ pullRequests: { ...boardSources().pullRequests, load } }), {
+      ...NO_CHOICES,
+      board: [{ id: "pull-requests", size: "wide" }],
+    });
+    await waitFor(() => expect(slotTitles("pull-requests")).toEqual(["Pull request 1", "", ""]));
+
+    await user.click(screen.getByRole("button", { name: "Refresh Home" }));
+
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(slotTitles("pull-requests")).toEqual(["Pull request 1", "", ""]);
+    expect(tile("pull-requests")).not.toHaveAttribute("aria-busy");
+    expect(tile("pull-requests").querySelector(".skeleton")).toBeNull();
+
+    await act(async () => {
+      second.resolve(pullRequestView([pullRequest(1), pullRequest(2)]));
+      await second.promise;
+    });
+    expect(slotTitles("pull-requests")).toEqual(["Pull request 1", "Pull request 2", ""]);
+  });
+
+  it("keeps a list tile's rows in their slots while the pointer is over it", async () => {
+    const user = userEvent.setup();
+    const placements: HomeBoardPlacements = [{ id: "recent-work", size: "small" }];
+    const withThreads = (threads: ReturnType<typeof listedThread>[]) =>
+      boardSources({ recentWork: { ...boardSources().recentWork, threads } });
+    const { rerender } = renderBoard(placements, withThreads([listedThread(1), listedThread(2)]));
+    expect(slotTitles("recent-work")).toEqual(["Task 1", "Task 2", ""]);
+
+    await user.hover(within(tile("recent-work")).getByRole("list"));
+    const board = (sources: HomeBoardSources) => (
+      <HomeBoard
+        counts={COUNTS}
+        generation={0}
+        placements={placements}
+        pullRequestsPart={false}
+        sources={sources}
+      />
+    );
+    // Task 1 settles elsewhere and Task 0 arrives, newer than both.
+    rerender(board(withThreads([listedThread(0), listedThread(2)])));
+    expect(slotTitles("recent-work")).toEqual(["Task 1", "Task 2", "Task 0"]);
+    expect(tile("recent-work").querySelector('[data-row-id$="thread-1"]')).toHaveAttribute(
+      "data-settled",
+    );
+
+    await user.unhover(within(tile("recent-work")).getByRole("list"));
+    expect(slotTitles("recent-work")).toEqual(["Task 0", "Task 2", ""]);
+  });
+
+  it("leaves running and waiting threads out of Recent work", () => {
+    renderBoard(
+      [{ id: "recent-work", size: "large" }],
+      boardSources({
+        recentWork: {
+          ...boardSources().recentWork,
+          threads: [
+            listedThread(1, { activity: "working" }),
+            listedThread(2, { activity: "attention" }),
+            listedThread(3, { awaitingKind: "approval" }),
+            listedThread(4),
+          ],
+        },
+      }),
+    );
+
+    expect(slotTitles("recent-work").filter((title) => title !== "")).toEqual(["Task 4"]);
+  });
+
+  it("says how many threads need you and are working with the numbers New thread's foot line shows", async () => {
+    const counts: HomeThreadCounts = { needYou: 2, working: 3 };
+    renderBoard(
+      [{ id: "recent-work", size: "small" }],
+      boardSources({
+        pullRequests: {
+          ...boardSources().pullRequests,
+          load: async () => pullRequestView([pullRequest(1), pullRequest(2), pullRequest(3)]),
+        },
+      }),
+      { counts, pullRequestsPart: true },
+    );
+    render(
+      <NewThreadFoot needYou={counts.needYou} onOpenHome={vi.fn()} working={counts.working} />,
+    );
+
+    expect(
+      await screen.findByText(
+        (_, element) =>
+          element?.classList.contains("home-status") === true &&
+          element.textContent === "2 need you · 3 working · 3 open pull requests",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText(/2 threads need you/)).toBeVisible();
+    expect(screen.getByText(/3 working/, { selector: ".new-thread-foot__counts" })).toBeVisible();
+  });
+
+  it("leaves the pull requests out of the status line when they cannot be read", () => {
+    renderBoard(
+      [{ id: "recent-work", size: "small" }],
+      boardSources({
+        pullRequests: {
+          ...boardSources().pullRequests,
+          availability: {
+            status: "unavailable",
+            sentence: "Sign in to GitHub to see pull requests.",
+          },
+        },
+      }),
+      { counts: { needYou: 1, working: 0 }, pullRequestsPart: true },
+    );
+
+    const line = document.querySelector(".home-status");
+    expect(line?.textContent).toBe("1 need you · 0 working");
+    expect(line?.querySelector(".skeleton")).toBeNull();
+  });
+
+  it("draws the board's outline at the stored sizes while the page's code loads", () => {
+    const board: HomeBoardPlacements = [
+      { id: "needs-you", size: "large" },
+      { id: "recent-work", size: "small" },
+      { id: "plugin:20000000-0000-4000-8000-000000000099:status", size: "wide" },
+    ];
+    const outline = homeBoardOutline({
+      activeMode: "work",
+      codeClient: {} as never,
+      counts: COUNTS,
+      githubPluginEffective: true,
+      settings: { homeCards: { ...NO_CHOICES, board } } as never,
+    });
+    const loading = render(<SurfaceLoading variant="board" {...outline} />);
+    const outlined = tiles(loading.container).map(({ size, slots }) => ({ size, slots }));
+    loading.unmount();
+    const page = renderBoard(board, boardSources());
+
+    expect(outlined).toEqual(
+      board.map((placement) => ({
+        size: placement.size,
+        slots: HOME_TILE_GEOMETRY[placement.size].slots,
+      })),
+    );
+    expect(tiles(page.container).map(({ size, slots }) => ({ size, slots }))).toEqual(outlined);
+  });
+
+  it("places only Octant's own widgets on the default board, each at a size it offers", () => {
+    const widgets = new Map(octantHomeWidgets().map((widget) => [widget.id, widget]));
+    for (const continuesHandovers of [true, false]) {
+      for (const placement of homeBoardOf(NO_CHOICES, { continuesHandovers })) {
+        const widget = widgets.get(placement.id);
+        expect(widget, placement.id).toBeDefined();
+        expect(widget?.declaration.sizes, placement.id).toContain(placement.size);
+      }
+    }
+  });
+});
+
+describe("Home board's stylesheet", () => {
+  const surface = readFileSync(resolve(import.meta.dirname, "../../styles/surface.css"), "utf8");
+
+  function rule(selector: string, within = surface): string {
+    const from = within.indexOf(`${selector} {`);
+    expect(from, `${selector} has a rule`).toBeGreaterThanOrEqual(0);
+    return within.slice(from, within.indexOf("}", from));
+  }
+
+  function containerRule(minimum: string): string {
+    const from = surface.indexOf(`@container home-board (width >= ${minimum}) {`);
+    expect(from, `a ${minimum} board has its rule`).toBeGreaterThanOrEqual(0);
+    return surface.slice(from, surface.indexOf("\n}", from));
+  }
+
+  it("gives each widget size one fixed height and lays the board in four, two or one columns by its own width", () => {
+    const { row, gap, head, slot } = {
+      row: 192,
+      gap: 16,
+      head: 40,
+      slot: 48,
+    };
+    // The geometry the domain promises a tile is the one the sheet draws.
+    expect(HOME_TILE_GEOMETRY.small).toMatchObject({ rows: 1, slots: 3 });
+    expect(HOME_TILE_GEOMETRY.large).toMatchObject({ rows: 2, slots: 7 });
+    expect(head + 8 + HOME_TILE_GEOMETRY.small.slots * slot).toBeLessThanOrEqual(row);
+    expect(head + 8 + HOME_TILE_GEOMETRY.large.slots * slot).toBeLessThanOrEqual(2 * row + gap);
+
+    expect(rule(".home-board")).toMatch(/container:\s*home-board \/ inline-size/);
+    const grid = rule(".home-board__grid");
+    expect(grid).toMatch(new RegExp(`grid-auto-rows:\\s*${String(row)}px`));
+    expect(grid).toMatch(new RegExp(`gap:\\s*${String(gap)}px`));
+    expect(grid).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+    const box = rule(".home-tile");
+    expect(box).toMatch(new RegExp(`grid-template-rows:\\s*${String(head)}px minmax\\(0, 1fr\\)`));
+    expect(box).toMatch(/overflow:\s*hidden/);
+    expect(box).not.toMatch(/(^|\s)(min-|max-)?height:/);
+    expect(rule('.home-tile[data-size="large"]')).toMatch(/grid-row:\s*span 2/);
+    expect(rule(".home-tile__slots")).toMatch(new RegExp(`grid-auto-rows:\\s*${String(slot)}px`));
+
+    const two = containerRule("36rem");
+    expect(rule(".home-board__grid", two)).toMatch(
+      /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/,
+    );
+    expect(rule('.home-tile:not([data-size="small"])', two)).toMatch(/grid-column:\s*span 2/);
+    expect(rule(".home-board__grid", containerRule("67.5rem"))).toMatch(
+      /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/,
+    );
+  });
+});

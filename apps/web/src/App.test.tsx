@@ -395,6 +395,53 @@ async function findComposeButton(name: string): Promise<HTMLElement> {
   return waitFor(() => composeButton(name));
 }
 
+/**
+ * The host's answer to Home's open-issue read: one recent repository with one
+ * issue nobody has picked up. Anything else is not this read's.
+ */
+function openIssueOnHome(url: string, init?: RequestInit): Response | undefined {
+  if (!url.endsWith("/api/github/catalogue/reads")) return undefined;
+  const request = JSON.parse(String(init?.body ?? "{}")) as { readonly kind?: string };
+  if (request.kind === "recent-repositories") {
+    return Response.json({
+      kind: "recent-repositories",
+      rows: [
+        {
+          nodeId: "R_octant",
+          owner: "octant",
+          name: "octant",
+          visibility: "public",
+          defaultBranch: "main",
+          viewerPermission: "admin",
+          capabilities: [],
+        },
+      ],
+    });
+  }
+  if (request.kind === "issues") {
+    return Response.json({
+      kind: "issues",
+      page: {
+        rows: [
+          {
+            number: 42,
+            title: "Fix the flaky login test",
+            state: "open",
+            author: "ada",
+            createdAt: "2026-12-04T08:00:00.000Z",
+            updatedAt: "2026-12-04T08:00:00.000Z",
+            url: "https://github.com/octant/octant/issues/42",
+          },
+        ],
+        sort: "updated-desc",
+        hasNextPage: false,
+        freshness: { status: "fresh" },
+      },
+    });
+  }
+  return undefined;
+}
+
 describe("App", () => {
   it("keeps thread-pane inputs stable when only its parent renders again", async () => {
     paneBoundary.observing = true;
@@ -5805,38 +5852,14 @@ describe("App", () => {
     expect(home()).toHaveAttribute("aria-current", "page");
   });
 
-  it("starts New thread from an issue assigned to the person on Home, with the issue written in", async () => {
+  it("starts New thread from an open issue on Home, with the issue written in", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === "string" ? input : input.toString();
-        if (url.endsWith("/api/github/catalogue/reads")) {
-          const request = JSON.parse(String(init?.body ?? "{}")) as { readonly kind?: string };
-          if (request.kind === "assigned-work") {
-            return new Response(
-              JSON.stringify({
-                kind: "assigned-work",
-                page: {
-                  items: [
-                    {
-                      category: "issue",
-                      owner: "octant",
-                      name: "octant",
-                      number: 42,
-                      title: "Fix the flaky login test",
-                      author: "ada",
-                      updatedAt: "2026-12-04T08:00:00.000Z",
-                      url: "https://github.com/octant/octant/issues/42",
-                    },
-                  ],
-                  freshness: { status: "fresh" },
-                },
-              }),
-              { status: 200, headers: { "content-type": "application/json" } },
-            );
-          }
-        }
+        const issues = openIssueOnHome(url, init);
+        if (issues !== undefined) return issues;
         const canvasResponse = canvasFetchPassthrough(url);
         if (canvasResponse !== undefined) return canvasResponse;
         return new Response("not found", { status: 404 });
@@ -5894,29 +5917,8 @@ describe("App", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === "string" ? input : input.toString();
-        if (url.endsWith("/api/github/catalogue/reads")) {
-          const request = JSON.parse(String(init?.body ?? "{}")) as { readonly kind?: string };
-          if (request.kind === "assigned-work") {
-            return Response.json({
-              kind: "assigned-work",
-              page: {
-                items: [
-                  {
-                    category: "issue",
-                    owner: "octant",
-                    name: "octant",
-                    number: 42,
-                    title: "Fix the flaky login test",
-                    author: "ada",
-                    updatedAt: "2026-12-04T08:00:00.000Z",
-                    url: "https://github.com/octant/octant/issues/42",
-                  },
-                ],
-                freshness: { status: "fresh" },
-              },
-            });
-          }
-        }
+        const issues = openIssueOnHome(url, init);
+        if (issues !== undefined) return issues;
         const canvasResponse = canvasFetchPassthrough(url);
         if (canvasResponse !== undefined) return canvasResponse;
         return new Response("not found", { status: 404 });
@@ -5969,7 +5971,7 @@ describe("App", () => {
     );
   }, 15_000);
 
-  it("leaves Home for the thread a Continue row opens", async () => {
+  it("leaves Home for the thread a Recent work row opens", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
     vi.mocked(codeApi.queryBoard).mockImplementation(
@@ -6012,10 +6014,14 @@ describe("App", () => {
     await act(async () => {});
     expect(codeApi.queryBoard).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Home" }));
-    const continuing = await screen.findByRole("region", { name: "Continue" }, { timeout: 4000 });
+    const continuing = await screen.findByRole(
+      "region",
+      { name: "Recent work" },
+      { timeout: 4000 },
+    );
     expect(codeApi.queryBoard).toHaveBeenCalled();
 
-    // The section stands while the board's answer is on its way.
+    // The tile stands while the board's answer is on its way.
     await user.click(
       await within(continuing).findByRole("button", { name: /Controller foundation/ }),
     );
@@ -6136,7 +6142,20 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client({ ...initial, workspace: bound, workspaceVersion: bound.version })}
+        shellClient={client({
+          ...initial,
+          // Local servers is not on Octant's default board; the person placed it.
+          settings: {
+            ...initial.settings,
+            homeCards: {
+              order: [],
+              visibility: [],
+              board: [{ id: "running-services", size: "wide" }],
+            },
+          },
+          workspace: bound,
+          workspaceVersion: bound.version,
+        })}
       />,
     );
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });

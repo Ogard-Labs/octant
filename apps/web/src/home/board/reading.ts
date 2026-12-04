@@ -1,0 +1,136 @@
+import type { HomeWidgetRead } from "@octant/contracts/home-widgets";
+import type { ReactNode } from "react";
+import type { HomeListTone } from "../homeListModel";
+
+/** The host's glyph for a row; the row kind it belongs to decides it. */
+export type HomeBoardRowGlyph =
+  | "ask"
+  | "running"
+  | "thread"
+  | "pull-request"
+  | "pull-request-draft"
+  | "issue"
+  | "service"
+  | "computer"
+  | "automation"
+  | "handover"
+  | "check-failed";
+
+/**
+ * One row of a list tile, in one 48px slot: a glyph, the title over one line
+ * of facts, and a trailing place for a chip or the row's controls. A row that
+ * answers where it stands (a waiting request) draws itself in the slot.
+ */
+export interface HomeBoardRow {
+  /** Stable across reads, so a held row is the same row when the read answers again. */
+  readonly id: string;
+  readonly glyph: HomeBoardRowGlyph;
+  readonly tone: HomeListTone;
+  /** The glyph's name for a screen reader, such as "Failing" or "Draft". */
+  readonly label: string;
+  readonly title: string;
+  /** Facts for the line under the title, joined by a middle dot. */
+  readonly meta: ReadonlyArray<string>;
+  /** The row's moment, for the facts line's tooltip; the age is already in `meta`. */
+  readonly at?: string;
+  /** One chip at the row's end: where it stands, such as "Failing" or "Waiting on your review". */
+  readonly chip?: string;
+  /** Absent for a row the host cannot open from here. */
+  readonly onOpen?: () => void;
+  /** The row's own controls at its end, beside the part that opens it. */
+  readonly controls?: ReactNode;
+  /** A row that draws itself in its slot. */
+  readonly custom?: ReactNode;
+}
+
+/** One outline button after a tile's sentence, for the one next step. */
+export interface HomeTileAction {
+  readonly label: string;
+  readonly onSelect: () => void;
+}
+
+/**
+ * What a read has for its tiles. A tile draws every state in the same box:
+ * `loading` as still bars in its slots, `ready` as rows (or its one empty
+ * sentence), and `unavailable` or `failed` as one sentence with at most one
+ * button. Failed is said, never drawn as empty: "Nothing is failing." after a
+ * read that never answered was a claim the tile had not made (review,
+ * 2026-12-04).
+ */
+export type HomeWidgetReading =
+  | { readonly status: "loading" }
+  | {
+      readonly status: "ready";
+      /** Every row the read has, in its order; a tile draws as many as its slots hold. */
+      readonly rows: ReadonlyArray<HomeBoardRow>;
+      /** Said instead of the read's empty sentence, for a read that knows more than "none". */
+      readonly empty?: { readonly sentence: string; readonly action?: HomeTileAction };
+    }
+  | {
+      readonly status: "unavailable" | "failed";
+      readonly sentence: string;
+      readonly action?: HomeTileAction;
+    };
+
+export const LOADING: HomeWidgetReading = { status: "loading" };
+
+export function readyReading(
+  rows: ReadonlyArray<HomeBoardRow>,
+  empty?: { readonly sentence: string; readonly action?: HomeTileAction },
+): HomeWidgetReading {
+  return empty === undefined ? { status: "ready", rows } : { status: "ready", rows, empty };
+}
+
+/**
+ * What every widget reading one source says when it has nothing: the read
+ * supplies it, so a plugin's widget and Octant's say the same thing.
+ */
+export const HOME_READ_EMPTY_SENTENCES: { readonly [Read in HomeWidgetRead]: string } = {
+  "waiting-requests": "Nothing is waiting for you.",
+  "working-threads": "Nothing is working right now.",
+  "plan-usage": "No plan limits to show for this provider.",
+  "pull-requests": "No open pull requests from you or waiting on your review.",
+  "turns-by-hour": "No turns yet today.",
+  "recent-threads": "Nothing to continue yet.",
+  "open-issues": "No open issues.",
+  "new-issues": "No new issues.",
+  activity: "Nothing yet this week.",
+  "local-servers": "No local servers are running.",
+  computers: "Only this computer, with nothing running on it.",
+  automations: "No automations yet.",
+  handovers: "No handovers waiting.",
+  "failing-checks": "No failing checks on your pull requests.",
+};
+
+/** A drawn row, and whether it has left its read while the tile held it in place. */
+export interface HeldRow {
+  readonly row: HomeBoardRow;
+  readonly settled: boolean;
+}
+
+/**
+ * The rows a list tile draws in its slots. While the pointer is over the tile
+ * or focus is in it, the rows it drew keep their slots: a row that left the
+ * read (answered, or settled elsewhere) stays drawn as settled, and a row that
+ * arrived takes the first blank slot or waits. Once the pointer and focus
+ * leave, the read's own order comes back. So the next Approve never slides
+ * under the pointer that pressed the last one.
+ */
+export function holdRows(
+  drawn: ReadonlyArray<HeldRow>,
+  next: ReadonlyArray<HomeBoardRow>,
+  holding: boolean,
+  slots: number,
+): ReadonlyArray<HeldRow> {
+  if (!holding) return next.slice(0, slots).map((row) => ({ row, settled: false }));
+  const byId = new Map(next.map((row) => [row.id, row]));
+  const kept = drawn.map((held): HeldRow => {
+    const current = byId.get(held.row.id);
+    return current === undefined
+      ? { row: held.row, settled: true }
+      : { row: current, settled: false };
+  });
+  const placed = new Set(kept.map((held) => held.row.id));
+  const arrived = next.filter((row) => !placed.has(row.id));
+  return [...kept, ...arrived.map((row) => ({ row, settled: false }))].slice(0, slots);
+}

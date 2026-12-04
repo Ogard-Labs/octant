@@ -114,6 +114,8 @@ import { createLaunchedShellClients } from "./app/createLaunchedShellClients";
 import { DockContainer, type DockOverviewThread } from "./app/DockContainer";
 import { dockToolReads } from "./shell/dockModuleRegistry";
 import type { HomeSources } from "./app/homeStart";
+import { homeBoardOutline } from "./home/homeBoardOutline";
+import type { HomeThreadCounts } from "./home/HomeStatusLine";
 import { useRetainedRecord } from "./polling/useRetainedRecord";
 import { OctantSheet } from "./ui/base/OctantSheet";
 import { SurfaceLoading } from "./surface/SurfaceLoading";
@@ -1402,8 +1404,11 @@ function LaunchedShell(
   const [pendingDraftCoordinatorChoices, setPendingDraftCoordinatorChoices] =
     useState<CoordinatorDraftChoices>({});
   const [githubIssuesReadAvailable, setGithubIssuesReadAvailable] = useState(false);
-  const [githubPullRequestCapability, setGithubPullRequestCapability] =
-    useState<PullRequestCardCapability>({ readable: false });
+  // Not known until GitHub answers: Home's pull-request tiles wait for that
+  // answer rather than saying GitHub cannot be read and then filling in.
+  const [githubPullRequestCapability, setGithubPullRequestCapability] = useState<
+    PullRequestCardCapability | undefined
+  >(undefined);
   const [linearIssuesOpen, setLinearIssuesOpen] = useState(false);
   const [linearIssuesRead, setLinearIssuesRead] = useState(false);
   const [linearAccounts, setLinearAccounts] = useState<ReadonlyArray<IntegrationAccountEntry>>([]);
@@ -2685,7 +2690,8 @@ function LaunchedShell(
   useEffect(() => {
     if (!githubPluginEffective) {
       setGithubIssuesReadAvailable(false);
-      setGithubPullRequestCapability({ readable: false });
+      // Switched back on, GitHub is not known again until it answers.
+      setGithubPullRequestCapability(undefined);
       setGithubIssuesOpen(false);
       return;
     }
@@ -7251,6 +7257,15 @@ function LaunchedShell(
   const homeStartHub = hubAdministrationOf(props.hostBridge);
   // Held by identity, so the reader pages bail out of a window render that
   // changed nothing Home reads; Home builds its cards from it only while open.
+  // New thread's foot line and Home's status line say the same two numbers,
+  // the rail's own, so the two never disagree.
+  const threadCounts = useMemo(
+    (): HomeThreadCounts => ({
+      needYou: threadsNeedingYouCount,
+      working: sidebarTileCounts.running,
+    }),
+    [sidebarTileCounts.running, threadsNeedingYouCount],
+  );
   const homeSources = useRetainedRecord<HomeSources>({
     ...(homeStartHub === undefined || props.hostBridge === undefined
       ? {}
@@ -7268,6 +7283,7 @@ function LaunchedShell(
     codeClient,
     codeNavigationRevision: machineChanges.codeNavigation,
     codeThreads: codeController.bootstrap?.threads ?? NO_CODE_THREADS,
+    counts: threadCounts,
     feedRevision: pendingRequestFeedRevision,
     computerSnapshots,
     githubPullRequestCapability,
@@ -10583,7 +10599,11 @@ function LaunchedShell(
                     <DockModuleBoundary resetKey={readerKey}>
                       <Suspense
                         fallback={
-                          <SurfaceLoading label={homeOpen ? "Opening Home" : "Opening page"} />
+                          homeOpen ? (
+                            <SurfaceLoading variant="board" {...homeBoardOutline(homeSources)} />
+                          ) : (
+                            <SurfaceLoading label="Opening page" />
+                          )
                         }
                       >
                         <ReaderPagesContainer
@@ -10619,10 +10639,9 @@ function LaunchedShell(
                           githubPluginEffective={githubPluginEffective}
                           homeOpen={homeOpen}
                           homeSources={homeSources}
-                          loadHomeAssignedLinearIssues={loadAssignedLinearIssues}
                           loadOpenLinearIssues={loadOpenLinearIssues}
                           linearPluginEffective={linearPluginEffective}
-                          {...(githubPullRequestCapability.login === undefined
+                          {...(githubPullRequestCapability?.login === undefined
                             ? {}
                             : { githubViewerLogin: githubPullRequestCapability.login })}
                           {...(props.hostBridge === undefined
@@ -10746,8 +10765,8 @@ function LaunchedShell(
                       linearClient={linearClient}
                       machineChanges={machineChanges}
                       navigation={navigationModel}
-                      threadsNeedingYou={threadsNeedingYouCount}
-                      threadsWorking={sidebarTileCounts.running}
+                      threadsNeedingYou={threadCounts.needYou}
+                      threadsWorking={threadCounts.working}
                       {...(pendingDraftBranch === undefined ? {} : { pendingDraftBranch })}
                       {...(draftStartFrom === undefined ? {} : { draftStartFrom })}
                       {...(pendingDraftCoordinator === undefined

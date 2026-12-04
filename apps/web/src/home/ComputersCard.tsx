@@ -18,7 +18,7 @@ import type { HomeCardContent, HomeGridCardDefinition } from "./homeCards";
 import { useActiveAgentRuns } from "./useActiveAgentRuns";
 
 export const COMPUTERS_CARD_ID = "computers";
-const RESOURCE_POLL_MS = 10_000;
+export const RESOURCE_POLL_MS = 10_000;
 /**
  * Shorter than the poll, so a host that stopped answering loses its figures
  * before the next read is due.
@@ -77,7 +77,7 @@ export function createComputersCard(source: ComputersCardSource): HomeGridCardDe
  * and no agent running on it. An unknown launch-host count is treated as
  * quiet so gauges do not flash while the shared run read is still landing.
  */
-function isQuietLaunchHost(
+export function isQuietLaunchHost(
   hosts: ReadonlyArray<ComputersCardHost>,
   launchHostId: string,
   runningAgents: number | undefined,
@@ -143,10 +143,12 @@ function useComputersContent(source: ComputersCardSource): HomeCardContent {
  * leaves that host without figures until the next read answers. Unmounting
  * aborts every read still in flight.
  */
-function useVisibleResourceReads(
+export function useVisibleResourceReads(
   hosts: ReadonlyArray<ComputersCardHost>,
   readResources: (hostId: string, signal: AbortSignal) => Promise<HostResourceRead>,
   pollMs: number,
+  /** Counts the page's Refreshes: each one reads every host now. */
+  refresh = 0,
 ): ReadonlyMap<string, HostResourceSnapshot> {
   const [snapshots, setSnapshots] = useState<ReadonlyMap<string, HostResourceSnapshot>>(
     () => new Map(),
@@ -220,7 +222,7 @@ function useVisibleResourceReads(
       }
       inFlight.clear();
     };
-  }, [allowedKey, pollMs]);
+  }, [allowedKey, pollMs, refresh]);
 
   return snapshots;
 }

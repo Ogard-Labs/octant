@@ -1852,6 +1852,159 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   width: 34%;
 }
 
+/* ── Home board ────────────────────────────────────────────────────── */
+
+/* Start-up rules, so Home's outline has the board's shape before the page's
+   code arrives; the rows' own rules load with the page (home-board.css).
+   The header keeps one line: the date and "Updated …" end in an ellipsis
+   rather than wrapping, which grew the header by a line at 560px when the
+   board first answered and moved every tile under it (review, 2026-12-04). */
+.home-page .surface-header,
+.home-page .surface-header__copy {
+  flex-wrap: nowrap;
+}
+
+.home-page .surface-header__copy {
+  flex-basis: 0;
+}
+
+/* The title keeps its word; at 390px it read "H…" beside the timeframe. */
+.home-page .oct-page-title {
+  flex-shrink: 0;
+}
+
+.home-page__control {
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+}
+
+.home-page__timeframe,
+.home-page .activity-range-field__trigger {
+  width: 9rem;
+}
+
+.home-status {
+  overflow: hidden;
+  height: 20px;
+  margin: 0 0 var(--oct-space-3);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-status__count {
+  display: inline-block;
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.home-status__count > .skeleton {
+  display: inline-block;
+  width: 2ch;
+  height: 10px;
+}
+
+/* Columns follow the board's own width, never the window's: four from
+   1,080px, two from 576px, one below. A tile's box is its size's span and
+   one fixed height, whatever it holds. */
+.home-board {
+  container: home-board / inline-size;
+}
+
+.home-board__grid {
+  display: grid;
+  grid-auto-rows: 192px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Flat on the sheet: a hairline that takes no room, no frost, no shadow. */
+.home-tile {
+  display: grid;
+  overflow: hidden;
+  min-width: 0;
+  grid-template-rows: 40px minmax(0, 1fr);
+  border-radius: var(--oct-radius-md);
+  contain: layout paint;
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.home-tile[data-size="large"] {
+  grid-row: span 2;
+}
+
+@container home-board (width >= 36rem) {
+  .home-board__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Only here: one column has no second one to span. */
+  .home-tile:not([data-size="small"]) {
+    grid-column: span 2;
+  }
+}
+
+@container home-board (width >= 67.5rem) {
+  .home-board__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.home-tile__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
+}
+
+.home-tile__slots {
+  display: grid;
+  grid-auto-rows: 48px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.home-tile__slot {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
+}
+
+.home-tile__text {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+}
+
+.home-tile__bar-glyph {
+  width: 16px;
+  height: 16px;
+}
+
+.home-tile__bar-name {
+  width: 96px;
+  height: 12px;
+}
+
+.home-tile__bar-title {
+  width: 62%;
+  height: 10px;
+}
+
+.home-tile__bar-meta {
+  width: 34%;
+  height: 8px;
+}
+
 /* A terminal is a plate of its own: the engine paints the workspace ground
    behind its cells, so a cloud showing through the padding around them framed
    every session in a different colour than the one its text sat on. */

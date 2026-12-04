@@ -41,7 +41,7 @@ import type { ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
 import type { ArchivedThreadEntry, ArchiveProject } from "./ArchiveView";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
-import { HomeLoading } from "../home/HomeLoading";
+import { homeBoardOutline } from "../home/homeBoardOutline";
 import type { HomePageContainerProps } from "../app/HomePageContainer";
 
 const HomePage = lazy(() =>
@@ -237,9 +237,13 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
       {props.homePage === undefined ? null : (
         <div className="inbox-layer">
           {/* Home's own outline while its page loads, not a generic one: the
-              title, date and list sections stand where the page puts them. */}
-          <Suspense fallback={<HomeLoading />}>
-            <HomePage key={props.homePage.mode} {...props.homePage} />
+              title, date and tiles stand where the page puts them. */}
+          <Suspense
+            fallback={
+              <SurfaceLoading variant="board" {...homeBoardOutline(props.homePage.sources)} />
+            }
+          >
+            <HomePage key={props.homePage.sources.activeMode} {...props.homePage} />
           </Suspense>
         </div>
       )}

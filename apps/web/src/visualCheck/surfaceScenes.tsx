@@ -7,7 +7,7 @@ import {
   type ThreadFinishedReceipt,
 } from "@octant/contracts";
 import type { CodeRelativePath } from "@octant/contracts/code";
-import { BellRing } from "../ui/icons";
+import { homeBoardOf } from "@octant/domain/home-board";
 import {
   decodeActivityView,
   type ActivityQuery,
@@ -26,8 +26,11 @@ import { PermissionModePicker } from "../code/PermissionModePicker";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
 import { createCiFailuresCard } from "../home/CiFailuresCard";
 import { HomeDashboard } from "../home/HomeDashboard";
+import type { HomeBoardSources } from "../home/board/reads/sources";
 import { HomePage } from "../home/HomePage";
-import type { HomeListCardDefinition, HomeListContributor } from "../home/homeCards";
+import type { WorkingNowThread } from "../home/workingNow";
+import { SurfaceLoading } from "../surface/SurfaceLoading";
+import type { HomeListContributor } from "../home/homeCards";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -451,30 +454,6 @@ export function HomeCardsDashboard() {
   );
 }
 
-const NEEDS_YOU_CARD: HomeListCardDefinition = {
-  id: "needs-you",
-  title: "Needs you",
-  icon: BellRing,
-  defaultOn: true,
-  available: true,
-  useListRows: () => ({
-    status: "ready",
-    rows: [
-      {
-        id: "ask-release",
-        section: "needs-you",
-        glyph: "ask",
-        tone: "warning",
-        label: "Waiting",
-        title: "Publish the release for the activity panel?",
-        meta: ["Code", "Octant", "Terminal command"],
-        trailing: "Waiting",
-        onOpen: noop,
-      },
-    ],
-  }),
-};
-
 /** Each Activity tile's answer: a count for the range, no rows to page. */
 async function homeActivityRead(query: ActivityQuery): Promise<ActivityView> {
   const counts = {
@@ -494,27 +473,206 @@ async function homeActivityRead(query: ActivityQuery): Promise<ActivityView> {
   });
 }
 
+/** A thread the window lists, `minutesAgo` since it last moved. */
+function homeThread(
+  id: string,
+  title: string,
+  minutesAgo: number,
+  activity: "working" | "idle",
+): WorkingNowThread {
+  return {
+    mode: "code",
+    thread: {
+      threadId: id,
+      title,
+      activity,
+      projectId: String(CI_PROJECT),
+      updatedAt: beforeNow(minutesAgo * 60),
+      ...(activity === "working" ? { turnStartedAt: beforeNow(minutesAgo * 60) } : {}),
+    },
+  };
+}
+
+const HOME_THREADS: ReadonlyArray<WorkingNowThread> = [
+  homeThread("thread-simulator", "Use a thread's Simulator from the phone", 4, "working"),
+  homeThread("thread-streams", "Stop capping streams", 11, "working"),
+  homeThread("thread-settings", "Tidy the settings pages", 12, "idle"),
+  homeThread("thread-tray", "Draw the tools as one tray", 95, "idle"),
+  homeThread("thread-search", "Search threads in place from the sidebar", 240, "idle"),
+];
+
+/** Two pull requests waiting on Ada's review, then two of her own. */
+const HOME_PULL_REQUESTS = decodeCodeProjectPullRequestView({
+  ...CI_FAILURES_VIEW,
+  rows: [
+    ...[
+      { number: 3051, title: "Keep Home still while it loads", author: "grace" },
+      { number: 3049, title: "Answer a request from its row", author: "linus" },
+    ].map((pull) => ({
+      ...CI_FAILURES_VIEW.rows[0],
+      number: pull.number,
+      title: pull.title,
+      author: pull.author,
+      headBranch: `feature/${String(pull.number)}`,
+      checks: "passing" as const,
+      reviewRequestedFrom: ["ada"],
+      failingChecks: [],
+    })),
+    ...CI_FAILURES_VIEW.rows,
+  ],
+});
+
+const HOME_LINEAR_ISSUES = [
+  {
+    id: "linear-1",
+    identifier: "ENG-212",
+    title: "Name the computer a handover came from",
+    at: 50,
+  },
+  { id: "linear-2", identifier: "ENG-209", title: "Say when Pull requests last looked", at: 180 },
+  { id: "linear-3", identifier: "ENG-204", title: "Keep a failed read's last answer", at: 600 },
+].map((issue) => ({
+  id: issue.id,
+  identifier: issue.identifier,
+  title: issue.title,
+  url: `https://linear.app/team/issue/${issue.identifier}`,
+  state: { name: "Todo", type: "unstarted" },
+  teamId: "team-1",
+  teamKey: "ENG",
+  createdAt: beforeNow(issue.at * 60),
+  updatedAt: beforeNow(issue.at * 60),
+}));
+
+/** One approval waiting on the person, as the host lists it. */
+const HOME_APPROVAL = {
+  mode: "code",
+  kind: "approval",
+  projectId: String(CI_PROJECT),
+  threadId: "thread-release",
+  threadTitle: "Publish the release for the activity panel",
+  text: "Run: bun run release",
+  approves: "tool-call",
+  requestedAt: beforeNow(240),
+  answer: { threadId: "thread-release", checkoutId: "checkout-1", approvalId: "approval-1" },
+};
+
+const HOME_PROJECT_NAMES = new Map([[String(CI_PROJECT), "Octant"]]);
+
+function homeBoardSources(): HomeBoardSources {
+  const now = Date.parse(VISUAL_NOW);
+  const pullRequests = {
+    availability: { status: "available" },
+    viewerLogin: "ada",
+    load: async () => HOME_PULL_REQUESTS,
+    onOpenRow: noop,
+    onOpenAll: noop,
+  } as const;
+  return {
+    mode: "code",
+    now,
+    needsYou: {
+      pendingRequestClient: {
+        list: async () => ({ requests: [HOME_APPROVAL], truncated: false }),
+      },
+      answerClients: {},
+      feedRevision: 0,
+      settings: {},
+      workspace: {},
+      modes: ["code"],
+      projectNames: HOME_PROJECT_NAMES,
+      threadProviders: new Map(),
+      now,
+      onOpenThread: noop,
+      onOpenInbox: noop,
+    } as never,
+    workingNow: {
+      agentRunClient: undefined,
+      runRevision: 0,
+      now,
+      onOpenRow: noop,
+      onOpenRunning: noop,
+      threads: HOME_THREADS,
+      modes: ["code"],
+      projectNames: HOME_PROJECT_NAMES,
+      providers: new Map(),
+      boardFacts: new Map(),
+    },
+    pullRequests,
+    recentWork: {
+      threads: HOME_THREADS,
+      projectNames: HOME_PROJECT_NAMES,
+      onOpenCard: noop,
+      onOpenThread: noop,
+      onOpenList: noop,
+    },
+    issues: {
+      loadOpenLinearIssues: async () => ({ rows: HOME_LINEAR_ISSUES as never }),
+      onPickIssue: noop,
+      onPickLinear: noop,
+      onOpenAll: noop,
+    },
+    services: { client: undefined, canOpen: () => false, onOpenTarget: noop },
+    computers: {
+      hosts: [
+        { hostId: "local", name: "This Mac", connection: "connected", figuresAllowed: false },
+      ],
+      launchHostId: "local",
+      agentRunClient: undefined,
+      runRevision: 0,
+      now,
+      readResources: async () => ({ status: "refused" }),
+      onOpenRunning: noop,
+      onOpenAll: noop,
+    },
+    automations: undefined,
+    handovers: { client: undefined, onOpenThread: noop },
+    failingChecks: {
+      availability: pullRequests.availability,
+      viewerLogin: "ada",
+      currentBranches: [],
+      now,
+      onStartFix: noop,
+    },
+  };
+}
+
 /**
- * Home's own page in Code: the header with the date, the timeframe, Refresh
- * and Customize at its end; then the list, CI failures in the grid and the
- * Activity panel. Nothing is stored, so the list answers fresh.
+ * Home's own page in Code: the header with the date, the timeframe and
+ * Refresh; the status line; the default board of a browser window, its list
+ * tiles answered and its figures still placeholders; then Code's Activity
+ * panel.
  */
 function HomePageScene() {
   return (
     <div className="visual-check__pane">
       <HomePage
-        cacheScope="home|code|visual"
-        cacheStorage={{ getItem: () => null, setItem: noop }}
+        codeActivity={{ read: homeActivityRead, openThread: noop }}
+        continuesHandovers={false}
+        counts={{ needYou: 1, working: 2 }}
+        customization={{ order: [], visibility: [] }}
         mode="code"
-        model={{
-          cards: [NEEDS_YOU_CARD, CI_FAILURES_CARD],
-          cardCustomization: { order: [], visibility: [] },
-          onCardCustomizationChange: noop,
-          codeActivity: { read: homeActivityRead, openThread: noop },
-        }}
         onClose={noop}
-        onStartThread={noop}
-        rows={{}}
+        onCustomizationChange={noop}
+        pullRequestsPart
+        sources={homeBoardSources()}
+      />
+    </div>
+  );
+}
+
+/**
+ * Home while its page's code loads: the same header, status line and tiles
+ * as the page, outlined with still bars at the stored sizes.
+ */
+function HomeBoardOutlineScene() {
+  return (
+    <div className="visual-check__pane">
+      <SurfaceLoading
+        counts={{ needYou: 1, working: 2 }}
+        placements={homeBoardOf({ order: [], visibility: [] }, { continuesHandovers: false })}
+        pullRequests
+        timeframe
+        variant="board"
       />
     </div>
   );
@@ -632,8 +790,9 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "home-page",
     render: () => <HomePageScene />,
-    settled: drawn(".ci-failures-card__row"),
+    settled: drawn('.home-tile[data-widget="pull-requests"][data-state="ready"]'),
   },
+  { id: "home-board-outline", render: () => <HomeBoardOutlineScene /> },
   {
     id: "terminal-pane",
     render: () => <TerminalScene />,

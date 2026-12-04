@@ -10,7 +10,6 @@ import type {
   ProjectId,
 } from "@octant/contracts";
 import { decideGithubCatalogueRead } from "@octant/domain";
-import type { OctantMode } from "@octant/contracts/modes";
 import { projectPullRequestKey } from "../code/projectPullRequestKey";
 
 /** Rows the card lists before it says "+N more". */
@@ -79,17 +78,15 @@ export function pullRequestCardCapability(
   return { readable: true, login };
 }
 
+/**
+ * Whether the person's pull requests can be read here, in any mode: Home is
+ * one board for the host, so a Work window lists the same pull requests.
+ */
 export function pullRequestCardAvailable(input: {
-  readonly mode: OctantMode;
   readonly pluginEffective: boolean;
   readonly capability: PullRequestCardCapability;
 }): boolean {
-  return (
-    input.mode === "code" &&
-    input.pluginEffective &&
-    input.capability.readable &&
-    input.capability.login !== undefined
-  );
+  return input.pluginEffective && input.capability.readable && input.capability.login !== undefined;
 }
 
 export function pullRequestCiState(

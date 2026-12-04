@@ -441,7 +441,7 @@ export function useOpenIssueRows(source: OpenIssuesSource): HomeListRead {
   }, [read, onPickIssue, onPickLinear, onOpenIssues]);
 }
 
-async function readOpenGithubIssues(
+export async function readOpenGithubIssues(
   client: GithubClient | undefined,
 ): Promise<ReadonlyArray<RepositoryIssueRow>> {
   if (client === undefined) return [];
@@ -464,7 +464,7 @@ async function readOpenGithubIssues(
   }
 }
 
-async function readOpenLinear(
+export async function readOpenLinear(
   load: OpenIssuesSource["loadOpenLinearIssues"],
 ): Promise<ReadonlyArray<HomeLinearIssueRow>> {
   if (load === undefined) return [];

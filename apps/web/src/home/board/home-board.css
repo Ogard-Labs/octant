@@ -1,0 +1,180 @@
+/* Home's board: what a tile holds. The grid, the tile's box, its head and its
+   slots are start-up rules (styles/surface.css), so Home's outline has the
+   board's shape before this sheet loads; everything here draws inside those
+   boxes and never sets a tile's size. */
+
+/* Room before what follows the board on the page (Code's Activity panel). */
+.home-board {
+  margin-block-end: var(--oct-space-6);
+}
+
+.home-tile__glyph {
+  flex: 0 0 auto;
+  color: var(--oct-meta);
+}
+
+.home-tile__name {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-tile__plugin {
+  color: var(--oct-meta);
+  font-weight: var(--oct-weight-regular);
+}
+
+/* Three digits wide whatever it says, blank while loading, so See all after
+   it never moves. */
+.home-tile__count {
+  min-width: 3ch;
+  flex: 0 0 auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.home-tile__see-all {
+  flex: 0 0 auto;
+}
+
+/* A row: the part that opens it spans the glyph and words, and the chip or
+   controls stand at its end. */
+.home-tile__face {
+  display: grid;
+  min-width: 0;
+  height: 100%;
+  grid-column: 1 / 3;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: inherit;
+  text-align: start;
+}
+
+.home-tile__row-glyph {
+  display: inline-flex;
+  color: var(--oct-meta);
+}
+
+.home-tile__row-glyph[data-tone="positive"] {
+  color: var(--oct-success-fg);
+}
+
+.home-tile__row-glyph[data-tone="warning"] {
+  color: var(--oct-warn-fg);
+}
+
+.home-tile__row-glyph[data-tone="negative"] {
+  color: var(--oct-danger-fg);
+}
+
+.home-tile__row-glyph[data-tone="running"] {
+  color: var(--oct-accent-fg);
+}
+
+.home-tile__row-title,
+.home-tile__row-meta {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-tile__row-title {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+}
+
+.home-tile__end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* A row that left its read while the tile held it keeps its slot, quietly. */
+.home-tile__slot[data-settled] {
+  opacity: 0.55;
+}
+
+/* A row that draws itself spans the whole slot and is clipped to it. */
+.home-tile__custom {
+  overflow: hidden;
+  min-width: 0;
+  max-height: 100%;
+  grid-column: 1 / -1;
+}
+
+/* The one sentence of an empty, unavailable or failed tile, in the first
+   slot; the slots under it stay blank. It overrides the start-up slot rule,
+   so it outranks it rather than relying on this sheet loading later: where it
+   loaded first, the sentence fell into the 16px glyph column and read "N…". */
+.home-tile__slot.home-tile__sentence {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.home-tile__quiet {
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Rows that draw themselves in a slot: a title over one line, and the row's
+   controls at its end. */
+.home-slot-row,
+.home-tile__custom > .running-services__row[data-slot-row] {
+  display: grid;
+  height: 48px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.home-slot-row__text,
+.home-tile__custom > .running-services__row[data-slot-row] > .running-services__main {
+  display: grid;
+  min-width: 0;
+}
+
+.home-slot-row__title,
+.home-slot-row__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-slot-row__title {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+}
+
+.home-slot-row__controls,
+.home-tile__custom > .running-services__row[data-slot-row] > .running-services__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.home-tile__custom .running-services__head,
+.home-tile__custom .running-services__detail {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+  white-space: nowrap;
+}
+
+.home-tile__custom .running-services__detail-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
