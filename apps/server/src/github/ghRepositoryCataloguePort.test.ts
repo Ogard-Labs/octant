@@ -397,6 +397,39 @@ describe("why an issue was closed", () => {
   });
 });
 
+describe("when an issue was opened", () => {
+  const items = [
+    issueItem(1, { created_at: "2026-12-01T08:15:00Z" }),
+    issueItem(2),
+    issueItem(3, { created_at: "last Tuesday" }),
+  ];
+
+  it("reports when GitHub says each listed issue was opened, and keeps an issue whose date it cannot read", async () => {
+    const run = vi.fn(async () => ({ exitCode: 0, stdout: JSON.stringify(items) }));
+    const port = new GhRepositoryCataloguePort({ command: { run } });
+    const listed = await port.listIssues(
+      { owner: "octant", name: "octant", pageSize: 20, state: "open" },
+      new AbortController().signal,
+    );
+    const searched = await portReturning([items]).port.listIssues(
+      { owner: "octant", name: "octant", pageSize: 20, state: "open", search: "crash" },
+      new AbortController().signal,
+    );
+    if (listed.kind !== "ok" || searched.kind !== "ok") throw new Error("read failed");
+    for (const rows of [listed.value.rows, searched.value.rows]) {
+      expect(rows.map((row) => row.number)).toEqual([1, 2, 3]);
+      expect(rows.map((row) => row.createdAt)).toEqual([
+        "2026-12-01T08:15:00Z",
+        undefined,
+        undefined,
+      ]);
+      expect(rows.filter((row) => "createdAt" in row)).toHaveLength(1);
+    }
+    // The date comes with the read the list already makes.
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("searchIssuesAndPullRequests", () => {
   it("searches only the named repository and drops qualifiers that would leave it", async () => {
     const { port, run } = portReturning([

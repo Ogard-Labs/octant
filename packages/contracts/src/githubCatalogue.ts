@@ -132,6 +132,12 @@ export const GithubIssueRow = Schema.Struct({
   state: Schema.Literals(["open", "closed"]),
   stateReason: Schema.optional(GithubIssueClosedReason),
   author: safeText(128),
+  /**
+   * When the issue was opened. Absent from a host that predates it and where
+   * GitHub gave no date the host could read, so a reader treats it as unknown
+   * rather than refusing the page.
+   */
+  createdAt: Schema.optional(isoTimestamp),
   updatedAt: isoTimestamp,
   url: githubUrl,
 });
