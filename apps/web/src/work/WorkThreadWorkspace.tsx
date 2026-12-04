@@ -100,7 +100,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { Check, CirclePause, FileText, FolderOpen, Globe } from "../ui/icons";
+import { Check, FileText, FolderOpen, Globe } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -3118,15 +3118,27 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         />
       );
     }
-    return (
-      <div className="approval-row approval-row--request" role="status">
-        <CirclePause aria-hidden="true" size={14} />
-        <span className="approval-row__text">
-          {request.detail.kind === "approval"
-            ? `Approval required — ${request.detail.action}: ${request.detail.description}`
-            : `Input required — ${request.detail.prompt}`}
-        </span>
-      </div>
+    // A window that may read the ask but not answer it shows the card with no
+    // answers, so it still says what the thread waits on and where it stands.
+    const detail = request.detail;
+    return detail.kind === "approval" ? (
+      <OctantApprovalCard
+        kind="permission"
+        label="Approval required"
+        summary={`Approval required — ${detail.action}: ${detail.description}`}
+      />
+    ) : (
+      <OctantApprovalCard
+        kind={
+          detail.secret === true
+            ? "sign-in"
+            : detail.options.length === 0 && detail.questionnaire === undefined
+              ? "input"
+              : "question"
+        }
+        label="Input required"
+        summary={`Input required — ${detail.prompt}`}
+      />
     );
   }
 

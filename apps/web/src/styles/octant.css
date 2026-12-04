@@ -2981,12 +2981,12 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-muted);
 }
 
-/* ─── provider question card ──────────────────────────────────────────
-   A question the turn is blocked on, laid out so it can be answered
-   without guessing: the question first, then each offered answer with
-   what it means, a text field for answers no option covers, and the two
-   ways out — dismiss the turn, or send this answer. Radio-card semantics
-   match the rest of the system: one choice, marked, keyboard reachable. */
+/* ─── a Canvas choice's questions ─────────────────────────────────────
+   The read-only choice block and the saved decision form lay a question out
+   as boxed options, each with what it means. A question a turn is blocked on
+   is drawn on the card that asks (`.ask-card`) instead, with the quiet
+   option rows of `.questionnaire__option`; the single question's written
+   answer is the one part of it here. */
 .provider-question-card {
   display: grid;
   gap: var(--oct-space-2);
@@ -3029,17 +3029,18 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   text-align: start;
   white-space: normal;
 }
-.provider-question-card__custom {
-  padding: 0 var(--oct-space-2) var(--oct-space-2) var(--oct-space-3);
-}
-.provider-question-card__secret {
+/* A single question's written answer opens under "Type your own answer", on
+   the options' text edge (the row's inset, its mark and the gap after it), with
+   the button that reveals a secret beside it. */
+.provider-question-card__written {
   display: flex;
   align-items: center;
   gap: var(--oct-space-1);
-  padding-inline-end: var(--oct-space-2);
+  padding-inline-start: calc(var(--oct-space-2) * 2 + var(--oct-icon-sm));
 }
-.provider-question-card__secret .provider-question-card__custom {
-  flex: 1;
+.provider-question-card__written > input {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .provider-question-card__option-label {
   font-weight: var(--oct-weight-medium);
@@ -3048,31 +3049,13 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }
-.provider-question-card__actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-1);
-}
 
-/* ─── the cards above the composer ─────────────────────────────────────
-   An approval, a question and a composer notice are one family: a panel
-   attached to the composer, as wide as the box, read down one column like a
-   dialog. A header names the subject (a 28px tile whose glyph says what the
-   card is about, the title in the primary ink, one line under it in the
-   secondary ink), then what to read before answering in the well, then the
-   answers in one row at the trailing edge, the one that proceeds last. The
-   material (the dense float, its rim, its shadow) is in components.css with
-   the other surfaces; this is the layout. The approval card had a loose
-   14px circle beside the question, a near-black command slab and its
-   answers from the leading edge in three paints, bare text among them
-   (maintainer request, 2026-11-29: native, glass, prettier). */
-/* The card every ask is drawn on (`OctantApprovalCard`): a head that names the
-   kind of ask in the waiting colour, the question, what it is about, and a foot
-   with where it applies at its start and the answers at its end. Its floating
-   material is in components.css. The question cards keep the older header
-   (`.composer-card__*`) until they move onto this anatomy. */
+/* ─── the cards that ask ───────────────────────────────────────────────
+   The card every ask is drawn on (`OctantApprovalCard`, and the question
+   cards that keep their own form or section root): a head that names the
+   kind of ask in the waiting colour, the question, what it is about, and a
+   foot with where it applies at its start and the answers at its end. Its
+   floating material is in components.css. */
 .ask-card {
   display: grid;
   min-width: 0;
@@ -3173,52 +3156,12 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-danger-fg);
   font-size: var(--oct-text-detail);
 }
-.composer-card {
-  display: grid;
-  gap: var(--oct-space-3);
-  min-width: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  line-height: 1.45;
-}
-.composer-card__header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
-.composer-card__tile {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-2);
-  color: var(--oct-fg-2);
-}
-.composer-card__title {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  margin: 0;
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-  overflow-wrap: anywhere;
-}
-.composer-card__detail {
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
-}
-.composer-card .provider-question-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin: 0;
+/* A Canvas form is a page and not a float: the card sits on the page at a
+   reading measure, with a card's corner, and its fill and edge are a card's
+   on a panel (components.css). */
+.canvas-choice .ask-card {
+  max-width: 72ch;
+  border-radius: var(--oct-radius-md);
 }
 /* The call an approval gates, in a quiet well: a wash of the theme's own ink
    at 6% in both schemes. The system's `--octant-well` is black at 34% in
@@ -10471,7 +10414,7 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
   display: none;
 }
 
-/* Thread decisions share the question card's typography and neutral ground.
+/* The questions a turn asks, one alone or a set, on the card that asks.
    The card is compact (maintainer request, 2026-11-29): each option is one
    quiet row (a mark, its words, its description beside them when it fits,
    its number at the trailing edge), a written answer waits behind an
@@ -10508,19 +10451,6 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
   padding: 0;
   margin-bottom: var(--oct-space-1);
   font-weight: var(--oct-weight-medium);
-  overflow-wrap: anywhere;
-}
-/* A lone question's short header ("Layout") follows what the card needs on
-   the line under its title, in that line's ink and face. */
-.composer-card__detail > .questionnaire__header {
-  display: inline;
-  color: inherit;
-  font-size: inherit;
-}
-.composer-card__detail > .questionnaire__header::before {
-  content: " · ";
-}
-.questionnaire__title {
   overflow-wrap: anywhere;
 }
 /* A question's short header ("Layout") and a limit on its choices: the UI
@@ -10657,6 +10587,15 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
 .questionnaire__opener .questionnaire__option-text {
   color: var(--oct-fg-2);
 }
+/* A lit row's quiet words take the row's own ink: on the dark float a card
+   that asks is drawn on, the secondary ink read 4.4:1 under the pointer's wash
+   and 3.9:1 on the chosen row's step of ink. At rest it reads 4.8:1. */
+.questionnaire__option:not(.questionnaire__field, [data-disabled]):hover
+  .questionnaire__option-description,
+.questionnaire__option[data-checked] .questionnaire__option-description,
+.questionnaire__opener:hover .questionnaire__option-text {
+  color: var(--oct-fg);
+}
 .questionnaire__option[data-plain] > :first-child {
   grid-column: 2;
 }
@@ -10739,9 +10678,6 @@ html[data-octant-reduced-motion="true"] .skeleton::after {
 }
 .questionnaire__step[aria-current="step"] > span {
   inline-size: 14px;
-}
-.questionnaire .provider-question-card__actions {
-  flex-wrap: wrap;
 }
 html[data-octant-increased-contrast="true"] .questionnaire__option[data-checked] {
   box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);

@@ -536,9 +536,8 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  */
 describe.each(["dark", "light"] as const)("text on a card that asks in %s", (scheme) => {
   function card(): Box {
-    return root(scheme)
-      .child(declarations(components, ".ask-card:not(.canvas-choice *)"))
-      .child(declarations(components, ":is(.ask-card, .composer-card):not(.canvas-choice *)"));
+    // The floats' roles and the card's own material, in the order they are written.
+    return root(scheme).child(declarations(components, ".ask-card:not(.canvas-choice *)"));
   }
 
   it("keeps the kind, the question, the reason, the place, where and the call readable", () => {
@@ -555,6 +554,56 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
         const well = panel.child(declarations(octant, ".approval-row__well"));
         return score(well, [well, panel], page);
       })(),
+    };
+    for (const [part, ratio] of Object.entries(scores)) {
+      expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
+    }
+  });
+
+  it("keeps a question's option descriptions, its Other… row, headers and limits readable, lit or not", () => {
+    const panel = card();
+    const page = parseColor(root(scheme).get("--octant-workspace"));
+    const option = declarations(octant, ".questionnaire__option");
+    const description = declarations(octant, ".questionnaire__option-description");
+    const other = declarations(octant, ".questionnaire__opener .questionnaire__option-text");
+    const resting = panel.child(option);
+    // A row under the pointer or chosen is a wash or a step of ink, and the
+    // quiet words on it take the row's own ink: in the secondary ink they read
+    // 4.4:1 and 3.9:1 on the dark float.
+    const lit = (state: string, text: ReadonlyMap<string, string>, quiet: string) => {
+      const row = panel.child(option, declarations(octant, `.questionnaire__option${state}`));
+      return score(row.child(text, declarations(octant, quiet)), [row, panel], page);
+    };
+    const pointed = ":not(.questionnaire__field):hover";
+    const scores = {
+      "description at rest": score(resting.child(description), [resting, panel], page),
+      "description under the pointer": lit(
+        pointed,
+        description,
+        ".questionnaire__option:not(.questionnaire__field, [data-disabled]):hover .questionnaire__option-description",
+      ),
+      "description chosen": lit(
+        "[data-checked]",
+        description,
+        ".questionnaire__option[data-checked] .questionnaire__option-description",
+      ),
+      "Other… at rest": score(resting.child(other), [resting, panel], page),
+      "Other… under the pointer": lit(
+        pointed,
+        other,
+        ".questionnaire__opener:hover .questionnaire__option-text",
+      ),
+      // A question's short header, and the limit on its choices: drawn as the
+      // progress line, in the header's ink.
+      header: score(panel.child(declarations(octant, ".questionnaire__header")), [panel], page),
+      limit: score(
+        panel.child(
+          metaRun(octant, ".provider-question-card__progress"),
+          declarations(octant, ".questionnaire__hint"),
+        ),
+        [panel],
+        page,
+      ),
     };
     for (const [part, ratio] of Object.entries(scores)) {
       expect(ratio, part).toBeGreaterThanOrEqual(TEXT);

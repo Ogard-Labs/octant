@@ -114,11 +114,7 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
           )}
         </div>
       ) : null}
-      {props.error === undefined ? null : (
-        <p className="ask-card__error" role="alert">
-          {props.error}
-        </p>
-      )}
+      {props.error === undefined ? null : <AskCardError>{props.error}</AskCardError>}
     </section>
   );
 }
@@ -160,6 +156,19 @@ export function AskCardQuestion(props: {
       </span>
       {props.reason === undefined ? null : <span className="ask-card__reason">{props.reason}</span>}
     </div>
+  );
+}
+
+/**
+ * Why an answer did not go, under the foot in the danger ink and read out as
+ * it appears. A card whose root is its own form or section draws it through
+ * this part, as it draws the head.
+ */
+export function AskCardError(props: { readonly children: ReactNode }) {
+  return (
+    <p className="ask-card__error" role="alert">
+      {props.children}
+    </p>
   );
 }
 
@@ -302,31 +311,5 @@ export function AskStack(props: {
         {props.children}
       </div>
     </AskStackContext.Provider>
-  );
-}
-
-/**
- * TRANSITIONAL, removed before this branch is offered for review: the question
- * cards' older header, until they draw `AskCardHead` and `AskCardQuestion`.
- */
-export function ComposerCardHeader(props: {
-  readonly icon: IconComponent;
-  readonly title: ReactNode;
-  readonly detail?: ReactNode;
-  readonly titleClassName?: string;
-}) {
-  const Icon = props.icon;
-  return (
-    <div className="composer-card__header">
-      <span aria-hidden="true" className="composer-card__tile">
-        <Icon size={16} />
-      </span>
-      <span className={cn("approval-row__text composer-card__title", props.titleClassName)}>
-        {props.title}
-        {props.detail === undefined ? null : (
-          <span className="approval-row__detail composer-card__detail">{props.detail}</span>
-        )}
-      </span>
-    </div>
   );
 }

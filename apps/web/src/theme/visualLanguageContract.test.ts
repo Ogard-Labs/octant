@@ -598,6 +598,7 @@ describe("the public-block visual language", () => {
       ".turn-user .bubble",
       ".approval-row",
       ".provider-question-card",
+      ".canvas-choice .ask-card",
       ".octant-chip",
     ]) {
       expect(forced, `${selector} keeps an edge in forced colours`).toContain(selector);
@@ -782,9 +783,7 @@ describe("the public-block visual language", () => {
     // The material is the Environment card's: the float fill and its frost,
     // the 12px corner and the pop shadow, whose ring is the card's only edge;
     // and a short rise.
-    const panel = components.match(
-      /\n:is\(\.ask-card, \.composer-card\):not\(\.canvas-choice \*\) \{([^}]*)\}/,
-    )?.[1];
+    const panel = components.match(/\n\.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/)?.[1];
     expect(panel).toContain("background: var(--octant-float-glass)");
     expect(panel).toContain("backdrop-filter: var(--octant-float-blur)");
     expect(panel).toContain("border-radius: var(--oct-radius-md)");
@@ -802,7 +801,7 @@ describe("the public-block visual language", () => {
     // every other float; a card once stayed at 66% over the blur because the
     // fallback lists never named it.
     const members =
-      "\\.ask-card:not\\(\\.canvas-choice \\*\\), \\.composer-card:not\\(\\.canvas-choice \\*\\), \\.callout\\.composer-notice, \\.thread-column > \\.callout \\)";
+      "\\.ask-card:not\\(\\.canvas-choice \\*\\), \\.callout\\.composer-notice, \\.thread-column > \\.callout \\)";
     expect(flat).toMatch(
       new RegExp(
         `html\\[data-octant-reduced-transparency="true"\\] :is\\([^)]*${members}, html\\[data-octant-increased-contrast="true"\\] :is\\([^)]*${members} \\{ background: var\\(--octant-float\\);`,
@@ -819,12 +818,21 @@ describe("the public-block visual language", () => {
     expect(flat).toMatch(
       /html\[data-octant-increased-contrast="true"\] :is\([^)]*\.ask-card:not\(\.canvas-choice \*\)[^{]*\{ border: 1px solid var\(--octant-border-strong\);/,
     );
+    // The stilled rise names the card as the material does, so it outweighs it.
     expect(components).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*:is\(\.ask-card, \.composer-card\)\s*\{\s*animation:\s*none/,
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.ask-card:not\(\.canvas-choice \*\)\s*\{\s*animation:\s*none/,
     );
     expect(components).toMatch(
-      /html\[data-octant-reduced-motion="true"\] :is\(\.ask-card, \.composer-card\)\s*\{\s*animation:\s*none/,
+      /html\[data-octant-reduced-motion="true"\] \.ask-card:not\(\.canvas-choice \*\)\s*\{\s*animation:\s*none/,
     );
+    // A Canvas form is a card on the page, not a float: a card's fill and edge.
+    expect(flat).toMatch(
+      /\.provider-question-card, \.canvas-choice \.ask-card \{ border: 0; background: var\(--octant-card\); outline: 1px solid var\(--oct-hairline\);/,
+    );
+    // Every card that asks is drawn on this one card: the question cards'
+    // older header and their own card class are gone.
+    expect(system).not.toMatch(/\.composer-card\b/);
+    expect(components).not.toMatch(/\.composer-card\b/);
   });
 
   it("keeps the composer prompt frameless so the shadcn textarea cannot paint a second field", () => {
