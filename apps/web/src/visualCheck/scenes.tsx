@@ -1,4 +1,5 @@
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
+import { askRenderers } from "./askScenes";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWindowId } from "@octant/contracts/shell";
@@ -326,8 +327,12 @@ const THREAD_TURN_ACTIVITY: TurnActivity = {
  * behind it, so the picture shows the plate behind the column and the ground
  * beside it rather than a live conversation.
  */
-/** A thread; with `modelPicker`, its composer row also carries the model picker. */
-function ThreadScene(props: { readonly modelPicker?: boolean }) {
+/**
+ * A thread; with `modelPicker`, its composer row also carries the model
+ * picker, and with `asks`, those cards stand in the stack above its composer
+ * in place of the one approval.
+ */
+function ThreadScene(props: { readonly modelPicker?: boolean; readonly asks?: ReactNode }) {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
@@ -348,14 +353,18 @@ function ThreadScene(props: { readonly modelPicker?: boolean }) {
         </div>
       </div>
       <PendingRequests>
-        <ProviderApprovalPrompt
-          command="bun test apps/web/src/composer"
-          kind="command"
-          onAnswer={noop}
-          onRememberForProject={noop}
-          reason={approvalReason("ask-first")}
-          summary="Run the composer tests?"
-        />
+        {props.asks === undefined ? (
+          <ProviderApprovalPrompt
+            command="bun test apps/web/src/composer"
+            kind="command"
+            onAnswer={noop}
+            onRememberForProject={noop}
+            reason={approvalReason("ask-first")}
+            summary="Run the composer tests?"
+          />
+        ) : (
+          props.asks
+        )}
       </PendingRequests>
       <ThreadComposer
         className="thread-composer code-thread-workspace__composer thread-column"
@@ -828,6 +837,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...shellRenderers(() => <ThreadScene />),
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
+  ...askRenderers((asks) => <ThreadScene asks={asks} />),
   ...SURFACE_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the
   // face.
