@@ -8,7 +8,7 @@ import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
 import { House, Search, SquarePen } from "../ui/icons";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef, type ReactNode } from "react";
 import { AUTOMATION_CENTER_NAVIGATION_ENABLED } from "../automation/automationCenterGate";
 import { AGENTS_CENTER_NAVIGATION_ENABLED } from "../agents/agentsCenterGate";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -28,7 +28,6 @@ import { SidebarBackgroundLayer, type BackgroundFetcher } from "./SidebarBackgro
 import { SidebarCountTiles, type SidebarTile } from "./SidebarCountTiles";
 import {
   SidebarSearchField,
-  SidebarSearchResultsList,
   useSidebarSearchCursor,
   type SidebarThreadSearchModel,
 } from "./SidebarThreadSearch";
@@ -45,6 +44,14 @@ import {
   type SidebarNavigationDescriptorId,
   type SidebarNavigationInput,
 } from "./navigationModel";
+
+// The results and their styles load with the first search, not with the
+// window, which keeps the window's first load within its budget.
+const SidebarSearchResultsList = lazy(() =>
+  import("./SidebarSearchResultsList").then((module) => ({
+    default: module.SidebarSearchResultsList,
+  })),
+);
 
 export interface ShellSidebarProps {
   readonly applicationIdentity?: NonNullable<OctantHostBridge["applicationIdentity"]>;
@@ -527,8 +534,14 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 ) : null}
               </div>
             </div>
-            {searching && search !== undefined ? (
-              <SidebarSearchResultsList cursor={searchCursor} search={search} />
+            {searching && search?.results !== undefined ? (
+              <Suspense fallback={null}>
+                <SidebarSearchResultsList
+                  cursor={searchCursor}
+                  results={search.results}
+                  search={search}
+                />
+              </Suspense>
             ) : null}
             {/* Kept while the results show, so each Project's fold, the
                 scroll, and the view the list reports to the search stay. */}

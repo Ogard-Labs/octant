@@ -1,26 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
-import { ProjectMark } from "../projects/ProjectMark";
 import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
-import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { OctantKbd } from "../ui/base/OctantKbd";
-import {
-  OctantListbox,
-  OctantListboxInput,
-  OctantListboxOption,
-  useOctantListbox,
-} from "../ui/base/OctantListbox";
+import { OctantListboxInput, useOctantListbox } from "../ui/base/OctantListbox";
 import { Search, X } from "../ui/icons";
-import { highlightedSnippet } from "./highlightedSnippet";
 import { IconButton } from "./IconButton";
-import type { SidebarSearchResults, SidebarSearchRow } from "./threadSearchViewModel";
+import type {
+  buildSidebarSearchResults,
+  SidebarSearchResults,
+  SidebarSearchRow,
+} from "./threadSearchViewModel";
 import type { TranscriptSearchStatus } from "./useTranscriptSearch";
 
 /** The sidebar's thread search: its text, its results, and where a result goes. */
 export interface SidebarThreadSearchModel {
   readonly query: string;
   readonly onQueryChange: (query: string) => void;
-  readonly results: SidebarSearchResults;
+  /** Absent until the code that builds the results has loaded. */
+  readonly results?: SidebarSearchResults;
   /** Whether the host's message search is still answering, answered, or could not. */
   readonly contentStatus: TranscriptSearchStatus;
   /** `mode:threadId` of the thread the workspace shows, which reads as open. */
@@ -57,15 +54,40 @@ export function useSidebarSearchCursor(query: string): SidebarSearchCursor {
   return { activeKey: held.query === query ? held.key : undefined, setActiveKey };
 }
 
-const RESULTS_ID = "sidebar-search-results";
-const SHOW_ALL_KEY = "show-all";
+/**
+ * The code that builds the sidebar's results, loaded on the first search and
+ * not with the window, which keeps the window's first load within the budget
+ * in scripts/initial-renderer-budget.json. Absent until it has loaded.
+ */
+export function useSidebarSearchBuilder(
+  searching: boolean,
+): typeof buildSidebarSearchResults | undefined {
+  const [build, setBuild] = useState<typeof buildSidebarSearchResults | undefined>(undefined);
+  const loaded = build !== undefined;
+  useEffect(() => {
+    if (!searching || loaded) return;
+    let current = true;
+    void import("./threadSearchViewModel")
+      .then((module) => {
+        if (current) setBuild(() => module.buildSidebarSearchResults);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [loaded, searching]);
+  return build;
+}
 
-function optionId(key: string): string {
+export const RESULTS_ID = "sidebar-search-results";
+export const SHOW_ALL_KEY = "show-all";
+
+export function optionId(key: string): string {
   return `sidebar-search-option-${key.replaceAll(":", "-")}`;
 }
 
 /** Every result the keyboard can land on, in the order they are drawn. */
-function optionKeys(results: SidebarSearchResults): ReadonlyArray<string> {
+export function optionKeys(results: SidebarSearchResults): ReadonlyArray<string> {
   return [
     ...results.live.map((row) => row.key),
     ...results.archived.map((row) => row.key),
@@ -87,7 +109,7 @@ export function SidebarSearchField(props: {
   const inputRef = useRef<HTMLInputElement>(null);
   const shortcut = useActionShortcut("thread-search");
   const searching = search.query.trim() !== "";
-  const keys = searching ? optionKeys(search.results) : [];
+  const keys = searching && search.results !== undefined ? optionKeys(search.results) : [];
   const activeIndex = cursor.activeKey === undefined ? -1 : keys.indexOf(cursor.activeKey);
   const activeKey = activeIndex < 0 ? undefined : keys[activeIndex];
 
@@ -106,7 +128,8 @@ export function SidebarSearchField(props: {
       search.onShowAll(search.query);
       return;
     }
-    const row = key === undefined ? undefined : rowFor(search.results, key);
+    const row =
+      key === undefined || search.results === undefined ? undefined : rowFor(search.results, key);
     if (row !== undefined) search.onOpen(row);
   };
   const listbox = useOctantListbox({
@@ -173,156 +196,5 @@ export function SidebarSearchField(props: {
         />
       )}
     </div>
-  );
-}
-
-function countLine(results: SidebarSearchResults): string {
-  const threads = `${results.threadCount} thread${results.threadCount === 1 ? "" : "s"}`;
-  const matches = results.truncated
-    ? `${results.matchCount}+ matches`
-    : `${results.matchCount} match${results.matchCount === 1 ? "" : "es"}`;
-  return `${threads} · ${matches}`;
-}
-
-/**
- * The results stand where the Project list stood, one row a thread: its title
- * and state, its Project, and up to two lines that matched. The open thread
- * keeps the open row's fill and the row the keyboard is on gets an edge, so
- * the two never read as one.
- */
-export function SidebarSearchResultsList(props: {
-  readonly search: SidebarThreadSearchModel;
-  readonly cursor: SidebarSearchCursor;
-}) {
-  const { search, cursor } = props;
-  const { results } = search;
-  const keys = optionKeys(results);
-  const activeKey =
-    cursor.activeKey !== undefined && keys.includes(cursor.activeKey)
-      ? cursor.activeKey
-      : undefined;
-  const empty = results.threadCount === 0;
-  const status =
-    search.contentStatus === "loading"
-      ? "Searching messages…"
-      : search.contentStatus === "unavailable"
-        ? "Message search is unavailable."
-        : undefined;
-  const row = (each: SidebarSearchRow) => (
-    <SidebarSearchResult
-      active={each.key === activeKey}
-      key={each.key}
-      onOpen={() => search.onOpen(each)}
-      onPoint={() => cursor.setActiveKey(each.key)}
-      open={each.key === search.openThreadKey}
-      row={each}
-      state={search.stateOf?.(each)}
-      {...(search.now === undefined ? {} : { now: search.now })}
-    />
-  );
-  return (
-    <section aria-label="Search results" className="sidebar-search-results">
-      <p aria-atomic="true" aria-live="polite" className="sidebar-search-results__count">
-        {empty ? (status ?? "No threads match") : countLine(results)}
-      </p>
-      {status === undefined || empty ? null : (
-        <p className="sidebar-search-results__note" role="note">
-          {status}
-        </p>
-      )}
-      <OctantListbox
-        activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
-        aria-label="Threads that match"
-        className="sidebar-search-results__list"
-        id={RESULTS_ID}
-      >
-        {results.live.map(row)}
-        {results.archived.length === 0 ? null : (
-          <div aria-label="Archived" className="sidebar-search-results__group" role="group">
-            <p aria-hidden="true" className="sidebar-search-results__heading">
-              Archived
-            </p>
-            {results.archived.map(row)}
-          </div>
-        )}
-        {results.truncated ? (
-          <OctantListboxOption
-            as="div"
-            className="sidebar-search-results__show-all"
-            data-active={activeKey === SHOW_ALL_KEY}
-            id={optionId(SHOW_ALL_KEY)}
-            onClick={() => search.onShowAll(search.query)}
-            onMouseMove={() => cursor.setActiveKey(SHOW_ALL_KEY)}
-            selected={activeKey === SHOW_ALL_KEY}
-          >
-            More matches: show all
-          </OctantListboxOption>
-        ) : null}
-      </OctantListbox>
-      {empty ? null : (
-        <p aria-hidden="true" className="sidebar-search-results__foot">
-          Enter opens · Esc clears
-        </p>
-      )}
-    </section>
-  );
-}
-
-function SidebarSearchResult(props: {
-  readonly row: SidebarSearchRow;
-  readonly active: boolean;
-  readonly open: boolean;
-  readonly state: SidebarThreadRowState | undefined;
-  readonly now?: number;
-  readonly onOpen: () => void;
-  readonly onPoint: () => void;
-}) {
-  const { row, state } = props;
-  const age = state === undefined ? threadRowShortAge(row.updatedAt, props.now) : undefined;
-  return (
-    <OctantListboxOption
-      as="div"
-      className="sidebar-search-result"
-      data-active={props.active}
-      data-archived={row.archived}
-      data-open={props.open ? "true" : undefined}
-      id={optionId(row.key)}
-      onClick={props.onOpen}
-      onMouseMove={props.onPoint}
-      selected={props.active}
-    >
-      <span className="sidebar-search-result__head">
-        <span className="sidebar-search-result__title">{row.title}</span>
-        {state === undefined ? (
-          age === undefined ? null : (
-            <span className="sidebar-search-result__age">{age}</span>
-          )
-        ) : (
-          <span className="sidebar-search-result__state" data-status={state.status}>
-            {state.text}
-          </span>
-        )}
-      </span>
-      <span className="sidebar-search-result__place">
-        <ProjectMark
-          name={row.folderLabel}
-          {...(row.projectId === undefined ? {} : { projectId: row.projectId })}
-        />
-        <span className="sidebar-search-result__folder">{row.folderLabel}</span>
-      </span>
-      {row.lines.map((line, index) => (
-        <span className="sidebar-search-result__line" key={index}>
-          {line.source === undefined ? null : (
-            <span className="sidebar-search-result__source">{line.source}</span>
-          )}
-          {highlightedSnippet(line.text, line.matchRanges, "sidebar-search-result__mark")}
-        </span>
-      ))}
-      {row.moreMatches === 0 ? null : (
-        <span className="sidebar-search-result__more">
-          {`+${row.moreMatches} more match${row.moreMatches === 1 ? "" : "es"}`}
-        </span>
-      )}
-    </OctantListboxOption>
   );
 }

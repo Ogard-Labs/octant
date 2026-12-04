@@ -48,8 +48,11 @@ import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffecti
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { threadRowActivity, type SidebarNavigationDescriptorId } from "../shell/navigationModel";
 import { threadRowState } from "../projects/threadRowState";
-import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
-import { buildSidebarSearchResults, type ThreadSearchThread } from "../shell/threadSearchViewModel";
+import {
+  useSidebarSearchBuilder,
+  type SidebarThreadSearchModel,
+} from "../shell/SidebarThreadSearch";
+import type { ThreadSearchThread } from "../shell/threadSearchViewModel";
 import { useTranscriptSearch } from "../shell/useTranscriptSearch";
 import { openExternalUrl } from "../shell/openExternalUrl";
 import {
@@ -670,9 +673,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     () => allProjects.map((project) => ({ id: String(project.id), name: project.name })),
     [allProjects],
   );
+  const buildSearchResults = useSidebarSearchBuilder(sidebarFilterQuery.trim() !== "");
   const searchResults = useMemo(
     () =>
-      buildSidebarSearchResults({
+      buildSearchResults?.({
         query: sidebarFilterQuery,
         threads: searchListed.map((entry) => entry.listed),
         projects: searchProjects,
@@ -680,7 +684,14 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         contentTruncated: contentSearch.truncated,
         unfiledLabel: "No Project",
       }),
-    [contentSearch.hits, contentSearch.truncated, searchListed, searchProjects, sidebarFilterQuery],
+    [
+      buildSearchResults,
+      contentSearch.hits,
+      contentSearch.truncated,
+      searchListed,
+      searchProjects,
+      sidebarFilterQuery,
+    ],
   );
   const searchStates = useMemo(
     () =>
@@ -706,7 +717,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const threadSearch: SidebarThreadSearchModel = {
     query: sidebarFilterQuery,
     onQueryChange: setSidebarFilterQuery,
-    results: searchResults,
+    ...(searchResults === undefined ? {} : { results: searchResults }),
     contentStatus: contentSearch.status,
     ...(openThreadKey === undefined ? {} : { openThreadKey }),
     onOpen: (row) => actions.openSearchResult(row.opens, row.findText),

@@ -4,7 +4,7 @@ import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import type { FederatedHostState } from "@octant/client-runtime";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { useState } from "react";
 import { ShellSidebar } from "./ShellSidebar";
@@ -748,6 +748,12 @@ describe("ShellSidebar", () => {
   });
 
   describe("thread search", () => {
+    // The results load with the first search; loaded here, they draw before
+    // the host's pause ends, as they do once a window has searched.
+    beforeAll(async () => {
+      await import("./SidebarSearchResultsList");
+    });
+
     it("narrows by title at once and adds message matches after a pause", async () => {
       const user = userEvent.setup();
       const search = vi.fn(async () => ({ hits: [BUDGET_HIT], truncated: false }));
@@ -756,7 +762,7 @@ describe("ShellSidebar", () => {
       await user.type(screen.getByRole("combobox", { name: "Search threads" }), "plan");
       // The title match needs no answer from the host, and the list it stands
       // in for is kept but not shown.
-      expect(screen.getByRole("option", { name: /Release plan/ })).toBeVisible();
+      expect(await screen.findByRole("option", { name: /Release plan/ })).toBeVisible();
       expect(screen.getByText("Project navigation")).not.toBeVisible();
       expect(search).not.toHaveBeenCalled();
 
