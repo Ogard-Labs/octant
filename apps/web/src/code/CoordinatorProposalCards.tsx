@@ -3,7 +3,7 @@ import { WORKER_ROLE_NAMES } from "@octant/domain";
 import { useState } from "react";
 import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
@@ -42,8 +42,11 @@ export function CoordinatorProposalCards(
       : proposals.find((entry) => String(entry.proposal.id) === String(review.proposal.id));
   if (proposals.length === 0) return null;
   const disabled = !planner.current || planner.busy || props.creating === true;
+  // Each proposed worker is one of the cards that ask in the stack above the
+  // composer, so they stand in it as its own children rather than in a
+  // section of their own; what the planner says about all of them reads first.
   return (
-    <section aria-label="Proposed workers" className="follow-up-cards thread-column">
+    <>
       {!planner.ready || planner.failure !== undefined ? (
         <OctantAlert tone="warning">
           {!planner.ready
@@ -60,17 +63,85 @@ export function CoordinatorProposalCards(
         const attempt = readPlannerAttempt(entry);
         const line = roleLine(entry.proposal);
         return (
-          <article
-            aria-label={`Proposed worker: ${entry.proposal.title}`}
-            className="follow-up-card"
+          <OctantApprovalCard
+            actions={
+              <>
+                <AskAnswer
+                  disabled={
+                    disabled ||
+                    attempt.status === "blocked" ||
+                    client.executePlannerProposal === undefined
+                  }
+                  onClick={() =>
+                    void planner.mutate(async () =>
+                      client.executePlannerProposal === undefined
+                        ? { status: "refused", message: "Proposal decisions are unavailable." }
+                        : client.executePlannerProposal({
+                            kind: "decline-planner-work-proposal",
+                            proposalId: entry.proposal.id,
+                            expectedVersion: entry.proposalVersion,
+                          }),
+                    )
+                  }
+                  tone="way-out"
+                >
+                  Decline
+                </AskAnswer>
+                {attempt.status === "blocked" ? (
+                  <AskAnswer onClick={() => props.onOpenThread(attempt.threadId)} tone="quiet">
+                    Inspect submitted thread
+                  </AskAnswer>
+                ) : null}
+                {entry.proposal.workerOptions?.choice === undefined ||
+                entry.proposal.workerOptions.choice.role === "default" ? null : (
+                  <AskAnswer
+                    disabled={
+                      disabled ||
+                      attempt.status !== "none" ||
+                      client.executePlannerProposal === undefined
+                    }
+                    onClick={() =>
+                      void planner.mutate(async () =>
+                        client.executePlannerProposal === undefined
+                          ? { status: "refused", message: "Proposal decisions are unavailable." }
+                          : client.executePlannerProposal({
+                              kind: "use-builder-for-planner-work-proposal",
+                              proposalId: entry.proposal.id,
+                              expectedVersion: entry.proposalVersion,
+                            }),
+                      )
+                    }
+                    tone="quiet"
+                  >
+                    Use Builder instead
+                  </AskAnswer>
+                )}
+                <AskAnswer
+                  disabled={
+                    disabled ||
+                    attempt.status !== "none" ||
+                    props.onCreateThread === undefined ||
+                    client.executePlannerProposal === undefined
+                  }
+                  onClick={() => setReview(entry)}
+                  tone="proceed"
+                >
+                  Review and approve
+                </AskAnswer>
+              </>
+            }
+            context={
+              <>
+                {line === undefined ? null : <p className="oct-row-detail">{line}</p>}
+                <AskWell label="What the worker would do" text={entry.proposal.intent} />
+              </>
+            }
+            detail="A worker the coordinator proposed"
             key={String(entry.proposal.id)}
+            kind="proposal"
+            label={`Proposed worker: ${entry.proposal.title}`}
+            summary={entry.proposal.title}
           >
-            <div className="follow-up-card__head">
-              <span className="follow-up-card__kind">Worker · waiting for your approval</span>
-            </div>
-            <p className="follow-up-card__title">{entry.proposal.title}</p>
-            {line === undefined ? null : <p className="oct-row-detail">{line}</p>}
-            <p className="follow-up-card__prompt">{entry.proposal.intent}</p>
             {attempt.status === "none" ? null : (
               <p className="oct-row-detail" role="status">
                 {attempt.status === "blocked"
@@ -85,82 +156,7 @@ export function CoordinatorProposalCards(
                 Review the current settings before explicitly approving again.
               </p>
             ) : null}
-            <div className="follow-up-card__actions">
-              {attempt.status === "blocked" ? (
-                <OctantButton
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => props.onOpenThread(attempt.threadId)}
-                >
-                  Inspect submitted thread
-                </OctantButton>
-              ) : null}
-              <OctantButton
-                type="button"
-                variant="secondary"
-                size="xs"
-                disabled={
-                  disabled ||
-                  attempt.status !== "none" ||
-                  props.onCreateThread === undefined ||
-                  client.executePlannerProposal === undefined
-                }
-                onClick={() => setReview(entry)}
-              >
-                Review and approve
-              </OctantButton>
-              {entry.proposal.workerOptions?.choice === undefined ||
-              entry.proposal.workerOptions.choice.role === "default" ? null : (
-                <OctantButton
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  disabled={
-                    disabled ||
-                    attempt.status !== "none" ||
-                    client.executePlannerProposal === undefined
-                  }
-                  onClick={() =>
-                    void planner.mutate(async () =>
-                      client.executePlannerProposal === undefined
-                        ? { status: "refused", message: "Proposal decisions are unavailable." }
-                        : client.executePlannerProposal({
-                            kind: "use-builder-for-planner-work-proposal",
-                            proposalId: entry.proposal.id,
-                            expectedVersion: entry.proposalVersion,
-                          }),
-                    )
-                  }
-                >
-                  Use Builder instead
-                </OctantButton>
-              )}
-              <OctantButton
-                type="button"
-                variant="ghost"
-                size="xs"
-                disabled={
-                  disabled ||
-                  attempt.status === "blocked" ||
-                  client.executePlannerProposal === undefined
-                }
-                onClick={() =>
-                  void planner.mutate(async () =>
-                    client.executePlannerProposal === undefined
-                      ? { status: "refused", message: "Proposal decisions are unavailable." }
-                      : client.executePlannerProposal({
-                          kind: "decline-planner-work-proposal",
-                          proposalId: entry.proposal.id,
-                          expectedVersion: entry.proposalVersion,
-                        }),
-                  )
-                }
-              >
-                Decline
-              </OctantButton>
-            </div>
-          </article>
+          </OctantApprovalCard>
         );
       })}
       <OctantDialogPresence>
@@ -174,7 +170,7 @@ export function CoordinatorProposalCards(
           />
         )}
       </OctantDialogPresence>
-    </section>
+    </>
   );
 }
 

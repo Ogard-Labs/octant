@@ -100,7 +100,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { Check, CirclePause, FileText, FolderOpen, Globe } from "../ui/icons";
+import { Check, FileText, FolderOpen } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -226,7 +226,11 @@ import {
 } from "../composer/composerQuoteMark";
 import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { promptsToRecall, sentPromptsNewestFirst } from "../composer/sentPrompts";
-import { ActiveThreadSecrets, ThreadSecrets } from "../credentials/threadSecretSurfaces";
+import {
+  ActiveThreadSecrets,
+  ThreadSecretResults,
+  ThreadSecrets,
+} from "../credentials/threadSecretSurfaces";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import {
@@ -249,7 +253,7 @@ import {
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
@@ -3118,14 +3122,33 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         />
       );
     }
+    // A window that may read the ask but not answer it shows the card with no
+    // answers, so it still says what the thread waits on and where it stands.
+    // It is a status, so a person who is not looking at the stack still hears
+    // that the thread has started waiting, as the read-only row it replaced
+    // was heard.
+    const detail = request.detail;
     return (
-      <div className="approval-row approval-row--request" role="status">
-        <CirclePause aria-hidden="true" size={14} />
-        <span className="approval-row__text">
-          {request.detail.kind === "approval"
-            ? `Approval required — ${request.detail.action}: ${request.detail.description}`
-            : `Input required — ${request.detail.prompt}`}
-        </span>
+      <div role="status">
+        {detail.kind === "approval" ? (
+          <OctantApprovalCard
+            kind="permission"
+            label="Approval required"
+            summary={`Approval required — ${detail.action}: ${detail.description}`}
+          />
+        ) : (
+          <OctantApprovalCard
+            kind={
+              detail.secret === true
+                ? "sign-in"
+                : detail.options.length === 0 && detail.questionnaire === undefined
+                  ? "input"
+                  : "question"
+            }
+            label="Input required"
+            summary={`Input required — ${detail.prompt}`}
+          />
+        )}
       </div>
     );
   }
@@ -3610,7 +3633,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       readOnly={readOnly}
                     />
                   ) : null}
-                  <ThreadSecrets
+                  <ThreadSecretResults
                     key={`secrets-${String(props.threadId)}`}
                     threadId={String(props.threadId)}
                     serverUrl={props.serverUrl}
@@ -3679,6 +3702,23 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             </div>
           )}
 
+          {lessonSource?.threadId !== String(props.threadId) || repoLesson === undefined ? null : (
+            <TeachRepoDialog
+              client={repoLesson}
+              threadKind="work-thread"
+              scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+              excerpt={lessonSource.excerpt}
+              onClose={() => setLessonSource(undefined)}
+            />
+          )}
+          <ThreadVideoClips
+            className="thread-column"
+            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+            threadKind="work-thread"
+          />
+          {/* A server's sign-in is a notice beside the stack, not a card in it:
+              nothing waits on the answer, and dismissing it asks the host
+              nothing. */}
           <McpSignInNotice
             className="thread-column"
             client={readOnly ? undefined : props.extensionClient}
@@ -3697,142 +3737,129 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             threadId={String(props.threadId)}
             turnActive={turnRunning}
           />
-          <ExtensionToolApprovalPrompt
-            className="thread-column"
-            client={readOnly ? undefined : props.extensionClient}
-            threadId={String(props.threadId)}
-            turnActive={turnRunning}
-          />
-          <RoutineProposalPrompt
-            className="thread-column"
-            client={props.automationClient}
-            threadId={String(props.threadId)}
-            turnActive={turnRunning}
-          />
-          <ProjectMemoryProposalPrompt
-            className="thread-column"
-            client={props.memoryProposalClient}
-            threadId={String(props.threadId)}
-            turnActive={turnRunning}
-          />
-          {lessonSource?.threadId !== String(props.threadId) || repoLesson === undefined ? null : (
-            <TeachRepoDialog
-              client={repoLesson}
-              threadKind="work-thread"
-              scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-              excerpt={lessonSource.excerpt}
-              onClose={() => setLessonSource(undefined)}
-            />
-          )}
-          <ServiceOfferPrompt
-            className="thread-column"
-            client={props.serviceOfferClient}
-            keptIn="project"
-            profiles={props.imageGenerationProfiles ?? []}
-            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-            threadKind="work-thread"
-            turnActive={turnRunning}
-          />
-          <ThreadVideoClips
-            className="thread-column"
-            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-            threadKind="work-thread"
-          />
-          {readOnly || pendingBrowserApproval === undefined ? null : (
-            <OctantApprovalCard
-              actions={
-                <>
-                  <OctantButton
-                    disabled={browserApprovalBusy}
-                    onClick={() => void decideBrowserApproval("denied")}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    {pendingBrowserApproval.signIn === undefined ? "Deny" : "Cancel"}
-                  </OctantButton>
-                  {/*
-                  A sign-in's, a script's, or a page tool call's answer is never
-                  remembered. An upload's
-                  or a download's is remembered for that site and this thread's
-                  workspace, never for a whole profile.
-                */}
-                  {pendingBrowserApproval.signIn === undefined &&
-                  pendingBrowserApproval.script === undefined &&
-                  pendingBrowserApproval.pageTool === undefined &&
-                  pendingBrowserApproval.secretInput === undefined ? (
-                    <>
-                      <OctantButton
-                        disabled={browserApprovalBusy}
-                        onClick={() => void decideBrowserApproval("approved", "site")}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Always allow
-                      </OctantButton>
-                      {pendingBrowserApproval.profile === undefined ||
-                      pendingBrowserApproval.upload !== undefined ||
-                      pendingBrowserApproval.download !== undefined ? null : (
-                        <OctantButton
+          {/* Every card that asks stands in the one stack above the composer, in
+              one order: the provider's own asks, then the tool, sign-in and
+              proposal cards. It draws nothing while nothing asks. */}
+          <PendingRequests>
+            {pendingRequests.map((request) => (
+              <Fragment key={String(request.requestId)}>{renderRequest(request)}</Fragment>
+            ))}
+            {readOnly || pendingBrowserApproval === undefined ? null : (
+              <OctantApprovalCard
+                actions={
+                  <>
+                    <AskAnswer
+                      disabled={browserApprovalBusy}
+                      onClick={() => void decideBrowserApproval("denied")}
+                      tone="way-out"
+                    >
+                      {pendingBrowserApproval.signIn === undefined ? "Deny" : "Cancel"}
+                    </AskAnswer>
+                    {/*
+                    A sign-in's, a script's, or a page tool call's answer is never
+                    remembered. An upload's
+                    or a download's is remembered for that site and this thread's
+                    workspace, never for a whole profile.
+                  */}
+                    {pendingBrowserApproval.signIn === undefined &&
+                    pendingBrowserApproval.script === undefined &&
+                    pendingBrowserApproval.pageTool === undefined &&
+                    pendingBrowserApproval.secretInput === undefined ? (
+                      <>
+                        <AskAnswer
                           disabled={browserApprovalBusy}
-                          onClick={() => void decideBrowserApproval("approved", "profile")}
-                          size="sm"
-                          type="button"
-                          variant="secondary"
+                          onClick={() => void decideBrowserApproval("approved", "site")}
+                          tone="quiet"
                         >
-                          Allow all sites in this profile
-                        </OctantButton>
-                      )}
-                    </>
-                  ) : null}
-                  <OctantButton
-                    disabled={browserApprovalBusy}
-                    onClick={() => void decideBrowserApproval("approved")}
-                    size="sm"
-                    type="button"
-                  >
-                    {pendingBrowserApproval.secretInput !== undefined
-                      ? "Fill secret"
-                      : pendingBrowserApproval.signIn !== undefined
-                        ? "Continue"
-                        : pendingBrowserApproval.pageTool !== undefined
-                          ? "Call once"
-                          : pendingBrowserApproval.download !== undefined
-                            ? "Save once"
-                            : pendingBrowserApproval.upload === undefined
-                              ? "Approve once"
-                              : "Upload once"}
-                  </OctantButton>
-                </>
-              }
-              className="thread-column"
-              icon={Globe}
-              detail={browserApprovalDetail(pendingBrowserApproval)}
-              error={browserApprovalMessage}
-              label={
-                pendingBrowserApproval.secretInput !== undefined
-                  ? "Browser secret"
-                  : pendingBrowserApproval.signIn !== undefined
-                    ? "Browser sign-in"
-                    : pendingBrowserApproval.pageTool !== undefined
-                      ? "Browser page tool"
-                      : pendingBrowserApproval.download !== undefined
-                        ? "Browser download approval"
-                        : pendingBrowserApproval.upload === undefined
-                          ? "Browser origin approval"
-                          : "Browser upload approval"
-              }
-              summary={browserApprovalSummary(pendingBrowserApproval)}
+                          Always allow
+                        </AskAnswer>
+                        {pendingBrowserApproval.profile === undefined ||
+                        pendingBrowserApproval.upload !== undefined ||
+                        pendingBrowserApproval.download !== undefined ? null : (
+                          <AskAnswer
+                            disabled={browserApprovalBusy}
+                            onClick={() => void decideBrowserApproval("approved", "profile")}
+                            tone="quiet"
+                          >
+                            Allow all sites in this profile
+                          </AskAnswer>
+                        )}
+                      </>
+                    ) : null}
+                    <AskAnswer
+                      disabled={browserApprovalBusy}
+                      onClick={() => void decideBrowserApproval("approved")}
+                      tone="proceed"
+                    >
+                      {pendingBrowserApproval.secretInput !== undefined
+                        ? "Fill secret"
+                        : pendingBrowserApproval.signIn !== undefined
+                          ? "Continue"
+                          : pendingBrowserApproval.pageTool !== undefined
+                            ? "Call once"
+                            : pendingBrowserApproval.download !== undefined
+                              ? "Save once"
+                              : pendingBrowserApproval.upload === undefined
+                                ? "Approve once"
+                                : "Upload once"}
+                    </AskAnswer>
+                  </>
+                }
+                detail={browserApprovalDetail(pendingBrowserApproval)}
+                error={browserApprovalMessage}
+                kind={
+                  pendingBrowserApproval.signIn !== undefined ||
+                  pendingBrowserApproval.secretInput !== undefined
+                    ? "sign-in"
+                    : "permission"
+                }
+                label={
+                  pendingBrowserApproval.secretInput !== undefined
+                    ? "Browser secret"
+                    : pendingBrowserApproval.signIn !== undefined
+                      ? "Browser sign-in"
+                      : pendingBrowserApproval.pageTool !== undefined
+                        ? "Browser page tool"
+                        : pendingBrowserApproval.download !== undefined
+                          ? "Browser download approval"
+                          : pendingBrowserApproval.upload === undefined
+                            ? "Browser origin approval"
+                            : "Browser upload approval"
+                }
+                summary={browserApprovalSummary(pendingBrowserApproval)}
+              />
+            )}
+            <ThreadSecrets
+              key={`secrets-${String(props.threadId)}`}
+              threadId={String(props.threadId)}
+              serverUrl={props.serverUrl}
+              windowCapability={props.windowCapability}
+              paired={props.pairedThreadSecrets}
             />
-          )}
-          {pendingRequests.length === 0 ? null : (
-            <PendingRequests>
-              {pendingRequests.map((request) => (
-                <Fragment key={String(request.requestId)}>{renderRequest(request)}</Fragment>
-              ))}
-            </PendingRequests>
-          )}
+            <ExtensionToolApprovalPrompt
+              client={readOnly ? undefined : props.extensionClient}
+              threadId={String(props.threadId)}
+              turnActive={turnRunning}
+            />
+            <RoutineProposalPrompt
+              client={props.automationClient}
+              threadId={String(props.threadId)}
+              turnActive={turnRunning}
+            />
+            <ProjectMemoryProposalPrompt
+              client={props.memoryProposalClient}
+              threadId={String(props.threadId)}
+              turnActive={turnRunning}
+            />
+            <ServiceOfferPrompt
+              client={props.serviceOfferClient}
+              keptIn="project"
+              profiles={props.imageGenerationProfiles ?? []}
+              scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+              threadKind="work-thread"
+              turnActive={turnRunning}
+            />
+          </PendingRequests>
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}

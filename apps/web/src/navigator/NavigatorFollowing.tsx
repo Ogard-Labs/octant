@@ -10,9 +10,8 @@ import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { ThreadBoardStatusMark } from "../threadBoard/ThreadBoardCardParts";
 import { threadBoardStatusLabel } from "../threadBoard/threadBoardGrouping";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Activity } from "../ui/icons";
 
 /**
  * A finished thread is noticed within this long while Navigator is on screen.
@@ -52,7 +51,7 @@ export function NavigatorFollowing(props: {
   readonly following: NavigatorFollowingClients | undefined;
   /** Navigator is replying; a report asked now would wait behind that reply. */
   readonly turnActive: boolean;
-  readonly className: string;
+  readonly className?: string;
   /** Sends the words into Navigator's conversation as the person's turn; false when not taken. */
   readonly onReport: (prompt: string) => Promise<boolean>;
 }) {
@@ -128,31 +127,25 @@ export function NavigatorFollowing(props: {
   }
 
   // One of the cards above the composer: the rows are what the person reads
-  // before the two answers, and Report back is the one that proceeds.
+  // before the two answers, and Report back is the one that proceeds. It is
+  // Navigator's offer to report, so it is drawn as a proposal.
   return (
     <OctantApprovalCard
       actions={
         <>
-          <OctantButton
-            disabled={busy}
-            onClick={() => void clear()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
+          <AskAnswer disabled={busy} onClick={() => void clear()} tone="way-out">
             Clear
-          </OctantButton>
-          <OctantButton
+          </AskAnswer>
+          <AskAnswer
             disabled={busy || !stopped || props.turnActive}
             onClick={() => void report()}
-            size="sm"
-            type="button"
+            tone="proceed"
           >
             Report back
-          </OctantButton>
+          </AskAnswer>
         </>
       }
-      className={props.className}
+      {...(props.className === undefined ? {} : { className: props.className })}
       context={
         <ul className="active-work__rows">
           {threads.map((thread) => {
@@ -178,7 +171,7 @@ export function NavigatorFollowing(props: {
       }
       detail="Threads Navigator started or messaged for you"
       error={message}
-      icon={Activity}
+      kind="proposal"
       label="Following"
       summary="Following"
     />

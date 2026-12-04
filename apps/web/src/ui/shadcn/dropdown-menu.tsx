@@ -8,7 +8,7 @@ import {
   type ComponentProps,
   type MutableRefObject,
 } from "react";
-import { menuGroupLabel, menuRow, menuSeparator } from "./menu-row";
+import { menuChoiceList, menuChoiceRow, menuGroupLabel, menuRow, menuSeparator } from "./menu-row";
 import { cn } from "./utils";
 
 /** Whether the open in progress came from the keyboard, set by the root, read by the popup. */
@@ -189,6 +189,73 @@ export function DropdownMenuCheckboxItem({
         <Check aria-hidden="true" size={14} />
       </MenuPrimitive.CheckboxItemIndicator>
     </MenuPrimitive.CheckboxItem>
+  );
+}
+
+/**
+ * A checkbox row drawn as a switch: the track and thumb stand where a check
+ * would, and stay drawn when off. It keeps the checkbox item's semantics (a
+ * `menuitemcheckbox` with `aria-checked`), since a menu has no switch item and
+ * a switch nested in a menu item would be a control inside a control. The
+ * indicator carries the item's `data-checked` and the switch's own slots, so
+ * the switch rules in `octant.css` draw it as every other switch, in every
+ * theme.
+ */
+export function DropdownMenuSwitchItem({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof MenuPrimitive.CheckboxItem>) {
+  return (
+    <MenuPrimitive.CheckboxItem
+      className={cn(dropdownMenuItemClassName, className)}
+      data-slot="dropdown-menu-switch-item"
+      {...props}
+    >
+      {children}
+      <MenuPrimitive.CheckboxItemIndicator
+        aria-hidden="true"
+        className="octant-switch ml-auto inline-flex shrink-0 items-center"
+        data-slot="switch"
+        keepMounted
+      >
+        <span className="block" data-slot="switch-thumb" />
+      </MenuPrimitive.CheckboxItemIndicator>
+    </MenuPrimitive.CheckboxItem>
+  );
+}
+
+/** A radio group whose rows are `DropdownMenuChoiceItem`s on shared columns. */
+export function DropdownMenuChoiceList({
+  className,
+  ...props
+}: ComponentProps<typeof MenuPrimitive.RadioGroup>) {
+  return (
+    <MenuPrimitive.RadioGroup
+      className={cn(menuChoiceList, className)}
+      data-slot="dropdown-menu-choice-list"
+      {...props}
+    />
+  );
+}
+
+/** A radio row of a choice list: its children are the name and the description. */
+export function DropdownMenuChoiceItem({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof MenuPrimitive.RadioItem>) {
+  return (
+    <MenuPrimitive.RadioItem
+      className={cn(dropdownMenuItemClassName, menuChoiceRow, className)}
+      data-slot="dropdown-menu-choice-item"
+      {...props}
+    >
+      {children}
+      <MenuPrimitive.RadioItemIndicator className="octant-menu__indicator col-start-3 self-center text-foreground">
+        <Check aria-hidden="true" size={14} />
+      </MenuPrimitive.RadioItemIndicator>
+    </MenuPrimitive.RadioItem>
   );
 }
 

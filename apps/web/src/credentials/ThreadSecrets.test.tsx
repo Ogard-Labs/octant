@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ThreadSecrets } from "./threadSecretSurfaces";
+import { AskStack } from "../ui/base/OctantApprovalCard";
+import { ThreadSecretResults, ThreadSecrets } from "./threadSecretSurfaces";
 
 const card = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -64,6 +65,76 @@ describe("secret requests in a thread", () => {
         fields: [{ name: "DEPLOY_TOKEN", source: "pasted", value: "private-token" }],
       },
     });
+  });
+
+  it("stands a waiting request above the composer and leaves an answered one in the conversation as a quiet row", async () => {
+    const saved = {
+      ...card,
+      id: "00000000-0000-4000-8000-000000000003",
+      name: "BUILD_TOKEN",
+      label: "Build token",
+      fields: [{ name: "BUILD_TOKEN", label: "Build token", secret: true }],
+      state: "saved",
+    };
+    host(() => ({ requests: [saved, card], active: [] }));
+    const place = {
+      threadId: "thread",
+      serverUrl: "http://127.0.0.1:1",
+      windowCapability: "capability",
+    };
+    render(
+      <>
+        <section aria-label="Conversation">
+          <ThreadSecretResults {...place} />
+        </section>
+        <AskStack>
+          <ThreadSecrets {...place} />
+        </AskStack>
+      </>,
+    );
+    const stack = screen.getByRole("group", { name: "Waiting on you" });
+    const conversation = screen.getByRole("region", { name: "Conversation" });
+    expect(await within(stack).findByRole("form", { name: "Deploy token" })).toHaveTextContent(
+      /^Sign-in/,
+    );
+    expect(within(stack).queryByText(/Build token/)).not.toBeInTheDocument();
+    expect(await within(conversation).findByRole("status")).toHaveTextContent(
+      "Build token · Saved securely",
+    );
+    expect(within(conversation).queryByRole("form")).not.toBeInTheDocument();
+  });
+
+  it("says in the waiting card, once, that the host is being reached again", async () => {
+    let reachable = true;
+    const saved = { ...card, id: "00000000-0000-4000-8000-000000000003", state: "declined" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        if (reachable) return Response.json({ requests: [saved, card], active: [] });
+        return new Response(null, { status: 503 });
+      }),
+    );
+    const place = {
+      threadId: "thread",
+      serverUrl: "http://127.0.0.1:1",
+      windowCapability: "capability",
+    };
+    render(
+      <>
+        <ThreadSecretResults {...place} />
+        <ThreadSecrets {...place} />
+      </>,
+    );
+    const form = await screen.findByRole("form", { name: "Deploy token" });
+    reachable = false;
+    await waitFor(
+      () =>
+        expect(within(form).getByRole("status")).toHaveTextContent(
+          "Octant is reconnecting to this computer.",
+        ),
+      { timeout: 3_000 },
+    );
+    expect(screen.getAllByText("Octant is reconnecting to this computer.")).toHaveLength(1);
   });
 
   it("offers no 1Password source on a paired browser's secret card", async () => {

@@ -6,7 +6,6 @@ import {
   DEFAULT_LIGHT_TOKENS,
   MINIMUM_CONTRAST,
 } from "@octant/theme";
-import { GLASS_TINT_DEFAULTS, GLASS_TINT_SECONDARY_FLOOR } from "@octant/contracts/theme";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -244,6 +243,7 @@ const bridge = read("styles/octant-bridge.css");
 const shadcn = read("styles/shadcn-theme.css");
 const components = read("styles/components.css");
 const octant = read("styles/octant.css");
+const askCards = read("styles/ask-cards.css");
 const surface = read("styles/surface.css");
 const code = read("styles/code.css");
 const shell = read("styles/shell.css");
@@ -529,79 +529,85 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  * of it in the window's ground and the rest on the sheet, which together are as
  * dense as the coat and the veil scored here.
  */
-describe.each(["dark", "light"] as const)(
-  "text on a card above the composer under Glass in %s",
-  (scheme) => {
-    const DESKTOP_BEHIND = scheme === "dark" ? "#ffffff" : "#000000";
-    const veilShare = (coat: number): number => {
-      const ceiling = scheme === "dark" ? 90 : 92;
-      return coat >= ceiling
-        ? 0
-        : Math.min(55, Math.floor(((ceiling - coat) / (100 - coat)) * 100));
+/**
+ * A card that asks is a floating panel, as the Environment card is: the
+ * floats' shared roles and the float fill, over the foot of the conversation
+ * (maintainer decision, 2026-12-04). It no longer lets the window's glass
+ * through, so its text is read on the float as any float's is.
+ */
+describe.each(["dark", "light"] as const)("text on a card that asks in %s", (scheme) => {
+  function card(): Box {
+    // The floats' roles and the card's own material, in the order they are written.
+    return root(scheme).child(declarations(components, ".ask-card:not(.canvas-choice *)"));
+  }
+
+  it("keeps the kind, the question, the reason, the place, where and the call readable", () => {
+    const panel = card();
+    const page = parseColor(root(scheme).get("--octant-workspace"));
+    const head = panel.child(declarations(askCards, ".ask-card__head"));
+    const scores = {
+      kind: score(head, [panel], page),
+      place: score(head.child(declarations(askCards, ".ask-card__place")), [panel], page),
+      question: score(panel.child(declarations(askCards, ".ask-card__title")), [panel], page),
+      reason: score(panel.child(declarations(askCards, ".ask-card__reason")), [panel], page),
+      where: score(panel.child(declarations(askCards, ".ask-card__where")), [panel], page),
+      call: (() => {
+        const well = panel.child(declarations(askCards, ".approval-row__well"));
+        return score(well, [well, panel], page);
+      })(),
     };
-
-    function card(level: "subtle" | "strong"): {
-      readonly card: Box;
-      readonly under: ReadonlyArray<Box>;
-    } {
-      const coat = GLASS_TINT_DEFAULTS[scheme][level];
-      const page = root(scheme);
-      const workspace = page.get("--octant-workspace");
-      const thin =
-        coat < GLASS_TINT_SECONDARY_FLOOR[scheme]
-          ? declarations(
-              shell,
-              `html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="subtle"] .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"]`,
-            )
-          : new Map<string, string>();
-      const coatLayer = page.child(
-        declarations(
-          bridge,
-          'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent',
-        ),
-        thin,
-        new Map([["background", `color-mix(in srgb, ${workspace} ${coat}%, transparent)`]]),
-      );
-      const sheet = coatLayer.child(
-        new Map([
-          ["background", `color-mix(in srgb, ${workspace} ${veilShare(coat)}%, transparent)`],
-        ]),
-      );
-      const fill = sheet.child(
-        declarations(
-          components,
-          'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent:not(.shell--app-backdrop) :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout)',
-        ),
-      );
-      return { card: fill, under: [sheet, coatLayer] };
+    for (const [part, ratio] of Object.entries(scores)) {
+      expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
     }
+  });
 
-    it.each(["subtle", "strong"] as const)(
-      "keeps the title, reason, well and meta readable at %s",
-      (level) => {
-        const { card: shellFill, under } = card(level);
-        const desktop = parseColor(DESKTOP_BEHIND);
-        const title = shellFill.child(declarations(octant, ".composer-card__title"));
-        const detail = shellFill.child(declarations(octant, ".composer-card__detail"));
-        const description = shellFill.child(
-          declarations(octant, ".questionnaire__option-description"),
-        );
-        const progress = shellFill.child(metaRun(octant, ".provider-question-card__progress"));
-        const well = shellFill.child(declarations(octant, ".approval-row__well"));
-        const tile = shellFill.child(declarations(octant, ".composer-card__tile"));
-        const layers = [shellFill, ...under];
-        const scores = {
-          title: score(title, layers, desktop),
-          detail: score(detail, layers, desktop),
-          description: score(description, layers, desktop),
-          progress: score(progress, layers, desktop),
-          code: score(well, [well, ...layers], desktop),
-          glyph: score(tile, [tile, ...layers], desktop),
-        };
-        for (const [part, ratio] of Object.entries(scores)) {
-          expect(ratio, part).toBeGreaterThanOrEqual(part === "glyph" ? MARK : TEXT);
-        }
-      },
-    );
-  },
-);
+  it("keeps a question's option descriptions, its Other… row, headers and limits readable, lit or not", () => {
+    const panel = card();
+    const page = parseColor(root(scheme).get("--octant-workspace"));
+    const option = declarations(octant, ".questionnaire__option");
+    const description = declarations(octant, ".questionnaire__option-description");
+    const other = declarations(octant, ".questionnaire__opener .questionnaire__option-text");
+    const resting = panel.child(option);
+    // A row under the pointer or chosen is a wash or a step of ink, and the
+    // quiet words on it take the row's own ink: in the secondary ink they read
+    // 4.4:1 and 3.9:1 on the dark float.
+    const lit = (state: string, text: ReadonlyMap<string, string>, quiet: string) => {
+      const row = panel.child(option, declarations(octant, `.questionnaire__option${state}`));
+      return score(row.child(text, declarations(octant, quiet)), [row, panel], page);
+    };
+    const pointed = ":not(.questionnaire__field):hover";
+    const scores = {
+      "description at rest": score(resting.child(description), [resting, panel], page),
+      "description under the pointer": lit(
+        pointed,
+        description,
+        ".questionnaire__option:not(.questionnaire__field, [data-disabled]):hover .questionnaire__option-description",
+      ),
+      "description chosen": lit(
+        "[data-checked]",
+        description,
+        ".questionnaire__option[data-checked] .questionnaire__option-description",
+      ),
+      "Other… at rest": score(resting.child(other), [resting, panel], page),
+      "Other… under the pointer": lit(
+        pointed,
+        other,
+        ".questionnaire__opener:hover .questionnaire__option-text",
+      ),
+      // A question's short header, and the limit on its choices: drawn as the
+      // progress line, in the header's ink.
+      header: score(panel.child(declarations(octant, ".questionnaire__header")), [panel], page),
+      limit: score(
+        panel.child(
+          metaRun(octant, ".provider-question-card__progress"),
+          declarations(octant, ".questionnaire__hint"),
+        ),
+        [panel],
+        page,
+      ),
+    };
+    for (const [part, ratio] of Object.entries(scores)) {
+      expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
+    }
+  });
+});

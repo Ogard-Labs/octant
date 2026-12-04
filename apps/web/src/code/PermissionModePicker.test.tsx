@@ -1,7 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ContextClient } from "@octant/client-runtime/context-client";
+import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import type { PickerGroup } from "@octant/domain";
-import type { ProviderInstanceId } from "@octant/contracts";
+import { decodeContextSubjectRef, type ProviderInstanceId } from "@octant/contracts";
+import { decodeSandboxRestrictionsSnapshot } from "@octant/contracts/sandbox-policy";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   WINDOWS_STRICT_REFUSAL,
@@ -14,11 +17,180 @@ import {
   threadKeepsFullAccessSandbox,
   WINDOWS_PROVIDER_APPROVALS_DETAIL,
 } from "./PermissionModePicker";
+import { TaskAccessContext } from "./TaskAccessContext";
 
 afterEach(cleanup);
 
 const group = (id: string, driverKind: string) =>
   ({ instance: { id, driverKind } }) as unknown as PickerGroup;
+
+/** A host that answers a thread's Strict value, and where it comes from, as given. */
+function hostSaying(strict: boolean, strictSource: "thread" | "project" | "settings" | "default") {
+  const subject = decodeContextSubjectRef({
+    aggregateType: "code-thread",
+    aggregateId: "82000000-0000-4000-8000-000000000040",
+  });
+  const sandboxRestrictionsClient: SandboxRestrictionsClient = {
+    settings: async (scope) =>
+      decodeSandboxRestrictionsSnapshot({
+        kind: "sandbox-restrictions",
+        scope,
+        version: 1,
+        source: "settings",
+        inherited: true,
+        running: false,
+        strict,
+        strictSource,
+        summary: "Sandbox restrictions",
+        limitations: [],
+        denials: [],
+        capabilities: {
+          folders: true,
+          protectedPaths: true,
+          isolatedCredentials: true,
+          blockedHostServices: true,
+        },
+      }),
+    change: vi.fn<SandboxRestrictionsClient["change"]>(),
+  };
+  return { client: {} as ContextClient, sandboxRestrictionsClient, subject };
+}
+
+describe("the mode menu", () => {
+  it("lists each mode's name with its description on one line and marks the chosen mode", async () => {
+    const user = userEvent.setup();
+    render(<PermissionModePicker autoSupported onChange={() => undefined} value="ask-first" />);
+    const trigger = screen.getByRole("button", { name: "Mode: Ask first" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    // The caption names the modes without being one of the menu's items, so
+    // a menu opened from the keyboard still starts on the chosen mode.
+    const modes = await screen.findByRole("group", { name: "Approvals" });
+    expect(screen.queryByRole("menuitem", { name: "Approvals" })).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("menuitemradio", { name: "Ask first" })).toHaveFocus(),
+    );
+
+    const rows = within(modes).getAllByRole("menuitemradio");
+    expect(rows.map((row) => row.getAttribute("aria-checked"))).toEqual([
+      "false",
+      "true",
+      "false",
+      "false",
+      "false",
+    ]);
+    const described = [
+      ["Auto · Recommended", "The provider's reviewer approves each action."],
+      ["Ask first", "Asks before commands and edits"],
+      ["Accept edits", "Edits freely, asks before commands"],
+      ["Plan", "Read-only: no commands or edits"],
+      ["Full access", "No sandbox or prompts, still recorded"],
+    ];
+    rows.forEach((row, index) => {
+      const [name, description] = described[index] ?? [];
+      expect(row).toHaveAccessibleName(name);
+      expect(row).toHaveAccessibleDescription(description);
+      // jsdom has no layout, so the one line is asserted by structure: the
+      // name and its description are the row's own first two parts, side by
+      // side, rather than a label stacked over a detail.
+      const [nameCell, descriptionCell] = Array.from(row.children);
+      expect(nameCell?.textContent).toBe(name);
+      expect(descriptionCell?.textContent).toBe(description);
+      expect(descriptionCell?.id).toBe(row.getAttribute("aria-describedby"));
+      // Only the chosen mode carries the check.
+      expect(row.querySelector("svg") !== null).toBe(row.getAttribute("aria-checked") === "true");
+    });
+  });
+
+  it("draws Strict as a switch that writes on, off and the Project's preference as before", async () => {
+    const onStrictChange = vi.fn();
+    const picker = (strict: boolean) => (
+      <PermissionModePicker
+        autoSupported
+        onChange={() => undefined}
+        onStrictChange={onStrictChange}
+        strict={strict}
+        value="ask-first"
+      />
+    );
+    const { rerender } = render(picker(false));
+    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    const strict = await screen.findByRole("menuitemcheckbox", { name: "Strict" });
+    const track = strict.querySelector('[data-slot="switch"]');
+    expect(strict).toHaveAttribute("aria-checked", "false");
+    expect(track).toHaveAttribute("data-unchecked");
+    expect(track?.querySelector('[data-slot="switch-thumb"]')).not.toBeNull();
+    expect(strict.querySelector("svg")).toBeNull();
+
+    await userEvent.click(strict);
+    expect(onStrictChange).toHaveBeenLastCalledWith(true);
+    rerender(picker(true));
+    // Turning the switch over leaves the menu open on it.
+    const on = screen.getByRole("menuitemcheckbox", { name: "Strict" });
+    expect(on).toHaveAttribute("aria-checked", "true");
+    expect(on.querySelector('[data-slot="switch"]')).toHaveAttribute("data-checked");
+    await userEvent.click(on);
+    expect(onStrictChange).toHaveBeenLastCalledWith(false);
+
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Use Project’s Strict preference" }),
+    );
+    expect(onStrictChange).toHaveBeenLastCalledWith("inherit");
+  });
+
+  it("says under Strict where its value comes from once the host has said", async () => {
+    render(
+      <TaskAccessContext value={hostSaying(true, "project")}>
+        <PermissionModePicker
+          autoSupported
+          onChange={() => undefined}
+          onStrictChange={() => undefined}
+          strict={false}
+          value="ask-first"
+        />
+      </TaskAccessContext>,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName(
+        "Mode: Ask first · Strict",
+      ),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
+    ).toHaveAccessibleDescription("From this Project");
+  });
+
+  it("offers the Project's Strict preference only while the thread sets its own", async () => {
+    const picker = (source: "thread" | "project") => (
+      <TaskAccessContext value={hostSaying(true, source)}>
+        <PermissionModePicker
+          autoSupported
+          onChange={() => undefined}
+          onStrictChange={() => undefined}
+          strict
+          value="ask-first"
+        />
+      </TaskAccessContext>
+    );
+    const { unmount } = render(picker("project"));
+    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
+    ).toHaveAccessibleDescription("From this Project");
+    expect(screen.queryByRole("menuitem", { name: "Use Project’s Strict preference" })).toBeNull();
+    unmount();
+
+    render(picker("thread"));
+    await userEvent.click(screen.getByRole("button", { name: /^Mode:/ }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
+    ).toHaveAccessibleDescription("Set for this thread");
+    expect(
+      screen.getByRole("menuitem", { name: "Use Project’s Strict preference" }),
+    ).toBeInTheDocument();
+  });
+});
 
 describe("the approval control", () => {
   it("is one icon whose name and tooltip state the current mode, with no label or chevron", async () => {
@@ -29,7 +201,7 @@ describe("the approval control", () => {
     expect(trigger).toHaveTextContent("");
     expect(trigger.querySelectorAll("svg")).toHaveLength(1);
     expect(trigger.getAttribute("title")).toMatch(/^Mode: Ask first\./);
-    expect(trigger).toHaveAccessibleDescription("Asks before commands and file changes.");
+    expect(trigger).toHaveAccessibleDescription("Asks before commands and edits");
     await userEvent.click(trigger);
     expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
   });
@@ -45,7 +217,7 @@ describe("the approval control", () => {
       await userEvent.click(screen.getByRole("button", { name: "Mode: Ask first" }));
       expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
       expect(screen.getByRole("menuitemradio", { name: "Plan" })).toHaveAccessibleDescription(
-        "Read-only. No commands or edits.",
+        "Read-only: no commands or edits",
       );
       expect(popup).not.toHaveBeenCalled();
     } finally {

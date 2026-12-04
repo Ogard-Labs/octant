@@ -23,7 +23,7 @@ export interface McpSignInNoticeProps {
   /** Resolves a composer reference again, for one refused before the sign-in. */
   readonly onResolveReference: (reference: string) => Promise<unknown>;
   readonly turnActive: boolean;
-  readonly className: string;
+  readonly className?: string;
 }
 
 /**

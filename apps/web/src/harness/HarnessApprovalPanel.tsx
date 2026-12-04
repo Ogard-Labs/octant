@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { NativeHarnessApproval } from "@octant/contracts";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
-import { OctantButton } from "../ui/base/OctantButton";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import "./native-harness.css";
 
@@ -17,16 +17,48 @@ export interface HarnessApprovalPanelProps {
     decision: "approve" | "approve-always" | "deny",
     commandHosts: ReadonlyArray<{ readonly host: string; readonly port: number }> | undefined,
   ) => void;
+  /** Why the last answer did not land, such as the host's refusal. */
+  readonly error?: string | undefined;
+  /**
+   * Where the ask applies, at the foot's start, in place of the child's run
+   * line: a parent's view names the child's connection and folder.
+   */
+  readonly where?: ReactNode;
+  /** More of what the card is about, read before the answers: who asks, from a parent's view. */
+  readonly children?: ReactNode;
 }
 
 const hostKey = (host: { readonly host: string; readonly port: number }) =>
   `${host.host}:${String(host.port)}`;
 
+/** The tool the call goes through, as the card's question names it. */
+function toolLabel(approval: NativeHarnessApproval): string {
+  return approval.toolName === "provider-action" ? "Provider action" : approval.toolName;
+}
+
+/** The call itself: the host's summary without the tool name it starts with. */
+function callOf(approval: NativeHarnessApproval): string {
+  return approval.summary.replace(/^[a-z-]+: /, "");
+}
+
+/** A child's run, provider and model as the approval names them. */
+function childLine(approval: NativeHarnessApproval): ReactNode {
+  if (approval.source === undefined) return undefined;
+  return (
+    <span title={String(approval.source.runId)}>
+      Child {String(approval.source.runId).slice(0, 8)} ·{" "}
+      {approval.source.providerName ?? "Provider"} · {approval.source.modelId}
+    </span>
+  );
+}
+
 /**
- * One harness approval waiting on a person: what the agent wants to do, why it
- * asks, the hosts a marked thread's command may reach, and the choices. It
- * decides nothing itself; the thread's session route does, after checking who
- * asks, so the same card serves the Agents tab and the thread's own composer.
+ * One harness approval waiting on a person, on the card every ask is drawn on:
+ * the tool, why it asks, the call in a well, the hosts a marked thread's
+ * command may reach, and the answers, Deny first and Allow last. It decides
+ * nothing itself; the thread's session route does, after checking who asks,
+ * so the same card serves the Agents tab and the stack above the thread's
+ * composer.
  */
 export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
   const { approval, busy } = props;
@@ -47,40 +79,77 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
     setTickedHosts({ approvalId: String(approval.id), keys });
   };
   const listed = approval.commandHosts;
+  const where = props.where ?? childLine(approval);
 
   return (
-    <section aria-label="Approval requested" className="native-harness-question">
-      {approval.source === undefined ? null : (
-        <p className="native-harness-card__detail" title={String(approval.source.runId)}>
-          Child {String(approval.source.runId).slice(0, 8)} ·{" "}
-          {approval.source.providerName ?? "Provider"} · {approval.source.modelId}
-        </p>
-      )}
-      <p className="native-harness-question__prompt">
-        <strong>
-          {approval.toolName === "provider-action" ? "Provider action" : approval.toolName}
-        </strong>{" "}
-        {approval.summary.replace(/^[a-z-]+: /, "")}
-      </p>
-      <p className="native-harness-card__detail">
-        {approval.source === undefined
+    <OctantApprovalCard
+      actions={
+        // A dialog's order: the way out first, the answer that proceeds last.
+        // Allowing for the session is a further choice between them.
+        <>
+          <AskAnswer
+            disabled={busy}
+            onClick={() => props.onDecide("deny", undefined)}
+            tone="way-out"
+          >
+            Deny
+          </AskAnswer>
+          {approval.source === undefined && approval.singleUse !== true ? (
+            <AskAnswer
+              disabled={busy}
+              onClick={() => props.onDecide("approve-always", undefined)}
+              tone="quiet"
+            >
+              Allow for this session
+            </AskAnswer>
+          ) : null}
+          <AskAnswer
+            disabled={busy}
+            onClick={() =>
+              props.onDecide(
+                "approve",
+                listed === undefined
+                  ? undefined
+                  : listed
+                      .filter((entry) => ticked.has(hostKey(entry)))
+                      .map((entry) => ({ host: entry.host, port: entry.port })),
+              )
+            }
+            tone="proceed"
+          >
+            Allow
+          </AskAnswer>
+        </>
+      }
+      context={
+        <>
+          <AskWell label="The call it asks about" text={callOf(approval)} />
+          {approval.detail === undefined ? null : (
+            <pre className="native-harness-question__detail">{approval.detail}</pre>
+          )}
+        </>
+      }
+      detail={
+        approval.source === undefined
           ? `Needs your say-so (${approval.approvalClass}).`
-          : "Allow this request for this child."}
-      </p>
+          : "Allow this request for this child."
+      }
+      {...(props.error === undefined ? {} : { error: props.error })}
+      kind="permission"
+      label="Approval requested"
+      summary={toolLabel(approval)}
+      {...(where === undefined ? {} : { where })}
+    >
+      {props.children}
       {approval.shield === undefined ? null : (
-        <p className="native-harness-card__detail">
-          Octant Shield asks you: {approval.shield.reason}
-        </p>
+        <p className="oct-row-detail">Octant Shield asks you: {approval.shield.reason}</p>
       )}
       {approval.outsideContent === undefined ? null : (
         <ApprovalOutsideContentNote outsideContent={approval.outsideContent} />
       )}
-      {approval.detail === undefined ? null : (
-        <pre className="native-harness-question__detail">{approval.detail}</pre>
-      )}
       {listed === undefined ? null : (
         <>
-          <p className="native-harness-card__detail">
+          <p className="oct-row-detail">
             {listed.length === 0
               ? "This command can reach no host: this thread and its Project allow none."
               : "This command can reach only the hosts you tick, and only while it runs."}
@@ -117,71 +186,32 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
           )}
         </>
       )}
-      <div className="native-harness-chips">
-        <OctantButton
-          disabled={busy}
-          onClick={() =>
-            props.onDecide(
-              "approve",
-              listed === undefined
-                ? undefined
-                : listed
-                    .filter((entry) => ticked.has(hostKey(entry)))
-                    .map((entry) => ({ host: entry.host, port: entry.port })),
-            )
-          }
-          size="sm"
-          type="button"
-          variant="default"
-        >
-          Allow
-        </OctantButton>
-        {approval.source === undefined && approval.singleUse !== true ? (
-          <OctantButton
-            disabled={busy}
-            onClick={() => props.onDecide("approve-always", undefined)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Allow for this session
-          </OctantButton>
-        ) : null}
-        <OctantButton
-          disabled={busy}
-          onClick={() => props.onDecide("deny", undefined)}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Deny
-        </OctantButton>
-      </div>
-    </section>
+    </OctantApprovalCard>
   );
 }
 
 /**
  * An approval the journal still holds as pending although the turn that asked
- * it died with a host restart. Nothing can run for it, so the panel offers no
- * Allow or Deny, only what resumes the session (`children`); resuming settles
- * the approval, and the agent asks again if it still needs the call.
+ * it died with a host restart. Nothing can run for it, so the card offers no
+ * Allow or Deny, only what resumes the session (`children`, an `AskAnswer`
+ * that proceeds); resuming settles the approval, and the agent asks again if
+ * it still needs the call.
  */
 export function HarnessApprovalLostPanel(props: {
   readonly approval: NativeHarnessApproval;
+  readonly error?: string | undefined;
   readonly children: ReactNode;
 }) {
   const { approval } = props;
   return (
-    <section aria-label="Approval was waiting at restart" className="native-harness-question">
-      <p className="native-harness-question__prompt">
-        <strong>{approval.toolName}</strong> {approval.summary.replace(/^[a-z-]+: /, "")}
-      </p>
-      <p className="native-harness-card__detail">
-        Octant restarted while this was waiting, so it did not run. Resume to continue; the agent
-        asks again if it still needs it.
-      </p>
-      <div className="native-harness-chips">{props.children}</div>
-    </section>
+    <OctantApprovalCard
+      actions={props.children}
+      context={<AskWell label="The call it asks about" text={callOf(approval)} />}
+      detail="Octant restarted while this was waiting, so it did not run. Resume to continue; the agent asks again if it still needs it."
+      {...(props.error === undefined ? {} : { error: props.error })}
+      kind="permission"
+      label="Approval was waiting at restart"
+      summary={toolLabel(approval)}
+    />
   );
 }

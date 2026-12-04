@@ -3,7 +3,7 @@ import {
   type ProjectMemoryProposal,
   type ProjectMemoryProposalDecisionResult,
 } from "@octant/contracts";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -55,9 +55,20 @@ describe("ProjectMemoryProposalPrompt", () => {
     renderPrompt(fake);
 
     const card = await screen.findByRole("group", { name: "Project memory change" });
+    expect(within(card).getByText("Proposal")).toBeVisible();
     expect(card).toHaveTextContent("Save a decision to Project memory?");
-    expect(card).toHaveTextContent("Releases ship from main only.");
+    expect(within(card).getByRole("group", { name: "The entry it would save" })).toHaveTextContent(
+      "Releases ship from main only.",
+    );
     expect(card).toHaveTextContent("marked as written by an agent");
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Decline", "outline"],
+      ["Save to memory", "solid"],
+    ]);
     expect(fake.decideMemoryProposal).not.toHaveBeenCalled();
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Save to memory" }));
