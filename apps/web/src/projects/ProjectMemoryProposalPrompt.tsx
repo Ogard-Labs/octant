@@ -9,8 +9,7 @@ import {
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
-import { OctantButton } from "../ui/base/OctantButton";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 
 const ACTIVE_PROPOSAL_POLL_MS = 500;
 const IDLE_PROPOSAL_POLL_MS = 5_000;
@@ -113,43 +112,40 @@ export function ProjectMemoryProposalPrompt(props: {
     <OctantApprovalCard
       actions={
         <>
-          <OctantButton
-            disabled={busy}
-            onClick={() => void decide("decline")}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
+          <AskAnswer disabled={busy} onClick={() => void decide("decline")} tone="way-out">
             Decline
-          </OctantButton>
-          <OctantButton
-            disabled={busy}
-            onClick={() => void decide("confirm")}
-            size="sm"
-            type="button"
-          >
+          </AskAnswer>
+          <AskAnswer disabled={busy} onClick={() => void decide("confirm")} tone="proceed">
             {change.kind === "retract" ? "Retract" : "Save to memory"}
-          </OctantButton>
+          </AskAnswer>
         </>
       }
       {...(props.className === undefined ? {} : { className: props.className })}
       context={
-        pending.outsideContent === undefined ? undefined : (
-          <ApprovalOutsideContentNote outsideContent={pending.outsideContent} />
-        )
+        <>
+          <AskWell
+            label={
+              change.kind === "retract" ? "The entry it would retract" : "The entry it would save"
+            }
+            text={change.content}
+          />
+          {change.kind === "supersede" ? (
+            <p className="oct-row-detail">Replaces: {change.previousContent}</p>
+          ) : null}
+          {change.kind === "retract" ? (
+            <p className="oct-row-detail">Reason: {change.reason}</p>
+          ) : null}
+        </>
       }
       detail="Every later thread in this Project starts with this memory. It is marked as written by an agent."
       error={message}
+      kind="proposal"
       label="Project memory change"
       summary={proposalSummary(change)}
     >
-      {change.kind === "supersede" ? (
-        <p className="approval-row__code">Replaces: {change.previousContent}</p>
-      ) : null}
-      {change.kind === "retract" ? (
-        <p className="approval-row__code">Reason: {change.reason}</p>
-      ) : null}
-      <p className="approval-row__code">{change.content}</p>
+      {pending.outsideContent === undefined ? null : (
+        <ApprovalOutsideContentNote outsideContent={pending.outsideContent} />
+      )}
     </OctantApprovalCard>
   );
 }

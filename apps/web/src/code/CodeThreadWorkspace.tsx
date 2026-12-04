@@ -3183,6 +3183,20 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               threadId={decodeBrowserThreadId(String(thread.id))}
             />
           )}
+          {/* A server's sign-in is a notice beside the stack, not a card in it:
+              nothing waits on the answer, and dismissing it asks the host
+              nothing. */}
+          <McpSignInNotice
+            className="thread-column"
+            client={readOnly || serverCheckout ? undefined : props.extensionClient}
+            mode="code"
+            onResolveReference={extensionDraft.resolveReference}
+            receipts={extensionDraft.receipts}
+            queued={messageQueue.snapshot?.items}
+            selections={[]}
+            threadId={String(props.threadId)}
+            turnActive={busy}
+          />
           {/* Every card that asks stands in the one stack above the composer, in
               one order: the provider's own asks, then the tool, sign-in and
               proposal cards. It draws nothing while nothing asks. */}
@@ -3252,16 +3266,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 threadTitle={thread.title}
               />
             )}
-            <McpSignInNotice
-              client={readOnly || serverCheckout ? undefined : props.extensionClient}
-              mode="code"
-              onResolveReference={extensionDraft.resolveReference}
-              receipts={extensionDraft.receipts}
-              queued={messageQueue.snapshot?.items}
-              selections={[]}
-              threadId={String(props.threadId)}
-              turnActive={busy}
-            />
             <ExtensionToolApprovalPrompt
               client={readOnly ? undefined : props.extensionClient}
               threadId={String(props.threadId)}

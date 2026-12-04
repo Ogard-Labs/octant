@@ -154,9 +154,7 @@ import { placeByTurn, placeThreadCanvases, threadTurnSpans } from "../canvas/thr
 import { useThreadCanvasCards } from "../canvas/useThreadCanvasCards";
 import { buildCanvasCreationContext } from "../canvas/buildCanvasCreationContext";
 import { canvasRecipeFillTurn } from "../canvas/canvasRecipeFill";
-import { OctantButton } from "../ui/base/OctantButton";
-import { Globe } from "../ui/icons";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
 import {
@@ -2099,6 +2097,21 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               />
             ) : null}
           </OctantDialogPresence>
+          {/* A server's sign-in is a notice beside the stack, not a card in it:
+              nothing waits on the answer, and dismissing it asks the host
+              nothing. */}
+          <McpSignInNotice
+            className="chat-workspace__tool-approval thread-column"
+            client={readOnly ? undefined : props.extensionClient}
+            mode="chat"
+            receipts={pendingExtensionSelections}
+            onResolveReference={extensionDraft.resolveReference}
+            queued={messageQueue.snapshot?.items}
+            // Retry and Regenerate send the latest turn's selections again.
+            selections={activeChatTurns(view.turns).at(-1)?.extensionSelections ?? []}
+            threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
+            turnActive={turnActive}
+          />
           {/* Every card that asks stands in the one stack above the composer, in
               one order: the provider's own questions, then the tool, sign-in and
               proposal cards. It draws nothing while nothing asks. */}
@@ -2142,43 +2155,29 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               <OctantApprovalCard
                 actions={
                   <>
-                    <OctantButton
+                    <AskAnswer
                       disabled={toolApprovalBusy}
                       onClick={() => void decideBrowserApproval("denied")}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
+                      tone="way-out"
                     >
                       Deny
-                    </OctantButton>
-                    <OctantButton
+                    </AskAnswer>
+                    <AskAnswer
                       disabled={toolApprovalBusy}
                       onClick={() => void decideBrowserApproval("approved")}
-                      size="sm"
-                      type="button"
+                      tone="proceed"
                     >
                       Approve once
-                    </OctantButton>
+                    </AskAnswer>
                   </>
                 }
-                icon={Globe}
                 detail={browserApprovalDetail(pendingBrowserApproval)}
                 error={browserApprovalMessage}
+                kind="permission"
                 label="Browser origin approval"
                 summary={browserApprovalSummary(pendingBrowserApproval)}
               />
             )}
-            <McpSignInNotice
-              client={readOnly ? undefined : props.extensionClient}
-              mode="chat"
-              receipts={pendingExtensionSelections}
-              onResolveReference={extensionDraft.resolveReference}
-              queued={messageQueue.snapshot?.items}
-              // Retry and Regenerate send the latest turn's selections again.
-              selections={activeChatTurns(view.turns).at(-1)?.extensionSelections ?? []}
-              threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}
-              turnActive={turnActive}
-            />
             <ExtensionToolApprovalPrompt
               client={readOnly ? undefined : props.extensionClient}
               threadId={activeThreadId === undefined ? undefined : String(activeThreadId)}

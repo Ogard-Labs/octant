@@ -57,7 +57,13 @@ describe("what Navigator asks to do", () => {
 
     expect(await screen.findByText("Send this message to a thread?")).toBeInTheDocument();
     expect(screen.getByText("Fix the flaky upload test · Octant")).toBeInTheDocument();
-    expect(screen.getByText("Rebase onto main and rerun the suite.")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "The message it would send" })).toHaveTextContent(
+      "Rebase onto main and rerun the suite.",
+    );
+    // Declining is the way out and comes first; sending proceeds, last.
+    expect(
+      screen.getAllByRole("button").map((button) => button.getAttribute("data-ask-answer")),
+    ).toEqual(["way-out", "proceed"]);
 
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
 

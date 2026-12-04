@@ -832,7 +832,7 @@ describe("CoordinatorProposalCards", () => {
         projectId={ids.project as never}
       />,
     );
-    const card = await screen.findByRole("article", { name: "Proposed worker: Worker 01" });
+    const card = await screen.findByRole("group", { name: "Proposed worker: Worker 01" });
     expect(within(card).getByText("Intent of worker 01.")).toBeVisible();
     expect(screen.queryByText("Worker 02")).toBeNull();
     expect(screen.queryByText("Worker 03")).toBeNull();
@@ -879,10 +879,21 @@ describe("CoordinatorProposalCards", () => {
         projectId={ids.project as never}
       />,
     );
-    const card = await screen.findByRole("article", { name: "Proposed worker: Worker 01" });
+    const card = await screen.findByRole("group", { name: "Proposed worker: Worker 01" });
     expect(
       within(card).getByText("Hard problems · Opus 5.5 · a race across two services"),
     ).toBeVisible();
+    // Declining is the way out, first; Use Builder instead is a further
+    // choice; reviewing to approve proceeds, last.
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => [button.textContent, button.getAttribute("data-variant")]),
+    ).toEqual([
+      ["Decline", "outline"],
+      ["Use Builder instead", "ghost"],
+      ["Review and approve", "solid"],
+    ]);
     const builder = within(card).getByRole("button", { name: "Use Builder instead" });
     await waitFor(() => expect(builder).toBeEnabled());
     fireEvent.click(builder);
@@ -893,7 +904,7 @@ describe("CoordinatorProposalCards", () => {
         expectedVersion: 2,
       }),
     );
-    const builderCard = screen.getByRole("article", { name: "Proposed worker: Worker 02" });
+    const builderCard = screen.getByRole("group", { name: "Proposed worker: Worker 02" });
     expect(within(builderCard).getByText("Builder · Sonnet 5.5")).toBeVisible();
     expect(within(builderCard).queryByRole("button", { name: "Use Builder instead" })).toBeNull();
   });

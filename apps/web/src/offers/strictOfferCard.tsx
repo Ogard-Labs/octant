@@ -15,6 +15,8 @@ export interface OfferCardProps<Offer> {
   readonly decide: (answer: ServiceOfferDecision) => void;
   readonly repoLesson?: ServiceOfferClient["repoLesson"];
   readonly onAnswered?: (offerId: string) => void;
+  /** Why the host refused this offer's last answer, said on the card that is still open. */
+  readonly error?: string;
 }
 
 /** A listed offer before its payload is read, and where to say the payload is refused. */
