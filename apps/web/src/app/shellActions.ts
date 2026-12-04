@@ -104,6 +104,11 @@ export type ShellActions = {
     program?: "provider",
   ) => Promise<CodeTerminalId | undefined>;
   readonly addZenTerminal: (sourceContext: ZenSourceContext) => Promise<void>;
+  /**
+   * Points the next New thread at this computer, for a row that hands it this
+   * computer's work (an issue, a fix, a review).
+   */
+  readonly aimDraftAtThisComputer: () => void;
   readonly archiveCodeThread: CodeController["archiveThread"];
   readonly clearFocus: ShellController["clearFocus"];
   readonly closeBottomPanel: (restoreFocus?: boolean) => void;

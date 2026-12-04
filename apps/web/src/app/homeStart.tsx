@@ -56,6 +56,7 @@ export interface HomeStartInput {
   readonly threadMoveClient?: ThreadMoveClient;
   readonly actions: Pick<
     ShellActions,
+    | "aimDraftAtThisComputer"
     | "closeWorkspaceReaders"
     | "openDraftThread"
     | "openInbox"
@@ -384,6 +385,7 @@ function buildHomeStart(input: HomeStartInput): HomeStartModel | undefined {
       onStartFix: (fix) => {
         // A draft only. The person sends it; this never starts a turn.
         actions.closeWorkspaceReaders();
+        actions.aimDraftAtThisComputer();
         actions.setDraftError(undefined);
         actions.setDraftPendingMessage(undefined);
         actions.resetNewTaskDraft("code");

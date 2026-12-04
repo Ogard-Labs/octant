@@ -61,6 +61,7 @@ import {
 } from "./shell/rightUtilityDockSelection";
 import { writeBottomPanelPresentation } from "./shell/useShellPresentation";
 import { writePreferredWorkKind } from "./shell/workKind";
+import { CREATE_HOST_LAST_HEALTHY_STORAGE_KEY } from "./shell/createHostPreference";
 import {
   archivedChatThread,
   bindingReceipt,
@@ -170,6 +171,34 @@ vi.mock("./palette/useCommandSkills", async (original) => {
   };
 });
 
+// With the gate off the window has no paired-computer registry, or only the
+// transports a test stands in for it.
+const federationGate = vi.hoisted(() => ({ off: false, transports: undefined as unknown }));
+vi.mock("./host/useHostFederationLifecycle", async (original) => {
+  const actual = await original<typeof import("./host/useHostFederationLifecycle")>();
+  type Federation = ReturnType<typeof actual.useHostFederationLifecycle>;
+  return {
+    ...actual,
+    useHostFederationLifecycle: (...args: Parameters<typeof actual.useHostFederationLifecycle>) =>
+      federationGate.off
+        ? federationGate.transports === undefined
+          ? undefined
+          : ({ transports: federationGate.transports } as Federation)
+        : actual.useHostFederationLifecycle(...args),
+  };
+});
+
+// A paired computer's start screen reads that computer over its session. These
+// tests ask only whether it took a pane, so it stands in as an empty region
+// named for the computer.
+vi.mock("./host/PairedComputerCodeSurface", async () => {
+  const { createElement } = await import("react");
+  return {
+    PairedComputerCodeSurface: (props: { readonly selectedHostId: string }) =>
+      createElement("section", { "aria-label": `New thread on ${props.selectedHostId}` }),
+  };
+});
+
 const automationGate = vi.hoisted(() => ({ enabled: false }));
 vi.mock("./automation/automationCenterGate", () => ({
   get AUTOMATION_CENTER_NAVIGATION_ENABLED() {
@@ -193,6 +222,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   automationGate.enabled = false;
+  federationGate.off = false;
+  federationGate.transports = undefined;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   try {
@@ -5830,6 +5861,111 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
       "Work on octant/octant#42: Fix the flaky login test",
+    );
+  }, 15_000);
+
+  it("starts New thread on this computer from an issue on Home while a paired computer is chosen", async () => {
+    const user = userEvent.setup();
+    const studio = "studio";
+    // The window's paired-computer registry always lists this computer and
+    // wins over the host's own list, so the second computer comes from that
+    // list with the registry off; it is the one the picker last held. Its
+    // session is ready, so a Code draft opened while the picker holds it is
+    // that computer's start screen.
+    federationGate.off = true;
+    const ready = { hostId: studio, displayName: "Studio" };
+    federationGate.transports = {
+      list: () => [],
+      get: (hostId: string) =>
+        hostId === studio
+          ? {
+              ...ready,
+              kind: "remote",
+              origin: "https://studio.test:3773",
+              state: { kind: "ready", ...ready },
+              bridge: {},
+            }
+          : undefined,
+      remoteTransportFor: () => undefined,
+      subscribe: () => () => {},
+    };
+    window.localStorage.setItem(CREATE_HOST_LAST_HEALTHY_STORAGE_KEY, studio);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/api/github/catalogue/reads")) {
+          const request = JSON.parse(String(init?.body ?? "{}")) as { readonly kind?: string };
+          if (request.kind === "assigned-work") {
+            return Response.json({
+              kind: "assigned-work",
+              page: {
+                items: [
+                  {
+                    category: "issue",
+                    owner: "octant",
+                    name: "octant",
+                    number: 42,
+                    title: "Fix the flaky login test",
+                    author: "ada",
+                    updatedAt: "2026-12-04T08:00:00.000Z",
+                    url: "https://github.com/octant/octant/issues/42",
+                  },
+                ],
+                freshness: { status: "fresh" },
+              },
+            });
+          }
+        }
+        const canvasResponse = canvasFetchPassthrough(url);
+        if (canvasResponse !== undefined) return canvasResponse;
+        return new Response("not found", { status: 404 });
+      }),
+    );
+    const computers = {
+      list: vi.fn(async () => [
+        {
+          hostId: LOCAL_HOST_ID,
+          displayName: "This Mac",
+          health: "healthy" as const,
+          capabilities: ["chat", "work", "code"],
+        },
+        {
+          hostId: studio,
+          displayName: "Studio",
+          health: "healthy" as const,
+          capabilities: ["chat", "work", "code"],
+        },
+      ]),
+    };
+    render(
+      <App
+        hostClient={computers as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    // Code's start is a draft, so the paired computer's start screen holds it.
+    await screen.findByRole("region", { name: `New thread on ${studio}` });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+
+    await user.click(
+      await screen.findByRole("button", { name: /Fix the flaky login test/ }, { timeout: 8_000 }),
+    );
+
+    // The issue is this computer's. With the paired computer left chosen, its
+    // start screen took the draft's place, and the issue waited for whichever
+    // draft opened next.
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Work on octant/octant#42: Fix the flaky login test",
+    );
+    expect(screen.queryByRole("region", { name: `New thread on ${studio}` })).toBeNull();
+    expect(screen.getByTestId("host-selector")).toHaveAttribute(
+      "data-host-id",
+      String(LOCAL_HOST_ID),
     );
   }, 15_000);
 

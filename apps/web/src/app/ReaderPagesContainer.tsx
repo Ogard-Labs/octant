@@ -50,6 +50,7 @@ type ShellController = ReturnType<typeof useShellController>;
 export interface ReaderPagesContainerProps {
   readonly actions: Pick<
     ShellActions,
+    | "aimDraftAtThisComputer"
     | "closeWorkspaceReaders"
     | "completeChatThread"
     | "completeCodeThread"
@@ -567,6 +568,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     // the issue to attach, or the words with their Create from and Project.
     // Nothing is sent; the person reads it over and sends it.
     const startThread = (start: HomeThreadStart) => {
+      actions.aimDraftAtThisComputer();
       // A pull request's review carries no Create from: one left from an
       // earlier pick sent the review off with an unrelated issue attached.
       actions.setPendingIssue(start.kind === "issue" ? start.issue : undefined);
@@ -796,6 +798,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         onCloseGithubIssues={() => actions.setGithubIssuesOpen(false)}
         onStartThreadFromIssue={(issue) => {
+          actions.aimDraftAtThisComputer();
           actions.setPendingIssue(issue);
           actions.setGithubIssuesOpen(false);
           actions.openDraftInActiveProject("code");

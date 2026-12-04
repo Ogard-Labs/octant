@@ -6966,6 +6966,7 @@ function LaunchedShell(
       addZenBrowser,
       addZenProjectTerminal,
       addZenTerminal,
+      aimDraftAtThisComputer,
       archiveCodeThread: codeController.archiveThread,
       clearFocus: controller.clearFocus,
       closeBottomPanel,
@@ -8341,6 +8342,15 @@ function LaunchedShell(
     }));
     closeWorkspaceReaders();
     void controller.openDraftThread("code");
+  }
+
+  // Home's rows and the Issues page hand this computer's work to New thread.
+  // With a paired computer left in the picker, that computer's start screen
+  // took the draft's place, nothing took the handoff, and the next draft to
+  // open on this computer took it instead.
+  function aimDraftAtThisComputer() {
+    if (String(createHostId) !== String(LOCAL_HOST_ID)) handleSelectCreateHost(LOCAL_HOST_ID);
+    setDraftStartFrom(undefined);
   }
 
   function openDraftInActiveProject(mode: "work" | "code") {
