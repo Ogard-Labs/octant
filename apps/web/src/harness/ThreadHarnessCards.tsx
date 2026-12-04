@@ -1,16 +1,24 @@
-import { useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import type { NativeHarnessSessionView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import {
   createThreadMessageQueueClient,
   type ThreadMessageQueueClient,
 } from "../messageQueue/threadMessageQueueClient";
-import { leadApproval, ThreadHarnessApproval } from "./ThreadHarnessApproval";
-import { threadLeadQuestion, ThreadHarnessQuestion } from "./ThreadHarnessQuestion";
+import { threadLeadQuestion, ThreadHarnessAnsweredQuestions } from "./ThreadHarnessQuestion";
+import { leadApproval, ThreadHarnessRecovery } from "./ThreadHarnessRecovery";
 import { ThreadHarnessSteering } from "./ThreadHarnessSteering";
 import { useThreadHarnessSession } from "./useThreadHarnessSession";
 
-export interface ThreadHarnessCardsProps {
+export interface ThreadHarnessSessionProps {
   readonly client: Pick<
     NativeHarnessClient,
     "session" | "decideApproval" | "command" | "answerQuestion" | "steer" | "takeSteering"
@@ -24,15 +32,31 @@ export interface ThreadHarnessCardsProps {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly queueClient?: ThreadMessageQueueClient;
+  readonly children: ReactNode;
 }
 
+export interface ThreadHarnessRead {
+  readonly client: ThreadHarnessSessionProps["client"];
+  readonly threadId: string;
+  readonly running: boolean;
+  readonly view: NativeHarnessSessionView | null | undefined;
+  readonly reload: () => Promise<unknown>;
+  readonly queue: ThreadMessageQueueClient | undefined;
+  readonly onRetryPending: (pending: boolean) => void;
+  /** Says a part that shows the session is on screen; the returned function says it left. */
+  readonly show: () => () => void;
+}
+
+const ThreadHarnessReadContext = createContext<ThreadHarnessRead | undefined>(undefined);
+
 /**
- * What a harness thread keeps beside its composer, from one read of its
- * session: the lead's own approval, a Work lead's own question, and notes for
- * the running turn. A thread whose lead is not the harness reads one `null`
- * and shows nothing.
+ * One read of a harness thread's session for its whole pane: the lead's asks
+ * stand in the stack above the composer and its notes stay inside it, and
+ * both read the same session. It reads only while one of them is on screen,
+ * so a thread still loading, or one a move holds, asks the host nothing. A
+ * thread whose lead is not the harness reads one `null` and shows nothing.
  */
-export function ThreadHarnessCards(props: ThreadHarnessCardsProps) {
+export function ThreadHarnessSession(props: ThreadHarnessSessionProps) {
   const { client, threadId } = props;
   const waiting = props.waiting === true;
   const running = props.running === true;
@@ -48,9 +72,15 @@ export function ThreadHarnessCards(props: ThreadHarnessCardsProps) {
     [props.queueClient, props.serverUrl, props.windowCapability],
   );
   const [retryPending, setRetryPending] = useState(false);
+  const [shown, setShown] = useState(0);
+  const show = useCallback(() => {
+    setShown((count) => count + 1);
+    return () => setShown((count) => count - 1);
+  }, []);
   const { view, reload } = useThreadHarnessSession({
     client,
     threadId,
+    shown: shown > 0,
     // A turn starting, ending, or parking on the person reads at once, so a
     // card or the notes the lead never reached show without waiting a tick.
     readAgainOn: `${running}:${waiting}`,
@@ -63,20 +93,59 @@ export function ThreadHarnessCards(props: ThreadHarnessCardsProps) {
         ...(props.refreshIntervalMs === undefined ? {} : { every: props.refreshIntervalMs }),
       }),
   });
+  const read = useMemo<ThreadHarnessRead>(
+    () => ({
+      client,
+      threadId,
+      running,
+      view,
+      reload,
+      queue,
+      onRetryPending: setRetryPending,
+      show,
+    }),
+    [client, threadId, running, view, reload, queue, show],
+  );
+  return <ThreadHarnessReadContext value={read}>{props.children}</ThreadHarnessReadContext>;
+}
 
+/**
+ * The pane's session read, counted as shown while the calling part is
+ * mounted; undefined outside a pane that holds one.
+ */
+export function useShownThreadHarnessRead(): ThreadHarnessRead | undefined {
+  const read = useContext(ThreadHarnessReadContext);
+  const show = read?.show;
+  useEffect(() => show?.(), [show]);
+  return read;
+}
+
+/**
+ * What a harness thread keeps inside its composer, none of which asks: the
+ * notice after a restart interrupted a turn, the questionnaires already
+ * answered, and notes for the running lead, which the person writes.
+ */
+export function ThreadHarnessNotes() {
+  const read = useShownThreadHarnessRead();
+  if (read === undefined) return null;
   return (
     <>
-      <ThreadHarnessApproval client={client} reload={reload} threadId={threadId} view={view} />
-      <ThreadHarnessQuestion client={client} reload={reload} threadId={threadId} view={view} />
+      <ThreadHarnessRecovery
+        client={read.client}
+        reload={read.reload}
+        threadId={read.threadId}
+        view={read.view}
+      />
+      <ThreadHarnessAnsweredQuestions view={read.view} />
       <ThreadHarnessSteering
-        key={threadId}
-        client={client}
-        onRetryPending={setRetryPending}
-        queue={queue}
-        reload={reload}
-        running={running}
-        threadId={threadId}
-        view={view}
+        key={read.threadId}
+        client={read.client}
+        onRetryPending={read.onRetryPending}
+        queue={read.queue}
+        reload={read.reload}
+        running={read.running}
+        threadId={read.threadId}
+        view={read.view}
       />
     </>
   );

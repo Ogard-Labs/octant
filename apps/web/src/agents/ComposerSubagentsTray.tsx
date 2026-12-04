@@ -28,7 +28,6 @@ import { useChildRunStatus, type ChildRunStatusController } from "./useChildRunS
 import { ThreadSubagentsContext } from "./threadSubagents";
 import "./agent-hierarchy.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { ChildRunRequests, type ChildRunInteractionsClient } from "./ChildRunRequests";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
 import { ComposerWaitingRowContext } from "../composer/ComposerSubagents";
 
@@ -42,7 +41,6 @@ import { ComposerWaitingRowContext } from "../composer/ComposerSubagents";
 export function ThreadSubagentsTray(props: {
   readonly client: AgentRunClient;
   readonly threadId: string;
-  readonly interactionsClient?: ChildRunInteractionsClient;
   /** Opens the Agents tool; with a run id, on that subagent's conversation. */
   readonly onOpenSubagent?: (runId?: string) => void;
 }) {
@@ -76,32 +74,18 @@ function ThreadSubagentsTrayBody(
   const subagents = props.subagents;
   if (subagents.status !== "ready") return null;
   return (
-    <>
-      {props.interactionsClient === undefined ||
-      !subagents.entries.some((entry) =>
-        isActiveAgentHierarchyStatus(entry.lifecycleStatus),
-      ) ? null : (
-        <ChildRunRequests
-          client={props.interactionsClient}
-          disconnected={connectionLost || subagents.reconnecting}
-          threadId={props.threadId}
-          entries={subagents.entries}
-          {...(props.onOpenSubagent === undefined ? {} : { onOpenSubagent: props.onOpenSubagent })}
-        />
-      )}
-      <SubagentsTray
-        busy={subagents.busy}
-        entries={subagents.entries}
-        observations={subagents.observations}
-        observationsTruncated={subagents.observationsTruncated}
-        {...(subagents.errorMessage === undefined ? {} : { errorMessage: subagents.errorMessage })}
-        {...(props.onOpenSubagent === undefined ? {} : { onOpenSubagent: props.onOpenSubagent })}
-        onStop={(runId) => void subagents.cancelRun(runId)}
-        onStopAll={() => void subagents.stopAll()}
-        stopClient={props.client}
-        reconnecting={subagents.reconnecting || connectionLost}
-      />
-    </>
+    <SubagentsTray
+      busy={subagents.busy}
+      entries={subagents.entries}
+      observations={subagents.observations}
+      observationsTruncated={subagents.observationsTruncated}
+      {...(subagents.errorMessage === undefined ? {} : { errorMessage: subagents.errorMessage })}
+      {...(props.onOpenSubagent === undefined ? {} : { onOpenSubagent: props.onOpenSubagent })}
+      onStop={(runId) => void subagents.cancelRun(runId)}
+      onStopAll={() => void subagents.stopAll()}
+      stopClient={props.client}
+      reconnecting={subagents.reconnecting || connectionLost}
+    />
   );
 }
 

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { NativeHarnessSessionView } from "@octant/contracts";
-import { ThreadHarnessCards } from "./ThreadHarnessCards";
+import { ThreadHarnessCards } from "./ThreadHarnessCards.test-support";
 
 const threadId = "00000000-0000-4000-8000-000000000020";
 const approval = {
@@ -74,12 +74,12 @@ function clientFor(read: () => Promise<NativeHarnessSessionView | null>) {
 }
 
 describe("the agent's approval card in a thread", () => {
-  it("shows the agent's own pending approval beside the composer and sends the person's decision", async () => {
+  it("shows the agent's own pending approval and sends the person's decision", async () => {
     const user = userEvent.setup();
     const client = clientFor(async () => view());
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
 
-    const card = await screen.findByRole("region", { name: "Approval requested" });
+    const card = await screen.findByRole("group", { name: "Approval requested" });
     expect(within(card).getByText("bun run test")).toBeVisible();
     await user.click(within(card).getByRole("button", { name: "Allow" }));
     await waitFor(() =>
@@ -88,6 +88,26 @@ describe("the agent's approval card in a thread", () => {
         decision: "approve",
       }),
     );
+  });
+
+  it("names a permission, shows the call in a well, and sets Deny first and Allow last in the ink", async () => {
+    const client = clientFor(async () => view());
+    render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
+
+    const card = await screen.findByRole("group", { name: "Approval requested" });
+    expect(card).toHaveTextContent(/^Permission/);
+    expect(within(card).getByRole("group", { name: "The call it asks about" })).toHaveTextContent(
+      "bun run test",
+    );
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => [button.textContent, button.dataset.variant]),
+    ).toEqual([
+      ["Deny", "outline"],
+      ["Allow for this session", "ghost"],
+      ["Allow", "solid"],
+    ]);
   });
 
   it("sends a denial and the hosts ticked for a marked thread's command", async () => {
@@ -103,7 +123,7 @@ describe("the agent's approval card in a thread", () => {
     const client = clientFor(async () => view({ approvals: [listed] }));
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
 
-    const card = await screen.findByRole("region", { name: "Approval requested" });
+    const card = await screen.findByRole("group", { name: "Approval requested" });
     expect(within(card).queryByRole("button", { name: "Allow for this session" })).toBeNull();
     await user.click(within(card).getByRole("checkbox", { name: /cdn\.example\.com/ }));
     await user.click(within(card).getByRole("button", { name: "Allow" }));
@@ -134,7 +154,7 @@ describe("the agent's approval card in a thread", () => {
     };
     const client = clientFor(async () => view({ approvals: [escalated] }));
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
-    const card = await screen.findByRole("region", { name: "Approval requested" });
+    const card = await screen.findByRole("group", { name: "Approval requested" });
     expect(
       within(card).getByText(
         "Octant Shield asks you: The command makes something start again later on its own, so the person decides.",
@@ -146,14 +166,14 @@ describe("the agent's approval card in a thread", () => {
     const client = clientFor(async () => view({ approvals: [childApproval] }));
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
     await waitFor(() => expect(client.session).toHaveBeenCalled());
-    expect(screen.queryByRole("region", { name: "Approval requested" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Approval requested" })).toBeNull();
   });
 
   it("says nothing for a thread with no session or an approval already decided", async () => {
     const none = clientFor(async () => null);
     const { unmount } = render(<ThreadHarnessCards client={none as never} threadId={threadId} />);
     await waitFor(() => expect(none.session).toHaveBeenCalled());
-    expect(screen.queryByRole("region", { name: "Approval requested" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Approval requested" })).toBeNull();
     unmount();
 
     const settled = clientFor(async () =>
@@ -163,7 +183,7 @@ describe("the agent's approval card in a thread", () => {
     );
     render(<ThreadHarnessCards client={settled as never} threadId={threadId} />);
     await waitFor(() => expect(settled.session).toHaveBeenCalled());
-    expect(screen.queryByRole("region", { name: "Approval requested" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Approval requested" })).toBeNull();
   });
 
   it("goes away when another surface answers it", async () => {
@@ -178,10 +198,10 @@ describe("the agent's approval card in a thread", () => {
     render(
       <ThreadHarnessCards client={client as never} refreshIntervalMs={20} threadId={threadId} />,
     );
-    await screen.findByRole("region", { name: "Approval requested" });
+    await screen.findByRole("group", { name: "Approval requested" });
     pending = false;
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Approval requested" })).toBeNull(),
+      expect(screen.queryByRole("group", { name: "Approval requested" })).toBeNull(),
     );
   });
 
@@ -249,7 +269,7 @@ describe("the agent's approval card in a thread", () => {
       });
       render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
 
-      const card = await screen.findByRole("region", { name: "Approval was waiting at restart" });
+      const card = await screen.findByRole("group", { name: "Approval was waiting at restart" });
       expect(card).toHaveTextContent("Octant restarted while this was waiting, so it did not run.");
       expect(within(card).getByText("bun run test")).toBeVisible();
       expect(within(card).queryByRole("button", { name: "Allow" })).toBeNull();

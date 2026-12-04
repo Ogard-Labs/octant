@@ -10,7 +10,7 @@ import {
   type NativeHarnessSessionView,
 } from "@octant/contracts";
 import { NativeHarnessClientFailure } from "@octant/client-runtime/native-harness-client";
-import { ThreadHarnessCards } from "./ThreadHarnessCards";
+import { ThreadHarnessCards } from "./ThreadHarnessCards.test-support";
 
 const threadId = "00000000-0000-4000-8000-000000000020";
 const queued = {
