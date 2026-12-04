@@ -4,7 +4,6 @@ import "../styles/dock.css";
 import "../styles/panels.css";
 import "../styles/environment.css";
 import "../styles/components.css";
-import { Schema } from "effect";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
@@ -15,25 +14,24 @@ import {
   type ActivityWindow,
   type HomeActivityCustomization,
 } from "@octant/contracts/code-home-activity";
-import { ProjectSummary, type ProjectId } from "@octant/contracts/projects";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
 import { CircleDot } from "../ui/icons";
 import { IconDefaults } from "../ui/IconDefaults";
-import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
+import { HomeStartList } from "../shell/HomeStart";
 import type { HomeListCardDefinition, HomeListRead } from "./homeCards";
 
 /**
  * Rendered QA harness for the Code Home activity panel.
  *
- * Renders the real Code welcome — `DraftThreadWorkspace` in Code mode, which
- * mounts `HomeStartList` and the panel itself — against fake activity reads,
- * so a headless capture can record the card states a person actually sees.
+ * Renders the real start list — `HomeStartList`, which mounts the panel
+ * itself — in a start column against fake activity reads, so a headless
+ * capture can record the card states a person sees. New thread no longer
+ * draws the list, so the harness mounts it directly.
  * `scripts/capture-code-home-activity.ts` drives it and opens the dialog
  * scenes; this page makes no network calls.
  */
 
 const SNAPSHOT = "20000000-0000-4000-8000-000000000001";
-const codeProjectId = "00000000-0000-4000-8000-000000000111" as ProjectId;
 
 const scene = new URLSearchParams(window.location.search).get("scene") ?? "default";
 
@@ -78,23 +76,6 @@ const needsYouCard: HomeListCardDefinition = {
     ],
   }),
 };
-
-const projects: ReadonlyArray<ProjectSummary> = [
-  {
-    id: codeProjectId,
-    type: "code",
-    name: "Octant",
-    lifecycle: "active",
-    pinned: false,
-    rank: "0/1",
-    version: 1,
-    createdAt: "2026-07-28T12:00:00.000Z",
-    updatedAt: "2026-07-28T12:00:00.000Z",
-    bindingRevisionId: "80000000-0000-4000-8000-000000000111",
-    binding: { canonicalRoot: "/Users/example/Dev/Repos/octant" },
-    codeAccessPersistence: "current-session",
-  },
-].map((project) => Schema.decodeUnknownSync(ProjectSummary)(project));
 
 const runRecord = (
   id: string,
@@ -284,25 +265,24 @@ function Harness() {
   const [customization, setCustomization] = useState<HomeCardCustomization>(initialCustomization);
   return (
     <IconDefaults>
-      <DraftThreadWorkspace
-        homeStart={{
-          cards: [needsYouCard],
-          cardCustomization: customization,
-          codeActivity: {
-            read: fixtureRead,
-            openThread: () => undefined,
-            openExternal: () => undefined,
-          },
-          onCardCustomizationChange: setCustomization,
-        }}
-        mode="code"
-        onCancel={() => undefined}
-        onCreateThread={() => undefined}
-        onSelectProvider={() => undefined}
-        projectId={codeProjectId}
-        projects={projects}
-        providerGroups={[]}
-      />
+      <section aria-label="Code Home" className="code-composer-adapter">
+        <div className="welcome">
+          <HomeStartList
+            cacheScope="code-home-activity-harness"
+            extraRows={[]}
+            homeStart={{
+              cards: [needsYouCard],
+              cardCustomization: customization,
+              codeActivity: {
+                read: fixtureRead,
+                openThread: () => undefined,
+                openExternal: () => undefined,
+              },
+              onCardCustomizationChange: setCustomization,
+            }}
+          />
+        </div>
+      </section>
     </IconDefaults>
   );
 }

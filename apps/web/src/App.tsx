@@ -115,6 +115,7 @@ import { dockToolReads } from "./shell/dockModuleRegistry";
 import { useHomeStart } from "./app/homeStart";
 import { OctantSheet } from "./ui/base/OctantSheet";
 import { SurfaceLoading } from "./surface/SurfaceLoading";
+import { NewThreadLoading } from "./shell/NewThreadLoading";
 import { DockModuleBoundary } from "./shell/DockModuleBoundary";
 import { couldNotLoad, LazyPartBoundary, WindowNoticeContext } from "./shell/windowNotice";
 import type { ShellActions, ThreadMoveRequest } from "./app/shellActions";
@@ -3173,7 +3174,11 @@ function LaunchedShell(
       ? undefined
       : () => (
           <DockModuleBoundary>
-            <Suspense fallback={<SurfaceLoading label="Opening computer" />}>
+            <Suspense
+              fallback={
+                <NewThreadLoading className="draft-thread" label="Opening computer" mode="code" />
+              }
+            >
               <PairedComputerCodeSurface
                 key={String(createHostId)}
                 bridge={pairedComputerCodeBridge}
@@ -10693,6 +10698,8 @@ function LaunchedShell(
                       loadOpenLinearIssues={loadOpenLinearIssues}
                       machineChanges={machineChanges}
                       navigation={navigationModel}
+                      threadsNeedingYou={threadsNeedingYouCount}
+                      threadsWorking={sidebarTileCounts.running}
                       {...(pendingDraftBranch === undefined ? {} : { pendingDraftBranch })}
                       {...(draftStartFrom === undefined ? {} : { draftStartFrom })}
                       {...(pendingDraftCoordinator === undefined

@@ -44,7 +44,6 @@ import type { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 import type { useProjectController } from "../projects/useProjectController";
 import type { ProviderController } from "../providers/useProviderController";
 import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffective";
-import type { DraftThreadWorkspaceProps } from "../shell/DraftThreadWorkspace";
 import {
   SelectionThreadStarterContext,
   type SelectionThreadRequest,
@@ -120,6 +119,7 @@ export interface ThreadPaneContainerProps {
     | "openDraftInProject"
     | "requestMoveToProject"
     | "openInbox"
+    | "openHome"
     | "openSettings"
     | "openSideChat"
     | "openSurface"
@@ -239,7 +239,11 @@ export interface ThreadPaneContainerProps {
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: NonNullable<WorkspaceViewProps["githubClient"]>;
   readonly hidden: boolean;
-  readonly homeStart?: DraftThreadWorkspaceProps["homeStart"];
+  readonly homeStart?: WorkspaceViewProps["homeStart"];
+  /** How many threads need the person: the rail Inbox's count, for New thread's foot line. */
+  readonly threadsNeedingYou: number;
+  /** How many threads are working: the sidebar's Running tile, for New thread's foot line. */
+  readonly threadsWorking: number;
   readonly hostBridge?: OctantHostBridge;
   /** Opens worktree setup for one Code thread's checkout. */
   readonly onOpenWorktrees?: (target: PreparationTarget) => void;
@@ -357,6 +361,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     loadOpenLinearIssues,
     machineChanges,
     memoryRevision,
+    threadsNeedingYou,
+    threadsWorking,
     navigation,
     pendingDraftBranch,
     pendingDraftCoordinator,
@@ -415,6 +421,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     openCrossContextInNewWindow,
     openDraftInProject,
     openDraftThread,
+    openHome,
     openInbox,
     openLinkInApp,
     openProjectCreate,
@@ -483,6 +490,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     touchMemoryRevision,
     viewAllChatProjectThreads,
   } = actions;
+  // One object while the counts hold, so a quiet parent render leaves the
+  // pane's inputs as they were.
+  const newThreadFoot = useMemo(
+    () => ({ needYou: threadsNeedingYou, working: threadsWorking, onOpenHome: openHome }),
+    [threadsNeedingYou, threadsWorking, openHome],
+  );
   // A Code thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const coordinatorActions = codeThreadCoordinatorActions(actions);
@@ -1107,6 +1120,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     }
                     linearClient={linearClient}
                     {...(homeStart === undefined ? {} : { homeStart })}
+                    newThreadFoot={newThreadFoot}
                     codeHome={{
                       continueCards,
                       ...(pendingIssue === undefined ? {} : { pendingIssue }),

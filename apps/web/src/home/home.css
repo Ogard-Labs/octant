@@ -3,6 +3,15 @@
    quiet heading line, then one card (the card colour and its hairline, no
    shadow), with one distance between sections. */
 
+/* The card area on the start column's measure, close under what stands above
+   it. */
+.home-start {
+  display: grid;
+  width: 100%;
+  gap: var(--oct-space-6);
+  margin: var(--oct-space-3) auto 0;
+}
+
 .home-dashboard {
   display: grid;
   min-width: 0;

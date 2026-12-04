@@ -16,10 +16,12 @@ import { CodeWhereControl } from "../code/composer/CodeWhereControl";
 import { PermissionModePicker } from "../code/PermissionModePicker";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { StartSuggestionChip } from "../composer/StartSuggestionChip";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
 import { HomeStart } from "../shell/HomeStart";
+import { NewThreadFoot } from "../shell/NewThreadFoot";
 import { SettingsView } from "../shell/SettingsView";
 import { OctantSheet } from "../ui/base/OctantSheet";
 import { RailAccount } from "../shell/SidebarProfile";
@@ -191,14 +193,25 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
   },
 ];
 
+/** The labels of Code's four ready-made first prompts, as New thread offers them. */
+const CODE_SUGGESTION_LABELS = [
+  "Fix a failing test",
+  "Add missing tests",
+  "Explain this codebase",
+  "Review my changes",
+] as const;
+
 /**
- * The start screen: the question, the box, and under it the one row of
- * controls: the Project, its branch and "Create from…" leading, the model and
- * the access control at its end, with the plan usage line above the box. A
- * start screen is a draft-thread surface of the whole app shell, so this draws
+ * New thread: the question, the box, and under it the one row of controls:
+ * the Project, its branch and "Create from…" leading, the model and the access
+ * control at its end, with the plan usage line above the box; then Code's four
+ * suggestions and, at the sheet's foot, the line of counts and the way Home.
+ * New thread is a draft-thread surface of the whole app shell, so this draws
  * its heading and the shared composer frame the same way the shell does, with
  * a plain text message field and no host behind it. With `commands`, a "/" is
- * typed and the command menu is open over the page.
+ * typed and the command menu is open over the page. With `cards`, Home's cards
+ * stand under the suggestions, for the scenes that show their frost over a
+ * ground.
  */
 function HomeScene(props: { readonly commands?: boolean; readonly cards?: boolean }) {
   const groups = modelPickerGroups();
@@ -217,7 +230,7 @@ function HomeScene(props: { readonly commands?: boolean; readonly cards?: boolea
       <section aria-label="New code thread" className="draft-thread">
         <div className="welcome">
           <div className="welcome__heading">
-            <WelcomeHeading projectChosen projectName="Octant" />
+            <WelcomeHeading projectName="Octant" />
           </div>
           <div className="composer-stack">
             <ThreadComposer
@@ -283,7 +296,13 @@ function HomeScene(props: { readonly commands?: boolean; readonly cards?: boolea
                 : {})}
             />
           </div>
+          <div aria-label="Suggested prompts" className="start-suggestions" role="group">
+            {CODE_SUGGESTION_LABELS.map((label) => (
+              <StartSuggestionChip key={label}>{label}</StartSuggestionChip>
+            ))}
+          </div>
           {props.cards === true ? <HomeStart dashboard={<HomeCardsDashboard />} /> : null}
+          <NewThreadFoot needYou={2} onOpenHome={noop} working={2} />
         </div>
       </section>
     </PlanUsageProvider>

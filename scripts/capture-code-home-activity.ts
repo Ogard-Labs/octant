@@ -1,8 +1,8 @@
 // Rendered QA capture for the Code Home activity panel.
 //
-// Renders `apps/web/code-home-activity-evidence.html` — the real Code welcome
-// (`DraftThreadWorkspace` in Code mode) with a Needs you row and the activity
-// panel on fake reads — in a real headless Chromium and writes one PNG per
+// Renders `apps/web/code-home-activity-evidence.html` — the real start list
+// (`HomeStartList`) with a Needs you row and the activity panel on fake
+// reads — in a real headless Chromium and writes one PNG per
 // scene and width into the activity evidence directory. The harness page
 // picks a fixture set by `?scene=`; this script opens the dialog scenes by
 // clicking the same controls a person would. It skips with a non-zero exit

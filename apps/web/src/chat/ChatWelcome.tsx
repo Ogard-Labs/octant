@@ -40,10 +40,7 @@ import { ThreadComposer } from "../composer/ThreadComposer";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { appendTranscript } from "../voice/appendTranscript";
-import type { DraftRecentThread } from "../shell/DraftThreadWorkspace";
-import { HomeStartList, type HomeStartModel } from "../shell/HomeStart";
-import type { HomeListContributor, HomeListRead } from "../home/homeCards";
-import { recentThreadRows } from "../home/useStartListRows";
+import { NewThreadFoot, type NewThreadFootProps } from "../shell/NewThreadFoot";
 import { WorkKindSwitch } from "../shell/WorkKindSwitch";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
@@ -57,12 +54,10 @@ import {
 
 export interface ChatWelcomeProps {
   /**
-   * The threads this mode already has: the start list offers them to continue,
-   * and the starter ideas appear only while there are none.
+   * The line at the column's foot: how many threads need the person, how many
+   * are working, and the way to Home, where Chat's threads are listed.
    */
-  readonly recentThreads?: ReadonlyArray<DraftRecentThread>;
-  /** The cards the start list draws under the composer; absent leaves only Continue. */
-  readonly homeStart?: HomeStartModel;
+  readonly foot?: NewThreadFootProps;
   readonly creating?: boolean;
   readonly errorMessage?: string;
   readonly hosts?: ReadonlyArray<HostIdentity>;
@@ -93,15 +88,6 @@ export interface ChatWelcomeProps {
 }
 
 export function ChatWelcome(props: ChatWelcomeProps) {
-  const continueRows: ReadonlyArray<HomeListContributor> = [
-    {
-      id: "continue",
-      useRows: (): HomeListRead => ({
-        status: "ready",
-        rows: recentThreadRows(props.recentThreads ?? []),
-      }),
-    },
-  ];
   const ready = props.status === undefined || props.status === "ready";
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
@@ -283,7 +269,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
     <section aria-label="Chat welcome" className="draft-thread chat-welcome">
       <div className="welcome">
         <div className="welcome__heading">
-          <WelcomeHeading hint={false} />
+          <WelcomeHeading />
         </div>
         <div className="composer-stack">
           <ThreadComposer
@@ -508,20 +494,14 @@ export function ChatWelcome(props: ChatWelcomeProps) {
             }}
           />
         </div>
-        {(props.recentThreads?.length ?? 0) === 0 ? (
-          <ChatStarterIdeas
-            disabled={!ready || props.creating === true}
-            onChoose={(idea) => {
-              setPrompt(idea);
-              textareaRef.current?.focus();
-            }}
-          />
-        ) : null}
-        <HomeStartList
-          cacheScope={["chat", String(props.selectedHostId ?? "")].join("|")}
-          extraRows={continueRows}
-          homeStart={props.homeStart}
+        <ChatStarterIdeas
+          disabled={!ready || props.creating === true}
+          onChoose={(idea) => {
+            setPrompt(idea);
+            textareaRef.current?.focus();
+          }}
         />
+        {props.foot === undefined ? null : <NewThreadFoot {...props.foot} />}
       </div>
     </section>
   );

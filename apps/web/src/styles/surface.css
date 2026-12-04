@@ -580,13 +580,21 @@
 }
 
 /* ── Welcome composer ──────────────────────────────────────────────────
-   Chat, Work, and Code start from the same column, top-anchored: the question,
-   the raised `.composer` directly under it, then that mode's list. One
-   definition serves all three and their drafts; the per-mode adapters only
-   decide which controls sit in the composer's tray. Once a thread exists the
-   composer is docked at the pane's foot, 12px above it, as before. */
+   New thread is one column in Chat, Work and Code alike: the question, the
+   raised `.composer` directly under it, that mode's suggestions, and the foot
+   line at the sheet's foot. One definition serves all three; the per-mode
+   adapters only decide which controls sit in the composer's tray. Once a
+   thread exists the composer is docked at the pane's foot, 12px above it, as
+   before. */
 
+/* The column stands from a fixed distance below the sheet's top, so the
+   composer sits a little above the middle on a tall window and nothing under
+   it can move it. The question once took the free height and put the composer
+   at the foot until a list under it arrived, then rode it up about 200px
+   (measured: 446px, 314px, 217px over 1.7s); with no list, a centred column
+   would still move whenever the window or the foot line changed. */
 .welcome {
+  --oct-welcome-top: max(min(8vh, 64px), 30vh - 48px);
   display: flex;
   width: min(100% - var(--oct-thread-gutter), var(--oct-composer-width));
   min-width: 0;
@@ -594,49 +602,93 @@
   align-items: stretch;
   justify-content: flex-start;
   min-height: 100%;
-  padding-block: min(8vh, 64px) 12px;
+  padding-block: var(--oct-welcome-top) 12px;
   margin: 0 auto;
   gap: var(--oct-space-4);
 }
 
 .welcome__heading {
   display: grid;
-  flex: 1 1 auto;
-  align-content: center;
+  flex: 0 0 auto;
   justify-items: center;
   gap: var(--oct-space-2);
   text-align: center;
 }
 
-/* With a list under the composer the question keeps its own height instead of
-   taking the free height. Taking it put the composer at the foot while the list
-   was still empty, then rode it up about 200px as the rows and cards arrived
-   (measured: 446px, 314px, 217px over 1.7s). The composer now sits where the
-   arrived list would leave it, so late data fills the space below and moves
-   nothing. */
-.welcome:has(> .home-start) > .welcome__heading {
-  flex: 0 0 auto;
-}
-
-/* Chat says its hint in the composer's placeholder, so its heading has no quiet
-   line; the line's room stays, so the composer sits on the same row in all
-   three modes. */
-.welcome:has(> .home-start) > .welcome__heading:not(:has(.welcome__status))::after {
-  content: "";
-  height: calc(1em * var(--oct-leading-detail));
-  font-size: var(--oct-text-detail);
-}
-
 /* A draft pane that has a title row (a draft beside another pane) starts at
    the sheet's top with that row over its first 36px; a pane without one, home
-   or a draft alone, starts under the sheet's top row. The home column starts one
+   or a draft alone, starts under the sheet's top row. The column starts one
    row lower under a title row, so the question and the composer stand at one
    height in every case. Measured in Code before the rule: both rose by a row
    when a Project was chosen. Keyed on the surface kind alone, it later pushed a
    draft that stands alone (every New task now) a row down instead. */
-.workspace-pane[data-surface-kind="draft-thread"]:has(> .workspace-pane__header)
-  .welcome:has(> .home-start) {
-  padding-top: calc(min(8vh, 64px) + var(--oct-pane-header-h));
+.workspace-pane[data-surface-kind="draft-thread"]:has(> .workspace-pane__header) .welcome {
+  padding-top: calc(var(--oct-welcome-top) + var(--oct-pane-header-h));
+}
+
+/* A mode's suggested first prompts: one row of plain chips under the box,
+   centred on it. Cards with a glyph and a line each were four more boxes under
+   the box (maintainer request, 2026-12-03). Typed into, the composer no longer
+   takes a suggestion: Code's chips go out of sight and keep their room, so the
+   foot line never moves. */
+.start-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--oct-space-2);
+}
+
+.start-suggestions[data-away="true"] {
+  visibility: hidden;
+}
+
+/* New thread's foot line: what needs the person, what is working, and Home.
+   One height whatever it says, at the column's foot, so a count that comes or
+   goes moves nothing above it. */
+.new-thread-foot {
+  height: var(--oct-composer-cell);
+  margin: auto 0 0;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-composer-cell);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-thread-foot__home {
+  height: auto;
+  padding: 0;
+  font: inherit;
+  vertical-align: baseline;
+}
+
+/* While the composer loads, New thread is drawn in its own outline: a bar for
+   the question at its line's height, the box at its size (the composer's own
+   start-up classes), the scope row's two ends and the suggestions' chips. */
+.new-thread-loading__question {
+  width: min(100%, 280px);
+  height: calc(26 * var(--oct-text-step));
+}
+
+/* The plan usage line's room above the box, as the loaded composer keeps it. */
+.new-thread-loading__usage {
+  height: var(--oct-space-5);
+}
+
+.new-thread-loading__chip {
+  width: 72px;
+  height: 12px;
+}
+
+.new-thread-loading__chip:last-child {
+  margin-left: auto;
+}
+
+.new-thread-loading__pill {
+  width: 104px;
+  height: round(2rem, 2px);
 }
 
 .welcome__mark {
@@ -799,14 +851,6 @@
   }
 }
 
-.welcome__hint {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  line-height: 1.4;
-  text-align: center;
-}
-
 @media (max-width: 680px) {
   /* The two labels name the choice on their own; their icons cost about 40px,
      which is what pushed "This computer" off the end of a 390px card. */
@@ -825,7 +869,7 @@
    the accent, or a person's photo under it. The stage paints the page once
    and the surface inside goes transparent so the ground shows through; the
    ground is masked away behind the composer and fades out below it, so the
-   prompt and the recent-thread list keep the plain page. */
+   prompt and what stands under it keep the plain page. */
 .welcome-stage {
   position: relative;
   isolation: isolate;

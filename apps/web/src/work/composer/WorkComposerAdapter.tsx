@@ -111,8 +111,8 @@ export interface WorkComposerAdapterProps {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly onAttachFolder?: () => void;
-  /** The start screen's action tiles and Running now strip, under the composer. */
-  readonly homeStart?: ReactNode;
+  /** The line at the column's foot: New thread's counts and the way Home. */
+  readonly foot?: ReactNode;
   readonly folderControl?: ReactNode;
   readonly createFromControl?: ReactNode;
   /** Optional multi-model pool control slot rendered in the composer bar. */
@@ -441,7 +441,6 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       <div className="welcome">
         <div className="welcome__heading">
           <WelcomeHeading
-            projectChosen={props.projectId !== undefined}
             {...(props.projectId !== undefined && props.projectName !== undefined
               ? { projectName: props.projectName }
               : {})}
@@ -688,7 +687,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
           />
         </div>
 
-        {props.homeStart}
+        {props.foot}
       </div>
     </section>
   );

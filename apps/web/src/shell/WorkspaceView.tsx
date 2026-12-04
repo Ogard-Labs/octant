@@ -207,8 +207,10 @@ import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { WorkPromotionController } from "../work/useWorkPromotionController";
 import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
-import type { DraftRecentThread, DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
-import { SurfaceLoading } from "../surface/SurfaceLoading";
+import type { DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
+import type { HomeStartModel } from "./HomeStart";
+import { NewThreadLoading } from "./NewThreadLoading";
+import type { NewThreadFootProps } from "./NewThreadFoot";
 import type { OctantMode } from "@octant/contracts/modes";
 import { ThreadActivityPictureInPicture } from "../threadActivity/ThreadActivityPictureInPicture";
 import { threadHasBrowserSurface } from "./browserActivityReveal";
@@ -222,7 +224,14 @@ const DraftThread = lazy(() =>
 
 function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   return (
-    <Suspense fallback={<SurfaceLoading label="Opening composer" />}>
+    <Suspense
+      fallback={
+        <NewThreadLoading
+          mode={props.mode}
+          {...(props.foot === undefined ? {} : { foot: props.foot })}
+        />
+      }
+    >
       <DraftThread {...props} />
     </Suspense>
   );
@@ -814,8 +823,35 @@ export interface WorkspaceViewProps {
   readonly githubPluginEnabled?: boolean;
   readonly linearClient?: import("@octant/client-runtime/integration-client").IntegrationClient;
   readonly linearPluginEnabled?: boolean;
-  readonly codeHome?: import("./DraftThreadWorkspace").DraftThreadWorkspaceProps["codeHome"];
-  readonly homeStart?: import("./DraftThreadWorkspace").DraftThreadWorkspaceProps["homeStart"];
+  /**
+   * What Code's start once listed under its composer: the threads to continue,
+   * the Linear loaders, names for rows, and the openers the rows hand off to.
+   * New thread lists none of it now; only the handed-over issue reaches the
+   * draft.
+   */
+  readonly codeHome?: {
+    readonly loadAssignedLinearIssues?: () => Promise<{
+      readonly rows: ReadonlyArray<import("@octant/contracts").LinearIssueRow>;
+    }>;
+    /** Open Linear issues nobody is assigned. */
+    readonly loadOpenLinearIssues?: () => Promise<{
+      readonly rows: ReadonlyArray<import("@octant/contracts").LinearIssueRow>;
+    }>;
+    /** The threads to continue, read above the draft so a new task does not restart the read. */
+    readonly continueCards?: import("../code/useContinueCards").ContinueCards;
+    readonly projectNames?: ReadonlyMap<string, string>;
+    readonly providerLabels?: ReadonlyMap<string, string>;
+    readonly onOpenThread?: (target: {
+      readonly threadId: CodeThreadId;
+      readonly projectId: ProjectId;
+    }) => void;
+    readonly onOpenInbox?: () => void;
+    readonly onOpenIssues?: () => void;
+  } & NonNullable<DraftThreadWorkspaceProps["codeHome"]>;
+  /** Home's cards. New thread draws none of them. */
+  readonly homeStart?: HomeStartModel;
+  /** The counts and the way Home that New thread's foot line shows. */
+  readonly newThreadFoot?: NewThreadFootProps;
   readonly draftCodeExecute?: (
     command: import("@octant/contracts/code").CodeCommand,
     signal?: AbortSignal,
@@ -2311,67 +2347,6 @@ function renderCodeTab(
   );
 }
 
-/**
- * The threads this mode already has, newest first, for the start screen's
- * Continue list. It reads what the sidebar already loaded rather than asking
- * the host for anything, and stays empty when the mode cannot open a thread
- * from here.
- */
-function draftRecentThreads(
-  mode: OctantMode,
-  props: WorkspaceViewProps,
-): ReadonlyArray<DraftRecentThread> {
-  const limit = 5;
-  if (mode === "chat") {
-    const open = props.onOpenChatThread;
-    if (open === undefined) return [];
-    return (props.chatController.bootstrap?.threads ?? [])
-      .filter((thread) => thread.lifecycle === undefined || thread.lifecycle === "active")
-      .slice(0, limit)
-      .map((thread) => ({
-        id: String(thread.id),
-        title: thread.title,
-        onOpen: () => open(thread.id, thread.title, thread.projectId),
-      }));
-  }
-  if (mode === "code") {
-    return (props.codeController.bootstrap?.threads ?? [])
-      .filter((thread) => thread.lifecycle !== "archived")
-      .slice(0, limit)
-      .map((thread) => ({
-        id: String(thread.id),
-        title: thread.title,
-        onOpen: () => props.onOpenCodeThread(thread.id, thread.title, thread.projectId),
-      }));
-  }
-  return [];
-}
-
-type StrippedHomeStart = Omit<NonNullable<WorkspaceViewProps["homeStart"]>, "codeActivity">;
-
-// Memoized per source object so a re-render hands the draft and welcome
-// surfaces the same stripped homeStart identity instead of a fresh copy.
-const strippedHomeStarts = new WeakMap<
-  NonNullable<WorkspaceViewProps["homeStart"]>,
-  StrippedHomeStart
->();
-
-/**
- * Drops the Code Home activity source from a start model handed to any
- * surface that is not the Code Home welcome: a new-task draft, a Work draft
- * or Chat's welcome share the model's cards but never mount the panel.
- */
-function withoutCodeActivity(
-  homeStart: NonNullable<WorkspaceViewProps["homeStart"]>,
-): NonNullable<WorkspaceViewProps["homeStart"]> {
-  if (homeStart.codeActivity === undefined) return homeStart;
-  const stripped = strippedHomeStarts.get(homeStart);
-  if (stripped !== undefined) return stripped;
-  const { codeActivity: _codeActivity, ...rest } = homeStart;
-  strippedHomeStarts.set(homeStart, rest);
-  return rest;
-}
-
 function renderNonCodeTab(
   tab: WorkspaceTab,
   props: WorkspaceViewProps,
@@ -2384,7 +2359,6 @@ function renderNonCodeTab(
   },
   openProviderSettings: (() => void) | undefined,
   drafts: NewTaskDrafts | undefined,
-  codeHomeWelcome = false,
 ): React.ReactNode {
   // Code's and Work's welcome tab is only a routing placeholder. Keep one
   // start surface so a split or restored fallback never sends the reader
@@ -2409,27 +2383,25 @@ function renderNonCodeTab(
       canvasContext,
       openProviderSettings,
       drafts,
-      mode === "code",
     );
   }
   if (tab.kind === "draft-thread") {
     const pairedComputerStart =
       tab.mode === "code" ? props.renderPairedComputerCodeStart?.() : undefined;
     if (pairedComputerStart !== undefined) return pairedComputerStart;
-    const recentThreads = draftRecentThreads(tab.mode, props);
     const draftProjectId = tab.projectId ?? props.draftProjectSelection?.[tab.mode];
     return (
       <NewTaskDraftScopeContext.Provider value={`${tab.mode}:${String(paneId)}`}>
         <DraftThreadWorkspace
           key={`${String(paneId)}:${tab.mode}:${String(props.draftResetRevisions?.[String(paneId)] ?? 0)}`}
-          {...(recentThreads.length === 0 ? {} : { recentThreads })}
           mode={tab.mode}
           {...(props.onChangeCodeNewThreadWorkspace === undefined
             ? {}
             : { onChangeCodeNewThreadWorkspace: props.onChangeCodeNewThreadWorkspace })}
-          // Every mode's start screen is one column: the question, the
-          // composer under it, then the list. A draft is the home page with
-          // its Project named, so choosing a Project moves nothing.
+          // Every mode's New thread is one column: the question, the composer
+          // under it, its suggestions and the foot line. It lists no threads;
+          // the foot line's Home does. A draft is the start with its Project
+          // named, so choosing a Project moves nothing.
           {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
           {...(props.selectedCreateHostId === undefined
             ? {}
@@ -2477,11 +2449,7 @@ function renderNonCodeTab(
           {...(props.onDraftPendingPromptConsumed === undefined
             ? {}
             : { onPendingPromptConsumed: props.onDraftPendingPromptConsumed })}
-          {...(props.homeStart === undefined
-            ? {}
-            : {
-                homeStart: codeHomeWelcome ? props.homeStart : withoutCodeActivity(props.homeStart),
-              })}
+          {...(props.newThreadFoot === undefined ? {} : { foot: props.newThreadFoot })}
           {...(draftProjectId === undefined ? {} : { projectId: draftProjectId })}
           {...(props.onDraftSelectProject === undefined
             ? {}
@@ -3392,15 +3360,19 @@ function renderNonCodeTab(
   }
   // Every other surface returned above, and Code's and Work's welcome tabs became
   // their home drafts, so what is left is Chat's welcome.
-  const recentThreads = draftRecentThreads("chat", props);
   return (
     <NewTaskDraftScopeContext.Provider value={`chat-welcome:${String(paneId)}`}>
-      <Suspense fallback={<SurfaceLoading label="Opening composer" />}>
+      <Suspense
+        fallback={
+          <NewThreadLoading
+            className="draft-thread chat-welcome"
+            mode="chat"
+            {...(props.newThreadFoot === undefined ? {} : { foot: props.newThreadFoot })}
+          />
+        }
+      >
         <ChatWelcome
-          {...(recentThreads.length === 0 ? {} : { recentThreads })}
-          {...(props.homeStart === undefined
-            ? {}
-            : { homeStart: withoutCodeActivity(props.homeStart) })}
+          {...(props.newThreadFoot === undefined ? {} : { foot: props.newThreadFoot })}
           {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
           {...(props.selectedCreateHostId === undefined
             ? {}

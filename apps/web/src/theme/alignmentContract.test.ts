@@ -530,10 +530,21 @@ describe("the shell's edges and gaps", () => {
     );
   });
 
-  it("keeps the start screen's composer where the arrived list leaves it, so late rows and cards move nothing", () => {
-    expect(rule(surface, ".welcome:has(> .home-start) > .welcome__heading")).toMatch(
-      /flex:\s*0 0 auto/,
-    );
+  it("stands New thread's question and composer at one height from the sheet's top, so nothing under them moves them", () => {
+    // The question keeps its own height rather than taking the free height,
+    // and the column starts at a fixed distance from the top: what comes or
+    // goes under the composer (a notice, a Project setup, the foot's counts)
+    // never moves the question or the box.
+    expect(rule(surface, ".welcome__heading")).toMatch(/flex:\s*0 0 auto/);
+    expect(rule(surface, ".welcome")).toMatch(/padding-block:\s*var\(--oct-welcome-top\) 12px/);
+    expect(surface).not.toContain(".home-start");
+  });
+
+  it("holds New thread's foot line at one height whatever it says, at the column's foot", () => {
+    const foot = rule(surface, ".new-thread-foot");
+    expect(foot).toMatch(/height:\s*var\(--oct-composer-cell\)/);
+    expect(foot).toMatch(/margin:\s*auto 0 0/);
+    expect(foot).toMatch(/white-space:\s*nowrap/);
   });
   it("stands an Inbox card's rows, group heads and notes on the 16px its label and filters stand on", () => {
     // The card's body takes 8px and each row 8px more; a row at 12px put its

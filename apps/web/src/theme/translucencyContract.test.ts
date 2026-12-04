@@ -118,14 +118,13 @@ describe("window glass", () => {
     expect(frosted).toContain("box-shadow: var(--octant-float-rim);");
     // The packaged window draws no backdrop filter, so the fill is the frost.
     expect(frosted).not.toContain("backdrop-filter");
-    // Code's suggestion cards are buttons with their own paint: the same fill
-    // under Glass, at rest and under the pointer, and the card colour without it.
-    for (const state of ["", ":hover:not\\(:disabled\\)"]) {
-      expect(shell).toMatch(
-        new RegExp(
-          `\\.code-home__suggestions > button${state} \\{[^}]*background: var\\(--octant-frost, var\\(--octant-card\\)\\);`,
-        ),
-      );
+    // New thread's suggestions are the plain chips of every start screen,
+    // flat on the sheet: no rule frosts them.
+    const surface = read("styles/surface.css").replace(/\s+/g, " ");
+    expect(shell).not.toContain("code-home__suggestions");
+    expect(surface).toContain(".start-suggestions {");
+    for (const [, body] of surface.matchAll(/\.start-suggestions[^{]*\{([^}]*)\}/g)) {
+      expect(body).not.toContain("--octant-frost");
     }
     // Every card under the composer is the ordinary one in the markup, so the
     // rule above is the only thing that dresses them.

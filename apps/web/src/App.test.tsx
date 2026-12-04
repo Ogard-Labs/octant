@@ -15,7 +15,6 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
   LOCAL_HOST_ID,
-  type CodeBoardView,
   type CreateManagedCodeThreadCommand,
   type NavigatorAssistantSnapshot,
   type ShellBootstrap,
@@ -5643,34 +5642,10 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
   });
 
-  it("lists the threads to continue on Code Home and keeps them under a Code new task", async () => {
+  it("opens Home from New thread's foot line, as the rail's Home does", async () => {
     const user = userEvent.setup();
-    const codeApi = codes();
-    vi.mocked(codeApi.queryBoard).mockImplementation(async () => {
-      return {
-        version: 1,
-        query: { version: 1 },
-        generatedAt: "2026-07-21T12:00:00.000Z",
-        cards: [
-          {
-            threadId: codeThreadId,
-            projectId,
-            checkoutKind: "managed-worktree",
-            title: "Ai slop callouts",
-            status: "done",
-            executing: false,
-            worktree: { kind: "unavailable" },
-            changedFiles: { kind: "unavailable" },
-            linkedPullRequest: { kind: "none" },
-            checks: { freshness: { status: "empty" }, state: "unknown" },
-            lastMeaningfulActivityAt: "2026-07-21T11:00:00.000Z",
-          },
-        ],
-      } as unknown as CodeBoardView;
-    });
     render(
       <App
-        codeClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
@@ -5678,20 +5653,16 @@ describe("App", () => {
         shellClient={client(codeHomeShellBootstrap())}
       />,
     );
-
-    const shown = await screen.findByRole("region", { name: "Continue" }, { timeout: 4000 });
-    expect(within(shown).getByText("Ai slop callouts")).toBeVisible();
+    const home = () => screen.getByRole("button", { name: "Home" });
+    await waitFor(() => expect(home()).toHaveAttribute("aria-current", "page"));
 
     await user.click(composeButton("New thread"));
+    await waitFor(() => expect(home()).not.toHaveAttribute("aria-current"));
+    // New thread holds no list of Home's: what waits and what works is one line at its foot.
+    expect(screen.queryByRole("region", { name: "Continue" })).toBeNull();
 
-    expect(
-      await screen.findByRole("heading", { name: "What are we building today?" }),
-    ).toBeVisible();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current"),
-    );
-    const kept = await screen.findByRole("region", { name: "Continue" }, { timeout: 4000 });
-    expect(within(kept).getByText("Ai slop callouts")).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Open Home" }));
+    await waitFor(() => expect(home()).toHaveAttribute("aria-current", "page"));
   });
 
   it.each([
@@ -5748,7 +5719,7 @@ describe("App", () => {
     // A Code draft is Code Home's page with a draft in its composer, so the
     // rail's Home mark is what tells the two apart.
     const home = () => screen.getByRole("button", { name: "Home" });
-    await screen.findByRole("button", { name: "Customize" });
+    await waitFor(() => expect(home()).toHaveAttribute("aria-current", "page"));
     await user.click(composeButton("New thread"));
     await waitFor(() => expect(home()).not.toHaveAttribute("aria-current"));
 
@@ -5756,7 +5727,7 @@ describe("App", () => {
     await user.click(modes().getByRole("button", { name: "Code" }));
 
     await waitFor(() => expect(home()).toHaveAttribute("aria-current", "page"));
-    expect(await screen.findByRole("button", { name: "Customize" })).toBeVisible();
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
   });
 
   it("brings Code Home back from a New task draft and the Inbox, keeping the unsent text", async () => {
@@ -5771,27 +5742,30 @@ describe("App", () => {
       />,
     );
 
-    await screen.findByRole("button", { name: "Customize" });
+    await screen.findByRole("textbox", { name: "First message" });
     expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
     await user.click(composeButton("New thread"));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current"),
     );
-    // The draft keeps Code Home's list under its composer.
-    expect(await screen.findByRole("button", { name: "Customize" })).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Half a thought");
 
     await user.click(screen.getByRole("button", { name: "Home" }));
 
-    expect(await screen.findByRole("button", { name: "Customize" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page"),
+    );
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Half a thought");
-    expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
 
     await user.click(screen.getByRole("button", { name: /^Inbox/ }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Customize" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull(),
+    );
     await user.click(screen.getByRole("button", { name: "Home" }));
 
-    expect(await screen.findByRole("button", { name: "Customize" })).toBeVisible();
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Half a thought",
+    );
   });
 
   it("keeps the draft composer's chosen Project after a visit to Settings", async () => {
@@ -5887,69 +5861,9 @@ describe("App", () => {
           return () => undefined;
         }),
       };
-      // A failing check on the person's own pull request, so the start screen
-      // offers Start a fix and the draft is handed that pull request's branch.
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async (input: RequestInfo | URL) => {
-          const url = typeof input === "string" ? input : input.toString();
-          if (url.endsWith("/api/github/authentication")) {
-            return new Response(
-              JSON.stringify({
-                state: "ready",
-                account: { login: "ada", gitProtocol: "https", scopes: [] },
-                capabilities: [{ kind: "pull-requests-read", available: true }],
-              }),
-              { status: 200, headers: { "content-type": "application/json" } },
-            );
-          }
-          return canvasFetchPassthrough(url) ?? new Response("not found", { status: 404 });
-        }),
-      );
-      const codeApi = codesRecordingCreates();
-      vi.mocked(codeApi.queryProjectPullRequests).mockResolvedValue(
-        decodeCodeProjectPullRequestView({
-          version: 1,
-          query: { version: 1 },
-          projects: [
-            {
-              kind: "connected",
-              projectId,
-              projectName: "Octant",
-              repositoryOwner: "octant",
-              repositoryName: "octant",
-            },
-          ],
-          rows: [
-            {
-              projectId,
-              projectName: "Octant",
-              repositoryOwner: "octant",
-              repositoryName: "octant",
-              number: 12,
-              title: "List active pull requests",
-              draft: false,
-              state: "open",
-              mergeability: "mergeable",
-              author: "ada",
-              baseBranch: "main",
-              headBranch: "feature/handed-by-start-a-fix",
-              updatedAt: "2026-08-22T07:00:00.000Z",
-              checks: "failing",
-              review: "pending",
-              linkedThreads: [],
-              failingChecks: [{ name: "web tests", completedAt: "2026-08-22T07:40:00.000Z" }],
-            },
-          ],
-          repositoriesTruncated: false,
-          pullRequestsTruncated: false,
-          freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },
-          generatedAt: "2026-08-22T08:00:00.000Z",
-        }),
-      );
       render(
         <App
-          codeClient={codeApi}
+          codeClient={codesRecordingCreates()}
           hostBridge={hostBridge}
           isNarrow={false}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -5959,20 +5873,9 @@ describe("App", () => {
         />,
       );
 
-      const ciFailures = await screen.findByRole("region", { name: "CI failures" });
-      await user.click(
-        await within(ciFailures).findByRole("button", {
-          name: "Start a fix for web tests on octant#12",
-        }),
-      );
-      // The handed branch is the draft's base branch, named in the Where
-      // chip's panel.
-      await user.click(await screen.findByRole("button", { name: /^Where this thread works:/ }));
-      expect(await screen.findByText("feature/handed-by-start-a-fix")).toBeVisible();
-      await user.keyboard("{Escape}");
       await user.type(
         await screen.findByRole("textbox", { name: "First message" }),
-        " Left over from an earlier task",
+        "Left over from an earlier task",
       );
       if (entry === "command palette") {
         await user.keyboard("{Control>}k{/Control}");
@@ -5992,9 +5895,8 @@ describe("App", () => {
       await waitFor(() =>
         expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(""),
       );
-      expect(screen.queryByText("feature/handed-by-start-a-fix")).toBeNull();
-      // The clean draft is Code Home's page again, list and all.
-      expect(await screen.findByRole("region", { name: "CI failures" })).toBeVisible();
+      // A draft of its own, not Code Home's composer emptied in place.
+      expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
     },
   );
 

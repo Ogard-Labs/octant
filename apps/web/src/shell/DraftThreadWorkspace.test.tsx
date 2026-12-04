@@ -5,7 +5,6 @@ import {
   decodeProviderModelId,
 } from "@octant/contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import { Activity } from "../ui/icons";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -14,6 +13,7 @@ import {
   NewTaskDraftScopeContext,
 } from "../composer/useNewTaskPrompt";
 import { DraftThreadWorkspace } from "./DraftThreadWorkspace";
+import { NewThreadLoading } from "./NewThreadLoading";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -368,10 +368,6 @@ describe("DraftThreadWorkspace", () => {
       const { unmount } = render(
         <DraftThreadWorkspace
           {...baseProps}
-          homeStart={{
-            cardCustomization: { order: [], visibility: [] },
-            onCardCustomizationChange: vi.fn(),
-          }}
           mode={mode}
           onAttachFolder={vi.fn()}
           projectId={mode === "code" ? codeProjectId : workProjectId}
@@ -389,140 +385,135 @@ describe("DraftThreadWorkspace", () => {
     }
   });
 
-  it("paints the composer before the cards under it and keeps the composer first in the page", async () => {
-    const onCardCustomizationChange = vi.fn();
-    render(
+  it("draws New thread as a heading, a composer, its scope row and four suggestions, and no list or card", async () => {
+    const { container } = render(
       <DraftThreadWorkspace
         {...baseProps}
-        homeStart={{
-          cards: [
-            {
-              id: "fixture",
-              title: "Fixture card",
-              icon: Activity,
-              defaultOn: true,
-              available: true,
-              emptyLabel: "Nothing here.",
-              useContent: () => ({ status: "ready", count: 0, body: null }),
-            },
-          ],
-          cardCustomization: { order: [], visibility: [] },
-          onCardCustomizationChange,
-        }}
-        mode="work"
-        onAttachFolder={vi.fn()}
-        projectId={workProjectId}
-        projects={projects}
-      />,
-    );
-
-    const composer = screen.getByRole("textbox", { name: /message|prompt|describe/i });
-    expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull();
-
-    const cards = await screen.findByRole("region", { name: "Home cards" });
-    expect(composer.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("shows the card area and its Customize control under the Code composer", async () => {
-    const homeStart = {
-      cards: [
-        {
-          id: "fixture",
-          title: "Fixture card",
-          icon: Activity,
-          defaultOn: true,
-          available: true,
-          emptyLabel: "Nothing here.",
-          useContent: () => ({ status: "ready" as const, count: 0, body: null }),
-        },
-      ],
-      cardCustomization: { order: [], visibility: [] },
-      onCardCustomizationChange: vi.fn(),
-    };
-    render(
-      <DraftThreadWorkspace
-        {...baseProps}
-        homeStart={homeStart}
+        foot={{ needYou: 0, working: 0, onOpenHome: vi.fn() }}
         mode="code"
         projectId={codeProjectId}
         projects={projects}
       />,
     );
-
-    const composer = screen.getByRole("textbox", { name: "First message" });
-    const cards = await screen.findByRole("region", { name: "Home cards" });
-    expect(composer.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Customize/ })).toBeVisible();
+    const column = Array.from(container.querySelector(".welcome")?.children ?? []);
+    expect(column.map((child) => child.classList[0])).toEqual([
+      "welcome__heading",
+      "composer-stack",
+      "start-suggestions",
+      "new-thread-foot",
+    ]);
+    // The heading is the question alone: no quiet line under it.
+    expect(column[0]).toHaveTextContent(/^What should we work on in Octant\?$/);
+    expect(column[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
+    expect(column[1]).toContainElement(
+      screen.getByRole("group", { name: "Where the thread runs" }),
+    );
+    const suggestions = screen.getByRole("group", { name: "Suggested prompts" });
+    expect(
+      within(suggestions)
+        .getAllByRole("button")
+        .map((pill) => pill.textContent),
+    ).toEqual([
+      "Fix a failing test",
+      "Add missing tests",
+      "Explain this codebase",
+      "Review my changes",
+    ]);
+    // Nothing of Home: no list, no card, no activity panel, not even a frame later.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Activity" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Customize/ })).toBeNull();
   });
 
-  it("puts the question, the composer and the list in one column, in every mode", async () => {
+  it("puts the question and the composer first in one column, with nothing of Home under them, in every mode", () => {
+    const columns = {
+      chat: ["welcome__heading", "composer-stack", "start-suggestions", "new-thread-foot"],
+      work: ["welcome__heading", "composer-stack", "new-thread-foot"],
+      code: ["welcome__heading", "composer-stack", "start-suggestions", "new-thread-foot"],
+    } as const;
     for (const mode of ["chat", "work", "code"] as const) {
       const { container, unmount } = render(
         <DraftThreadWorkspace
           {...baseProps}
+          foot={{ needYou: 2, working: 1, onOpenHome: vi.fn() }}
           mode={mode}
           projects={projects}
-          recentThreads={[{ id: "thread-a", title: "Latency telemetry", onOpen: vi.fn() }]}
         />,
       );
-      const column = container.querySelector(".welcome");
-      const children = Array.from(column?.children ?? []);
-      expect(children[0]).toHaveClass("welcome__heading");
-      expect(children[0]).toContainElement(
-        screen.getByRole("heading", { name: "What are we building today?" }),
-      );
-      expect(children[1]).toHaveClass("composer-stack");
-      expect(children[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
-      const list = await screen.findByText("Latency telemetry");
-      expect(container.querySelector(".welcome > .home-start")).toContainElement(list);
-      expect(screen.queryByRole("group", { name: "Suggested actions" })).not.toBeInTheDocument();
+      const column = Array.from(container.querySelector(".welcome")?.children ?? []);
+      expect(column.map((child) => child.classList[0])).toEqual(columns[mode]);
+      expect(column[0]).toHaveTextContent(/^What are we building today\?$/);
       unmount();
     }
   });
 
-  it("shows Chat's starter ideas on a new chat until Chat has a thread, and fills the composer from one", async () => {
+  it("shows the composer's own outline while the composer loads", () => {
+    const foot = { needYou: 1, working: 2, onOpenHome: vi.fn() };
+    const shape = (root: HTMLElement) =>
+      Array.from(root.querySelector(".welcome")?.children ?? []).map((child) => child.classList[0]);
+    for (const mode of ["chat", "work", "code"] as const) {
+      const drawn = render(
+        <DraftThreadWorkspace {...baseProps} foot={foot} mode={mode} projects={projects} />,
+      );
+      const loaded = shape(drawn.container);
+      drawn.unmount();
+
+      const { container, unmount } = render(<NewThreadLoading foot={foot} mode={mode} />);
+      expect(screen.getByRole("status", { name: "Opening composer" })).toBeInTheDocument();
+      // The same column as the composer that replaces it: a bar where the
+      // question stands, the box's own outline at its size, the scope row
+      // under it, the suggestions' row where the mode has one, and the foot.
+      expect(shape(container)).toEqual(loaded);
+      expect(container.querySelector(".welcome__heading > .skeleton")).not.toBeNull();
+      expect(
+        container.querySelector(".composer-stack .thread-composer__surface .composer-input"),
+      ).not.toBeNull();
+      expect(
+        container.querySelector('.composer-stack .composer-under[data-start="true"]'),
+      ).not.toBeNull();
+      expect(container.querySelector(".new-thread-foot")).toHaveTextContent(
+        "1 thread needs you · 2 working · Home",
+      );
+      unmount();
+    }
+  });
+
+  it("says at the sheet's foot how many threads need the person and how many are working, and keeps the line when there are none", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<DraftThreadWorkspace {...baseProps} projects={projects} />);
+    const onOpenHome = vi.fn();
+    const draft = (needYou: number, working: number) => (
+      <DraftThreadWorkspace {...baseProps} foot={{ needYou, working, onOpenHome }} mode="work" />
+    );
+    const { container, rerender } = render(draft(1, 0));
+    const line = container.querySelector(".new-thread-foot");
+    expect(line).toHaveTextContent(/^1 thread needs you · Home$/);
+
+    rerender(draft(2, 3));
+    expect(line).toHaveTextContent(/^2 threads need you · 3 working · Home$/);
+
+    rerender(draft(0, 1));
+    expect(line).toHaveTextContent(/^1 working · Home$/);
+
+    // With nothing waiting and nothing working the line still stands, so the
+    // column above it never moves when a count comes or goes.
+    rerender(draft(0, 0));
+    expect(container.querySelector(".new-thread-foot")).toBe(line);
+    expect(line).toHaveTextContent(/^Home$/);
+
+    await user.click(screen.getByRole("button", { name: "Open Home" }));
+    expect(onOpenHome).toHaveBeenCalledOnce();
+  });
+
+  it("offers Chat's starter ideas on every new chat and fills the composer from one", async () => {
+    const user = userEvent.setup();
+    render(<DraftThreadWorkspace {...baseProps} projects={projects} />);
     const ideas = screen.getByRole("group", { name: "Starter ideas" });
     await user.click(within(ideas).getByRole("button", { name: "Plan" }));
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
       "Turn this goal into a practical plan with clear next steps.",
     );
     expect(baseProps.onCreateThread).not.toHaveBeenCalled();
-
-    rerender(
-      <DraftThreadWorkspace
-        {...baseProps}
-        projects={projects}
-        recentThreads={[{ id: "thread-a", title: "Latency telemetry", onOpen: vi.fn() }]}
-      />,
-    );
-    expect(screen.queryByRole("group", { name: "Starter ideas" })).not.toBeInTheDocument();
-  });
-
-  it("offers the threads this mode already has and opens the one chosen", async () => {
-    const user = userEvent.setup();
-    const onOpen = vi.fn();
-    render(
-      <DraftThreadWorkspace
-        {...baseProps}
-        recentThreads={[
-          { id: "thread-a", title: "Latency telemetry", detail: "2 hours ago", onOpen },
-          { id: "thread-b", title: "Cache hit ratio", onOpen: vi.fn() },
-        ]}
-      />,
-    );
-
-    expect(await screen.findByText("Latency telemetry")).toBeVisible();
-    expect(screen.getByText("2 hours ago")).toBeVisible();
-
-    await user.click(screen.getByText("Latency telemetry"));
-    expect(onOpen).toHaveBeenCalledTimes(1);
-  });
-
-  it("leaves the start screen to the prompt when the mode has no threads yet", () => {
-    render(<DraftThreadWorkspace {...baseProps} recentThreads={[]} />);
-    expect(screen.queryByText("Continue")).not.toBeInTheDocument();
   });
 
   it("disables the send button when the prompt is empty", () => {
@@ -566,60 +557,6 @@ describe("DraftThreadWorkspace", () => {
     await user.click(textarea);
     await user.keyboard("{Escape}");
     expect(onCancel).toHaveBeenCalledOnce();
-  });
-
-  it("drops a picked issue when the next pick is a pull request", async () => {
-    const user = userEvent.setup();
-    const onCreateCodeThread = vi.fn();
-    const githubClient = {
-      readCatalogue: async () => ({
-        kind: "assigned-work",
-        page: {
-          items: [
-            {
-              category: "issue",
-              owner: "octant",
-              name: "app",
-              number: 12,
-              title: "Name the Board",
-              author: "octocat",
-              updatedAt: "2026-08-05T09:00:00.000Z",
-              url: "https://github.com/octant/app/issues/12",
-            },
-            {
-              category: "pull-request",
-              owner: "octant",
-              name: "app",
-              number: 13,
-              title: "Widen the dock tabs",
-              author: "octocat",
-              updatedAt: "2026-08-04T09:00:00.000Z",
-              url: "https://github.com/octant/app/pull/13",
-            },
-          ],
-        },
-      }),
-    } as never;
-
-    render(
-      <DraftThreadWorkspace
-        {...baseProps}
-        githubClient={githubClient}
-        mode="code"
-        onCreateCodeThread={onCreateCodeThread}
-        projectId={"20000000-0000-4000-8000-000000000001" as never}
-        projects={projects}
-      />,
-    );
-
-    await user.click(await screen.findByRole("button", { name: /Name the Board/ }));
-    await user.click(screen.getByRole("button", { name: /Widen the dock tabs/ }));
-    await user.click(screen.getByRole("button", { name: "Create thread" }));
-
-    // The draft is now about the pull request, so the issue it replaced must
-    // not ride along as the new thread's context.
-    expect(onCreateCodeThread).toHaveBeenCalled();
-    expect(onCreateCodeThread.mock.calls[0]?.[0]).not.toHaveProperty("issueContext");
   });
 
   it("shows project context in the context strip", async () => {

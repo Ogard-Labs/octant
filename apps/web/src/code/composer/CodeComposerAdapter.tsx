@@ -78,7 +78,7 @@ import {
 } from "@octant/domain/code-worktree-source-policy";
 import { suggestCodeDeliveryOutcome } from "@octant/domain/delivery-target-policy";
 import type { CodeDeliveryOutcomeKind } from "@octant/contracts/code";
-import { FolderOpen, Network, type IconComponent } from "../../ui/icons";
+import { FolderOpen, Network } from "../../ui/icons";
 import {
   readSeenPlacementNotices,
   rememberPlacementNotice,
@@ -111,6 +111,7 @@ import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
 import { appendTranscript } from "../../voice/appendTranscript";
 import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { StartSuggestionChip } from "../../composer/StartSuggestionChip";
 import { CodeBranchSelector } from "./CodeBranchSelector";
 import { threadAccessOf } from "@octant/domain/guardrail-policy";
 import { PermissionModePicker } from "../PermissionModePicker";
@@ -231,18 +232,14 @@ export interface CodeComposerAdapterProps {
   /** Ready-made prompts shown under the composer; choosing one fills the prompt. */
   readonly suggestions?: ReadonlyArray<CodeComposerSuggestion>;
   /**
-   * The start screen's action tiles and Running now strip, directly under the
-   * composer and its suggestions, ahead of the sections in `beneath`.
-   */
-  readonly homeStart?: ReactNode;
-  /**
    * Settings for what this composer starts, directly under it and ahead of
-   * the suggestions, `homeStart`, and `beneath` (the New coordinator draft's
-   * settings line).
+   * the suggestions and `beneath` (the New coordinator draft's settings line).
    */
   readonly afterComposer?: ReactNode;
   /** Content shown under the composer (what is waiting, what to continue). */
   readonly beneath?: ReactNode;
+  /** The line at the column's foot: New thread's counts and the way Home. */
+  readonly foot?: ReactNode;
   /**
    * A prompt handed in from beneath the composer, such as an assigned issue
    * chosen from "Up next". Each new revision replaces the draft and focuses
@@ -287,11 +284,9 @@ export interface CodeComposerAdapterProps {
 
 export interface CodeComposerSuggestion {
   readonly id: string;
+  /** The chip's words. */
   readonly label: string;
-  /** One short line under the label: what the agent will do. */
-  readonly detail: string;
-  /** The glyph that leads the card. */
-  readonly icon: IconComponent;
+  /** What choosing it writes in the box; the chip's description says it too. */
   readonly prompt: string;
 }
 
@@ -380,7 +375,6 @@ const WorktreeLaunchProgress = lazy(() =>
 );
 
 export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
-  const suggestionDescriptionId = useId();
   const server = props.server;
   const isServer = server !== undefined;
   const providerGroups = useMemo(
@@ -1564,7 +1558,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         <div className="welcome__heading">
           {props.heading ?? (
             <WelcomeHeading
-              projectChosen={props.projectId !== undefined}
               {...(props.projectId !== undefined && props.projectName !== undefined
                 ? { projectName: props.projectName }
                 : {})}
@@ -1981,51 +1974,39 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         {props.projectSetup}
 
         {/* Settings for what the composer starts (a new coordinator's) belong
-            to the box itself, so they come before the suggestions and cards. */}
+            to the box itself, so they come before the suggestions. */}
         {props.afterComposer}
-        {/* The prompts sit directly under the composer they fill in, and the
-            list follows. Under the list they were a screen away from the
-            box they act on. Each is a card: a glyph, what it is, and one line
-            on what the agent will do. A draft of only spaces is empty to
-            submit, so it is empty here too. Once the person has typed, the
-            cards step out of sight and out of reach but keep their place:
-            removed, the list under them jumped up on the first keystroke. */}
+        {/* The prompts sit directly under the composer they fill in, as the
+            plain chips every start screen offers, on one row. As cards, each
+            with a glyph and a line on what it does, they were four more boxes
+            under the box (maintainer request, 2026-12-03: "too much noise on
+            new thread"); what a chip writes is its description. A draft of
+            only spaces is empty to submit, so it is empty here too. Once the
+            person has typed, the chips step out of sight and out of reach but
+            keep their place: removed, everything under them jumped up on the
+            first keystroke. */}
         {props.suggestions === undefined || props.suggestions.length === 0 ? null : (
           <div
             aria-hidden={trimmed === "" ? undefined : true}
             aria-label="Suggested prompts"
-            className="code-home__suggestions"
+            className="start-suggestions"
             data-away={trimmed === "" ? undefined : "true"}
             role="group"
           >
-            {props.suggestions.map((suggestion) => {
-              const Icon = suggestion.icon;
-              return (
-                <OctantButton
-                  aria-describedby={`${suggestionDescriptionId}-${suggestion.id}`}
-                  aria-label={suggestion.label}
-                  disabled={props.creating === true || trimmed !== ""}
-                  key={suggestion.id}
-                  onClick={() => applySuggestion(suggestion)}
-                  title={suggestion.prompt}
-                  type="button"
-                  variant="ghost"
-                >
-                  <Icon aria-hidden={true} className="code-home__suggestion-icon" size={16} />
-                  <span className="draft-thread__intent-label">{suggestion.label}</span>
-                  <span className="draft-thread__intent-description">{suggestion.detail}</span>
-                  <span className="sr-only" id={`${suggestionDescriptionId}-${suggestion.id}`}>
-                    {suggestion.prompt}
-                  </span>
-                </OctantButton>
-              );
-            })}
+            {props.suggestions.map((suggestion) => (
+              <StartSuggestionChip
+                disabled={props.creating === true || trimmed !== ""}
+                key={suggestion.id}
+                onClick={() => applySuggestion(suggestion)}
+                title={suggestion.prompt}
+              >
+                {suggestion.label}
+              </StartSuggestionChip>
+            ))}
           </div>
         )}
-        {/* Running now comes before what waits below: a running thread is what
-            a person most often came back to. */}
-        {props.homeStart}
         {props.beneath}
+        {props.foot}
       </div>
     </section>
   );

@@ -40,7 +40,7 @@ import { createWorkingNowCard, type WorkingNowCardSource } from "../home/Working
 import type { WorkingNowThread } from "../home/workingNow";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
-import type { DraftThreadWorkspaceProps } from "../shell/DraftThreadWorkspace";
+import type { HomeStartModel } from "../shell/HomeStart";
 import type { useShellController } from "../shell/useShellController";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
@@ -151,7 +151,7 @@ export interface HomeStartInput {
  * render that changed none of them, so a list rebuilt per render would undo
  * that for every pane.
  */
-export function useHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeStart"] {
+export function useHomeStart(input: HomeStartInput): HomeStartModel | undefined {
   const retained = useRetainedRecord(input);
   return useMemo(() => buildHomeStart(retained), [retained]);
 }
@@ -162,7 +162,7 @@ export function useHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["
  * is rebuilt on each call and is cheap: each card's own rows are memoized from
  * the inputs, which keep their identity between renders.
  */
-function buildHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeStart"] {
+function buildHomeStart(input: HomeStartInput): HomeStartModel | undefined {
   const {
     actions,
     activeMode,
@@ -419,7 +419,7 @@ function buildHomeStart(input: HomeStartInput): DraftThreadWorkspaceProps["homeS
     }),
   ];
   const readHomeActivity = codeClient.readHomeActivity;
-  const homeStart: DraftThreadWorkspaceProps["homeStart"] =
+  const homeStart: HomeStartModel | undefined =
     activeMode === "chat" || activeMode === "code" || activeMode === "work"
       ? {
           cards: homeCards,
