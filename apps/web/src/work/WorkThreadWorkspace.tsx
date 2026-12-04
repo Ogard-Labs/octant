@@ -100,7 +100,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { Check, CirclePause, FileText, FolderOpen, Globe } from "../ui/icons";
+import { Check, CirclePause, FileText, FolderOpen } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -249,7 +249,7 @@ import {
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
@@ -3693,6 +3693,27 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             scopeId={decodeImageGenerationScopeId(String(props.threadId))}
             threadKind="work-thread"
           />
+          {/* A server's sign-in is a notice beside the stack, not a card in it:
+              nothing waits on the answer, and dismissing it asks the host
+              nothing. */}
+          <McpSignInNotice
+            className="thread-column"
+            client={readOnly ? undefined : props.extensionClient}
+            mode="work"
+            onResolveReference={extensionDraft.resolveReference}
+            receipts={extensionDraft.receipts}
+            queued={messageQueue.snapshot?.items}
+            // A resume scheduled at a usage limit sends its turn's selections again.
+            selections={
+              (thread?.usageResume?.status === "scheduled"
+                ? turns.find(
+                    (turn) => String(turn.turnId) === String(thread.usageResume?.record.turnId),
+                  )?.extensionSelections
+                : undefined) ?? []
+            }
+            threadId={String(props.threadId)}
+            turnActive={turnRunning}
+          />
           {/* Every card that asks stands in the one stack above the composer, in
               one order: the provider's own asks, then the tool, sign-in and
               proposal cards. It draws nothing while nothing asks. */}
@@ -3704,15 +3725,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               <OctantApprovalCard
                 actions={
                   <>
-                    <OctantButton
+                    <AskAnswer
                       disabled={browserApprovalBusy}
                       onClick={() => void decideBrowserApproval("denied")}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
+                      tone="way-out"
                     >
                       {pendingBrowserApproval.signIn === undefined ? "Deny" : "Cancel"}
-                    </OctantButton>
+                    </AskAnswer>
                     {/*
                     A sign-in's, a script's, or a page tool call's answer is never
                     remembered. An upload's
@@ -3724,35 +3743,30 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                     pendingBrowserApproval.pageTool === undefined &&
                     pendingBrowserApproval.secretInput === undefined ? (
                       <>
-                        <OctantButton
+                        <AskAnswer
                           disabled={browserApprovalBusy}
                           onClick={() => void decideBrowserApproval("approved", "site")}
-                          size="sm"
-                          type="button"
-                          variant="secondary"
+                          tone="quiet"
                         >
                           Always allow
-                        </OctantButton>
+                        </AskAnswer>
                         {pendingBrowserApproval.profile === undefined ||
                         pendingBrowserApproval.upload !== undefined ||
                         pendingBrowserApproval.download !== undefined ? null : (
-                          <OctantButton
+                          <AskAnswer
                             disabled={browserApprovalBusy}
                             onClick={() => void decideBrowserApproval("approved", "profile")}
-                            size="sm"
-                            type="button"
-                            variant="secondary"
+                            tone="quiet"
                           >
                             Allow all sites in this profile
-                          </OctantButton>
+                          </AskAnswer>
                         )}
                       </>
                     ) : null}
-                    <OctantButton
+                    <AskAnswer
                       disabled={browserApprovalBusy}
                       onClick={() => void decideBrowserApproval("approved")}
-                      size="sm"
-                      type="button"
+                      tone="proceed"
                     >
                       {pendingBrowserApproval.secretInput !== undefined
                         ? "Fill secret"
@@ -3765,12 +3779,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                               : pendingBrowserApproval.upload === undefined
                                 ? "Approve once"
                                 : "Upload once"}
-                    </OctantButton>
+                    </AskAnswer>
                   </>
                 }
-                icon={Globe}
                 detail={browserApprovalDetail(pendingBrowserApproval)}
                 error={browserApprovalMessage}
+                kind={
+                  pendingBrowserApproval.signIn !== undefined ||
+                  pendingBrowserApproval.secretInput !== undefined
+                    ? "sign-in"
+                    : "permission"
+                }
                 label={
                   pendingBrowserApproval.secretInput !== undefined
                     ? "Browser secret"
@@ -3787,23 +3806,6 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 summary={browserApprovalSummary(pendingBrowserApproval)}
               />
             )}
-            <McpSignInNotice
-              client={readOnly ? undefined : props.extensionClient}
-              mode="work"
-              onResolveReference={extensionDraft.resolveReference}
-              receipts={extensionDraft.receipts}
-              queued={messageQueue.snapshot?.items}
-              // A resume scheduled at a usage limit sends its turn's selections again.
-              selections={
-                (thread?.usageResume?.status === "scheduled"
-                  ? turns.find(
-                      (turn) => String(turn.turnId) === String(thread.usageResume?.record.turnId),
-                    )?.extensionSelections
-                  : undefined) ?? []
-              }
-              threadId={String(props.threadId)}
-              turnActive={turnRunning}
-            />
             <ExtensionToolApprovalPrompt
               client={readOnly ? undefined : props.extensionClient}
               threadId={String(props.threadId)}

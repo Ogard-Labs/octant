@@ -532,9 +532,15 @@ describe("WorkThreadWorkspace", () => {
     );
 
     const row = await screen.findByRole("group", { name: "Browser sign-in" });
+    expect(within(row).getByText("Sign-in")).toBeVisible();
     expect(row).toHaveTextContent("The agent asks you to sign in on https://example.com");
     expect(row).toHaveTextContent("The dashboard needs your account.");
     expect(within(row).queryByRole("button", { name: "Always allow" })).toBeNull();
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("data-ask-answer")),
+    ).toEqual(["way-out", "proceed"]);
     await user.click(within(row).getByRole("button", { name: "Continue" }));
     expect(browserAutomationClient.decideApproval).toHaveBeenCalledWith(
       expect.objectContaining({ approvalId: approval.approvalId, decision: "approved" }),
@@ -771,6 +777,9 @@ describe("WorkThreadWorkspace", () => {
       { timeout: 10_000 },
     );
     expect(await within(notice).findByRole("button", { name: "Sign in" })).toBeEnabled();
+    // Nothing waits on the sign-in, so it is a notice beside the cards that
+    // ask, not one of them.
+    expect(notice.closest(".ask-stack")).toBeNull();
     expect(awaiting).toHaveBeenCalledWith(
       { mode: "work", threadId: String(threadId), selections: [], references: [] },
       expect.any(AbortSignal),

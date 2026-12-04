@@ -6,8 +6,7 @@ import {
 } from "@octant/contracts";
 import { imageOfferModelChoices } from "@octant/client-runtime/service-offer-choices";
 import { useId, useState } from "react";
-import { Image as ImageIcon, X } from "../ui/icons";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { strictOfferCard, type OfferCardProps } from "../offers/strictOfferCard";
@@ -22,65 +21,42 @@ function SaveCard({
   offer: pending,
   busy,
   decide: answer,
+  error,
 }: OfferCardProps<ImageGenerationSaveOffer>) {
   const decide = (decision: "save" | "cancel") => answer({ offerId: pending.offerId, decision });
   const iconSet = pending.fileCount;
   return (
-    <article
-      aria-label={iconSet === undefined ? "Image save request" : "Icon set save request"}
-      className="follow-up-card"
-    >
-      <div className="follow-up-card__head">
-        <span className="follow-up-card__kind">
-          <ImageIcon aria-hidden="true" size={12} /> Image · asked by the agent
-        </span>
-        <OctantIconButton
-          disabled={busy}
-          label="Don't save the image"
-          onClick={() => void decide("cancel")}
-          size="icon-xs"
-          type="button"
-        >
-          <X aria-hidden="true" size={12} />
-        </OctantIconButton>
-      </div>
-      {iconSet === undefined ? (
+    <OctantApprovalCard
+      actions={
         <>
-          <p className="follow-up-card__title">Save this image as a new file?</p>
-          <p className="follow-up-card__summary">
-            The agent wants to save an image this thread generated in the folder it works in. An
-            existing file is never replaced.
-          </p>
+          <AskAnswer disabled={busy} onClick={() => void decide("cancel")} tone="way-out">
+            Don't save
+          </AskAnswer>
+          <AskAnswer disabled={busy} onClick={() => void decide("save")} tone="proceed">
+            Save
+          </AskAnswer>
         </>
-      ) : (
-        <>
-          <p className="follow-up-card__title">
-            Save an icon set as {iconSet} new files in this directory?
-          </p>
-          <p className="follow-up-card__summary">
-            The agent wants to resize an image this thread generated into icons in the folder it
-            works in. If any of the files already exists, nothing is written.
-          </p>
-        </>
-      )}
-      <p className="follow-up-card__prompt" title={pending.relativePath}>
-        {pending.relativePath}
-      </p>
-      <div className="follow-up-card__actions">
-        <OctantButton
-          disabled={busy}
-          onClick={() => void decide("cancel")}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          Don't save
-        </OctantButton>
-        <OctantButton disabled={busy} onClick={() => void decide("save")} size="xs" type="button">
-          Save
-        </OctantButton>
-      </div>
-    </article>
+      }
+      context={
+        <AskWell
+          label={iconSet === undefined ? "The file it would write" : "The directory it would write"}
+          text={pending.relativePath}
+        />
+      }
+      detail={
+        iconSet === undefined
+          ? "The agent wants to save an image this thread generated in the folder it works in. An existing file is never replaced."
+          : "The agent wants to resize an image this thread generated into icons in the folder it works in. If any of the files already exists, nothing is written."
+      }
+      error={error}
+      kind="proposal"
+      label={iconSet === undefined ? "Image save request" : "Icon set save request"}
+      summary={
+        iconSet === undefined
+          ? "Save this image as a new file?"
+          : `Save an icon set as ${iconSet} new files in this directory?`
+      }
+    />
   );
 }
 
@@ -116,32 +92,40 @@ function GenerateCard(props: OfferCardProps<ImageGenerationGenerateOffer>) {
   }
 
   return (
-    <article aria-label="Image generation request" className="follow-up-card">
-      <div className="follow-up-card__head">
-        <span className="follow-up-card__kind">
-          <ImageIcon aria-hidden="true" size={12} /> Image · asked by the agent
-        </span>
-        <OctantIconButton
-          disabled={busy}
-          label="Cancel image generation"
-          onClick={() => void decide("cancel")}
-          size="icon-xs"
-          type="button"
-        >
-          <X aria-hidden="true" size={12} />
-        </OctantIconButton>
-      </div>
-      <p className="follow-up-card__title">{title}</p>
-      <p className="follow-up-card__summary">
-        An image model gives a far better picture than one the agent draws as SVG. It is billed to
-        the image provider you set up
-        {pending.variantCount > 1 ? `, ${String(pending.variantCount)} images` : ""}.
-      </p>
-      <p className="follow-up-card__prompt" title={pending.prompt}>
-        {pending.prompt}
-      </p>
+    <OctantApprovalCard
+      actions={
+        // Cancelling spends nothing and draws nothing; letting the agent draw
+        // it is a further choice that still gets a picture, so it is quiet.
+        <>
+          <AskAnswer
+            aria-label="Cancel image generation"
+            disabled={busy}
+            onClick={() => void decide("cancel")}
+            tone="way-out"
+          >
+            Cancel
+          </AskAnswer>
+          <AskAnswer disabled={busy} onClick={() => void decide("agent-draws")} tone="quiet">
+            Let the agent draw it
+          </AskAnswer>
+          <AskAnswer
+            disabled={busy || choice === undefined}
+            onClick={() => void decide("generate")}
+            tone="proceed"
+          >
+            Generate
+          </AskAnswer>
+        </>
+      }
+      context={<AskWell label="The picture it asks for" text={pending.prompt} />}
+      detail={`An image model gives a far better picture than one the agent draws as SVG. It is billed to the image provider you set up${pending.variantCount > 1 ? `, ${String(pending.variantCount)} images` : ""}.`}
+      error={props.error}
+      kind="proposal"
+      label="Image generation request"
+      summary={title}
+    >
       {references === undefined ? null : (
-        <div className="follow-up-card__summary">
+        <div className="oct-row-detail">
           <p>These images will be sent to the selected image provider:</p>
           <ul>
             {references.map((reference, index) => (
@@ -153,7 +137,7 @@ function GenerateCard(props: OfferCardProps<ImageGenerationGenerateOffer>) {
           </ul>
         </div>
       )}
-      <div className="follow-up-card__confirm">
+      <div>
         <OctantSelectField
           aria-label="Image model"
           disabled={busy}
@@ -162,7 +146,7 @@ function GenerateCard(props: OfferCardProps<ImageGenerationGenerateOffer>) {
           value={choice?.id ?? ""}
         />
         {references === undefined ? (
-          <label className="follow-up-card__summary" htmlFor={rememberId}>
+          <label className="oct-row-detail" htmlFor={rememberId}>
             <OctantCheckbox
               checked={remember}
               disabled={busy}
@@ -175,25 +159,6 @@ function GenerateCard(props: OfferCardProps<ImageGenerationGenerateOffer>) {
           </label>
         ) : null}
       </div>
-      <div className="follow-up-card__actions">
-        <OctantButton
-          disabled={busy}
-          onClick={() => void decide("agent-draws")}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          Let the agent draw it
-        </OctantButton>
-        <OctantButton
-          disabled={busy || choice === undefined}
-          onClick={() => void decide("generate")}
-          size="xs"
-          type="button"
-        >
-          Generate
-        </OctantButton>
-      </div>
-    </article>
+    </OctantApprovalCard>
   );
 }

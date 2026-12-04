@@ -1,8 +1,7 @@
 import type { ProviderExecutionPolicy } from "@octant/contracts";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EXECUTION_POLICY_LABEL } from "../shell/shellCommandWiring";
-import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
-import { OctantButton } from "../ui/base/OctantButton";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import type { ToolKind } from "./toolKinds";
 import "./provider-level-change.css";
 
@@ -113,58 +112,17 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
           </AskAnswer>
         </>
       }
-      context={props.command === undefined ? undefined : <CallWell command={props.command} />}
+      context={
+        props.command === undefined ? undefined : (
+          <AskWell label="The call it asks about" text={props.command} />
+        )
+      }
       {...(props.reason === undefined ? {} : { detail: props.reason })}
       {...(error === undefined ? {} : { error })}
       kind="permission"
       label="Provider approval"
       summary={props.summary}
     />
-  );
-}
-
-/**
- * The call an approval gates, in the card's well. A long command shows its
- * first three lines and offers the rest, so the answers stay in reach; what
- * the person says yes to is always one press from being read whole.
- */
-function CallWell(props: { readonly command: string }) {
-  const code = useRef<HTMLElement>(null);
-  const [cut, setCut] = useState(false);
-  const [open, setOpen] = useState(false);
-  useLayoutEffect(() => {
-    const element = code.current;
-    if (element === null || open) return;
-    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [props.command, open]);
-  return (
-    // A group carries the name: a name on the code element itself is not one
-    // assistive technology has to read.
-    <div
-      aria-label="The call it asks about"
-      className="approval-row__well"
-      data-open={open ? "true" : "false"}
-      role="group"
-    >
-      <code ref={code}>{props.command}</code>
-      {cut || open ? (
-        <OctantButton
-          aria-expanded={open}
-          className="approval-row__well-toggle"
-          onClick={() => setOpen(!open)}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          {open ? "Show less" : "Show all"}
-        </OctantButton>
-      ) : null}
-    </div>
   );
 }
 

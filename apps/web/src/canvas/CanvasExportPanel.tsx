@@ -22,7 +22,7 @@ import type {
 } from "@octant/contracts/folder-browse";
 import { useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, AskCardHead, AskCardQuestion } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -348,157 +348,155 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           </OctantButton>
         </form>
       ) : (
-        <OctantApprovalCard
-          actions={
-            <>
-              <OctantButton
-                disabled={busy}
-                onClick={() => void decide("denied")}
-                type="button"
-                variant="secondary"
-              >
-                Don't export
-              </OctantButton>
-              <OctantButton
-                disabled={busy}
-                onClick={() => void decide("approved")}
-                type="button"
-                variant="secondary"
-              >
-                {busy ? "Exporting…" : "Approve export"}
-              </OctantButton>
-            </>
-          }
-          detail={FORMAT_LABEL[card.format]}
-          label="Approve export"
-          summary={`Export to ${card.destinationLabel}`}
-        >
-          {card.destinationPath === undefined ? null : (
-            <p className="canvas-export__destination" data-testid="canvas-export-destination">
-              {card.replacesExisting === true
-                ? `Replaces ${card.destinationPath}`
-                : `Writes ${card.destinationPath}`}
-              {card.alsoReplaces === undefined || card.alsoReplaces.length === 0
-                ? null
-                : ` and replaces ${card.alsoReplaces.join(", ")}`}
-            </p>
-          )}
-          {card.writesDesignMarkup === true ? (
-            <p className="canvas-export__note" data-testid="canvas-export-design-markup">
-              This Canvas's design markup leaves as written. Octant does not check markup for
-              secrets.
-            </p>
-          ) : null}
-          {card.destinationAccount === undefined ? null : (
-            <p className="canvas-export__account" data-testid="canvas-export-account">
-              {`Posts as ${card.destinationAccount}`}
-            </p>
-          )}
-          {card.destinationVisibility === undefined ? null : (
-            <OctantSelectField
-              aria-label="Who can see this export"
-              id="canvas-export-visibility"
-              onValueChange={(value) => {
-                if (value === "secret" || value === "public") setVisibility(value);
-              }}
-              options={[
-                { id: "secret", label: "Secret — anyone with the link" },
-                { id: "public", label: "Public — visible to anyone" },
-              ]}
-              value={visibility}
+        // The export's ask has the family's head, question and answers, but
+        // stands on the dialog's own surface: a floating card inside a
+        // dialog would be a float on a float. A dialog is never in the stack,
+        // so it has no place to say.
+        <section aria-label="Approve export" className="canvas-export__ask" role="group">
+          <AskCardHead kind="permission" place={undefined} />
+          <div className="ask-card__body">
+            <AskCardQuestion
+              question={`Export to ${card.destinationLabel}`}
+              reason={FORMAT_LABEL[card.format]}
             />
-          )}
-          {card.destinationLinkTerms === undefined ? null : (
-            <div className="canvas-export__link" data-testid="canvas-export-link-terms">
-              <p className="canvas-export__note">The link opens for anyone who has it.</p>
-              {card.destinationLinkTerms.updatesLink === undefined ? null : (
-                <p className="canvas-export__note" data-testid="canvas-export-updates-link">
-                  {`Updates ${card.destinationLinkTerms.updatesLink}`}
-                </p>
-              )}
-              <label className="canvas-export__field">
-                <span>Link expires</span>
-                <OctantSelectField
-                  aria-label="Link expires"
-                  id="canvas-export-link-expiry"
-                  onValueChange={setLinkExpiry}
-                  options={[
-                    ...expiryDays(card.destinationLinkTerms.defaultExpiryDays).map((days) => ({
-                      id: String(days),
-                      label: expiryLabel(days),
-                    })),
-                    { id: NEVER_EXPIRES, label: "Never expires" },
-                  ]}
-                  value={linkExpiry}
-                />
-              </label>
-              {card.destinationLinkTerms.allowsPassword ? (
+            {card.destinationPath === undefined ? null : (
+              <p className="canvas-export__destination" data-testid="canvas-export-destination">
+                {card.replacesExisting === true
+                  ? `Replaces ${card.destinationPath}`
+                  : `Writes ${card.destinationPath}`}
+                {card.alsoReplaces === undefined || card.alsoReplaces.length === 0
+                  ? null
+                  : ` and replaces ${card.alsoReplaces.join(", ")}`}
+              </p>
+            )}
+            {card.writesDesignMarkup === true ? (
+              <p className="canvas-export__note" data-testid="canvas-export-design-markup">
+                This Canvas's design markup leaves as written. Octant does not check markup for
+                secrets.
+              </p>
+            ) : null}
+            {card.destinationAccount === undefined ? null : (
+              <p className="canvas-export__account" data-testid="canvas-export-account">
+                {`Posts as ${card.destinationAccount}`}
+              </p>
+            )}
+            {card.destinationVisibility === undefined ? null : (
+              <OctantSelectField
+                aria-label="Who can see this export"
+                id="canvas-export-visibility"
+                onValueChange={(value) => {
+                  if (value === "secret" || value === "public") setVisibility(value);
+                }}
+                options={[
+                  { id: "secret", label: "Secret — anyone with the link" },
+                  { id: "public", label: "Public — visible to anyone" },
+                ]}
+                value={visibility}
+              />
+            )}
+            {card.destinationLinkTerms === undefined ? null : (
+              <div className="canvas-export__link" data-testid="canvas-export-link-terms">
+                <p className="canvas-export__note">The link opens for anyone who has it.</p>
+                {card.destinationLinkTerms.updatesLink === undefined ? null : (
+                  <p className="canvas-export__note" data-testid="canvas-export-updates-link">
+                    {`Updates ${card.destinationLinkTerms.updatesLink}`}
+                  </p>
+                )}
                 <label className="canvas-export__field">
-                  <span>Password (optional)</span>
-                  <OctantInput
-                    autoComplete="new-password"
-                    data-testid="canvas-export-link-password"
-                    maxLength={CANVAS_EXPORT_LINK_PASSWORD_MAX_CHARS}
-                    minLength={CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS}
-                    onChange={(event) => setLinkPassword(event.target.value)}
-                    type="password"
-                    value={linkPassword}
+                  <span>Link expires</span>
+                  <OctantSelectField
+                    aria-label="Link expires"
+                    id="canvas-export-link-expiry"
+                    onValueChange={setLinkExpiry}
+                    options={[
+                      ...expiryDays(card.destinationLinkTerms.defaultExpiryDays).map((days) => ({
+                        id: String(days),
+                        label: expiryLabel(days),
+                      })),
+                      { id: NEVER_EXPIRES, label: "Never expires" },
+                    ]}
+                    value={linkExpiry}
                   />
-                  <span className="canvas-export__note">
-                    {card.destinationLinkTerms.hasPassword === true
-                      ? "This link has a password. An update keeps it unless you enter a new one."
-                      : `At least ${String(CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS)} characters.`}
-                  </span>
                 </label>
-              ) : null}
-            </div>
-          )}
-          {card.destinationNote === undefined ? null : (
-            <p className="canvas-export__note" data-testid="canvas-export-note">
-              {card.destinationNote}
-            </p>
-          )}
-          {card.drawsDesignFrames === true ? (
-            <p className="canvas-export__note" data-testid="canvas-export-design-frames">
-              Draws this canvas's design frames as written. Octant does not check them for secrets.
-            </p>
-          ) : null}
-          {card.files === undefined ? null : (
-            <ul className="canvas-export__files" data-testid="canvas-export-files">
-              {card.pages === undefined ? null : (
-                <li>{card.pages === 1 ? "1 page" : `${String(card.pages)} pages`}</li>
-              )}
-              {card.files.map((file) => (
-                <li key={file.name}>{`${file.name} — ${fileSize(file.byteLength)}`}</li>
-              ))}
-            </ul>
-          )}
-          {card.images === undefined ? null : (
-            <figure className="canvas-export__images" data-testid="canvas-export-images">
-              <figcaption className="canvas-export__note">
-                {card.images.length === 1
-                  ? "Sends this image with the document:"
-                  : `Sends these ${String(card.images.length)} images with the document:`}
-              </figcaption>
-              <ul className="canvas-export__image-list">
-                {card.images.map((image) => (
-                  <li key={image.imageRef} className="canvas-export__image">
-                    <img
-                      src={`data:${image.mediaType};base64,${image.data}`}
-                      alt={`${image.imageRef}, sent with the document`}
+                {card.destinationLinkTerms.allowsPassword ? (
+                  <label className="canvas-export__field">
+                    <span>Password (optional)</span>
+                    <OctantInput
+                      autoComplete="new-password"
+                      data-testid="canvas-export-link-password"
+                      maxLength={CANVAS_EXPORT_LINK_PASSWORD_MAX_CHARS}
+                      minLength={CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS}
+                      onChange={(event) => setLinkPassword(event.target.value)}
+                      type="password"
+                      value={linkPassword}
                     />
-                    <span>{`${image.imageRef} — ${fileSize(image.byteLength)}`}</span>
-                  </li>
+                    <span className="canvas-export__note">
+                      {card.destinationLinkTerms.hasPassword === true
+                        ? "This link has a password. An update keeps it unless you enter a new one."
+                        : `At least ${String(CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS)} characters.`}
+                    </span>
+                  </label>
+                ) : null}
+              </div>
+            )}
+            {card.destinationNote === undefined ? null : (
+              <p className="canvas-export__note" data-testid="canvas-export-note">
+                {card.destinationNote}
+              </p>
+            )}
+            {card.drawsDesignFrames === true ? (
+              <p className="canvas-export__note" data-testid="canvas-export-design-frames">
+                Draws this canvas's design frames as written. Octant does not check them for
+                secrets.
+              </p>
+            ) : null}
+            {card.files === undefined ? null : (
+              <ul className="canvas-export__files" data-testid="canvas-export-files">
+                {card.pages === undefined ? null : (
+                  <li>{card.pages === 1 ? "1 page" : `${String(card.pages)} pages`}</li>
+                )}
+                {card.files.map((file) => (
+                  <li key={file.name}>{`${file.name} — ${fileSize(file.byteLength)}`}</li>
                 ))}
               </ul>
-            </figure>
-          )}
-          {card.payload === undefined ? null : (
-            <pre className="canvas-export__payload" data-testid="canvas-export-payload">
-              {card.payload}
-            </pre>
-          )}
-        </OctantApprovalCard>
+            )}
+            {card.images === undefined ? null : (
+              <figure className="canvas-export__images" data-testid="canvas-export-images">
+                <figcaption className="canvas-export__note">
+                  {card.images.length === 1
+                    ? "Sends this image with the document:"
+                    : `Sends these ${String(card.images.length)} images with the document:`}
+                </figcaption>
+                <ul className="canvas-export__image-list">
+                  {card.images.map((image) => (
+                    <li key={image.imageRef} className="canvas-export__image">
+                      <img
+                        src={`data:${image.mediaType};base64,${image.data}`}
+                        alt={`${image.imageRef}, sent with the document`}
+                      />
+                      <span>{`${image.imageRef} — ${fileSize(image.byteLength)}`}</span>
+                    </li>
+                  ))}
+                </ul>
+              </figure>
+            )}
+            {card.payload === undefined ? null : (
+              <pre className="canvas-export__payload" data-testid="canvas-export-payload">
+                {card.payload}
+              </pre>
+            )}
+          </div>
+          <div className="ask-card__foot">
+            <div className="ask-card__answers">
+              <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
+                Don't export
+              </AskAnswer>
+              <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+                {busy ? "Exporting…" : "Approve export"}
+              </AskAnswer>
+            </div>
+          </div>
+        </section>
       )}
       {message === undefined ? null : (
         <p className="canvas-export__note" role="status">

@@ -9,8 +9,7 @@ import {
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
-import { OctantButton } from "../ui/base/OctantButton";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 
 const ACTIVE_PROPOSAL_POLL_MS = 500;
 const IDLE_PROPOSAL_POLL_MS = 5_000;
@@ -33,7 +32,7 @@ export function NavigatorProposalPrompt(props: {
   readonly threadId: string | undefined;
   /** A running turn is polled often, because its call is waiting on the answer. */
   readonly turnActive: boolean;
-  readonly className: string;
+  readonly className?: string;
 }) {
   const { client, threadId, turnActive } = props;
   const [proposals, setProposals] = useState<ReadonlyArray<NavigatorProposal>>([]);
@@ -74,7 +73,10 @@ export function NavigatorProposalPrompt(props: {
   // With the card gone the failure still says why where the card was.
   if (pending === undefined) {
     return message === undefined ? null : (
-      <OctantAlert className={props.className} tone="danger">
+      <OctantAlert
+        {...(props.className === undefined ? {} : { className: props.className })}
+        tone="danger"
+      >
         {message}
       </OctantAlert>
     );
@@ -110,57 +112,49 @@ export function NavigatorProposalPrompt(props: {
     <OctantApprovalCard
       actions={
         <>
-          <OctantButton
-            disabled={busy}
-            onClick={() => void decide("decline")}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
+          <AskAnswer disabled={busy} onClick={() => void decide("decline")} tone="way-out">
             Decline
-          </OctantButton>
-          <OctantButton
-            disabled={busy}
-            onClick={() => void decide("confirm")}
-            size="sm"
-            type="button"
-          >
+          </AskAnswer>
+          <AskAnswer disabled={busy} onClick={() => void decide("confirm")} tone="proceed">
             {confirmLabel(action)}
-          </OctantButton>
+          </AskAnswer>
         </>
       }
-      className={props.className}
+      {...(props.className === undefined ? {} : { className: props.className })}
       context={
-        pending.outsideContent === undefined ? undefined : (
-          <ApprovalOutsideContentNote outsideContent={pending.outsideContent} />
-        )
+        <>
+          {where === undefined ? null : <p className="oct-row-detail">{where}</p>}
+          {action.kind === "message-thread" ? (
+            <AskWell label="The message it would send" text={action.message} />
+          ) : null}
+          {action.kind === "start-thread"
+            ? action.threads.map((thread, index) => (
+                // Several threads are numbered so each first message reads with its own thread.
+                <Fragment key={index}>
+                  <p className="oct-row-detail">
+                    {`${action.threads.length === 1 ? "" : `${String(index + 1)}. `}${thread.title} · ${thread.projectTitle}`}
+                  </p>
+                  <AskWell label="Its first message" text={thread.message} />
+                </Fragment>
+              ))
+            : null}
+          {action.kind === "change-setting" ? (
+            <div aria-label="The change it would make" className="approval-row__well" role="group">
+              <p>Now: {action.before}</p>
+              <p>New: {action.after}</p>
+            </div>
+          ) : null}
+        </>
       }
       detail={detail(action)}
       error={message}
+      kind="proposal"
       label="Navigator asks"
       summary={summary(action)}
     >
-      {where === undefined ? null : <p className="approval-row__code">{where}</p>}
-      {action.kind === "message-thread" ? (
-        <p className="approval-row__code">{action.message}</p>
-      ) : null}
-      {action.kind === "start-thread"
-        ? action.threads.map((thread, index) => (
-            // Several threads are numbered so each first message reads with its own thread.
-            <Fragment key={index}>
-              <p className="approval-row__code">
-                {`${action.threads.length === 1 ? "" : `${String(index + 1)}. `}${thread.title} · ${thread.projectTitle}`}
-              </p>
-              <p className="approval-row__code">{thread.message}</p>
-            </Fragment>
-          ))
-        : null}
-      {action.kind === "change-setting" ? (
-        <>
-          <p className="approval-row__code">Now: {action.before}</p>
-          <p className="approval-row__code">New: {action.after}</p>
-        </>
-      ) : null}
+      {pending.outsideContent === undefined ? null : (
+        <ApprovalOutsideContentNote outsideContent={pending.outsideContent} />
+      )}
     </OctantApprovalCard>
   );
 }
