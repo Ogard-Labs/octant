@@ -1,7 +1,7 @@
 import { Check, Copy, FolderOpen, Pencil, Trash2 } from "../ui/icons";
 import { useRef, useState, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
   OctantCard,
@@ -480,21 +480,27 @@ export function OverlaySections() {
             />
           </Specimen>
         ))}
-        <Specimen adapters={["OctantApprovalCard"]} props={`label summary detail actions`} wide>
+        <Specimen
+          adapters={["OctantApprovalCard"]}
+          props={`label kind summary detail context where actions`}
+          wide
+        >
           <OctantApprovalCard
             actions={
               <>
-                <OctantButton size="sm" type="button" variant="secondary">
-                  Deny
-                </OctantButton>
-                <OctantButton size="sm" type="button">
-                  Allow
-                </OctantButton>
+                <AskAnswer tone="way-out">Deny</AskAnswer>
+                <AskAnswer tone="proceed">Allow once</AskAnswer>
               </>
             }
-            detail="git push origin feature/gallery"
+            context={
+              <div className="approval-row__well">
+                <code>git push origin feature/gallery</code>
+              </div>
+            }
+            detail="This thread asks before it runs commands."
+            kind="permission"
             label="Approval request"
-            summary="Run a command"
+            summary="Run this command?"
           />
         </Specimen>
         <Specimen

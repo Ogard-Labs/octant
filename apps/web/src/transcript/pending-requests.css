@@ -1,21 +1,29 @@
-/* The pending requests' stack and measure; the cards above the composer
-   supply their own controls and float material. A tall
-   questionnaire (four questions of up to eight options) scrolls inside the
-   stack rather than pushing its Send answers and the composer out of a short
-   or split pane, so at least two fifths of the pane stays for the transcript. */
-.thread-pending-requests {
+/* The stack every card that asks stands in, above the composer. It is as wide
+   as the composer, and its cards stand 8px in from the composer's sides and
+   16px above its box, so each reads as a panel floating over the foot of the
+   conversation and not as a part of the composer (maintainer decision,
+   2026-12-04; the drawing's 10px and 18px, on the 4px scale). The room round
+   the cards is padding inside the scrolling stack, so the floating shadow is
+   not clipped; the stack gives that room back below with a negative margin,
+   and the composer, which stands above it, takes the pointer there. A tall
+   questionnaire scrolls inside the stack rather than pushing its answers and
+   the composer out of a short or split pane, so at least two fifths of the
+   pane stays for the transcript. It draws nothing while nothing asks. */
+.ask-stack.thread-pending-requests {
   display: grid;
   flex: 0 1 auto;
-  gap: 8px;
+  gap: var(--oct-space-3);
+  width: min(100% - var(--oct-thread-gutter), var(--oct-composer-width));
   max-height: 60%;
   min-height: 0;
-  margin-top: 0;
-  /* The gap above the composer is padding inside the scrolling stack, not a
-     margin outside it, so the last card's float shadow is not clipped. */
-  margin-bottom: 0;
-  padding-bottom: 8px;
+  margin: 0 auto calc(-1 * var(--oct-space-8));
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-6);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.ask-stack.thread-pending-requests:empty {
+  display: none;
 }
 
 .thread-pending-requests .approval-row {

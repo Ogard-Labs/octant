@@ -95,6 +95,8 @@
 .folder-picker,
 .thread-info__panel,
 .floating-environment,
+.ask-card:not(.canvas-choice *),
+.composer-card:not(.canvas-choice *),
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
 .code-board__view-popover,
@@ -184,6 +186,7 @@ html[data-octant-reduced-transparency="true"]
     .thread-mention__typeahead,
     .palette,
     .toast,
+    .ask-card:not(.canvas-choice *),
     .composer-card:not(.canvas-choice *),
     .callout.composer-notice,
     .thread-column > .callout
@@ -209,6 +212,7 @@ html[data-octant-increased-contrast="true"]
     .thread-mention__typeahead,
     .palette,
     .toast,
+    .ask-card:not(.canvas-choice *),
     .composer-card:not(.canvas-choice *),
     .callout.composer-notice,
     .thread-column > .callout
@@ -239,6 +243,7 @@ html[data-octant-increased-contrast="true"]
     .thread-mention__typeahead,
     .palette,
     .toast,
+    .ask-card:not(.canvas-choice *),
     .composer-card:not(.canvas-choice *),
     .callout.composer-notice,
     .thread-column > .callout
@@ -261,32 +266,29 @@ html[data-octant-increased-contrast="true"]
   outline-offset: -1px;
 }
 
-/* Level 4 again, attached: the cards above the composer (an approval, a
-   question, and the composer's notices, whose `.callout` already wears this
-   material) are floats seated on the box. The dense float fill, the large
-   corner, one faint outline, the float's rim (lit only under Glass) and its
-   soft, short shadow, so the card reads as a panel of the window and not a
-   box drawn on the page. The backdrop is the float's own token: the blur over
-   a browser's opaque page, none in the desktop window. A Canvas form is a
-   page, not a float, and keeps the card above. It enters as a notice does: a
-   fade and a 4px rise, none under reduced motion. */
-.composer-card:not(.canvas-choice *) {
+/* Level 4 again, the cards that ask (an approval, a question, a sign-in, a
+   proposal): each is a floating panel over the stack above the composer, in the
+   Environment card's material: the float fill and its frost, the 12px corner,
+   and the pop shadow, whose 1px ring is the card's only edge. The composer under
+   it stays flat, so the card and not the composer reads as the thing that
+   floats (maintainer decision, 2026-12-04: "ALL CARDS that ask ... should look
+   like distinguishable cards, more like to the floating environment dock").
+   A Canvas form is a page, not a float, and keeps the card above. It enters as
+   a notice does: a fade and a 4px rise, none under reduced motion. */
+:is(.ask-card, .composer-card):not(.canvas-choice *) {
   max-width: none;
   border: 0;
-  border-radius: var(--oct-radius-lg);
+  border-radius: var(--oct-radius-md);
   background: var(--octant-float-glass);
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
-  outline: 1px solid var(--oct-border-faint);
-  outline-offset: -1px;
-  box-shadow: var(--octant-float-rim), var(--oct-shadow-float);
+  box-shadow: var(--octant-shadow-pop);
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
 
 /* On a dark page the faint outline all but vanishes, so the family keeps the
    standard hairline there, as the composer's box does. */
-:root[data-octant-theme-mode="dark"]
-  :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout) {
+:root[data-octant-theme-mode="dark"] :is(.callout.composer-notice, .thread-column > .callout) {
   outline-color: var(--oct-hairline);
 }
 
@@ -305,7 +307,7 @@ html[data-octant-increased-contrast="true"]
    reason and meta in the reading ink. */
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent:not(.shell--app-backdrop)
-  :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout) {
+  :is(.callout.composer-notice, .thread-column > .callout) {
   background: color-mix(
     in srgb,
     color-mix(in srgb, var(--octant-text-strong) 7%, var(--octant-workspace)) 50%,
@@ -316,12 +318,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --oct-meta: var(--octant-text-primary);
 }
 
-html[data-octant-reduced-motion="true"] .composer-card {
+html[data-octant-reduced-motion="true"] :is(.ask-card, .composer-card) {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .composer-card {
+  :is(.ask-card, .composer-card) {
     animation: none;
   }
 }
@@ -395,6 +397,8 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
     .guided-tour__card,
     .thread-info__panel,
     .floating-environment,
+    .ask-card:not(.canvas-choice *),
+    .composer-card:not(.canvas-choice *),
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -436,6 +440,8 @@ html[data-octant-increased-contrast="true"]
     .guided-tour__card,
     .thread-info__panel,
     .floating-environment,
+    .ask-card:not(.canvas-choice *),
+    .composer-card:not(.canvas-choice *),
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -453,16 +459,17 @@ html[data-octant-increased-contrast="true"]
   border: 1px solid var(--octant-border-strong);
 }
 
-/* The cards above the composer are opaque floats under reduced transparency
-   too, so they keep the strong edge there: without the frost or the see-through
-   fill, the faint outline alone no longer parts them from the page. */
+/* The composer's notices are opaque floats under reduced transparency too, so
+   they keep the strong edge there: without the frost or the see-through fill,
+   the faint outline alone no longer parts them from the page. A card that asks
+   takes the strong border with the other floats above. */
 html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout) {
+  :is(.callout.composer-notice, .thread-column > .callout) {
   outline-color: var(--octant-border-strong);
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout) {
+  :is(.callout.composer-notice, .thread-column > .callout) {
     outline-color: var(--octant-border-strong);
   }
 }

@@ -3068,6 +3068,111 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
    14px circle beside the question, a near-black command slab and its
    answers from the leading edge in three paints, bare text among them
    (maintainer request, 2026-11-29: native, glass, prettier). */
+/* The card every ask is drawn on (`OctantApprovalCard`): a head that names the
+   kind of ask in the waiting colour, the question, what it is about, and a foot
+   with where it applies at its start and the answers at its end. Its floating
+   material is in components.css. The question cards keep the older header
+   (`.composer-card__*`) until they move onto this anatomy. */
+.ask-card {
+  display: grid;
+  min-width: 0;
+  color: var(--oct-fg);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-sm);
+  line-height: 1.45;
+}
+/* The head is a row as Environment's is, parted from the card by a hairline:
+   the kind and its glyph in the waiting colour, the card's place in the stack
+   at the trailing edge. */
+.ask-card__head {
+  display: flex;
+  min-width: 0;
+  height: var(--oct-pane-header-h);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-hairline);
+  color: var(--oct-warn-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+.ask-card__glyph {
+  flex: none;
+}
+.ask-card__place {
+  margin-inline-start: auto;
+  color: var(--oct-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-regular);
+}
+.ask-card__body {
+  display: grid;
+  gap: var(--oct-space-3);
+  min-width: 0;
+  padding: var(--oct-space-3) var(--oct-space-4) 0;
+}
+.ask-card__body:last-child {
+  padding-bottom: var(--oct-space-3);
+}
+/* The question and why it is asked share a line while both fit: the reason
+   stands at the line's end, and a reason too long for that takes its own line
+   under the question, from the start. */
+.ask-card__question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--oct-space-1) var(--oct-space-4);
+  min-width: 0;
+}
+.ask-card__title {
+  flex: 1 1 12em;
+  min-width: 0;
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+  overflow-wrap: anywhere;
+}
+.ask-card__reason {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+.ask-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  min-width: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+}
+.ask-card__where {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+/* The answers: one row at the trailing edge, as a dialog sets them, wrapping
+   onto a second row from that edge when the pane is narrow. */
+.ask-card__answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
+}
+.ask-card__answer:not([data-ask-answer="quiet"]) {
+  min-width: 72px;
+}
+.ask-card__error {
+  margin: 0;
+  padding: 0 var(--oct-space-4) var(--oct-space-3);
+  color: var(--oct-danger-fg);
+  font-size: var(--oct-text-detail);
+}
 .composer-card {
   display: grid;
   gap: var(--oct-space-3);
@@ -3084,8 +3189,6 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   gap: var(--oct-space-3);
   min-width: 0;
 }
-/* The subject's glyph on a small square of the theme's ink: a mark, not a
-   status, so it never takes a tone a request does not have. */
 .composer-card__tile {
   display: grid;
   place-items: center;
@@ -3109,9 +3212,6 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
 }
-/* The answers: one row at the trailing edge, as a dialog sets them, wrapping
-   onto a second row from that edge when the pane is narrow. */
-.composer-card .approval-row__actions,
 .composer-card .provider-question-card__actions {
   display: flex;
   flex-wrap: wrap;
@@ -3119,9 +3219,6 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   align-items: center;
   gap: var(--oct-space-2);
   margin: 0;
-}
-.approval-card {
-  align-items: start;
 }
 /* The call an approval gates, in a quiet well: a wash of the theme's own ink
    at 6% in both schemes. The system's `--octant-well` is black at 34% in
@@ -5415,10 +5512,11 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
    narrowest pane's room (SplitWorkspace publishes it), so composers side by
    side are the same size rather than each filling its own pane. A start
    screen's column takes it too, so its cards and suggestions end on the
-   composer's edges. It is declared on each element that uses it because the
+   composer's edges, and so does the stack of cards that ask above it. It is declared on each element that uses it because the
    split's width is published below the shell. */
 .composer.thread-composer,
 .composer-stack,
+.ask-stack,
 .welcome {
   --oct-composer-width: min(
     var(--oct-thread-measure, 680px),
@@ -5472,15 +5570,12 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   -webkit-backdrop-filter: var(--octant-float-blur);
   border: 0;
   border-radius: var(--oct-radius-lg);
-  box-shadow: var(--oct-shadow-rest);
-  outline: 1px solid var(--oct-border-faint);
+  /* Flat on the sheet, with the standard hairline and no shadow: a card that
+     asks floats over it with the floating shadow, and two lifted surfaces one
+     on the other read as one (maintainer decision, 2026-12-04). */
+  box-shadow: none;
+  outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
-}
-
-/* On a dark page the 5% hairline all but vanishes against the pane, so the box
-   keeps the standard hairline (ink at 10%): faint, but there. */
-:root[data-octant-theme-mode="dark"] .thread-composer__surface {
-  outline-color: var(--oct-hairline);
 }
 /* Grown past one line, the prompt takes the box's full width on top and the
    controls stand in one row along the bottom: attach at the leading edge, the

@@ -26,7 +26,7 @@ export function ExtensionToolApprovalPrompt(props: {
   readonly threadId: string | undefined;
   /** A running turn is polled often, because its call is waiting on the answer. */
   readonly turnActive: boolean;
-  readonly className: string;
+  readonly className?: string;
 }) {
   const { client, threadId, turnActive } = props;
   const [approvals, setApprovals] = useState<ReadonlyArray<ExtensionApproval>>([]);
@@ -140,7 +140,7 @@ export function ExtensionToolApprovalPrompt(props: {
             </OctantButton>
           </>
         }
-        className={props.className}
+        {...(props.className === undefined ? {} : { className: props.className })}
         detail="Earlier messages can include results from connected services."
         error={message}
         icon={Plug}
@@ -225,7 +225,7 @@ export function ExtensionToolApprovalPrompt(props: {
           </>
         )
       }
-      className={props.className}
+      {...(props.className === undefined ? {} : { className: props.className })}
       context={
         pending.outsideContent === undefined ? undefined : (
           <ApprovalOutsideContentNote outsideContent={pending.outsideContent} />

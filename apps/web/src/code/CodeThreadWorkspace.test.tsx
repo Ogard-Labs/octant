@@ -3726,7 +3726,7 @@ describe("CodeThreadWorkspace", () => {
       .closest(".thread-composer");
     const requests = approval.closest(".thread-pending-requests");
 
-    expect(approval).toHaveClass("approval-row--request");
+    expect(approval).toHaveClass("ask-card");
     expect(requests).not.toBeNull();
     expect(requests?.nextElementSibling).toBe(composer);
   });

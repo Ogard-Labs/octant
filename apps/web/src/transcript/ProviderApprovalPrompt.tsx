@@ -1,10 +1,8 @@
 import type { ProviderExecutionPolicy } from "@octant/contracts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EXECUTION_POLICY_LABEL } from "../shell/shellCommandWiring";
-import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
-import { ListChecks } from "../ui/icons";
-import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import type { ToolKind } from "./toolKinds";
 import "./provider-level-change.css";
 
@@ -15,7 +13,11 @@ export interface ProviderApprovalPromptProps {
   readonly reason?: string;
   /** The call the ask gates (a command's line, a checkout-relative path), shown in a well. */
   readonly command?: string;
-  /** What kind of call the ask gates, when the runtime named its tool; sets the card's glyph. */
+  /**
+   * What kind of call the ask gates, when the runtime named its tool. The
+   * card's head names the kind of ask (a permission) and the well shows the
+   * call itself, so this no longer draws a glyph of its own.
+   */
   readonly kind?: ToolKind;
   readonly onAnswer: (decision: "approved" | "denied") => void | boolean | Promise<void | boolean>;
   /**
@@ -88,41 +90,33 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       actions={
         // A dialog's order: the way out first, the answer that proceeds last at
         // the trailing edge, so the eye and the Tab key meet it in that order.
+        // Remembering is a further choice between them, so it is the quiet one.
         <>
-          <OctantButton
+          <AskAnswer
             disabled={busy}
             onClick={() => void run(() => props.onAnswer("denied"))}
-            size="sm"
-            type="button"
-            variant="secondary"
+            tone="way-out"
           >
             Deny
-          </OctantButton>
+          </AskAnswer>
           {remember === undefined ? null : (
-            <OctantButton
-              disabled={busy}
-              onClick={() => void run(remember)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
+            <AskAnswer disabled={busy} onClick={() => void run(remember)} tone="quiet">
               Remember for this Project
-            </OctantButton>
+            </AskAnswer>
           )}
-          <OctantButton
+          <AskAnswer
             disabled={busy}
             onClick={() => void run(() => props.onAnswer("approved"))}
-            size="sm"
-            type="button"
+            tone="proceed"
           >
             {remember === undefined ? "Approve" : "Allow once"}
-          </OctantButton>
+          </AskAnswer>
         </>
       }
       context={props.command === undefined ? undefined : <CallWell command={props.command} />}
       {...(props.reason === undefined ? {} : { detail: props.reason })}
       {...(error === undefined ? {} : { error })}
-      {...(props.kind === undefined ? {} : { icon: TOOL_KIND_ICONS[props.kind] })}
+      kind="permission"
       label="Provider approval"
       summary={props.summary}
     />
@@ -190,23 +184,20 @@ function LevelChangePrompt(props: {
     <OctantApprovalCard
       actions={
         <>
-          <OctantButton
+          <AskAnswer
             disabled={busy}
             onClick={() => void run(() => props.onAnswer("denied"))}
-            size="sm"
-            type="button"
-            variant="secondary"
+            tone="way-out"
           >
             {entering ? "Keep working" : "Keep planning"}
-          </OctantButton>
-          <OctantButton
+          </AskAnswer>
+          <AskAnswer
             disabled={busy}
             onClick={() => void run(() => props.onAnswer("approved"))}
-            size="sm"
-            type="button"
+            tone="proceed"
           >
             {entering ? "Switch to Plan" : `Approve plan · ${level}`}
-          </OctantButton>
+          </AskAnswer>
         </>
       }
       className="provider-level-change"
@@ -223,7 +214,7 @@ function LevelChangePrompt(props: {
           : `This turn ends; the next one runs at ${level}.`
       }
       {...(error === undefined ? {} : { error })}
-      icon={ListChecks}
+      kind="permission"
       label={entering ? "Plan first" : "Approve the plan"}
       summary={props.summary}
     />

@@ -74,6 +74,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { approvalReason } from "../transcript/approvalReason";
+import { PendingRequests } from "../transcript/PendingRequests";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
@@ -346,7 +347,7 @@ function ThreadScene(props: { readonly modelPicker?: boolean }) {
           </article>
         </div>
       </div>
-      <div aria-label="Pending provider requests" className="thread-pending-requests thread-column">
+      <PendingRequests>
         <ProviderApprovalPrompt
           command="bun test apps/web/src/composer"
           kind="command"
@@ -355,7 +356,7 @@ function ThreadScene(props: { readonly modelPicker?: boolean }) {
           reason={approvalReason("ask-first")}
           summary="Run the composer tests?"
         />
-      </div>
+      </PendingRequests>
       <ThreadComposer
         className="thread-composer code-thread-workspace__composer thread-column"
         input={

@@ -40,7 +40,7 @@ export function RoutineProposalPrompt(props: {
   readonly threadId: string | undefined;
   /** A running turn is polled often, because its call is waiting on the answer. */
   readonly turnActive: boolean;
-  readonly className: string;
+  readonly className?: string;
 }) {
   const { client, threadId, turnActive } = props;
   const [proposals, setProposals] = useState<ReadonlyArray<RoutineAgentRequest>>([]);
@@ -89,7 +89,10 @@ export function RoutineProposalPrompt(props: {
   if (pending === undefined) {
     if (note === null) return null;
     return (
-      <section aria-label="Asked by the agent" className={`follow-up-cards ${props.className}`}>
+      <section
+        aria-label="Asked by the agent"
+        className={`follow-up-cards ${props.className ?? ""}`}
+      >
         {note}
       </section>
     );
@@ -133,7 +136,7 @@ export function RoutineProposalPrompt(props: {
       return (
         <section
           aria-label="Suggested by the agent"
-          className={`follow-up-cards ${props.className}`}
+          className={`follow-up-cards ${props.className ?? ""}`}
         >
           <RoutineFinishWaitCard busy={busy} decide={decide} proposal={pending} />
           {note}
@@ -141,7 +144,10 @@ export function RoutineProposalPrompt(props: {
       );
     }
     return (
-      <section aria-label="Asked by the agent" className={`follow-up-cards ${props.className}`}>
+      <section
+        aria-label="Asked by the agent"
+        className={`follow-up-cards ${props.className ?? ""}`}
+      >
         <RoutineChangeCard busy={busy} decide={decide} request={pending} />
         {note}
       </section>
@@ -154,7 +160,10 @@ export function RoutineProposalPrompt(props: {
       : routineScheduleLabel(pending.trigger);
   const label = followUp ? "Follow-up proposal" : "Automation proposal";
   return (
-    <section aria-label="Suggested by the agent" className={`follow-up-cards ${props.className}`}>
+    <section
+      aria-label="Suggested by the agent"
+      className={`follow-up-cards ${props.className ?? ""}`}
+    >
       <article aria-label={label} className="follow-up-card">
         <div className="follow-up-card__head">
           <span className="follow-up-card__kind">

@@ -33,7 +33,7 @@ export function ProjectMemoryProposalPrompt(props: {
   readonly threadId: string | undefined;
   /** A running turn is polled often, because its call is waiting on the answer. */
   readonly turnActive: boolean;
-  readonly className: string;
+  readonly className?: string;
 }) {
   const { client, threadId, turnActive } = props;
   const [proposals, setProposals] = useState<ReadonlyArray<ProjectMemoryProposal>>([]);
@@ -74,7 +74,10 @@ export function ProjectMemoryProposalPrompt(props: {
   // With the card gone the failure still says why where the card was.
   if (pending === undefined) {
     return message === undefined ? null : (
-      <OctantAlert className={props.className} tone="danger">
+      <OctantAlert
+        {...(props.className === undefined ? {} : { className: props.className })}
+        tone="danger"
+      >
         {message}
       </OctantAlert>
     );
@@ -129,7 +132,7 @@ export function ProjectMemoryProposalPrompt(props: {
           </OctantButton>
         </>
       }
-      className={props.className}
+      {...(props.className === undefined ? {} : { className: props.className })}
       context={
         pending.outsideContent === undefined ? undefined : (
           <ApprovalOutsideContentNote outsideContent={pending.outsideContent} />
