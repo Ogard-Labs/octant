@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useId, useRef } from "react";
 import {
   DropdownMenu,
+  DropdownMenuChoiceItem,
   DropdownMenuItem,
   DropdownMenuPopup,
   DropdownMenuPortal,
@@ -9,11 +10,13 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSwitchItem,
   DropdownMenuTrigger,
 } from "../shadcn/dropdown-menu";
 import {
   DropdownMenu as OctantMenuRoot,
   DropdownMenuCheckboxItem as OctantMenuCheckboxItem,
+  DropdownMenuChoiceList as OctantMenuChoiceList,
   DropdownMenuGroup as OctantMenuGroup,
   DropdownMenuGroupLabel as OctantMenuGroupLabel,
   DropdownMenuItem as OctantMenuItem,
@@ -34,6 +37,7 @@ import { cn } from "../shadcn/utils";
 export {
   OctantMenuRoot,
   OctantMenuCheckboxItem,
+  OctantMenuChoiceList,
   OctantMenuGroup,
   OctantMenuGroupLabel,
   OctantMenuItem,
@@ -48,6 +52,84 @@ export {
   OctantMenuSubTrigger,
   OctantMenuTrigger,
 };
+
+export interface OctantMenuChoiceItemProps {
+  /** The line beside the name: what the choice does, in a few words. */
+  readonly description?: ReactNode;
+  readonly disabled?: boolean;
+  readonly label: ReactNode;
+  readonly value: string;
+}
+
+/**
+ * One choice of an `OctantMenuChoiceList`: its name, then its description on
+ * the same line, then the check when it is the chosen one. Its accessible
+ * name is the name alone and the description is its description, as on
+ * every adapter's item. Picking it closes the menu and returns focus to the
+ * trigger.
+ */
+export function OctantMenuChoiceItem(props: OctantMenuChoiceItemProps) {
+  const id = useId();
+  return (
+    <DropdownMenuChoiceItem
+      aria-labelledby={`${id}-label`}
+      {...(props.description === undefined ? {} : { "aria-describedby": `${id}-description` })}
+      closeOnClick
+      disabled={props.disabled === true}
+      value={props.value}
+    >
+      <span className="whitespace-nowrap" id={`${id}-label`}>
+        {props.label}
+      </span>
+      {props.description === undefined ? null : (
+        <span className="oct-menu-detail" id={`${id}-description`}>
+          {props.description}
+        </span>
+      )}
+    </DropdownMenuChoiceItem>
+  );
+}
+
+export interface OctantMenuSwitchItemProps {
+  readonly checked: boolean;
+  /** One line under the label, such as where the value comes from. */
+  readonly description?: ReactNode;
+  readonly disabled?: boolean;
+  readonly label: ReactNode;
+  readonly onCheckedChange: (checked: boolean) => void;
+}
+
+/**
+ * A setting that is on or off, drawn as a switch at the row's end with an
+ * optional line under its label. It is a `menuitemcheckbox`: Space, Enter or
+ * a click turns it over and the menu stays open. Its accessible name is the
+ * label alone.
+ */
+export function OctantMenuSwitchItem(props: OctantMenuSwitchItemProps) {
+  const id = useId();
+  return (
+    <DropdownMenuSwitchItem
+      aria-labelledby={`${id}-label`}
+      {...(props.description === undefined ? {} : { "aria-describedby": `${id}-description` })}
+      checked={props.checked}
+      disabled={props.disabled === true}
+      onCheckedChange={(checked) => props.onCheckedChange(checked)}
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span id={`${id}-label`}>{props.label}</span>
+        {props.description === undefined ? null : (
+          // The line wraps at the width the menu's other rows set rather
+          // than widening the menu: a provider's one-sentence reason for
+          // refusing Strict would otherwise stretch the mode menu to the
+          // composer's width.
+          <span className="oct-menu-detail [contain:inline-size]" id={`${id}-description`}>
+            {props.description}
+          </span>
+        )}
+      </span>
+    </DropdownMenuSwitchItem>
+  );
+}
 
 export interface OctantMenuItem {
   readonly description?: string;

@@ -20,7 +20,8 @@ import {
   ShieldQuestionMark,
   type IconComponent,
 } from "../ui/icons";
-import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import type { SandboxRestrictionsSnapshot } from "@octant/contracts/sandbox-policy";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ComposerOutsideContentMark } from "../composer/OutsideContentNotice";
 import { TaskAccessContext } from "./TaskAccessContext";
 import { useSandboxRestrictionsSnapshot } from "./useSandboxRestrictionsSnapshot";
@@ -28,23 +29,33 @@ import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { useFullAccessWarning, type FullAccessWarningScope } from "./FullAccessWarning";
 import {
-  OctantMenuCheckboxItem,
+  OctantMenuChoiceItem,
+  OctantMenuChoiceList,
   OctantMenuItem,
   OctantMenuGroup,
   OctantMenuGroupLabel,
   OctantMenuPopup,
   OctantMenuPortal,
   OctantMenuPositioner,
-  OctantMenuRadioGroup,
-  OctantMenuRadioItem,
   OctantMenuRoot,
   OctantMenuSeparator,
+  OctantMenuSwitchItem,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { useSideWithRoom } from "../ui/base/popupSide";
 
 const PROVIDER_REVIEW_DETAIL = "The provider's reviewer approves each action.";
 const SHIELD_REVIEW_DETAIL = "Octant Shield approves, and asks when unsure.";
+
+/**
+ * A description followed by a further sentence, as one line of text. The
+ * modes' descriptions are short phrases without a full stop of their own, so
+ * one is added before the next sentence.
+ */
+function followedBy(description: string | undefined, sentence: string): string {
+  if (description === undefined) return sentence;
+  return /[.!?…]$/.test(description) ? `${description} ${sentence}` : `${description}. ${sentence}`;
+}
 
 /** What Auto means for this thread, by who reviews it. */
 export function autoDetail(review: AutoReview | undefined): string {
@@ -78,25 +89,21 @@ export function threadProviderDriverKind(
     ?.instance.driverKind;
 }
 
-/** The modes in picker order, in the words the native apps use. */
+/**
+ * The modes in picker order, in the words the native apps use. Each detail
+ * fits on one line beside its name in the mode menu; first run shows the
+ * same words.
+ */
 export const PERMISSION_MODE_OPTIONS: ReadonlyArray<{
   readonly id: PermissionMode;
   readonly label: string;
   readonly detail: string;
 }> = [
   { id: "auto", label: "Auto", detail: PROVIDER_REVIEW_DETAIL },
-  { id: "ask-first", label: "Ask first", detail: "Asks before commands and file changes." },
-  {
-    id: "accept-edits",
-    label: "Accept edits",
-    detail: "Edits files freely. Asks before commands.",
-  },
-  { id: "plan", label: "Plan", detail: "Read-only. No commands or edits." },
-  {
-    id: "full-access",
-    label: "Full access",
-    detail: "No sandbox, no prompts. Still recorded.",
-  },
+  { id: "ask-first", label: "Ask first", detail: "Asks before commands and edits" },
+  { id: "accept-edits", label: "Accept edits", detail: "Edits freely, asks before commands" },
+  { id: "plan", label: "Plan", detail: "Read-only: no commands or edits" },
+  { id: "full-access", label: "Full access", detail: "No sandbox or prompts, still recorded" },
 ];
 
 export const PERMISSION_MODE_LABEL: Readonly<Record<PermissionMode, string>> = {
@@ -192,9 +199,10 @@ export interface PermissionModePickerProps {
 export const STRICT_DETAIL =
   "Adds Octant's own limits on top of the provider's: a fixed environment, provider telemetry off, secret files closed to every tool, and asks again after outside content. Some workflows that work in the provider's own app stop working.";
 /**
- * The menu's one-line form of the same trade-off. The full list took five
- * lines under a two-word name and outweighed every mode above it; Settings,
- * which has the room, keeps the list.
+ * The menu's one-line form of the same trade-off, said under the switch until
+ * the host has said where this thread's value comes from. The full list took
+ * five lines under a two-word name and outweighed every mode above it;
+ * Settings, which has the room, keeps the list.
  */
 const STRICT_MENU_DETAIL = "Octant's own limits on top of the provider's.";
 const STRICT_WINDOWS_CODEX_DETAIL =
@@ -210,17 +218,63 @@ const SANDBOX_UNSUPPORTED_DETAIL =
   "This provider can't run under Strict at Full access yet. Use Claude, Codex or an Octant Harness model.";
 
 /**
+ * Where the thread's Strict value comes from (the thread, its Project,
+ * Settings, or nothing set), read from the host's answer so it is never
+ * guessed. While a turn runs it keeps the value it started with, which is
+ * the one the switch shows; a different saved value takes over afterwards.
+ */
+function strictSourceLine(snapshot: SandboxRestrictionsSnapshot | undefined): string | undefined {
+  if (snapshot?.strict === undefined) return undefined;
+  if (
+    snapshot.running &&
+    snapshot.activeStrict !== undefined &&
+    snapshot.activeStrict !== snapshot.strict
+  ) {
+    return snapshot.strict ? "On from your next message" : "Off from your next message";
+  }
+  switch (snapshot.strictSource) {
+    case "thread":
+      return "Set for this thread";
+    case "project":
+      return "From this Project";
+    case "settings":
+      return "From Settings";
+    case "default":
+      return "Off by default";
+    case undefined:
+      return undefined;
+  }
+}
+
+/**
+ * The width of the composer the control stands in, read when the menu opens.
+ * The menu sits in a portal, so no stylesheet can size it from the composer.
+ * A control outside a composer, or one not laid out, has none.
+ */
+function composerWidthOf(trigger: Element | null): number | undefined {
+  const width = trigger?.closest(".composer")?.getBoundingClientRect().width;
+  return width === undefined || width === 0 ? undefined : width;
+}
+
+/**
  * One click from the composer to any mode. Each choice is the thread's
  * mode from then on; the host journals it and decides what it may do.
  */
 export function PermissionModePicker(props: PermissionModePickerProps) {
-  const idPrefix = useId();
   const {
     side: popupMenuSide,
     trigger: popupTrigger,
     settle: settlePopupSide,
   } = useSideWithRoom<HTMLButtonElement>("top");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [composerWidth, setComposerWidth] = useState<number | undefined>(undefined);
+  const settleMenu = useCallback(
+    (open: boolean) => {
+      settlePopupSide(open);
+      if (open) setComposerWidth(composerWidthOf(popupTrigger.current));
+    },
+    [popupTrigger, settlePopupSide],
+  );
   const disabledRef = useRef(props.disabled === true);
   disabledRef.current = props.disabled === true;
   const openMenu = useCallback(() => {
@@ -230,9 +284,9 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
       trigger.scrollIntoView?.({ block: "nearest" });
       trigger.focus();
     }
-    settlePopupSide(true);
+    settleMenu(true);
     setMenuOpen(true);
-  }, [popupTrigger, settlePopupSide]);
+  }, [popupTrigger, settleMenu]);
   const registerOpener = props.onRegisterOpener;
   useEffect(() => {
     if (registerOpener === undefined) return;
@@ -293,10 +347,10 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
   const strictMenuDetail =
     hostPlatform === "win32" && strictHostRefusal === undefined
       ? STRICT_WINDOWS_CODEX_DETAIL
-      : STRICT_MENU_DETAIL;
+      : (strictSourceLine(snapshot) ?? STRICT_MENU_DETAIL);
   const withoutOctantSandbox = (mode: PermissionMode, detail: string | undefined) =>
     hostPlatform === "win32" && mode !== "full-access"
-      ? `${detail === undefined ? "" : `${detail} `}${WINDOWS_PROVIDER_APPROVALS_DETAIL}`
+      ? followedBy(detail, WINDOWS_PROVIDER_APPROVALS_DETAIL)
       : detail;
   const detailOf = (id: PermissionMode) =>
     id === "auto"
@@ -312,11 +366,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
       ? `${triggerLabel} applies from your next message.`
       : undefined;
   const triggerDetail =
-    nextMessageNote === undefined
-      ? modeDetail
-      : modeDetail === undefined
-        ? nextMessageNote
-        : `${modeDetail} ${nextMessageNote}`;
+    nextMessageNote === undefined ? modeDetail : followedBy(modeDetail, nextMessageNote);
   const sandboxSupported = props.fullAccessSandboxSupported !== false;
   const shownMode: PermissionMode = autoFallsBack ? "ask-first" : props.value;
   const ModeIcon = PERMISSION_MODE_ICON[shownMode];
@@ -336,7 +386,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
       <OctantMenuRoot
         open={menuOpen}
         onOpenChange={(next) => {
-          settlePopupSide(next);
+          settleMenu(next);
           setMenuOpen(next);
         }}
       >
@@ -369,14 +419,22 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
         <OctantMenuPortal>
           {/* Above the button at the foot of a thread, below it on a start
               screen, 4px clear of it and never over it: a menu that cannot fit
-              shifts sideways rather than cover its trigger. */}
+              shifts sideways rather than cover its trigger. Its end stands on
+              the button's end, at the composer's trailing edge, so it opens
+              over the composer it belongs to; it is as wide as its longest
+              line and never wider than that composer. */}
           <OctantMenuPositioner
-            align="start"
+            align="end"
             collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
             side={popupMenuSide}
           >
-            <OctantMenuPopup>
-              <OctantMenuRadioGroup
+            <OctantMenuPopup
+              className="w-max max-w-(--available-width)"
+              {...(composerWidth === undefined
+                ? {}
+                : { style: { maxWidth: `min(var(--available-width), ${composerWidth}px)` } })}
+            >
+              <OctantMenuChoiceList
                 value={props.value}
                 onValueChange={(value) => {
                   if (props.disabled === true || typeof value !== "string") return;
@@ -385,6 +443,9 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                   warning.guard(next.id, () => props.onChange(next.id));
                 }}
               >
+                {/* A caption, not an item: a menu opened from the keyboard
+                    still starts on the chosen mode. */}
+                <OctantMenuGroupLabel>Approvals</OctantMenuGroupLabel>
                 {options.map((option) => {
                   const hostRefusal = hostRefusalOf(option.id);
                   const unsupported =
@@ -395,36 +456,29 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                       ? unsupportedReason
                       : withoutOctantSandbox(option.id, detailOf(option.id)));
                   return (
-                    <OctantMenuRadioItem
-                      aria-describedby={`${idPrefix}-${option.id}-note`}
-                      aria-labelledby={`${idPrefix}-${option.id}-label`}
-                      closeOnClick
+                    <OctantMenuChoiceItem
+                      description={note}
                       disabled={props.disabled === true || unsupported}
                       key={option.id}
+                      label={
+                        option.id === "auto" && autoSupported ? "Auto · Recommended" : option.label
+                      }
                       value={option.id}
-                    >
-                      <span className="flex min-w-0 flex-col">
-                        <span id={`${idPrefix}-${option.id}-label`}>
-                          {option.id === "auto" && autoSupported
-                            ? "Auto · Recommended"
-                            : option.label}
-                        </span>
-                        <span className="oct-menu-detail" id={`${idPrefix}-${option.id}-note`}>
-                          {note}
-                        </span>
-                      </span>
-                    </OctantMenuRadioItem>
+                    />
                   );
                 })}
-              </OctantMenuRadioGroup>
+              </OctantMenuChoiceList>
               {/* The switches are not modes: one rule between the radio choices
                   and them, so Strict does not read as another mode. */}
               {props.onStrictChange !== undefined ? <OctantMenuSeparator /> : null}
               {props.onStrictChange !== undefined ? (
                 <OctantMenuGroup>
-                  <OctantMenuCheckboxItem
-                    aria-describedby={`${idPrefix}-sandbox-note`}
+                  <OctantMenuSwitchItem
                     checked={effectiveStrict}
+                    description={
+                      strictHostRefusal ??
+                      (sandboxSupported ? strictMenuDetail : SANDBOX_UNSUPPORTED_DETAIL)
+                    }
                     // Turning the sandbox on is refused where the runtime can't
                     // keep it; turning an inherited one off is always allowed,
                     // because that is what a refused turn asks the person to do.
@@ -432,19 +486,12 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                       props.disabled === true ||
                       ((!sandboxSupported || strictHostRefusal !== undefined) && !effectiveStrict)
                     }
+                    label={legacyStrict ? "Legacy sandbox" : "Strict"}
                     onCheckedChange={(checked) => {
                       if (props.disabled === true) return;
-                      props.onStrictChange?.(checked === true);
+                      props.onStrictChange?.(checked);
                     }}
-                  >
-                    <span className="flex min-w-0 flex-col">
-                      <span>{legacyStrict ? "Legacy sandbox" : "Strict"}</span>
-                      <span className="oct-menu-detail" id={`${idPrefix}-sandbox-note`}>
-                        {strictHostRefusal ??
-                          (sandboxSupported ? strictMenuDetail : SANDBOX_UNSUPPORTED_DETAIL)}
-                      </span>
-                    </span>
-                  </OctantMenuCheckboxItem>
+                  />
                 </OctantMenuGroup>
               ) : null}
               {props.onStrictChange !== undefined ? (

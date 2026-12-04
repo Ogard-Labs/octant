@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   OctantMenu,
   OctantMenuCheckboxItem,
+  OctantMenuChoiceItem,
+  OctantMenuChoiceList,
+  OctantMenuGroupLabel,
   OctantMenuPopup,
   OctantMenuPortal,
   OctantMenuPositioner,
@@ -14,6 +17,7 @@ import {
   OctantMenuSub,
   OctantMenuSubPopup,
   OctantMenuSubTrigger,
+  OctantMenuSwitchItem,
   OctantMenuTrigger,
 } from "./OctantMenu";
 
@@ -151,6 +155,68 @@ describe("OctantMenu", () => {
     await user.keyboard("{ArrowDown}");
     await user.keyboard(" ");
     expect(onValueChange).toHaveBeenCalledWith("none", expect.anything());
+  });
+
+  it("names choices and a switch by their labels, starts on the chosen choice, and keeps the menu open when the switch turns over", async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const onCheckedChange = vi.fn();
+    render(
+      <OctantMenuRoot>
+        <OctantMenuTrigger aria-label="Speed">Open</OctantMenuTrigger>
+        <OctantMenuPortal>
+          <OctantMenuPositioner>
+            <OctantMenuPopup>
+              <OctantMenuChoiceList onValueChange={onValueChange} value="steady">
+                <OctantMenuGroupLabel>Pace</OctantMenuGroupLabel>
+                <OctantMenuChoiceItem
+                  description="Waits for each step"
+                  label="Careful"
+                  value="careful"
+                />
+                <OctantMenuChoiceItem
+                  description="One step at a time"
+                  label="Steady"
+                  value="steady"
+                />
+              </OctantMenuChoiceList>
+              <OctantMenuSeparator />
+              <OctantMenuSwitchItem
+                checked={false}
+                description="From this Project"
+                label="Quiet"
+                onCheckedChange={onCheckedChange}
+              />
+            </OctantMenuPopup>
+          </OctantMenuPositioner>
+        </OctantMenuPortal>
+      </OctantMenuRoot>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Speed" });
+    trigger.focus();
+    await user.keyboard("{ArrowDown}");
+    const steady = screen.getByRole("menuitemradio", { name: "Steady" });
+    await waitFor(() => expect(steady).toHaveFocus());
+    expect(screen.getByRole("group", { name: "Pace" })).toContainElement(steady);
+    expect(steady).toHaveAccessibleDescription("One step at a time");
+    expect(steady).toHaveAttribute("aria-checked", "true");
+
+    await user.keyboard("{ArrowDown}");
+    const quiet = screen.getByRole("menuitemcheckbox", { name: "Quiet" });
+    await waitFor(() => expect(quiet).toHaveFocus());
+    expect(quiet).toHaveAccessibleDescription("From this Project");
+    await user.keyboard(" ");
+    expect(onCheckedChange).toHaveBeenCalledWith(true);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    await waitFor(() =>
+      expect(screen.getByRole("menuitemradio", { name: "Careful" })).toHaveFocus(),
+    );
+    await user.keyboard("{Enter}");
+    expect(onValueChange).toHaveBeenCalledWith("careful", expect.anything());
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 });
 
