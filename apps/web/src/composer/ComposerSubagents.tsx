@@ -1,8 +1,10 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 /**
- * What the thread around this composer has delegated and still needs the
- * person's eye: its active subagents and finished ones awaiting review.
+ * What the thread around this composer keeps inside it, none of which asks:
+ * its active subagents and finished ones awaiting review, and a harness
+ * lead's notes and restart notice. What asks the person stands in the stack
+ * above the composer instead (`ThreadAsksContext`).
  *
  * The composer is where the person works on the thread, so live delegated
  * work reads there rather than in a strip above the transcript, which sat

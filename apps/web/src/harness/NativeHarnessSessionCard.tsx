@@ -17,6 +17,7 @@ import {
   sessionStatsInputOf,
   threadStats,
 } from "@octant/domain";
+import { AskAnswer } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -239,15 +240,9 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
         // A restart took the call this approval guarded; deciding it cannot make
         // it run, so only the resume that settles it is offered.
         <HarnessApprovalLostPanel approval={pendingApproval}>
-          <OctantButton
-            disabled={busy}
-            onClick={() => void pauseOrResume()}
-            size="sm"
-            type="button"
-            variant="default"
-          >
+          <AskAnswer disabled={busy} onClick={() => void pauseOrResume()} tone="proceed">
             Resume
-          </OctantButton>
+          </AskAnswer>
         </HarnessApprovalLostPanel>
       ) : (
         <HarnessApprovalPanel

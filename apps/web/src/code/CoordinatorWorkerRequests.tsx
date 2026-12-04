@@ -11,6 +11,7 @@ import {
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 
 /** A worker as the window's thread list names it. */
@@ -24,8 +25,16 @@ export type CoordinatorWorkerRequestSource = Omit<PendingRequestRowsSource, "now
 
 const CODE_MODE = ["code"] as const;
 
+/** The requests whose card names a permission; the rest ask a question. */
+const APPROVAL_KINDS: ReadonlySet<PendingRequest["kind"]> = new Set([
+  "approval",
+  "lead-approval",
+  "child-approval",
+]);
+
 /**
- * A worker's approval or question as the coordinator's composer lists it.
+ * A worker's approval or question as the stack above the coordinator's
+ * composer lists it.
  * A decision is the ask a finished worker turn closed with, not something the
  * worker waits on, so it stays in Needs you and the worker.
  */
@@ -36,8 +45,8 @@ function isWorkerRequest(request: PendingRequest, workers: ReadonlyMap<string, s
 }
 
 /**
- * A coordinator's workers' pending approvals and questions, in the bounded
- * region above its composer where a child run's requests are listed. It reads
+ * A coordinator's workers' pending approvals and questions, one card in the
+ * stack above its composer, beside a child run's requests. It reads
  * the window's own pending-request list, so it shows only requests this window
  * could already answer elsewhere, and answers each through the worker's own
  * command with the handle the host listed: the same request a Needs you row or
@@ -72,21 +81,24 @@ export function CoordinatorWorkerRequests(props: {
     title: workers.get(threadId) ?? entry.request.threadTitle,
   };
   const openWorker = () => props.onOpenWorker(worker);
+  // The row inside draws the request's own answers: they are the ones a Needs
+  // you row offers for it, which only the row knows how to choose.
   return (
-    <section aria-label="Worker requests" className="composer-child-requests">
-      <div className="composer-subagents__head">
-        <strong>A worker needs your input</strong>
-        <OctantButton size="xs" variant="link" onClick={openWorker}>
-          Open worker
-        </OctantButton>
-      </div>
-      <p title={worker.title}>{worker.title}</p>
+    <OctantApprovalCard
+      kind={APPROVAL_KINDS.has(entry.request.kind) ? "permission" : "question"}
+      label="Worker requests"
+      summary="A worker needs your input"
+      where={
+        <>
+          <span title={worker.title}>{worker.title}</span>
+          <OctantButton size="xs" variant="link" onClick={openWorker}>
+            Open worker
+          </OctantButton>
+        </>
+      }
+    >
       {waiting.length < 2 ? null : (
-        <div
-          className="composer-child-requests__choices"
-          role="group"
-          aria-label="Pending worker requests"
-        >
+        <div className="child-requests__choices" role="group" aria-label="Pending worker requests">
           {waiting.map((candidate, index) => (
             <OctantButton
               key={pendingRequestKey(candidate.request)}
@@ -112,7 +124,7 @@ export function CoordinatorWorkerRequests(props: {
         request={entry.request}
         settled={entry.unlisted || connectionLost}
       />
-    </section>
+    </OctantApprovalCard>
   );
 }
 
@@ -144,8 +156,8 @@ function answeredHere(response: PendingRequestResponse): string {
 
 /**
  * A request this row did not answer leaves the host's list when the person
- * answers it in the worker, in Needs you, or in the composer, or when the
- * worker's turn ends without it; the list does not say which.
+ * answers it in the worker, in Needs you, or in the card above the composer,
+ * or when the worker's turn ends without it; the list does not say which.
  */
 const LEFT_THE_LIST = "No longer waiting: answered elsewhere or its turn ended";
 
@@ -153,11 +165,11 @@ const LEFT_THE_LIST = "No longer waiting: answered elsewhere or its turn ended";
  * A coordinator's workers' pending approvals and questions as rows at the end
  * of the coordinator's transcript, oldest first, each naming its worker and
  * answered in place (docs/design/coordinator-threads.md#questions-and-approvals).
- * Rows read the same window list as the composer's region and answer through
- * the worker's own command, so answering here, in the composer, in the worker,
- * or in Needs you settles one request. A row whose request leaves the list
- * stays, reading its outcome, until the thread view closes. The coordinator
- * agent has no part in it.
+ * Rows read the same window list as the card above the composer and answer
+ * through the worker's own command, so answering here, in that card, in the
+ * worker, or in Needs you settles one request. A row whose request leaves the
+ * list stays, reading its outcome, until the thread view closes. The
+ * coordinator agent has no part in it.
  */
 export function CoordinatorWorkerAskRows(props: {
   readonly source: CoordinatorWorkerRequestSource;

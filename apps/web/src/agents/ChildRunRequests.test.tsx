@@ -1,8 +1,13 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ChildRunRequests, type ChildRunInteractionsClient } from "./ChildRunRequests";
+import {
+  ChildRunRequests,
+  ThreadChildRunRequests,
+  type ChildRunInteractionsClient,
+} from "./ChildRunRequests";
 import type { AgentHierarchyInputEntry } from "./buildAgentHierarchyModel";
+import { ThreadSubagentsProvider } from "./threadSubagents";
 
 const threadId = "11111111-1111-4111-8111-111111111111";
 const runId = "90000000-0000-4000-8000-000000000001";
@@ -154,6 +159,30 @@ describe("answering a child beside its parent", () => {
     );
   });
 
+  it("draws a child's approval as one card that names the child, its connection, and Deny before Allow", async () => {
+    const session = vi.fn(
+      async () =>
+        ({ session: { status: "running" }, approvals: [approval], questions: [] }) as never,
+    );
+    render(
+      <ChildRunRequests
+        client={{ ...client(), session }}
+        threadId={threadId}
+        entries={entries}
+        disconnected={false}
+      />,
+    );
+    const card = await screen.findByRole("group", { name: "Approval requested" });
+    expect(card).toHaveTextContent(/^Permission/);
+    expect(within(card).getByText("Inspect parser · Worker · large")).toBeVisible();
+    expect(within(card).getByText("Connection: worker-account · /checkout/child")).toBeVisible();
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Deny", "Allow"]);
+  });
+
   it("disables a retained request on disconnect and clears it immediately on thread change", async () => {
     const api = client();
     const ui = render(
@@ -170,5 +199,30 @@ describe("answering a child beside its parent", () => {
       <ChildRunRequests client={api} threadId="another-thread" entries={[]} disconnected={false} />,
     );
     expect(screen.queryByRole("button", { name: "Allow" })).not.toBeInTheDocument();
+  });
+});
+
+describe("a thread's children's requests above its composer", () => {
+  it("reads the pane's subagents, opens the asking child, and clears when the pane leaves that thread", async () => {
+    const agentRuns = {
+      parentSummary: vi.fn(async () => ({
+        parentThreadId: threadId,
+        entries: entries.map((entry) => ({ ...entry, requestId: "r1", parentThreadId: threadId })),
+      })),
+      acknowledge: vi.fn(),
+      cancel: vi.fn(),
+    } as never;
+    const api = client();
+    const onOpenSubagent = vi.fn();
+    const pane = (shown: string) => (
+      <ThreadSubagentsProvider client={agentRuns} threadId={shown}>
+        <ThreadChildRunRequests client={api} threadId={shown} onOpenSubagent={onOpenSubagent} />
+      </ThreadSubagentsProvider>
+    );
+    const rendered = render(pane(threadId));
+    await userEvent.click(await screen.findByRole("button", { name: "Open child" }));
+    expect(onOpenSubagent).toHaveBeenCalledWith(runId);
+    rendered.rerender(pane("22222222-2222-4222-8222-222222222222"));
+    expect(screen.queryByRole("button", { name: "Open child" })).not.toBeInTheDocument();
   });
 });
