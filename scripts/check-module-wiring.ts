@@ -107,6 +107,10 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "packages/plugin-host/src/octantHomeWidgets.ts",
     "Octant's own Home widgets as a bundled package of home-widget components, built before the board that draws them; only Home's lazy page is to import it, so it stays out of the window's start-up code. Remove once Home's board imports it.",
   ],
+  [
+    "packages/domain/src/homeBoardPolicy.ts",
+    "The Home board's default tiles, arranging rules and tile geometry, built before the board that draws them. Remove once Home's board or its loading outline imports it.",
+  ],
   // ── Reached only through another island, so an island with it ──
   [
     "packages/domain/src/auditPolicy.ts",
