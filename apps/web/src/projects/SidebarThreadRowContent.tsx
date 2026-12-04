@@ -223,7 +223,7 @@ export function SidebarThreadRowContent(props: {
   readonly runningSubagentCount?: number;
   readonly checkout?: ThreadCheckoutChip;
   /** The short age, or the time a snoozed thread returns. */
-  readonly age?: { readonly label: string; readonly title?: string };
+  readonly age?: { readonly label: string; readonly title?: string; readonly wakes?: true };
   /** The thread's state, which ends the row's second line in its word and mark. */
   readonly state?: SidebarThreadRowState;
   /** What a running turn is doing, in plain words, on the row's last line. */
@@ -251,22 +251,29 @@ export function SidebarThreadRowContent(props: {
   // Otherwise the state is a word at the end of the second line, and the field
   // draws the time alone. Ready counts nothing of its own, so the field names it
   // with the row's age ("Ready 12m"), as Working names its run ("Working 4m");
-  // without it the field dropped the time a finished turn had shown.
+  // without it the field dropped the time a finished turn had shown. A snoozed
+  // row's time counts to when it wakes, which "Ready 3h" would misread as three
+  // hours since the turn, so that time keeps its own place and "Wakes" tooltip.
   const renderLabelledState = (): ReactNode => {
     if (props.state === undefined) return null;
+    const ready = props.state.status === "unread";
+    const wakes = ready && props.age?.wakes === true;
     const labelled =
-      props.state.status === "unread" && props.age !== undefined
+      ready && props.age !== undefined && !wakes
         ? `${props.state.text} ${props.age.label}`
         : props.state.text;
     return (
-      <span
-        className="sidebar-navigation__thread-state"
-        data-activity={props.state.status}
-        title={labelled}
-      >
-        {stateGlyph}
-        <span>{labelled}</span>
-      </span>
+      <>
+        <span
+          className="sidebar-navigation__thread-state"
+          data-activity={props.state.status}
+          title={labelled}
+        >
+          {stateGlyph}
+          <span>{labelled}</span>
+        </span>
+        {wakes ? whenNode : null}
+      </>
     );
   };
 

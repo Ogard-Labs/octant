@@ -147,13 +147,16 @@ export function threadRowAgeFact(
   },
   showsLastUpdated: boolean,
   now: number = Date.now(),
-): { readonly label: string; readonly title?: string } | undefined {
+): { readonly label: string; readonly title?: string; readonly wakes?: true } | undefined {
+  // A snoozed thread's time counts forward to when it wakes, so it says so:
+  // beside a state's word it must not read as time since the thread moved.
   if (thread.wakeLabel !== undefined) {
     return {
       label: thread.wakeLabel,
       ...(thread.snooze === undefined
         ? {}
         : { title: `Wakes ${new Date(thread.snooze.until).toLocaleString()}` }),
+      wakes: true,
     };
   }
   if (!showsLastUpdated) return undefined;

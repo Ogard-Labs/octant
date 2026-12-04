@@ -96,9 +96,9 @@ function spokenAge(age: string): string {
  */
 export function threadRowTime(
   state: SidebarThreadRowState | undefined,
-  age: { readonly label: string; readonly title?: string } | undefined,
+  age: { readonly label: string; readonly title?: string; readonly wakes?: true } | undefined,
   showsTime: boolean,
-): { readonly label: string; readonly title?: string } | undefined {
+): { readonly label: string; readonly title?: string; readonly wakes?: true } | undefined {
   if (state === undefined || state.status === "unread") return age;
   return state.age === undefined || !showsTime ? undefined : { label: state.age };
 }

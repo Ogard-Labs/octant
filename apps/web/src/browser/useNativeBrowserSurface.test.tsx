@@ -37,6 +37,9 @@ function Surface(props: { readonly bridge: OctantHostBridge; readonly overlaySel
 
 describe("a native browser surface", () => {
   afterEach(() => {
+    // The card is module state: a test that fails before closing it must not
+    // leave the next test's page giving way to it.
+    setNativeSurfaceEnvironmentCard(undefined);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });

@@ -2515,4 +2515,15 @@ describe("A thread row's short age", () => {
   it("is absent while Last updated is hidden", () => {
     expect(threadRowAgeFact({ updatedAt: ago(DAY) }, false, now)).toBeUndefined();
   });
+
+  it("marks a snoozed thread's time as when it wakes, not how long ago it moved", () => {
+    const until = new Date(now + 3 * HOUR).toISOString();
+    const fact = threadRowAgeFact({ wakeLabel: "3h", snooze: { until } }, false, now);
+    expect(fact).toEqual({
+      label: "3h",
+      title: `Wakes ${new Date(until).toLocaleString()}`,
+      wakes: true,
+    });
+    expect(threadRowAgeFact({ updatedAt: ago(DAY) }, true, now)?.wakes).toBeUndefined();
+  });
 });

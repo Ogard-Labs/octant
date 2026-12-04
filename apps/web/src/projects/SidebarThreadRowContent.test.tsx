@@ -528,6 +528,33 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(screen.getByText("Ready 12m")).toBeInTheDocument();
   });
 
+  it("keeps a snoozed row's wake time apart from Ready where a layout names the state", () => {
+    render(
+      <SidebarThreadRowContent
+        age={{ label: "3h", title: "Wakes at noon", wakes: true }}
+        layout={{
+          lines: {
+            top: [
+              { kind: "field", field: "title", display: "one-line" },
+              { kind: "spacer" },
+              { kind: "field", field: "time-and-status", display: "with-label" },
+            ],
+            middle: [],
+            bottom: [],
+          },
+          rowHeight: "fit",
+        }}
+        state={ready}
+        title="Tidy the release notes"
+      />,
+    );
+
+    // "Ready 3h" would read as three hours since the turn finished.
+    expect(screen.queryByText("Ready 3h")).toBeNull();
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+    expect(screen.getByText("3h")).toHaveAttribute("title", "Wakes at noon");
+  });
+
   it("keeps the state's word and a snooze's wake time visible when live-step and time-and-status are hidden", () => {
     const compactNoTimeLayout = {
       lines: {

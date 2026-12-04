@@ -120,7 +120,7 @@ describe("built-in theme preset catalog", () => {
         // mixes from the theme (shell.css): in light the sidebar colour with
         // 3% of the strong ink, in dark the sheet's colour with a fifth of the
         // sidebar's. Measured on the raw sidebar colour, light meta passed at
-        // 4.9:1 while the rows drew it at 4.26:1.
+        // 4.52:1 while the rows drew it at 4.26:1.
         const ground =
           mode === "light"
             ? mixed(tokens.sidebar ?? "", 0.97, tokens["text-strong"] ?? "")

@@ -2103,7 +2103,7 @@ renderer the meta ink measured 4.04:1 on a dark float's hover fill and 4.43:1 on
 light control hover, under the 4.5:1 floor; the secondary ink reads 5.07:1 and
 7.35:1 there (2026-11-28). A new row that paints a hover fill over meta ink adds
 the restatement and a case in `floatContrastContract.test.ts`. The command palette, the `#` and `/` typeaheads and the composer's pickers
-take the same tokens: a palette row is the 13/500 menu option, its group labels
+take the same tokens: a palette row is the 13/400 menu option, its group labels
 the navigation group role (12px, sentence case, muted, never mono), and the row
 the keyboard is on takes `--oct-fill-4` with no border; the Enter hint says
 what it will do. The composer's typeaheads (`/`, `@`, `#`) are floats like
