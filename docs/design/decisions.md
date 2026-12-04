@@ -2093,6 +2093,7 @@ A plugin may contribute a theme, or a character ground, as data only, validated 
 
 - A contribution has no renderer code, stylesheet, script or asset loader; one that fails validation is refused whole.
 - It is listed only while its plugin is installed, trusted and enabled; a stored choice of it draws the default while the plugin is off.
+- A theme written before the strong and faint ink steps takes its own primary and muted inks for them, so it is not refused for missing them (2026-12-04).
 
 Status: Built. Since: 2026-11-14. Detail: [Architecture: Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
 

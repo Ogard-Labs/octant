@@ -353,7 +353,7 @@ would be.
 The coat alone is still what a Tint sets, what a start screen's frosted cards
 take their share of, what a start screen lays half of over its picture
 ([Application ground](docs/design/application-ground.md)), and what decides where
-the muted role takes the secondary ink (below).
+small text takes the reading ink (below).
 
 The default coats were 66% and 50% in dark and 84% and 70% in light until
 2026-11-15, when the text of apps behind the window read through them too
@@ -371,39 +371,42 @@ own tint. Computed from the default theme's role colours, rounded up:
 | Secondary, 4.5:1 | 89%                           | 89%                            |
 | Muted ink, 4.5:1 | 99%                           | 98%                            |
 
-The quiet steps (decision of 2026-12-04) moved every floor up: the dimmer an ink
-the thicker the coat it needs over a bare bright desktop, so a default coat
-holds the strong ink and no more over the worst desktop; the packaged material's
-own tint carries the rest, as it did for light Strong before.
+The quiet steps (decision of 2026-12-04) moved every floor up: the dimmer an ink,
+the thicker the coat it needs over a bare bright desktop. So under Glass small
+text steps up to an ink the coat holds rather than falling under the floor
+(below).
 
 - The coat is clamped at paint time to 45% in both modes. That is under the
   bare-desktop primary floor above on purpose: at 62% the dark coat matched a
   dark desktop's grey and the glass read as a solid fill. With its share of the
-  veil the ground is 71% there, which holds primary text on its own, and
-  secondary text in light but not in dark (3.5:1). The bound for that is the
+  veil the ground is 71% there, which holds strong text on its own, and the
+  reading ink at 4.3:1 in light and 3.4:1 in dark. The bound for that is the
   native material's own tint under the coat, which already darkens (or, in
   light, lightens) what is behind. The saved value is kept, so moving the floor
   needs no migration.
-- Where the coat is under 77% in dark or 72% in light (every dark level, or a low
-  Tint), the muted role inside the shell takes the secondary ink, so meta text
-  stays readable at the cost of one step of hierarchy. The rule reads the coat and
-  not the denser ground, so the list and the stage wear one ink.
+- Under Glass the muted role inside the shell takes the secondary ink: the meta
+  ink holds 4.5:1 only on a nearly opaque coat. Where the coat is under 89% in
+  either mode (every default level, or a Tint under 89), secondary and meta text
+  take the reading ink as well, so small text stays readable at the cost of the
+  steps under the reading ink; the strong ink and its weight still set titles
+  and the selected row apart. The rule reads the coat and not the denser ground,
+  so the list and the stage wear one ink.
 - At the default levels, what the thread list's smallest text (a row's age, a
   group's caption) computes to on the ground over the worst bare desktop, and on
   the sheet:
 
-  | Level         | Ink       | On the ground |
-  | ------------- | --------- | ------------- |
-  | Dark, Subtle  | Secondary | 4.21:1        |
-  | Dark, Strong  | Secondary | 3.12:1        |
-  | Light, Subtle | Muted     | 3.82:1        |
-  | Light, Strong | Muted     | 3.54:1        |
+  | Level         | Ink     | On the ground | On the sheet |
+  | ------------- | ------- | ------------- | ------------ |
+  | Dark, Subtle  | Reading | 5.82:1        | 6.21:1       |
+  | Dark, Strong  | Reading | 4.31:1        | 4.82:1       |
+  | Light, Subtle | Reading | 7.14:1        | 7.37:1       |
+  | Light, Strong | Reading | 6.62:1        | 6.90:1       |
 
-  So at the default levels the quiet inks stand under 4.5:1 over a bare desktop
-  of the worst colour (secondary stands at 4.77:1 and 4.42:1 in light, and
-  muted is under it in both): the figures are the floors the contract test pins,
-  and the material's own tint is what carries them. The cards above the composer
-  read their reason and meta in the text ink for this reason.
+  Dark Strong is the one level under 4.5:1 on the ground, as light Strong's meta
+  ink was (4.31:1) before the quiet steps, and it leans on the material's own
+  tint; in the quiet steps' own inks it would be 3.12:1. The figures are the
+  floors the contract test pins. The cards above the composer read their reason
+  and meta in the text ink for the same reason.
 
 - What the arithmetic cannot say is looked at in the packaged app, on a white and
   a black desktop: that primary, secondary and muted text hold 4.5:1 over the
@@ -444,11 +447,12 @@ under the fill).
   3.94:1 in dark Subtle and 2.27:1 in dark Strong over a white desktop, where they
   had been 6.59:1 and 5.07:1. So the ground is what the sidebar's surface was, coat
   and veil together, less the one step that sets the sheet off (2026-12-03).
-- **Why the step is 14%.** It is the most that keeps the ground of dark Strong at
-  the 78% at which secondary ink holds 4.5:1 on its own; at 15% it computes to
-  4.48:1. It is the relation the opaque window has too: with Glass off the ground
+- **Why the step is 14%.** It was the most that kept the ground of dark Strong at
+  the 78% at which the former secondary ink held 4.5:1 on its own (at 15% it
+  computed to 4.48:1); the reading ink that small text wears there now holds
+  4.31:1. It is the relation the opaque window has too: with Glass off the ground
   stands 1.07:1 under the sheet
-  in dark (`#181818` under `#1e1e1e`) and 1.10:1 in light (`#f3f3f2` under
+  in dark (`#181818` under `#1e1e1e`) and 1.10:1 in light (`#f3f3f3` under
   `#fefefe`), a small step on purpose: the list is read beside the thread all
   day, and the outline tells the sheet's edge. Under Glass the step shows most over
   the worst desktop (1.07:1 in dark Subtle, 1.12:1 in dark Strong, 1.03:1 and

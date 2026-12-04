@@ -74,7 +74,10 @@ stylesheet, or remote address) is refused, as is any colour that is not a hex
 value. `@octant/plugin-host/themes` reads a component as a preset and checks it
 with `@octant/theme`'s preset validation, the same check every built-in preset
 passes: every role present in each supported mode and text that meets
-contrast. The package inspector refuses a package whose theme fails, whole,
+contrast. A theme written before the strong and faint ink steps (2026-12-04)
+names neither, so the reader fills strong from its primary ink and faint from
+its muted ink, and it draws as it did rather than being refused. The package
+inspector refuses a package whose theme fails, whole,
 with `theme-invalid` and the host-worded validation errors, before anything is
 stored. A contributed preset's id is assigned by the host from the package id
 and component id (`plugin:<packageId>:<componentId>`), so a plugin cannot take

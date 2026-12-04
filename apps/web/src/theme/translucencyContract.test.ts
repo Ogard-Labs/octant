@@ -188,7 +188,14 @@ describe("window glass", () => {
     // Whatever a Glass level sets on the shell, both take back. Not the inks of
     // a thin level, which are roles and not surfaces, nor the share a bold
     // picture thickens the frost by, which is nothing without the frost.
-    const kept = ["--octant-text-muted", "--oct-meta", "--octant-frost-thicken"];
+    const kept = [
+      "--octant-text-secondary",
+      "--octant-text-muted",
+      "--oct-fg-2",
+      "--oct-muted",
+      "--oct-meta",
+      "--octant-frost-thicken",
+    ];
     const glass = [
       ...flatten(shell).matchAll(
         /\.shell\.shell--material-translucent(?:\[data-octant-sidebar-vibrancy="\w+"\])? \{([^}]*)\}/g,
