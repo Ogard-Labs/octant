@@ -792,8 +792,9 @@ the model at another size.
   **Running**) and the thread's attention signal reads "Waiting for your
   approval". The pending-requests read lists it as a `lead-approval` row (see
   [pending requests across modes](approvals.md#pending-requests-and-turn-decisions)), and the thread
-  shows the approval as a card above its composer, with the same choices, host
-  ticks, and outside-content note as the Agents tab. The card decides nothing:
+  shows the approval as a card in the stack above its composer, with the same
+  choices, host ticks, and outside-content note as the Agents tab: Deny, Allow
+  for this session (unless the approval is single-use) and Allow last. The card decides nothing:
   it posts to `POST /api/native-harness/sessions/:thread/approvals`, so the host
   checks the window and the principal before anything is decided, and a window
   or paired device keeps exactly the limits it has there. A decision, expiry, or
@@ -816,8 +817,8 @@ the model at another size.
   exactly as for a pending Work question (a pending Work request, then the
   lead's approval, names the wait first), so the same sidebar mark and Inbox
   entry follow. The pending-requests read lists it as a Work-only
-  `lead-question` row, and the thread shows the question as a card above its
-  composer, with its options and a field for a typed answer, as the Agents
+  `lead-question` row, and the thread shows the question as a card in the stack
+  above its composer, with its options and a field for a typed answer, as the Agents
   tab's session card offers. The card decides nothing: it posts to
   `POST /api/native-harness/sessions/:thread/questions`, the route the Agents
   tab answers through, so the host checks the window and the principal first.
@@ -1000,9 +1001,12 @@ the model at another size.
 - **Surfaces.** `/api/native-harness/routing` and
   `/api/native-harness/sessions/:threadId` serve the web, desktop, phone, and
   `octant agent` / `octant harness` from one `NativeHarnessSessionView`. A
-  thread pane reads that view once for everything above its composer (the
-  lead's approval card, a Work lead's question card, and the steering notes)
-  and refreshes it on one timer: quickly while the thread waits on the person
+  thread pane reads that view once for everything that shows it (the lead's
+  approval card and a Work lead's question card in the stack above the
+  composer, and the steering notes and the notice after a restart interrupted
+  a turn, which ask nothing and stay inside the composer), only while one of
+  them is on screen, so a thread still loading or one a move holds asks the
+  host nothing, and refreshes it on one timer: quickly while the thread waits on the person
   or shows a card, more slowly while a turn runs or unreached notes wait to be
   handed on, and not at all for a thread whose lead is not the harness unless
   the thread list says it waits on the person. A pane that switches threads
@@ -1090,7 +1094,7 @@ the model at another size.
      approval and a question, `machineChangeFeed.test.ts` that asking or
      settling either refreshes the navigation reads, and
      `ThreadHarnessApproval.test.tsx` and `ThreadHarnessQuestion.test.tsx` the
-     inline approval and Work question cards.
+     approval and Work question cards in the stack above the composer.
   3. **Task list.** `todo-write` records pending, in-progress, and done
      without a plan approval, and the thread's Tasks panel shows it. Not yet
      pinned at the offered-set level beyond item 1; the progress states are
