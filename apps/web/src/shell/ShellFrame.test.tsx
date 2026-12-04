@@ -7,7 +7,7 @@ import {
   NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH,
 } from "@octant/contracts/shell";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MIN_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
 import {
   ENVIRONMENT_STRIP_WIDTH,
@@ -70,12 +70,27 @@ describe("the line the thread header's tool row stands on", () => {
     expect(threadBoxMinimum(1464, 1800)).toBe(1464 - WORKBENCH_DOCK_WIDTH);
   });
 
-  it("ends the header's lead on that line, measured from the pane's edge, with the row 8px in", () => {
-    expect(rootRule(".workspace-pane__lead")).toContain(
+  it("ends the header's lead on that line while the row stands in it, measured from the pane's edge, with the row 8px in", () => {
+    expect(rootRule(".workspace-pane__lead:has(> .workspace-pane__tools)")).toContain(
       squash("flex: 0 1 calc(var(--octant-thread-box-min, 100%) - var(--pane-header-start));"),
     );
     expect(rootRule(".workspace-pane__tools")).toContain(
       squash("margin-right: var(--oct-space-2);"),
+    );
+  });
+
+  it("gives the title its header's whole room while the row stands at the sheet's corner", () => {
+    // The line is worked out for the row alone. With the sidebar hidden the
+    // window's controls took their reach out of it as well, and a 900px window
+    // cut a 140px title to 55px with 524px empty after it.
+    const lead = rootRule(".workspace-pane__lead");
+    expect(lead).toContain("flex:110;");
+    expect(lead).not.toContain("--octant-thread-box-min");
+    // A fifth of it stays free to move the window by, and never more than 64px:
+    // with the Project shown in that wider room, a long title at 900px was cut
+    // shorter than before beside 120px of empty header.
+    expect(rootRule(".workspace-pane__grip")).toContain(
+      squash("max-width: min(96ch, max(80%, 100% - var(--oct-space-12) - var(--oct-space-4)));"),
     );
   });
 
@@ -105,6 +120,24 @@ describe("the line the thread header's tool row stands on", () => {
     // worked out from it before anything opens.
     expect(shellStyles.replace(/\s+/g, " ")).toContain(
       "@media (min-width: 1100px) { .shell.shell-frame { --octant-wide-primary-min: 560px; } }",
+    );
+  });
+
+  it("counts Navigator's panel before it keeps the sidebar's width, so the dock ends inside the sheet", () => {
+    // At 1280px with the sidebar and Navigator open the stage was 594px and its
+    // two columns need 640px, so Environment ran 46px under the sheet's edge.
+    for (const selector of [
+      ".shell.shell-frame.shell--wide-context-open",
+      ".shell.shell-frame.shell--wide-context-open.shell--projects-sidebar-open",
+    ]) {
+      expect(squash(cssRule(selector)), selector).toContain(
+        squash("- var(--octant-context-sidebar-min) - var(--octant-sheet-right, 0px)"),
+      );
+    }
+    expect(squash(shellStyles)).toContain(
+      squash(
+        "--octant-sheet-right: calc(var(--octant-panel-gap) + var(--octant-navigator-width));",
+      ),
     );
   });
 
@@ -151,7 +184,11 @@ describe("the line the thread header's tool row stands on", () => {
 });
 
 describe("ShellFrame", () => {
-  function frameFor(collapsed: boolean, width: number) {
+  function frameFor(
+    collapsed: boolean,
+    width: number,
+    onSidebarCollapsedChange?: (collapsed: boolean) => void,
+  ) {
     return (
       <ShellFrame
         chrome={<header>Chrome</header>}
@@ -167,6 +204,7 @@ describe("ShellFrame", () => {
         sidebarCollapsed={collapsed}
         sidebarResizable
         sidebarWidth={width}
+        {...(onSidebarCollapsedChange === undefined ? {} : { onSidebarCollapsedChange })}
         wideContextOpen={false}
         workspace={<main>Workspace</main>}
       />
@@ -199,6 +237,85 @@ describe("ShellFrame", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  describe("the notch the sheet steps aside with", () => {
+    const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
+    /** Every rule from 681px whose body matches, as the selector a page is held to. */
+    const selectorsOf = (body: RegExp) =>
+      [...wide.matchAll(/([^{}]+)\{([^{}]*)\}/gs)]
+        .filter((match) => body.test(match[2] ?? ""))
+        .map((match) => (match[1] ?? "").trim().replace(/\s+/g, " "));
+    const stepped = (shell: Element | null) =>
+      selectorsOf(/--octant-sheet-shape:/).some((selector) => shell?.matches(selector) === true);
+
+    afterEach(() => {
+      delete document.documentElement.dataset.octantNativeHost;
+      vi.unstubAllGlobals();
+    });
+
+    it("steps the sheet aside for the window controls when the sidebar is hidden on a Mac window, and not in full screen or under a system frame", () => {
+      stubWindowMedia(true);
+      const { container, rerender } = render(frameFor(true, 232));
+      const shell = container.querySelector(".shell-frame");
+      const line = container.querySelector(".shell-frame__notch-line");
+      const drawn = () =>
+        selectorsOf(/display: block;/).some((selector) => line?.matches(selector) === true);
+
+      // Windows, Linux and the browser client never carry the Mac window's
+      // mark, and a Mac window drops it for as long as it is in full screen.
+      // One switch, so nothing of the notch is left when it goes.
+      expect([stepped(shell), drawn()]).toEqual([false, false]);
+      document.documentElement.dataset.octantNativeHost = "true";
+      expect([stepped(shell), drawn()]).toEqual([true, true]);
+      delete document.documentElement.dataset.octantNativeHost;
+      expect([stepped(shell), drawn()]).toEqual([false, false]);
+      document.documentElement.dataset.octantNativeHost = "true";
+
+      rerender(frameFor(false, 232));
+      expect([stepped(shell), drawn()]).toEqual([false, false]);
+      // Nor at phone width, where the window has no sheet: the shape is said
+      // only from 681px, and the line is not drawn unless it is.
+      expect(shellStyles.match(/--octant-sheet-shape:/g)).toHaveLength(1);
+      expect(cssRule(".shell-frame__notch-line")).toContain("display: none;");
+    });
+
+    it("draws no notch while the sidebar slides, and draws it once the slide has ended on the rendered width", () => {
+      stubWindowMedia(false);
+      document.documentElement.dataset.octantNativeHost = "true";
+      const { container, rerender } = render(frameFor(false, 232));
+      const shell = container.querySelector(".shell-frame");
+
+      // Hiding, the sheet's edge has to pass the place first.
+      rerender(frameFor(true, 232));
+      expect(shell).toHaveAttribute("data-octant-sidebar-sliding", "true");
+      expect(stepped(shell)).toBe(false);
+      fireEvent.transitionEnd(shell as Element, { propertyName: "--octant-stage-gap-left" });
+      expect(stepped(shell)).toBe(false);
+      fireEvent.transitionEnd(shell as Element, {
+        propertyName: "--octant-rendered-sidebar-width",
+      });
+      expect(stepped(shell)).toBe(true);
+
+      // Showing, it is gone in the same change that lets the edge move.
+      rerender(frameFor(false, 232));
+      expect(shell).toHaveAttribute("data-octant-sidebar-sliding", "true");
+      expect(stepped(shell)).toBe(false);
+    });
+
+    it("keeps the sidebar's grab edge to the sheet's own left edge, under the window row", () => {
+      stubWindowMedia(true);
+      document.documentElement.dataset.octantNativeHost = "true";
+      const { container } = render(frameFor(true, 232, vi.fn()));
+      const handle = container.querySelector(".shell-frame__sidebar-resize");
+      // At the window's full height it was a dead stripe across the row, 3px
+      // from the window buttons, where the sheet no longer has an edge.
+      expect(
+        selectorsOf(/top: var\(--oct-window-row-h\);/).some(
+          (selector) => handle?.matches(selector) === true,
+        ),
+      ).toBe(true);
+    });
   });
 
   it("does not slide when the sidebar's edge is dragged to a new width", () => {
@@ -288,19 +405,19 @@ describe("ShellFrame", () => {
       />,
     );
 
-    const dragTarget = container.querySelector("[data-window-drag-band]");
-    expect(dragTarget).toHaveClass("shell-frame__title-band-drag", "window-drag-region");
+    const dragTarget = container.querySelector("[data-window-row-drag]");
+    expect(dragTarget).toHaveClass("shell-frame__window-row-drag", "window-drag-region");
     expect(container.firstElementChild?.firstElementChild).toBe(dragTarget);
-    expect(cssRule(".shell-frame__title-band-drag")).toContain("display: none;");
-    const band = cssRule('html[data-octant-native-host="true"] .shell-frame__title-band-drag');
-    expect(band).toContain("position: fixed;");
-    expect(band).toContain("top: 0;");
-    expect(band).toContain("left: 0;");
-    expect(band).toContain("right: 0;");
-    expect(band).toContain("height: var(--oct-title-rail-h);");
+    expect(cssRule(".shell-frame__window-row-drag")).toContain("display: none;");
+    const layer = cssRule('html[data-octant-native-host="true"] .shell-frame__window-row-drag');
+    expect(layer).toContain("position: fixed;");
+    expect(layer).toContain("top: 0;");
+    expect(layer).toContain("left: 0;");
+    expect(layer).toContain("right: 0;");
+    expect(layer).toContain("height: var(--oct-window-row-h);");
   });
 
-  it("puts the navigation sidebar ahead of the window chrome in tab order", () => {
+  it("moves focus through the window in reading order: its controls, the sidebar, the workspace's actions, the stage", () => {
     render(
       <ShellFrame
         chrome={
@@ -319,6 +436,7 @@ describe("ShellFrame", () => {
         }
         sidebarResizable={false}
         sidebarWidth={232}
+        windowControls={<button type="button">Hide sidebar</button>}
         wideContextOpen={false}
         workspace={
           <main>
@@ -329,7 +447,7 @@ describe("ShellFrame", () => {
     );
 
     const order = screen.getAllByRole("button").map((button) => button.textContent);
-    expect(order).toEqual(["New task", "Open bottom panel", "Send"]);
+    expect(order).toEqual(["Hide sidebar", "New task", "Open bottom panel", "Send"]);
   });
 
   it("owns one edge-to-edge landmark composition without an outer client frame", () => {
@@ -344,6 +462,7 @@ describe("ShellFrame", () => {
         sidebarResizable
         sidebarVibrancyMode="strong"
         sidebarWidth={244}
+        windowControls={<div aria-label="Window controls" role="group" />}
         wideContextOpen={false}
         workspace={<main>Workspace</main>}
       />,
@@ -359,12 +478,18 @@ describe("ShellFrame", () => {
       "--octant-sidebar-width": "244px",
     });
     expect(shell).not.toHaveAttribute("data-client-frame");
-    expect(shell?.children).toHaveLength(5);
-    expect(shell?.children[0]).toHaveClass("shell-frame__title-band-drag");
-    expect(shell?.children[1]).toBe(screen.getByRole("complementary", { name: "Octant sidebar" }));
-    expect(shell?.children[2]).toHaveClass("shell-frame__sidebar-resize");
-    expect(shell?.children[3]).toBe(screen.getByRole("banner", { name: "Workspace actions" }));
-    expect(shell?.children[4]).toHaveClass("workspace-layer");
+    expect(shell?.children).toHaveLength(7);
+    expect(shell?.children[0]).toHaveClass("shell-frame__window-row-drag");
+    // After the drag layer, so each control subtracts itself from it.
+    expect(shell?.children[1]).toBe(screen.getByRole("group", { name: "Window controls" }));
+    expect(shell?.children[2]).toBe(screen.getByRole("complementary", { name: "Octant sidebar" }));
+    expect(shell?.children[3]).toHaveClass("shell-frame__sidebar-resize");
+    expect(shell?.children[4]).toBe(screen.getByRole("banner", { name: "Workspace actions" }));
+    expect(shell?.children[5]).toHaveClass("workspace-layer");
+    // The line round the notch: drawn only, so no one hears or presses it.
+    expect(shell?.children[6]).toHaveClass("shell-frame__notch-line");
+    expect(shell?.children[6]).toHaveAttribute("aria-hidden", "true");
+    expect(shell?.children[6]).toBeEmptyDOMElement();
     expect(screen.getAllByRole("banner")).toHaveLength(1);
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });
@@ -598,12 +723,27 @@ describe("ShellFrame", () => {
     expect(screen.queryByRole("separator", { name: "Resize navigation sidebar" })).toBeNull();
   });
 
-  it("keeps the grab edge of a hidden sidebar inside the window", () => {
-    expect(
-      cssRule(
-        ".shell--sidebar-collapsed.shell-frame:not(.shell--sidebar-rail) > .shell-frame__sidebar-resize",
-      ),
-    ).toContain("left: 0;");
+  it("centres the sidebar's grab edge on the sheet's left outline, inside the window when the sidebar is hidden", () => {
+    const handle = cssRule(".shell-frame__sidebar-resize").replace(/\s+/g, " ");
+    // The sheet's left edge is the sidebar's right edge, or the 4px inset when
+    // nothing stands before it, so 3px before that edge is still in the window.
+    expect(handle).toMatch(
+      /left: calc\( var\(--octant-rail-offset, 0px\) \+ var\(--octant-rendered-sidebar-width\) \+ var\(--octant-stage-gap-left, 0px\) - 3px \);/,
+    );
+    expect(handle).toContain("width: 7px;");
+    expect(cssRule(".shell--sidebar-collapsed.shell-frame:not(.shell--sidebar-rail)")).toContain(
+      "--octant-stage-gap-left: var(--octant-panel-gap);",
+    );
+    // The line a grab lights stands on the outline's straight run, not across
+    // its round corners, and over the outline rather than under it.
+    const line =
+      [...shellStyles.matchAll(/\n\s*\.shell-frame__sidebar-resize::before \{([^}]*)\}/g)].at(
+        -1,
+      )?.[1] ?? "";
+    expect(line).toContain("top: calc(var(--octant-panel-gap-top) + var(--oct-radius-md));");
+    expect(line).toContain("bottom: calc(var(--octant-panel-gap) + var(--oct-radius-md));");
+    const layer = (source: string) => Number(/z-index:\s*(\d+)/.exec(source)?.[1]);
+    expect(layer(handle)).toBeGreaterThan(layer(cssRule(".shell-frame::after")));
   });
 
   it("keeps the primary workspace full-height while the narrow sidebar becomes an overlay", () => {
@@ -620,14 +760,26 @@ describe("ShellFrame", () => {
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell\.shell-frame\s*\{[\s\S]*grid-template-columns:\s*minmax\(0, 1fr\);/,
     );
-    // The chrome row is the title rail (`--oct-title-rail-h`), the
-    // same height the thread tab band takes, so the narrow drawer starts
-    // where the rail ends instead of four pixels above it.
+    // A phone-width page has no sheet and keeps its 44px toolbar row, so the
+    // drawer starts where that row ends instead of under it.
     expect(shellStyles).toMatch(
-      /@media \(max-width: 680px\)[\s\S]*\.shell\.shell-frame\s*\{[\s\S]*grid-template-rows:\s*var\(--oct-title-rail-h\) minmax\(0, 1fr\);/,
+      /@media \(max-width: 680px\)[\s\S]*\.shell\.shell-frame\s*\{[\s\S]*grid-template-rows:\s*var\(--oct-toolbar-h\) minmax\(0, 1fr\);/,
     );
     expect(shellStyles).toMatch(
-      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.sidebar\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*var\(--oct-title-rail-h\) auto 0 0;[^}]*box-shadow:\s*var\(--octant-shadow-overlay\);/,
+      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.sidebar\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*var\(--oct-toolbar-h\) auto 0 0;[^}]*box-shadow:\s*var\(--octant-shadow-overlay\);/,
+    );
+    // Its inset counts from the window's top, so it is not placed in a grid row:
+    // in the second one the inset was added to the row and the drawer started
+    // 44px low, with the page's title left over it (seen at 600px, 2026-12-03).
+    expect(shellStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.sidebar\s*\{[^}]*grid-row:\s*auto;/,
+    );
+    expect(shellStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.window-chrome\s*\{[^}]*height:\s*var\(--oct-toolbar-h\);/,
+    );
+    // The window's controls keep their place in that row too, over the drawer's head.
+    expect(shellStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.window-controls\s*\{[^}]*height:\s*var\(--oct-toolbar-h\);/,
     );
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell-frame > \.workspace-layer\s*\{[\s\S]*grid-column:\s*1;/,
@@ -646,7 +798,7 @@ describe("ShellFrame", () => {
     expect(projectsPane).not.toContain("box-shadow:");
   });
 
-  it("shares the wide Electron titlebar row with workspace tabs without a separator", () => {
+  it("floats the window's clusters over the sheet's top row without a separator", () => {
     const chrome = cssRule(".shell-frame > .window-chrome");
     const workspace = cssRule(".shell-frame > .workspace-layer");
     const trailing = cssRule(".window-chrome__trailing");

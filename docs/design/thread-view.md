@@ -176,8 +176,8 @@ it appears, and stands in that space rather than adding to it when it ends its
 turn: added to it, a message stood 56px above its reply and 68px below the
 reply before it (maintainer request, 2026-11-30). The frame fades its content
 out over 12px at both edges, in every mode:
-text scrolling under the title band's hairline or into the composer ended in half
-a line cut flat, and only Code had a fade, at the top. At rest the first line
+text scrolling under the thread's header, which draws no line, or into the composer
+ended in half a line cut flat, and only Code had a fade, at the top. At rest the first line
 sits below it. The find bar sits just below the top fade so it is never dimmed;
 the fade also dims the scrollbar thumb at the two extremes, which is accepted. A person's message is a right-aligned bubble (`turn-user`,
 `bubble`: control fill, hairline, `--oct-radius-md`, no shadow) with its time beneath
@@ -187,19 +187,21 @@ transcript size, its paragraphs and list items on the 1.55 reading leading in
 whole pixels (22px at the default Medium size) and its table cells on a 20px
 line ([DESIGN.md: Type](../../DESIGN.md#type)), with no card of its own: only the work a turn
 produced is boxed. Over the application ground, the conversation supplies one quiet,
-continuous reading veil below the title band: the sheet colour at 94%, so the
-ground stays a whisper behind the transcript. Replies remain bare prose, including on translucent
+continuous reading veil: the sheet colour at 94%, so the
+ground stays a whisper behind the transcript. The pane's header row lies on it
+whole, edge to edge, because its title stands outside the text column. Replies remain bare prose, including on translucent
 workspaces; user bubbles and the composer retain glass over the application
 ground. The veil is a plate behind the text column, not a wall (v7, maintainer
 decision 2026-11-28): it runs across the column the transcript and the composer
 are laid in and 24px past it on each side (`--octant-reading-plate-pad`), then
 eases out to nothing over 48px (`--octant-reading-plate-feather`), so the ground
 shows at its own strength in the gutters beside a conversation and is only a
-whisper behind its words. The plate is the window coat's own colour (the
-workspace colour) at 94% in either material, so it needs no step-down of the
+whisper behind its words. The plate starts under that row and is the colour of what it lies on at 94%: the
+sheet's with the window opaque, the window coat's own (the workspace colour) under
+Glass. So it needs no step-down of the
 ground under Glass, which until v7 dimmed the ground to an eighth while a
-thread was on screen; the ground keeps a quarter of its strength under the
-sidebar under Glass. It has no blur. A tool pane (a browser, files, a diff),
+thread was on screen. Under the sidebar a ground that runs there keeps at most 6% of its
+strength, in either material. It has no blur. A tool pane (a browser, files, a diff),
 and a thread pane showing a picture or a capture in the thread's place, keep
 the full-width veil, and a split that holds a tool pane keeps the solid pane
 fill under the stage. Reduced transparency and increased contrast keep the

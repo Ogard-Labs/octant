@@ -251,11 +251,15 @@
   --oct-menu-row-inset: var(--oct-space-2);
   --oct-nav-inset: 12px;
   --oct-nav-row-h: 32px;
+  --oct-pane-header-h: 32px;
   --oct-rail-button-h: 28px;
+  --oct-rail-face-h: 32px;
   --oct-rail-tab-h: 30px;
+  --oct-sheet-top: 2px;
   --oct-surface-header-h: 40px;
-  --oct-title-rail-h: 44px;
+  --oct-toolbar-h: 44px;
   --oct-touch-min: 44px;
+  --oct-window-row-h: calc(var(--oct-sheet-top) + var(--oct-pane-header-h));
   /* ── Opacity ── */
   --oct-disabled-opacity: 0.75;
   --oct-window-inactive-opacity: 0.55;
@@ -275,6 +279,7 @@
   --oct-icon-lg: 20px;
   --oct-icon-mark: 32px;
   --oct-icon-md: 16px;
+  --oct-icon-rail: 20px;
   --oct-icon-sm: 14px;
   --oct-icon-xs: 12px;
   /* ── Elevation: the shadow recipes for a control, a card, a well and a floating surface ── */

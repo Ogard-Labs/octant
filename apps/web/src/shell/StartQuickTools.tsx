@@ -301,7 +301,7 @@ export function StartQuickTools(props: {
 
   if (open === undefined) {
     return (
-      // The dock's title band is already the "Quick tools" group.
+      // The section this list stands in is already headed "Project tools".
       <aside aria-label="Project tools" className="start-quick-tools">
         <div className="start-quick-tools__list" role="group" aria-label="Open for this Project">
           <QuickToolRow

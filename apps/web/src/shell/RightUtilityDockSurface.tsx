@@ -166,7 +166,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const activeTab = props.tabs.find((tab) => tab.id === activeTabId);
   const toolPanel = useRef<HTMLElement>(null);
   // Every open Browser is one Browser tool with pages, the way a browser
-  // keeps its tabs inside its own window: the title band's Browser button names
+  // keeps its tabs inside its own window: the Browser button at the sheet's corner names
   // it once, and the pages sit in a row of their own inside it.
   const browserTabs = props.tabs.filter((tab) => dockTabSurface(tab).id === "browser");
   const pagedTabs = (surface: PagedSurface) =>
@@ -197,14 +197,14 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       : props.tabs.find((tab) => tab.id === split.environmentTabId);
   const strip = environmentTab !== undefined && shelfDrawn;
   const drag = useDraggedDockTool();
-  // A tool dragged from its button in the title band; a pane dragged by its
+  // A tool dragged from its button at the sheet's corner; a pane dragged by its
   // bar lands among the tiles, which take it themselves.
   const draggedTool = drag?.source === "button" ? drag.tabId : undefined;
   const dropShield = useRef<HTMLDivElement>(null);
   const [dropZone, setDropZone] = useState<"beside" | "below" | "replace">();
   const root = useRef<HTMLDivElement>(null);
   // Hiding a tile or closing a tool unmounts the control that held keyboard
-  // focus; the tool's button in the title band takes it, so the keyboard keeps
+  // focus; the tool's button at the sheet's corner takes it, so the keyboard keeps
   // its place.
   const [refocus, setRefocus] = useState<{
     readonly surface?: RightUtilityDockSurfaceId;
@@ -429,10 +429,11 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         pages !== undefined ? (
           pagesRow(pages, tab.id)
         ) : (
-          <>
+          // What the pane is picked up by, where the rest of the bar moves the window.
+          <span className="dock-tile__handle window-no-drag">
             <DockToolIcon surface={tool.id} />
             <span className="dock-tile__name">{label}</span>
-          </>
+          </span>
         ),
       moves: {
         left: movable("left"),
@@ -637,8 +638,8 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
           </div>
         </section>
         {split.toolTabIds.length === 0 ? null : (
-          // No spacer over the tiles: a pane's bar is as tall as the title
-          // band and stands in it, on the thread header's line.
+          // No spacer over the tiles: a top pane's bar is the sheet's top row,
+          // on the thread header's line.
           <div className="dock-tool-column">
             {props.toolResizeHandle}
             <div className="dock-body right-utility-dock__content">
@@ -651,10 +652,10 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     );
   }
 
-  // Docked, a pane's bar stands in the title band, on the thread header's
+  // Docked, a top pane's bar is the sheet's top row, on the thread header's
   // line, so the tiles start at the dock's top. Everything else the dock shows
-  // (its overview, a notice) starts under the
-  // band, and the drawer keeps its own head with the tool row and Close.
+  // (its overview, a notice) starts under that row, and the drawer keeps its own
+  // head with the tool row and Close.
   const tilesLead =
     tiles !== undefined &&
     !tiles.narrow &&

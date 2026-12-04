@@ -59,7 +59,7 @@ export interface ThreadEnvironmentPanelProps {
 
 /**
  * Routes the active pane's authoritative Environment into the right dock.
- * The dock tab is the only way in; the title band used to carry a second
+ * The dock tab is the only way in; the window's chrome used to carry a second
  * Environment button, which duplicated the tab once Environment moved into
  * the dock. Without a dock host the content renders in place, which is how
  * component tests and non-shell hosts see it.

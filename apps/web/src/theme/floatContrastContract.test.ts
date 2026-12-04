@@ -521,8 +521,10 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  * the way the coat's own floor is (DESIGN.md: Translucency): over a white
  * desktop behind a dark theme and a black one behind a light theme, with no
  * help from the native material's tint, at each level's default coat. The
- * veil is the share ThemeSettingsProvider writes: 55%, or less where coat and
- * veil together would pass 90% (dark) or 92% (light).
+ * veil is the whole one: 55%, or less where coat and veil together would pass
+ * 90% (dark) or 92% (light). ThemeSettingsProvider writes it in two parts, most
+ * of it in the window's ground and the rest on the sheet, which together are as
+ * dense as the coat and the veil scored here.
  */
 describe.each(["dark", "light"] as const)(
   "text on a card above the composer under Glass in %s",

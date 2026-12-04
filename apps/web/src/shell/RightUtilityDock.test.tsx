@@ -1,6 +1,8 @@
 import { MAX_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { FLEXIBLE_DOCK_MIN_WIDTH, RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
@@ -39,12 +41,12 @@ function props(overrides: Partial<RightUtilityDockProps> = {}): RightUtilityDock
 }
 
 describe("RightUtilityDock", () => {
-  it("does not mark the whole dock no-drag, so the band's drag layer reaches over its header", () => {
+  it("does not mark the whole dock no-drag, so the window's drag layer reaches over its header", () => {
     render(<RightUtilityDock {...props()} />);
     const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
     // A no-drag ancestor overrides every drag region inside it.
     expect(dock).not.toHaveClass("window-no-drag");
-    // The band's one drag layer reaches over the dock; no drag region of its own.
+    // The window's one drag layer reaches over the dock; no drag region of its own.
     expect(dock.querySelector(".window-drag-region")).toBeNull();
   });
 
@@ -86,6 +88,23 @@ describe("RightUtilityDock", () => {
       />,
     );
     expect(screen.queryByRole("separator", { name: "Resize utility dock" })).toBeNull();
+  });
+
+  it("shows a tool of fixed width opened alone: its surface takes the dock's own column, not the absent handle's", () => {
+    // With no handle the surface was the dock's first child, and the grid put
+    // it in the handle's column: Tests, Run and debug or Vitals opened alone
+    // drew 0px wide, and showed only once the Browser opened beside it.
+    const vitals = dockSurface("vitals");
+    render(
+      <RightUtilityDock
+        {...props({ resolution: { kind: "surface", surface: vitals }, tabs: [vitals] })}
+      />,
+    );
+    const dock = screen.getByRole("complementary", { name: "Right Utility Dock" });
+    expect(dock.firstElementChild).toHaveClass("right-utility-dock__surface");
+    const sheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
+    const surface = /\n\.right-utility-dock__surface \{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+    expect(surface).toContain("grid-column: -2 / -1;");
   });
 
   it("keeps the resize handle when a flexible tool is open beside a fixed one", () => {

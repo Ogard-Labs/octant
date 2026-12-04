@@ -1868,11 +1868,11 @@ before it is ever used as a release gate outside CI.
   value, image size and density. `--check` verifies both the generated and
   committed pixels, including every ICNS representation. Linux packaging uses
   these committed assets without requiring a macOS generator.
-- A small neutral "Nightly" chip sits beside "Octant" in a compact sidebar
-  identity row below the native window controls. The existing title rail,
-  traffic-light clearance and navigation actions keep their geometry. When the
-  sidebar is collapsed, the same label moves to the window's measured leading
-  title-bar cluster, including when the icon rail remains visible. Standalone
+- A small neutral "Nightly" chip sits beside "Octant" in one quiet row, the last
+  row of the sidebar's list, under the part that scrolls and level with the icon
+  rail's account face. While the sidebar is hidden the label is not drawn: the
+  window's controls hold controls only, so they stand at one place in every window.
+  Standalone
   Settings keeps one label in its own sidebar, or in the title bar at narrow
   widths. It is a quiet label at the meta step, not a warning colour.
   The local application bootstrap supplies the closed flavor and product name

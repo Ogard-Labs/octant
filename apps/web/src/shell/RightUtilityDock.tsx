@@ -143,7 +143,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   const resizeHandle = (
     <ShellResizeHandle
       accessibleName="Resize utility dock"
-      className="right-utility-dock__resize"
+      className="right-utility-dock__resize window-no-drag"
       edge="leading"
       maximum={ceiling}
       // Two columns side by side stop at their own floor, where the dock's

@@ -31,7 +31,7 @@ const model = (overrides: Partial<DockToolButtonsModel> = {}): DockToolButtonsMo
   ...overrides,
 });
 
-describe("the title band's tool buttons", () => {
+describe("the tool buttons at the sheet's corner", () => {
   it("names each button for its tool and reports whether the tool is on screen", () => {
     render(<DockToolButtons model={model()} onPress={vi.fn()} />);
     const toolbar = screen.getByRole("toolbar", { name: "Tools" });

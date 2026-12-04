@@ -161,7 +161,7 @@ export interface SplitWorkspaceProps {
    * Without it the chip is a mark with nowhere to go.
    */
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
-  /** Start screens alone in the window keep the title band clear. */
+  /** Start screens alone in the window keep the sheet's top row clear. */
   readonly showSinglePaneHeader?: boolean;
   readonly totalWorkspacePaneCount: number;
 }
@@ -820,7 +820,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                     >
                       {navigation.map((entry) => (
                         <div
-                          className="workspace-content-tabs__entry content-tab"
+                          className="workspace-content-tabs__entry content-tab window-no-drag"
                           data-selected={selectedTabIds.has(String(entry.id)) ? "true" : undefined}
                           key={entry.id}
                           onContextMenu={() => setMenuTabId(String(entry.id))}
@@ -890,7 +890,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       ))}
                       {localViews.map((view) => (
                         <div
-                          className="workspace-content-tabs__entry content-tab"
+                          className="workspace-content-tabs__entry content-tab window-no-drag"
                           key={view.key}
                           role="presentation"
                         >
@@ -999,8 +999,8 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
 /**
  * The pane's own actions, on right-click over its header.
  *
- * They used to sit behind a "…" button parked in every pane's title band. The
- * band is scarce — it is also the window's drag handle — and the button was
+ * They used to sit behind a "…" button parked in every pane's header. The
+ * header is scarce — a top one is also the window's drag handle — and the button was
  * present on every pane at all times for actions taken rarely. Right-click is
  * where this window already puts a row's own actions, and it keeps focus,
  * split, and close reachable without a keyboard user losing them.

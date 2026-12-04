@@ -3994,7 +3994,8 @@ function findPaneInLayout(layout: WorkspaceLayoutNode, paneId: PaneId): Workspac
 /**
  * A pane's header is the one title row a surface gets: its name, its Project,
  * and the way to close it. Start screens and readers carry their own heading
- * or need none, so alone in the window they keep the band clear.
+ * or need none, so alone in the window they keep the sheet's top row
+ * clear.
  */
 function singlePaneSurfaceNeedsHeader(surface: WorkspaceTab | undefined): boolean {
   if (surface === undefined) return false;

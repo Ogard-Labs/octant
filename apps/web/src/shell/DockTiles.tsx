@@ -796,7 +796,9 @@ function Tile(props: {
           data-has-controls={barItems !== undefined && barItems.length > 0 ? "true" : undefined}
           // The whole bar picks the pane up: its name, a tab's label or its
           // empty run. A press that began on a control (an action, Close, a
-          // tab's close, a field) is that control's, never a drag.
+          // tab's close, a field) is that control's, never a drag. In a Mac
+          // window the empty run of a bar in the sheet's top row is the
+          // window's, which the system takes before any press reaches here.
           data-pane-drag={props.draggable ? "true" : undefined}
           onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
             if (!props.draggable || event.button !== 0) return;
@@ -1114,7 +1116,7 @@ function TileDivider(props: {
       aria-valuemin={Math.round(floor * 100)}
       aria-valuenow={Math.round(first * 100)}
       aria-valuetext={`${Math.round(first * 100)} percent`}
-      className="dock-tiles__divider"
+      className="dock-tiles__divider window-no-drag"
       data-orientation={props.orientation}
       onDoubleClick={() => {
         // Back to an even split of the pair, the one size that needs no memory.

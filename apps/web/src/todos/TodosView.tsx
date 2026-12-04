@@ -215,12 +215,17 @@ export function TodosView(props: TodosPageProps) {
   };
 
   return (
-    <Surface ariaLabel="To-dos" className="todos-page">
-      <SurfaceHeader
-        onBack={props.onClose}
-        title="To-dos"
-        {...(stateSentence === undefined ? {} : { detail: stateSentence })}
-      />
+    <Surface
+      ariaLabel="To-dos"
+      className="todos-page"
+      header={
+        <SurfaceHeader
+          onBack={props.onClose}
+          title="To-dos"
+          {...(stateSentence === undefined ? {} : { detail: stateSentence })}
+        />
+      }
+    >
       <>
         <TodoQuickAdd
           onChange={async (command) => {

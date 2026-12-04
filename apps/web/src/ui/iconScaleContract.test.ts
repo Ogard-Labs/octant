@@ -17,8 +17,17 @@ const sourceRoot = resolve(process.cwd(), "src");
  * The steps an interface icon may be drawn at. Neighbouring steps are far
  * enough apart to read as a deliberate difference; anything between them reads
  * as an accident, because at one pixel apart nobody can tell which was meant.
+ *
+ * 18 is the icon rail's alone: a glyph that stands by itself in a 28px face,
+ * with no text to size it, is a step larger than the 16px one beside a label.
  */
-const ICON_SCALE = new Set([12, 14, 16, 20]);
+const ICON_SCALE = new Set([12, 14, 16, 18, 20]);
+
+/** The files that draw the rail's faces, and so the only ones at its step. */
+const RAIL_GLYPH_FILES: ReadonlySet<string> = new Set([
+  "shell/SidebarRail.tsx",
+  "shell/SidebarMore.tsx",
+]);
 
 /**
  * Components whose `size` is not an icon's. An avatar's diameter answers to the
@@ -80,6 +89,20 @@ describe("icon scale contract", () => {
     // belongs to a sprite system this app never adopted, and resolving it is
     // a design-system decision rather than a sweep.
     expect(offenders).toEqual([]);
+  });
+
+  it("keeps the rail's 18px glyph to the rail", () => {
+    const drawn = collectSourceFiles(sourceRoot)
+      .filter((file) => {
+        const source = readFileSync(file, "utf8");
+        return (
+          sizedElements(source).some(
+            ({ element, size }) => size === 18 && !SIZED_BY_SOMETHING_ELSE.has(element),
+          ) || objectSizes(source).includes(18)
+        );
+      })
+      .map((file) => file.slice(sourceRoot.length + 1));
+    expect(new Set(drawn)).toEqual(RAIL_GLYPH_FILES);
   });
 
   it("draws every interface icon at the one stroke", () => {

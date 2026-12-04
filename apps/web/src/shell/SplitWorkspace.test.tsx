@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { splitCallbacks, splitLayout } from "../App.test-fixtures";
 import { ThreadCoordinatorMenuItems } from "../projects/ThreadRowMenu";
 import { SplitWorkspace } from "./SplitWorkspace";
+import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 import { PaneDockToolsContext, type PaneDockTools } from "./PaneDockTools";
 import { setPaneToolsHost } from "./paneToolsHost";
 import { useWorkspaceSurfaceDrag, type WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
@@ -1127,23 +1128,44 @@ describe("SplitWorkspace", () => {
     expect(handlers.onActivatePane).toHaveBeenCalledWith(secondPaneId);
   });
 
-  it("leaves the pane's title band draggable as the window, and its grip draggable as the pane", () => {
-    const handlers = splitCallbacks();
+  it("leaves a pane header's empty run to the window, and its breadcrumb, its tabs and its controls to the person", () => {
+    const { contentTabs } = threeChatTabs();
     render(
-      <SplitWorkspace
-        {...handlers}
-        layout={splitLayout()}
-        renderSurface={(surface) => surface.title}
-      />,
+      <PaneDockToolsContext.Provider value={paneTools()}>
+        <SplitWorkspace {...splitCallbacks()} layout={splitLayout()} renderSurface={() => null} />
+        <SplitWorkspace
+          {...splitCallbacks()}
+          contentTabs={contentTabs}
+          layout={restingSplit(chatTab(5))}
+          mode="chat"
+          renderSurface={() => null}
+        />
+      </PaneDockToolsContext.Provider>,
     );
 
-    const header = screen
-      .getByRole("region", { name: "Workspace pane: First" })
-      .querySelector(".workspace-pane__header")!;
-    expect(header).not.toHaveClass("window-drag-region");
-    expect(header.querySelector(".workspace-pane__grip")).toHaveClass("window-no-drag");
-    // The band's one drag layer supplies the empty space; the header adds none.
-    expect(header.querySelector(".window-drag-region")).toBeNull();
+    const headers = [...document.querySelectorAll(".workspace-pane__header")];
+    expect(headers.map((header) => header.getAttribute("data-header-kind"))).toEqual([
+      "title",
+      "title",
+      "tabs",
+      "title",
+    ]);
+    for (const header of headers) {
+      expect(header.querySelector("button")).not.toBeNull();
+      // Each control subtracts its own box from the window's one drag layer,
+      // and nothing as wide as the header does, so the run between them drags.
+      expect(controlsTheWindowTakes(header)).toEqual([]);
+      expect(runsTheWindowMisses(header)).toEqual([]);
+      // The layer is the shell's; the header adds no region of its own.
+      expect(header).not.toHaveClass("window-drag-region");
+      expect(header.querySelector(".window-drag-region")).toBeNull();
+      // A pane is picked up by its breadcrumb.
+      expect(header.querySelector(".workspace-pane__grip")).toHaveClass("window-no-drag");
+    }
+    // And a tab by the whole of its chip, with the close it holds.
+    const chips = [...document.querySelectorAll(".workspace-pane__header .content-tab")];
+    expect(chips).toHaveLength(3);
+    for (const chip of chips) expect(chip).toHaveClass("window-no-drag");
   });
 
   it("keeps the splitter keyboard-operable inside a quiet hit target", () => {

@@ -19,7 +19,7 @@
   grid-template-columns: 384px minmax(0, 1fr);
   height: 100%;
   min-height: 0;
-  padding-top: var(--oct-title-rail-h, 44px);
+  padding-top: var(--oct-pane-header-h);
 }
 
 .pr-page[data-detail="off"] .pr-page__frame {
@@ -285,6 +285,10 @@
 
 /* ── Reading pane ──────────────────────────────────────────────────── */
 
+/* The pane does not scroll: the pull request does, under the tab bar. A bar
+   pinned inside the scroller had to paint over what passed under it, and on
+   glass that paint was a slab on the sheet (2026-12-03). The scroller's own
+   edge cuts the text where the bar ends, and nothing is painted. */
 .pr-detail {
   container: pr-detail / inline-size;
   display: flex;
@@ -292,7 +296,7 @@
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-  overflow: hidden auto;
+  overflow: hidden;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
 }
@@ -300,6 +304,8 @@
 .pr-detail__tabs {
   display: flex;
   min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
 }
 
@@ -319,12 +325,9 @@
 }
 
 .pr-detail__bar {
-  position: sticky;
-  z-index: 2;
-  top: 0;
+  flex: 0 0 auto;
   align-items: center;
   padding-block: var(--oct-space-2);
-  background: var(--octant-app-background);
 }
 
 /* 1012px of columns plus 2 x 96px of margin: wider than this, centring would
@@ -417,12 +420,18 @@
 
 /* The title block, the status column and the content share one grid, so the
    status column can sit beside the pull request or fold under its title. */
+/* The scroller. Its text fades out over the gap under the bar, as a page's
+   rows do under its header (surface.css). */
 .pr-detail__body {
+  overflow: hidden auto;
+  min-height: 0;
+  flex: 1 1 auto;
   grid-template-areas:
     "head status"
     "content status";
   align-items: start;
   padding-block: var(--oct-space-4) var(--oct-space-8);
+  mask-image: linear-gradient(to bottom, transparent, black var(--oct-space-3));
 }
 
 .pr-detail__head {
@@ -541,7 +550,8 @@
 
 .pr-detail__status {
   position: sticky;
-  top: 52px;
+  /* Where it stands at rest, under the scroller's own padding. */
+  top: var(--oct-space-4);
   display: grid;
   grid-area: status;
   gap: var(--oct-space-5);

@@ -93,8 +93,8 @@ describe("Project action buttons", () => {
         onSetup={onSetup}
       />,
     );
-    // Nothing to run: the band holds no control. Worktree setup is a row of
-    // Environment, not a text button in the title bar.
+    // Nothing to run: no control stands at the sheet's corner. Worktree setup
+    // is a row of Environment, not a text button there.
     expect(within(host).queryAllByRole("button")).toEqual([]);
 
     rerender(

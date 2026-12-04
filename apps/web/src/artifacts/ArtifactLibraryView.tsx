@@ -65,6 +65,11 @@ export interface ArtifactLibraryViewProps {
   readonly onNewDesign?: () => void;
   /** What a Claude page's card can do on this surface. */
   readonly claudePageActions?: ClaudePageActions;
+  /**
+   * Where the header stands. The page shell holds it over what scrolls and
+   * passes `ArtifactLibraryHeader` itself; shown alone, the view draws its own.
+   */
+  readonly pageHeader?: "own" | "shell";
 }
 
 /** A Claude type in the kind filter, kept apart from Octant artifact kinds. */
@@ -112,6 +117,66 @@ const ANY = "";
 const NO_PROJECT = "No Project";
 /** In the By tag arrangement, an artifact that carries no tag files under this. */
 const NO_TAG = "No tags";
+
+/** The Artifacts page's header: the way back and what can be started from here. */
+export function ArtifactLibraryHeader(
+  props: Pick<
+    ArtifactLibraryViewProps,
+    "onClose" | "onCreate" | "onOpenImageStudio" | "onNewDesign"
+  >,
+) {
+  return (
+    <SurfaceHeader
+      title="Artifacts"
+      {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
+      {...(props.onCreate === undefined &&
+      props.onOpenImageStudio === undefined &&
+      props.onNewDesign === undefined
+        ? {}
+        : {
+            actions: (
+              <div className="artifact-library__header-actions">
+                {props.onNewDesign === undefined ? null : (
+                  <OctantButton
+                    data-testid="artifact-library-new-design"
+                    onClick={props.onNewDesign}
+                    size="sm"
+                    title="Open a blank Design Studio artboard beside a new thread."
+                    type="button"
+                    variant="outline"
+                  >
+                    <PenLine aria-hidden="true" size={12} />
+                    Design Studio
+                  </OctantButton>
+                )}
+                {props.onOpenImageStudio === undefined ? null : (
+                  <OctantButton
+                    onClick={props.onOpenImageStudio}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Generate image
+                  </OctantButton>
+                )}
+                {props.onCreate === undefined ? null : (
+                  <OctantButton
+                    onClick={props.onCreate}
+                    size="sm"
+                    title="Artifacts are made in a thread. This starts one."
+                    type="button"
+                    variant="secondary"
+                  >
+                    <Plus aria-hidden="true" size={12} />
+                    New artifact
+                  </OctantButton>
+                )}
+              </div>
+            ),
+          })}
+    />
+  );
+}
 
 /**
  * Everything this host has made, in one place.
@@ -197,55 +262,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
 
   return (
     <div className="artifact-library">
-      <SurfaceHeader
-        title="Artifacts"
-        {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
-        {...(props.onCreate === undefined &&
-        props.onOpenImageStudio === undefined &&
-        props.onNewDesign === undefined
-          ? {}
-          : {
-              actions: (
-                <div className="artifact-library__header-actions">
-                  {props.onNewDesign === undefined ? null : (
-                    <OctantButton
-                      data-testid="artifact-library-new-design"
-                      onClick={props.onNewDesign}
-                      size="sm"
-                      title="Open a blank Design Studio artboard beside a new thread."
-                      type="button"
-                      variant="outline"
-                    >
-                      <PenLine aria-hidden="true" size={12} />
-                      Design Studio
-                    </OctantButton>
-                  )}
-                  {props.onOpenImageStudio === undefined ? null : (
-                    <OctantButton
-                      onClick={props.onOpenImageStudio}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      Generate image
-                    </OctantButton>
-                  )}
-                  {props.onCreate === undefined ? null : (
-                    <OctantButton
-                      onClick={props.onCreate}
-                      size="sm"
-                      title="Artifacts are made in a thread. This starts one."
-                      type="button"
-                      variant="secondary"
-                    >
-                      <Plus aria-hidden="true" size={12} />
-                      New artifact
-                    </OctantButton>
-                  )}
-                </div>
-              ),
-            })}
-      />
+      {props.pageHeader === "shell" ? null : <ArtifactLibraryHeader {...props} />}
 
       {nothingMade ? null : (
         <>

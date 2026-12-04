@@ -87,13 +87,12 @@ function thinGlassLevels(mode: "light" | "dark", tint: number | undefined): stri
 }
 
 /**
- * Under Glass the framed panel lays one sheet veil of the workspace colour over
- * the coat, so the window reads as one pane on the glass (maintainer decision,
- * 2026-11-29). Coat and veil together stay under the coat at which muted ink
- * holds 4.5:1 on its own (90% dark, 92% light, DESIGN.md: Translucency): over
- * that the stacked sheet reads nearly opaque, which one coat exists to prevent.
- * So the veil is 55% or what is left under that floor, whichever is less, and
- * none once the coat alone reaches it (a high Tint).
+ * The veil of the workspace colour the thread list and the stage shared under
+ * Glass while they stood in one panel (maintainer decision, 2026-11-29). Coat
+ * and veil together stay under 90% in dark and 92% in light: over that the
+ * window reads nearly opaque, which one coat exists to prevent. So the veil is
+ * 55% or what is left under that ceiling, whichever is less, and none once the
+ * coat alone reaches it (a high Tint).
  */
 const SHEET_VEIL_SHARE = 55;
 const SHEET_COAT_CEILING = { light: 92, dark: 90 } as const;
@@ -102,6 +101,35 @@ function sheetVeil(mode: "light" | "dark", coat: number): number {
   const ceiling = SHEET_COAT_CEILING[mode];
   if (coat >= ceiling) return 0;
   return Math.min(SHEET_VEIL_SHARE, Math.floor(((ceiling - coat) / (100 - coat)) * 100));
+}
+
+/**
+ * How much of that veil the sheet keeps to itself, as a share of its own: the
+ * step it stands over the ground by, small as it is in the opaque window. The
+ * rest is the ground's, because the list is read on the ground. With no veil
+ * there, the list's ages and captions measured 3.94:1 (Subtle) and 2.27:1
+ * (Strong) in dark over a white desktop, where they had been 6.59:1 and 5.07:1.
+ *
+ * 14% is the most that keeps the ground at dark Strong (78%) over the 77.9% at
+ * which secondary ink holds 4.5:1 on its own over a bare white desktop; at 15%
+ * it computes to 4.48:1.
+ */
+const SHEET_STEP_SHARE = 14;
+
+/**
+ * What a level paints, in percent of the workspace colour: the window's ground
+ * (the coat and the ground's veil, as one colour) and the sheet's veil over it.
+ * Together they are as dense as the coat and the whole veil were. Where less
+ * veil than a step is left, the sheet takes it all and the ground is the coat.
+ */
+function glassLayers(
+  mode: "light" | "dark",
+  coat: number,
+): { readonly ground: number; readonly sheet: number } {
+  const veil = sheetVeil(mode, coat);
+  const sheet = Math.min(SHEET_STEP_SHARE, veil);
+  const ground = 100 - ((100 - coat) * (100 - veil)) / (100 - sheet);
+  return { ground: Math.round(ground * 100) / 100, sheet };
 }
 
 /**
@@ -252,9 +280,14 @@ export function ThemeSettingsProvider(props: {
           );
           if (role === "workspace") {
             for (const level of ["subtle", "strong"] as const) {
+              const { ground, sheet } = glassLayers(resolved.mode, opacity[level]);
+              root.style.setProperty(
+                `--octant-workspace-ground-${level}`,
+                `color-mix(in srgb, ${color} ${ground}%, transparent)`,
+              );
               root.style.setProperty(
                 `--octant-workspace-sheet-veil-${level}`,
-                `color-mix(in srgb, ${color} ${sheetVeil(resolved.mode, opacity[level])}%, transparent)`,
+                `color-mix(in srgb, ${color} ${sheet}%, transparent)`,
               );
             }
           }
@@ -324,6 +357,8 @@ export function ThemeSettingsProvider(props: {
       root.style.removeProperty("--octant-workspace-translucent");
       root.style.removeProperty("--octant-workspace-translucent-subtle");
       root.style.removeProperty("--octant-workspace-translucent-strong");
+      root.style.removeProperty("--octant-workspace-ground-subtle");
+      root.style.removeProperty("--octant-workspace-ground-strong");
       root.style.removeProperty("--octant-workspace-sheet-veil-subtle");
       root.style.removeProperty("--octant-workspace-sheet-veil-strong");
       root.style.removeProperty("--octant-frost-keep-subtle");

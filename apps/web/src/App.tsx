@@ -125,6 +125,7 @@ import { ThreadPaneContainer } from "./app/ThreadPaneContainer";
 import { useStableActions } from "./app/useStableActions";
 import { PaneDockToolsContext, type PaneDockTools } from "./shell/PaneDockTools";
 import { WindowChromeContainer } from "./app/WindowChromeContainer";
+import { WindowControlsContainer } from "./app/WindowControlsContainer";
 import { ZenContainer } from "./app/ZenContainer";
 import {
   decodeChatAttachmentId,
@@ -1597,10 +1598,19 @@ function LaunchedShell(
   // Presentation-only: whether the person hid the navigation sidebar. Kept in
   // local storage so a reload does not surprise them with it back.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readSidebarCollapsed(globalThis));
-  // Toggling unmounts the button that was activated, so a keyboard user would
-  // otherwise be dropped on the document body. Remember which control replaces
-  // it and focus that one once the new layout has rendered.
-  const sidebarToggleFocusRef = useRef<"Hide sidebar" | "Show sidebar" | undefined>(undefined);
+  // Hiding or showing the sidebar can unmount what had focus (a row of the list,
+  // or Search and New thread among the window's controls, which stand there only
+  // while the list is hidden), and a keyboard user would be dropped on the
+  // document body. The window's one sidebar control takes the focus once the new
+  // layout has rendered; pressed itself, it already has it. With `unlessKept` it
+  // takes the focus only if that element is no longer in the page.
+  const sidebarToggleFocusRef = useRef<
+    | {
+        readonly label: "Hide sidebar" | "Show sidebar";
+        readonly unlessKept?: Element;
+      }
+    | undefined
+  >(undefined);
   // At phone width the sidebar is a drawer over the page. It opened on every
   // load and covered the whole screen with no way out but its own small hide
   // button, so there it starts closed, closes on Escape, a tap outside, or
@@ -1621,10 +1631,14 @@ function LaunchedShell(
     !sidebarIsDrawer && !isNarrow && !sidebarCollapsed && railPresentation === "always";
   const setSidebarCollapsedPersistent = useCallback(
     (collapsed: boolean, options?: { readonly keepFocus?: boolean }) => {
-      // A keyboard shortcut leaves focus where it was (often the composer);
-      // only a clicked control that unmounts needs its replacement focused.
+      const label = collapsed ? "Show sidebar" : "Hide sidebar";
+      const focused = document.activeElement;
       if (options?.keepFocus !== true) {
-        sidebarToggleFocusRef.current = collapsed ? "Show sidebar" : "Hide sidebar";
+        sidebarToggleFocusRef.current = { label };
+      } else if (focused !== null && focused !== document.body) {
+        // A keyboard shortcut leaves focus where it was (often the composer),
+        // which it cannot do for a control that leaves with the old layout.
+        sidebarToggleFocusRef.current = { label, unlessKept: focused };
       }
       if (sidebarIsDrawer) {
         setSidebarDrawerOpen(!collapsed);
@@ -1651,10 +1665,11 @@ function LaunchedShell(
     [presentedSidebarCollapsed, requestSidebarList, setSidebarCollapsedPersistent],
   );
   useLayoutEffect(() => {
-    const label = sidebarToggleFocusRef.current;
-    if (label === undefined) return;
+    const next = sidebarToggleFocusRef.current;
+    if (next === undefined) return;
     sidebarToggleFocusRef.current = undefined;
-    document.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.focus();
+    if (next.unlessKept?.isConnected === true) return;
+    document.querySelector<HTMLElement>(`button[aria-label="${next.label}"]`)?.focus();
   }, [presentedSidebarCollapsed]);
   useEffect(() => {
     if (!sidebarIsDrawer || !sidebarDrawerOpen) return;
@@ -1670,9 +1685,12 @@ function LaunchedShell(
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
+      // The window's own controls stand over the page rather than in the
+      // drawer: closed by the press on Hide sidebar, the drawer was opened
+      // again by the same click on what had become Show sidebar.
       if (
         target.closest(
-          ".shell-frame > .sidebar, [role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox'], .octant-popover__popup, .octant-dialog__viewport, .octant-dialog__backdrop, [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
+          ".shell-frame > .sidebar, .window-controls, [role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox'], .octant-popover__popup, .octant-dialog__viewport, .octant-dialog__backdrop, [data-slot='popover-content'], [data-slot='select-content'], [data-slot='combobox-content']",
         ) !== null
       ) {
         return;
@@ -4444,7 +4462,7 @@ function LaunchedShell(
           !bottomPanelOpen ||
           !bottomPanelSurfaceIds.has(surface.id)),
     );
-    // The tools with a button in the title band: every tool this thread can use
+    // The tools with a button at the sheet's corner: every tool this thread can use
     // or already has open, including one the bottom panel holds.
     const bottomHeldSurfaces = bottomPanelOpen ? [...bottomPanelSurfaceIds] : [];
     const dockToolSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
@@ -6018,7 +6036,7 @@ function LaunchedShell(
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
   }
   /**
-   * A tool's button in the title band: opens the tool beside the focused tile,
+   * A tool's button at the sheet's corner: opens the tool beside the focused tile,
    * or closes it when it is shown. What a press does is decided by the same
    * model that draws the button, so the two cannot disagree. Focus stays on the
    * button: nothing here asks the dock to take it.
@@ -7234,7 +7252,7 @@ function LaunchedShell(
   // `bottomPanelOpen`, so which tools the dock may still launch does not
   // change while a reader is up.
   const bottomPanelPresentedOpen = bottomPanelOpen && !readerOpen;
-  // The row of tool buttons in the title band. A tile resize rebuilds the dock
+  // The row of tool buttons at the sheet's corner. A tile resize rebuilds the dock
   // presentation but changes nothing a button shows, so the model is kept by
   // value: the memoised chrome re-renders only when a button's state changes.
   const dockShelfDrawn = !isNarrow && activeMode !== "chat" && dockThreadId !== undefined;
@@ -10269,19 +10287,21 @@ function LaunchedShell(
           {...(themeController.draft === undefined ? {} : { theme: themeController.draft })}
           chrome={
             <WindowChromeContainer
-              windowHistory={windowHistory}
               actions={actions}
-              activeMode={activeMode}
               activeSurface={activeSurface}
               dockAvailable={dockAvailable}
               dockPresentedOpen={dockPresentedOpen}
-              {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-              hostReservesTitlebarInset={hostReservesTitlebarInset}
               isNarrow={isNarrow}
               material={material}
+            />
+          }
+          windowControls={
+            <WindowControlsContainer
+              actions={actions}
+              activeMode={activeMode}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
-              sidebarRail={sidebarRail}
+              windowHistory={windowHistory}
               zenRecoveryNeeded={zen.recoveryNeeded}
             />
           }
@@ -10342,7 +10362,6 @@ function LaunchedShell(
               >
                 <SidebarContainer
                   zenEnabled={zen.enabled}
-                  windowHistory={windowHistory}
                   actions={actions}
                   {...(activeChatThreadId === undefined ? {} : { activeChatThreadId })}
                   {...(activeCodeThreadId === undefined ? {} : { activeCodeThreadId })}
@@ -10375,7 +10394,6 @@ function LaunchedShell(
                   federatedHostStates={federatedHostStates}
                   githubIssuesReadAvailable={githubIssuesReadAvailable}
                   {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                  hostReservesTitlebarInset={hostReservesTitlebarInset}
                   hosts={hosts}
                   imageLibraryAvailable={imageGenerationClient !== undefined}
                   inboxCount={inboxCount}
@@ -10392,7 +10410,6 @@ function LaunchedShell(
                   projects={projectController.projects}
                   resolvedSidebarBackground={resolvedSidebarBackground}
                   setEnvironmentSelection={setEnvironmentSelection}
-                  setSidebarCollapsed={setSidebarCollapsedPersistent}
                   setSidebarFilterQuery={setSidebarFilterQuery}
                   settings={presentedShellSettings ?? controller.settings}
                   shellBackdropCoversSidebar={shellBackdropCoversSidebar}

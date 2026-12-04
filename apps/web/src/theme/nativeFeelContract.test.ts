@@ -232,10 +232,47 @@ describe("native feel", () => {
       expect(read(file)).not.toMatch(/__card-open:hover[^{]*\{[^}]*text-decoration: underline/);
       expect(read(file)).not.toMatch(/__open:hover[^{]*\{[^}]*text-decoration: underline/);
     }
+    // A group's caption in the thread list folds its group. It is drawn with
+    // the link recipe, whose hover underlined "Idle" and its count like a link
+    // on a web page; it answers with its ink instead.
+    const fold = rule(read("styles.css"), ".activity-nav__fold:hover");
+    expect(fold).toContain("text-decoration: none;");
+    expect(
+      rule(read("styles.css"), ".activity-nav__fold:hover > :is(span:first-child, svg)"),
+    ).toContain("color: var(--oct-fg);");
   });
 
-  it("makes the title band 44px, the Mac toolbar height, with a 52px icon rail beside it", () => {
-    expect(octant).toMatch(/--oct-title-rail-h:\s*44px;/);
+  it("starts the rail, the list and every pane body 34px down: the sheet's 2px top inset and one 32px header", () => {
+    const shell = read("styles/shell.css");
+    const declared = (source: string, name: string) =>
+      new RegExp(`${name}:\\s*([^;]+);`).exec(source)?.[1]?.trim() ?? "";
+    const px = (value: string): number => {
+      const token = /^var\((--[a-z0-9-]+)\)$/.exec(value)?.[1];
+      if (token !== undefined) return px(declared(octant, token));
+      return Number(/^(\d+)px$/.exec(value)?.[1]);
+    };
+    const inset = declared(shell, "--octant-panel-gap-top");
+    const header = declared(octant, "--oct-pane-header-h");
+    expect(px(inset)).toBe(2);
+    expect(px(header)).toBe(32);
+    // The sheet's right and bottom edges keep the 4px step.
+    expect(px(declared(shell, "--octant-panel-gap"))).toBe(4);
+    // The row's height is written as the sum of the other two, so neither can
+    // move without it: the rail and the list would stop lining up with the
+    // thread and the dock, and the drag layer with both.
+    const sum = /^calc\((var\([^)]+\)) \+ (var\([^)]+\))\)$/.exec(
+      declared(octant, "--oct-window-row-h"),
+    );
+    expect(sum?.[1]).toBe(inset);
+    expect(sum?.[2]).toBe("var(--oct-pane-header-h)");
+    expect(px(sum?.[1] ?? "") + px(sum?.[2] ?? "")).toBe(34);
+    // A header's content centres on y 18, where macOS draws a window's buttons.
+    expect(px(inset) + px(header) / 2).toBe(18);
+    // Headers that are not on the sheet keep their own 44px.
+    expect(px(declared(octant, "--oct-toolbar-h"))).toBe(44);
+  });
+
+  it("gives the icon rail one width in both sidebar states", () => {
     expect(read("styles/shell.css")).toMatch(
       /\.shell\.shell-frame\.shell--sidebar-rail \{\s*--octant-sidebar-target-width: var\(--oct-rail-w\);/,
     );
@@ -255,7 +292,7 @@ describe("native feel", () => {
     // The drawn ground reads the theme's role, so the role itself stays.
     expect(inactive).not.toMatch(/^\s*--octant-accent:/m);
     expect(inactive).toMatch(
-      /:is\(\.window-chrome, \.workspace-pane__header, \.sidebar__chrome, \.sidebar__native-leading\) \{\s*opacity: var\(--oct-window-inactive-opacity\);/,
+      /:is\(\.window-chrome, \.workspace-pane__header, \.sidebar__chrome, \.window-controls\) \{\s*opacity: var\(--oct-window-inactive-opacity\);/,
     );
     expect(inactive).not.toMatch(/transition|animation/);
     expect(read("App.tsx")).toContain("root.dataset.octantWindowInactive");

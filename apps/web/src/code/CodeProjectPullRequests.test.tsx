@@ -1830,6 +1830,20 @@ describe("CodeProjectPullRequests", () => {
     expect(page).toMatch(/justify-content:\s*start;\s*padding-inline:\s*var\(--oct-space-12\)/);
   });
 
+  it("keeps the tab bar over what scrolls, so nothing is painted over the pull request", () => {
+    // Pinned inside the scroller, the bar painted over the text passing under
+    // it, and under Glass that paint was a slab on the sheet.
+    const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
+    expect(ruleBody(page, "\n.pr-detail")).toContain("overflow: hidden;");
+    const bar = ruleBody(page, "\n.pr-detail__bar");
+    expect(bar).not.toContain("sticky");
+    expect(bar).not.toContain("background");
+    // The body under the bar is what scrolls, and the status column pins in it.
+    expect(page).toMatch(/\n\.pr-detail__body \{\n {2}overflow: hidden auto;/);
+    expect(ruleBody(page, "\n.pr-detail__status")).toContain("top: var(--oct-space-4);");
+    expect(page).not.toContain("animation-timeline");
+  });
+
   it("sizes a row from its two lines and cuts the title after one", () => {
     const row = ruleBody(stylesheet, ".work-list__row");
     expect(row).toMatch(/height:\s*auto/);

@@ -171,7 +171,10 @@ Use a gap for stacks and groups. A padding or margin off the scale is a defect.
 **Control and row heights.** `--oct-rail-button-h` (28px) is the height of an
 icon control and of the default button; `--oct-menu-row-h` (28px) is a menu or
 picker row; `--oct-nav-row-h` (32px) is a navigation or list row;
-`--oct-title-rail-h` (38px) is the title band. `--oct-control-height` and
+`--oct-pane-header-h` (32px) is every header on the window's sheet,
+`--oct-window-row-h` (34px, that and the sheet's 2px top inset, `--oct-sheet-top`) is where the sidebar and
+a pane's body start, and `--oct-toolbar-h` (44px) is a header that is not on the
+sheet. `--oct-control-height` and
 `-sm` (44 and 34px) are the touch sizes, not the desktop default.
 
 **Radius** ([Radii](../../DESIGN.md#radii)). Four numbers and
@@ -191,7 +194,8 @@ the container's. A radius is a token, `0`, `50%`, or the 1 to 4px of a chart
 mark, never a bare pixel value. There is no `--oct-radius-composer`.
 
 **Hairlines.** Panes and the lines between rows are divided by one 1px line in the
-ink at 10% (`--oct-hairline`; the app's pane line is the same mix);
+ink at 10% (`--oct-hairline`; the app's pane line, the sheet's outline included, is ink 9% in
+dark and 14% in light);
 `--octant-border` is a card's edge on a surface that draws one, and
 `--octant-border-strong` is a field's edge. The line must register on the
 surface it separates, so never hand-pick a grey.
@@ -203,10 +207,10 @@ surface is for, not for decoration; status colours always travel with text or a
 shape. Normal text holds 4.5:1, large text and non-text marks 3:1
 ([Accessibility](../../DESIGN.md#accessibility)).
 
-**Icons.** Four sizes: `--oct-icon-xs` (12: disclosure chevrons and status
+**Icons.** Five sizes: `--oct-icon-xs` (12: disclosure chevrons and status
 marks), `--oct-icon-sm` (14: inside a small control, inline in text),
-`--oct-icon-md` (16: the default) and `--oct-icon-lg` (20: an empty state, a
-dialog header). One stroke, 1.5, set once by the app's icon defaults
+`--oct-icon-md` (16: the default), `--oct-icon-rail` (18: the icon rail alone) and
+`--oct-icon-lg` (20: an empty state, a dialog header). One stroke, 1.5, set once by the app's icon defaults
 (`apps/web/src/ui/IconDefaults.tsx`) and taking `currentColor`
 ([Icons](../../DESIGN.md#icons)).
 The stroke is a TypeScript constant there, not a custom property, so it is not
@@ -228,14 +232,14 @@ inset shadow or drop shadow; pointing at it or pressing it changes its fill.
 Only what floats casts a shadow. A surface consumes the tokens and never writes
 its own colour.
 
-| Level      | What it is                                                                  | Tokens                                                                         |
-| ---------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| 0 Ground   | The rail, the title band and the sidebar's rows                             | `--octant-sidebar-opaque`; no shadow                                           |
-| 1 Pane     | The stage and other panes: flat, sharing edges                              | `--octant-workspace` fill, one 1px line (`--oct-hairline`) on its top and left |
-| 2 Card     | An object on a pane: a tool or decision card, a Settings group              | `--octant-card` and one hairline                                               |
-| 3 Control  | A filled button, a chip, the selected row, a segmented thumb                | `--octant-control`: a flat fill                                                |
-| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                | `--octant-well` or the field fill, one hairline at most                        |
-| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, the Settings sheet | `--octant-float-glass` over `--octant-float-blur`, `--octant-shadow-pop`       |
+| Level      | What it is                                                                          | Tokens                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 0 Ground   | The window's ground: the rail and the sidebar's rows, with nothing drawn round them | `--octant-sidebar-opaque`; no shadow                                                    |
+| 1 Pane     | The stage as one sheet on the ground; its panes are flat and share edges            | `--octant-workspace` fill, one 1px line (`--oct-hairline`) all round, `--oct-radius-md` |
+| 2 Card     | An object on a pane: a tool or decision card, a Settings group                      | `--octant-card` and one hairline                                                        |
+| 3 Control  | A filled button, a chip, the selected row, a segmented thumb                        | `--octant-control`: a flat fill                                                         |
+| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                        | `--octant-well` or the field fill, one hairline at most                                 |
+| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, the Settings sheet         | `--octant-float-glass` over `--octant-float-blur`, `--octant-shadow-pop`                |
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept
@@ -261,7 +265,8 @@ its own colour.
   increased-contrast preference puts the opaque `--octant-float` back. What sits
   on a floating surface steps up from it (`--octant-float-control`, `-hover`,
   `-pressed`, `-line`).
-- **Panes are flat.** They share edges and sit in one framed panel, so a pane has
+- **Panes are flat.** They share edges on one sheet, whose outline and corners are
+  the only ones, so a pane has
   no shadow (it would fall on its neighbour); only the one line divides it from
   the next.
 - **The row being shown is a flat fill**; the row under the pointer is a lighter
@@ -278,7 +283,7 @@ Source: [Scale](../../DESIGN.md#scale),
   label 15px at medium weight and metadata 13px. Nothing essential sits under 12px at the
   default size and above.
 - Controls are 28px tall by default (20, 24, 28 and 32 across the sizes), rows
-  32px, a menu row 28px, the title band 38px. A page that sets a bigger control
+  32px, a menu row 28px, a header on the sheet 32px. A page that sets a bigger control
   for a desktop surface is not using the system.
 - Padding is on the 4px scale and small: a button's inline padding is
   `--oct-space-2`, a card row's is `--oct-space-4`.
@@ -305,9 +310,9 @@ Source: [Spacing](../../DESIGN.md#spacing),
 - **Icon columns have one width.** Navigation, the Project tree and the activity
   feed use the same icon column; the title sits after it. In the recipes the icon
   column is `--oct-icon-lg` wide and the glyph `--oct-icon-md`, centred in it.
-- **Controls on a rail share a centreline.** The title band, window controls, dock
-  head and bottom toolbar are all `--oct-title-rail-h` high, so a 30px tab and a
-  28px icon control sit on one line and the hairlines meet.
+- **Controls on a row share a centreline.** A pane's header, the window's controls, a
+  tool's bar and the bottom panel's toolbar are all `--oct-pane-header-h` high, so a
+  28px tab and a 24px or 28px icon control sit on one line.
 - **Optical alignment of icons with text.** Centre a glyph in a grid box the size
   of its column rather than nudging it with margin. Implemented, not specified:
   the one baseline nudge in the stylesheets is the spinner's
@@ -365,16 +370,16 @@ Source: [Motion](../../DESIGN.md#motion),
 or shadow of its own; a few tints are mixed from exported colour tokens. A test
 refuses a raw colour or a token the export does not define. Add `class="oct-root"` to the page and use:
 
-| Recipe      | Classes                                                                                               | Built from                                                                               |
-| ----------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                 |
-| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                   |
-| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                       |
-| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                     |
-| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                       |
-| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--octant-shadow-pop`, `--oct-menu-row-h` |
-| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-title-rail-h`, `--oct-nav-row-h`             |
-| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                           |
+| Recipe      | Classes                                                                                               | Built from                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                         |
+| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                           |
+| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                               |
+| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                             |
+| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                               |
+| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--octant-shadow-pop`, `--oct-menu-row-h`         |
+| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-pane-header-h`, `--oct-radius-md`, `--oct-nav-row-h` |
+| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                                   |
 
 The button, in full, as the template for the others:
 
@@ -416,8 +421,12 @@ regression.
 - The export carries each token's default value. The app overrides some of them
   by context, and the export does not:
   - Glass (`.shell.shell--material-translucent`, `apps/web/src/styles/shell.css`)
-    replaces the card fill with a tint of the ink and lays one coat of the
-    workspace colour on the window, with every pane clear over it;
+    replaces the card fill with a tint of the ink and lays one see-through ground of
+    the workspace colour on the window, with the rail and the sidebar clear on it and
+    one small step of the same colour on the sheet;
+  - the app's ground is mixed from the workspace and the sidebar role
+    (`--octant-ground-opaque`, `apps/web/src/styles/shell.css`), a smaller step under
+    the sheet than the sidebar role the recipes use;
   - `--oct-contrast-scale` (1 unless a Custom preset sets a step) scales the
     washes and the hairline;
   - some layers repoint `--oct-surface` (`apps/web/src/styles/surface.css:994`

@@ -240,30 +240,35 @@ export function InboxView(props: InboxViewProps) {
   const refreshing = github.kind === "refreshing" || linear.kind === "refreshing";
 
   return (
-    <Surface ariaLabel="Inbox" className="inbox-page">
-      <SurfaceHeader
-        onBack={props.onClose}
-        title="Inbox"
-        {...(counts.all === 0
-          ? {}
-          : { detail: inboxStateSentence(counts.all, counts.urgent, today.getTime()) })}
-        {...(externalSectionsPresent
-          ? {
-              actions: (
-                <OctantTooltip label={refreshing ? "Refreshing…" : "Refresh"}>
-                  <OctantIconButton
-                    label={refreshing ? "Refreshing…" : "Refresh"}
-                    onClick={() => setRefreshNonce((nonce) => nonce + 1)}
-                    title=""
-                    type="button"
-                  >
-                    <RefreshCw aria-hidden="true" size={16} />
-                  </OctantIconButton>
-                </OctantTooltip>
-              ),
-            }
-          : {})}
-      />
+    <Surface
+      ariaLabel="Inbox"
+      className="inbox-page"
+      header={
+        <SurfaceHeader
+          onBack={props.onClose}
+          title="Inbox"
+          {...(counts.all === 0
+            ? {}
+            : { detail: inboxStateSentence(counts.all, counts.urgent, today.getTime()) })}
+          {...(externalSectionsPresent
+            ? {
+                actions: (
+                  <OctantTooltip label={refreshing ? "Refreshing…" : "Refresh"}>
+                    <OctantIconButton
+                      label={refreshing ? "Refreshing…" : "Refresh"}
+                      onClick={() => setRefreshNonce((nonce) => nonce + 1)}
+                      title=""
+                      type="button"
+                    >
+                      <RefreshCw aria-hidden="true" size={16} />
+                    </OctantIconButton>
+                  </OctantTooltip>
+                ),
+              }
+            : {})}
+        />
+      }
+    >
       <div className="inbox-page__cards" data-needs-you={groups.length === 0 ? "empty" : "waiting"}>
         <InboxCard
           actions={

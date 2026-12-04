@@ -11,7 +11,6 @@ describe("SidebarRail", () => {
         activeMode="code"
         destinations={[]}
         modes={["chat", "work", "code"]}
-        nativeHost={false}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
         projects={[{ id: "p1", name: "octant", active: false, onOpen: vi.fn() }]}
@@ -35,7 +34,6 @@ describe("SidebarRail", () => {
         destinations={[]}
         home={{ onOpen: vi.fn(), active: false }}
         modes={["chat", "work", "code"]}
-        nativeHost={false}
         navigator={{ onToggle, open, activity }}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
@@ -69,28 +67,82 @@ describe("SidebarRail", () => {
     expect(screen.getByRole("button", { name: "Navigator, new reply" })).toBeInTheDocument();
   });
 
-  it("shows the new thread key beside its name on the collapsed rail", async () => {
-    const user = userEvent.setup();
+  it("leads the rail with Navigator alone and keeps one rail in both sidebar states", () => {
+    const place = (name: string) => ({
+      id: name.toLowerCase(),
+      name,
+      active: false,
+      onOpen: vi.fn(),
+    });
+    const rail = (placement: "collapsed" | "beside") => (
+      <SidebarRail
+        activeMode="code"
+        destinations={[
+          { id: "todos", label: "To-dos", onSelect: vi.fn(), active: false },
+          { id: "thread-board", label: "Board", onSelect: vi.fn(), active: false },
+        ]}
+        home={{ onOpen: vi.fn(), active: false }}
+        modes={["chat", "work", "code"]}
+        more={<button type="button">More</button>}
+        navigator={{
+          onToggle: vi.fn(),
+          open: false,
+          activity: { asks: 0, replying: false, failed: false, unread: false },
+        }}
+        onOpenProjects={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onSelectMode={vi.fn()}
+        pinnedProjects={[place("Harbor")]}
+        placement={placement}
+        projects={[place("Alpha"), place("Beta")]}
+        tiles={[{ id: "inbox", count: 3, onSelect: vi.fn() }]}
+      />
+    );
+    /** What stands in the rail from the top, with a rule written as a dash. */
+    const column = () =>
+      [
+        ...document.querySelectorAll(".sidebar-rail__scroll :is(button, .sidebar-rail__divider)"),
+      ].map((item) =>
+        item.tagName === "BUTTON" ? (item.getAttribute("aria-label") ?? item.textContent) : "-",
+      );
+    const shared = [
+      "Navigator",
+      "-",
+      "Home",
+      "Inbox, 3",
+      "To-dos",
+      "Board",
+      "-",
+      "Projects",
+      "More",
+      "-",
+      "Harbor",
+    ];
+
+    const { rerender } = render(rail("beside"));
+    // New thread and Search are the list's, or the window's while it is hidden.
+    expect(column()).toEqual(shared);
+    rerender(rail("collapsed"));
+    // Hiding the sidebar moves nothing: the mode switch and the other Projects follow.
+    expect(column()).toEqual([...shared, "Work", "Code", "Alpha", "Beta"]);
+  });
+
+  it("draws no rule where nothing stands on one side of it", () => {
     render(
       <SidebarRail
         activeMode="code"
         destinations={[]}
-        modes={["chat", "work", "code"]}
-        newThread={{ label: "New task", onSelect: vi.fn() }}
-        nativeHost={false}
+        home={{ onOpen: vi.fn(), active: false }}
+        modes={["code"]}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
+        placement="beside"
         projects={[]}
         tiles={[]}
       />,
     );
 
-    await user.hover(screen.getByRole("button", { name: "New task" }));
-    const tooltip = await screen.findByRole("tooltip");
-    expect(tooltip).toHaveTextContent("New task");
-    expect(tooltip.querySelector("kbd")).toHaveTextContent(/^(⌘N|Ctrl\+N)$/);
-    // The key cap is a hint; the button keeps its plain name.
-    expect(screen.getByRole("button", { name: "New task" })).toBeInTheDocument();
+    expect(document.querySelector(".sidebar-rail__divider")).toBeNull();
   });
 
   it("marks only the four count icons with the count they stand for", () => {
@@ -99,7 +151,6 @@ describe("SidebarRail", () => {
         activeMode="code"
         destinations={[]}
         modes={["chat", "work", "code"]}
-        nativeHost={false}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
         projects={[]}
@@ -128,7 +179,6 @@ describe("SidebarRail", () => {
           { id: "todos", label: "To-dos", onSelect: vi.fn(), active: false, count: 3 },
         ]}
         modes={["chat", "work", "code"]}
-        nativeHost={false}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
         projects={[]}
@@ -145,7 +195,6 @@ describe("SidebarRail", () => {
         activeMode="work"
         destinations={[]}
         modes={["chat", "work", "code"]}
-        nativeHost={false}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
         projects={[]}
@@ -175,7 +224,6 @@ describe("SidebarRail", () => {
         activeMode="code"
         destinations={[]}
         modes={["chat", "work", "code"]}
-        nativeHost={false}
         onOpenSettings={vi.fn()}
         onSelectMode={vi.fn()}
         {...(props.onUnpin === undefined ? {} : { onUnpinProject: props.onUnpin })}

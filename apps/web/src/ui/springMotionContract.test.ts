@@ -44,9 +44,13 @@ describe("spring motion", () => {
     expect(slides[0]).toContain(
       `--octant-rendered-sidebar-width var(--oct-motion-panel) ${SPRING}`,
     );
-    const shutting = rulesFor(shell, ".shell--sidebar-collapsed[data-octant-sidebar-sliding]");
-    expect(shutting.join("\n")).toContain(
-      "transition-delay: 0s, 0s, 0s, var(--oct-motion-base), var(--oct-motion-base)",
+    // Everything that travels is on the one spring: the sheet is round at all
+    // four corners in both states, so no corner waits for the slide to land.
+    expect(slides[0]?.match(/var\(--oct-motion-panel\)/g)).toHaveLength(3);
+    expect(slides[0]).toContain(`--octant-rail-offset var(--oct-motion-panel) ${SPRING}`);
+    expect(slides[0]).toContain(`--octant-stage-gap-left var(--oct-motion-panel) ${SPRING}`);
+    expect(rulesFor(shell, "[data-octant-sidebar-sliding]").join("\n")).not.toContain(
+      "transition-delay",
     );
   });
 });

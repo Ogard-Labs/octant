@@ -62,6 +62,10 @@ vi.mock("./shell/WindowChrome", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./shell/WindowChrome")>();
   return { ...actual, WindowChrome: profiled(actual.WindowChrome, "chrome") };
 });
+vi.mock("./shell/WindowControls", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./shell/WindowControls")>();
+  return { ...actual, WindowControls: profiled(actual.WindowControls, "chrome") };
+});
 vi.mock("./shell/WorkspaceRailLayers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./shell/WorkspaceRailLayers")>();
   return {

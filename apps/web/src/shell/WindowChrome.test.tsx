@@ -4,46 +4,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { WindowChrome } from "./WindowChrome";
-import type { OctantHostBridge } from "./hostBridge";
-
-function hostBridge(): OctantHostBridge {
-  return {
-    clearProviderCredential: vi.fn(),
-    close: vi.fn(),
-    maximizeOrRestore: vi.fn(),
-    minimize: vi.fn(),
-    projectWindowCapability: "C".repeat(43),
-    providerCredentialStatus: vi.fn(async () => "missing" as const),
-    resetBounds: vi.fn(),
-    selectProjectRoot: vi.fn(),
-    setProviderCredential: vi.fn(),
-    addProviderApiKey: vi.fn(),
-    listProviderApiKeys: vi.fn(async () => []),
-    renameProviderApiKey: vi.fn(),
-    replaceProviderApiKey: vi.fn(),
-    removeProviderApiKey: vi.fn(),
-    setActiveProviderApiKey: vi.fn(),
-    moveProviderApiKey: vi.fn(),
-    setSidebarMaterialPreference: vi.fn(),
-    subscribeResolvedMaterial: vi.fn(() => () => undefined),
-  };
-}
-
-it("moves the Nightly identity into the collapsed window's measured leading controls", () => {
-  const { container, rerender, props } = renderChrome({
-    hostBridge: {
-      ...hostBridge(),
-      applicationIdentity: { flavor: "nightly", productName: "Octant Nightly" },
-    },
-    onExpandSidebar: vi.fn(),
-  });
-  const identity = screen.getByLabelText("Octant Nightly");
-  expect(container.querySelector(".window-chrome__leading")).toContainElement(identity);
-  expect(identity.querySelector("button, a, [tabindex]")).toBeNull();
-  const { onExpandSidebar: _expand, ...expanded } = props;
-  rerender(<WindowChrome {...expanded} />);
-  expect(screen.queryByLabelText("Octant Nightly")).not.toBeInTheDocument();
-});
 
 it("offers a slot for the focused pane's tool buttons at its end in a wide window, and none in a narrow one", () => {
   const wide = renderChrome();
@@ -64,7 +24,6 @@ function renderChrome(overrides: Partial<React.ComponentProps<typeof WindowChrom
     dockAvailable: false,
     dockExpanded: false,
     dockLabel: "Right sidebar",
-    hostBridge: hostBridge(),
     isNarrow: false,
     material: "opaque",
     onToggleDock: vi.fn(),
@@ -78,9 +37,10 @@ it("keeps every control of the trailing cluster no-drag on its own box", () => {
   const cluster = container.querySelector(".window-chrome__trailing");
   const buttons = [...(cluster?.querySelectorAll("button") ?? [])];
   expect(buttons.length).toBeGreaterThan(0);
-  // The dock header's drag rectangles come later in the document and would
-  // outrank a no-drag rectangle that only an ancestor supplied.
-  for (const button of buttons) expect(button.closest(".window-no-drag")).not.toBeNull();
+  // The cluster itself is not: its ends, up to the sheet's corner, are empty
+  // runs of the window's top row and move the window.
+  expect(cluster).not.toHaveClass("window-no-drag");
+  for (const button of buttons) expect(button).toHaveClass("window-no-drag");
 });
 
 const rootStyles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8")
@@ -191,35 +151,6 @@ function atRuleBlock(atRule: string, source = styles): string {
 }
 
 describe("WindowChrome", () => {
-  it("offers Back and Forward beside Show sidebar while the sidebar is hidden, off at either end", async () => {
-    const user = userEvent.setup();
-    const history = {
-      canGoBack: true,
-      canGoForward: false,
-      goBack: vi.fn(),
-      goForward: vi.fn(),
-    };
-    renderChrome({ history, onExpandSidebar: vi.fn() });
-
-    await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(history.goBack).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "Forward" })).toBeDisabled();
-  });
-
-  it("keeps creating a thread reachable beside the sidebar recovery control", async () => {
-    const user = userEvent.setup();
-    const onNewThread = vi.fn();
-    renderChrome({
-      onExpandSidebar: vi.fn(),
-      onNewThread,
-    });
-
-    const button = screen.getByRole("button", { name: "New thread" });
-    expect(button).toHaveClass("window-chrome__new-thread");
-    await user.click(button);
-    expect(onNewThread).toHaveBeenCalledOnce();
-  });
-
   it("keeps development authentication out of the working chrome", () => {
     render(
       <WindowChrome
@@ -321,11 +252,13 @@ describe("WindowChrome", () => {
   });
 
   it("keeps compact native chrome geometry and neutral tool controls", () => {
-    // The chrome is the title rail: the same height as the thread tab band
-    // beside it, so its 28px controls and the band's 30px tabs share one
-    // centreline. The earlier 34px row sat its buttons two pixels above them.
-    expect(cssRule(".shell-frame > .window-chrome")).toContain("height: var(--oct-title-rail-h);");
-    expect(cssRule(".shell-frame > .window-chrome")).toContain("top: 0;");
+    // The clusters stand on the sheet's top row: 2px down and one 32px header
+    // tall, so their 28px controls share the headers' centreline (y 18), which
+    // is the Mac window buttons' own.
+    expect(cssRule(".shell-frame > .window-chrome")).toContain("height: var(--oct-pane-header-h);");
+    expect(cssRule(".shell-frame > .window-chrome")).toContain(
+      "top: var(--octant-panel-gap-top, 0px);",
+    );
     expect(cssRule(".shell-frame > .window-chrome")).not.toContain(
       "top: calc(var(--oct-space-2) + 4px);",
     );
@@ -338,7 +271,7 @@ describe("WindowChrome", () => {
     // The hover fill is the design system's neutral soft ink (--oct-fg-soft),
     // the same feedback .shell-icon-button gives, still no accent.
     expect(cssRule(".window-chrome__button:hover")).toContain("background: var(--oct-fg-soft);");
-    // "On" is a control pressed into the band, not the pointed-at wash: a
+    // "On" is a control pressed into the sheet, not the pointed-at wash: a
     // toggle that was on looked like one being hovered.
     // A tool button that is pressed and the dock toggle that is on share the
     // one rule, so the two cannot drift into two looks.
@@ -432,15 +365,14 @@ describe("WindowChrome", () => {
     expect(styles).not.toMatch(/\.project-row__mark\[data-type=/);
   });
 
-  it("keeps sidebar recovery and pane-tab controls aligned to compact hit targets", () => {
-    expect(cssRule(".sidebar__traffic-light-space")).toContain(
-      "flex: 0 0 var(--octant-native-traffic-light-leading-width, 74px);",
-    );
-    expect(cssRule(".sidebar__native-collapse")).toContain("top: 0;");
-    // This used to pin `background: var(--oct-surface-muted)`, a token nothing
-    // defined, so the control has always drawn clear. It stays outlined.
-    expect(cssRule(".window-chrome__new-thread")).toContain("border-color: var(--oct-border);");
-    expect(cssRule(".window-chrome__new-thread")).not.toContain("--oct-surface-muted");
+  it("draws every control in the window row as one ghost button, New thread among them", () => {
+    // New thread stood outlined beside two ghosts while it was the one control
+    // left to a hidden sidebar; it is one of five now, and an outline on one of
+    // them read as a button that was on.
+    expect(styles).not.toContain("window-chrome__new-thread");
+    expect(cssRule(".window-chrome__button")).toContain("border: 1px solid transparent;");
+    expect(cssRule(".window-controls .window-chrome__button")).toContain("color: var(--oct-fg-2);");
+    expect(cssRule(".window-controls .window-chrome__button")).not.toMatch(/background|border/);
     expect(cssRule(".workspace-pane__provider")).toContain("width: 14px;");
   });
 
@@ -555,6 +487,16 @@ describe("WindowChrome", () => {
     expect(projectActions).toContain("opacity: 0;");
   });
 
+  it("says Relink required on its Project's own line, so it never runs into the row under it", () => {
+    // A row is one 32px line. The words stood on a second one under the name and
+    // were drawn 11px into the first thread below the Project.
+    const copy = cssRule(".project-row__copy:has(> small)");
+    expect(copy).toContain("grid-template-columns: minmax(0, max-content) auto;");
+    expect(copy).toContain("align-items: baseline;");
+    // The name is what gives way, not the state.
+    expect(cssRule(".project-row__copy small")).toContain("white-space: nowrap;");
+  });
+
   it("keeps the ground behind the start screen rather than over its cards", () => {
     const surface = readFileSync(resolve(process.cwd(), "src/styles/surface.css"), "utf8");
     const ground =
@@ -573,11 +515,15 @@ describe("WindowChrome", () => {
   it("keeps semantic shell borders and controls restrained", () => {
     expect(cssRule(":root")).toContain("--octant-border: #303030;");
     expect(cssRule(":root")).toContain("--octant-border-strong: #4d4d4d;");
-    expect(cssRule(".sidebar__native-leading")).not.toMatch(/background|border|box-shadow/);
-    expect(cssRule(".sidebar__native-leading")).toContain("padding: 0 var(--oct-space-3);");
-    expect(
-      cssRule(".shell--rail-beside.shell-frame > .sidebar .sidebar__native-leading"),
-    ).toContain("padding-left: max(");
+    // The window's controls stand on the ground over the rail and the list:
+    // the sheet's inset down and one header tall, so they centre where the
+    // sheet's headers do, with nothing drawn round them.
+    const controls = cssRule(".shell-frame > .window-controls");
+    expect(controls).not.toMatch(/background|border|box-shadow/);
+    expect(controls).toContain("top: var(--octant-panel-gap-top, 0px);");
+    expect(controls).toContain("height: var(--oct-pane-header-h);");
+    // The rail and the list start under that row.
+    expect(cssRule(".shell-frame > .sidebar")).toContain("padding: var(--oct-window-row-h) 0 0;");
 
     expect(cssRule(".new-project", 1)).toContain("color: var(--octant-text-primary);");
     expect(cssRule(".new-project", 1)).toContain("background: transparent;");
@@ -587,9 +533,9 @@ describe("WindowChrome", () => {
     expect(cssRule(".new-project--subtle:hover")).toContain("color: var(--octant-text-secondary);");
   });
 
-  it("keeps the pane's title band free of a parked actions button", () => {
-    // A pane's actions moved to right-click over its header. The band is also
-    // the window's drag handle, and a button parked in every pane at all times
+  it("keeps the pane's header free of a parked actions button", () => {
+    // A pane's actions moved to right-click over its header. A top one is
+    // also the window's drag handle, and a button parked in every pane at all times
     // spent that scarce width on actions taken rarely.
     expect(styles).not.toMatch(/\.workspace-pane-actions/);
   });
@@ -736,15 +682,15 @@ describe("WindowChrome", () => {
     expect(cssRule('.workspace-pane[data-active="true"] .workspace-pane__grip')).toContain(
       "background: transparent;",
     );
-    expect(cssRule(".shell--sidebar-collapsed .workspace-pane__header")).toContain(
-      "--pane-header-start: var(--octant-window-chrome-leading-width",
+    // The mark is the pane's header row, and only in a split: as a fill of the
+    // whole pane it covered the sheet under a page that paints none of its own.
+    const activePane = cssRule(
+      'html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[data-active="true"]',
+    ).replace(/\s+/g, " ");
+    expect(activePane).toContain(
+      "background: linear-gradient(var(--octant-control-hover), var(--octant-control-hover)) 0 0 / 100% var(--oct-pane-header-h) no-repeat;",
     );
-    expect(
-      cssRule('html[data-octant-increased-contrast="true"] .workspace-pane[data-active="true"]'),
-    ).toContain("background: var(--octant-control-hover);");
-    expect(
-      cssRule('html[data-octant-increased-contrast="true"] .workspace-pane[data-active="true"]'),
-    ).not.toMatch(/accent|purple/i);
+    expect(activePane).not.toMatch(/accent|purple/i);
     expect(increasedContrastRules()).toContain(".workspace-pane__header");
     expect(increasedContrastRules()).toContain('.workspace-pane[data-active="true"]');
   });
@@ -826,7 +772,7 @@ describe("WindowChrome", () => {
     );
     expect(cssRule(".shell.shell-frame")).toContain("background: var(--octant-window-surface);");
     expect(cssRule(".shell.shell--material-translucent")).toContain(
-      "--octant-window-surface: var(--octant-workspace-translucent);",
+      "--octant-window-surface: var(\n    --octant-workspace-ground-subtle,",
     );
     expect(cssRule(".shell.shell--material-translucent")).toContain(
       "--octant-panel-surface: var(--octant-sheet-veil);",
@@ -851,21 +797,25 @@ describe("WindowChrome", () => {
     expect(cssRule(".shell.shell-frame", 1)).toContain("isolation: isolate;");
   });
 
-  it("lays a veil over the application ground behind a thread, below the title band", () => {
-    const flattened = styles.replace(/\s+/g, " ");
-    // The veil starts under the band, so the frame stays the frame in a thread.
-    expect(flattened).toContain(
-      "transparent var(--oct-title-rail-h), var(--octant-thread-veil) var(--oct-title-rail-h)",
+  it("lays a veil over the application ground behind a thread or a page, its header row included", () => {
+    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    // The header is the sheet's own top row now, so the veil runs from the
+    // sheet's top edge: started under the row it drew the row as a band.
+    const veil =
+      /\{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-sheet-page\)\); ([^}]*)\}/.exec(
+        flattened,
+      )?.[1] ?? "";
+    expect(veil).toContain("background: var(--octant-thread-veil);");
+    // A destination page clips what scrolls under the top row, so its column
+    // lays the veil: on the page itself the clip would take the row out of it.
+    expect(flattened).toMatch(
+      /\.shell--app-backdrop\.shell-frame :is\( \.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\(/,
     );
     // Opaque unless transparency is allowed; then the ground shows faintly.
-    // It takes the sheet's colour, so a thread on a black ground is not a
-    // black hole inside the grey sheet.
+    // It takes the sheet's own colour, so the veil is not a darker slab on it.
     // Under Glass the sheet is clear, so the veil is the window's one coat.
     expect(flattened).toContain(
-      "--octant-thread-veil: var(--octant-veil-surface, var(--octant-sheet-surface));",
-    );
-    expect(flattened).toContain(
-      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-surface)) var(--octant-reading-surface-keep, 94%), transparent );",
+      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 94%), transparent );",
     );
     // The thread's own container stays clear under the veil and under Glass,
     // or it paints a solid slab over both.
@@ -886,7 +836,7 @@ describe("WindowChrome", () => {
     ];
     const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
     const veiled =
-      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer > :is\([^)]*\)) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-sheet-surface\)\);/.exec(
+      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\([^)]*\) \)) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-sheet-page\)\);/.exec(
         flattened,
       )?.[1] ?? "";
     expect(veiled).toContain(
@@ -895,6 +845,24 @@ describe("WindowChrome", () => {
     for (const layer of [...layers, "projects-page-layer"]) {
       expect(veiled, `${layer ?? ""} draws its text on the ground`).toContain(`.${layer ?? ""}`);
     }
+  });
+
+  it("washes a start screen over a ground from the sheet's top edge, so no line crosses it under the top row", () => {
+    // The start screen's own box starts one header row down, under the row the
+    // window's clusters stand in. A wash painted on it began there: in light
+    // over a dark photo the lightness jumped from 196 to 224 at that line.
+    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    const washes = [...flattened.matchAll(/([^{}]*)\{[^{}]*var\(--octant-start-wash\)[^{}]*\}/g)];
+    expect(washes.map((match) => match[1]?.trim())).toEqual([
+      '.shell--app-backdrop.shell-frame .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])',
+    ]);
+    // It keeps its place behind the question, which stands under that row.
+    expect(washes[0]?.[0]).toContain(
+      "440px at 50% calc(var(--octant-start-wash-head, 0px) + 260px)",
+    );
+    expect(flattened).toMatch(
+      /@media \(min-width: 681px\) \{ \.shell--app-backdrop\.shell-frame \{ --octant-start-wash-head: var\(--oct-pane-header-h\); \} \}/,
+    );
   });
 
   it("keeps glass on input surfaces over a ground and washes under window glass, without enclosing agent replies", () => {
@@ -918,6 +886,76 @@ describe("WindowChrome", () => {
     );
     expect(systemStyles).toMatch(
       /\.shell--material-translucent \.turn-user \.bubble \{ background: var\(--octant-card\); backdrop-filter: none;/,
+    );
+  });
+
+  it("draws every thread, start screen, page and tool on the sheet's own colour, with no fill that starts under the top row", () => {
+    // Each painted a page colour of its own below the header row: a thread at
+    // #1a1a1a and a start screen at #151515 under a #1e1e1e row drew the row as
+    // a band, and a page darker than the ground turned the sheet inside out.
+    const railSource = readFileSync(
+      resolve(process.cwd(), "src/shell/WorkspaceRailLayers.tsx"),
+      "utf8",
+    );
+    const layers = [
+      ...new Set([...railSource.matchAll(/className="([a-z-]+-layer)"/g)].map((match) => match[1])),
+    ];
+    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    const cleared =
+      /\.shell-frame > \.workspace-layer :is\(([^)]*)\) \{ background: transparent; \}/.exec(
+        flattened,
+      )?.[1] ?? "";
+    for (const fill of [
+      ...layers,
+      "projects-page-layer",
+      "pr-page",
+      "chat-workspace",
+      "work-thread-workspace",
+      "code-thread-workspace",
+      "draft-thread",
+      "chat-welcome",
+      "work-composer-adapter",
+      "code-composer-adapter",
+      "browser-workspace",
+      "code-delivery-pane",
+      "code-diff-pane",
+    ]) {
+      expect(cleared.trim().split(", "), `${fill ?? ""} paints its own page`).toContain(
+        `.${fill ?? ""}`,
+      );
+    }
+  });
+
+  it("paints nothing over a scrolled page: its header stands over the scroller, under the sheet's top row", () => {
+    // A header pinned inside the scroller hid the rows under it with an opaque
+    // fill, a dark bar across a see-through sheet, 80px tall once it covered
+    // the sheet's top row as well.
+    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    const rule = (selector: string) =>
+      new RegExp(`(?<=\\} )${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(
+        flattened,
+      )?.[1] ?? "";
+    // The page holds still and its body scrolls, so the scroller's own edge
+    // cuts the rows where the header ends.
+    expect(rule(".surface--headed")).toContain("height: 100%;");
+    expect(rule(".surface__body")).toContain("overflow: auto;");
+    expect(rule(".surface__head .surface-header")).toMatch(
+      /position: static;.*animation: none; background-color: transparent;/,
+    );
+    // The header keeps the sheet's top row clear, where the window's clusters
+    // stand, and both columns keep a scroll bar's room so their edges agree.
+    expect(flattened).toContain(
+      ".shell-frame .primary-workspace-layer { --oct-surface-head-pad: calc(var(--oct-pane-header-h) + var(--oct-space-4)); }",
+    );
+    expect(rule(".surface__head")).toContain("padding-top: var(--oct-surface-head-pad);");
+    for (const column of [".surface__head", ".surface__body"]) {
+      expect(rule(column), column).toContain("scrollbar-gutter: stable;");
+    }
+    // Nothing in the window fills a header from the sheet's top edge any more.
+    expect(flattened).not.toContain("--oct-surface-header-top");
+    expect(flattened).not.toContain(".surface-header::before");
+    expect(flattened).not.toMatch(
+      /> :is\( \.inbox-layer,[^{]*\{ clip-path: inset\(var\(--oct-pane-header-h\) 0 0 0\); \}/,
     );
   });
 
@@ -1019,18 +1057,14 @@ describe("WindowChrome", () => {
   });
 
   it("keeps workspace actions quiet without duplicating sidebar identity or the page title", () => {
-    const bridge = hostBridge();
-    const { container } = renderChrome({ hostBridge: bridge });
+    const { container } = renderChrome();
 
-    expect(container.querySelector("[data-traffic-light-safe-space]")).not.toBeInTheDocument();
-    expect(container.querySelector(".window-chrome__leading")).not.toBeInTheDocument();
     expect(container.querySelector(".window-chrome__brand")).not.toBeInTheDocument();
     expect(container.querySelector(".window-chrome__identity")).not.toBeInTheDocument();
     expect(screen.queryByText("Welcome to Code")).not.toBeInTheDocument();
     expect(screen.getByRole("banner")).toHaveAccessibleName(
       "Workspace actions for Welcome to Code",
     );
-    expect(container.querySelector(".window-chrome__trailing")).toHaveClass("window-no-drag");
     expect(cssRule(".shell-frame > .window-chrome")).toContain("pointer-events: none;");
     expect(screen.queryByText("Connected")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
@@ -1043,7 +1077,6 @@ describe("WindowChrome", () => {
     // resets live in Settings, where a destructive action is deliberate.
     expect(screen.queryByRole("button", { name: "Reset layout" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reset window bounds" })).not.toBeInTheDocument();
-    expect(bridge.resetBounds).not.toHaveBeenCalled();
   });
 
   it("uses disclosure keyboard behavior for narrow overflow actions", async () => {
@@ -1096,147 +1129,6 @@ describe("WindowChrome", () => {
     overflow.focus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("button", { name: "Open Right sidebar" })).toHaveFocus();
-  });
-
-  it("keeps the browser sidebar opener clear of native titlebar spacing", async () => {
-    const user = userEvent.setup();
-    const onExpandSidebar = vi.fn();
-    const { container } = renderChrome({ onExpandSidebar });
-
-    const leading = container.querySelector(".window-chrome__leading");
-    const opener = screen.getByRole("button", { name: "Show sidebar" });
-
-    expect(leading).toHaveClass("window-no-drag", "window-chrome__leading--browser");
-    expect(leading).toContainElement(opener);
-    // Native and browser openers are the same 28px rail control now that the
-    // chrome is the full title rail; the browser no longer needs its own size.
-    expect(cssRule(".window-chrome__leading .window-chrome__button")).toContain(
-      "width: var(--oct-rail-button-h);",
-    );
-    expect(leading?.querySelector(".window-chrome__traffic-light-space")).not.toBeInTheDocument();
-    await user.click(opener);
-    expect(onExpandSidebar).toHaveBeenCalledOnce();
-  });
-
-  it("reserves traffic-light space for the native sidebar opener", () => {
-    const { container } = renderChrome({ nativeTitlebarInset: true, onExpandSidebar: vi.fn() });
-
-    const leading = container.querySelector(".window-chrome__leading");
-    expect(leading).not.toHaveClass("window-chrome__leading--browser");
-    expect(leading?.querySelector(".window-chrome__traffic-light-space")).toBeInTheDocument();
-    expect(cssRule(".window-chrome__traffic-light-space")).toContain(
-      "flex: 0 0 var(--octant-native-traffic-light-leading-width, 74px);",
-    );
-  });
-
-  it("reserves the leading band for the controls that replace a collapsed sidebar", () => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        disconnect() {}
-      },
-    );
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const width = this.classList.contains("window-chrome__leading") ? 148 : 0;
-        return {
-          width,
-          height: 0,
-          top: 0,
-          left: 0,
-          right: width,
-          bottom: 0,
-          x: 0,
-          y: 0,
-        } as DOMRect;
-      },
-    );
-
-    const surface = document.createElement("div");
-    surface.className = "shell-frame";
-    document.body.appendChild(surface);
-    const { unmount } = render(
-      <WindowChrome
-        activeSurface="Welcome to Code"
-        dockAvailable={false}
-        dockExpanded={false}
-        dockLabel="Right sidebar"
-        isNarrow={false}
-        material="opaque"
-        onExpandSidebar={vi.fn()}
-        onToggleDock={vi.fn()}
-      />,
-      { container: surface.appendChild(document.createElement("div")) },
-    );
-
-    // Measured, not assumed: a constant narrower than the traffic lights plus
-    // Show sidebar plus New thread drew the pane tab over them.
-    expect(surface.style.getPropertyValue("--octant-window-chrome-leading-width")).toBe("148px");
-
-    unmount();
-    surface.remove();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
-  it("measures the leading band when a collapsing sidebar first renders it", () => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        disconnect() {}
-      },
-    );
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const width = this.classList.contains("window-chrome__leading") ? 148 : 0;
-        return {
-          width,
-          height: 0,
-          top: 0,
-          left: 0,
-          right: width,
-          bottom: 0,
-          x: 0,
-          y: 0,
-        } as DOMRect;
-      },
-    );
-
-    const surface = document.createElement("div");
-    surface.className = "shell-frame";
-    document.body.appendChild(surface);
-    const container = surface.appendChild(document.createElement("div"));
-    const chrome = (onExpandSidebar?: () => void) => (
-      <WindowChrome
-        activeSurface="Welcome to Code"
-        dockAvailable={false}
-        dockExpanded={false}
-        dockLabel="Right sidebar"
-        isNarrow={false}
-        material="opaque"
-        {...(onExpandSidebar === undefined ? {} : { onExpandSidebar })}
-        onToggleDock={vi.fn()}
-      />
-    );
-
-    // The cluster does not exist until the sidebar collapses, so the measurement
-    // has to start when it mounts rather than when the chrome first renders.
-    const { rerender, unmount } = render(chrome(), { container });
-    expect(surface.style.getPropertyValue("--octant-window-chrome-leading-width")).toBe("");
-
-    rerender(chrome(vi.fn()));
-    expect(surface.style.getPropertyValue("--octant-window-chrome-leading-width")).toBe("148px");
-
-    // Expanding the sidebar takes the cluster away; the reserve goes with it.
-    rerender(chrome());
-    expect(surface.style.getPropertyValue("--octant-window-chrome-leading-width")).toBe("");
-
-    unmount();
-    surface.remove();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
 
   it("drops the reserve on unmount even where ResizeObserver is unavailable", () => {
@@ -1309,18 +1201,18 @@ describe("WindowChrome", () => {
     );
   });
 
-  it("keeps the leading split title clear of native controls when navigation is collapsed", () => {
-    const nativeCollapsed = cssRule(
-      'html[data-octant-native-host="true"] .shell--sidebar-collapsed .workspace-pane__header',
+  it("keeps the first pane's title clear of the window's controls and no other pane's", () => {
+    // Only the pane at the sheet's top-left shares its row with them: the
+    // second pane of a split, beside or under it, keeps nothing.
+    expect(cssRule(".workspace-pane__header")).toMatch(
+      /--pane-header-start:\s*calc\(\s*var\(--octant-window-controls-reach, 0px\) \+ var\(--pane-header-inset\)\s*\);/,
     );
-    expect(nativeCollapsed).toContain(
-      "--pane-header-start: var(--octant-window-chrome-leading-width",
+    expect(cssRule(".workspace-split > :last-child")).toContain(
+      "--octant-window-controls-reach: 0px;",
     );
-    expect(
-      cssRule(
-        '.shell--sidebar-collapsed .workspace-split[data-orientation="horizontal"] > :last-child .workspace-pane__header',
-      ),
-    ).toContain("--pane-header-start: var(--oct-space-3)");
+    // One reading for both hosts and both header kinds, so a host cannot keep
+    // a start of its own for a hidden sidebar.
+    expect(styles).not.toMatch(/shell--sidebar-collapsed[^{]*\.workspace-pane__header/);
   });
 
   it("keeps the window controls above the pane header rather than tied with it", () => {
@@ -1328,13 +1220,18 @@ describe("WindowChrome", () => {
     const nativeHeader = atRuleBlock(
       'html[data-octant-native-host="true"] .workspace-pane__header',
     );
-    const chromeLayer = Number(/z-index:\s*(\d+)/.exec(chrome)?.[1] ?? "0");
-    const headerLayer = Number(/z-index:\s*(\d+)/.exec(nativeHeader)?.[1] ?? "0");
+    const controls = cssRule(".shell-frame > .window-controls");
+    const layer = (rule: string) => Number(/z-index:\s*(\d+)/.exec(rule)?.[1] ?? "0");
+    const chromeLayer = layer(chrome);
+    const headerLayer = layer(nativeHeader);
     // Equal layers left the winner to document order, and the header — rendered
-    // after the chrome — covered every control in the title band. The native
+    // after the chrome — covered every control in the sheet's top row. The native
     // header takes the higher of the two ranks, so the chrome's single rank has
     // to clear that one.
     expect(chromeLayer).toBeGreaterThan(headerLayer);
+    // The controls at the window's corner come first in the document, so they
+    // also have to clear the chrome, which paints a row of its own at phone width.
+    expect(layer(controls)).toBeGreaterThan(chromeLayer);
   });
 
   it("hides native pane tabs while a reader rail replaces the workspace", () => {
@@ -1378,7 +1275,7 @@ describe("WindowChrome", () => {
     expect(covered).toEqual(expect.arrayContaining(railClasses));
   });
 
-  it("leaves native dragging to the shell's band layer so pointer controls have no nested drag region", () => {
+  it("leaves native dragging to the shell's window-row layer so pointer controls have no nested drag region", () => {
     const { container } = render(
       <WindowChrome
         activeSurface="Welcome to Code"
@@ -1401,7 +1298,6 @@ describe("WindowChrome", () => {
     );
     expect(cssRule(".window-chrome__drag-space")).toContain("pointer-events: none;");
     expect(container.querySelectorAll(".window-drag-region")).toHaveLength(0);
-    expect(container.querySelector(".window-chrome__trailing")).toHaveClass("window-no-drag");
     expect(screen.queryByRole("button", { name: "Minimize window" })).not.toBeInTheDocument();
   });
 });

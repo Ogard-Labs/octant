@@ -557,13 +557,24 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
    and inert, keeps its focus target and returns exactly as it was, and a
    screen reader loses nothing. A menu or popover is not modal and keeps the
    dense float; reduced transparency and increased contrast keep the opaque
-   float and need neither. */
+   float and need neither.
+   Navigator's panel is a sheet of its own, and what is softened is what it
+   holds: its fill and its outline stay, as the stage's do, where a blur on the
+   panel itself took the outline away beside the stage's. Left out of the rule,
+   its conversation stood sharp behind the modal (2026-12-03). */
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]):is(
     :has(.octant-sheet__popup[data-open]),
     [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
   )
   .shell-frame
-  > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
+  :is(
+    .window-controls,
+    .sidebar-rail,
+    .sidebar,
+    .window-chrome,
+    .workspace-layer,
+    .navigator-panel
+  ) {
   opacity: 0.92;
   filter: blur(5px);
 }
@@ -577,7 +588,14 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
     )
     .shell-frame
-    > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
+    :is(
+      .window-controls,
+      .sidebar-rail,
+      .sidebar,
+      .window-chrome,
+      .workspace-layer,
+      .navigator-panel
+    ) {
     opacity: 1;
     filter: none;
   }
@@ -594,7 +612,14 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       [data-octant-reduced-motion="true"]
     ):is([data-octant-native-host="true"], :has(.octant-sheet__popup))
     .shell-frame
-    > :is(.sidebar-rail, .sidebar, .window-chrome, .workspace-layer) {
+    :is(
+      .window-controls,
+      .sidebar-rail,
+      .sidebar,
+      .window-chrome,
+      .workspace-layer,
+      .navigator-panel
+    ) {
     transition:
       opacity var(--oct-motion-fast) var(--oct-ease-motion),
       filter var(--oct-motion-fast) var(--oct-ease-motion);
@@ -1117,16 +1142,6 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 .turn-agent > .turn-action-menu > .turn-header[data-outcome="completed"] {
   order: 1;
   margin: var(--oct-space-2) 0 0;
-}
-
-.turn-header[data-outcome="completed"] .turn-header__time {
-  margin-inline-start: 0;
-}
-
-.turn-header__time {
-  margin-inline-start: auto;
-  flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
 }
 
 /* The reason is a sentence to read, in the primary ink a reply is read in:

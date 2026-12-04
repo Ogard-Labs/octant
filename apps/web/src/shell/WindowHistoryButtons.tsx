@@ -3,10 +3,10 @@ import { IconButton } from "./IconButton";
 import type { WindowHistory } from "./windowHistory";
 
 /**
- * Back and forward through the pages and tabs this window opened. They sit in
- * the title band beside the sidebar control, where a Mac window keeps its
- * navigation, and stay in place (disabled) at either end so the band does not
- * shift as history grows.
+ * Back and forward through the pages and tabs this window opened. They stand
+ * beside the sidebar control at the window's corner, where a Mac window keeps
+ * its navigation, and stay in place (disabled) at either end so nothing shifts
+ * as history grows.
  */
 export function WindowHistoryButtons(props: {
   readonly history: WindowHistory;

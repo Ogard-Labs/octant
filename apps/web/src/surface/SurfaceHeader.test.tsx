@@ -19,8 +19,8 @@ describe("Surface", () => {
   it("names every reader route with one landmark, one title, and one way back", () => {
     const onBack = vi.fn();
     render(
-      <Surface ariaLabel="Inbox">
-        <SurfaceHeader onBack={onBack} title="Inbox" />
+      <Surface ariaLabel="Inbox" header={<SurfaceHeader onBack={onBack} title="Inbox" />}>
+        {null}
       </Surface>,
     );
 
@@ -28,6 +28,27 @@ describe("Surface", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Inbox" })).toHaveClass("oct-page-title");
     screen.getByRole("button", { name: "Back to workspace" }).click();
     expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a page's header out of what scrolls, so rows are cut where it ends", () => {
+    const { container } = render(
+      <Surface ariaLabel="Inbox" header={<SurfaceHeader onBack={vi.fn()} title="Inbox" />}>
+        <ul className="surface-list">
+          <li>Fix composer focus after send</li>
+        </ul>
+      </Surface>,
+    );
+
+    const page = screen.getByRole("region", { name: "Inbox" });
+    const heading = screen.getByRole("heading", { level: 1, name: "Inbox" });
+    const scrolled = container.querySelector(".surface__body");
+    // The header is still the page's own, and comes before what scrolls.
+    expect(page).toContainElement(heading);
+    expect(scrolled).not.toContainElement(heading);
+    expect(scrolled).toContainElement(screen.getByText("Fix composer focus after send"));
+    expect(heading.compareDocumentPosition(scrolled as Element)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("opens on one toolbar row: Back leads, then the title, and actions take the trailing edge", () => {
@@ -64,8 +85,8 @@ describe("Surface", () => {
 
   it("can use navigation as the surface landmark", () => {
     render(
-      <Surface ariaLabel="Projects" landmark="nav">
-        <SurfaceHeader title="Projects" />
+      <Surface ariaLabel="Projects" header={<SurfaceHeader title="Projects" />} landmark="nav">
+        {null}
       </Surface>,
     );
 
