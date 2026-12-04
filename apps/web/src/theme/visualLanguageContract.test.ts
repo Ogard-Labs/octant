@@ -158,7 +158,6 @@ describe("the public-block visual language", () => {
 
   it("gives the controls at the sheet's corner one shape and no accent on a pressed divider", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
-    const dock = readFileSync(join(webRoot, "styles/dock.css"), "utf8");
     // A label, a chip with a chevron, and a square icon sat side by side as
     // three shapes at 24px and 28px: they are the 28px rail button's shape.
     expect(shell).toMatch(
