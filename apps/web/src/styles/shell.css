@@ -127,7 +127,8 @@
 html[data-octant-theme-mode="light"] .shell {
   /* In light the sidebar colour is a hair off the sheet's white, and the sheet
      needs a ground it can be lighter than: 3% of the ink stands 1.1:1 under
-     the sheet, and keeps muted text over 4.5:1 in every built-in theme. */
+     the sheet. The meta ink of every built-in theme is set to hold 4.5:1 on
+     this ground, not on the sidebar colour alone (presets.test.ts). */
   --octant-ground-opaque: color-mix(
     in srgb,
     var(--octant-sidebar-opaque) 97%,
@@ -1370,7 +1371,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar-tile__label {
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.2;
 }
 
@@ -1466,7 +1467,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: 1 1 auto;
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 :root[data-octant-style][data-octant-theme-mode] .sidebar-tiles--rows .sidebar-tile__count {
@@ -1757,7 +1758,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   }
 }
 
+/* A lit row's wash darkens (in light) or lifts (in dark) what its time and
+   details sit on: meta read 3.71:1 on the selected row in light and 4.11:1 in
+   dark, so a pointed-at or selected row reads meta a step up. */
 .sidebar-navigation__thread:hover {
+  --oct-meta: var(--octant-text-secondary);
   color: var(--oct-fg);
   background: var(--oct-wash-hover);
 }
@@ -1776,6 +1781,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    the selection role carries the theme's hue, and on a tinted preset (Onyx)
    the open row read as a green slab, louder than anything else in the list. */
 .sidebar-navigation__thread[aria-current="page"] {
+  --oct-meta: var(--octant-text-secondary);
   color: var(--oct-fg);
   background: var(--oct-wash-selected);
 }

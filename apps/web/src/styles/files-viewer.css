@@ -164,7 +164,7 @@
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   text-align: left;
 }
 

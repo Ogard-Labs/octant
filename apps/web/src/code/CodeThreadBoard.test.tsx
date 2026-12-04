@@ -946,7 +946,7 @@ describe("CodeThreadBoard", () => {
       /\.board-col\s*\{[^}]*padding:\s*var\(--oct-space-2\)[^}]*border:\s*1px solid var\(--oct-border-soft\)[^}]*border-radius:\s*var\(--oct-radius-md\)[^}]*background:\s*var\(--board-well\)/s,
     );
     expect(octantCss).toMatch(
-      /--board-well:\s*color-mix\(in oklab, var\(--octant-text-primary\) 3%, var\(--octant-workspace\)\)/,
+      /--board-well:\s*color-mix\(in oklab, var\(--octant-text-strong\) 3%, var\(--octant-workspace\)\)/,
     );
     // The head wears the well's paint so a sticky head is never a patch.
     expect(octantCss).toMatch(/\.board-col-head\s*\{[^}]*background:\s*var\(--board-well\)/s);

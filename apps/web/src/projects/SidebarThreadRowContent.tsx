@@ -249,18 +249,26 @@ export function SidebarThreadRowContent(props: {
 
   // A layout's time-and-status field can name the state itself, with its mark.
   // Otherwise the state is a word at the end of the second line, and the field
-  // draws the time alone.
-  const renderLabelledState = (): ReactNode =>
-    props.state === undefined ? null : (
+  // draws the time alone. Ready counts nothing of its own, so the field names it
+  // with the row's age ("Ready 12m"), as Working names its run ("Working 4m");
+  // without it the field dropped the time a finished turn had shown.
+  const renderLabelledState = (): ReactNode => {
+    if (props.state === undefined) return null;
+    const labelled =
+      props.state.status === "unread" && props.age !== undefined
+        ? `${props.state.text} ${props.age.label}`
+        : props.state.text;
+    return (
       <span
         className="sidebar-navigation__thread-state"
         data-activity={props.state.status}
-        title={props.state.text}
+        title={labelled}
       >
         {stateGlyph}
-        <span>{props.state.text}</span>
+        <span>{labelled}</span>
       </span>
     );
+  };
 
   const whenNode =
     props.age === undefined ? null : (

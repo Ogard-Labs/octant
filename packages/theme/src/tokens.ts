@@ -188,13 +188,15 @@ const BASE_THEME_TOKEN_ROLES: ReadonlyArray<ThemeTokenRoleDefinition> = [
   {
     // Muted carries the 12px meta layer (timestamps, counts, identifiers), so
     // it is held to normal-text contrast on the sheet and on the sidebar's
-    // ground, the two surfaces a meta line is read on.
+    // ground, the two surfaces a meta line is read on. The ground is the one
+    // the shell mixes (3% of the strong ink over the sidebar colour in light),
+    // where #737377 read 4.26:1 although it cleared the sidebar colour alone.
     id: "text-muted",
     displayName: "Muted text",
     category: "text",
     contrastTarget: "workspace",
     contrastLevel: "normal-text",
-    defaultLight: "#737377",
+    defaultLight: "#6e6e72",
     defaultDark: "#858587",
   },
   {

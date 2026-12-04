@@ -417,6 +417,15 @@ describe("WindowChrome", () => {
     );
     expect(selectedTitle).toContain("color: var(--oct-fg-strong);");
     expect(selectedTitle).toContain("font-weight: var(--oct-weight-medium);");
+    // A pointed-at or selected row lays a wash under its time and details,
+    // where meta read under 4.5:1 (3.71:1 on the selected row in light), so
+    // there meta reads a step up.
+    for (const lit of [
+      ".sidebar-navigation__thread:hover",
+      '.sidebar-navigation__thread[aria-current="page"]',
+    ]) {
+      expect(cssRule(lit), lit).toContain("--oct-meta: var(--octant-text-secondary);");
+    }
     // The provider's mark sits small at the end of the row's quiet line.
     expect(cssRule(".sidebar-navigation__thread-provider")).toContain("opacity: 0.78;");
     expect(cssRule(".sidebar-navigation__thread-provider")).toContain("margin-inline-start: auto;");

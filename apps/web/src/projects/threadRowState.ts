@@ -91,8 +91,8 @@ function spokenAge(age: string): string {
  * The time that ends a row's title line: what the state counts (how long it
  * has run, waited or has left), or the row's plain age when it has no state or
  * is only ready to read. A snooze that ended has none. Hiding the time hides
- * the state's too, so only the plain age, which is a snooze's wake time then,
- * is left.
+ * the state's too; a row with no state (or one only ready to read) keeps its
+ * plain age, which is then only a snooze's wake time.
  */
 export function threadRowTime(
   state: SidebarThreadRowState | undefined,

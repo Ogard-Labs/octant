@@ -147,7 +147,7 @@ fourth.
 | Strong text            | `--octant-text-strong`       | `#dcdcde` | `#1f1f21` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
 | Primary text           | `--octant-text-primary`      | `#b8b8ba` | `#4a4a4e` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
 | Secondary text         | `--octant-text-secondary`    | `#9c9c9f` | `#646468` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
-| Muted text             | `--octant-text-muted`        | `#858587` | `#737377` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
+| Muted text             | `--octant-text-muted`        | `#858587` | `#6e6e72` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
 | Faint text             | `--octant-text-faint`        | `#666668` | `#a0a0a4` | Placeholders and disabled text; no contrast contract                                                                                                                |
 | Accent                 | `--octant-accent`            | `#5b9cf5` | `#1f5fc7` | One primary action or active mark                                                                                                                                   |
 | Accent text            | `--octant-accent-text`       | `#5b9cf5` | `#1f5fc7` | Accent as text, held to 4.5:1                                                                                                                                       |
@@ -168,7 +168,8 @@ _Why the five steps._ The measured window drew its text in `#f5f5f7`, 96% white
 over the sheet, on two thirds of all characters, every sidebar title included
 at weight 500, with secondary and muted only nine points apart (maintainer
 decision, 2026-12-04, from two drawn levels: Quiet). The steps are about 86, 70,
-56, 46 and 32% of the ink over the sheet; weight 500 belongs to strong alone,
+56, 46 and 32% of the ink over the sheet; among text, weight 500 belongs to strong
+(and a sidebar row's state word),
 and meta keeps 4.5:1 on the sheet and on the sidebar's ground, while faint
 carries none. Increased contrast keeps its own high-contrast inks (strong takes
 the primary one, faint the muted one). Every built-in preset carries all five,
@@ -664,9 +665,10 @@ under the fill).
 BlinkMacSystemFont, 'Segoe UI', sans-serif`, SF Pro on a Mac), smoothed
 (`-webkit-font-smoothing: antialiased`, `-moz-osx-font-smoothing: grayscale`)
 at the plain weights: reading text, names and labels are 400, a heading 600 and
-weight 500 belongs to the strong ink alone (a thread's title in its pane's header,
-the selected row's title; maintainer decision, 2026-12-04), with one exception: a
-sidebar row's state word, in its state's colour (maintainer decision, 2026-12-04); the large title keeps 700, and the body's own weight, which a person can
+among text, weight 500 belongs to the strong ink (a thread's title in its pane's
+header, the selected row's title; maintainer decision, 2026-12-04) and to a
+sidebar row's state word in its state's colour, while a control keeps the medium
+weight for its label (Weights, below); the large title keeps 700, and the body's own weight, which a person can
 set, is drawn as set. No rule lifts a weight under smoothing. _Why:_ smoothing
 thins a stroke, and from 2026-11-15 each weight was lifted with it (to 450, 520
 and 620), because smoothed plain weights read weak at the 13px default of the
@@ -773,8 +775,10 @@ interface size.
   who chose a smaller interface gets the smallest steps under it (11px at 13,
   10px at 12). Feature CSS reads a token and never computes or rounds a step
   of its own.
-- **Weights**: `--oct-weight-regular` (reading), `--oct-weight-medium`
-  (labels, controls, menu options, names in navigation and list rows),
+- **Weights**: `--oct-weight-regular` (reading; since 2026-12-04 also names in
+  navigation and list rows, row labels and menu options), `--oct-weight-medium`
+  (a control's label, the strong ink's titles and the selected row, a sidebar
+  row's state word),
   `--oct-weight-strong` (section labels, card titles, page and dialog titles):
   400, 500 and 600 whether Smooth text is on or off, which are the weights the
   type table names. 700 `--oct-weight-title` (the large title only). The
@@ -1438,7 +1442,8 @@ the rows are 26, 42 and 58px. A row's top and the gap to the next stay on the
 4px grid; its height need not. A group heading stands 12px clear
 of the rows above it. The open thread takes
 `--oct-wash-selected` (7%) and its title the strong ink at 500; a pointed-at row
-takes `--oct-wash-hover` (3.5%). No bar marks a row: a thread open in another
+takes `--oct-wash-hover` (3.5%); on either, the row's time and details read in
+the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
 A status group's heading ("Idle 6", "Working 7") is 13px in the secondary ink with

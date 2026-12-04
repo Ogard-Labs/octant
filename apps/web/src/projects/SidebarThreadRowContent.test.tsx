@@ -504,6 +504,30 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(iconOnlyPr.textContent).toBe("");
   });
 
+  it("keeps a finished turn's time beside Ready where a layout names the state", () => {
+    render(
+      <SidebarThreadRowContent
+        age={{ label: "12m" }}
+        layout={{
+          lines: {
+            top: [
+              { kind: "field", field: "title", display: "one-line" },
+              { kind: "spacer" },
+              { kind: "field", field: "time-and-status", display: "with-label" },
+            ],
+            middle: [],
+            bottom: [],
+          },
+          rowHeight: "fit",
+        }}
+        state={ready}
+        title="Tidy the release notes"
+      />,
+    );
+
+    expect(screen.getByText("Ready 12m")).toBeInTheDocument();
+  });
+
   it("keeps the state's word and a snooze's wake time visible when live-step and time-and-status are hidden", () => {
     const compactNoTimeLayout = {
       lines: {

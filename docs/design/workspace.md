@@ -1322,7 +1322,7 @@ for a local checkout that notice offers **Open in default app** through the
 existing desktop file-open bridge (without requiring a configured external code
 editor), while a paired browser or remote session keeps the plain notice with no
 desktop-open button. Tree rows are 28px, 13px
-text at weight 500 in the primary ink, with 12px of indent per level. A folder is
+text at weight 400 in the reading ink, with 12px of indent per level. A folder is
 a 12px muted chevron (rotated when open) and its name, with no folder icon; a
 file is a 16px glyph by type (code, document, image, file) and its name.
 Dotfolders, dotfiles and ignored folders (`node_modules`, `dist` and the like)

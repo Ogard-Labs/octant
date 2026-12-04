@@ -27,7 +27,7 @@
   --oct-fg: light-dark(#4a4a4e, #b8b8ba);
   --oct-fg-2: color-mix(in oklab, var(--oct-fg) 90%, transparent);
   --oct-muted: light-dark(#646468, #9c9c9f);
-  --oct-meta: light-dark(#737377, #858587);
+  --oct-meta: light-dark(#6e6e72, #858587);
   --oct-border: light-dark(#e0e0de, #303030);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active

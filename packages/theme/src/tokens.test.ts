@@ -231,7 +231,7 @@ describe("theme semantic token catalog", () => {
       "text-strong": "#1f1f21",
       "text-primary": "#4a4a4e",
       "text-secondary": "#646468",
-      "text-muted": "#737377",
+      "text-muted": "#6e6e72",
       "text-faint": "#a0a0a4",
     });
   });
