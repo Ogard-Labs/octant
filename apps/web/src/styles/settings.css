@@ -19,7 +19,7 @@
   --oct-settings-control-height: 28px;
   /* A group card is the page with a 2% wash of ink over it and one hairline,
      so it reads as a quiet region of the page, not a raised object. */
-  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-primary) 2%, transparent);
+  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
   --oct-settings-tile-fill: color-mix(in oklab, var(--oct-fg) 8%, transparent);
   --oct-settings-row-inset: 16px;
 }
@@ -86,7 +86,7 @@
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent
   .settings-view {
-  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-primary) 2%, transparent);
+  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
 }
 
 .settings-view__sidebar-titlebar,
@@ -1053,9 +1053,9 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
 .settings-search-results__option[aria-selected="true"],
 .settings-search-results__option:hover {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 .settings-search-results__option:active:not(:has(:is(button, a, [role="button"]):active)) {
@@ -3514,7 +3514,7 @@ html[data-octant-increased-contrast="true"]
    the Settings view: there the rows lost their inset and the card its
    corners. */
 .first-run {
-  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-primary) 2%, transparent);
+  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
   --oct-settings-row-inset: 16px;
 }
 
@@ -4398,7 +4398,7 @@ html[data-octant-increased-contrast="true"]
   height: 100%;
   grid-template-columns: 232px minmax(0, 1fr);
   background: transparent;
-  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-primary) 2%, transparent);
+  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
   --oct-settings-gutter: var(--oct-space-8);
 }
 
@@ -4604,9 +4604,9 @@ html[data-octant-increased-contrast="true"]
 
 /* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
 .octant-number-field:focus-within {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 

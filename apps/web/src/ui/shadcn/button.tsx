@@ -25,10 +25,11 @@ const buttonVariants = cva(
         // A button is flat: a fill (or, for outline, a hairline), no bevel,
         // gradient or shadow. Pointing at it or pressing it changes its fill.
         default: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
-        // The primary text colour as a fill, with the page colour on it: the
+        // The strong text colour as a fill, with the page colour on it: the
         // one action a surface is for, where the accent would compete with
         // the content beside it (a composer's send, next to the prompt).
-        solid: "bg-foreground text-background hover:bg-foreground/85 active:bg-foreground/75",
+        solid:
+          "bg-(--oct-fg-strong) text-background hover:bg-(--oct-fg-strong)/85 active:bg-(--oct-fg-strong)/75",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/25",
         outline:

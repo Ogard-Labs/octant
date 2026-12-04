@@ -3019,6 +3019,7 @@ function renderNonCodeTab(
       <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
         {projectDestinations(project, "overview", props)}
         <ProjectOverview
+          offersPaneActions={paneIsActive(props, paneId)}
           {...(props.onOpenSandboxRestrictionsSettings === undefined
             ? {}
             : {

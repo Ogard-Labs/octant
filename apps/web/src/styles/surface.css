@@ -40,7 +40,7 @@
 
 .oct-title {
   margin: 0;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-title);
   font-weight: var(--oct-weight-title);
@@ -63,7 +63,7 @@
 .oct-page-title {
   margin: 0;
   overflow: hidden;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-2xl);
   font-weight: var(--oct-weight-strong);
@@ -85,15 +85,15 @@
 }
 
 /* A name in navigation: a thread's title in the sidebar and its pane's header,
-   the account's name, a Settings page. The interface size at medium weight
-   reads as a firm list beside its quieter meta; the selected row is told by
-   its fill, not its weight. */
+   the account's name, a Settings page. Regular weight in the reading ink: the
+   medium weight and the strong ink belong to the one name that is the point
+   (the selected row, a pane's title), so a list of names stays quiet. */
 .oct-nav-name {
   margin: 0;
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome);
 }
 
@@ -101,7 +101,7 @@
    case, not a heading. Headings inside content stay Section labels. */
 .oct-nav-group {
   margin: 0;
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
@@ -131,7 +131,7 @@
 /* Every pick-list's option: menu, context menu, select, combobox. */
 .oct-menu-option {
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome);
 }
 
@@ -147,15 +147,15 @@
    already reads 4.59:1 there in dark. */
 .oct-menu-option[data-highlighted],
 [data-slot="listbox-option"]:is(:hover, [data-active="true"]) {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
 }
 
 .oct-row-label {
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome);
 }
 
@@ -972,25 +972,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --octant-panel-surface: color-mix(
     in srgb,
     var(--octant-workspace) 98%,
-    var(--octant-text-primary)
-  );
-  --octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));
-}
-
-/* The Environment section beside a thread is the thread's own surface
-   continued, not a tool, so under a ground that runs behind everything it lets
-   the ground through as faintly as the sidebar does: the pane colour at the
-   sidebar's keep, which is whole under reduced transparency and increased
-   contrast (v7, maintainer decision 2026-11-28). It is set on the section
-   itself and its fill declared again there: set on the dock, it reached the
-   tool tiles beside it through the dock's own pane fill. Tool tiles stay
-   solid. */
-.shell--app-backdrop.shell-frame .right-utility-dock[data-dock-environment="true"] .dock-env-strip {
-  --octant-panel-surface: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--octant-workspace) 98%, var(--octant-text-primary))
-      var(--octant-sidebar-keep),
-    transparent
+    var(--octant-text-strong)
   );
   --octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));
 }

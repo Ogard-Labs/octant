@@ -14,7 +14,7 @@ import {
 import type { ReactNode } from "react";
 import { AgentsCenter } from "../agents/AgentsCenter";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
-import { ENVIRONMENT_STRIP_WIDTH } from "../shell/rightUtilityDockModel";
+import { FloatingEnvironment } from "../shell/FloatingEnvironment";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
 import { usePrefersReducedMotion } from "../shell/useShellPresentation";
@@ -483,7 +483,7 @@ function Column(props: {
           </main>
         </div>
         {props.ground.environment === true ? (
-          <EnvironmentStrip>{props.environment}</EnvironmentStrip>
+          <FloatingEnvironment onClose={noop}>{props.environment}</FloatingEnvironment>
         ) : null}
       </>
     );
@@ -527,31 +527,6 @@ function Column(props: {
   );
 }
 
-/** The Environment section open beside a thread, as the dock lays it out. */
-function EnvironmentStrip(props: { readonly children: ReactNode }) {
-  return (
-    <aside
-      aria-label="Right Utility Dock"
-      className="right-utility-dock"
-      data-dock-environment="true"
-    >
-      <div
-        className="right-utility-dock__surface right-utility-dock__surface--strip"
-        data-dock-lead="tiles"
-        data-dock-surface="environment"
-      >
-        <section
-          aria-label="Environment"
-          className="dock-env-strip"
-          style={{ width: ENVIRONMENT_STRIP_WIDTH }}
-        >
-          <div className="right-utility-dock__tool dock-env-strip__body">{props.children}</div>
-        </section>
-      </div>
-    </aside>
-  );
-}
-
 function GroundScene(props: {
   readonly ground: Ground;
   readonly start: ReactNode;
@@ -574,10 +549,7 @@ function GroundScene(props: {
           : {})}
         {...(shown && !behindEverything ? { welcomeGround: backdrop("welcome") } : {})}
         chrome={<header className="window-chrome" />}
-        contextSidebarWidth={props.ground.environment === true ? ENVIRONMENT_STRIP_WIDTH : 360}
-        {...(props.ground.environment === true
-          ? { dockEnvironmentWidth: ENVIRONMENT_STRIP_WIDTH }
-          : {})}
+        contextSidebarWidth={360}
         material={glass ? "translucent" : "opaque"}
         onCommitSidebarWidth={noop}
         onPreviewSidebarWidth={noop}
@@ -585,7 +557,7 @@ function GroundScene(props: {
         sidebarResizable={false}
         sidebarVibrancyMode={accessibleTheme(props.ground).sidebarBackground.vibrancyMode}
         sidebarWidth={280}
-        wideContextOpen={props.ground.environment === true}
+        wideContextOpen={false}
         windowControls={<WindowControls {...SHELL_WINDOW_CONTROLS} />}
         workspace={
           <Column

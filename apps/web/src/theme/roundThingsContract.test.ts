@@ -101,7 +101,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".code-project-views__color-dot",
   ".code-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
-  ".sidebar-navigation__thread-unread-dot",
   ".thread-reference-dot",
   ".project-overview[data-project-type] .project-overview__availability-dot",
   ".code-project-thread__status-dot",

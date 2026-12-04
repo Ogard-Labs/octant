@@ -14,41 +14,41 @@
   color-scheme: dark;
   /* ── Surfaces: the page, cards, floating surfaces, controls and the chosen row ── */
   --oct-bg: var(--octant-workspace);
-  --oct-fg-soft: color-mix(in oklab, var(--octant-text-primary) 7%, transparent);
+  --oct-fg-soft: color-mix(in oklab, var(--octant-text-strong) 7%, transparent);
   --oct-fill-1: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(14% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(14% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-2: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(8% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(8% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-3: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(6% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(6% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-4: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(4% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(4% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-selection: var(--octant-selection);
   --oct-surface: var(--octant-card);
   --oct-surface-warm: var(--octant-control);
   --octant-app-background: #151515;
-  --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-primary));
+  --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-strong));
   --octant-chrome: #151515;
   --octant-control: #2b2b2b;
   --octant-control-hover: #333333;
   --octant-control-pressed: #3b3b3b;
-  --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-primary));
-  --octant-float-control: color-mix(in oklab, var(--octant-float) 94%, var(--octant-text-primary));
-  --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-primary));
-  --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-primary));
-  --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-primary));
+  --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-strong));
+  --octant-float-control: color-mix(in oklab, var(--octant-float) 94%, var(--octant-text-strong));
+  --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-strong));
+  --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
+  --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-strong));
   --octant-floating: #232323;
   --octant-selection: #2c2c2c;
   --octant-sidebar: #101010;
@@ -68,23 +68,25 @@
   --oct-meta: var(--octant-text-muted);
   --oct-muted: var(--octant-text-secondary);
   --octant-primary-foreground: #141414;
-  --octant-text-muted: #a8a8ad;
+  --octant-text-faint: #666668;
+  --octant-text-muted: #858587;
   --octant-text-muted-high-contrast: #c2c2c7;
-  --octant-text-primary: #f5f5f7;
+  --octant-text-primary: #b8b8ba;
   --octant-text-primary-high-contrast: #ffffff;
-  --octant-text-secondary: #bcbcc2;
+  --octant-text-secondary: #9c9c9f;
   --octant-text-secondary-high-contrast: #d5d5da;
+  --octant-text-strong: #dcdcde;
   /* ── Borders and hairlines ── */
   --oct-border: var(--octant-border);
   --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
   --oct-hairline: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(10% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(10% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-hairline-strong: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(14% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(14% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --octant-border: #303030;
@@ -218,7 +220,7 @@
   --oct-role-row-detail-size: var(--oct-text-detail);
   --oct-role-row-label-leading: var(--oct-line-chrome);
   --oct-role-row-label-size: var(--oct-text-sm);
-  --oct-role-row-label-weight: var(--oct-weight-medium);
+  --oct-role-row-label-weight: var(--oct-weight-regular);
   --oct-role-section-label-family: var(--oct-font-display);
   --oct-role-section-label-leading: var(--oct-line-chrome);
   --oct-role-section-label-size: var(--oct-text-sm);
@@ -404,15 +406,17 @@
   --octant-surface-muted: #f0f0ef;
   --octant-surface-raised: #fdfdfc;
   --octant-surface-selected: #ebebea;
-  --octant-well: color-mix(in srgb, var(--octant-text-primary) 5%, transparent);
+  --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   --octant-workspace: #ffffff;
   --octant-primary-foreground: #ffffff;
-  --octant-text-muted: #666666;
+  --octant-text-faint: #a0a0a4;
+  --octant-text-muted: #6e6e72;
   --octant-text-muted-high-contrast: #565656;
-  --octant-text-primary: #141414;
+  --octant-text-primary: #4a4a4e;
   --octant-text-primary-high-contrast: #0e0f11;
-  --octant-text-secondary: #45454a;
+  --octant-text-secondary: #646468;
   --octant-text-secondary-high-contrast: #3a3a3a;
+  --octant-text-strong: #1f1f21;
   --octant-border: #e0e0de;
   --octant-border-strong: #bdbdbb;
   --octant-border-subtle: #e0e0de;
@@ -495,15 +499,17 @@
     --octant-surface-muted: #f0f0ef;
     --octant-surface-raised: #fdfdfc;
     --octant-surface-selected: #ebebea;
-    --octant-well: color-mix(in srgb, var(--octant-text-primary) 5%, transparent);
+    --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
     --octant-workspace: #ffffff;
     --octant-primary-foreground: #ffffff;
-    --octant-text-muted: #666666;
+    --octant-text-faint: #a0a0a4;
+    --octant-text-muted: #6e6e72;
     --octant-text-muted-high-contrast: #565656;
-    --octant-text-primary: #141414;
+    --octant-text-primary: #4a4a4e;
     --octant-text-primary-high-contrast: #0e0f11;
-    --octant-text-secondary: #45454a;
+    --octant-text-secondary: #646468;
     --octant-text-secondary-high-contrast: #3a3a3a;
+    --octant-text-strong: #1f1f21;
     --octant-border: #e0e0de;
     --octant-border-strong: #bdbdbb;
     --octant-border-subtle: #e0e0de;

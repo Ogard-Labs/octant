@@ -144,7 +144,7 @@ export function useThreadTranscriptRows(
           gap: mobileSpacing.sm,
         },
         emptyTitle: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: mobileTypography.title.fontSize,
           fontWeight: "600",
           letterSpacing: -0.4,

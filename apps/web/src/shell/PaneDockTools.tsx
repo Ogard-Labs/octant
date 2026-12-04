@@ -107,7 +107,7 @@ const REST_PRESS_WINDOW_MS = 1_000;
 /**
  * A thread pane's tool buttons. In a wide window the focused pane's row stands
  * at the end of the title bar (the bar's slot, `usePaneToolsHost`), above the
- * Environment section, and stays there whatever opens beside the thread; a
+ * Environment card, and stays there whatever opens beside the thread; a
  * pane that is not the focused one draws no row, because the bar holds one.
  * Until 2026-11-16 the row stood in the pane's header on a line worked out
  * from the thread's narrowest width, which left it in the middle of the bar

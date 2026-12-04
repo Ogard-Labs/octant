@@ -34,6 +34,12 @@ function makeSettings(overrides: Record<string, unknown>): ThemeSettings {
   return decodeThemeSettings({ ...plainBase, ...overrides });
 }
 
+function overridesOf(
+  entries: ReadonlyArray<Record<string, string>>,
+): ReadonlyArray<ThemeSemanticOverrideEntry> {
+  return makeSettings({ semanticOverrides: entries }).semanticOverrides;
+}
+
 describe("theme fallback policy", () => {
   it("resolves system mode to dark defaults when the system prefers dark", () => {
     const resolved = resolveEffectiveTokens(makeSettings({}), true);
@@ -101,6 +107,38 @@ describe("theme fallback policy", () => {
     expect(result.tokens["accent"]).toBe(DEFAULT_DARK_TOKENS["accent"]);
     expect(result.droppedOverrides).toHaveLength(1);
     expect(result.droppedOverrides[0]?.reason).toBe("invalid-color");
+  });
+
+  it("a stored reading-ink override from before the strong ink draws titles in it too", () => {
+    const result = applySemanticOverrides(
+      DEFAULT_DARK_TOKENS,
+      overridesOf([{ role: "text-primary", color: "#ffffff" }]),
+      "dark",
+    );
+    expect(result.tokens["text-primary"]).toBe("#ffffff");
+    expect(result.tokens["text-strong"]).toBe("#ffffff");
+  });
+
+  it("an explicit strong-ink override still wins over a reading-ink override", () => {
+    const result = applySemanticOverrides(
+      DEFAULT_DARK_TOKENS,
+      overridesOf([
+        { role: "text-primary", color: "#ffffff" },
+        { role: "text-strong", color: "#f0f0f0" },
+      ]),
+      "dark",
+    );
+    expect(result.tokens["text-primary"]).toBe("#ffffff");
+    expect(result.tokens["text-strong"]).toBe("#f0f0f0");
+  });
+
+  it("a reading-ink override for the other mode leaves titles alone", () => {
+    const result = applySemanticOverrides(
+      DEFAULT_DARK_TOKENS,
+      overridesOf([{ role: "text-primary", color: "#ffffff", mode: "light" }]),
+      "dark",
+    );
+    expect(result.tokens["text-strong"]).toBe(DEFAULT_DARK_TOKENS["text-strong"]);
   });
 
   it("drops an override for an unknown token role", () => {

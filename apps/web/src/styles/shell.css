@@ -67,7 +67,7 @@
   --octant-panel-opaque: color-mix(
     in srgb,
     var(--octant-sheet-surface) var(--octant-panel-keep, 98%),
-    var(--octant-text-primary)
+    var(--octant-text-strong)
   );
   --octant-panel-surface: var(--octant-panel-opaque);
   /* The sheet's own colour, opaque in every material: the page an application
@@ -78,7 +78,7 @@
   --octant-sheet-page: color-mix(
     in srgb,
     var(--octant-workspace) var(--octant-panel-keep, 98%),
-    var(--octant-text-primary)
+    var(--octant-text-strong)
   );
   --octant-stage-page: var(--octant-app-background);
   /* A surface that holds running text (the thread's reading veil, the sidebar's
@@ -127,11 +127,12 @@
 html[data-octant-theme-mode="light"] .shell {
   /* In light the sidebar colour is a hair off the sheet's white, and the sheet
      needs a ground it can be lighter than: 3% of the ink stands 1.1:1 under
-     the sheet, and keeps muted text over 4.5:1 in every built-in theme. */
+     the sheet. The meta ink of every built-in theme is set to hold 4.5:1 on
+     this ground, not on the sidebar colour alone (presets.test.ts). */
   --octant-ground-opaque: color-mix(
     in srgb,
     var(--octant-sidebar-opaque) 97%,
-    var(--octant-text-primary)
+    var(--octant-text-strong)
   );
   --octant-panel-keep: 99.5%;
 }
@@ -179,7 +180,7 @@ html[data-octant-theme-mode="light"] .shell {
      (surface.css). Half of the denser ground would draw every picture fainter;
      a page's veil is the ground itself (below). */
   --octant-veil-surface: var(--octant-workspace-translucent);
-  --octant-card: color-mix(in srgb, var(--octant-text-primary) 4%, transparent);
+  --octant-card: color-mix(in srgb, var(--octant-text-strong) 4%, transparent);
   --card: var(--octant-card);
   --octant-outline-rest: var(--octant-card);
   /* A frosted pane on the glass: the frost tone at a share of the level's own
@@ -259,7 +260,7 @@ html[data-octant-desktop-window="true"]:not(
   .shell.shell--app-backdrop.shell--material-translucent {
   --octant-card: color-mix(
     in srgb,
-    color-mix(in srgb, var(--octant-text-primary) 4%, var(--octant-workspace)) 94%,
+    color-mix(in srgb, var(--octant-text-strong) 4%, var(--octant-workspace)) 94%,
     transparent
   );
   --card: var(--octant-card);
@@ -289,15 +290,27 @@ html[data-octant-desktop-window="true"]:not(
   }
 }
 
-/* Thin glass: below the secondary ink's floor the muted role takes the
-   secondary ink inside the shell, so meta text keeps 4.5:1 over a light desktop
-   behind a thin dark coat. The attribute lists the levels that are thin. */
+/* Glass: the meta ink holds 4.5:1 over the worst desktop only on a nearly
+   opaque coat, so inside the shell meta text takes the secondary ink. Below the
+   secondary ink's own floor (thin glass, every default level) secondary and
+   meta text take the reading ink, which keeps them at 4.3:1 or more over the
+   worst desktop where the quiet steps fell to 3.1:1 (dark Strong). The
+   attribute lists the levels that are thin. */
+html[data-octant-host-vibrancy="active"]
+  .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]) {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+}
+
 html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="subtle"]
   .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"],
 html[data-octant-host-vibrancy="active"][data-octant-glass-thin~="strong"]
   .shell.shell--material-translucent[data-octant-sidebar-vibrancy="strong"] {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
+  --octant-text-secondary: var(--octant-text-primary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-fg-2: var(--octant-text-primary);
+  --oct-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
 }
 
 /* The material class already carries the host's contrast and
@@ -430,6 +443,26 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
 .window-no-drag * {
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+/* Where the Environment card floats: over the stage's top-right corner, 10px
+   inside the sheet's right edge and 8px under its top row, as tall as its
+   content down to 12px above the sheet's foot (the card's body scrolls past
+   that). It stands outside the stage's grid, so the thread keeps the sheet's
+   whole width whether the card is open or not, and above the stage's panes but
+   under every menu, popover and dialog, which stand on the popup layer. Only
+   the card takes presses; the rest of its place is the stage's. */
+.shell-frame > .shell-frame__environment {
+  position: absolute;
+  z-index: var(--oct-z-sticky);
+  top: calc(var(--oct-window-row-h) + var(--oct-space-2));
+  right: calc(var(--octant-sheet-right, 0px) + 10px);
+  display: flex;
+  max-height: calc(
+    100% - var(--oct-window-row-h) - var(--oct-space-2) - var(--octant-panel-gap, 0px) - 12px
+  );
+  flex-direction: column;
+  pointer-events: none;
 }
 
 /* The chrome, the open surface's actions at the sheet's corner, shares the
@@ -734,15 +767,16 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 /* A count is a small filled badge on the face's top-right corner, covering the
    glyph's shoulder as a Dock badge does. As a plain numeral there, two digits
    were drawn across the glyph's own strokes ("32" over the Inbox tray,
-   maintainer request, 2026-11-30). It hangs 4px past the face and grows inward,
-   and a ring of the ground parts it from the glyph, so the ring ends on the
-   rail's edge whatever the count is. The fill is the destination's hue in the
+   maintainer request, 2026-11-30). It hangs 3px past the face and grows inward,
+   and a ring of the ground parts it from the glyph, so the ring ends a pixel
+   inside the rail's edge, where the line between the rail and the list starts,
+   whatever the count is. The fill is the destination's hue in the
    colour style and the ink in Mono; the digits take the ground's colour, which
    reads on both. */
 .sidebar-rail__badge {
   position: absolute;
   top: -4px;
-  right: -4px;
+  right: -3px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -878,20 +912,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   margin-right: 0;
 }
 
-.window-chrome__open-in-action {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  pointer-events: auto;
-}
-
-/* The two slots are always rendered and filled by a portal only when a Project
-   offers the action. An empty one is a zero-width flex item that still took a
-   gap, so the controls beside it stood two gaps apart. */
-.window-chrome__open-in-action:empty {
-  display: none;
-}
-
 .project-action-buttons {
   display: inline-flex;
   align-items: center;
@@ -916,10 +936,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   align-items: center;
   gap: var(--oct-space-1);
   padding: 0 var(--oct-space-2);
-  border: 1px solid var(--oct-border);
+  border: 0;
   border-radius: var(--oct-radius-sm);
-  /* Outlined, not filled. The fill named here was a token nothing defined, so
-     this control has always drawn clear; the rule now says what is rendered. */
+  /* A ghost button: no border, the muted ink, and the ghost recipe's hover. */
   background: transparent;
   color: var(--oct-fg-2);
   cursor: default;
@@ -929,10 +948,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .open-in-menu__trigger:focus-visible,
 .open-in-menu__trigger[data-popup-open] {
   color: var(--oct-fg);
-  background: var(--oct-fg-soft);
+  background: var(--oct-fill-4);
 }
 .open-in-menu__trigger:active {
-  background: var(--oct-wash-pressed);
+  background: var(--oct-fill-2);
 }
 
 /* The 28px rail control, centred on the sheet's headers' line.
@@ -954,7 +973,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .window-chrome__button:hover {
   color: var(--oct-fg);
   background: var(--oct-fg-soft);
-  border-color: transparent;
 }
 
 /* "On" (a panel is open, a menu is open, a tool is on screen, the dock's
@@ -964,23 +982,19 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    its own. Pressing sinks it further. The dot under a tool marks one that is
    open in the dock but not on screen. */
 .window-chrome__button[aria-expanded="true"],
-.window-chrome__button[aria-pressed="true"],
-.window-chrome__button[data-dock-tools-shown="true"] {
+.window-chrome__button[aria-pressed="true"] {
   color: var(--oct-fg);
   background: var(--octant-control);
-  border-color: transparent;
 }
 
 .window-chrome__button[aria-expanded="true"]:hover,
-.window-chrome__button[aria-pressed="true"]:hover,
-.window-chrome__button[data-dock-tools-shown="true"]:hover {
+.window-chrome__button[aria-pressed="true"]:hover {
   background: var(--octant-control-hover);
 }
 
 .window-chrome__button:active,
 .window-chrome__button[aria-expanded="true"]:active,
-.window-chrome__button[aria-pressed="true"]:active,
-.window-chrome__button[data-dock-tools-shown="true"]:active {
+.window-chrome__button[aria-pressed="true"]:active {
   background: var(--octant-control-pressed);
 }
 
@@ -988,15 +1002,46 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   opacity: var(--oct-disabled-opacity);
 }
 
+/* One tray, as the sidebar's mode switch draws it: a faint track 2px around
+   28 x 24 segments 2px apart. The open tool is lifted, not filled. */
 .dock-tool-buttons {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-3);
 }
 
-.dock-tool-buttons__button {
+.dock-tool-buttons .dock-tool-buttons__button {
   position: relative;
+  height: var(--oct-tray-segment-h);
+  min-height: var(--oct-tray-segment-h);
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
+}
+
+.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"],
+.dock-tool-buttons .dock-tool-buttons__button[data-dock-tools-shown="true"] {
+  color: var(--oct-fg);
+  background: var(--oct-fill-1);
+  border-color: var(--oct-hairline);
+}
+
+.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"]:hover {
+  background: color-mix(
+    in oklab,
+    var(--oct-fg) calc(18% * var(--oct-contrast-scale, 1)),
+    transparent
+  );
+}
+
+.dock-tool-buttons .dock-tool-buttons__button[aria-pressed="true"]:active {
+  background: color-mix(
+    in oklab,
+    var(--oct-fg) calc(22% * var(--oct-contrast-scale, 1)),
+    transparent
+  );
 }
 
 /* The context-menu wrapper takes no box of its own, so the buttons keep their
@@ -1007,11 +1052,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 .dock-tool-buttons__button[data-dock-open="true"]::after {
   position: absolute;
-  bottom: 2px;
+  bottom: 0;
   left: 50%;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
   content: "";
   background: var(--oct-muted);
   border-radius: 50%;
@@ -1232,80 +1277,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   overflow-x: hidden;
 }
 
-/* The list's head stands on the ground, not on the sheet, so it keeps the 44px
-   toolbar. */
-.sidebar__chrome {
-  display: flex;
-  /* The content column scrolls, so a long thread list would otherwise shrink
-     the row to its min-height while a wrapped second row of actions
-     overflowed it and sat under the list. */
-  flex: 0 0 auto;
-  min-height: var(--oct-toolbar-h);
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--oct-space-1);
-  /* The 32px tray row sits centred in the toolbar, and keeps that
-     centreline when the actions wrap to a second row beneath it. */
-  padding-block: calc((var(--oct-toolbar-h) - 32px) / 2);
-  min-width: 0;
-}
-
-/* The row holds the mode tray, Search and New thread (and Home with no rail)
-   with room to spare, so its first and last glyphs stand on the rows' icon
-   column and right edge: a 16px glyph sits 6px inside its button, and seen in
-   the real window both stood that 6px outside the grid. One rule for every
-   host: while a browser's row also held Hide sidebar, Back and Forward it was
-   full and kept the 6px, and a Mac window entering full screen would have
-   moved the row by it. */
-.sidebar__chrome {
-  padding-inline: calc(var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
-}
-
-/* The header names the app on the same 12px inset every row icon keeps, so
-   "Octant" heads the icon column. The system trigger keeps its compact 4px
-   padding for the narrowest sidebar; this row has the room. */
-.sidebar__chrome .mode-trigger {
-  padding-inline: var(--oct-nav-inset);
-}
-
-/* Both presentations fill the row so the action icons keep to its far edge.
-   The name shrinks (it ellipsizes) and never forces a wrap: a zero basis keeps
-   it out of the wrap decision. */
-.sidebar__chrome .mode-trigger,
-.sidebar__chrome .mode-switcher__solo {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-/* The icon tray cannot shrink, so it keeps its own width and the actions wrap
-   below it when the row is too narrow for both. Shrinking the tray let Code
-   slide under Home in the narrowest sidebar (220px). */
-.sidebar__chrome .modeswitch {
-  flex: 1 0 auto;
-  min-width: min-content;
-}
-
-.sidebar__chrome > .sidebar__chrome-actions {
-  margin-left: auto;
-}
-
-.sidebar__chrome-actions .shell-icon-button {
-  width: var(--oct-rail-button-h);
-  min-width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-  min-height: var(--oct-rail-button-h);
-}
-
-.sidebar__chrome-actions,
 .sidebar__primary-actions {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   gap: var(--oct-space-1);
-}
-
-.sidebar__primary-actions {
-  order: 2;
 }
 
 /* Space separates the navigation actions from the Project tree. A rule here
@@ -1395,7 +1371,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar-tile__label {
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.2;
 }
 
@@ -1491,7 +1467,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: 1 1 auto;
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-regular);
 }
 
 :root[data-octant-style][data-octant-theme-mode] .sidebar-tiles--rows .sidebar-tile__count {
@@ -1506,16 +1482,81 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    otherwise grey marks carried a blue, an orange, a purple and a green one;
    the tile faces above keep their hue, where it is a fill and not a glyph. */
 
-/* The thread filter opens under the header when the Search icon asks for
-   it, or stays there when Settings › Sidebar keeps it shown. The input keeps
-   the field recipe; only its leading room for the glyph is set here. */
+/* The list's head: two rows on the ground. The first, 36px, finds and starts:
+   the filter field and New thread, from the rows' own left edge to their right
+   one. The second, 32px, says what the list shows: the Project scope and the
+   view control at its start, the mode switch at its end. Nothing in it comes or
+   goes with what the list holds, so the first row under it never moves. */
+.sidebar__head {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-width: 0;
+  margin-bottom: var(--oct-space-1);
+}
+
+.sidebar__head-row {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.sidebar__head-row > .sidebar__primary-actions {
+  margin-inline-start: auto;
+}
+
+.sidebar__head-row .shell-icon-button {
+  width: var(--oct-rail-button-h);
+  min-width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
+}
+
+.sidebar__head-scope {
+  min-height: var(--oct-nav-row-h);
+}
+
+.sidebar__head-scope-slot {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+}
+
+.sidebar__head-scope-slot > .project-nav__toolbar {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline-end: 0;
+}
+
+/* The switch keeps its own width at the row's end and the scope gives way: a
+   tray that shrank let Code slide under its neighbour in the narrowest sidebar
+   (220px). The dropdown's trigger names the mode and stands in the same place. */
+.sidebar__head-scope > .modeswitch {
+  flex: none;
+}
+
+.sidebar__head-scope .mode-trigger {
+  flex: none;
+}
+
+/* A list drawn outside a sidebar keeps its controls at its own start. */
+.project-nav__toolbar-home {
+  display: contents;
+}
+
+/* The thread filter is the head's field, always shown. The input keeps the
+   field recipe at the head's 28px control height; only its leading room for
+   the glyph is set here. */
 .sidebar-search {
   position: relative;
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  min-width: 0;
   align-items: center;
   gap: var(--oct-space-1);
-  margin-bottom: var(--oct-space-2);
 }
 
 .sidebar-search__icon {
@@ -1528,11 +1569,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 .sidebar-search__field {
   flex: 1 1 auto;
   min-width: 0;
+  height: var(--oct-rail-button-h);
   padding-inline-start: calc(var(--oct-space-3) + 20px);
-}
-
-.sidebar-search__close {
-  flex: 0 0 auto;
 }
 
 /* Project views and the Projects/Activity switch share one row. */
@@ -1642,7 +1680,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  .sidebar-navigation__thread-state[data-display="with-label"] {
+  .sidebar-navigation__thread-state {
   inline-size: auto;
   min-inline-size: 50px;
 }
@@ -1720,7 +1758,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   }
 }
 
+/* A lit row's wash darkens (in light) or lifts (in dark) what its time and
+   details sit on: meta read 3.71:1 on the selected row in light and 4.11:1 in
+   dark, so a pointed-at or selected row reads meta a step up. */
 .sidebar-navigation__thread:hover {
+  --oct-meta: var(--octant-text-secondary);
   color: var(--oct-fg);
   background: var(--oct-wash-hover);
 }
@@ -1733,12 +1775,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    ink wash, the row the workspace is showing gets the selection fill and a
    hairline edge, the two states the thread tab strip draws. This row is the
    only place that answers "which thread am I in" now that the thread carries
-   no identity header of its own. The weight stays at 400 so the list keeps
-   one weight; the fill and the primary ink are what say "you are here".
-   The fill is a neutral wash of the ink, as on the rail: the selection role
-   carries the theme's hue, and on a tinted preset (Onyx) the open row read as
-   a green slab, louder than anything else in the list. */
+   no identity header of its own. Its title alone takes the strong ink at
+   medium weight, with the fill: the list reads in 400, so the one name in 500
+   is where you are. The fill is a neutral wash of the ink, as on the rail:
+   the selection role carries the theme's hue, and on a tinted preset (Onyx)
+   the open row read as a green slab, louder than anything else in the list. */
 .sidebar-navigation__thread[aria-current="page"] {
+  --oct-meta: var(--octant-text-secondary);
   color: var(--oct-fg);
   background: var(--oct-wash-selected);
 }
@@ -1752,24 +1795,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 
 /* A window can show several threads at once, and exactly one marked row
    misstates that. Every open thread takes the darker ink; only the focused
-   one also takes the fill and the weight, so "open" and "the one I am in"
-   stay two readable states rather than one. */
+   one also takes the fill and the strong title, so "open" and "the one I am
+   in" stay two readable states rather than one. */
 .sidebar-navigation__thread[data-open="true"] {
   color: var(--oct-fg);
-}
-
-.sidebar-navigation__thread[data-open="true"]::before {
-  position: absolute;
-  left: 0;
-  width: 2px;
-  height: 14px;
-  border-radius: 0 1px 1px 0;
-  background: var(--oct-fg-soft);
-  content: "";
-}
-
-.sidebar-navigation__thread[aria-current="page"]::before {
-  background: var(--oct-fg);
 }
 
 html[data-octant-density="compact"] .sidebar-navigation__thread {
@@ -2027,18 +2056,25 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   gap: var(--oct-space-2);
 }
 
-/* The state's mark and short age: the only place a row spends colour besides
-   the Project's mark. The mark's shape and the words in its tooltip and the
-   row's name carry the state, so the colour is never the only signal. At rest
-   it is a fact about the row, in the muted ink an age takes, on the line of
-   the title it ends. */
-.sidebar-navigation__thread-state {
+/* The state in a word and its mark ends the second line where the provider's
+   mark otherwise stands, in the state's colour: the only place a row spends
+   colour besides the Project's mark. The word and the row's name carry the
+   state, so the colour is never the only signal. Waiting and a snooze that
+   ended stay in the muted ink of a time. A state word is the one 500 weight
+   that is not on the strong ink. A custom layout's labelled time-and-status
+   field draws the same way, in its own slot. */
+.sidebar-navigation__thread-state,
+.sidebar-navigation__thread-word {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--oct-space-1);
   margin-inline-start: auto;
   color: var(--oct-meta);
+  font-weight: var(--oct-weight-medium);
+}
+
+.sidebar-navigation__thread-state {
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   line-height: var(--thread-line-title);
@@ -2053,30 +2089,28 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   line-height: var(--thread-line-context);
 }
 
-.sidebar-navigation__thread-state[data-activity="working"] {
+.sidebar-navigation__thread-state[data-activity="working"],
+.sidebar-navigation__thread-word[data-activity="working"] {
   color: var(--octant-accent-text);
 }
 
 .sidebar-navigation__thread-state[data-activity="attention"],
-.sidebar-navigation__thread-state[data-activity="limited"] {
+.sidebar-navigation__thread-state[data-activity="limited"],
+.sidebar-navigation__thread-word[data-activity="attention"],
+.sidebar-navigation__thread-word[data-activity="limited"] {
   color: var(--oct-warn-fg);
+}
+
+.sidebar-navigation__thread-state[data-activity="unread"],
+.sidebar-navigation__thread-word[data-activity="unread"] {
+  color: var(--oct-success-fg);
 }
 
 .sidebar-navigation__thread-when {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--oct-space-1);
   margin-inline-start: auto;
-}
-
-/* New activity is a small dot beside the time, in the ink, with its own name. */
-.sidebar-navigation__thread-unread-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fg-2);
 }
 
 /* Provider identity sits small at the end of the row's last line. It is stable
@@ -2102,10 +2136,20 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   /* Whole-pixel lines, so a row is a whole number of pixels tall. */
   line-height: var(--thread-line-title);
   color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A thread with nothing to report (not running, waiting or ready for review)
+   reads one step down, so the rows that want a look stand out of the list. */
+.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title {
+  color: var(--oct-fg-2);
+}
+
+.sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 .sidebar-navigation__thread-unread {
@@ -2532,7 +2576,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     --octant-sheet-edge-ink: 9%;
     --octant-pane-line: color-mix(
       in oklab,
-      var(--octant-text-primary)
+      var(--octant-text-strong)
         calc(
           var(--octant-pane-line-ink, var(--octant-sheet-edge-ink)) * var(--oct-contrast-scale, 1)
         ),
@@ -2804,6 +2848,26 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     border-right: 0;
   }
 
+  /* One hairline parts the rail from the list while the list stands beside it,
+     from under the window row to the window's bottom edge, in the sheet's own
+     line colour. Without it the rail and the list read as one column of marks
+     and words (maintainer request, 2026-12-03). Hidden, the sheet's outline
+     stands at the rail's edge and is the line, so none is drawn twice. */
+  .shell-frame > .sidebar-rail {
+    position: relative;
+  }
+
+  .shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after {
+    position: absolute;
+    top: var(--oct-window-row-h);
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--octant-pane-line);
+    content: "";
+    pointer-events: none;
+  }
+
   /* The stage stands on the outline's own box and clips to its inside, so no
      pane paints over a round corner or doubles the line. Its headers are its
      top row, so nothing of it lies outside that box. The notch is cut from it by
@@ -2879,8 +2943,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   /* Tool tiles are panes of their own (see dock.css). Before any tool is
      open the dock shows its overview cards, and those sit on one pane. */
-  .shell-frame
-    .right-utility-dock:not(:has(.dock-tiles)):not([data-dock-environment="true"])::before {
+  .shell-frame .right-utility-dock:not(:has(.dock-tiles))::before {
     position: absolute;
     z-index: -1;
     inset: 0;
@@ -2894,8 +2957,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
      with the one above or beside it: that edge is the other pane's bottom or
      right, which draws nothing. An edge of the sheet is the outline's. A border
      rather than a shadow, so forced colours keeps it. */
-  .shell-frame
-    .right-utility-dock:not(:has(.dock-tiles)):not([data-dock-environment="true"])::after {
+  .shell-frame .right-utility-dock:not(:has(.dock-tiles))::after {
     position: absolute;
     z-index: 4;
     inset: 0;
@@ -3415,9 +3477,9 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
    pointer, and lifts its meta the same way (see `.oct-menu-option`); a chosen
    Project is only the check at its end. */
 .composer-folder-selector__option[data-active="true"] {
-  --octant-text-muted: var(--octant-text-secondary);
-  --oct-meta: var(--octant-text-secondary);
-  --muted-foreground: var(--octant-text-secondary);
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
   background: var(--octant-control-hover);
 }
 
@@ -4355,7 +4417,7 @@ form > .work-composer-adapter__attachments {
 /* The age holds a slot of one width, right-aligned, so a title never gives or
    takes room as "now" becomes "3d" and every row's age ends at the same edge.
    Three characters at the meta size (13px at the default), which is the
-   longest it reads ("52w"). The unread dot beside it is reserved with it. */
+   longest it reads ("52w"). */
 .sidebar-navigation__thread-age {
   flex: none;
   inline-size: 28px;
@@ -4364,11 +4426,6 @@ form > .work-composer-adapter__attachments {
   font-variant-numeric: tabular-nums;
   line-height: var(--thread-line-title);
   text-align: end;
-}
-
-.sidebar-navigation__thread-when:has(.sidebar-navigation__thread-age) {
-  inline-size: 38px;
-  justify-content: flex-end;
 }
 
 .whats-new__dialog {
@@ -4416,8 +4473,8 @@ form > .work-composer-adapter__attachments {
     ),
     linear-gradient(
       135deg,
-      color-mix(in oklab, var(--octant-text-primary) 6%, transparent),
-      color-mix(in oklab, var(--octant-text-primary) 2%, transparent)
+      color-mix(in oklab, var(--octant-text-strong) 6%, transparent),
+      color-mix(in oklab, var(--octant-text-strong) 2%, transparent)
     );
 }
 

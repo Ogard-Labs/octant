@@ -45,6 +45,11 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
           fontSize: typography.caption.fontSize,
           fontVariant: ["tabular-nums"],
         },
+        // The selected fill stands one step further from the page than the control
+        // (darker in light, lighter in dark): the meta ink reads under 4.5:1 on it, and
+        // so does the secondary ink (3.9:1 light, 4.1:1 dark), so the count takes the
+        // reading ink there.
+        countSelected: { color: colors.textPrimary },
       }),
     [colors],
   );
@@ -65,7 +70,9 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
             <Text style={[styles.label, selected ? styles.labelSelected : null]}>
               {option.label}
             </Text>
-            <Text style={styles.count}>{option.count}</Text>
+            <Text style={[styles.count, selected ? styles.countSelected : null]}>
+              {option.count}
+            </Text>
           </Pressable>
         );
       })}

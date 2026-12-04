@@ -1,10 +1,15 @@
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
-import { NO_THREAD_ROW_STATE, sidebarThreadStatusIcon, threadRowState } from "./threadRowState";
+import {
+  NO_THREAD_ROW_STATE,
+  sidebarThreadStatusIcon,
+  threadRowState,
+  threadRowTime,
+} from "./threadRowState";
 import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
 import { liveStepWords } from "./liveStepWords";
 import { serverCodeProjectFor, useServerCodeProjects } from "./serverProjectEntries";
 import type { SidebarRowPreviewThread } from "../settings/SidebarRowLayoutDialog";
-import { SidebarRequestActions } from "./SidebarRequestActions";
+import { ThreadRowAskContext } from "./threadRowAsk";
 import { SidebarPendingRequestsContext } from "./sidebarPendingRequests";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import type {
@@ -181,11 +186,14 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 const EMPTY_LINEAGE_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
 
@@ -827,6 +835,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
         updatedAt: thread.updatedAt,
         now,
       });
+      const time = threadRowTime(rowState.state, age, true);
       const working = rowState.state?.status === "working";
       return {
         id,
@@ -851,9 +860,8 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
           ? {}
           : { runningSubagentCount: thread.runningSubagentCount }),
         ...(thread.provider === undefined ? {} : { provider: thread.provider }),
-        ...(age === undefined ? {} : { age }),
+        ...(time === undefined ? {} : { age: time }),
         ...(rowState.state === undefined ? {} : { state: rowState.state }),
-        ...(rowState.unread ? { unread: true } : {}),
         ...(working
           ? {
               activity: thread.liveStep === undefined ? "Thinking" : liveStepWords(thread.liveStep),
@@ -1024,7 +1032,7 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
               The row stands in the same place in every arrangement: when the
               Project tree moved it into its heading, pressing the switch threw
               the switch itself 62px left and 20px down from under the pointer. */}
-            {listTools}
+            {listTools === null ? null : <SidebarHeadScope>{listTools}</SidebarHeadScope>}
             {showPinSlot ? <SidebarRowDropSlot label="Pinned" zone="pinned" /> : null}
             <OctantDialogPresence>
               {projectViewEditor === undefined || projectViewState === undefined ? null : (
@@ -1849,6 +1857,31 @@ function ActivityThreadList(props: {
   );
 }
 
+/**
+ * Hands the list's own controls, the Project scope and the view button, up into
+ * the second row of the sidebar's head when the list stands in a sidebar that
+ * has one, and leaves them at the list's start otherwise (a list drawn alone).
+ * The slot is looked for before the first paint, so the controls are never seen
+ * in one place and then in the other.
+ */
+function SidebarHeadScope(props: { readonly children: ReactNode }) {
+  const anchor = useRef<HTMLDivElement>(null);
+  const [slot, setSlot] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    setSlot(
+      anchor.current
+        ?.closest("[data-octant-sidebar]")
+        ?.querySelector("[data-octant-sidebar-scope]") ?? null,
+    );
+  }, []);
+  if (slot !== null) return createPortal(props.children, slot);
+  return (
+    <div className="project-nav__toolbar-home" ref={anchor}>
+      {props.children}
+    </div>
+  );
+}
+
 const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   /** The row sits in the Pinned group, so dragging it out unpins it. */
   readonly inPinnedGroup?: boolean;
@@ -1936,7 +1969,9 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
     showsLiveStep && rowState.state?.status === "working",
   );
   // A thread waiting on the person that the window does not show can be
-  // answered or opened from its row; one on screen has its card in the thread.
+  // answered or opened from its row's hover card and menus; one on screen has
+  // its card in the thread. The row itself only says in a word that it waits,
+  // so it keeps its height and nothing under it moves.
   // A thread whose pane sits behind a page such as Board stays open, but its
   // card is not on screen, so the window's shown threads decide, not the open ones.
   // Whether it waits is the thread's own fact, the one Status groups it under
@@ -1954,7 +1989,9 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
     [answersHere, listWaiting, movedAt, waitingThreadId],
   );
   const ask = answersHere ? pendingRequests?.forThread(props.thread.threadId) : undefined;
-  const lastLine = ask === undefined ? workingLine : { ...workingLine, activity: ask.text };
+  // What is asked is read aloud with the row's name; it is drawn on the card.
+  const spokenLine = ask === undefined ? workingLine : { ...workingLine, activity: ask.text };
+  const time = threadRowTime(rowState.state, age, showsTimeAndStatus);
   const openThread = () => {
     tabs?.openAsPreview(props.thread.threadId);
     props.onSelectThread(props.thread.navigationId);
@@ -1975,11 +2012,14 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         ...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount }),
         ...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount }),
         ...(rowState.label === undefined ? {} : { state: rowState.label }),
-        ...lastLine,
+        ...spokenLine,
         ...(age === undefined ? {} : { age: age.label }),
       })}
       className="sidebar-navigation__thread activity-nav__thread justify-start"
       data-attention={props.thread.attention}
+      data-idle={
+        props.thread.activity === "idle" && rowState.state === undefined ? "true" : undefined
+      }
       data-thread-id={props.thread.threadId}
       onClick={() => {
         // The click that ends a drag belongs to the drop, not to the row.
@@ -2020,7 +2060,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
       <SidebarThreadRowContent
         {...(rowLayout === undefined ? {} : { layout: rowLayout })}
         {...(showsEnvironment ? { environment } : {})}
-        {...(age === undefined || rowState.state !== undefined ? {} : { age })}
+        {...(time === undefined ? {} : { age: time })}
         {...(checkout === undefined ? {} : { checkout })}
         {...(props.thread.coordinator === true ? { coordinator: true } : {})}
         {...(props.thread.coordinatorTitle === undefined
@@ -2039,10 +2079,8 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         {...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount })}
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
-        {...lastLine}
-        {...(ask === undefined ? {} : { approvalPrompt: ask.text })}
+        {...workingLine}
         threadId={props.thread.threadId}
-        unread={rowState.unread}
         {...(showsStatus && props.thread.hiddenWorkers !== undefined
           ? {
               workerCounts: (
@@ -2082,15 +2120,9 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   );
   if (!answersHere) return listed;
   return (
-    <div className="activity-nav__asking">
+    <ThreadRowAskContext.Provider value={{ ask, onOpen: openThread, title: props.thread.title }}>
       {listed}
-      <SidebarRequestActions
-        ask={ask}
-        key={ask?.key ?? "none"}
-        onOpen={openThread}
-        title={props.thread.title}
-      />
-    </div>
+    </ThreadRowAskContext.Provider>
   );
 });
 

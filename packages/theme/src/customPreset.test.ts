@@ -20,10 +20,18 @@ describe("a Custom preset built from seeds", () => {
   it("derives every role from ground, ink and accent and keeps text readable", () => {
     const result = customThemeTokens(seeds(), "dark");
     if (result.status !== "built") throw new Error(result.reason);
-    expect(result.tokens["text-primary"]).toBe("#f2f2f4");
+    const ground = result.tokens.workspace ?? "";
+    const ratios = [
+      "text-strong",
+      "text-primary",
+      "text-secondary",
+      "text-muted",
+      "text-faint",
+    ].map((step) => contrastRatio(result.tokens[step] ?? "", ground));
+    expect(ratios).toEqual([...ratios].sort((a, b) => b - a));
     expect(result.tokens.accent).toBe("#7aa2ff");
     expect(
-      contrastRatio(result.tokens["text-primary"] ?? "", result.tokens.workspace ?? ""),
+      contrastRatio(result.tokens["text-strong"] ?? "", result.tokens.workspace ?? ""),
     ).toBeGreaterThan(7);
     expect(
       contrastRatio(result.tokens["text-muted"] ?? "", result.tokens.workspace ?? ""),

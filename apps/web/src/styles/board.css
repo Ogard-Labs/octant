@@ -101,7 +101,7 @@
   padding: 0 var(--oct-space-1);
   border: 1px solid var(--oct-border-soft);
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--octant-text-primary) 3%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 3%, transparent);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
@@ -291,7 +291,7 @@ ul.board-col-body {
   min-width: 0;
   padding: 0 var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--octant-text-primary) 6%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 6%, transparent);
   font-family: var(--oct-font-mono);
 }
 

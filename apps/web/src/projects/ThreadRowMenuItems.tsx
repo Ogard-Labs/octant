@@ -7,6 +7,7 @@ import {
 import { threadRowRestState } from "./threadRowRest";
 import {
   Archive,
+  Ban,
   BellRing,
   Check,
   CircleCheck,
@@ -39,8 +40,9 @@ import {
 } from "../ui/base/OctantContextMenu";
 import { resolveSnoozePresets } from "@octant/domain";
 
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import type { IconComponent } from "../ui/icons";
+import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 
 /*
@@ -98,11 +100,36 @@ export function ThreadRowMenu(props: {
     (closed ? props.actions.onReopenThread : props.actions.onCompleteThread) !== undefined ||
     (props.thread.markedDone !== true && props.actions.onMarkThreadDone !== undefined) ||
     (snoozed ? props.actions.onWakeThread : props.actions.onSnoozeThread) !== undefined;
+  // A waiting thread's answers lead its menu: they are on the row's hover card
+  // for the pointer, and here for the keyboard.
+  const waiting = useContext(ThreadRowAskContext);
+  const answers = waiting?.ask?.answer === undefined ? undefined : waiting;
   return (
     <OctantContextMenuContent
       aria-label={`Actions for ${props.thread.title}`}
       className="thread-row-context-menu"
     >
+      {answers === undefined ? null : (
+        <>
+          <OctantContextMenuGroup>
+            <OctantContextMenuItem
+              className="thread-row-context-menu__item"
+              label="Allow once"
+              onClick={() => void answerThreadRowAsk(answers, true)}
+            >
+              <MenuContent icon={Check}>Allow once</MenuContent>
+            </OctantContextMenuItem>
+            <OctantContextMenuItem
+              className="thread-row-context-menu__item"
+              label="Deny"
+              onClick={() => void answerThreadRowAsk(answers, false)}
+            >
+              <MenuContent icon={Ban}>Deny</MenuContent>
+            </OctantContextMenuItem>
+          </OctantContextMenuGroup>
+          {hasPlacementActions || hasLifecycleActions ? <OctantContextMenuSeparator /> : null}
+        </>
+      )}
       {hasPlacementActions ? (
         <OctantContextMenuGroup>
           {props.actions.onPinInPane === undefined ? null : (

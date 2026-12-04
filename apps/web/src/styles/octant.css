@@ -24,10 +24,10 @@
   --oct-bg: light-dark(#ffffff, #1a1a1a);
   --oct-surface: light-dark(#fdfdfc, #232323);
   --oct-surface-warm: light-dark(#f0f0ef, #2b2b2b);
-  --oct-fg: light-dark(#141414, #f5f5f7);
+  --oct-fg: light-dark(#4a4a4e, #b8b8ba);
   --oct-fg-2: color-mix(in oklab, var(--oct-fg) 90%, transparent);
-  --oct-muted: light-dark(#45454a, #bcbcc2);
-  --oct-meta: light-dark(#666666, #a8a8ad);
+  --oct-muted: light-dark(#646468, #9c9c9f);
+  --oct-meta: light-dark(#6e6e72, #858587);
   --oct-border: light-dark(#e0e0de, #303030);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
@@ -247,7 +247,7 @@
      float's own ink, drawn closer and shorter, so the box sits on the page
      rather than hovering over the transcript. */
   --oct-shadow-rest: 0 2px 12px -6px rgb(0 0 0 / 30%);
-  --oct-border-faint: color-mix(in srgb, var(--octant-text-primary) 5%, transparent);
+  --oct-border-faint: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   /* An object resting inside a 12px well: a board card in its column. One
      step under the well keeps the gap between the two corners even. */
   --oct-radius-inset: 8px;
@@ -536,8 +536,8 @@
 }
 
 :root[data-octant-theme-mode="light"] {
-  --oct-shadow-float: 0 4px 18px -6px color-mix(in srgb, var(--octant-text-primary) 7%, transparent);
-  --oct-shadow-rest: 0 2px 12px -6px color-mix(in srgb, var(--octant-text-primary) 7%, transparent);
+  --oct-shadow-float: 0 4px 18px -6px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
+  --oct-shadow-rest: 0 2px 12px -6px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
 }
 
 /* An explicit choice on <html> overrides the OS. Because every colour is
@@ -673,7 +673,7 @@ html[data-octant-input="pointer"] :focus-visible {
 html[data-octant-input="pointer"] [data-slot="input"]:focus-visible,
 html[data-octant-input="pointer"] [data-slot="textarea"]:focus-visible,
 html[data-octant-input="pointer"] [data-slot="combobox-input-group"]:focus-within {
-  border-color: color-mix(in srgb, var(--octant-text-primary) 30%, transparent);
+  border-color: color-mix(in srgb, var(--octant-text-strong) 30%, transparent);
 }
 
 /* ─── window manners ────────────────────────────────────────────────────
@@ -1465,7 +1465,7 @@ input.switch::after {
   transition: transform var(--oct-motion-base) var(--oct-ease-standard);
 }
 input.switch:checked {
-  background: var(--octant-text-primary);
+  background: var(--octant-text-strong);
   border-color: transparent;
 }
 input.switch:checked::after {
@@ -1507,8 +1507,8 @@ input.switch:checked::after {
   background: var(--octant-control-hover);
 }
 .octant-switch[data-slot="switch"][data-checked] {
-  background: var(--octant-text-primary);
-  border-color: var(--octant-text-primary);
+  background: var(--octant-text-strong);
+  border-color: var(--octant-text-strong);
 }
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
   width: 16px;
@@ -2685,7 +2685,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   font-size: var(--oct-text-base);
 }
 .palette-input::placeholder {
-  color: var(--oct-meta);
+  color: var(--oct-fg-faint);
 }
 .palette-input:focus {
   outline: none;
@@ -3460,7 +3460,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .board-col {
   /* One definition of the well's paint, read by the head too so the sticky
      head never shows as a patch of another colour. */
-  --board-well: color-mix(in oklab, var(--octant-text-primary) 3%, var(--octant-workspace));
+  --board-well: color-mix(in oklab, var(--octant-text-strong) 3%, var(--octant-workspace));
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -3477,7 +3477,7 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent
   .board-col {
-  --board-well: color-mix(in oklab, var(--octant-text-primary) 3%, transparent);
+  --board-well: color-mix(in oklab, var(--octant-text-strong) 3%, transparent);
 }
 /* A see-through wash laid twice reads darker, so under Glass the head shows
    the lane's own wash instead of a band of its own over it. */
@@ -4963,7 +4963,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg);
 }
 .composer-input::placeholder {
-  color: var(--oct-meta);
+  color: var(--oct-fg-faint);
 }
 /* The prompt is an editable element, not a text field: it keeps typed line
    breaks and spaces as a field would, scrolls past its max height, and draws
@@ -4976,7 +4976,7 @@ octant-composer-input.composer-input {
 }
 octant-composer-input.composer-input[data-empty="true"]::before {
   position: absolute;
-  color: var(--oct-meta);
+  color: var(--oct-fg-faint);
   content: attr(placeholder);
   pointer-events: none;
 }
@@ -5065,11 +5065,11 @@ octant-composer-input.composer-input[disabled] {
   box-shadow: none;
 }
 .composer-field__attach :is(button, [role="button"])[data-variant="secondary"] {
-  background: color-mix(in oklab, var(--octant-text-primary) 6%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 6%, transparent);
 }
 .composer-field__attach
   :is(button, [role="button"])[data-variant="secondary"]:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--octant-text-primary) 11%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 11%, transparent);
 }
 .composer-field__attach
   :is(button, [role="button"])[data-variant="secondary"]:active:not(:disabled) {
@@ -5077,25 +5077,25 @@ octant-composer-input.composer-input[disabled] {
 }
 
 .composer-field__actions :is(button, [role="button"])[data-variant="ghost"]:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--octant-text-primary) 8%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
 }
 .composer-field__actions :is(button, [role="button"])[data-variant="ghost"]:active:not(:disabled) {
   background: var(--oct-fill-1);
 }
 
 .composer-field__actions button[data-variant="default"] {
-  background: var(--octant-text-primary);
+  background: var(--octant-text-strong);
   color: var(--octant-workspace);
   transition:
     transform var(--oct-motion-fast) var(--oct-ease-standard),
     opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 .composer-field__actions button[data-variant="default"]:hover:not(:disabled) {
-  background: var(--octant-text-primary);
+  background: var(--octant-text-strong);
   transform: scale(1.06);
 }
 .composer-field__actions button[data-variant="default"]:disabled {
-  background: color-mix(in oklab, var(--octant-text-primary) 8%, transparent);
+  background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
   color: var(--octant-text-secondary);
   opacity: 1;
 }

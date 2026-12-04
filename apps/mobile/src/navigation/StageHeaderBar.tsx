@@ -132,7 +132,7 @@ export function StageHeaderBar(props: {
         fade: { position: "absolute", top: 0, left: 0, right: 0, height: topInset + 96 },
         titles: { flex: 1, minWidth: 0, gap: 1 },
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.title.fontSize,
           fontWeight: "700",
           letterSpacing: -0.3,
@@ -207,7 +207,7 @@ export function StageEmptyState(props: {
           opacity: 0.85,
         },
         title: {
-          color: colors.textPrimary,
+          color: colors.textStrong,
           fontSize: typography.title.fontSize,
           fontWeight: "600",
           letterSpacing: -0.3,

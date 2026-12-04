@@ -8,7 +8,7 @@ import {
   MONO_STYLE_TOKENS,
   isKnownThemeTokenRole,
 } from "./tokens";
-import { parseHexColor } from "./color";
+import { contrastRatio, parseHexColor } from "./color";
 import { meetsContrast } from "./contrast";
 
 describe("theme semantic token catalog", () => {
@@ -130,13 +130,13 @@ describe("theme semantic token catalog", () => {
       "app-background": "#fafaf9",
       workspace: "#ffffff",
       floating: "#fdfdfc",
-      "text-primary": "#141414",
+      "text-primary": "#4a4a4e",
     });
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
       "app-background": "#151515",
       workspace: "#1a1a1a",
       floating: "#232323",
-      "text-primary": "#f5f5f7",
+      "text-primary": "#b8b8ba",
     });
   });
 
@@ -209,16 +209,45 @@ describe("theme semantic token catalog", () => {
     );
   });
 
-  it("keeps muted meta text readable on the control fill, not only the workspace", () => {
-    const role = getRoleDefinition("text-muted");
-    expect(role.contrastLevel).toBe("normal-text");
-    for (const surface of ["workspace", "control", "floating", "sidebar"] as const) {
-      expect(meetsContrast(role.defaultLight, DEFAULT_LIGHT_TOKENS[surface]!, "normal-text")).toBe(
-        true,
-      );
-      expect(meetsContrast(role.defaultDark, DEFAULT_DARK_TOKENS[surface]!, "normal-text")).toBe(
-        true,
-      );
+  it("draws five ink steps that each sit quieter than the one above, in both modes", () => {
+    const steps = ["text-strong", "text-primary", "text-secondary", "text-muted", "text-faint"];
+    for (const [mode, tokens] of [
+      ["light", DEFAULT_LIGHT_TOKENS],
+      ["dark", DEFAULT_DARK_TOKENS],
+    ] as const) {
+      const ratios = steps.map((step) => contrastRatio(tokens[step]!, tokens["workspace"]!));
+      for (let index = 1; index < ratios.length; index += 1) {
+        expect(ratios[index], `${mode} ${steps[index]}`).toBeLessThan(ratios[index - 1]!);
+      }
+    }
+    expect(DEFAULT_DARK_TOKENS).toMatchObject({
+      "text-strong": "#dcdcde",
+      "text-primary": "#b8b8ba",
+      "text-secondary": "#9c9c9f",
+      "text-muted": "#858587",
+      "text-faint": "#666668",
+    });
+    expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
+      "text-strong": "#1f1f21",
+      "text-primary": "#4a4a4e",
+      "text-secondary": "#646468",
+      "text-muted": "#6e6e72",
+      "text-faint": "#a0a0a4",
+    });
+  });
+
+  it("keeps meta text readable on the sheet and on the sidebar's ground", () => {
+    for (const id of ["text-strong", "text-primary", "text-secondary", "text-muted"] as const) {
+      const role = getRoleDefinition(id);
+      expect(role.contrastLevel).toBe("normal-text");
+      for (const surface of ["workspace", "sidebar"] as const) {
+        expect(
+          meetsContrast(role.defaultLight, DEFAULT_LIGHT_TOKENS[surface]!, "normal-text"),
+        ).toBe(true);
+        expect(meetsContrast(role.defaultDark, DEFAULT_DARK_TOKENS[surface]!, "normal-text")).toBe(
+          true,
+        );
+      }
     }
   });
 

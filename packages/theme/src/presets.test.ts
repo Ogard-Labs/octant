@@ -16,6 +16,17 @@ import {
   validateThemePreset,
 } from "./presets";
 
+/** `color-mix(in srgb, a share, b)`, as the stylesheet mixes a ground. */
+function mixed(a: string, share: number, b: string): string {
+  const one = parseHexColor(a);
+  const other = parseHexColor(b);
+  const channel = (x: number, y: number) =>
+    Math.round(x * share + y * (1 - share))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${channel(one.r, other.r)}${channel(one.g, other.g)}${channel(one.b, other.b)}`;
+}
+
 describe("built-in theme preset catalog", () => {
   it("publishes System, Light, Dark, Octant, and the tinted presets", () => {
     expect(BUILT_IN_THEME_PRESET_IDS).toEqual([
@@ -89,6 +100,52 @@ describe("built-in theme preset catalog", () => {
   it("validates every preset's semantic contrast pairs", () => {
     for (const preset of THEME_PRESETS) {
       expect(validateThemePreset(preset).valid).toBe(true);
+    }
+  });
+
+  it("gives every preset five ink steps that quiet down in order and keep meta readable on the sheet, the sidebar's ground and its lit rows", () => {
+    const steps = ["text-strong", "text-primary", "text-secondary", "text-muted", "text-faint"];
+    for (const preset of THEME_PRESETS) {
+      for (const mode of preset.supportedModes) {
+        const tokens = preset.tokens[mode] ?? {};
+        const ratios = steps.map((step) =>
+          contrastRatio(tokens[step] ?? "", tokens.workspace ?? ""),
+        );
+        for (let index = 1; index < ratios.length; index += 1) {
+          expect(ratios[index], `${preset.id} ${mode} ${steps[index]}`).toBeLessThan(
+            ratios[index - 1] ?? 0,
+          );
+        }
+        // The sidebar's rows are read on the window's ground, which the shell
+        // mixes from the theme (shell.css): in light the sidebar colour with
+        // 3% of the strong ink, in dark the sheet's colour with a fifth of the
+        // sidebar's. Measured on the raw sidebar colour, light meta passed at
+        // 4.52:1 while the rows drew it at 4.26:1.
+        const ground =
+          mode === "light"
+            ? mixed(tokens.sidebar ?? "", 0.97, tokens["text-strong"] ?? "")
+            : mixed(tokens.workspace ?? "", 0.8, tokens.sidebar ?? "");
+        for (const [surface, colour] of [
+          ["sheet", tokens.workspace ?? ""],
+          ["ground", ground],
+        ] as const) {
+          expect(
+            contrastRatio(tokens["text-muted"] ?? "", colour),
+            `${preset.id} ${mode} meta on the ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+        // A pointed-at or open row lays 3.5% or 7% of the strong ink over the
+        // ground and reads meta in the secondary ink there (shell.css).
+        for (const share of [0.965, 0.93]) {
+          expect(
+            contrastRatio(
+              tokens["text-secondary"] ?? "",
+              mixed(ground, share, tokens["text-strong"] ?? ""),
+            ),
+            `${preset.id} ${mode} lit meta at ${String(share)}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
     }
   });
 

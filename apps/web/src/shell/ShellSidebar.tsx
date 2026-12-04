@@ -7,8 +7,8 @@ import type { SettingsDeepLink } from "@octant/contracts";
 import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
-import { House, Search, SquarePen, X } from "../ui/icons";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { House, Search, SquarePen } from "../ui/icons";
+import type { ReactNode } from "react";
 import { AUTOMATION_CENTER_NAVIGATION_ENABLED } from "../automation/automationCenterGate";
 import { AGENTS_CENTER_NAVIGATION_ENABLED } from "../agents/agentsCenterGate";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -24,6 +24,7 @@ import { IconButton } from "./IconButton";
 import { ApplicationIdentity } from "./ApplicationIdentity";
 import type { OctantHostBridge } from "./hostBridge";
 import { ModeSwitcher } from "./ModeSwitcher";
+import { visibleModes } from "./workKind";
 import { SidebarBackgroundLayer, type BackgroundFetcher } from "./SidebarBackgroundLayer";
 import { SidebarCountTiles, type SidebarTile } from "./SidebarCountTiles";
 import { SidebarRail, type SidebarRailProject } from "./SidebarRail";
@@ -176,22 +177,10 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const paletteShortcut = useActionShortcut("command-palette");
   const hostFirstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const modes = enabledModes(props.settings);
-  const searchAlwaysShown = props.settings.sidebarSearchPresentation === "field";
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchField = useRef<HTMLInputElement>(null);
-  const searchToggle = useRef<HTMLButtonElement>(null);
+  // The title filter is always shown at the list's head. The stored
+  // `sidebarSearchPresentation` chose between an icon and a field; it has
+  // nothing left to choose and is no longer read.
   const filter = props.threadFilter;
-  const filterShown = filter !== undefined && (searchAlwaysShown || searchOpen);
-  useEffect(() => {
-    if (searchOpen && !searchAlwaysShown) searchField.current?.focus();
-  }, [searchOpen, searchAlwaysShown]);
-  const closeSearch = () => {
-    setSearchOpen(false);
-    filter?.onQueryChange("");
-    // The field is leaving the page; without a new owner focus falls to the
-    // document body and a keyboard user starts again from the top.
-    searchToggle.current?.focus();
-  };
   const activeMode = props.workspace.activeMode;
   const chatReady = activeMode === "chat" && props.chatNavigation !== undefined;
   const codeReady = activeMode === "code" && props.codeNavigation !== undefined;
@@ -459,99 +448,90 @@ export function ShellSidebar(props: ShellSidebarProps) {
                 selection={props.environments.selection}
               />
             )}
-            <ModeSwitcher
-              actions={
-                <>
-                  <span className="sidebar__primary-actions">
-                    {props.home === undefined || besideRail !== null ? null : (
-                      <IconButton
-                        aria-current={props.home.active ? "page" : undefined}
-                        data-navigation-id="home"
-                        icon={House}
-                        label="Home"
-                        onClick={props.home.onOpen}
-                      />
-                    )}
-                    {filter === undefined || searchAlwaysShown ? (
-                      filter === undefined ? (
-                        <OctantTooltip label="Search" shortcut={paletteShortcut}>
-                          <IconButton
-                            data-navigation-id="search"
-                            icon={Search}
-                            label="Search"
-                            onClick={props.onOpenSearch}
-                            title=""
-                          />
-                        </OctantTooltip>
-                      ) : null
-                    ) : (
-                      <OctantTooltip label="Filter sidebar">
-                        <IconButton
-                          aria-expanded={searchOpen}
-                          data-navigation-id="search"
-                          icon={Search}
-                          label="Search"
-                          onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
-                          ref={searchToggle}
-                          title=""
-                        />
-                      </OctantTooltip>
-                    )}
-                    {newThread === undefined || newThreadLabel === undefined ? null : (
-                      <OctantTooltip label={newThreadLabel} shortcut={newThreadShortcut}>
-                        <IconButton
-                          className="sidebar__new-thread"
-                          data-navigation-id={newThreadId}
-                          icon={SquarePen}
-                          label={newThreadLabel}
-                          onClick={() => newThread()}
-                          // The tooltip names the button; a native title would say it twice.
-                          title=""
-                        />
-                      </OctantTooltip>
-                    )}
-                  </span>
-                </>
-              }
-              activeMode={props.workspace.activeMode}
-              modes={modes}
-              onSelectMode={(mode) => {
-                if (mode !== "chat") props.onSelectMode(mode);
-              }}
-              presentation={props.settings.modeSwitcherPresentation}
-            />
-            {filterShown && filter !== undefined ? (
-              <div className="sidebar-search" role="search">
-                <Search aria-hidden="true" className="sidebar-search__icon" size={14} />
-                <OctantInput
-                  aria-label="Filter threads"
-                  className="sidebar-search__field"
-                  onChange={(event) => filter.onQueryChange(event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape" && !searchAlwaysShown) {
-                      event.preventDefault();
-                      closeSearch();
-                    } else if (event.key === "Enter" && filter.onSearchEverywhere !== undefined) {
-                      event.preventDefault();
-                      filter.onSearchEverywhere(filter.query);
-                    }
-                  }}
-                  placeholder="Filter threads"
-                  title="Type to filter. Press Enter to search all threads."
-                  ref={searchField}
-                  type="search"
-                  value={filter.query}
-                />
-                {searchAlwaysShown ? null : (
-                  <IconButton
-                    className="sidebar-search__close"
-                    icon={X}
-                    label="Close search"
-                    onClick={closeSearch}
-                  />
+            {/* The list's head is two rows. The first finds and starts: the
+                title filter, always shown, then New thread. The second says
+                what the list shows: the Project scope and the view control,
+                which the list hands up into the slot, and the mode switch at
+                the row's end. Home is on the rail; a sidebar with no rail
+                beside it keeps Home here, because the start screen has no
+                row of its own. */}
+            <div className="sidebar__head">
+              <div className="sidebar__head-row">
+                {filter === undefined ? (
+                  <OctantTooltip label="Search" shortcut={paletteShortcut}>
+                    <IconButton
+                      data-navigation-id="search"
+                      icon={Search}
+                      label="Search"
+                      onClick={props.onOpenSearch}
+                      title=""
+                    />
+                  </OctantTooltip>
+                ) : (
+                  <div className="sidebar-search" role="search">
+                    <Search aria-hidden="true" className="sidebar-search__icon" size={14} />
+                    <OctantInput
+                      aria-label="Filter threads"
+                      className="sidebar-search__field"
+                      onChange={(event) => filter.onQueryChange(event.currentTarget.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape" && filter.query !== "") {
+                          event.preventDefault();
+                          filter.onQueryChange("");
+                        } else if (
+                          event.key === "Enter" &&
+                          filter.onSearchEverywhere !== undefined
+                        ) {
+                          event.preventDefault();
+                          filter.onSearchEverywhere(filter.query);
+                        }
+                      }}
+                      placeholder="Filter threads"
+                      title="Type to filter. Press Enter to search all threads."
+                      type="search"
+                      value={filter.query}
+                    />
+                  </div>
                 )}
+                <span className="sidebar__primary-actions">
+                  {props.home === undefined || besideRail !== null ? null : (
+                    <IconButton
+                      aria-current={props.home.active ? "page" : undefined}
+                      data-navigation-id="home"
+                      icon={House}
+                      label="Home"
+                      onClick={props.home.onOpen}
+                    />
+                  )}
+                  {newThread === undefined || newThreadLabel === undefined ? null : (
+                    <OctantTooltip label={newThreadLabel} shortcut={newThreadShortcut}>
+                      <IconButton
+                        className="sidebar__new-thread"
+                        data-navigation-id={newThreadId}
+                        icon={SquarePen}
+                        label={newThreadLabel}
+                        onClick={() => newThread()}
+                        // The tooltip names the button; a native title would say it twice.
+                        title=""
+                      />
+                    </OctantTooltip>
+                  )}
+                </span>
               </div>
-            ) : null}
+              <div className="sidebar__head-row sidebar__head-scope">
+                <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
+                {visibleModes(modes).length > 1 ? (
+                  <ModeSwitcher
+                    activeMode={props.workspace.activeMode}
+                    modes={modes}
+                    onSelectMode={(mode) => {
+                      if (mode !== "chat") props.onSelectMode(mode);
+                    }}
+                    presentation={props.settings.modeSwitcherPresentation}
+                  />
+                ) : null}
+              </div>
+            </div>
             {sidebarTiles.length === 0 ? null : <SidebarCountTiles tiles={sidebarTiles} />}
             <SidebarNavigation
               {...(props.activeDestination === undefined

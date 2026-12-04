@@ -25,5 +25,5 @@
   font: inherit;
 }
 .subagent-model-picker__search::placeholder {
-  color: var(--oct-meta);
+  color: var(--octant-text-faint);
 }

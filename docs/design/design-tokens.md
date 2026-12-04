@@ -72,7 +72,7 @@ when the original was an expression.
 ```json
 "oct-fill-1": {
   "$type": "color",
-  "$value": { "colorSpace": "srgb", "components": [0.9608, 0.9608, 0.9686], "alpha": 0.14, "hex": "#f5f5f7" }
+  "$value": { "colorSpace": "srgb", "components": [0.8627, 0.8627, 0.8706], "alpha": 0.14, "hex": "#dcdcde" }
 },
 "oct-radius-md": { "$type": "dimension", "$value": { "value": 12, "unit": "px" } },
 "oct-motion-fast": { "$type": "duration", "$value": { "value": 150, "unit": "ms" } }

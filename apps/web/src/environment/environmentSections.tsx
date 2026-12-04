@@ -10,10 +10,10 @@ import {
 } from "react";
 
 /**
- * Which sections of the Environment strip a person folded away, kept in this
+ * Which sections of the Environment card a person folded away, kept in this
  * device's local storage and keyed by window and mode. It is a reading
  * preference like the Artifacts view: it journals nothing, decides nothing the
- * host returns, and the strip's other show and hide choices (a group's
+ * host returns, and the card's other show and hide choices (a group's
  * disclosure) are component state that is never sent to the host either, so
  * the shell's presentation state has no sibling key to extend.
  */
@@ -108,7 +108,7 @@ const FoldScopeContext = createContext<FoldScope>({ windowKey: "window", mode: "
 /**
  * Names the window, or the mode, that the folds below it are remembered for.
  * Either may be given alone: the workspace names the window, and each
- * Environment strip names its mode.
+ * Environment card names its mode.
  */
 export function EnvironmentFoldScope(props: {
   readonly windowKey?: string;

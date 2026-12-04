@@ -46,7 +46,7 @@ describe("a settings section", () => {
     expect(card).toMatch(/overflow:\s*visible/);
     expect(card).not.toMatch(/overflow:\s*hidden/);
     expect(flat).toMatch(
-      /--oct-settings-card-fill: color-mix\(in srgb, var\(--octant-text-primary\) 2%, transparent\)/,
+      /--oct-settings-card-fill: color-mix\(in srgb, var\(--octant-text-strong\) 2%, transparent\)/,
     );
   });
 

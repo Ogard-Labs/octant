@@ -3,7 +3,7 @@ import type { SidebarCollapsedPresentation } from "@octant/contracts/shell";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { resolveSidebarRowLayouts } from "@octant/domain";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
 import { WindowControlsContainer } from "../app/WindowControlsContainer";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
@@ -14,19 +14,12 @@ import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
-import {
-  environmentApart,
-  environmentGivenWay,
-  splitEnvironmentStrip,
-  workspaceHoldsEnvironmentBesideTools,
-} from "../shell/dockEnvironmentStrip";
+import { environmentApart, splitEnvironmentCard } from "../shell/dockEnvironmentCard";
 import { isDockToolLaunchable } from "../shell/dockToolAvailability";
 import { buildDockToolButtons } from "../shell/dockToolButtonsModel";
 import { PaneDockToolsContext, type PaneDockTools } from "../shell/PaneDockTools";
 import { RightUtilityDock } from "../shell/RightUtilityDock";
 import {
-  dockTotalWidth,
-  ENVIRONMENT_STRIP_WIDTH,
   resolveDockPresentationWidth,
   resolveRightUtilityDockSurface,
   RIGHT_UTILITY_DOCK_SURFACES,
@@ -339,25 +332,18 @@ function ShellWindowScene(props: {
   const sidebarRailBeside = !sidebarHidden && iconRail === "always";
   const bridge = desktop ? { hostBridge: SHELL_HOST_BRIDGE } : {};
 
-  // The frame says how wide the workspace is, and Environment gives way to the
-  // tool where the two do not fit beside the thread.
-  const [holdsEnvironment, setHoldsEnvironment] = useState(true);
-  const apart = environmentApart(SHELL_DOCKS[props.window.dock]);
-  const dock = holdsEnvironment ? apart : environmentGivenWay(apart);
-  const split = splitEnvironmentStrip(dock);
+  // Environment is a card over the stage, so it never gives way to a tool.
+  const dock = environmentApart(SHELL_DOCKS[props.window.dock]);
+  const split = splitEnvironmentCard(dock);
   const environmentOpen = split.environmentTabId !== undefined;
   const toolsShown = split.toolTabIds.length > 0;
   const tabs = describeUtilityTabs(dock.tabs);
   // A reader page is about many threads, so it hides one thread's tools.
   const dockOnScreen = !reader;
-  const dockWidth = dockTotalWidth({
-    toolsWidth: resolveDockPresentationWidth({
-      storedWidth: settings.contextSidebarWidth,
-      widthChosen: false,
-      tabSurfaces: dock.tabs.map((tab) => tab.surface),
-    }),
-    environmentOpen,
-    toolsShown,
+  const dockWidth = resolveDockPresentationWidth({
+    storedWidth: settings.contextSidebarWidth,
+    widthChosen: false,
+    tabSurfaces: dock.tabs.map((tab) => tab.surface),
   });
   const paneTools: PaneDockTools = {
     model: buildDockToolButtons({
@@ -378,13 +364,6 @@ function ShellWindowScene(props: {
       bottomPresentedOpen: false,
       capsFull: false,
       environmentSection: true,
-      ...(holdsEnvironment || !toolsShown
-        ? {}
-        : {
-            environmentGaveWay: {
-              open: apart.tabs.some((tab) => tab.surface === "environment"),
-            },
-          }),
     }),
     onMenuAction: noop,
     onPress: noop,
@@ -420,9 +399,6 @@ function ShellWindowScene(props: {
             />
           }
           contextSidebarWidth={dockWidth}
-          {...(dockOnScreen && environmentOpen
-            ? { dockEnvironmentWidth: ENVIRONMENT_STRIP_WIDTH, dockToolsShown: toolsShown }
-            : {})}
           material={material}
           {...(navigator
             ? {
@@ -446,9 +422,6 @@ function ShellWindowScene(props: {
           onCommitSidebarWidth={noop}
           onPreviewSidebarWidth={noop}
           onSidebarCollapsedChange={noop}
-          onWorkspaceWidth={(width) =>
-            setHoldsEnvironment(workspaceHoldsEnvironmentBesideTools(width))
-          }
           sidebar={
             <ShellSidebar
               {...(desktop && SHELL_HOST_BRIDGE.applicationIdentity !== undefined
@@ -522,7 +495,7 @@ function ShellWindowScene(props: {
           // to the default theme, and a light window held a dark terminal.
           theme={props.theme}
           typography={props.theme.typography}
-          wideContextOpen={dockOnScreen}
+          wideContextOpen={dockOnScreen && toolsShown}
           workspace={
             <>
               <div className="primary-workspace-layer">
@@ -665,13 +638,13 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
     // applications, the checkout's branch in Environment, and the shell's replay.
     settled: async () => {
       if (window.glass === true) await desktopBehindGlass();
-      if (window.desktop) await drawn(".window-chrome .open-in-menu__trigger")();
+      if (window.desktop) await drawn(".workspace-pane__actions .open-in-menu__trigger")();
       if (window.navigator === true)
         await drawn(".navigator-panel__conversation [role='textbox']")();
       if (window.reader === true) return;
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment"))
-        await drawn(".dock-env-strip .thread-environment-dock")();
+        await drawn(".floating-environment .thread-environment-dock")();
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
     },

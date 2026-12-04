@@ -204,7 +204,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
       </Text>
       <Text
         accessibilityRole="header"
-        style={[mobileTypography.title, { color: colors.textPrimary }]}
+        style={[mobileTypography.title, { color: colors.textStrong }]}
       >
         {title}
       </Text>

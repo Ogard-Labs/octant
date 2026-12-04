@@ -33,10 +33,12 @@
   /* ─── text ──────────────────────────────────────────────────────────
      Labels use the same secondary role as settings and shared controls.
      The legacy fg-2 name remains an alias, not a fourth text strength. */
+  --oct-fg-strong: var(--octant-text-strong);
   --oct-fg: var(--octant-text-primary);
   --oct-fg-2: var(--octant-text-secondary);
   --oct-muted: var(--octant-text-secondary);
   --oct-meta: var(--octant-text-muted);
+  --oct-fg-faint: var(--octant-text-faint);
 
   /* ─── lines ─────────────────────────────────────────────────────────
      The app's border is a solid colour, not a translucent ink, so the
@@ -54,7 +56,7 @@
   /* A translucent tint for chips and hover fills that sit over
      whichever layer they land on. Kept translucent for that reason
      rather than mapped to the app's solid --octant-control. */
-  --oct-fg-soft: color-mix(in oklab, var(--octant-text-primary) 7%, transparent);
+  --oct-fg-soft: color-mix(in oklab, var(--octant-text-strong) 7%, transparent);
 
   /* ─── fills and hairlines ───────────────────────────────────────────
      Interior surfaces are tints of the foreground, not fixed greys, so a
@@ -67,50 +69,50 @@
   --oct-contrast-scale: 1;
   --oct-fill-1: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(14% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(14% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-2: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(8% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(8% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-3: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(6% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(6% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-4: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(4% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(4% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-wash-hover: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(3% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(3.5% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-wash-selected: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(4% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(7% * var(--oct-contrast-scale, 1)),
     transparent
   );
-  /* The step under a pointer held down on a row: past hover (3%) and the
-     selected fill (4%), so a press shows on any row without a transition and
+  /* The step under a pointer held down on a row: past hover (3.5%) and the
+     selected fill (7%), so a press shows on any row without a transition and
      without moving it. */
   --oct-wash-pressed: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(10% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(10% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-hairline: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(10% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(10% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-hairline-strong: color-mix(
     in oklab,
-    var(--octant-text-primary) calc(14% * var(--oct-contrast-scale, 1)),
+    var(--octant-text-strong) calc(14% * var(--oct-contrast-scale, 1)),
     transparent
   );
 
@@ -263,16 +265,16 @@ html[data-octant-theme-mode="light"] {
    shell and keep the opaque floating surface. */
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent {
-  --octant-control: color-mix(in srgb, var(--octant-text-primary) 7%, transparent);
-  --octant-control-hover: color-mix(in srgb, var(--octant-text-primary) 11%, transparent);
-  --octant-control-pressed: color-mix(in srgb, var(--octant-text-primary) 15%, transparent);
+  --octant-control: color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
+  --octant-control-hover: color-mix(in srgb, var(--octant-text-strong) 11%, transparent);
+  --octant-control-pressed: color-mix(in srgb, var(--octant-text-strong) 15%, transparent);
   --secondary: var(--octant-control);
   --muted: var(--octant-control);
   --accent: var(--octant-control-hover);
   --oct-surface-warm: var(--octant-control);
   /* What is chosen (the mode in the switch, a selected row) is one step
      above the control tint, for the same reason. */
-  --octant-selection: color-mix(in srgb, var(--octant-text-primary) 12%, transparent);
+  --octant-selection: color-mix(in srgb, var(--octant-text-strong) 12%, transparent);
   --oct-selection: var(--octant-selection);
   /* The grounds behind a toned notice: each was an opaque dark made for the
      theme's page. Keep `--input` on `--octant-border-strong` so form fields
@@ -285,8 +287,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
      for legibility over the ground, then a tint of the foreground, so the
      surface reads as a pane of the same glass and not as a slab laid on it. */
   --oct-glass-floor: color-mix(in srgb, var(--octant-workspace) 30%, transparent);
-  --oct-glass-thick: color-mix(in srgb, var(--octant-text-primary) 6%, transparent);
-  --oct-glass-chrome: color-mix(in srgb, var(--octant-text-primary) 4%, transparent);
+  --oct-glass-thick: color-mix(in srgb, var(--octant-text-strong) 6%, transparent);
+  --oct-glass-chrome: color-mix(in srgb, var(--octant-text-strong) 4%, transparent);
 }
 
 /* A switch's track at rest on translucent glass uses the pressed tint directly
@@ -303,7 +305,7 @@ html:not([data-octant-reduced-transparency="true"])
   .shell--material-translucent
   .octant-switch[data-unchecked]
   [data-slot="switch-thumb"] {
-  background: color-mix(in srgb, var(--octant-text-primary) 62%, transparent);
+  background: color-mix(in srgb, var(--octant-text-strong) 62%, transparent);
 }
 
 /* ─── density ───────────────────────────────────────────────────────

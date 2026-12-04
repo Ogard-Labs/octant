@@ -5,15 +5,18 @@ import {
   type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
 import { decodeThreadBoardPullRequestSummary } from "@octant/contracts";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { decodeProjectAction } from "@octant/contracts/projects";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitCallbacks, splitLayout } from "../App.test-fixtures";
 import { ThreadCoordinatorMenuItems } from "../projects/ThreadRowMenu";
 import { SplitWorkspace } from "./SplitWorkspace";
 import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 import { PaneDockToolsContext, type PaneDockTools } from "./PaneDockTools";
 import { setPaneToolsHost } from "./paneToolsHost";
+import { OpenInMenu } from "../environment/OpenInMenu";
+import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { useWorkspaceSurfaceDrag, type WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import type {
   WorkspaceSurfaceDragSource,
@@ -67,7 +70,7 @@ function codeThreadTab() {
 }
 
 /** Chat 0 focused on the left, and the given thread at rest on the right. */
-function restingSplit(second: ReturnType<typeof chatTab> | ReturnType<typeof codeThreadTab>) {
+function restingSplit(second: object) {
   return decodeWorkspaceLayoutNode({
     kind: "split",
     nodeId: splitNodeId,
@@ -1382,6 +1385,312 @@ describe("SplitWorkspace", () => {
 
     expect(onDrop).not.toHaveBeenCalled();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  describe("the active thread's actions", () => {
+    const openInBridge = {
+      listOpenInApplications: async () => [{ id: "finder", label: "Finder", available: true }],
+      openCodeCheckoutInApplication: async () => undefined,
+    } as never;
+    const dev = decodeProjectAction({
+      id: crypto.randomUUID(),
+      name: "Dev",
+      command: "bun run dev",
+      directory: ".",
+    });
+
+    function renderSplit(children: React.ReactNode) {
+      return render(
+        <>
+          <SplitWorkspace
+            {...splitCallbacks()}
+            activePaneId={secondPaneId}
+            layout={restingSplit(codeThreadTab())}
+            mode="code"
+            renderSurface={(surface) => surface.title}
+          />
+          {children}
+        </>,
+      );
+    }
+    const openIn = (
+      <OpenInMenu
+        applications={["finder"]}
+        hostBridge={openInBridge}
+        threadId="20000000-0000-4000-8000-000000000001"
+      />
+    );
+    const projectActions = <ProjectActionButtons actions={[dev]} onRun={vi.fn()} />;
+
+    it("puts Open in and the Project actions in the active thread's header, and in no other pane's", async () => {
+      renderSplit(
+        <>
+          {openIn}
+          {projectActions}
+        </>,
+      );
+      const active = screen.getByRole("region", { name: "Workspace pane: Code task" });
+      const resting = screen.getByRole("region", { name: "Workspace pane: Chat 0" });
+      const header = active.querySelector(".workspace-pane__header")!;
+
+      const trigger = await screen.findByRole("button", {
+        name: "Open checkout in an application. Default Finder",
+      });
+      const group = screen.getByRole("group", { name: "Project actions" });
+      const actions = header.querySelector(".workspace-pane__actions");
+      expect(actions).not.toBeNull();
+      expect(actions).toContainElement(trigger);
+      expect(actions).toContainElement(group);
+      // After the title and the thread's own controls, before the drag space.
+      const title = within(header as HTMLElement).getByText("Code task");
+      expect(
+        title.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      const space = header.querySelector(".workspace-pane__window-drag-space")!;
+      expect(
+        actions!.compareDocumentPosition(space) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(resting.querySelector(".workspace-pane__actions")).toBeNull();
+    });
+
+    it("draws Open in and the Project actions in the active thread's header and on the Project's own page, and in no other pane's header", () => {
+      const surfaces = [
+        {
+          kind: "project" as const,
+          id: "00000000-0000-4000-8000-000000000971",
+          projectId: "00000000-0000-4000-8000-000000000972",
+          mode: "code" as const,
+          title: "Octant",
+        },
+        {
+          kind: "settings" as const,
+          id: "00000000-0000-4000-8000-000000000973",
+          title: "Settings",
+        },
+      ];
+      for (const surface of surfaces) {
+        const { unmount } = render(
+          <>
+            <SplitWorkspace
+              {...splitCallbacks()}
+              activePaneId={secondPaneId}
+              layout={restingSplit(surface)}
+              mode="code"
+              renderSurface={(tab) => tab.title}
+            />
+            {projectActions}
+          </>,
+        );
+        // A split gives every pane a header, yet only a thread's holds the places.
+        expect(document.querySelector(".workspace-pane__actions")).toBeNull();
+        expect(screen.queryByRole("group", { name: "Project actions" })).toBeNull();
+        unmount();
+      }
+    });
+
+    it("keeps Open in before the Project actions whichever mounts first", async () => {
+      const { rerender } = renderSplit(projectActions);
+      rerender(
+        <>
+          <SplitWorkspace
+            {...splitCallbacks()}
+            activePaneId={secondPaneId}
+            layout={restingSplit(codeThreadTab())}
+            mode="code"
+            renderSurface={(surface) => surface.title}
+          />
+          {projectActions}
+          {openIn}
+        </>,
+      );
+      const trigger = await screen.findByRole("button", {
+        name: "Open checkout in an application. Default Finder",
+      });
+      const group = screen.getByRole("group", { name: "Project actions" });
+      expect(
+        trigger.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it("hands the places to the pane that becomes active, and takes them from the one that rests", () => {
+      const { rerender } = renderSplit(projectActions);
+      expect(
+        within(screen.getByRole("region", { name: "Workspace pane: Code task" })).getByRole(
+          "group",
+          {
+            name: "Project actions",
+          },
+        ),
+      ).toBeInTheDocument();
+      rerender(
+        <>
+          <SplitWorkspace
+            {...splitCallbacks()}
+            activePaneId={firstPaneId}
+            layout={restingSplit(codeThreadTab())}
+            mode="code"
+            renderSurface={(surface) => surface.title}
+          />
+          {projectActions}
+        </>,
+      );
+      expect(
+        within(screen.getByRole("region", { name: "Workspace pane: Chat 0" })).getByRole("group", {
+          name: "Project actions",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole("group", { name: "Project actions" })).toHaveLength(1);
+    });
+  });
+});
+
+describe("a thread header that runs out of room", () => {
+  let observers: Array<() => void> = [];
+  let free = 200;
+  let truncated = false;
+
+  beforeEach(() => {
+    observers = [];
+    free = 200;
+    truncated = false;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        #callback: () => void;
+        constructor(callback: () => void) {
+          this.#callback = callback;
+        }
+        observe() {
+          observers.push(this.#callback);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    // jsdom lays nothing out: a button is 80px wide, the Project's name 60px,
+    // and the header's spare room and its title's truncation are what the
+    // test says they are.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = this.matches("[data-slot='button']")
+          ? 80
+          : this.matches(".workspace-pane__context-name")
+            ? 60
+            : 0;
+        return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
+      },
+    );
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches(".workspace-pane__title") && truncated ? 300 : 100;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches(".workspace-pane__window-drag-space") ? free : 100;
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    // @ts-expect-error The test's own accessors, removed with the prototype's.
+    delete HTMLElement.prototype.scrollWidth;
+    // @ts-expect-error As above.
+    delete HTMLElement.prototype.clientWidth;
+  });
+
+  const dev = (name: string) =>
+    decodeProjectAction({
+      id: crypto.randomUUID(),
+      name,
+      command: `bun run ${name.toLowerCase()}`,
+      directory: ".",
+    });
+  const resize = () => act(() => observers.forEach((notify) => notify()));
+
+  it("gives way in order: the actions fold, then the Project's name drops to its mark, then the title truncates, and back in reverse", () => {
+    render(
+      <>
+        <SplitWorkspace
+          {...splitCallbacks()}
+          activePaneId={secondPaneId}
+          contextLabel="Octant"
+          layout={restingSplit(codeThreadTab())}
+          mode="code"
+          renderSurface={(surface) => surface.title}
+        />
+        <ProjectActionButtons actions={["Run", "Test", "Dev"].map(dev)} onRun={vi.fn()} />
+      </>,
+    );
+    const pane = screen.getByRole("region", { name: "Workspace pane: Code task" });
+    const header = pane.querySelector<HTMLElement>(".workspace-pane__header")!;
+    const group = () => within(pane).getByRole("group", { name: "Project actions" });
+    const inline = () =>
+      within(group())
+        .getAllByRole("button")
+        .map((button) => button.textContent);
+    const nameFolded = () => header.dataset["nameFolded"] === "true";
+    expect(inline()).toEqual(["Run", "Test", "Dev"]);
+    expect(nameFolded()).toBe(false);
+
+    // The free run is gone and the title would truncate: actions go first,
+    // one at a time, and the name stays while any action stands inline.
+    truncated = true;
+    resize();
+    expect(inline()).toEqual(["Run", "Test", "More"]);
+    expect(nameFolded()).toBe(false);
+    resize();
+    expect(inline()).toEqual(["Run", "More"]);
+    expect(nameFolded()).toBe(false);
+    resize();
+    expect(inline()).toEqual(["More"]);
+    expect(nameFolded()).toBe(false);
+
+    // Only with no action inline does the name drop, and its mark stays.
+    resize();
+    expect(nameFolded()).toBe(true);
+    expect(header.querySelector(".workspace-pane__context .project-mark")).not.toBeNull();
+    expect(within(header).getByText("Code task")).toBeVisible();
+    resize();
+    expect(nameFolded()).toBe(true);
+    expect(inline()).toEqual(["More"]);
+
+    // Coming back: the name needs its width, the gap and a margin over.
+    truncated = false;
+    free = 60 + 8;
+    resize();
+    expect(nameFolded()).toBe(true);
+    free = 200;
+    resize();
+    expect(nameFolded()).toBe(false);
+    // An action returns only while the name is shown, so not in that pass.
+    expect(inline()).toEqual(["More"]);
+    resize();
+    expect(inline()).toEqual(["Run", "More"]);
+    expect(nameFolded()).toBe(false);
+  });
+
+  it("drops the Project's name to its mark where the Project has no actions", () => {
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        activePaneId={secondPaneId}
+        contextLabel="Octant"
+        layout={restingSplit(codeThreadTab())}
+        mode="code"
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+    const header = document.querySelector<HTMLElement>(
+      '[data-workspace-pane-id="' + String(secondPaneId) + '"] .workspace-pane__header',
+    )!;
+    truncated = true;
+    resize();
+    expect(header.dataset["nameFolded"]).toBe("true");
   });
 });
 

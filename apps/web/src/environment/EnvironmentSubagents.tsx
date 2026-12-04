@@ -35,7 +35,7 @@ const MAX_RUNNING_ROWS = 5;
  * composer card's action.
  *
  * The provider and model of a run are only what the host reported for it. The
- * strip is 300px wide, so the model is in the row's tooltip and name, not in
+ * card is narrow, so the model is in the row's tooltip and name, not in
  * its text.
  */
 export function EnvironmentSubagents(props: {

@@ -8,6 +8,8 @@ import { registerDockDropTarget, useDraggedDockTool, type DockDragPoint } from "
 import { DockToolIcon } from "./dockToolIcons";
 import { PageFavicon, type PageIconState } from "./PageFavicon";
 import { PanelTab, PanelTabStrip } from "./PanelTabs";
+import { useEnvironmentCardHost } from "./environmentCardHost";
+import { FloatingEnvironment } from "./FloatingEnvironment";
 import { IconButton } from "./IconButton";
 import {
   MINIMISABLE_DOCK_SURFACES,
@@ -18,13 +20,8 @@ import {
   type DockTileMove,
   type ThreadUtilityDockState,
 } from "./rightUtilityDockSelection";
+import { splitEnvironmentCard, storedColumnShares, storedTileShares } from "./dockEnvironmentCard";
 import {
-  splitEnvironmentStrip,
-  storedColumnShares,
-  storedTileShares,
-} from "./dockEnvironmentStrip";
-import {
-  ENVIRONMENT_STRIP_WIDTH,
   type RightUtilityDockResolution,
   type RightUtilityDockSurfaceDescriptor,
   type RightUtilityDockSurfaceId,
@@ -146,12 +143,6 @@ export interface RightUtilityDockSurfaceProps {
    */
   readonly columnsFit?: boolean;
   /**
-   * The handle that sizes the tool columns. With the Environment strip open it
-   * stands on the seam between the strip and the tools, so the strip is never
-   * what a drag moves; without the strip the dock draws it on its own edge.
-   */
-  readonly toolResizeHandle?: ReactNode;
-  /**
    * The row of tool buttons, given only where the dock is a drawer: the window
    * is inert behind it, so the row stands in the drawer's header. Docked, the
    * row lives in the thread pane's header and the dock has no head of its own
@@ -183,19 +174,19 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   // the state is kept for the dock that has.
   const shelfDrawn = tiles !== undefined && !tiles.narrow;
   const shelfEntries = shelfDrawn ? (props.shelf?.entries ?? []) : [];
-  const split = splitEnvironmentStrip({
+  const split = splitEnvironmentCard({
     tabs: props.tabs.map((tab) => ({ id: tab.id, surface: dockTabSurface(tab).id })),
     ...(activeTabId === undefined ? {} : { active: activeTabId }),
     ...(layout === undefined ? {} : { layout }),
     ...(tiles?.minimised === undefined ? {} : { minimised: tiles.minimised }),
   });
-  // Environment is a strip of its own beside the tool columns, never a tile
-  // among them, so it keeps its width whatever opens or closes beside it.
+  // Environment is a card of its own over the stage, never a tile among the
+  // tool columns, so it keeps its width whatever opens or closes beside it.
   const environmentTab =
     split.environmentTabId === undefined
       ? undefined
       : props.tabs.find((tab) => tab.id === split.environmentTabId);
-  const strip = environmentTab !== undefined && shelfDrawn;
+  const card = environmentTab !== undefined && shelfDrawn;
   const drag = useDraggedDockTool();
   // A tool dragged from its button at the sheet's corner; a pane dragged by its
   // bar lands among the tiles, which take it themselves.
@@ -203,6 +194,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
   const dropShield = useRef<HTMLDivElement>(null);
   const [dropZone, setDropZone] = useState<"beside" | "below" | "replace">();
   const root = useRef<HTMLDivElement>(null);
+  const cardHost = useEnvironmentCardHost();
   // Hiding a tile or closing a tool unmounts the control that held keyboard
   // focus; the tool's button at the sheet's corner takes it, so the keyboard keeps
   // its place.
@@ -219,9 +211,12 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       // closes; anywhere the person has since put it, it stays.
       const wantedCard = refocus.card;
       const takeCard = () => {
-        const card = root.current?.querySelector<HTMLElement>(
-          `[data-dock-card="${wantedCard}"] .dock-mini-card__action`,
-        );
+        // The shelf is drawn inside the floating Environment card, which the
+        // shell hosts outside this dock's root; with no host it stays in root.
+        const selector = `[data-dock-card="${wantedCard}"] .dock-mini-card__action`;
+        const card =
+          cardHost?.querySelector<HTMLElement>(selector) ??
+          root.current?.querySelector<HTMLElement>(selector);
         const current = document.activeElement;
         const free =
           current === null ||
@@ -501,7 +496,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       focusedTabId={activeTabId}
       {...(tiles?.narrow === true ? { hideClose: true } : {})}
       layout={
-        strip
+        card
           ? (split.toolLayout ?? { columns: [] })
           : tiled
             ? (layout ?? { columns: [] })
@@ -551,12 +546,12 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
             },
           })}
       onResizeColumn={(index, shares) => {
-        if (!strip) return tiles?.onResizeColumn(index, shares);
+        if (!card) return tiles?.onResizeColumn(index, shares);
         const stored = storedTileShares(placementState, split, index, shares);
         if (stored !== undefined) tiles?.onResizeColumn(stored.column, stored.shares);
       }}
       onResizeColumns={(shares) => {
-        if (!strip) return tiles?.onResizeColumns(shares);
+        if (!card) return tiles?.onResizeColumns(shares);
         const stored = storedColumnShares(placementState, split, shares);
         if (stored !== undefined) tiles?.onResizeColumns(stored);
       }}
@@ -607,45 +602,41 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       />
     );
 
-  if (strip) {
+  if (environmentTab !== undefined && shelfDrawn) {
     const environmentAvailable = tiles?.resolveSurface("environment") ?? { kind: "surface" };
     return (
       <div
-        className="right-utility-dock__surface right-utility-dock__surface--strip"
+        className="right-utility-dock__surface"
         data-dock-lead="tiles"
         data-dock-surface={activeSurface?.id ?? "empty"}
         ref={root}
       >
-        <section
-          aria-label="Environment"
-          className="dock-env-strip"
-          data-shelf={shelfEntries.length === 0 ? undefined : "true"}
-          style={{ width: ENVIRONMENT_STRIP_WIDTH }}
+        <FloatingEnvironment
+          onClose={() => {
+            props.onCloseTab(environmentTab.id);
+            handKeyboardToEnvironmentButton();
+          }}
+          shelf={shelfEntries.length > 0}
         >
-          <div className="right-utility-dock__tool dock-env-strip__body">
-            {environmentAvailable.kind === "surface" ? (
-              renderToolBody(environmentTab, undefined)
-            ) : (
-              <OctantEmpty
-                message={unavailableMessage()}
-                state="neutral"
-                title="Environment is unavailable"
-              />
-            )}
-            {/* Minimised Browsers and terminals flow after the last section
-                as live previews, rather than standing pinned to the foot. */}
-            {shelfNode}
-          </div>
-        </section>
+          {environmentAvailable.kind === "surface" ? (
+            renderToolBody(environmentTab, undefined)
+          ) : (
+            <OctantEmpty
+              message={unavailableMessage()}
+              state="neutral"
+              title="Environment is unavailable"
+            />
+          )}
+          {/* Minimised Browsers and terminals flow after the last section
+              as live previews, rather than standing pinned to the foot. */}
+          {shelfNode}
+        </FloatingEnvironment>
         {split.toolTabIds.length === 0 ? null : (
           // No spacer over the tiles: a top pane's bar is the sheet's top row,
           // on the thread header's line.
-          <div className="dock-tool-column">
-            {props.toolResizeHandle}
-            <div className="dock-body right-utility-dock__content">
-              {tilesNode}
-              {dragShield}
-            </div>
+          <div className="dock-body right-utility-dock__content">
+            {tilesNode}
+            {dragShield}
           </div>
         )}
       </div>
@@ -694,6 +685,27 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       </div>
     </div>
   );
+}
+
+/**
+ * Closing the card leaves the keyboard on the tray's Environment button, the
+ * one the person pressed to open it, in the focused pane. The card unmounts
+ * with the control that held the focus, and the dock itself may go with it
+ * (the last tab closed), so this does not wait on the dock's own refocus.
+ */
+function handKeyboardToEnvironmentButton(): void {
+  const take = () => {
+    const button =
+      document.querySelector<HTMLElement>(
+        '.workspace-pane[data-active="true"] [data-dock-tool="environment"]',
+      ) ?? document.querySelector<HTMLElement>('[data-dock-tool="environment"]');
+    const current = document.activeElement;
+    if (button?.isConnected === true && (current === null || current === document.body)) {
+      button.focus();
+    }
+  };
+  setTimeout(take, 0);
+  setTimeout(take, 60);
 }
 
 function dockTabSurface(

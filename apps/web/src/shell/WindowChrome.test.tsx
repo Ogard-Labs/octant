@@ -18,6 +18,17 @@ it("offers a slot for the focused pane's tool buttons at its end in a wide windo
   expect(narrow.container.querySelector(".window-chrome__pane-tools")).toBeNull();
 });
 
+it("draws no Open in or Project actions at the sheet's corner", () => {
+  for (const isNarrow of [false, true]) {
+    const { container, unmount } = renderChrome({ isNarrow });
+    // They stand in the active thread's header; the corner holds the tools.
+    expect(container.querySelector("[data-octant-open-in-action]")).toBeNull();
+    expect(container.querySelector("[data-octant-project-actions]")).toBeNull();
+    expect(container.querySelector(".window-chrome__open-in-action")).toBeNull();
+    unmount();
+  }
+});
+
 function renderChrome(overrides: Partial<React.ComponentProps<typeof WindowChrome>> = {}) {
   const props: React.ComponentProps<typeof WindowChrome> = {
     activeSurface: "Welcome to Code",
@@ -273,13 +284,14 @@ describe("WindowChrome", () => {
     expect(cssRule(".window-chrome__button:hover")).toContain("background: var(--oct-fg-soft);");
     // "On" is a control pressed into the sheet, not the pointed-at wash: a
     // toggle that was on looked like one being hovered.
-    // A tool button that is pressed and the dock toggle that is on share the
-    // one rule, so the two cannot drift into two looks.
-    const pressed = cssRule('.window-chrome__button[data-dock-tools-shown="true"]');
+    // A pressed toggle and an open menu trigger share the one rule, so the two
+    // cannot drift into two looks. The tool row's pressed segment is lifted
+    // inside its tray instead (see the alignment contract).
+    const pressed = cssRule('.window-chrome__button[aria-pressed="true"]');
     expect(pressed).toContain("background: var(--octant-control);");
     expect(pressed).not.toContain("box-shadow");
     expect(shellStyles).toMatch(
-      /\.window-chrome__button\[aria-expanded="true"\],\s*\.window-chrome__button\[aria-pressed="true"\],\s*\.window-chrome__button\[data-dock-tools-shown="true"\] \{/,
+      /\.window-chrome__button\[aria-expanded="true"\],\s*\.window-chrome__button\[aria-pressed="true"\] \{/,
     );
   });
 
@@ -379,14 +391,16 @@ describe("WindowChrome", () => {
   it("names a Project in the primary ink and reserves status ink for active work", () => {
     const projectName = cssRule(".project-row__copy > span");
     expect(projectName).toContain("font-family: var(--oct-font-display);");
-    // A Project's name is the text size at medium weight in the primary ink,
+    // A Project's name is the text size at regular weight in the primary ink,
     // the same weight as the thread titles filed under it.
     expect(projectName).toContain("color: var(--oct-fg);");
-    expect(projectName).toContain("font-weight: var(--oct-weight-medium);");
+    expect(projectName).toContain("font-weight: var(--oct-weight-regular);");
     expect(projectName).not.toMatch(/text-transform|letter-spacing|mono/);
     // A thread row spends colour on its state mark and the Project's mark only:
     // a running turn's spinner and age take the accent, a wait on the person
-    // the warning tone, and the title is the strongest ink in the row.
+    // the warning tone, and the title is the one name in the row: regular in
+    // the reading ink, one step down when the thread is idle, and the strong
+    // ink at medium weight on the selected row alone.
     expect(cssRule('.sidebar-navigation__thread-state[data-activity="working"]')).toContain(
       "var(--octant-accent-text)",
     );
@@ -394,9 +408,24 @@ describe("WindowChrome", () => {
       "var(--oct-warn-fg)",
     );
     expect(cssRule(".sidebar-navigation__thread-title")).toContain("color: var(--oct-fg);");
-    expect(cssRule(".sidebar-navigation__thread-title")).toContain(
-      "font-weight: var(--oct-weight-medium);",
+    expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
+    expect(
+      cssRule('.sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title'),
+    ).toContain("color: var(--oct-fg-2);");
+    const selectedTitle = cssRule(
+      '.sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title',
     );
+    expect(selectedTitle).toContain("color: var(--oct-fg-strong);");
+    expect(selectedTitle).toContain("font-weight: var(--oct-weight-medium);");
+    // A pointed-at or selected row lays a wash under its time and details,
+    // where meta read under 4.5:1 (3.71:1 on the selected row in light), so
+    // there meta reads a step up.
+    for (const lit of [
+      ".sidebar-navigation__thread:hover",
+      '.sidebar-navigation__thread[aria-current="page"]',
+    ]) {
+      expect(cssRule(lit), lit).toContain("--oct-meta: var(--octant-text-secondary);");
+    }
     // The provider's mark sits small at the end of the row's quiet line.
     expect(cssRule(".sidebar-navigation__thread-provider")).toContain("opacity: 0.78;");
     expect(cssRule(".sidebar-navigation__thread-provider")).toContain("margin-inline-start: auto;");

@@ -292,7 +292,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
         },
         title: {
           ...mobileTypography.title,
-          color: colors.textPrimary,
+          color: colors.textStrong,
         },
         card: {
           gap: mobileSpacing.xs,

@@ -132,26 +132,28 @@ The theme roles live in `packages/theme/src/tokens.ts`; the renderer fallback in
 `apps/web/src/styles.css` mirrors them exactly. Text is three greys and never a
 fourth.
 
-| Role                   | CSS variable                 | Dark      | Light     | Use                                                                                                                               |
-| ---------------------- | ---------------------------- | --------- | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Application background | `--octant-app-background`    | `#151515` | `#fafaf9` | Page ground of standalone pages and of a window with no sheet (680px and under)                                                   |
-| Sidebar                | `--octant-sidebar(-opaque)`  | `#101010` | `#fafaf9` | Source of the window's ground; sidebar role                                                                                       |
-| Workspace              | `--octant-workspace`         | `#1a1a1a` | `#ffffff` | Reading surface; the source of the pane tone                                                                                      |
-| Floating               | `--octant-floating`          | `#232323` | `#fdfdfc` | Source of the float tone                                                                                                          |
-| Control                | `--octant-control`           | `#2b2b2b` | `#f0f0ef` | Quiet control fill, secondary button                                                                                              |
-| Control hover          | `--octant-control-hover`     | `#333333` | `#e2e2e1` | Pointed-at control                                                                                                                |
-| Control pressed        | `--octant-control-pressed`   | `#3b3b3b` | `#d3d3d2` | Pressed control                                                                                                                   |
-| Border                 | `--octant-border`            | `#303030` | `#e0e0de` | Theme border (opaque); dividers prefer the ink hairline                                                                           |
-| Strong border          | `--octant-border-strong`     | `#4d4d4d` | `#bdbdbb` | Field and outline-button edges; increased-contrast lines                                                                          |
-| Strong divider         | `--octant-divider-strong`    | `#8a8a8a` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                 |
-| Primary text           | `--octant-text-primary`      | `#f5f5f7` | `#141414` | Body and control text; the ink every wash is mixed from                                                                           |
-| Secondary text         | `--octant-text-secondary`    | `#bcbcc2` | `#45454a` | Supporting copy, section labels                                                                                                   |
-| Muted text             | `--octant-text-muted`        | `#a8a8ad` | `#666666` | Meta, hints, counts                                                                                                               |
-| Accent                 | `--octant-accent`            | `#5b9cf5` | `#1f5fc7` | One primary action or active mark                                                                                                 |
-| Accent text            | `--octant-accent-text`       | `#5b9cf5` | `#1f5fc7` | Accent as text, held to 4.5:1                                                                                                     |
-| Accent foreground      | `--octant-accent-foreground` | `#141414` | `#ffffff` | Text on the accent fill                                                                                                           |
-| Selection              | `--octant-selection`         | `#2c2c2c` | `#ebebea` | The row the pointer or keyboard is on in a scrolling picker (opaque so it never shifts); a chosen row is a check, never this fill |
-| Scrim                  | `--octant-scrim`             | `#000000` | `#000000` | Opaque by contract; mixed to a wash where used                                                                                    |
+| Role                   | CSS variable                 | Dark      | Light     | Use                                                                                                                                                                 |
+| ---------------------- | ---------------------------- | --------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Application background | `--octant-app-background`    | `#151515` | `#fafaf9` | Page ground of standalone pages and of a window with no sheet (680px and under)                                                                                     |
+| Sidebar                | `--octant-sidebar(-opaque)`  | `#101010` | `#fafaf9` | Source of the window's ground; sidebar role                                                                                                                         |
+| Workspace              | `--octant-workspace`         | `#1a1a1a` | `#ffffff` | Reading surface; the source of the pane tone                                                                                                                        |
+| Floating               | `--octant-floating`          | `#232323` | `#fdfdfc` | Source of the float tone                                                                                                                                            |
+| Control                | `--octant-control`           | `#2b2b2b` | `#f0f0ef` | Quiet control fill, secondary button                                                                                                                                |
+| Control hover          | `--octant-control-hover`     | `#333333` | `#e2e2e1` | Pointed-at control                                                                                                                                                  |
+| Control pressed        | `--octant-control-pressed`   | `#3b3b3b` | `#d3d3d2` | Pressed control                                                                                                                                                     |
+| Border                 | `--octant-border`            | `#303030` | `#e0e0de` | Theme border (opaque); dividers prefer the ink hairline                                                                                                             |
+| Strong border          | `--octant-border-strong`     | `#4d4d4d` | `#bdbdbb` | Field and outline-button edges; increased-contrast lines                                                                                                            |
+| Strong divider         | `--octant-divider-strong`    | `#8a8a8a` | `#6f6f6d` | Off switch edge, unchecked checkbox, slider track                                                                                                                   |
+| Strong text            | `--octant-text-strong`       | `#dcdcde` | `#1f1f21` | Page, dialog and thread titles, reply headings, the open tab, the selected row's title, a block's figure, the solid button's fill; the ink every wash is mixed from |
+| Primary text           | `--octant-text-primary`      | `#b8b8ba` | `#4a4a4e` | Reading text (replies, the composer), row labels, menu options, navigation names                                                                                    |
+| Secondary text         | `--octant-text-secondary`    | `#9c9c9f` | `#646468` | Section labels, details, the Project's name in the breadcrumb, a resting tab, an idle thread row's title                                                            |
+| Muted text             | `--octant-text-muted`        | `#858587` | `#6e6e72` | Meta lines, timestamps, counts, identifiers, navigation group captions, icons at rest                                                                               |
+| Faint text             | `--octant-text-faint`        | `#666668` | `#a0a0a4` | Placeholders and disabled text; no contrast contract                                                                                                                |
+| Accent                 | `--octant-accent`            | `#5b9cf5` | `#1f5fc7` | One primary action or active mark                                                                                                                                   |
+| Accent text            | `--octant-accent-text`       | `#5b9cf5` | `#1f5fc7` | Accent as text, held to 4.5:1                                                                                                                                       |
+| Accent foreground      | `--octant-accent-foreground` | `#141414` | `#ffffff` | Text on the accent fill                                                                                                                                             |
+| Selection              | `--octant-selection`         | `#2c2c2c` | `#ebebea` | The row the pointer or keyboard is on in a scrolling picker (opaque so it never shifts); a chosen row is a check, never this fill                                   |
+| Scrim                  | `--octant-scrim`             | `#000000` | `#000000` | Opaque by contract; mixed to a wash where used                                                                                                                      |
 
 **Pull-request roles.** `--oct-pr-open`, `--oct-pr-merged`, `--oct-pr-closed`,
 `--oct-pr-draft` and `--oct-link` are defined once in `octant.css` as the
@@ -162,19 +164,40 @@ has a fill (`--oct-pr-open-fill` and its siblings, with `--oct-pr-on-fill` for
 the text on it), used by the filled state badge at the head of a request. Mono greys open, merged and links; closed keeps its red. Feature CSS
 names these tokens and never a hue.
 
-_Why the muted change._ Meta ink at `#949494` on the opaque dark float
+_Why the five steps._ The measured window drew its text in `#f5f5f7`, 96% white
+over the sheet, on two thirds of all characters, every sidebar title included
+at weight 500, with secondary and muted only nine points apart (maintainer
+decision, 2026-12-04, from two drawn levels: Quiet). The steps are about 86, 70,
+56, 46 and 32% of the ink over the sheet; among text, weight 500 belongs to strong
+(and a sidebar row's state word),
+and meta keeps 4.5:1 on the sheet and on the sidebar's ground, while faint
+carries none. Increased contrast keeps its own high-contrast inks (strong takes
+the primary one, faint the muted one). Every built-in preset carries all five,
+a tinted one derived from its own hue at the same lightness. The phone, exported
+files and the terminal UI take the same steps (maintainer decision, 2026-12-04):
+titles and headings in strong, text in the reading ink, then secondary and meta.
+Where their small text sits on a fill that stands off the page, it keeps 4.5:1 as
+a lit row does: the phone moves its meta ink toward secondary only as far as its
+cards and controls need and draws a selected row's meta in the secondary ink, an
+export sets small text that can sit on a fill (a mind map's note, a sequence
+message's label) in the secondary ink, and the terminal UI keeps its dimmed hints
+in the secondary ink, which the terminal's dim takes a step down. The phone keeps
+its own type weights; the steps change only its inks. A plugin theme or a stored override of the reading ink made
+before the strong step colours titles too, as it did.
+
+_Why the earlier muted change._ Meta ink at `#949494` on the opaque dark float
 (`#333333`) is 4.17:1, under the 4.5:1 text floor, and the float is what every
 menu shows under reduced transparency. `#9b9b9b` was the first grey that clears
-4.55:1 there and stays 6:1 or more on the page. Dark meta ink is now `#a8a8ad`
-(maintainer request, 2026-11-15: secondary text read weak), a step brighter, so
-it clears both floors by more.
+4.55:1 there and stays 6:1 or more on the page. Under the five steps a float
+takes the reading ink for meta (`--octant-float-meta`; muted itself in light),
+because the quiet meta ink reads 3.6:1 on a dark float.
 
 **Derived surfaces.** These are mixed in the stylesheets, never persisted. The
 resolved values are for the default theme.
 
 | Surface          | Token                                                   | Definition                                                                                                            | Dark            | Light           |
 | ---------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- |
-| Ground           | `--octant-ground-opaque`                                | workspace 80%, the rest sidebar (dark); sidebar 97% toward the ink (light)                                            | `#181818`       | about `#f3f3f2` |
+| Ground           | `--octant-ground-opaque`                                | workspace 80%, the rest sidebar (dark); sidebar 97% toward the ink (light)                                            | `#181818`       | about `#f3f3f3` |
 | Pane (the sheet) | `--octant-panel-opaque`                                 | workspace 98% (dark) / 99.5% (light) toward the ink                                                                   | about `#1e1e1e` | about `#fefefe` |
 | Bar on the sheet | `--octant-sidebar-fill`                                 | pane 70% toward the ground (90% under Glass), at 94% opacity (100% under reduced transparency and increased contrast) | about `#1c1c1c` | about `#fbfbfb` |
 | Sheet veil       | `--octant-sheet-veil`                                   | under Glass only: workspace at 14% over the Glass ground, less where less veil is left                                |                 |                 |
@@ -199,11 +222,11 @@ weight on any fill and on glass:
 
 | Token                               | Value               | Use                                                            |
 | ----------------------------------- | ------------------- | -------------------------------------------------------------- |
-| `--oct-wash-hover`                  | ink 3% (oklab)      | A pointed-at row in the sidebar, rail, Settings rail and lists |
-| `--oct-wash-selected`               | ink 4% (oklab)      | The row a list is showing; the rail's current face             |
+| `--oct-wash-hover`                  | ink 3.5% (oklab)    | A pointed-at row in the sidebar, rail, Settings rail and lists |
+| `--oct-wash-selected`               | ink 7% (oklab)      | The row a list is showing; the rail's current face             |
 | `--oct-wash-pressed`                | ink 10% (oklab)     | A row or rail face under a pointer held down                   |
 | `--oct-fill-4` / `-3` / `-2` / `-1` | ink 4 / 6 / 8 / 14% | Tile faces, chips, count tiles                                 |
-| `--oct-fg-soft`                     | ink 7%              | A chip's resting fill; the thread row's open mark              |
+| `--oct-fg-soft`                     | ink 7%              | A chip's resting fill                                          |
 
 **Status.** Status roles pair a surface with its text; never rely on hue alone.
 
@@ -341,7 +364,7 @@ would be.
 The coat alone is still what a Tint sets, what a start screen's frosted cards
 take their share of, what a start screen lays half of over its picture
 ([Application ground](docs/design/application-ground.md)), and what decides where
-the muted role takes the secondary ink (below).
+small text takes the reading ink (below).
 
 The default coats were 66% and 50% in dark and 84% and 70% in light until
 2026-11-15, when the text of apps behind the window read through them too
@@ -354,36 +377,47 @@ own tint. Computed from the default theme's role colours, rounded up:
 
 | Text role        | Dark: workspace colour needed | Light: workspace colour needed |
 | ---------------- | ----------------------------- | ------------------------------ |
-| Primary, 4.5:1   | 63%                           | 50%                            |
-| Secondary, 4.5:1 | 78%                           | 70%                            |
-| Muted ink, 4.5:1 | 85%                           | 90%                            |
+| Strong, 4.5:1    | 69%                           | 53%                            |
+| Primary, 4.5:1   | 80%                           | 73%                            |
+| Secondary, 4.5:1 | 89%                           | 89%                            |
+| Muted ink, 4.5:1 | 99%                           | 98%                            |
+
+The quiet steps (decision of 2026-12-04) moved every floor up: the dimmer an ink,
+the thicker the coat it needs over a bare bright desktop. So under Glass small
+text steps up to an ink the coat holds rather than falling under the floor
+(below).
 
 - The coat is clamped at paint time to 45% in both modes. That is under the
   bare-desktop primary floor above on purpose: at 62% the dark coat matched a
   dark desktop's grey and the glass read as a solid fill. With its share of the
-  veil the ground is 71% there, which holds primary text on its own, and
-  secondary text in light but not in dark (3.5:1). The bound for that is the
+  veil the ground is 71% there, which holds strong text on its own, and the
+  reading ink at 4.3:1 in light and 3.4:1 in dark. The bound for that is the
   native material's own tint under the coat, which already darkens (or, in
   light, lightens) what is behind. The saved value is kept, so moving the floor
   needs no migration.
-- Where the coat is under 77% in dark or 72% in light (every dark level, or a low
-  Tint), the muted role inside the shell takes the secondary ink, so meta text
-  stays readable at the cost of one step of hierarchy. The rule reads the coat and
-  not the denser ground, so the list and the stage wear one ink.
+- Under Glass the muted role inside the shell takes the secondary ink: the meta
+  ink holds 4.5:1 only on a nearly opaque coat. Where the coat is under 89% in
+  either mode (every default level, or a Tint under 89), secondary and meta text
+  take the reading ink as well, so small text stays readable at the cost of the
+  steps under the reading ink; the strong ink and its weight still set titles
+  and the selected row apart. The rule reads the coat and not the denser ground,
+  so the list and the stage wear one ink.
 - At the default levels, what the thread list's smallest text (a row's age, a
   group's caption) computes to on the ground over the worst bare desktop, and on
   the sheet:
 
-  | Level         | Ink       | On the ground | On the sheet |
-  | ------------- | --------- | ------------- | ------------ |
-  | Dark, Subtle  | Secondary | 6.10:1        | 6.51:1       |
-  | Dark, Strong  | Secondary | 4.52:1        | 5.05:1       |
-  | Light, Subtle | Muted     | 4.65:1        | 4.79:1       |
-  | Light, Strong | Muted     | 4.31:1        | 4.49:1       |
+  | Level         | Ink     | On the ground | On the sheet |
+  | ------------- | ------- | ------------- | ------------ |
+  | Dark, Subtle  | Reading | 5.82:1        | 6.21:1       |
+  | Dark, Strong  | Reading | 4.31:1        | 4.82:1       |
+  | Light, Subtle | Reading | 7.14:1        | 7.37:1       |
+  | Light, Strong | Reading | 6.62:1        | 6.90:1       |
 
-  So secondary ink holds 4.5:1 on its own at every default level (in light it is
-  7:1 and more), and the muted ink does in light Subtle. In light Strong the muted
-  ink stands just under it over a black desktop and leans on the material.
+  Dark Strong is the one level under 4.5:1 on the ground, as light Strong's meta
+  ink was (4.31:1) before the quiet steps, and it leans on the material's own
+  tint; in the quiet steps' own inks it would be 3.12:1. The figures are the
+  floors the contract test pins. The cards above the composer read their reason
+  and meta in the text ink for the same reason.
 
 - What the arithmetic cannot say is looked at in the packaged app, on a white and
   a black desktop: that primary, secondary and muted text hold 4.5:1 over the
@@ -424,11 +458,12 @@ under the fill).
   3.94:1 in dark Subtle and 2.27:1 in dark Strong over a white desktop, where they
   had been 6.59:1 and 5.07:1. So the ground is what the sidebar's surface was, coat
   and veil together, less the one step that sets the sheet off (2026-12-03).
-- **Why the step is 14%.** It is the most that keeps the ground of dark Strong at
-  the 78% at which secondary ink holds 4.5:1 on its own; at 15% it computes to
-  4.48:1. It is the relation the opaque window has too: with Glass off the ground
+- **Why the step is 14%.** It was the most that kept the ground of dark Strong at
+  the 78% at which the former secondary ink held 4.5:1 on its own (at 15% it
+  computed to 4.48:1); the reading ink that small text wears there now holds
+  4.31:1. It is the relation the opaque window has too: with Glass off the ground
   stands 1.07:1 under the sheet
-  in dark (`#181818` under `#1e1e1e`) and 1.10:1 in light (`#f3f3f2` under
+  in dark (`#181818` under `#1e1e1e`) and 1.10:1 in light (`#f3f3f3` under
   `#fefefe`), a small step on purpose: the list is read beside the thread all
   day, and the outline tells the sheet's edge. Under Glass the step shows most over
   the worst desktop (1.07:1 in dark Subtle, 1.12:1 in dark Strong, 1.03:1 and
@@ -437,7 +472,7 @@ under the fill).
   the sheet from the ground.
 - **Text keeps a calm ground.** Where the application ground runs behind the
   panes, every surface that holds running text (the thread's reading plate, the
-  sidebar's lists on the window's ground, the Environment section, and in the opaque window the dock
+  sidebar's lists on the window's ground, and in the opaque window the dock
   tiles and the bottom panel, which are opaque) keeps at least 94% of its own
   surface colour over it: `--octant-reading-surface-keep`, one variable on the
   shell. A thread's surface is a feathered plate behind its text column only
@@ -639,8 +674,11 @@ under the fill).
 **Face.** Interface text uses the platform face (`system-ui, -apple-system,
 BlinkMacSystemFont, 'Segoe UI', sans-serif`, SF Pro on a Mac), smoothed
 (`-webkit-font-smoothing: antialiased`, `-moz-osx-font-smoothing: grayscale`)
-at the plain weights: reading text is 400, a name or a label 500 and a heading
-600; the large title keeps 700, and the body's own weight, which a person can
+at the plain weights: reading text, names and labels are 400, a heading 600 and
+among text, weight 500 belongs to the strong ink (a thread's title in its pane's
+header, the selected row's title; maintainer decision, 2026-12-04) and to a
+sidebar row's state word in its state's colour, while a control keeps the medium
+weight for its label (Weights, below); the large title keeps 700, and the body's own weight, which a person can
 set, is drawn as set. No rule lifts a weight under smoothing. _Why:_ smoothing
 thins a stroke, and from 2026-11-15 each weight was lifted with it (to 450, 520
 and 620), because smoothed plain weights read weak at the 13px default of the
@@ -713,26 +751,26 @@ read as a web page in a frame.
 Sizes and pixel leadings in this table are drawn pixels at the 14px default
 interface size.
 
-| Role             | Size at the 14px default    | Weight                      | Leading                      | Ink                                                  | Recipe and where                                                                                                                           |
-| ---------------- | --------------------------- | --------------------------- | ---------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Hero             | 22                          | 400                         | 28px                         | primary                                              | `oct-title--hero`: the welcome question only                                                                                               |
-| Title            | 30                          | 700                         | 1.15                         | primary                                              | `oct-title`: a page about one thing (a Project, a thread under review)                                                                     |
-| Page title       | 28                          | 600                         | 1.15                         | primary                                              | `oct-page-title`: every destination and Settings page, the face's own tracking; its one line of state sits on the baseline, 14px secondary |
-| Dialog title     | 18                          | 600                         | 1.35                         | primary                                              | `.octant-dialog__title`; a part of a dialog 16 / 600                                                                                       |
-| Reply heading    | 22, 18, 16, transcript size | 600                         | 1.3                          | primary                                              | Markdown `#` to `####`, 24px above, 12px below                                                                                             |
-| Section label    | 15                          | 600                         | 18px                         | secondary                                            | `oct-section-label`                                                                                                                        |
-| Row label        | 15                          | 500                         | 18px                         | primary                                              | `oct-row-label`                                                                                                                            |
-| Navigation name  | 14                          | 500                         | 17px                         | primary                                              | `oct-nav-name`                                                                                                                             |
-| Navigation group | 13                          | 400                         | 16px                         | muted                                                | `oct-nav-group`                                                                                                                            |
-| Menu option      | 14                          | 500                         | 17px                         | primary                                              | `oct-menu-option`                                                                                                                          |
-| Breadcrumb       | 14                          | 400, the thread's title 500 | 1.4, the title 17px          | Project secondary, slash muted at 60%, title primary | A thread's pane header: the Project's name, a slash, the thread's title                                                                    |
-| Tab label        | 14                          | 400                         | one line in a 28px tab       | primary when shown, secondary at rest                | `.content-tab`: a pane's tabs and a dock tool's page tabs                                                                                  |
-| Body             | 14                          | 400                         | 1.5                          | primary                                              | Running interface text                                                                                                                     |
-| Reply text       | transcript size (14)        | 400                         | 1.55, in whole pixels (22px) | primary                                              | Text's transcript size; lists indent 16px                                                                                                  |
-| Activity line    | 13                          | 400                         | 1.4                          | muted                                                | `oct-activity-line`; a tool's or a step's disclosure line                                                                                  |
-| Detail           | 14                          | 400                         | 1.45                         | secondary                                            | `oct-row-detail`                                                                                                                           |
-| Meta             | 13                          | 400                         | 1.4                          | muted                                                | `oct-meta`                                                                                                                                 |
-| Identifier       | 12                          | 400                         | 1.4                          | muted, mono                                          | `oct-meta--mono`: one step under the meta line it stands in                                                                                |
+| Role             | Size at the 14px default    | Weight                      | Leading                      | Ink                                                 | Recipe and where                                                                                                                           |
+| ---------------- | --------------------------- | --------------------------- | ---------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hero             | 22                          | 400                         | 28px                         | strong                                              | `oct-title--hero`: the welcome question only                                                                                               |
+| Title            | 30                          | 700                         | 1.15                         | strong                                              | `oct-title`: a page about one thing (a Project, a thread under review)                                                                     |
+| Page title       | 28                          | 600                         | 1.15                         | strong                                              | `oct-page-title`: every destination and Settings page, the face's own tracking; its one line of state sits on the baseline, 14px secondary |
+| Dialog title     | 18                          | 600                         | 1.35                         | strong                                              | `.octant-dialog__title`; a part of a dialog 16 / 600                                                                                       |
+| Reply heading    | 22, 18, 16, transcript size | 600                         | 1.3                          | strong                                              | Markdown `#` to `####`, 24px above, 12px below                                                                                             |
+| Section label    | 15                          | 600                         | 18px                         | secondary                                           | `oct-section-label`                                                                                                                        |
+| Row label        | 15                          | 400                         | 18px                         | primary                                             | `oct-row-label`                                                                                                                            |
+| Navigation name  | 14                          | 400                         | 17px                         | primary                                             | `oct-nav-name`                                                                                                                             |
+| Navigation group | 13                          | 400                         | 16px                         | muted                                               | `oct-nav-group`                                                                                                                            |
+| Menu option      | 14                          | 400                         | 17px                         | primary                                             | `oct-menu-option`                                                                                                                          |
+| Breadcrumb       | 14                          | 400, the thread's title 500 | 1.4, the title 17px          | Project secondary, slash muted at 60%, title strong | A thread's pane header: the Project's name, a slash, the thread's title                                                                    |
+| Tab label        | 14                          | 400                         | one line in a 28px tab       | strong when shown, secondary at rest                | `.content-tab`: a pane's tabs and a dock tool's page tabs                                                                                  |
+| Body             | 14                          | 400                         | 1.5                          | primary                                             | Running interface text                                                                                                                     |
+| Reply text       | transcript size (14)        | 400                         | 1.55, in whole pixels (22px) | primary                                             | Text's transcript size; lists indent 16px                                                                                                  |
+| Activity line    | 13                          | 400                         | 1.4                          | muted                                               | `oct-activity-line`; a tool's or a step's disclosure line                                                                                  |
+| Detail           | 14                          | 400                         | 1.45                         | secondary                                           | `oct-row-detail`                                                                                                                           |
+| Meta             | 13                          | 400                         | 1.4                          | muted                                               | `oct-meta`                                                                                                                                 |
+| Identifier       | 12                          | 400                         | 1.4                          | muted, mono                                         | `oct-meta--mono`: one step under the meta line it stands in                                                                                |
 
 - **Size tokens** (`octant.css`, each `round(N * --oct-text-step, 1px)`), as
   the step and then the pixels drawn at the 14px default: `--oct-text-2xs` 11,
@@ -747,8 +785,10 @@ interface size.
   who chose a smaller interface gets the smallest steps under it (11px at 13,
   10px at 12). Feature CSS reads a token and never computes or rounds a step
   of its own.
-- **Weights**: `--oct-weight-regular` (reading), `--oct-weight-medium`
-  (labels, controls, menu options, names in navigation and list rows),
+- **Weights**: `--oct-weight-regular` (reading; since 2026-12-04 also names in
+  navigation and list rows, row labels and menu options), `--oct-weight-medium`
+  (a control's label, the strong ink's titles and the selected row, a sidebar
+  row's state word),
   `--oct-weight-strong` (section labels, card titles, page and dialog titles):
   400, 500 and 600 whether Smooth text is on or off, which are the weights the
   type table names. 700 `--oct-weight-title` (the large title only). The
@@ -822,7 +862,7 @@ token.
 | 32     | button `lg`; `--oct-nav-row-h`                                                                       | A large button, a navigation row                                                                                                    |
 | 36     | `--oct-pane-header-h`                                                                                | Every header on the sheet: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                      |
 | 40     | `--oct-window-row-h`                                                                                 | The window row: the sheet's inset and one header, where the rail, the list and every pane body start                                |
-| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: the list's head, Settings, the design studio, the one row of a window 680px wide or narrower     |
+| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the sheet: Settings, the design studio, the one row of a window 680px wide or narrower                      |
 | 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                               |
 
 Recipe heights are rem rounded to a whole 2px (`h-[round(2rem,2px)]` is 28
@@ -904,14 +944,14 @@ fetched, never emoji.
 
 ### Depth
 
-| Level      | What                                                                          | Fill                                                       | Edge and shadow                                   |
-| ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
-| 0 Ground   | The rail and the thread list                                                  | the window's ground (the Glass ground under Glass)         | none                                              |
-| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel        | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
-| 2 Card     | A card, a Settings group, a bubble, an approval card                          | card or wash                                               | one hairline; no shadow                           |
-| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                    | control fill or wash                                       | none; an outline button or a field has one border |
-| 3 Well     | A segmented track, a history capsule, a command block, a stepper              | `--octant-well` or the field paint                         | one hairline at most                              |
-| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card | `--octant-float-glass` (see [Translucency](#translucency)) | `--octant-shadow-pop`                             |
+| Level      | What                                                                                                | Fill                                                       | Edge and shadow                                   |
+| ---------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| 0 Ground   | The rail and the thread list                                                                        | the window's ground (the Glass ground under Glass)         | none                                              |
+| 1 Pane     | The sheet: the stage, a dock tile, the bottom panel; Navigator's panel                              | pane (or the sheet's veil on the Glass ground)             | the pane line; no shadow                          |
+| 2 Card     | A card, a Settings group, a bubble, an approval card                                                | card or wash                                               | one hairline; no shadow                           |
+| 3 Control  | A filled button, a chip, a selected row, a segmented thumb                                          | control fill or wash                                       | none; an outline button or a field has one border |
+| 3 Well     | A segmented track, a history capsule, a command block, a stepper                                    | `--octant-well` or the field paint                         | one hairline at most                              |
+| 4 Floating | A menu, popover, hover card, toast, dialog, the Settings sheet, the tour card, the Environment card | `--octant-float-glass` (see [Translucency](#translucency)) | `--octant-shadow-pop`                             |
 
 | Shadow token               | Dark                                                                                            | Light                                                                                           | Use                                                                                                 |
 | -------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -1052,7 +1092,7 @@ hue each (`tintedPreset`, `packages/theme/src/presets.ts`); System, Light, Dark
 and the warm Octant preset are written out. A **Custom** preset per mode takes
 three seeds (Ground, Ink, Accent) and a **Contrast** step (Soft, Standard,
 Firm). The step moves the control fills, the edges, the selection and the
-washes (3% and 4%) and the hairline (10%) one notch, each scaled by 0.75 at Soft
+washes (3.5% and 7%) and the hairline (10%) one notch, each scaled by 0.75 at Soft
 and 1.5 at Firm (`--oct-contrast-scale`); the reading surfaces (the page, the
 panes, the float) keep one fixed step off the ground, because the status hues
 are chosen against them. The three text
@@ -1101,14 +1141,14 @@ Geometry lives in `shell.css` and
 the tokens in `octant.css`; what each region holds is in
 [Workspace: Presentation](docs/design/workspace.md#presentation).
 
-| Token                 | Value                  | What it measures                                                                                                                     |
-| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `--octant-panel-gap`  | 4px (`--oct-space-1`)  | The sheet's inset from the window's right and bottom edges                                                                           |
-| `--oct-sheet-top`     | 2px                    | The sheet's inset from the window's top edge                                                                                         |
-| `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                                            |
-| `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                                    |
-| `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (the list's head, Settings, the design studio), and the one row of a window 680px wide or narrower |
-| `--oct-rail-w`        | 44px                   | The icon rail                                                                                                                        |
+| Token                 | Value                  | What it measures                                                                                                    |
+| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--octant-panel-gap`  | 4px (`--oct-space-1`)  | The sheet's inset from the window's right and bottom edges                                                          |
+| `--oct-sheet-top`     | 2px                    | The sheet's inset from the window's top edge                                                                        |
+| `--oct-pane-header-h` | 32px                   | Every header on the sheet                                                                                           |
+| `--oct-window-row-h`  | 34px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                   |
+| `--oct-toolbar-h`     | 44px                   | A header that is not on the sheet (Settings, the design studio), and the one row of a window 680px wide or narrower |
+| `--oct-rail-w`        | 44px                   | The icon rail                                                                                                       |
 
 _Why three numbers at the top._ One 44px token used to mean a header's height,
 where a pane starts and how far the window drags. With the sheet's top edge 2px
@@ -1118,8 +1158,12 @@ row is written as the sum of the other two.
 **The ground.** It is painted once, on the shell (`--octant-window-surface`: the
 ground colour, or under Glass the Glass ground: the coat with the ground's share
 of the veil, [Translucency](#translucency)). The rail and the list are read straight
-on it, with no fill, line or gap drawn round them or between them, and both run to
-the window's bottom edge. Where a picture runs under the list, the ground keeps
+on it, with no fill or gap drawn round them or between them, and both run to
+the window's bottom edge. One hairline in the pane line's colour stands between
+them while the list is shown, from under the window row to the window's bottom
+edge; without it the two read as one column (maintainer request, 2026-12-03).
+While the list is hidden the sheet's outline stands at the rail's edge and is
+the line. Where a picture runs under the list, the ground keeps
 94% of its own colour over it (`--octant-sidebar-keep`; all of it under reduced
 transparency and increased contrast).
 
@@ -1250,13 +1294,21 @@ stepped.
   Full screen changes this while the app runs, so entering and leaving it switches
   between the two at once.
 
-**The actions at the sheet's corner.** The open thread's tool buttons, Open in, the
-Project's actions and, in a window 960px wide or narrower, More window actions
-stand together at the sheet's top-right corner, on its top row: 28px controls 4px
-apart, the last one ending 8px from the window's edge. Their width is measured and
-published (`--octant-window-chrome-reserved-width`), and the last header of the top
-row ends before them. A slot a Project fills only sometimes takes no room while
-empty.
+**The actions at the sheet's corner.** The open thread's tool row stands at the
+sheet's top-right corner, on its top row, and, in a window 960px wide or narrower,
+More window actions stand beside it. The tool row is one tray: a faint track
+(`--oct-fill-3`) 2px around 28 by 24px segments 2px apart, the way the sidebar's
+mode switch draws its own. A segment's corner is the control corner less the
+track's 2px, its resting ink is muted, and the open tool is lifted, not filled: the
+ink at 14% with a hairline and the primary ink; a lifted segment has its own hover
+and press steps, a little stronger than that fill. A tool that is open but not shown
+has a 3px dot centred at the segment's foot, clear of the 16px glyph. The track is
+28px tall (2px padding, 2px gaps). The tray's last segment ends 8px
+from the window's edge. Only the focused pane's tray is drawn. Its width is
+measured and published (`--octant-window-chrome-reserved-width`), and the last
+header of the top row ends before it. Open in and the Project's actions are not
+here: they stand in the active thread's header (see
+[Window row and sheet headers](#window-row-and-sheet-headers)).
 
 **Dragging the window.** Electron's native frame has `titleBarStyle: hiddenInset`,
 and a transparent page does not drag by itself. One drag layer, the shell's first
@@ -1279,7 +1331,8 @@ list (maintainer request, 2026-12-03). A divider is a 16px rule centred in an 8p
 it on the same grid. The current face takes
 `--oct-wash-selected`, the pointed-at face `--oct-wash-hover`, no border.
 A control whose menu is open keeps `--oct-wash-selected`. A count is a 16px badge
-at the face's top right with a 2px ring of the ground round it. The mode tray a
+at the face's top right with a 2px ring of the ground round it, which ends where
+the hairline between the rail and the list starts. The mode tray a
 hidden sidebar adds stands on end: two 24px segments 2px apart inside 2px, with
 16px glyphs (ink 6%, the mode that is on ink 12%, as the sidebar's). The foot is
 one 26px usage ring per
@@ -1289,6 +1342,19 @@ account (a 2px arc in ink 50% on an ink 12% track, the provider's mark at
 face holding their 24px avatar
 ([Workspace: Account face](docs/design/workspace.md#icon-rail-and-window-controls)).
 What the rail holds, in which order and in which state, is in the same section.
+
+**The list's head.** Two rows on the ground, from under the window row, as wide
+as the thread rows under them. The first is 36px and finds and starts: the
+Filter threads field (28px, always shown) and New thread, 4px after it; a
+sidebar with no rail beside it keeps Home before New thread, because the start
+screen has no row of its own. The second is 32px and says what the list shows:
+the Project scope with its chevron and the view-and-filter control at its start,
+which the list hands up into the row, and the mode switch at its end (the tray,
+or its trigger where the person chose the dropdown). With one mode there is no
+switch and nothing stands in its place. Nothing in the head comes or goes with
+what the list holds, so the first row under it does not move. It replaces a
+44px row that held the mode tray, a Search icon and New thread, with the filter
+opening under it and the scope starting the list.
 
 **New thread.** Mod+N by default and bindable; every New thread button shows
 the chord as a quiet key cap in its tooltip.
@@ -1333,16 +1399,14 @@ one accessible name ("title, Project, branch, pull request, status or time").
 The sizes of its lines are drawn pixels at the 14px default interface size
 (maintainer decision, 2026-12-02):
 
-- **Title line** (14px, 500, primary ink): one line with an ellipsis, the
-  strongest text in the row. It ends with how the thread stands: the status
-  mark and a short age when the thread is running (the spinner and 9m, in the
-  accent), waiting on the person (a pause mark and 5m since it last moved, in
-  the warning tone) or held by a usage limit (the alert mark and the time to
-  its reset), otherwise how long ago it moved (3h, 2d) in the muted ink, with
-  new activity as a named dot beside the time. The state or age is 13px with
-  tabular digits and stands on the title's line; at rest it is the muted ink.
-  The state's words (Working 9m,
-  Needs you) are the mark's tooltip and part of the row's name, never drawn.
+- **Title line** (14px, 400; the selected row's title is 500 in the strong
+  ink, and a thread with nothing to report, not running, waiting or ready for
+  review, reads in the secondary ink, the rest in the text ink): one line with an ellipsis, the
+  strongest text in the row. It ends with a time in the muted ink at weight 400,
+  never a mark: how long a turn has run (9m), how long the thread has waited
+  on the person (5m since it last moved) or been held by a wait, how long until
+  a usage limit resets, otherwise how long ago it moved (3h, 2d). The time is
+  13px with tabular digits and stands on the title's line.
 - **Quiet line** (13px, muted ink), when there is something for it: the
   Project's 12px mark (its own icon, or two initials on a rounded square in a
   hue derived from the Project, the one colour a row spends besides its state)
@@ -1359,11 +1423,24 @@ The sizes of its lines are drawn pixels at the 14px default interface size
   started the thread, a worker's coordinator, and on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts, Editing
   composerThreadDraft.ts), followed for a server Project by the server's glyph
-  and name in a hairline. The activity truncates first. A Needs-you row of a
-  thread the window does not show says here what the thread asks, and carries
-  the approval card's Allow once and Deny (small, primary and ghost) and a
-  ghost Open under it when the thread waits on one approval of one tool call,
-  or Open alone ([Workspace](docs/design/workspace.md#sidebar)).
+  and name in a hairline. The activity truncates first.
+- **A thread in a state** has no line of its own for it (maintainer decision,
+  2026-12-04, from a drawn proposal). Its second line ends in the state's 12px
+  mark and one word, in the state's colour and the medium weight, where the
+  provider's mark otherwise stands: Permission (a shield) or Input (a question
+  mark) for a thread that waits on the person, and Limited and a usage limit's
+  alert mark, in the warning tone; Working and the spinner in the accent;
+  Ready (a check mark) for a finished turn nobody has looked at, in the
+  passing colour; Waiting (a fading clock) and Snooze ended (a clock) in the
+  muted ink. A thread with no state has no word. A row with no second line
+  takes the word at the end of its first line after the time, and nothing
+  opens or keeps a line for it. In a custom layout the word goes on the middle
+  line only when that line holds something for the thread, and otherwise on
+  the top line, standing in for a folded provider mark; where the layout draws
+  Time and status with its label, that field names the state and the row adds
+  no second word. What is asked and its answers are on the row's hover card,
+  so a row keeps its height and nothing moves when a thread changes state
+  ([Workspace](docs/design/workspace.md#sidebar)).
 
 Colour is spent on the state, the pull request's state and the Project's mark
 only; the row's other facts keep the ink roles. A row draws from the scale: the
@@ -1374,15 +1451,18 @@ the step under it (12px) for the branch. A two-line row is 46px (4, 20, 18 and
 the rows are 26, 42 and 58px. A row's top and the gap to the next stay on the
 4px grid; its height need not. A group heading stands 12px clear
 of the rows above it. The open thread takes
-`--oct-wash-selected` and the primary ink; a pointed-at row takes
-`--oct-wash-hover`. A thread open in another pane
-of the window carries a 2px by 14px mark in `--oct-fg-soft` at its leading edge,
-the focused one in the ink.
+`--oct-wash-selected` (7%) and its title the strong ink at 500; a pointed-at row
+takes `--oct-wash-hover` (3.5%); on either, the row's time and details read in
+the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
+pane of the window takes the text ink, and only the focused one the fill and
+the strong title. Group captions take the meta ink.
 A status group's heading ("Idle 6", "Working 7") is 13px in the secondary ink with
 its count in the muted ink, and keeps its fold. A thread's pane header is the
 same breadcrumb in the sheet's top row, at the text size (14px): the Project's mark,
 its name in the secondary ink, a slash in the muted ink at 60%, then the
-thread's title at medium weight in the primary ink.
+thread's title at medium weight in the strong ink. The active thread's header
+goes on with Open in and the Project's actions, after the breadcrumb and the thread's
+own controls; a pane at rest in a split has neither.
 
 **Hiding the sidebar.** Hidden, the sheet starts at the rail's right edge, or 4px
 from the window's left edge where no rail shows. The sidebar slides over
@@ -1399,18 +1479,27 @@ own. The tiles start at the sheet's top edge, and their bars are its top row bes
 the thread's header; with no tool open the dock's own header is an empty spacer of
 the same height. The tool row stands at the sheet's corner. Divider hit areas are 8px centred on the line (`margin-left: -4px`).
 Every dock tool has a size class, declared once in `rightUtilityDockModel.ts`.
-**Fixed** tools (Environment at 300px, and panel tools such as Vitals, Plan,
+**Fixed** tools (panel tools such as Vitals, Plan,
 Agents and Delivery at 360px) always have that width and no resize handle,
 whatever opens or closes beside them. **Flexible** tools (Browser, Terminal,
 device and simulator, desktop, Canvas, Review, Document, Files) open at 640px
 and resize between 480px and the dock's ceiling (half the workspace, or what
 the thread's minimum leaves for two columns); the handle stands only on a
 flexible column's edge. A flexible tool beside a fixed one gives the column the
-flexible rules. Environment is not a pane: it is the thread's own surface
-continued to the right, on the thread's fill, 300px wide, with no header, close button or handle. The
-thread's header runs on over its first 32px, so the thread's hairline on its
-leading edge, and its list, start under that row. It is a
-flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
+flexible rules. Environment is not a pane and takes no column: it floats as one
+card over the stage's top-right corner, 308px wide, its right edge 10px inside
+the sheet's right edge and its top 8px under the sheet's top row. The card is as
+tall as its content, down to 12px above the sheet's foot, and its body scrolls
+under a head that stays. It lies over whatever column stands beneath it (the
+thread, or the last tool column), above the panes and below every menu, popover,
+tooltip and dialog, so the thread keeps the sheet's whole width and nothing moves
+when the card opens or closes. The head is one 32px row: the word "Environment"
+(13px, the muted ink, 12px from the card's edge) as the card's only heading, and
+a Close icon button at its end. The card draws the floating level (see
+[Depth](#depth)) with the sheet's 12px corners. It stays open until it is closed,
+by Close, by the tool row's Environment button or by Escape while focus is inside
+it; a press in the thread leaves it open, and opening it moves no focus. Its body
+is a flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
 and a right-aligned muted plain-text detail (28px tall, filled only by the
 pointer, a chevron only on hover), and a hairline between sections and none
 between rows. A minimised Browser or terminal flows after the last section as a
@@ -2012,19 +2101,19 @@ without; a menu where any row has an icon reserves the column for all. The
 separator is one hairline as wide as the rows. A choice is a check at the row's
 end, never a fill; a fill means only that the pointer or keyboard is on the
 row. Meta on a lit row (pointed at, keyboard-highlighted or open) reads in the
-secondary ink: the row restates `--octant-text-muted`, `--oct-meta` and
-`--muted-foreground` to `--octant-text-secondary`, so every detail, path, count
+text ink: the row restates `--octant-text-muted`, `--oct-meta` and
+`--muted-foreground` to `--octant-text-primary`, so every detail, path, count
 and shortcut inside it steps up together. The shared menu row does this on
 `data-highlighted` (`.oct-menu-option`), a listbox option under the pointer or
 when its picker marks it active, and a feature row or field
 that paints the control hover fill itself restates the same three in that rule;
-a focused text field's placeholder takes the secondary ink the same way. A
+a focused text field's placeholder takes the text ink the same way. A
 row's state words (a thread's "Working") are meta, not accent. _Why:_ in the
 renderer the meta ink measured 4.04:1 on a dark float's hover fill and 4.43:1 on
 light control hover, under the 4.5:1 floor; the secondary ink reads 5.07:1 and
 7.35:1 there (2026-11-28). A new row that paints a hover fill over meta ink adds
 the restatement and a case in `floatContrastContract.test.ts`. The command palette, the `#` and `/` typeaheads and the composer's pickers
-take the same tokens: a palette row is the 13/500 menu option, its group labels
+take the same tokens: a palette row is the 13/400 menu option, its group labels
 the navigation group role (12px, sentence case, muted, never mono), and the row
 the keyboard is on takes `--oct-fill-4` with no border; the Enter hint says
 what it will do. The composer's typeaheads (`/`, `@`, `#`) are floats like
@@ -2089,8 +2178,15 @@ cut (maintainer request, 2026-11-16).
 
 The top of the window is two things on one line: the window's controls, placed by
 the window, and the headers of whatever the sheet shows, 32px each and centred on
-y 18 ([Window frame](#window-frame)). Open in is the one control of that row with an
-edge (outline, 28px, control corner). A header on the sheet reads
+y 18 ([Window frame](#window-frame)). The active thread's header ends with Open in,
+a ghost button (no border, 28px, control corner, the muted ink), then the Project's
+actions, 28px ghost buttons with the Play glyph and a More menu. When the header
+runs short the free run gives way first, then the Project's actions fold into their
+More menu one at a time from the last; only when no action is inline does the
+Project name drop to its mark (the mark stays), and only then does the title
+truncate. Coming back is the reverse: the name returns before any action, and an
+action returns only while the name is shown. A Project with no actions folds its
+name the same way. Open in never folds, and neither does the status chip. A header on the sheet reads
 `--oct-pane-header-h`, whatever stands below the window's controls starts at
 `--oct-window-row-h`, and a header that is not on the sheet reads
 `--oct-toolbar-h`; none of them writes a height of its own. In native full screen
@@ -2110,7 +2206,7 @@ sheet a step toward the ground) with its hairline drawn inside it. The
 dock has no head of its own over its panes: a top pane's bar is the sheet's top
 row in its column, on the thread header's line, with no fill or
 rule of its own, and the pane's fill starts at the sheet's top edge under it; the
-last column's top bar ends 12px before the room the actions at the sheet's corner keep (their measured
+last column's top bar ends 12px before the room the tray at the sheet's corner keeps (its measured
 width, `--octant-window-chrome-reserved-width`), which puts Close 24px before the first of them. Controls are 24px with 16px glyphs; a view
 choice is a 28px word tray of 24px segments; an action everyone knows is an icon
 button with a tooltip. A bar carries no Arrange button: a pane is arranged by
@@ -2571,7 +2667,7 @@ search field and view switch beside the others' 28px, and underlined tabs
 latest line) starts from no width and takes what the name leaves
 (`flex: 1 1 0`). Letting it start from its own width with a large shrink factor
 still takes a fraction of a pixel from the name, and an ellipsis needs a whole
-letter's room: the Environment section showed "Octa…" beside 190px of path.
+letter's room: the Environment card showed "Octa…" beside 190px of path.
 
 Rows are hairline rails, never cards. They reserve stable gutters for marks;
 hover actions fade in over a slot already kept for them (a thread row's slot
@@ -2611,8 +2707,9 @@ application ground; every other page covers it with the reading veil.
   (`scope: everywhere`, which includes the sidebar); then every
   surface that shows text or information lies under the reading veil (the sheet
   colour at 94%), a thread's only behind its text column, so the ground shows at
-  its own strength beside a conversation and Home, faintly through the sidebar
-  and the Environment section, and only the start screens stay open on it.
+  its own strength beside a conversation and Home, faintly through the sidebar,
+  and only the start screens stay open on it. The Environment card is a floating
+  surface on `--octant-float-glass`, not a plate at the sidebar's keep.
   Under Glass the ground keeps its strength behind a thread and Home; it steps
   down to an eighth only while a destination page is up (v7, maintainer
   decision 2026-11-28).
@@ -2641,7 +2738,8 @@ application ground; every other page covers it with the reading veil.
   opaque on an opaque window, Home masks or dims behind its text, lifts the
   lines it sets on the ground (question, hint, context tray, list headers) with
   a stroke-wide glow in the sheet's colour and holds its list on cards, a tool's pane (a dock tile, the bottom panel) is solid wherever
-  a ground is on, the Environment section keeps the sidebar's 94%, a thread
+  a ground is on, the Environment card follows the floating-surface rules in
+  Translucency, a thread
   reads on its plate, every other
   page lies under the veil. The Home ground fades to the stage colour over the lower 45% in both modes. Reduced
   motion holds a still frame. Increased contrast turns the ground off. Under
@@ -2757,7 +2855,7 @@ Glass scene is drawn as the desktop app whose host confirmed its glass, over a
 fixed stand-in picture where the native material shows the person's desktop.
 Each scene is drawn in light and
 dark at 1280 by 800 (the shell scenes with everything open and with Navigator's panel
-at 1600 by 1000, because a tool's column beside Environment is narrower than the actions
+at 1600 by 1000, because a tool's column under the Environment card is narrower than the tray
 at the sheet's corner at 1280), and the tables, the side panel, the subagent progress,
 the transcript and the four panes again at 760 wide, from fixed data, a fixed clock, a fixed sequence of random
 numbers for the character field, bundled fonts and no motion, with no host

@@ -1621,9 +1621,9 @@ describe("App", () => {
       expect(within(cluster).getByRole("button", { name: "Hide sidebar" }), leaving).toHaveFocus();
     }
 
-    // Hidden, the list itself leaves.
+    // Hidden, the list itself leaves, and its head's filter field with it.
     within(screen.getByRole("complementary", { name: "Octant sidebar" }))
-      .getByRole("button", { name: "Search" })
+      .getByRole("searchbox", { name: "Filter threads" })
       .focus();
     await toggle();
     expect(within(cluster).getByRole("button", { name: "Show sidebar" })).toHaveFocus();
@@ -6179,10 +6179,50 @@ describe("App", () => {
     const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
     await openQuickDockTool(user, dock, "Environment");
     expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
-    expect(await within(dock).findByRole("region", { name: "Environment details" })).toBeVisible();
+    // The card floats in the shell's own place for it, outside the dock.
+    const card = await screen.findByRole("region", { name: "Environment" });
+    expect(dock.contains(card)).toBe(false);
+    expect(await within(card).findByRole("region", { name: "Environment details" })).toBeVisible();
     expect(shellApi.execute.mock.calls.map(([command]) => command.kind)).not.toContain(
       "set-environment-presentation",
     );
+  });
+
+  it("floats Environment over the stage's top-right corner and gives the thread the sheet's whole width", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await findToolRow();
+    await user.click(bandTool("Environment"));
+    const card = await screen.findByRole("region", { name: "Environment" });
+    // In the shell's own place for it, not in a column of the stage.
+    expect(card.closest(".shell-frame__environment")).not.toBeNull();
+    expect(card.closest(".workspace-layer")).toBeNull();
+    // Alone it takes no column: the stage is one column wide.
+    const shell = document.querySelector(".shell-frame");
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    // A tool opens its own column beside the thread, and the card stays over it.
+    await user.click(bandTool("Files"));
+    await screen.findByRole("region", { name: "Files" });
+    expect(shell).toHaveClass("shell--wide-context-open");
+    expect(screen.getByRole("region", { name: "Environment" })).toBe(card);
+    // A press in the thread leaves it open.
+    await user.click(screen.getByRole("region", { name: "Workspace pane: Controller foundation" }));
+    expect(screen.getByRole("region", { name: "Environment" })).toBe(card);
+    expect(bandTool("Environment")).toHaveAttribute("aria-pressed", "true");
   });
 
   it.each([
@@ -6270,14 +6310,16 @@ describe("App", () => {
       await showRightUtilityDock(user);
       const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
       await openQuickDockTool(user, dock, "Environment");
-      await within(dock).findByRole("region", { name: "Environment details" });
+      // Environment floats over the stage in its own card, outside the dock.
+      const environment = await screen.findByRole("region", { name: "Environment" });
+      await within(environment).findByRole("region", { name: "Environment details" });
       // The dialog used to live inside the sidebar's own tree, so hiding the
       // sidebar took the move choice with it.
       await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
       expect(
         screen.queryByRole("complementary", { name: "Octant sidebar" }),
       ).not.toBeInTheDocument();
-      await user.click(within(dock).getByRole("button", { name: /Octant/ }));
+      await user.click(within(environment).getByRole("button", { name: /Octant/ }));
       const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
       expect(dialog).toBeVisible();
       const stop = within(dialog).queryByRole("radio", { name: "Stop and move now" });
@@ -6397,8 +6439,9 @@ describe("App", () => {
     await showRightUtilityDock(user);
     const dock = await screen.findByRole("complementary", { name: "Right Utility Dock" });
     await openQuickDockTool(user, dock, "Environment");
-    await within(dock).findByRole("region", { name: "Environment details" });
-    await user.click(within(dock).getByRole("button", { name: /Octant/ }));
+    const environment = await screen.findByRole("region", { name: "Environment" });
+    await within(environment).findByRole("region", { name: "Environment details" });
+    await user.click(within(environment).getByRole("button", { name: /Octant/ }));
     const dialog = await screen.findByRole("dialog", { name: "Move to Project" });
     await user.click(within(dialog).getByRole("radio", { name: "Stop and move now" }));
     await user.click(within(dialog).getByRole("button", { name: /Octant mirror/ }));
@@ -7091,10 +7134,12 @@ describe("App", () => {
     expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
-    expect(within(sidebar).getByRole("button", { name: "Search" })).toHaveClass("window-no-drag");
-    expect(within(sidebar).getByRole("button", { name: "Search" })).toHaveClass(
-      "shell-icon-button",
-    );
+    // The head finds with a field, always shown, and starts with an icon button
+    // that opts out of the window's drag like every other control.
+    expect(within(sidebar).getByRole("searchbox", { name: "Filter threads" })).toBeVisible();
+    const newThread = sidebar.querySelector<HTMLElement>(".sidebar__new-thread");
+    expect(newThread).toHaveClass("window-no-drag");
+    expect(newThread).toHaveClass("shell-icon-button");
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
     ).toHaveClass("window-no-drag");
@@ -7177,9 +7222,8 @@ describe("App", () => {
     });
     expect(document.body).not.toHaveTextContent("/private/unvalidated-selection");
 
-    // Sidebar Search opens the in-place filter; Enter hands its text to the
+    // The head's filter field is always shown; Enter hands its text to the
     // one centered, mode-scoped thread finder.
-    await user.click(screen.getByRole("button", { name: "Search" }));
     await user.type(screen.getByRole("searchbox", { name: "Filter threads" }), "{Enter}");
     const search = await screen.findByRole("combobox", { name: "Search threads" });
     expect(search).toBeVisible();
@@ -8564,7 +8608,7 @@ describe("App", () => {
     await screen.findByRole("region", { name: "Environment" });
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
 
-    // Environment is a section beside the tools, never a tile: its menu has
+    // Environment is a card over the stage, never a tile: its menu has
     // nothing to arrange and only closes it, and the tool stays where it is.
     await user.pointer({ target: bandTool("Environment"), keys: "[MouseRight]" });
     const close = await screen.findByRole("menuitem", { name: "Close Environment" });
@@ -8576,7 +8620,7 @@ describe("App", () => {
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
   });
 
-  it("stacks every tool a press opens and keeps Environment a section apart from them", async () => {
+  it("stacks every tool a press opens and keeps Environment a card apart from them", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(

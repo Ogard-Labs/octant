@@ -559,8 +559,8 @@ Written 2026-11-14 against `85efed61b`.
   Project: a pane with a context names that Project, a pane without one names
   the lead. It never borrows the lead's name, which a Work or Chat pane of
   another Project did before. Its accessible name becomes "Workspace pane:
-  Project, title". In such a window the Project chip stays visible below the
-  520px pane and 680px window breakpoints, capped at 10ch, and does not
+  Project, title". In such a window the Project chip folds to its mark with
+  the rest of the header (once no action is inline), capped at 10ch only at 680px and under, and does not
   shrink; the title gives way and keeps its full text in the tooltip. A window
   of one Project renders exactly as before.
 - **Approvals and Needs you.** Needs you rows already name their Project from

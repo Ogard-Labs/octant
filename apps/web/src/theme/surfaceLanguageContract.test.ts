@@ -195,18 +195,17 @@ describe("surface language", () => {
     }
     const surface = read("styles/surface.css");
     const role = (name: string) => surface.match(new RegExp(`\\.${name} \\{[^}]*\\}`))?.[0] ?? "";
-    // A name in navigation: the interface size, medium weight (the weak
-    // regular names read faint beside their icons, maintainer feedback), no
-    // tracking.
+    // A name in navigation: the interface size at regular weight (medium is
+    // the strong ink's alone, quiet ink decision), no tracking.
     const name = role("oct-nav-name");
     expect(name).toContain("font-size: var(--oct-text-detail);");
-    expect(name).toContain("font-weight: var(--oct-weight-medium);");
+    expect(name).toContain("font-weight: var(--oct-weight-regular);");
     expect(name).not.toContain("--oct-tracking-");
     // A group label: a quiet 12px caption, not a Section label.
     const group = role("oct-nav-group");
     expect(group).toContain("font-size: var(--oct-text-xs);");
     expect(group).toContain("font-weight: var(--oct-weight-regular);");
-    expect(group).toContain("color: var(--oct-muted);");
+    expect(group).toContain("color: var(--oct-meta);");
     // A thread's activity line is Meta: a step under the text it sits
     // between, in the muted ink.
     const activity = role("oct-activity-line");
@@ -215,7 +214,7 @@ describe("surface language", () => {
     // A menu option: the interface size at medium weight.
     const option = role("oct-menu-option");
     expect(option).toContain("font-size: var(--oct-text-detail);");
-    expect(option).toContain("font-weight: var(--oct-weight-medium);");
+    expect(option).toContain("font-weight: var(--oct-weight-regular);");
     // The surfaces that play a role carry its class and set no type of their own.
     expect(read("projects/SidebarThreadRowContent.tsx")).toContain(
       "oct-nav-name sidebar-navigation__thread-title",

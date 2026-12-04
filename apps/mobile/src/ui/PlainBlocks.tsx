@@ -25,6 +25,9 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
   const { colors } = useTheme();
   const user = tone === "user";
   const textColor = user ? colors.userBubbleText : colors.textPrimary;
+  // A reply's heading takes the strong ink, as on the desktop; a person's own
+  // message keeps one ink on its bubble.
+  const headingColor = user ? colors.userBubbleText : colors.textStrong;
   const muted = user ? colors.onBubbleMuted : colors.textSecondary;
   const codeBg = user ? colors.onBubbleFill : colors.surfaceSolid;
   const codeBorder = user ? colors.onBubbleStroke : colors.glassStroke;
@@ -39,7 +42,7 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
           lineHeight: typography.body.lineHeight,
         },
         heading: {
-          color: textColor,
+          color: headingColor,
           fontWeight: "600",
           letterSpacing: -0.2,
           marginTop: 2,
@@ -88,7 +91,7 @@ function useBlockStyles(tone: MessageBlocksProps["tone"]) {
           borderRadius: radii.xs,
         },
       }),
-    [codeBg, codeBorder, muted, textColor],
+    [codeBg, codeBorder, headingColor, muted, textColor],
   );
 }
 

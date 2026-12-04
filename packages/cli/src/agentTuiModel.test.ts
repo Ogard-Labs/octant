@@ -1,4 +1,5 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
+import { contrastRatio, resolveThemePresetTokens } from "@octant/theme";
 import { describe, expect, it } from "vitest";
 import { approvalDecisionBody, chosenCommandHosts, preselectedCommandHosts } from "./agentHost";
 import {
@@ -111,6 +112,19 @@ describe("agent terminal UI model", () => {
     expect(dark.background).not.toBe(light.background);
     expect(dark.accent).toMatch(/^#/);
     expect(paletteFor(undefined, "dark").text).toMatch(/^#/);
+  });
+
+  it("sets text in the app's quiet inks and keeps the dimmed hint ink readable", () => {
+    for (const mode of ["dark", "light"] as const) {
+      const tokens = resolveThemePresetTokens("octant", mode);
+      const palette = paletteFor("octant", mode);
+      expect(palette.text).toBe(tokens["text-primary"]);
+      expect(palette.textSecondary).toBe(tokens["text-secondary"]);
+      expect(palette.muted).toBe(tokens["text-secondary"]);
+    }
+    // The footer draws muted dimmed on the app background, so undimmed it needs headroom.
+    const dark = paletteFor("octant", "dark");
+    expect(contrastRatio(dark.muted, dark.background)).toBeGreaterThanOrEqual(6);
   });
 
   it("words the footer's figures exactly as the web composer's stats line does", () => {

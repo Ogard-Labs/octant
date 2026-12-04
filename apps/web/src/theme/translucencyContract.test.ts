@@ -104,7 +104,7 @@ describe("window glass", () => {
     // white in light, where nothing is lighter.
     const root = read("styles.css");
     expect(root).toContain(
-      "--octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-primary));",
+      "--octant-frost-tone: color-mix(in oklab, var(--octant-floating) 80%, var(--octant-text-strong));",
     );
     expect(root).toContain("--octant-frost-tone: var(--octant-floating);");
     // Only under Glass, and never for reduced transparency or increased
@@ -145,7 +145,7 @@ describe("window glass", () => {
     );
     expect(grounds).toEqual([
       "color-mix( in srgb, var(--octant-workspace) 80%, var(--octant-sidebar-opaque) )",
-      "color-mix( in srgb, var(--octant-sidebar-opaque) 97%, var(--octant-text-primary) )",
+      "color-mix( in srgb, var(--octant-sidebar-opaque) 97%, var(--octant-text-strong) )",
     ]);
     const mix = (a: string, share: number, b: string) =>
       [1, 3, 5].map((at) =>
@@ -163,13 +163,13 @@ describe("window glass", () => {
         const ground =
           mode === "dark"
             ? mix(role("workspace"), 0.8, role("sidebar"))
-            : mix(role("sidebar"), 0.97, role("text-primary"));
-        const sheet = mix(role("workspace"), mode === "dark" ? 0.98 : 0.995, role("text-primary"));
+            : mix(role("sidebar"), 0.97, role("text-strong"));
+        const sheet = mix(role("workspace"), mode === "dark" ? 0.98 : 0.995, role("text-strong"));
         // The sheet is lighter than what it lies on, on a true-black page too.
         expect(tone(sheet), `${preset.id} ${mode}`).toBeGreaterThan(tone(ground));
         if (preset.id !== mode) continue;
         // The design's pair, at the default theme.
-        expect(ground).toEqual(mode === "dark" ? [0x18, 0x18, 0x18] : [0xf3, 0xf3, 0xf2]);
+        expect(ground).toEqual(mode === "dark" ? [0x18, 0x18, 0x18] : [0xf3, 0xf3, 0xf3]);
         expect(sheet).toEqual(mode === "dark" ? [0x1e, 0x1e, 0x1e] : [0xfe, 0xfe, 0xfe]);
       }
     }
@@ -188,7 +188,14 @@ describe("window glass", () => {
     // Whatever a Glass level sets on the shell, both take back. Not the inks of
     // a thin level, which are roles and not surfaces, nor the share a bold
     // picture thickens the frost by, which is nothing without the frost.
-    const kept = ["--octant-text-muted", "--oct-meta", "--octant-frost-thicken"];
+    const kept = [
+      "--octant-text-secondary",
+      "--octant-text-muted",
+      "--oct-fg-2",
+      "--oct-muted",
+      "--oct-meta",
+      "--octant-frost-thicken",
+    ];
     const glass = [
       ...flatten(shell).matchAll(
         /\.shell\.shell--material-translucent(?:\[data-octant-sidebar-vibrancy="\w+"\])? \{([^}]*)\}/g,
@@ -326,7 +333,7 @@ describe("window glass", () => {
       )?.[1] ?? "";
     expect(wash).toContain("background: var(--octant-control);");
     expect(read("styles/octant-bridge.css")).toMatch(
-      /--octant-control: color-mix\(in srgb, var\(--octant-text-primary\) 7%, transparent\);/,
+      /--octant-control: color-mix\(in srgb, var\(--octant-text-strong\) 7%, transparent\);/,
     );
   });
 
@@ -522,7 +529,7 @@ describe("window glass", () => {
       )?.[1];
     expect(solid).toBeDefined();
     expect(solid).toMatch(
-      /--octant-panel-surface: color-mix\(\s*in srgb,\s*var\(--octant-workspace\) 98%,\s*var\(--octant-text-primary\)\s*\);/,
+      /--octant-panel-surface: color-mix\(\s*in srgb,\s*var\(--octant-workspace\) 98%,\s*var\(--octant-text-strong\)\s*\);/,
     );
     expect(solid).toMatch(
       /--octant-pane-fill: linear-gradient\(var\(--octant-panel-surface\), var\(--octant-panel-surface\)\);/,
@@ -532,9 +539,6 @@ describe("window glass", () => {
     expect(surface).not.toMatch(/--octant-start-pane-(fill|veil)/);
     const dock = read("styles/dock.css");
     expect(dock).toMatch(/\.dock-tile \{[^}]*background: var\(--octant-pane-fill\);/);
-    expect(dock).toMatch(
-      /\.dock-env-strip \{[^}]*background: var\(--octant-pane-fill, var\(--oct-bg\)\);/,
-    );
     expect(read("styles/shell.css")).toMatch(
       /\.bottom-utility-panel \{[^}]*background: var\(--octant-pane-fill\);/,
     );
@@ -792,28 +796,25 @@ describe("the ground behind a thread and Home", () => {
     expect(selector).not.toContain(".workspace-pane");
   });
 
-  it("lets the ground through the Environment panel as faintly as through the sidebar, and keeps tool tiles solid", () => {
+  it("draws the Environment card as a float over the stage, never as a pane that lets the ground through", () => {
     const surface = flat(read("styles/surface.css"));
-    const strip =
-      /\.shell--app-backdrop\.shell-frame \.right-utility-dock\[data-dock-environment="true"\] \.dock-env-strip \{([^}]*)\}/.exec(
-        surface,
-      )?.[1] ?? "";
-    expect(strip).toContain(
-      "--octant-panel-surface: color-mix( in srgb, color-mix(in srgb, var(--octant-workspace) 98%, var(--octant-text-primary)) var(--octant-sidebar-keep), transparent );",
+    expect(surface).not.toContain("dock-env-strip");
+    expect(surface).not.toMatch(/\.floating-environment[^{]*\{[^}]*--octant-panel-surface/);
+    // It joins the float recipe, so the frosted fill, the dense float under
+    // reduced transparency and increased contrast, and the system's own
+    // fallback all reach it as they reach a menu.
+    const components = flat(read("styles/components.css"));
+    expect(components).toMatch(
+      /\.thread-info__panel, \.floating-environment, [^{]*\{ background: var\(--octant-float-glass\);/,
     );
-    // Its fill is declared again on the section, so the colour stops there.
-    expect(strip).toContain(
-      "--octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));",
-    );
-    expect(strip).not.toMatch(/backdrop-filter/);
-    // Nothing sets a see-through colour on the dock itself, whose own pane
-    // fill the tool tiles beside the section read.
-    expect(surface).not.toMatch(
-      /\.right-utility-dock\[data-dock-environment="true"\] \{[^}]*--octant-panel-surface/,
-    );
-    // The sidebar's keep is whole under reduced transparency and increased contrast.
-    expect(read("styles/shell.css")).toMatch(
-      /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.shell, \.shell\[data-octant-sidebar-vibrancy\]\) \{[^}]*--octant-sidebar-keep: 100%;/,
+    // Every list that names the thread's info panel as a float names the card
+    // after it: the glass, the three fallbacks (reduced transparency, increased
+    // contrast, the system's setting), the forced-colours edge and the strong
+    // border.
+    const lists = components.match(/\.thread-info__panel, /g) ?? [];
+    expect(lists.length).toBeGreaterThanOrEqual(7);
+    expect(components.match(/\.thread-info__panel, \.floating-environment, /g) ?? []).toHaveLength(
+      lists.length,
     );
     // A tile in the dock keeps the solid pane fill.
     expect(read("styles/dock.css")).toMatch(

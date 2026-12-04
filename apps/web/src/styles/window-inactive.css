@@ -31,6 +31,6 @@ html:root[data-octant-window-inactive="true"] {
    the real window: controls left out of this rule stayed lit beside grey window
    buttons. */
 html[data-octant-window-inactive="true"]
-  :is(.window-chrome, .workspace-pane__header, .sidebar__chrome, .window-controls) {
+  :is(.window-chrome, .workspace-pane__header, .sidebar__head, .window-controls) {
   opacity: var(--oct-window-inactive-opacity);
 }

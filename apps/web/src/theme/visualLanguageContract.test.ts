@@ -304,7 +304,7 @@ describe("the public-block visual language", () => {
     expect(leftovers).toEqual([]);
   });
 
-  it("draws the stage as one sheet 2px inside the window's top edge and 4px inside its right and bottom edges, and draws no line or fill round the sidebar", () => {
+  it("draws the stage as one sheet 2px inside the window's top edge and 4px inside its right and bottom edges, with no fill round the sidebar and one hairline between the rail and the list", () => {
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8")
       .replace(/\s+/g, " ")
       .replace(/inset\( /g, "inset(");
@@ -376,8 +376,7 @@ describe("the public-block visual language", () => {
     expect(panel(".shell-frame .bottom-utility-panel")).toMatch(
       /background:\s*var\(--octant-pane-fill\)/,
     );
-    const overview =
-      '.shell-frame .right-utility-dock:not(:has(.dock-tiles)):not([data-dock-environment="true"])';
+    const overview = ".shell-frame .right-utility-dock:not(:has(.dock-tiles))";
     expect(panel(`${overview}::before`)).toMatch(/inset:\s*0/);
     // A pane has no corner, shadow or gap of its own.
     const panes = frame.slice(0, frame.indexOf("The window's clusters float"));
@@ -399,7 +398,7 @@ describe("the public-block visual language", () => {
     // in light, where the sheet is near white and needs the firmer edge; the
     // strong border under increased contrast.
     expect(shell).toMatch(
-      /--octant-pane-line: color-mix\( in oklab, var\(--octant-text-primary\) calc\( var\(--octant-pane-line-ink, var\(--octant-sheet-edge-ink\)\) \* var\(--oct-contrast-scale, 1\) \), var\(--octant-pane-line-under, var\(--octant-panel-opaque\)\) \);/,
+      /--octant-pane-line: color-mix\( in oklab, var\(--octant-text-strong\) calc\( var\(--octant-pane-line-ink, var\(--octant-sheet-edge-ink\)\) \* var\(--oct-contrast-scale, 1\) \), var\(--octant-pane-line-under, var\(--octant-panel-opaque\)\) \);/,
     );
     expect(panel('html[data-octant-theme-mode="light"] .shell.shell-frame')).toMatch(
       /--octant-sheet-edge-ink:\s*14%/,
@@ -416,11 +415,19 @@ describe("the public-block visual language", () => {
       /\.dock-tile\[data-dock-tile-edge="top"\]::after \{\s*border-top: 0;/,
     );
     expect(panel(".browser-workspace__chrome")).toMatch(/border-bottom:[^;]*--octant-pane-line/);
-    // The rail and the list stand on the ground: no fill, no line, no gap under
-    // them, in either state.
+    // The rail and the list stand on the ground: no fill and no gap under them,
+    // in either state. One hairline parts them while the list stands beside the
+    // rail, from under the window row to the window's foot, in the sheet's own
+    // line colour; hidden, the sheet's outline is the line and none is drawn.
     expect(shell).not.toContain(".shell-frame::before {");
-    expect(shell).not.toContain(".sidebar-rail::after");
     expect(shell).not.toContain(".shell-frame > .sidebar::before");
+    const divider = inFrame(".shell-frame:not(.shell--sidebar-collapsed) > .sidebar-rail::after");
+    expect(divider).toMatch(/top:\s*var\(--oct-window-row-h\)/);
+    expect(divider).toMatch(/right:\s*0/);
+    expect(divider).toMatch(/bottom:\s*0/);
+    expect(divider).toMatch(/width:\s*1px/);
+    expect(divider).toMatch(/background:\s*var\(--octant-pane-line\)/);
+    expect(shell.match(/\.sidebar-rail::after/g)).toHaveLength(1);
     const sidebar = inFrame(".shell-frame > .sidebar");
     expect(sidebar).toMatch(/border-right:\s*0/);
     expect(sidebar).not.toMatch(/background|margin|padding|box-shadow/);
@@ -527,11 +534,12 @@ describe("the public-block visual language", () => {
     const top = '[data-dock-lead="tiles"] .dock-tile[data-dock-tile-edge="top"]';
     expect(rule(dock, `${top} > .dock-tile__bar`)).toMatch(/background:\s*transparent/);
     expect(dock).not.toContain(`${top} {`);
-    // The thread's header runs on over Environment, so the section's fill
-    // starts with the sheet and its line and its list start under the header.
-    const strip = rule(dock, ".dock-env-strip");
-    expect(strip).toMatch(/padding-top:\s*var\(--oct-pane-header-h\)/);
-    expect(strip).not.toMatch(/margin-top|border-left/);
+    // Environment is a card under the top row, not a column of the sheet: its
+    // head is one header tall and nothing of it stands in the row.
+    expect(rule(dock, ".floating-environment__head")).toMatch(
+      /height:\s*var\(--oct-pane-header-h\)/,
+    );
+    expect(dock).not.toContain("dock-env-strip");
     // A page has no header in that row: its own header stands a gap under it,
     // over the page's scroller, so rows are cut where the header ends. A
     // Project's page has no such header, so its rows are cut at the row's foot.
@@ -697,7 +705,7 @@ describe("the public-block visual language", () => {
     // and shorter, so the box sits on the page rather than hovering over it.
     expect(system).toMatch(/--oct-shadow-rest:\s*0 2px 12px -6px rgb\(0 0 0 \/ 30%\);/);
     expect(system).toMatch(
-      /--oct-shadow-rest:\s*0 2px 12px -6px color-mix\(in srgb, var\(--octant-text-primary\) 7%, transparent\);/,
+      /--oct-shadow-rest:\s*0 2px 12px -6px color-mix\(in srgb, var\(--octant-text-strong\) 7%, transparent\);/,
     );
     // A carded composer's box is the surface inside it: the frame draws no
     // second line around it.
@@ -782,7 +790,7 @@ describe("the public-block visual language", () => {
     const family =
       ":is(.composer-card:not(.canvas-choice *), .callout.composer-notice, .thread-column > .callout)";
     expect(flat).toContain(
-      `html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent:not(.shell--app-backdrop) ${family} { background: color-mix( in srgb, color-mix(in srgb, var(--octant-text-primary) 7%, var(--octant-workspace)) 50%, transparent ); }`,
+      `html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--material-translucent:not(.shell--app-backdrop) ${family} { background: color-mix( in srgb, color-mix(in srgb, var(--octant-text-strong) 7%, var(--octant-workspace)) 50%, transparent ); --oct-fg-2: var(--octant-text-primary); --octant-text-muted: var(--octant-text-primary); --oct-meta: var(--octant-text-primary); }`,
     );
     // Reduced transparency and increased contrast make the whole family,
     // notices included, the opaque float with the strong edge, like every
@@ -909,12 +917,12 @@ describe("the public-block visual language", () => {
     const send =
       /\.composer-field__actions button\[data-variant="default"\]\s*\{([^}]*)\}/.exec(css)?.[1] ??
       "";
-    expect(send).toMatch(/background:\s*var\(--octant-text-primary\)/);
+    expect(send).toMatch(/background:\s*var\(--octant-text-strong\)/);
     expect(send).toMatch(/color:\s*var\(--octant-workspace\)/);
     // Nothing to send: a quiet ink-8% disc with a secondary-ink arrow, which
     // reads as "not yet" and not as a broken control.
     expect(css).toMatch(
-      /\.composer-field__actions button\[data-variant="default"\]:disabled\s*\{[^}]*background:\s*color-mix\(in oklab, var\(--octant-text-primary\) 8%, transparent\);[^}]*color:\s*var\(--octant-text-secondary\);[^}]*opacity:\s*1/,
+      /\.composer-field__actions button\[data-variant="default"\]:disabled\s*\{[^}]*background:\s*color-mix\(in oklab, var\(--octant-text-strong\) 8%, transparent\);[^}]*color:\s*var\(--octant-text-secondary\);[^}]*opacity:\s*1/,
     );
     const grown =
       /\.thread-composer__surface\[data-shape="box"\] \.composer-field\s*\{([^}]*)\}/.exec(
@@ -1469,7 +1477,7 @@ describe("the public-block visual language", () => {
         expect(toneRule(index + 1)?.body).toContain(`var(--octant-palette-${hue},`);
         const shaded = toneRule(index + 8)?.body ?? "";
         expect(shaded).toContain(`var(--octant-palette-${hue},`);
-        expect(shaded).toContain("var(--octant-text-primary)");
+        expect(shaded).toContain("var(--octant-text-strong)");
       });
       expect(toneRule(15)).toBeUndefined();
       expect(css).not.toMatch(/data-tone[^{]*\{[^}]*--octant-palette-red/);
@@ -1495,7 +1503,7 @@ describe("the public-block visual language", () => {
 
       // A segment with no tone takes the neutral fill: ink over the panel.
       expect(neutral?.body).toMatch(
-        /--context-window-tone:\s*color-mix\(\s*in oklab,\s*var\(--octant-text-primary\)[^;]*var\(--octant-floating\)\s*\)/,
+        /--context-window-tone:\s*color-mix\(\s*in oklab,\s*var\(--octant-text-strong\)[^;]*var\(--octant-floating\)\s*\)/,
       );
       expect(neutral?.body).not.toContain("--octant-palette-");
       // Free space is the empty track, drawn as the track.
@@ -1604,7 +1612,7 @@ describe("the public-block visual language", () => {
         const grab = (name: string) =>
           new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, "i").exec(sheet)?.[1] ?? "";
         const floating = rgb(grab("--octant-floating"));
-        const ink = rgb(grab("--octant-text-primary"));
+        const ink = rgb(grab("--octant-text-strong"));
         const tones = new Map<number, [number, number, number]>();
         hues.forEach((hue, index) => {
           const base = rgb(grab(`--octant-palette-${hue}`));
@@ -1644,22 +1652,21 @@ describe("the public-block visual language", () => {
     });
   });
 
-  it("never lets the sidebar header's mode tray shrink under its action buttons", () => {
-    // jsdom has no layout, so the rule is pinned in the CSS. The tray shrank to
-    // 38px in a 220-236px sidebar while Home, Search, New, Hide and history
-    // kept their width, and Code painted 18px under Home. The row must wrap
-    // the actions below a tray that keeps its own width instead.
+  it("never lets the list's head shrink its mode switch or lose a row to a long list", () => {
+    // jsdom has no layout, so the rule is pinned in the CSS. The tray once
+    // shrank to 38px in a 220-236px sidebar and Code painted under its
+    // neighbour. In the two-row head the switch keeps its own width at the end
+    // of the second row and the Project scope beside it gives way.
     const shell = readFileSync(join(webRoot, "styles/shell.css"), "utf8");
     const rule = (selector: string) =>
       shell.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-    expect(rule("\\.sidebar__chrome")).toMatch(/flex-wrap:\s*wrap/);
-    const tray = rule("\\.sidebar__chrome \\.modeswitch");
-    expect(tray).toMatch(/flex:\s*1 0 auto/);
-    expect(tray).toMatch(/min-width:\s*min-content/);
-    // The row sits in a scrolling column: a long thread list shrank it to its
-    // min-height and left the wrapped second row of buttons under the list.
-    expect(rule("\\.sidebar__chrome")).toMatch(/flex:\s*0 0 auto/);
+    expect(rule("\\.sidebar__head-scope > \\.modeswitch")).toMatch(/flex:\s*none/);
+    expect(rule("\\.sidebar__head-scope \\.mode-trigger")).toMatch(/flex:\s*none/);
+    expect(rule("\\.sidebar__head-scope-slot")).toMatch(/min-width:\s*0/);
+    // The head sits in a scrolling column: a long thread list must not shrink
+    // it under its two rows.
+    expect(rule("\\.sidebar__head")).toMatch(/flex:\s*0 0 auto/);
   });
 
   it("lets the Review tool's heads wrap instead of overlapping or clipping at the dock's 280px minimum", () => {
@@ -2196,7 +2203,7 @@ describe("shared recipes against the global stylesheets", () => {
     // rule strips the outline there. A field and the combobox share one rule.
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     expect(system).toMatch(
-      /\[data-slot="input"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="textarea"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="combobox-input-group"\]:focus-within\s*\{\s*border-color: color-mix\(in srgb, var\(--octant-text-primary\) 30%, transparent\);/,
+      /\[data-slot="input"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="textarea"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="combobox-input-group"\]:focus-within\s*\{\s*border-color: color-mix\(in srgb, var\(--octant-text-strong\) 30%, transparent\);/,
     );
   });
 

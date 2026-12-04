@@ -71,13 +71,23 @@ export function applySemanticOverrides(
 } {
   const tokens: Record<string, string> = { ...base };
   const dropped: DroppedOverride[] = [];
+  const applied = new Set<string>();
   for (const entry of inApplyOrder(overrides, mode)) {
     const result = validateOverride(entry.role, entry.color, tokens);
     if (result.ok) {
       tokens[entry.role] = entry.color;
+      applied.add(entry.role);
     } else {
       dropped.push({ role: entry.role, reason: result.reason ?? "invalid-color" });
     }
+  }
+  // An override of text-primary stored before text-strong existed meant the one
+  // main ink for titles and body. It now moves only the reading ink, which left
+  // titles and every wash mixed from text-strong on the old colour and the body
+  // brighter than the headings; strong follows it unless it was set itself.
+  if (applied.has("text-primary") && !applied.has("text-strong")) {
+    const reading = tokens["text-primary"];
+    if (reading !== undefined) tokens["text-strong"] = reading;
   }
   return { tokens, droppedOverrides: dropped };
 }

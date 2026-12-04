@@ -123,6 +123,8 @@ export function GoToAnything(props: {
           fontWeight: "500",
         },
         hitDetail: { color: colors.textTertiary, fontSize: typography.detail.fontSize },
+        // The first hit stands on the selection fill, where the meta ink read 4.32:1.
+        firstDetail: { color: colors.textSecondary },
         none: { color: colors.textSecondary, padding: 18, fontSize: typography.body.fontSize },
         foot: { height: 6 },
       }),
@@ -213,7 +215,10 @@ export function GoToAnything(props: {
                           {label}
                         </Text>
                         {detail === undefined ? null : (
-                          <Text numberOfLines={1} style={styles.hitDetail}>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.hitDetail, index === 0 ? styles.firstDetail : null]}
+                          >
                             {detail}
                           </Text>
                         )}

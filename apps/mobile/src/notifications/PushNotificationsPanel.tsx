@@ -307,7 +307,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         },
         title: {
           ...mobileTypography.title,
-          color: colors.textPrimary,
+          color: colors.textStrong,
         },
         help: {
           ...mobileTypography.body,

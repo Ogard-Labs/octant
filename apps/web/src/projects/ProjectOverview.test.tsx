@@ -6,6 +6,9 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectIconContext, createProjectIconSource } from "./ProjectIcon";
+import { decodeProjectAction } from "@octant/contracts/projects";
+import { OpenInMenu } from "../environment/OpenInMenu";
+import { ProjectActionButtons } from "./ProjectActionButtons";
 import { ProjectOverview } from "./ProjectOverview";
 import { ProjectsDirectory } from "./ProjectsDirectory";
 import { ProjectThreadsProvider, type ProjectThreadsAccess } from "./ProjectThreadsSection";
@@ -464,6 +467,96 @@ describe("ProjectOverview", () => {
     expect(await screen.findByRole("menuitem", { name: "Relink folder" })).toBeVisible();
     await user.click(screen.getByRole("menuitem", { name: "Archive Project" }));
     expect(onArchive).toHaveBeenCalledExactlyOnceWith(project.id);
+  });
+
+  describe("the Project's saved actions on its own page", () => {
+    const codeProject = {
+      id: "20000000-0000-4000-8000-000000000001",
+      name: "Octant",
+      lifecycle: "active",
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: "2026-07-21T12:00:00.000Z",
+      updatedAt: "2026-07-21T12:00:00.000Z",
+      type: "code",
+      binding: { canonicalRoot: "/opaque/repository" },
+      codeAccessPersistence: "current-session",
+    } as unknown as ProjectSummary;
+    const dev = decodeProjectAction({
+      id: crypto.randomUUID(),
+      name: "Dev",
+      command: "bun run dev",
+      directory: ".",
+    });
+    const actions = (
+      <>
+        <OpenInMenu
+          applications={["finder"]}
+          hostBridge={
+            {
+              listOpenInApplications: async () => [
+                { id: "finder", label: "Finder", available: true },
+              ],
+              openCodeCheckoutInApplication: async () => undefined,
+            } as never
+          }
+          threadId="20000000-0000-4000-8000-000000000002"
+        />
+        <ProjectActionButtons
+          actions={[dev]}
+          extraFolders={["/work/notes"]}
+          mainFolder="/work/app"
+          onRun={vi.fn()}
+        />
+      </>
+    );
+
+    it("keeps the Project actions reachable on the Project's page, with the Run in choice", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <>
+          <ProjectOverview
+            offersPaneActions
+            onArchive={vi.fn()}
+            onNewThread={vi.fn()}
+            onRelink={vi.fn()}
+            onRename={vi.fn()}
+            project={codeProject}
+          />
+          {actions}
+        </>,
+      );
+
+      const toolbar = document.querySelector(".project-overview__toolbar")!;
+      const group = within(toolbar as HTMLElement).getByRole("group", {
+        name: "Project actions",
+      });
+      expect(within(group).getByRole("button", { name: "Dev" })).toBeVisible();
+      expect(
+        await within(toolbar as HTMLElement).findByRole("button", {
+          name: "Open checkout in an application. Default Finder",
+        }),
+      ).toBeVisible();
+      await user.click(within(group).getByRole("button", { name: "More Project actions" }));
+      expect(await screen.findByRole("menuitemradio", { name: "notes" })).toBeVisible();
+      await user.keyboard("{Escape}");
+
+      // A Project page that is not the active surface draws none.
+      rerender(
+        <>
+          <ProjectOverview
+            onArchive={vi.fn()}
+            onNewThread={vi.fn()}
+            onRelink={vi.fn()}
+            onRename={vi.fn()}
+            project={codeProject}
+          />
+          {actions}
+        </>,
+      );
+      expect(screen.queryByRole("group", { name: "Project actions" })).toBeNull();
+    });
   });
 
   it("composes the Chat overview into a virtual Chat Project", () => {
@@ -1004,10 +1097,10 @@ describe("ProjectOverview threads and recent activity", () => {
     expect(screen.queryByRole("button", { name: /Loose chat/ })).not.toBeInTheDocument();
     // The strongest state is drawn as one mark named in its tooltip, and the
     // row's one name keeps all of them.
-    expect(within(list).getByTitle("Needs you")).toBeVisible();
+    expect(within(list).getByTitle("Permission")).toBeVisible();
     expect(
       within(list).getByRole("button", {
-        name: /Launch checklist.*Needs attention, \d+ \w+, New activity, Follow-up/,
+        name: /Launch checklist.*Needs attention, Permission, \d+ \w+, Ready for review, Follow-up/,
       }),
     ).toBeVisible();
 

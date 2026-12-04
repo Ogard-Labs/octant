@@ -417,7 +417,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     expect(screen.queryByRole("button", { name: "Collapse No Project" })).toBeNull();
     const chats = screen.getByRole("region", { name: "Chats" });
     expect(within(chats).getByRole("button", { name: /Loose chat/ })).toBeVisible();
-    expect(within(chats).getByRole("img", { name: "New activity" })).toBeVisible();
+    expect(within(chats).getByTitle("Ready")).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "Projects" })).getByRole("button", {
         name: /Planning/,
@@ -1682,10 +1682,10 @@ describe("ProjectSidebarSection activity view", () => {
       // and the row's one accessible name carries them all.
       expect(
         within(priority).getByRole("button", {
-          name: /^Update AuroraDocs logos, Test, Needs attention, \d+ \w+, Snooze ended, New activity, Follow-up$/,
+          name: /^Update AuroraDocs logos, Test, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
         }),
       ).toBeVisible();
-      expect(within(priority).getAllByTitle("Needs you")).toHaveLength(2);
+      expect(within(priority).getAllByTitle("Permission")).toHaveLength(2);
       // A running thread is listed once, under Working at the foot of the feed.
       const foot = screen.getByRole("group", { name: "Working and settled" });
       expect(
@@ -3699,7 +3699,7 @@ describe("ProjectSidebarSection folded Project status", () => {
     await screen.findByRole("button", { name: "Collapse Test" });
 
     expect(screen.queryByRole("img", { name: /^Test:/ })).toBeNull();
-    expect(screen.getByTitle("Needs you")).toBeVisible();
+    expect(screen.getByTitle("Permission")).toBeVisible();
   });
 
   it("stays quiet about a folded Project for a reader who turned status marks off", async () => {

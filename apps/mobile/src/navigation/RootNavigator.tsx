@@ -568,8 +568,8 @@ function PlaceStack(props: { readonly place: "threads" | "prs" | "inbox" | "sett
         // page's colour behind the bar.
         headerStyle: { backgroundColor: hasLiquidGlass() ? "transparent" : colors.canvas },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
-        headerTitleStyle: { color: colors.textPrimary, ...BAR_TITLE_FAMILY },
-        headerLargeTitleStyle: { color: colors.textPrimary },
+        headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
+        headerLargeTitleStyle: { color: colors.textStrong },
         headerBackButtonDisplayMode: "minimal",
         headerShadowVisible: false,
       }}
@@ -666,8 +666,8 @@ function PadStageStack() {
         headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
         headerStyle: { backgroundColor: colors.canvas },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
-        headerTitleStyle: { color: colors.textPrimary, ...BAR_TITLE_FAMILY },
-        headerLargeTitleStyle: { color: colors.textPrimary },
+        headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
+        headerLargeTitleStyle: { color: colors.textStrong },
         headerBackButtonDisplayMode: "minimal",
         headerShadowVisible: false,
       }}

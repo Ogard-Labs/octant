@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantToast } from "../ui/base/OctantToast";
+import { usePaneActionsHost } from "../shell/paneActionsHost";
 
 export interface OpenInMenuProps {
   readonly active?: boolean;
@@ -30,19 +31,13 @@ const APPLICATION_ICONS: Readonly<Record<OpenInApplicationId, IconComponent>> = 
   xcode: Hammer,
 };
 
-/** Native-only Open in application menu for the active Code checkout. */
+/** Native-only Open in application menu for the active Code checkout, drawn in the active pane's header. */
 export function OpenInMenu(props: OpenInMenuProps) {
   const [catalogue, setCatalogue] = useState<ReadonlyArray<OpenInApplicationDescriptor>>([]);
   const [error, setError] = useState<string>();
-  const [toolbarHost, setToolbarHost] = useState<Element | null>(() =>
-    typeof document === "undefined" ? null : document.querySelector("[data-octant-open-in-action]"),
-  );
+  const host = usePaneActionsHost("open-in");
   const active = props.active !== false;
   const listApplications = props.hostBridge?.listOpenInApplications;
-
-  useEffect(() => {
-    setToolbarHost(document.querySelector("[data-octant-open-in-action]"));
-  }, []);
 
   useEffect(() => {
     if (!active || listApplications === undefined) return;
@@ -69,7 +64,7 @@ export function OpenInMenu(props: OpenInMenuProps) {
   }, [catalogue, props.applications]);
 
   const open = props.hostBridge?.openCodeCheckoutInApplication;
-  if (!active || open === undefined || visible.length === 0) return null;
+  if (host === null || !active || open === undefined || visible.length === 0) return null;
   const first = visible[0];
   if (first === undefined) return null;
   const FirstIcon = APPLICATION_ICONS[first.id];
@@ -119,5 +114,5 @@ export function OpenInMenu(props: OpenInMenuProps) {
           )}
     </div>
   );
-  return toolbarHost === null ? menu : createPortal(menu, toolbarHost);
+  return createPortal(menu, host);
 }

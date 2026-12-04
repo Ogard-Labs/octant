@@ -44,7 +44,7 @@ export type DockToolPress =
   /** The tool is shown in the bottom panel while a reader hides it: leave the reader. */
   | { readonly kind: "reveal" }
   | { readonly kind: "open-beside" }
-  /** Environment, beside the tool columns: the section opens and no tile changes. */
+  /** Environment, over the stage: the card opens and no tile changes. */
   | { readonly kind: "open-section" }
   | { readonly kind: "show-beside"; readonly tabId: string }
   /** The drawer shows one tool: a press replaces it with a tool that has no tab yet. */
@@ -154,22 +154,12 @@ export interface DockToolButtonsInput {
   /** Both columns are at their limit, so a tool not shown has no room. */
   readonly capsFull: boolean;
   /**
-   * Environment is a section of its own beside the tool columns (every dock
-   * but the drawer): its button opens and closes the section and arranges
-   * nothing, since it is never a tile.
+   * Environment is a card of its own over the stage (every dock but the
+   * drawer): its button opens and closes the card and arranges nothing, since
+   * it is never a tile.
    */
   readonly environmentSection?: boolean;
-  /**
-   * The window is too narrow for the Environment section beside the tool pane
-   * that is shown, so the section has given way. `open` says whether it is
-   * still open behind the pane, to return when the pane leaves the view.
-   */
-  readonly environmentGaveWay?: { readonly open: boolean };
 }
-
-/** Why the Environment button does nothing while the section has given way. */
-export const ENVIRONMENT_NO_ROOM_BESIDE_TOOL =
-  "No room beside a tool in this window. Close the tool, hide the sidebar or widen the window.";
 
 function describeButton(
   tool: { readonly id: RightUtilityDockSurfaceId; readonly label: string },
@@ -197,17 +187,6 @@ function describeButton(
     tabIds,
     ...(tabId === undefined ? {} : { tabId }),
   };
-  if (tool.id === "environment" && input.environmentGaveWay !== undefined && !narrow) {
-    // Open but not shown is the quiet dot; pressed would claim it is on screen.
-    return {
-      ...base,
-      pressed: false,
-      open: input.environmentGaveWay.open,
-      menu: [],
-      press: { kind: "refused" },
-      disabledReason: ENVIRONMENT_NO_ROOM_BESIDE_TOOL,
-    };
-  }
   if (tool.id === "environment" && input.environmentSection === true && !narrow) {
     const [section] = tabs;
     if (section === undefined) {

@@ -77,7 +77,13 @@ export function PullRequestRow(props: {
   const { row, stale, stack } = props.pullRequest;
   const selected = props.selected === true;
   const inset = props.inset === true;
-  const { colors } = useTheme();
+  const { colors: themeColors } = useTheme();
+  // A selected row draws its meta in the secondary ink, as a thread row does:
+  // the meta ink read 4.32:1 on the light selection.
+  const colors = useMemo(
+    () => (selected ? { ...themeColors, textTertiary: themeColors.textSecondary } : themeColors),
+    [selected, themeColors],
+  );
   const state = pullRequestStateChip(row);
   const attention = pullRequestRowAttention(row);
   const checks = pullRequestChecks(row);
