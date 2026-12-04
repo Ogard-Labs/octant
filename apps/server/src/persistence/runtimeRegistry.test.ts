@@ -879,6 +879,25 @@ describe("createPhase1RuntimeRegistries", () => {
     });
   });
 
+  it("keeps the Home board when settings are replayed", () => {
+    const registry = createPhase1RuntimeRegistries().events;
+    const settings = {
+      ...decodePersistedShellSettings(legacySettingsPayload().settings),
+      homeCards: {
+        order: [],
+        visibility: [],
+        board: [
+          { id: "needs-you", size: "wide" },
+          { id: "plugin:00000000-0000-4000-8000-000000000081:standup-notes", size: "large" },
+        ],
+      },
+    };
+
+    expect(registry.decodePersisted("shell.settings-replaced", 1, { settings })).toEqual({
+      settings,
+    });
+  });
+
   it("rejects Activity-only project identity fields on live shell settings writes while upcasting persisted events", () => {
     const registry = createPhase1RuntimeRegistries().events;
     const baseSettings = decodePersistedShellSettings(legacySettingsPayload().settings);

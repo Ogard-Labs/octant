@@ -8,6 +8,7 @@ export * from "./codePlanner";
 export * from "./codeFileListing";
 export * from "./codeSearch";
 export * from "./codeHomeActivity";
+export * from "./homeWidgets";
 export * from "./codeOperations";
 export * from "./codeDebug";
 export * from "./codeLanguage";
