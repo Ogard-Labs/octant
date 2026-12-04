@@ -149,6 +149,20 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
   { id: "questionnaire-card", narrow: true },
   { id: "questionnaire-card-paged", narrow: true },
+  // The cards that ask, in the stack above a thread's composer; see askScenes.tsx.
+  // One of each kind waiting at once, each head naming its place ("1 of 4").
+  // The stack is at most three fifths of the pane, so it scrolls; the second
+  // picture is the same stack scrolled to its last card.
+  { id: "ask-stack", narrow: true },
+  {
+    id: "ask-stack-end",
+    narrow: true,
+    scrollTo: ".thread-pending-requests > [data-ask-kind='proposal']",
+  },
+  { id: "sign-in-card", narrow: true },
+  { id: "sign-in-card-fields", narrow: true },
+  { id: "token-card", narrow: true },
+  { id: "harness-approval", narrow: true },
   // The surfaces a Code thread works in; see surfaceScenes.tsx.
   {
     id: "code-transcript",
