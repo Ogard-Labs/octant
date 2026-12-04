@@ -2087,6 +2087,7 @@ export class BrowserAutomationService {
     const meaningful = activityBy !== undefined || PERSON_PAGE_ACTIONS.has(input.request.kind);
     if (meaningful && !this.#renewActivity(owned, activityBy !== "agent")) return snapshot(owned);
     if (meaningful) this.#keepThroughWait(owned, resolved.request);
+    let sitesBeforeTyping: BrowserContextPolicy | undefined;
     try {
       const credentialEpoch = owned.credentialEpoch;
       if (owned.credentialFill !== undefined)
@@ -2100,9 +2101,12 @@ export class BrowserAutomationService {
         );
       // The typed site joins the page only as the navigation reaches the
       // Browser, which adds the same site when it sees the person's mark; a
-      // call refused before this point leaves the page's sites as they were.
-      if (typedSitePolicy !== undefined)
+      // call refused before this point leaves the page's sites as they were,
+      // and so does a Browser that fails before it took the site (below).
+      if (typedSitePolicy !== undefined) {
+        sitesBeforeTyping = owned.record.policy;
         owned.record = { ...owned.record, policy: typedSitePolicy };
+      }
       const { files: _named, ...action } = resolved.request;
       const effect = await waitForBrowserRuntime(
         this.#runtime.act(
@@ -2405,6 +2409,14 @@ export class BrowserAutomationService {
       owned.status = "running";
       return snapshot(owned);
     } catch (error) {
+      // A refused redirect hop comes after the Browser took the typed site and
+      // loaded it; any other failure may come before, so the site goes again.
+      if (
+        sitesBeforeTyping !== undefined &&
+        owned.record.policy === typedSitePolicy &&
+        !(error instanceof BrowserNavigationBlockedError)
+      )
+        owned.record = { ...owned.record, policy: sitesBeforeTyping };
       const interrupted = owned.abort.signal.aborted;
       if (!interrupted && error instanceof BrowserWaitTimedOutError) {
         return this.#failure(

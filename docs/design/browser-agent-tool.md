@@ -341,7 +341,7 @@ the page, the workspace, or the person is reached.
     origin against the agent's navigation, because that acceptance is bounded
     to it, and the agent's navigation elsewhere is refused on it rather than
     closing it. A site the person types still joins it on the desktop Browser;
-    on the headless Browser it gains none (below). On the
+    on the headless Browser it gains none (above). On the
     headless Browser the person's own page holds the sites they typed, because
     that Browser cannot keep a typed address's redirect off this computer's
     network. A page the agent opened admits every site there too, and the
@@ -349,12 +349,14 @@ the page, the workspace, or the person is reached.
     with a target — are followed wherever they go. Credential-field
     protection, Take over and Hand back, and the paired-device reach are the
     same on it as on any page.
-  - A Private page opened for one site (before this rule, or for a local
-    server's certificate) holds that site against the agent's navigation; when
-    the agent navigates it to another origin, the tool closes it and opens the
-    any-site page there instead of refusing, at every level. A site the person
-    types joins it as the rule above says, except on the headless Browser's
-    local server page, which gains none.
+  - A Private page opened for one site before this rule holds that site
+    against the agent's navigation; when the agent navigates it to another
+    origin, the tool closes it and opens the any-site page there instead of
+    refusing, at every level. A local server's certificate page is never
+    closed this way: the agent's navigation elsewhere is refused on it, as the
+    bullet above says. A site the person types joins either page as the rule
+    above says, except on the headless Browser's local server page, which
+    gains none.
   - A different model or a person-switched Private page needs no approval
     either; the ask that rebinding raises is a site approval, which only a
     profile page has.

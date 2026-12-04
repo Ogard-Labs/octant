@@ -4272,7 +4272,45 @@ describe("BrowserAutomationService", () => {
     await service.close();
   });
 
-  it("leaves a page's allowed sites as they were when the login fill holds the page a site is typed into", async () => {
+  it("keeps a typed site only for a navigation the Browser took", async () => {
+    const f = harness();
+    const created = await f.service.create({
+      windowId,
+      threadId: threadOne,
+      action: action(),
+      policy,
+    });
+    const contextId = created.context?.contextId;
+    if (contextId === undefined) throw new Error("Missing context");
+    const sites = () =>
+      f.service.inspect(windowId, threadOne, contextId).context?.policy.allowedOrigins;
+
+    // The Browser failed before it took the site.
+    vi.mocked(f.runtime.act).mockRejectedValueOnce(new Error("The page was gone."));
+    const failed = await f.service.act({
+      windowId,
+      threadId: threadOne,
+      request: request({ contextId, target: "https://typed.example/" }),
+      startedBy: "person",
+    });
+    expect(failed.failure?.category).toBe("failed");
+    expect(sites()).toEqual(["https://example.com"]);
+
+    // The Browser took the site and loaded it; only a redirect hop was refused.
+    vi.mocked(f.runtime.act).mockRejectedValueOnce(
+      new BrowserNavigationBlockedError("https://final.example/landing"),
+    );
+    await f.service.act({
+      windowId,
+      threadId: threadOne,
+      request: request({ contextId, target: "https://typed.example/" }),
+      startedBy: "person",
+    });
+    expect(sites()).toEqual(["https://example.com", "https://typed.example"]);
+    await f.service.close();
+  });
+
+  it("refuses a typed navigate while the login fill holds the page, before any site is admitted", async () => {
     const f = harness();
     vi.mocked(f.runtime.createContext).mockImplementation(async (id) => {
       f.contexts.add(id);
