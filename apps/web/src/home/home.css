@@ -1,7 +1,6 @@
-/* The area under a start screen's composer. The composer stays the main
-   thing on the screen. Everything below it is a section on its measure: a
-   quiet heading line, then one card (the card colour and its hairline, no
-   shadow), with one distance between sections. */
+/* Home's sections, on its page's measure: a quiet heading line, then one
+   card (the card colour and its hairline, no shadow), with one distance
+   between sections. */
 
 /* The card area on the start column's measure, close under what stands above
    it. */

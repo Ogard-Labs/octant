@@ -8662,12 +8662,13 @@ function LaunchedShell(
     target?.focus({ preventScroll: true });
   }
 
-  // Code lands on Code Home with nothing chosen. Code's welcome tab already
+  // Code lands on New thread with nothing chosen; the name is older than
+  // Home's own page, which this never opens. Code's welcome tab already
   // renders the composer, so switching to Code opens no draft of its own; a
   // New task draft left without text or images counts as nothing chosen and
   // gives its pane back to the welcome tab. Without this, the first New task
   // or a first visit with no Code Project kept a draft as Code's surface and
-  // Code Home was never shown again.
+  // Code's start screen was never shown again.
   function landCodeOnHome() {
     const workspace = controller.workspace;
     if (workspace === undefined) return;

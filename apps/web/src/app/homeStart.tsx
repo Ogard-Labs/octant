@@ -428,8 +428,7 @@ function buildHomeStart(input: HomeStartInput): HomeStartModel | undefined {
           cardCustomization: settings.homeCards,
           onCardCustomizationChange: (homeCardChoice) =>
             void actions.updateSettings({ homeCards: homeCardChoice }),
-          // Only the Code Home welcome mounts the activity panel; every other
-          // surface the model reaches drops this source on the way down.
+          // Only Home's page mounts the activity panel, and only in Code.
           ...(activeMode === "code" && readHomeActivity !== undefined
             ? {
                 codeActivity: {

@@ -900,8 +900,8 @@
    An unpositioned block paints below every positioned sibling however late it
    comes in the DOM, so naming the two screens that had been lifted left the
    Code and Work composers static and under the cloud: its dots landed inside
-   the suggestion cards and over the Continue list, which reads as the cards
-   being see-through even though their fill is fully opaque. Keying on "not
+   the cards that then stood under the composer, which read as the cards
+   being see-through even though their fill was fully opaque. Keying on "not
    the ground" also means a start screen added later arrives lifted. */
 .welcome-stage > :not(.app-backdrop) {
   position: relative;
@@ -929,11 +929,12 @@
 
    The ground stays under the start screen's content, which is lifted above it:
    sharing a level with the content painted its dots over the greeting and over
-   the suggestion cards, which read as the cards being see-through. */
+   the cards that then stood under the composer, which read as the cards being
+   see-through. */
 .app-backdrop[data-placement="welcome"] {
   /* The ground is at full strength down to 55% of the stage, then eases to
-     the stage's own colour over the lower 45%, so the composer and the lists
-     beneath the question always sit on a calm area. One ramp for dark and light
+     the stage's own colour over the lower 45%, so the composer and what
+     stands under it always sit on a calm area. One ramp for dark and light
      pages alike: the mask only reads alpha, so the page colour under it is what
      the ground fades into. */
   --oct-ground-fade: linear-gradient(
@@ -1516,25 +1517,26 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --octant-start-wash: var(--octant-workspace);
 }
 
-/* The ground runs through the question itself: Code Home's question sits
+/* The ground runs through the question itself: New thread's question sits
    high on the page, outside where a centred clearing would fall. A glow the
    width of a stroke in the page colour lifts the letters off the ground
    without the wash's dark stain on the glass.
 
    The same glow holds every line of text the start screen sets straight on
-   the ground, in either material: the hint, the row of controls under the
-   composer's box (Project, branch and Create from… through the model and the
-   mode), and the list's section headers. Under Glass Strong, Ridges'
-   full-strength dither ran straight under "Needs you", and in a 900px window
-   the characters ran behind "Just start typing" and the tray's chips
-   (maintainer request, 2026-11-29). Nothing else is covered, blurred or
-   recoloured: the ground keeps its strength around the letters. */
+   the ground, in either material: where to begin, the row of controls under
+   the composer's box (Project, branch and Create from… through the model and
+   the mode), and the foot line's counts and Home. Under Glass Strong, Ridges'
+   full-strength dither ran straight under the headers of the list that then
+   stood under the composer, and in a 900px window the characters ran behind
+   the tray's chips (maintainer request, 2026-11-29). Home's list now stands
+   on its own page, which hides the ground. Nothing else is covered, blurred
+   or recoloured: the ground keeps its strength around the letters. */
 .shell--app-backdrop.shell-frame
   :is(
     .welcome__question,
     .welcome__status,
     .composer-under:has(.composer-tray--start),
-    .home-list__head
+    .new-thread-foot
   ) {
   text-shadow:
     0 0 var(--oct-space-1) var(--octant-stage-page),

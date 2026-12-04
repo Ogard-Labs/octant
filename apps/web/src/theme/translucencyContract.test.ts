@@ -734,6 +734,17 @@ describe("the ground behind a thread and Home", () => {
     );
   });
 
+  it("lifts New thread's foot line off the ground with the question's glow, and gives none to Home's list, whose page hides the ground", () => {
+    const surface = flat(read("styles/surface.css"));
+    const glowed =
+      /\.shell--app-backdrop\.shell-frame :is\(([^)]*(?:\([^)]*\))?[^)]*)\) \{ text-shadow:/.exec(
+        surface,
+      )?.[1] ?? "";
+    expect(glowed).toContain(".welcome__question");
+    expect(glowed).toContain(".new-thread-foot");
+    expect(glowed).not.toContain(".home-list__head");
+  });
+
   it("keeps the ground at its own strength behind a thread and a start screen under Glass, and steps it down only under a destination page", () => {
     const surface = flat(read("styles/surface.css"));
     // A start screen's column keeps its feathered wash under Glass, in the

@@ -26,9 +26,9 @@ export function HomeStart(props: HomeStartProps) {
 }
 
 /**
- * What the Code Home activity panel reads and where it navigates — wired on
- * the app side, where the client and the thread selectors live. Absent on
- * every surface that is not the Code Home welcome.
+ * What the activity panel on Code's Home page reads and where it navigates —
+ * wired on the app side, where the client and the thread selectors live.
+ * Absent outside Code.
  */
 export interface CodeHomeActivitySource {
   readonly read: NonNullable<CodeClient["readHomeActivity"]>;
@@ -42,7 +42,7 @@ export interface HomeStartModel {
   readonly cards?: ReadonlyArray<HomeCardDefinition>;
   readonly cardCustomization: HomeCardCustomization;
   readonly onCardCustomizationChange: (next: HomeCardCustomization) => void;
-  /** The Code Home activity panel's read and navigation; Code Home only. */
+  /** The activity panel's read and navigation, for Home's page in Code only. */
   readonly codeActivity?: CodeHomeActivitySource | undefined;
 }
 
