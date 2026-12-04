@@ -27,10 +27,8 @@ import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
-import type { ContinueCards } from "../code/useContinueCards";
-import type { HomePageProps, HomeThreadStart } from "../home/HomePage";
+import type { HomeThreadStart } from "../home/HomePage";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
-import type { HomeStartModel } from "../shell/HomeStart";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
 import type { createReviewSource } from "../review/reviewSource";
 import type { ArchivedThreadEntry } from "../shell/ArchiveView";
@@ -42,6 +40,8 @@ import type { CodeController } from "../code/useCodeController";
 import { codeBoardCoordinators, coordinatorTitleByWorker } from "../code/codeBoardGrouping";
 import { workerListingFor } from "../code/coordinatorWorkerListing";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
+import type { HomePageContainerProps } from "./HomePageContainer";
+import type { HomeSources } from "./homeStart";
 import type { ShellActions } from "./shellActions";
 
 type ProjectController = ReturnType<typeof useProjectController>;
@@ -149,10 +149,8 @@ export interface ReaderPagesContainerProps {
   readonly githubPluginEffective: boolean;
   /** Home's page is open: what waits and what works, in Work and Code. */
   readonly homeOpen: boolean;
-  /** Home's cards for the active mode, and the person's choices over them. */
-  readonly homeStart?: HomeStartModel;
-  /** The threads Code's Home lists to continue, read above the page so it does not restart the read. */
-  readonly continueCards: ContinueCards;
+  /** What Home's cards read from and act through, handed over whole for the page to build them. */
+  readonly homeSources: HomeSources;
   /** The Linear issues assigned to the person, read for Home without marking the Inbox's rows seen. */
   readonly loadHomeAssignedLinearIssues: () => Promise<{
     readonly rows: ReadonlyArray<HomeLinearIssueRow>;
@@ -247,8 +245,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     githubPluginEffective,
     githubViewerLogin,
     homeOpen,
-    homeStart,
-    continueCards,
+    homeSources,
     loadHomeAssignedLinearIssues,
     loadOpenLinearIssues,
     linearPluginEffective,
@@ -563,7 +560,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       ),
     [allProjects, availabilityByProject],
   );
-  const homePage = useMemo((): HomePageProps | undefined => {
+  const homePage = useMemo((): HomePageContainerProps | undefined => {
     if (!homeOpen || activeMode === "chat") return undefined;
     // A row hands its work to a clean New thread draft, as Start a fix does:
     // the issue to attach, or the words with their Create from and Project.
@@ -589,7 +586,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     };
     return {
       mode: activeMode,
-      model: homeStart ?? EMPTY_HOME,
+      sources: homeSources,
+      coordinatorTitles: workerCoordinatorTitles,
       cacheScope: ["home", activeMode, serverUrl].join("|"),
       rows:
         activeMode === "code"
@@ -601,7 +599,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                     loadOpenLinearIssues,
                   }
                 : {}),
-              continueCards,
               projectNames: homeProjectNames,
               codeProjects: homeCodeProjects,
               onOpenThread: (target) => {
@@ -632,17 +629,17 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     actions,
     activeMode,
     codeThreads,
-    continueCards,
     githubClient,
     githubPluginEffective,
     homeCodeProjects,
     homeOpen,
     homeProjectNames,
-    homeStart,
+    homeSources,
     linearPluginEffective,
     loadHomeAssignedLinearIssues,
     loadOpenLinearIssues,
     serverUrl,
+    workerCoordinatorTitles,
   ]);
 
   const renderProjectPullRequestDetail = (row: CodeProjectPullRequestRow) => {
@@ -1034,10 +1031,3 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
  * One array, so a read is not redone per render.
  */
 const DECISION_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
-
-/** Home with no cards to show, for a window whose card model has not been built. */
-const EMPTY_HOME: HomeStartModel = {
-  cards: [],
-  cardCustomization: { order: [], visibility: [] },
-  onCardCustomizationChange: () => {},
-};

@@ -6007,10 +6007,18 @@ describe("App", () => {
       />,
     );
     await screen.findByRole("textbox", { name: "First message" });
+    // The window read the board on every Code navigation change for a list
+    // only Home shows; it reads it while Home is open.
+    await act(async () => {});
+    expect(codeApi.queryBoard).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Home" }));
     const continuing = await screen.findByRole("region", { name: "Continue" }, { timeout: 4000 });
+    expect(codeApi.queryBoard).toHaveBeenCalled();
 
-    await user.click(within(continuing).getByRole("button", { name: /Controller foundation/ }));
+    // The section stands while the board's answer is on its way.
+    await user.click(
+      await within(continuing).findByRole("button", { name: /Controller foundation/ }),
+    );
 
     // Home covers the workspace: a thread opened under it was never seen.
     await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());

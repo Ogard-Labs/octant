@@ -42,10 +42,10 @@ import type { TodosPageProps } from "../todos/TodosView";
 import type { ArchivedThreadEntry, ArchiveProject } from "./ArchiveView";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { HomeLoading } from "../home/HomeLoading";
-import type { HomePageProps } from "../home/HomePage";
+import type { HomePageContainerProps } from "../app/HomePageContainer";
 
 const HomePage = lazy(() =>
-  import("../home/HomePage").then((module) => ({ default: module.HomePage })),
+  import("../app/HomePageContainer").then((module) => ({ default: module.HomePageContainer })),
 );
 
 const ArchiveView = lazy(() =>
@@ -101,7 +101,7 @@ const WorkThreadBoard = lazy(() =>
 export interface WorkspaceRailLayersProps {
   readonly railPlaceholder?: { readonly title: string; readonly message: string };
   /** Home, present while its page is open. */
-  readonly homePage?: HomePageProps;
+  readonly homePage?: HomePageContainerProps;
   readonly onDismissRailPlaceholder: () => void;
   readonly codeBoardOpen: boolean;
   /** Off when the Board plugin is switched off: neither board layer renders. */

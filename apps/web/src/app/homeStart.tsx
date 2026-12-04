@@ -6,7 +6,12 @@ import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import type { CodeCheckoutIdentity, CodeThread } from "@octant/contracts/code";
-import { decodeHostAnswer, type RunningService } from "@octant/contracts";
+import {
+  decodeHostAnswer,
+  type CodeBoardQuery,
+  type CodeBoardView,
+  type RunningService,
+} from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -147,10 +152,27 @@ export interface HomeStartInput {
 }
 
 /**
+ * What the window hands Home's page: its clients, its actions and the rows it
+ * already holds. The page derives the rest of {@link HomeStartInput} itself and
+ * reads Code's board when it opens, so none of that runs while Home is closed.
+ */
+export type HomeSources = Omit<
+  HomeStartInput,
+  | "loadHomePullRequests"
+  | "needsYouCoordinatorTitles"
+  | "needsYouThreadProviders"
+  | "workingNowBoardFacts"
+  | "workingNowModes"
+> & {
+  /** Code's own navigation revision: Continue reads the board again when it moves. */
+  readonly codeNavigationRevision: number;
+  readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
+};
+
+/**
  * The start screen model for the active mode, rebuilt only when one of its
- * inputs changes. The thread pane takes it as a prop and bails out of a shell
- * render that changed none of them, so a list rebuilt per render would undo
- * that for every pane.
+ * inputs changes. Home arranges its cards and their list from the model, and
+ * a model rebuilt on every window render would redo that each time.
  */
 export function useHomeStart(input: HomeStartInput): HomeStartModel | undefined {
   const retained = useRetainedRecord(input);

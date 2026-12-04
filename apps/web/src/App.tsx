@@ -113,7 +113,8 @@ import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchai
 import { createLaunchedShellClients } from "./app/createLaunchedShellClients";
 import { DockContainer, type DockOverviewThread } from "./app/DockContainer";
 import { dockToolReads } from "./shell/dockModuleRegistry";
-import { useHomeStart } from "./app/homeStart";
+import type { HomeSources } from "./app/homeStart";
+import { useRetainedRecord } from "./polling/useRetainedRecord";
 import { OctantSheet } from "./ui/base/OctantSheet";
 import { SurfaceLoading } from "./surface/SurfaceLoading";
 import { NewThreadLoading } from "./shell/NewThreadLoading";
@@ -629,8 +630,6 @@ import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
-import { useContinueCards } from "./code/useContinueCards";
-import { coordinatorTitleByWorker } from "./code/codeBoardGrouping";
 import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
 import {
   CodeThreadControllerSlots,
@@ -674,17 +673,8 @@ import type {
 import { buildReviewEntries } from "./review/reviewModel";
 import { createReviewSource } from "./review/reviewSource";
 import type { ReviewActionOutcome } from "./review/ReviewPage";
-import {
-  pullRequestCardCapability,
-  sharePullRequestRead,
-  type PullRequestCardCapability,
-} from "./home/pullRequests";
-import {
-  boardFactsByThread,
-  remoteHostLabel,
-  threadProvider,
-  type WorkingNowThread,
-} from "./home/workingNow";
+import { pullRequestCardCapability, type PullRequestCardCapability } from "./home/pullRequests";
+import { remoteHostLabel, type WorkingNowThread } from "./home/workingNow";
 import { ComputerUseActivitySurface } from "./computerUse/ComputerUseActivitySurface";
 import {
   HostFederationStackContext,
@@ -2639,25 +2629,13 @@ function LaunchedShell(
     }
     return fetchAssignedLinearIssues((input) => linearClient.listIssues(input));
   }, [linearClient, readyLinearAccountList]);
-  // The Code home reads the board when this identity changes. An inline
-  // callback changes on every App render, and a streaming turn renders often,
-  // so the board would be re-queried for reasons that have nothing to do with
-  // it.
+  // Home reads the board when this identity changes. An inline callback
+  // changes on every App render, and a streaming turn renders often, so the
+  // board would be re-queried for reasons that have nothing to do with it.
   const loadCodeBoard = useCallback(
     (query: CodeBoardQuery) => codeClient.queryBoard(query),
     [codeClient],
   );
-  // Pull requests and CI failures mount together and read the same snapshot;
-  // sharing the read in flight makes that one host query, not two.
-  const loadHomePullRequests = useMemo(
-    () => sharePullRequestRead((query) => codeClient.queryProjectPullRequests(query)),
-    [codeClient],
-  );
-  // Continue names the window's own threads, so the window reads them. The
-  // draft screen that shows them is remounted whenever a new task starts, and
-  // a read held down there began again — and emptied the section — on every
-  // New task. The board is re-read on the same signal the thread list follows.
-  const continueCards = useContinueCards(loadCodeBoard, machineChanges.codeNavigation);
   const loadOpenLinearIssues = useCallback(async () => {
     if (readyLinearAccountList.length > 1) {
       const settled = await Promise.allSettled(
@@ -6739,10 +6717,6 @@ function LaunchedShell(
           ],
     [activeMode, chatController.status, navigationModel],
   );
-  const workingNowModes = useMemo(
-    () => (activeMode === "code" ? (["code"] as const) : (["chat", "work"] as const)),
-    [activeMode],
-  );
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
     () =>
@@ -6799,28 +6773,6 @@ function LaunchedShell(
         ]),
       ),
     [providerController.instances],
-  );
-  // The provider of every thread this start screen could name, by thread id,
-  // for the Needs you card: a waiting request carries a thread, not a provider.
-  const needsYouThreadProviders = useMemo(() => {
-    const byThread = new Map<string, ThreadProviderIdentity>();
-    for (const { thread } of workingNowThreads) {
-      const provider = threadProvider(thread, workingNowProviders);
-      if (provider !== undefined) byThread.set(thread.threadId, provider);
-    }
-    return byThread;
-  }, [workingNowProviders, workingNowThreads]);
-  // Needs you names a worker's coordinator beside it, from the window's thread list.
-  const needsYouCoordinatorTitles = useMemo(
-    () => coordinatorTitleByWorker(codeController.navigation),
-    [codeController.navigation],
-  );
-  const workingNowBoardFacts = useMemo(
-    () =>
-      continueCards.kind === "ready" && activeMode === "code"
-        ? boardFactsByThread(continueCards.running)
-        : new Map(),
-    [activeMode, continueCards],
   );
   const workKindChoice: WorkKindChoice | undefined =
     activeMode === "code" || controller.settings === undefined
@@ -7293,7 +7245,9 @@ function LaunchedShell(
     ],
   );
   const homeStartHub = hubAdministrationOf(props.hostBridge);
-  const homeStart = useHomeStart({
+  // Held by identity, so the reader pages bail out of a window render that
+  // changed nothing Home reads; Home builds its cards from it only while open.
+  const homeSources = useRetainedRecord<HomeSources>({
     ...(homeStartHub === undefined || props.hostBridge === undefined
       ? {}
       : { threadMoveClient: threadMoveClientForBridge(props.hostBridge, homeStartHub) }),
@@ -7308,6 +7262,7 @@ function LaunchedShell(
     chatClient,
     codeCheckouts: codeController.bootstrap?.checkouts ?? NO_CODE_CHECKOUTS,
     codeClient,
+    codeNavigationRevision: machineChanges.codeNavigation,
     codeThreads: codeController.bootstrap?.threads ?? NO_CODE_THREADS,
     feedRevision: pendingRequestFeedRevision,
     computerSnapshots,
@@ -7316,9 +7271,7 @@ function LaunchedShell(
     hostFederationTransports,
     hostResourceClient,
     isDesktop: props.hostBridge !== undefined,
-    loadHomePullRequests,
-    needsYouCoordinatorTitles,
-    needsYouThreadProviders,
+    loadCodeBoard,
     needsYouAskClients,
     otherComputerAsks,
     onOpenOtherComputerAsk: openPairedComputerThreadLatest,
@@ -7332,9 +7285,7 @@ function LaunchedShell(
     runningServicesRemoteHost,
     serverUrl: props.launch.serverUrl,
     settings: controller.settings,
-    workingNowBoardFacts,
     workingNowHost,
-    workingNowModes,
     workingNowProjectNames,
     workingNowProviders,
     workingNowThreads,
@@ -10663,8 +10614,7 @@ function LaunchedShell(
                           githubIssuesReadAvailable={githubIssuesReadAvailable}
                           githubPluginEffective={githubPluginEffective}
                           homeOpen={homeOpen}
-                          {...(homeStart === undefined ? {} : { homeStart })}
-                          continueCards={continueCards}
+                          homeSources={homeSources}
                           loadHomeAssignedLinearIssues={loadAssignedLinearIssues}
                           loadOpenLinearIssues={loadOpenLinearIssues}
                           linearPluginEffective={linearPluginEffective}
