@@ -11,6 +11,7 @@ import {
   AskCardHead,
   AskCardQuestion,
   useAskPlace,
+  AskCardError,
 } from "../ui/base/OctantApprovalCard";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -231,10 +232,7 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
       </div>
       {error === undefined ? null : (
         // The card's own error line, which the field names as its description.
-        /* ui-boundary-exception: inline-field-error */
-        <p className="ask-card__error" id={`${id}-error`} role="alert">
-          {error}
-        </p>
+        <AskCardError id={`${id}-error`}>{error}</AskCardError>
       )}
     </form>
   );

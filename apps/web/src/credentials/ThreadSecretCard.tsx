@@ -22,6 +22,7 @@ import {
   AskCardHead,
   AskCardQuestion,
   useAskPlace,
+  AskCardError,
 } from "../ui/base/OctantApprovalCard";
 import { octantButtonClassName, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -315,10 +316,7 @@ function PendingCard({
       </div>
       {shownError === undefined ? null : (
         // The card's own error line, which each field names as its description.
-        /* ui-boundary-exception: inline-field-error */
-        <p className="ask-card__error" id={`${id}-error`} role="alert">
-          {shownError}
-        </p>
+        <AskCardError id={`${id}-error`}>{shownError}</AskCardError>
       )}
     </form>
   );

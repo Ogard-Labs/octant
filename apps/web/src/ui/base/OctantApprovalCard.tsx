@@ -51,11 +51,6 @@ export interface OctantApprovalCardProps {
   /** What the card asks for; a permission when absent. */
   readonly kind?: AskKind;
   /**
-   * TRANSITIONAL, removed before this branch is offered for review: the old
-   * header tile's glyph, read by no one. The head names the kind of ask.
-   */
-  readonly icon?: IconComponent;
-  /**
    * What a person should read before answering (the call in a well, a plan,
    * fields), placed under the question and ahead of the answers in both
    * layout and reading order.
@@ -165,9 +160,13 @@ export function AskCardQuestion(props: {
  * it appears. A card whose root is its own form or section draws it through
  * this part, as it draws the head.
  */
-export function AskCardError(props: { readonly children: ReactNode }) {
+export function AskCardError(props: {
+  readonly children: ReactNode;
+  /** For a card whose fields name the error line as their description. */
+  readonly id?: string;
+}) {
   return (
-    <p className="ask-card__error" role="alert">
+    <p className="ask-card__error" id={props.id} role="alert">
       {props.children}
     </p>
   );
