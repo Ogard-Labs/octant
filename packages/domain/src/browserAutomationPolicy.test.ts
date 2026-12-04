@@ -317,7 +317,7 @@ describe("admitTypedSite", () => {
   };
 
   it("adds exactly the typed origin beside the sites the page had", () => {
-    expect(admitTypedSite(page, "https://typed.example:8443/news?id=7#top")).toEqual({
+    expect(admitTypedSite(page, "https://typed.example:8443/news?id=7#top", false)).toEqual({
       kind: "admitted",
       origin: "https://typed.example:8443",
       policy: { ...page, allowedOrigins: ["https://example.com", "https://typed.example:8443"] },
@@ -325,27 +325,24 @@ describe("admitTypedSite", () => {
   });
 
   it("leaves a page alone for an address it admits or one that is not a site", () => {
-    expect(admitTypedSite(page, "https://www.example.com/a")).toEqual({ kind: "unchanged" });
-    expect(admitTypedSite({ ...page, allowedOrigins: ["*"] }, "https://a.example/")).toEqual({
+    expect(admitTypedSite(page, "https://www.example.com/a", false)).toEqual({
       kind: "unchanged",
     });
-    expect(admitTypedSite(page, "file:///etc/hosts")).toEqual({ kind: "unchanged" });
+    expect(admitTypedSite({ ...page, allowedOrigins: ["*"] }, "https://a.example/", false)).toEqual(
+      { kind: "unchanged" },
+    );
+    expect(admitTypedSite(page, "file:///etc/hosts", false)).toEqual({ kind: "unchanged" });
   });
 
-  it("keeps a local server's certificate page to this computer's HTTPS sites", () => {
-    const local = {
-      ...page,
-      allowedOrigins: ["https://localhost:3000"],
-      acceptsLocalCertificate: true,
-    };
-    expect(admitTypedSite(local, "https://127.0.0.1:4443/")).toMatchObject({
-      kind: "admitted",
-      origin: "https://127.0.0.1:4443",
+  it("adds nothing to a page that relaxes certificate checks for every site, this computer's included", () => {
+    const local = { ...page, allowedOrigins: ["https://localhost:3000"] };
+    expect(admitTypedSite(local, "https://localhost:3000/next", true)).toEqual({
+      kind: "unchanged",
     });
-    for (const target of ["https://typed.example/", "http://localhost:4000/"]) {
-      expect(admitTypedSite(local, target)).toEqual({
+    for (const target of ["https://127.0.0.1:4443/", "https://typed.example/"]) {
+      expect(admitTypedSite(local, target, true)).toEqual({
         kind: "refused",
-        reason: "local-certificate-page",
+        reason: "certificate-checks-relaxed",
       });
     }
   });

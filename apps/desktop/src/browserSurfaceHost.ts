@@ -3584,9 +3584,9 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
                 // same site to its own record (maintainer decision, 2026-12-04).
                 // A site a redirect reaches is not added.
                 if (personNavigation && request.target !== undefined) {
-                  const admission = admitTypedSite(owned.policy, request.target);
-                  if (admission.kind === "refused")
-                    throw new Error("Navigation target origin is not in the allowlist.");
+                  // This Browser relaxes no certificate check, so a local
+                  // server's page admits a typed site like any page.
+                  const admission = admitTypedSite(owned.policy, request.target, false);
                   if (admission.kind === "admitted") owned.policy = admission.policy;
                 }
                 if (

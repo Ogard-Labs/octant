@@ -23,6 +23,14 @@ import { threadImageOffers } from "../composer/threadImageOffers";
 import { BrowserWorkspace } from "./BrowserWorkspace";
 import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import { boundsInsideViewport } from "./useNativeBrowserSurface";
+import { settleBrowserOffer } from "./browserPageStarts";
+import {
+  addUtilityTabState,
+  announcedBrowserSessionsHeld,
+  openUtilityTabState,
+  updateUtilityTabBrowserContext,
+  type ThreadUtilityDockState,
+} from "../shell/rightUtilityDockSelection";
 import {
   browserTabPageOf,
   publishBrowserTabPage,
@@ -760,6 +768,58 @@ describe("BrowserWorkspace", () => {
     expect(first.onContextCreated).toHaveBeenCalledOnce();
   });
 
+  it("opens no second dock tab when the host announces a page before its open has answered", async () => {
+    // The host lists a page while it is still opening, and the thread's
+    // activity read announces it; a cold headless start outlasts that read.
+    const browser = client();
+    let answerOpen: () => void = () => undefined;
+    vi.mocked(browser.create).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerOpen = () => resolve({ status: "running", threadId, context, evidence: [] } as any);
+        }) as any,
+    );
+    const tabId = "90000000-0000-4000-8000-000000000071";
+    let dock: ThreadUtilityDockState = addUtilityTabState({ tabs: [] }, "browser", tabId);
+    render(
+      <BrowserWorkspace
+        client={browser}
+        onContextCreated={(contextId) => {
+          dock = updateUtilityTabBrowserContext(dock, tabId, String(contextId));
+        }}
+        startFresh
+        tab={{
+          kind: "browser",
+          id: tabId as any,
+          mode: "code",
+          title: "Browser",
+          threadId: threadId as any,
+        }}
+      />,
+    );
+    await act(async () => undefined);
+    enterAddress("https://example.com/");
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+    await waitFor(() => expect(browser.create).toHaveBeenCalled());
+
+    // The announcement reaches the dock first, as App's offer handler settles it.
+    settleBrowserOffer({
+      threadId,
+      sessionIds: [context.contextId],
+      held: () => announcedBrowserSessionsHeld(dock, [context.contextId]),
+      open: () => {
+        dock = openUtilityTabState(dock, "browser");
+      },
+    });
+    await act(async () => answerOpen());
+    await waitFor(() => expect(browser.act).toHaveBeenCalled());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(dock.tabs).toEqual([
+      { id: tabId, surface: "browser", browserContextId: context.contextId },
+    ]);
+  });
+
   it.each([
     { name: "the headless Browser's page", policy: { allowedOrigins: ["https://example.com"] } },
     {
@@ -774,14 +834,19 @@ describe("BrowserWorkspace", () => {
       policy: { allowedOrigins: ["https://example.com"], profile: { kind: "personal" } },
     },
     {
-      name: "a local server's page",
+      name: "a local server's page in the desktop Browser",
       policy: { allowedOrigins: ["https://localhost:3000"], acceptsLocalCertificate: true },
+      presentation: "native-live",
     },
   ])(
     "typing a new site on a page that holds one site navigates that page in place and admits only the typed site ($name)",
     async (row) => {
       const browser = client();
-      const page = { ...context, policy: { ...context.policy, ...row.policy } };
+      const page = {
+        ...context,
+        policy: { ...context.policy, ...row.policy },
+        ...("presentation" in row ? { presentation: row.presentation } : {}),
+      };
       vi.mocked(browser.inspect).mockResolvedValue({
         status: "running",
         threadId,
@@ -821,6 +886,79 @@ describe("BrowserWorkspace", () => {
       expect(browser.create).not.toHaveBeenCalled();
     },
   );
+
+  it("replaces a headless local server's page in the same tab when another site is typed", async () => {
+    // That page ignores certificate errors for everything it loads, so it
+    // gains no site; the address opens as an ordinary page in its place.
+    const browser = client();
+    const page = {
+      ...context,
+      presentation: "headless" as const,
+      policy: {
+        ...context.policy,
+        allowedOrigins: ["https://localhost:3000"],
+        acceptsLocalCertificate: true,
+      },
+    };
+    const replacement = { ...context, contextId: "60000000-0000-4000-8000-000000000061" };
+    vi.mocked(browser.inspect).mockImplementation(
+      async (input) =>
+        ({
+          status: "running",
+          threadId,
+          context: String(input.contextId) === replacement.contextId ? replacement : page,
+          evidence: [],
+        }) as any,
+    );
+    vi.mocked(browser.create).mockResolvedValue({
+      status: "running",
+      threadId,
+      context: replacement,
+      evidence: [],
+    } as any);
+    const onContextCreated = vi.fn();
+    render(
+      <BrowserWorkspace
+        client={browser}
+        onContextCreated={onContextCreated}
+        startFresh
+        tab={{
+          kind: "browser",
+          id: "90000000-0000-4000-8000-000000000061" as any,
+          mode: "code",
+          title: "Browser",
+          threadId: threadId as any,
+          contextId: page.contextId as any,
+        }}
+      />,
+    );
+    await screen.findByRole("button", { name: "More Browser actions" });
+
+    enterAddress("https://github.com/");
+    fireEvent.submit(screen.getByRole("textbox", { name: "Browser URL" }));
+
+    await waitFor(() =>
+      expect(browser.act).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contextId: replacement.contextId,
+          kind: "navigate",
+          target: "https://github.com/",
+        }),
+      ),
+    );
+    expect(browser.stop).toHaveBeenCalledWith({ contextId: page.contextId, threadId });
+    expect(browser.create).toHaveBeenCalledOnce();
+    const opened = vi.mocked(browser.create).mock.calls[0]?.[0];
+    expect(opened?.policy.allowedOrigins).toEqual(["https://github.com"]);
+    expect(opened?.policy).not.toHaveProperty("acceptsLocalCertificate");
+    expect(opened?.policy).not.toHaveProperty("profile");
+    // The new page is this tab's: the dock binds it here and opens no other tab.
+    expect(onContextCreated).toHaveBeenCalledOnce();
+    expect(onContextCreated).toHaveBeenCalledWith(replacement.contextId);
+    expect(browser.act).not.toHaveBeenCalledWith(
+      expect.objectContaining({ contextId: page.contextId, kind: "navigate" }),
+    );
+  });
 
   it("refreshes when an agent creates or changes the thread-owned Browser context", async () => {
     const browser = client();

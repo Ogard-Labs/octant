@@ -4317,7 +4317,9 @@ describe("BrowserAutomationService", () => {
     await f.service.close();
   });
 
-  it("keeps a local server's certificate page to this computer's HTTPS sites when the person types another site", async () => {
+  it("adds no site, this computer's included, to a headless page that accepts a local server's own certificate", async () => {
+    // The headless Browser ignores certificate errors for that whole page, so
+    // any site it gained would load with its certificate unchecked.
     const { runtime, service } = harness();
     const created = await service.create({
       windowId,
@@ -4331,32 +4333,68 @@ describe("BrowserAutomationService", () => {
     });
     const contextId = created.context?.contextId;
     if (contextId === undefined) throw new Error("Missing context");
+    expect(created.context?.presentation).toBeUndefined();
 
-    const local = await service.act({
-      windowId,
-      threadId: threadOne,
-      request: request({ contextId, target: "https://127.0.0.1:4443/" }),
-      startedBy: "person",
-    });
-    expect(local.failure).toBeUndefined();
-    expect(local.context?.policy.allowedOrigins).toEqual([
+    for (const target of ["https://127.0.0.1:4443/", "https://typed.example/"]) {
+      const refused = await service.act({
+        windowId,
+        threadId: threadOne,
+        request: request({ contextId, target }),
+        startedBy: "person",
+      });
+      expect(refused.failure).toEqual({
+        category: "policy-denied",
+        message:
+          "This page accepts a local server's own certificate, so it holds that one site. The address was not opened.",
+      });
+    }
+    expect(runtime.act).not.toHaveBeenCalled();
+    expect(service.inspect(windowId, threadOne, contextId).context?.policy.allowedOrigins).toEqual([
       "https://localhost:3000",
-      "https://127.0.0.1:4443",
     ]);
-    const remote = await service.act({
+    await service.close();
+  });
+
+  it("admits a typed site on a desktop page that accepts a local server's own certificate", async () => {
+    // The desktop Browser relaxes no certificate check for that page.
+    const { runtime, service } = harness({
+      wrapRuntime: (base) => ({
+        ...base,
+        createContext: async (...args) => {
+          await base.createContext(...args);
+          return "native-live";
+        },
+      }),
+    });
+    const created = await service.create({
       windowId,
       threadId: threadOne,
-      request: request({ contextId, target: "https://typed.example/" }),
+      action: action(),
+      policy: {
+        ...policy,
+        allowedOrigins: ["https://localhost:3000"],
+        acceptsLocalCertificate: true,
+      },
+    });
+    const contextId = created.context?.contextId;
+    if (contextId === undefined) throw new Error("Missing context");
+    expect(created.context?.presentation).toBe("native-live");
+
+    const moved = await service.act({
+      windowId,
+      threadId: threadOne,
+      request: request({ contextId, target: "https://github.com/" }),
       startedBy: "person",
     });
-    expect(remote.failure).toEqual({
-      category: "policy-denied",
-      message:
-        "This page accepts a local server's own certificate, so it opens only this computer's HTTPS sites. Open the address in a new Browser tab.",
-    });
-    expect(vi.mocked(runtime.act).mock.calls.map(([, input]) => input.target)).toEqual([
-      "https://127.0.0.1:4443/",
+    expect(moved.failure).toBeUndefined();
+    expect(moved.context?.policy.allowedOrigins).toEqual([
+      "https://localhost:3000",
+      "https://github.com",
     ]);
+    expect(vi.mocked(runtime.act).mock.calls.at(-1)?.[1]).toMatchObject({
+      target: "https://github.com/",
+      startedBy: "person",
+    });
     await service.close();
   });
 

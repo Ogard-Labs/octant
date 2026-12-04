@@ -427,6 +427,33 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(await reach(routeHandlers[0]!, "https://final.example/landing")).toBe(false);
   });
 
+  it("lets no typed site through on a page that accepts a local server's own certificate, this computer's included", async () => {
+    const { routeHandlers, runtime } = harness();
+    await runtime.createContext(
+      firstId,
+      { ...policy, allowedOrigins: ["https://localhost:3000"], acceptsLocalCertificate: true },
+      new AbortController().signal,
+    );
+    for (const typed of ["https://127.0.0.1:4443/", "https://typed.example/"]) {
+      await runtime
+        .act(
+          firstId,
+          { ...action("navigate", typed), startedBy: "person" },
+          new AbortController().signal,
+        )
+        .catch(() => undefined);
+      const abort = vi.fn(async () => undefined);
+      const continueRequest = vi.fn(async () => undefined);
+      await routeHandlers[0]!({
+        abort,
+        continue: continueRequest,
+        request: () => ({ isNavigationRequest: () => true, url: () => typed }),
+      });
+      expect(abort).toHaveBeenCalledOnce();
+      expect(continueRequest).not.toHaveBeenCalled();
+    }
+  });
+
   it("operates the interactive web preview through bounded viewport input", async () => {
     const { pages, runtime } = harness();
     await runtime.createContext(firstId, policy, new AbortController().signal);

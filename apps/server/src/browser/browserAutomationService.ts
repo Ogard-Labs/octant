@@ -1321,8 +1321,10 @@ export class BrowserAutomationService {
      * Set only by the action route, for a window of this computer: the person
      * typed the address. A `navigate` so marked is their browsing, as a link
      * they click on the page is, and the desktop Browser follows its redirects
-     * to a site only their view shows. It approves no origin: the agent reads
-     * and acts only inside the context's approved origins, as before.
+     * to a site only their view shows. The typed site itself joins this
+     * page's approved origins, and no other page's, so the agent may then act
+     * there (maintainer decision, 2026-12-04); a site a redirect reaches is
+     * never added, and the agent stays off it.
      */
     readonly startedBy?: "person";
   }): Promise<BrowserAutomationSnapshot> {
@@ -1996,14 +1998,21 @@ export class BrowserAutomationService {
     // is the runtime's to report and is never added.
     let typedSitePolicy: BrowserContextPolicy | undefined;
     if (personNavigation && input.request.target !== undefined) {
-      const admission = admitTypedSite(owned.record.policy, input.request.target);
+      // Only the headless Browser relaxes certificate checks, and for the
+      // whole page; a page whose Browser is not known is treated as headless.
+      const admission = admitTypedSite(
+        owned.record.policy,
+        input.request.target,
+        owned.record.policy.acceptsLocalCertificate === true &&
+          owned.record.presentation !== "native-live",
+      );
       if (admission.kind === "refused") {
         return this.#failure(
           owned,
           {
             category: "policy-denied",
             message:
-              "This page accepts a local server's own certificate, so it opens only this computer's HTTPS sites. Open the address in a new Browser tab.",
+              "This page accepts a local server's own certificate, so it holds that one site. The address was not opened.",
           },
           "failed",
         );

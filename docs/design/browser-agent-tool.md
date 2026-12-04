@@ -310,11 +310,15 @@ the page, the workspace, or the person is reached.
   - A redirect's final site is never added. An agent's, a flow's, a terminal
     grant's, or a restricted or hub-introduced device's navigation adds
     nothing.
-  - A page that accepts a local server's own certificate adds only this
-    computer's HTTPS sites: the headless Browser relaxes certificate checks for
-    its whole page, so another site there would be loaded unchecked. Another
-    site is refused on it with words that say to
-    open it in a new Browser tab.
+  - On the headless Browser, a page that accepts a local server's own
+    certificate gains no site, this computer's other HTTPS sites included: that
+    Browser ignores certificate errors for the whole page, so any site it
+    gained would load with its certificate unchecked. There the pane stops the
+    page and opens the typed address as a new page in the same tab and the
+    same profile, without the certificate exception, and the tab keeps its
+    place; the server still refuses the addition on that page. The desktop
+    Browser relaxes no certificate check for such a page, so there it admits a
+    typed site in place like any page.
   - Before, the pane closed a page that did not admit the typed site and opened
     a new one; the host announced that page, and the dock opened a second
     Browser tab on it, so both tabs followed it (reported 2026-12-03).

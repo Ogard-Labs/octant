@@ -387,6 +387,7 @@ import {
   writeSidebarCollapsed,
 } from "./shell/useShellPresentation";
 import { useRendererOverlayReport } from "./browser/useRendererOverlayReport";
+import { settleBrowserOffer } from "./browser/browserPageStarts";
 import { useHomeShortcut } from "./shell/useHomeShortcut";
 import { useNewThreadShortcut } from "./shell/useNewThreadShortcut";
 import { useJumpToWaitingShortcut } from "./shell/useJumpToWaitingShortcut";
@@ -1136,10 +1137,24 @@ function LaunchedShell(
       if (offeredBrowserStaysMinimised(displayedDockState, { offered, shelfDrawn: !isNarrow })) {
         return true;
       }
+      if (!offered) {
+        openDockTab("browser");
+        return true;
+      }
       // The page the person just opened from a Browser tab is announced too.
-      // It is already that tab, so the offer has nothing to add.
-      if (offered && announcedBrowserSessionsHeld(dockState, sessionIds)) return true;
-      openDockTab("browser");
+      // It is already that tab, so the offer has nothing to add; one a tab is
+      // still opening is waited for, since the host lists it while it opens.
+      // The wait reads the dock as it is then, and opens nothing once the dock
+      // describes another thread.
+      const offeredKey = dockThreadKeyRef.current;
+      settleBrowserOffer({
+        threadId,
+        sessionIds,
+        held: () => announcedBrowserSessionsHeld(latestDockState.current, sessionIds),
+        open: () => {
+          if (dockThreadKeyRef.current === offeredKey) latestOpenDockTab.current("browser");
+        },
+      });
       return true;
     },
     serverUrl: props.launch.serverUrl,
@@ -1856,6 +1871,11 @@ function LaunchedShell(
     dockThreadKey === undefined
       ? fallbackDockState
       : threadUtilityDockState(dockStatesByThread, dockThreadKey);
+  // A Browser offer that waited for a page to open reads these when it settles.
+  const latestDockState = useRef(dockState);
+  latestDockState.current = dockState;
+  const latestOpenDockTab = useRef(openDockTab);
+  latestOpenDockTab.current = openDockTab;
   // Every tab the thread holds, in the dock and in the bottom panel, for the
   // dock to forget the names of closed Browser tabs; absent until a state exists.
   const storedDockTabs = useMemo(

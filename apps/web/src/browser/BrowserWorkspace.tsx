@@ -7,9 +7,11 @@ import {
   browserProfileFromChoice,
   browserProfileKey,
   formatBrowserElementSnapshot,
+  originAllowed,
 } from "@octant/domain";
 import { browserProfileLabel } from "./browserProfileCopy";
 import { livePageOf, publishBrowserTabPage } from "./browserTabPages";
+import { noteBrowserPageStart } from "./browserPageStarts";
 import type { BrowserAgentAvailability } from "@octant/contracts";
 import { agentAvailabilityNote } from "./BrowserAgentStatus";
 import { useElementWidth } from "./useElementWidth";
@@ -383,6 +385,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const chosenByPerson = useRef(false);
   // The context a profile switch created for a tab that was bound to another one.
   const [replacementContextId, setReplacementContextId] = useState<BrowserContextId>();
+  // Set while this tab's page is replaced by a new one in the same tab: a
+  // profile switch, or an address a headless local server page cannot hold.
   const switchingProfile = useRef(false);
   const threadIdForProfile = props.tab.threadId;
   const modeForProfile = props.tab.mode;
@@ -904,6 +908,15 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     }
     const generation = actionScopeGeneration.current;
     startInFlight.current = true;
+    // The dock waits for this before it opens a tab for the page the host
+    // announces while it opens.
+    let reportOpened: (contextId: string | undefined) => void = () => undefined;
+    noteBrowserPageStart(
+      String(activeThreadId),
+      new Promise((resolve) => {
+        reportOpened = resolve;
+      }),
+    );
     // The page a restart took, reserved for this window: the open below names
     // it, and the host ends the old record only when this open succeeds.
     const reserved = held;
@@ -980,17 +993,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       // opens the thread's shared Browser tab for any page no tab holds; told
       // only after the load, the dock had already opened a second tab on this
       // page, and both tabs then followed it.
-      if (props.startFresh === true && next.context !== undefined) {
-        setOwnedContextId(next.context.contextId);
-        reportedContextId.current = String(next.context.contextId);
-        props.onContextCreated?.(next.context.contextId);
-      }
-      if (switchingProfile.current && next.context !== undefined) {
+      if (next.context !== undefined) {
+        if (props.startFresh === true) setOwnedContextId(next.context.contextId);
         // The tab now shows the replacement; polling the stopped context would
         // swap the old page back in.
-        setReplacementContextId(next.context.contextId);
-        reportedContextId.current = String(next.context.contextId);
-        props.onContextCreated?.(next.context.contextId);
+        if (switchingProfile.current) setReplacementContextId(next.context.contextId);
+        if (props.startFresh === true || switchingProfile.current) {
+          reportedContextId.current = String(next.context.contextId);
+          props.onContextCreated?.(next.context.contextId);
+        }
+        reportOpened(String(next.context.contextId));
       }
       if (next.context !== undefined) {
         if (next.context.state === "active") {
@@ -1012,6 +1024,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
       applyFailure(error, setStatus, setMessage);
     } finally {
+      reportOpened(undefined);
       if (sameActionScope(generation)) {
         startInFlight.current = false;
         setStarting(false);
@@ -1358,10 +1371,32 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     }
     const target = validTargetUrl(url);
     if (target === undefined) return;
-    // The address loads in this page, whatever sites it holds: the host adds a
-    // typed site the page does not admit to this page alone (maintainer
-    // decision, 2026-12-04). Closing the page and opening another here made
-    // the host announce a new page, and the dock opened a second tab on it.
+    const page = snapshot?.context;
+    // The headless Browser accepts a local server's own certificate by
+    // ignoring certificate errors for that whole page, so the page gains no
+    // site: another address replaces it in this tab, as an ordinary page in
+    // the same profile, and the relaxed check stays behind with the old page.
+    if (
+      page !== undefined &&
+      page.policy.acceptsLocalCertificate === true &&
+      page.presentation !== "native-live" &&
+      !originAllowed(target, page.policy.allowedOrigins)
+    ) {
+      await stop(false);
+      switchingProfile.current =
+        props.tab.contextId !== undefined || replacementContextId !== undefined;
+      try {
+        await start(target, undefined, browserProfileChoiceOf(page.policy.profile));
+      } finally {
+        switchingProfile.current = false;
+      }
+      return;
+    }
+    // Any other page loads the address in place, whatever sites it holds: the
+    // host adds a typed site the page does not admit to this page alone
+    // (maintainer decision, 2026-12-04). Closing the page and opening another
+    // here made the host announce a new page, and the dock opened a second
+    // tab on it.
     await act("navigate", { target });
   }
 

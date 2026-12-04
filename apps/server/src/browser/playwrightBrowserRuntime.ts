@@ -1256,12 +1256,12 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         // the person's (maintainer decision, 2026-12-04). A site a redirect
         // reaches is not added, so the guards below still refuse it.
         if (owned !== undefined && request.startedBy === "person" && request.target !== undefined) {
+          // A page accepting a local server's certificate ignores certificate
+          // errors for every site it loads, so it gains none.
           const admission = admitTypedSite(
-            {
-              allowedOrigins: owned.allowedOrigins,
-              acceptsLocalCertificate: owned.acceptsLocalCertificate,
-            },
+            { allowedOrigins: owned.allowedOrigins },
             request.target,
+            owned.acceptsLocalCertificate,
           );
           if (admission.kind === "admitted") owned.allowedOrigins = admission.policy.allowedOrigins;
         }

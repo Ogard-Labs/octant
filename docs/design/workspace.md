@@ -4210,6 +4210,10 @@ from then on. The host announces the page like an agent's session, and the
 dock opens the thread's shared Browser tab for a page no tab holds; a tab that
 named its page only once the page had loaded left the announcement unheld, so a
 second tab opened on that page and both followed it (reported 2026-12-03).
+The host lists a page while it is still opening, and a cold headless start
+outlasts the read that announces it, so the dock also waits for the pages this
+window's Browser tabs are opening before it opens a tab for an announcement,
+and opens none for a page one of them opened.
 Files, Document, Review, Agents, Canvas,
 Plan, Delivery, Simulator, and Side chat are singleton destinations. One instance
 still appears in only one region at a time.
