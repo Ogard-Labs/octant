@@ -226,7 +226,11 @@ import {
 } from "../composer/composerQuoteMark";
 import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { promptsToRecall, sentPromptsNewestFirst } from "../composer/sentPrompts";
-import { ActiveThreadSecrets, ThreadSecrets } from "../credentials/threadSecretSurfaces";
+import {
+  ActiveThreadSecrets,
+  ThreadSecretResults,
+  ThreadSecrets,
+} from "../credentials/threadSecretSurfaces";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import {
@@ -3622,7 +3626,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       readOnly={readOnly}
                     />
                   ) : null}
-                  <ThreadSecrets
+                  <ThreadSecretResults
                     key={`secrets-${String(props.threadId)}`}
                     threadId={String(props.threadId)}
                     serverUrl={props.serverUrl}
@@ -3818,6 +3822,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 summary={browserApprovalSummary(pendingBrowserApproval)}
               />
             )}
+            <ThreadSecrets
+              key={`secrets-${String(props.threadId)}`}
+              threadId={String(props.threadId)}
+              serverUrl={props.serverUrl}
+              windowCapability={props.windowCapability}
+              paired={props.pairedThreadSecrets}
+            />
             <ExtensionToolApprovalPrompt
               client={readOnly ? undefined : props.extensionClient}
               threadId={String(props.threadId)}
