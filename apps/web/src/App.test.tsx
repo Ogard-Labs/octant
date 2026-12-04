@@ -6212,6 +6212,61 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
+  it("lands focus on Home when the chord opens it from the composer, and gives it back with Back", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Half a thought",
+    );
+
+    // The composer sits in the workspace Home hides, so focus left with it.
+    await user.keyboard("{Control>}{Shift>}H{/Shift}{/Control}");
+    const page = await screen.findByRole("region", { name: "Home" });
+    await waitFor(() =>
+      expect(within(page).getByRole("heading", { level: 1, name: "Home" })).toHaveFocus(),
+    );
+
+    await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
+
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() => expect(composer).toHaveFocus());
+    expect(composer).toHaveValue("Half a thought");
+  });
+
+  it("gives focus back to the composer with Back when Home was opened from the rail with the pointer", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    const composer = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(composer, "Half a thought");
+
+    // A press on the rail's Home moves focus to the rail before Home opens,
+    // so what had focus in the workspace is no longer what has it then.
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    const page = await screen.findByRole("region", { name: "Home" });
+    await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus(),
+    );
+  });
+
   it("keeps the draft composer's chosen Project after a visit to Settings", async () => {
     const user = userEvent.setup();
     const projectApi = projects({ ...projectBootstrap(), availability: [] });

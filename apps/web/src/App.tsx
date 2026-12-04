@@ -253,6 +253,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import "./styles.css";
 import "./styles/shell.css";
 import "./styles/dock.css";
@@ -1370,6 +1371,23 @@ function LaunchedShell(
   // above, so New thread's unsent text waits under it. Chat's Home stays its
   // welcome, so the page is never open there.
   const [homeRequested, setHomeOpen] = useState(false);
+  // What had focus in the workspace when Home covered it, for Back to give back.
+  const homeReturnFocus = useRef<HTMLElement | null>(null);
+  // What last had focus in the workspace, whatever has it now. A press on the
+  // rail's Home moves focus to the rail before Home opens (Chromium focuses a
+  // pressed button), so Back returned to the pane, not to the composer the
+  // person had been typing in.
+  const lastWorkspaceFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("main.workspace") !== null) {
+        lastWorkspaceFocus.current = target;
+      }
+    };
+    document.addEventListener("focusin", remember);
+    return () => document.removeEventListener("focusin", remember);
+  }, []);
   const [projectsListOpen, setProjectsListOpen] = useState(false);
   const [githubIssuesOpen, setGithubIssuesOpen] = useState(false);
   const [pendingIssue, setPendingIssue] = useState<RepositoryIssueRow>();
@@ -6977,6 +6995,7 @@ function LaunchedShell(
       closeDock,
       closeDockTab,
       closePane: controller.closePane,
+      closeHome,
       closeWorkspaceReaders,
       commitSplitResize: controller.commitSplitResize,
       completeChatThread: chatController.completeThread,
@@ -8612,6 +8631,8 @@ function LaunchedShell(
   function openHome() {
     closeWorkspaceReaders();
     if (activeMode !== "chat") {
+      // Asked for again over Home, the first answer stands.
+      if (!homeOpen) homeReturnFocus.current = lastWorkspaceFocus.current;
       setHomeOpen(true);
       return;
     }
@@ -8624,6 +8645,21 @@ function LaunchedShell(
       paneId,
       workspaceWelcomeSurface(activeMode, decodeWorkspaceTabId(crypto.randomUUID())),
     );
+  }
+
+  // Back from Home. Focus was on the page, which unmounting dropped on the
+  // body, and the composer whose unsent text waited under the page never had
+  // it back: its own focus runs only when it mounts. It goes back to what had
+  // it in the workspace, else to the active pane.
+  function closeHome() {
+    flushSync(closeWorkspaceReaders);
+    const returning = homeReturnFocus.current;
+    homeReturnFocus.current = null;
+    const target =
+      returning?.isConnected === true && returning.closest("[hidden]") === null
+        ? returning
+        : document.querySelector<HTMLElement>('main.workspace .workspace-pane[data-active="true"]');
+    target?.focus({ preventScroll: true });
   }
 
   // Code lands on Code Home with nothing chosen. Code's welcome tab already

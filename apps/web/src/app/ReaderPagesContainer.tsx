@@ -51,6 +51,7 @@ export interface ReaderPagesContainerProps {
   readonly actions: Pick<
     ShellActions,
     | "aimDraftAtThisComputer"
+    | "closeHome"
     | "closeWorkspaceReaders"
     | "completeChatThread"
     | "completeCodeThread"
@@ -625,7 +626,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             }
           : {},
       onStartThread: startThread,
-      onClose: actions.closeWorkspaceReaders,
+      onClose: actions.closeHome,
     };
   }, [
     actions,

@@ -3,7 +3,7 @@ import type { CodeThreadId, GithubAssignedWorkItem } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { matchProjectForLinearIssue } from "@octant/domain";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ContinueCards } from "../code/useContinueCards";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
@@ -72,7 +72,10 @@ export interface HomePageProps {
   /** Injectable for tests; defaults to the browser's local storage. */
   readonly cacheStorage?: Pick<Storage, "getItem" | "setItem"> | undefined;
   readonly onStartThread: (start: HomeThreadStart) => void;
-  /** Back to the workspace Home covers, where New thread's unsent text still is. */
+  /**
+   * Back to the workspace Home covers, where New thread's unsent text still
+   * is; focus goes back there too.
+   */
   readonly onClose: () => void;
 }
 
@@ -103,6 +106,17 @@ export function HomePage(props: HomePageProps) {
     [cards, model.cardCustomization],
   );
   const codeActivity = mode === "code" ? model.codeActivity : undefined;
+  // Opened from New thread's foot or by the chord in its composer, focus sat
+  // in the workspace this page hides and fell to the body: Tab started again
+  // at the window's top and a screen reader heard nothing of the page. The
+  // title takes it then; focus anywhere still shown (the rail's Home) stays.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (focused === null || focused === document.body || focused.closest("[hidden]") !== null) {
+      titleRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
   return (
     <Surface
       ariaLabel="Home"
@@ -135,6 +149,7 @@ export function HomePage(props: HomePageProps) {
           detail={detail}
           onBack={props.onClose}
           title="Home"
+          titleRef={titleRef}
         />
       }
       measure="wide"

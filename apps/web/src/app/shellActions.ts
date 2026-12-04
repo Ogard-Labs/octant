@@ -119,6 +119,8 @@ export type ShellActions = {
   readonly closeDock: () => void;
   readonly closeDockTab: (tabId: string) => void;
   readonly closePane: ShellController["closePane"];
+  /** Back from Home, with focus back where it was in the workspace. */
+  readonly closeHome: () => void;
   readonly closeWorkspaceReaders: () => void;
   readonly commitSplitResize: ShellController["commitSplitResize"];
   readonly completeChatThread: ChatController["completeThread"];
