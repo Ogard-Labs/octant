@@ -57,7 +57,7 @@ export function useHandoversReading(
       label: "Handover",
       title: handover.title,
       meta: [],
-      custom: (
+      custom: () => (
         <HandoverSlotRow
           client={client}
           handover={handover}

@@ -235,10 +235,15 @@ function HomeListPiece(props: {
 }) {
   const [pointerIn, setPointerIn] = useState(false);
   const [focusIn, setFocusIn] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
   const drawn = useRef<ReadonlyArray<HeldRow>>([]);
   const held = holdRows(drawn.current, props.rows, pointerIn || focusIn, props.slots);
   useLayoutEffect(() => {
     drawn.current = held;
+    // An answered request's buttons leave the row once it settles, and the
+    // focus they held goes to the page with no blur: the tile kept holding
+    // its rows after the pointer had left.
+    if (focusIn && !(list.current?.contains(document.activeElement) ?? false)) setFocusIn(false);
   });
   const leaveFocus = (event: FocusEvent<HTMLUListElement>) => {
     const next = event.relatedTarget;
@@ -252,6 +257,7 @@ function HomeListPiece(props: {
       onFocus={() => setFocusIn(true)}
       onPointerEnter={() => setPointerIn(true)}
       onPointerLeave={() => setPointerIn(false)}
+      ref={list}
     >
       {held.map(({ row, settled }) => (
         <li
@@ -263,7 +269,7 @@ function HomeListPiece(props: {
           {row.custom === undefined ? (
             <HomeTileRow row={row} />
           ) : (
-            <div className="home-tile__custom">{row.custom}</div>
+            <div className="home-tile__custom">{row.custom(settled)}</div>
           )}
         </li>
       ))}

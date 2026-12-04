@@ -33,6 +33,7 @@ import {
   isChildPendingRequest,
   type WaitingAskAnswerClients,
 } from "../pendingRequests/pendingRequests";
+import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequests";
 import {
   pullRequestCardAvailable,
   sharePullRequestRead,
@@ -131,6 +132,11 @@ export interface HomeStartInput {
     | ((service: RunningService) => Promise<RemoteForwardOutcome>)
     | undefined;
   readonly pendingRequestClient: LaunchedShellClients["pendingRequestClient"];
+  /**
+   * The window's one pending-request read, which the Inbox badge and the
+   * sidebar list from: Needs you lists from it too rather than asking again.
+   */
+  readonly pendingRequestRead: SharedPendingRequestRead;
   readonly remoteRunningServicesClient: ReturnType<typeof createLocalServerClient> | undefined;
   readonly runningServicesClient: ReturnType<typeof createLocalServerClient> | undefined;
   readonly runningServicesRemoteHost:
@@ -243,6 +249,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
     openRunningServiceLive,
     forwardRunningServicePort,
     pendingRequestClient,
+    pendingRequestRead,
     remoteRunningServicesClient,
     runningServicesClient,
     runningServicesRemoteHost,
@@ -372,6 +379,7 @@ function buildHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefi
             pendingRequestClient,
             projectNames: workingNowProjectNames,
             settings,
+            shared: pendingRequestRead,
             threadProviders: needsYouThreadProviders,
             workspace,
           },

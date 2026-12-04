@@ -1,6 +1,9 @@
-import { renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { render, renderHook, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { codeShellBootstrap, settingsPastFirstRun } from "../App.test-fixtures";
+import { HomeBoard } from "../home/board/HomeBoard";
+import { workApproval } from "../palette/pendingRequests.test-fixtures";
+import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { useHomeBoardSources, type HomeStartInput } from "./homeStart";
 
 const settings = settingsPastFirstRun();
@@ -15,6 +18,10 @@ const stubClient = {} as never;
 const openNothing = () => undefined;
 const hostResourceClient = { read: async () => ({ status: "refused" as const }) } as never;
 const loadHomePullRequests = (async () => undefined) as never;
+const nothingWaiting: SharedPendingRequestRead = {
+  read: { status: "ready", requests: [], asks: [], lostOfferModes: new Set(), read: 1 },
+  refresh: () => undefined,
+};
 
 /** Every input but the computers held constant, so only they can move the model. */
 function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStartInput {
@@ -46,6 +53,7 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     openRunningServiceLive: undefined,
     forwardRunningServicePort: undefined,
     pendingRequestClient: undefined,
+    pendingRequestRead: nothingWaiting,
     remoteRunningServicesClient: undefined,
     runningServicesClient: undefined,
     runningServicesRemoteHost: undefined,
@@ -99,6 +107,44 @@ describe("Home's board sources", () => {
     rerender({ snapshots: [devbox] });
     expect(result.current).not.toBe(before);
     expect(result.current?.computers.hosts.map((host) => host.name)).toEqual(["Devbox"]);
+  });
+
+  it("reads the window's own pending-request list instead of asking again", async () => {
+    const list = vi.fn(async () => ({ requests: [], truncated: false }));
+    const read: SharedPendingRequestRead = {
+      read: {
+        status: "ready",
+        requests: [workApproval()],
+        asks: [],
+        lostOfferModes: new Set(),
+        read: 1,
+      },
+      refresh: vi.fn(),
+    };
+    const sources = renderHook(() =>
+      useHomeBoardSources({
+        ...input(none),
+        activeMode: "work",
+        pendingRequestClient: { list },
+        pendingRequestRead: read,
+        workingNowModes: ["chat", "work"],
+      }),
+    ).result.current;
+    if (sources === undefined) throw new Error("Home had no sources.");
+    render(
+      <HomeBoard
+        counts={{ needYou: 1, working: 0 }}
+        generation={0}
+        placements={[{ id: "needs-you", size: "wide" }]}
+        pullRequestsPart={false}
+        sources={sources}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("group", { name: "Quarterly report is waiting for you" }),
+    ).toBeVisible();
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("waits for GitHub's answer before saying whether pull requests can be read, in any mode", () => {

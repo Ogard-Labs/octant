@@ -23,6 +23,12 @@ import {
   type PendingRequestAnswerResult,
   type PendingRequestResponse,
 } from "./pendingRequests";
+import {
+  answeredHereWords,
+  NO_LONGER_WAITING,
+  PendingRequestSlot,
+  requestSlotAnswers,
+} from "./PendingRequestSlot";
 import "./pendingRequestRow.css";
 
 export interface PendingRequestRowProps {
@@ -54,6 +60,12 @@ export interface PendingRequestRowProps {
    * its provider: it keeps the wait, the text, and the answers.
    */
   readonly embedded?: boolean;
+  /**
+   * Drawn in one 48px slot of a Home tile: the thread over one line, and at
+   * most two answers at its end. Defer, a note and a decision's second
+   * opinion stay in the Inbox, where the row is drawn whole.
+   */
+  readonly presentation?: "slot";
   /** Deliver the answer through the mode's own command; the row never knows how. */
   readonly onAnswer: (
     request: PendingRequest,
@@ -130,6 +142,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   }, [noteOpen]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  // What this row answered, so a slot that keeps the row after the request
+  // leaves the list can say so.
+  const [answered, setAnswered] = useState<PendingRequestResponse | undefined>(undefined);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -159,7 +174,10 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       if (!mounted.current) return;
       // An answered row stays disabled until the next read takes it away, so a
       // second click cannot answer it twice.
-      if (result.status === "answered") return;
+      if (result.status === "answered") {
+        setAnswered(response);
+        return;
+      }
       setBusy(false);
       setNotice(result.message);
     } catch {
@@ -221,19 +239,72 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const differs = reviewed !== undefined && reviewed.backs !== recommendedLabel;
   const child = isChildPendingRequest(request) ? request : undefined;
   const lead = isLeadApprovalPendingRequest(request) ? request : undefined;
+  const groupLabel =
+    child !== undefined
+      ? `${threadLabel} has an agent waiting for you`
+      : lead !== undefined
+        ? `${threadLabel} needs your approval`
+        : isLeadQuestionPendingRequest(request)
+          ? `${threadLabel} is waiting for your answer`
+          : request.kind === "decision"
+            ? `${threadLabel} asks you to decide`
+            : `${threadLabel} is waiting for you`;
+  const mark =
+    props.coordinatorTitle !== undefined ? (
+      <span className="pending-request__mark pending-request__mark--worker">
+        <WorkerMark coordinatorName={props.coordinatorTitle} size={14} />
+      </span>
+    ) : props.provider === undefined ? (
+      <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
+    ) : (
+      <ProviderGlyph
+        className="pending-request__mark"
+        displayName={props.provider.displayName}
+        driverKind={props.provider.driverKind}
+        size={16}
+      />
+    );
+  if (props.presentation === "slot") {
+    // The line says what is asked: an answer at the row's end is never given
+    // blind. A refusal, this row's own answer, or how the request left takes
+    // its place, so the row keeps its one line.
+    const settledLine =
+      answered !== undefined
+        ? answeredHereWords(answered)
+        : open
+          ? undefined
+          : (props.outcome ?? NO_LONGER_WAITING);
+    const asked = deferred
+      ? `Deferred until ${new Date(request.deferredUntil ?? "").toLocaleString()}`
+      : [props.projectName, request.text].filter((part) => part !== undefined).join(" · ");
+    return (
+      <PendingRequestSlot
+        answers={
+          open
+            ? requestSlotAnswers(
+                request,
+                { deferred, questionnaire: questionnaire !== undefined },
+                {
+                  answer: (response) => void answer(response),
+                  openThread: () => props.onOpenThread(request),
+                },
+              )
+            : []
+        }
+        busy={busy}
+        kind={request.kind}
+        label={groupLabel}
+        line={notice ?? settledLine ?? asked}
+        lineIsStatus={notice !== undefined || settledLine !== undefined}
+        mark={mark}
+        onOpenThread={() => props.onOpenThread(request)}
+        title={threadLabel}
+      />
+    );
+  }
   return (
     <div
-      aria-label={
-        child !== undefined
-          ? `${threadLabel} has an agent waiting for you`
-          : lead !== undefined
-            ? `${threadLabel} needs your approval`
-            : isLeadQuestionPendingRequest(request)
-              ? `${threadLabel} is waiting for your answer`
-              : request.kind === "decision"
-                ? `${threadLabel} asks you to decide`
-                : `${threadLabel} is waiting for you`
-      }
+      aria-label={groupLabel}
       className="pending-request"
       data-embedded={embedded ? "true" : "false"}
       data-kind={request.kind}
@@ -243,20 +314,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       <div className="pending-request__head">
         {embedded ? null : (
           <>
-            {props.coordinatorTitle !== undefined ? (
-              <span className="pending-request__mark pending-request__mark--worker">
-                <WorkerMark coordinatorName={props.coordinatorTitle} size={14} />
-              </span>
-            ) : props.provider === undefined ? (
-              <ModeIcon aria-hidden="true" className="pending-request__mark" size={16} />
-            ) : (
-              <ProviderGlyph
-                className="pending-request__mark"
-                displayName={props.provider.displayName}
-                driverKind={props.provider.driverKind}
-                size={16}
-              />
-            )}
+            {mark}
             <OctantButton
               className="oct-row-label pending-request__title window-no-drag"
               onClick={() => props.onOpenThread(request)}

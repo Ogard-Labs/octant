@@ -39,8 +39,11 @@ export interface HomeBoardRow {
   readonly onOpen?: () => void;
   /** The row's own controls at its end, beside the part that opens it. */
   readonly controls?: ReactNode;
-  /** A row that draws itself in its slot. */
-  readonly custom?: ReactNode;
+  /**
+   * A row that draws itself in its slot. It is told when it left its read
+   * while the tile held it, so it can say how it left and offer no answer.
+   */
+  readonly custom?: (settled: boolean) => ReactNode;
 }
 
 /** One outline button after a tile's sentence, for the one next step. */

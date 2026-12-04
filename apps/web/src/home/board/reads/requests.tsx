@@ -8,13 +8,16 @@ import {
 import { usePendingRequestRows } from "../../../pendingRequests/usePendingRequestRows";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../../../pendingRequests/WaitingAskRow";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
+import { OctantButton } from "../../../ui/base/OctantButton";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import type { HomeBoardSources, HomeSharedReads } from "./sources";
 
 /**
  * What waits on the person: each request and ask in the row it is answered
  * from, then what the person's other computers hold, which opens on that
- * computer. The head counts requests, not threads.
+ * computer. The head counts requests, not threads. It lists from the
+ * window's own read, which the Inbox badge and the sidebar list from too, so
+ * Home neither asks the host again nor disagrees with them.
  */
 export function useWaitingRequestsReading(
   sources: HomeBoardSources,
@@ -46,13 +49,14 @@ export function useWaitingRequestsReading(
       label: "Waiting for you",
       title: request.threadTitle,
       meta: [],
-      custom: (
+      custom: (held) => (
         <PendingRequestRow
           coordinatorTitle={source.coordinatorTitles?.get(String(request.threadId))}
           now={now}
           onAnswer={answer}
           onDefer={defer}
           onOpenThread={source.onOpenThread}
+          presentation="slot"
           projectName={
             request.projectId === undefined
               ? undefined
@@ -60,7 +64,7 @@ export function useWaitingRequestsReading(
           }
           provider={source.threadProviders.get(String(request.threadId))}
           request={request}
-          settled={unlisted}
+          settled={unlisted || held}
         />
       ),
     }),
@@ -73,33 +77,53 @@ export function useWaitingRequestsReading(
       label: "Waiting for you",
       title: ask.threadTitle,
       meta: [],
-      custom: (
+      custom: (held) => (
         <WaitingAskRow
           ask={ask}
           now={now}
           onAnswer={canAnswerWaitingAsk(source.askClients, ask) ? answerAsk : undefined}
           onOpenThread={(opened) => source.onOpenAsk?.(opened)}
+          presentation="slot"
           projectName={
             ask.projectId === undefined ? undefined : source.projectNames.get(String(ask.projectId))
           }
+          settled={held}
         />
       ),
     }),
   );
+  // Answered on its own computer, in its thread there: the row's one answer
+  // opens that thread, and a computer that is not connected offers none.
   const elsewhere = (source.otherComputerAsks ?? []).map((ask): HomeBoardRow => {
     const open = source.onOpenOtherComputerAsk;
+    const openThere =
+      ask.readOnly || open === undefined
+        ? undefined
+        : () => open(ask.hostId, String(ask.request.threadId));
     return {
       id: `other-computer:${ask.hostId}:${"askId" in ask.request ? `ask:${String(ask.request.askId)}` : pendingRequestKey(ask.request)}`,
       glyph: "ask",
       tone: "warning",
       label: "Waiting for you",
       title: ask.request.threadTitle,
-      meta: [ask.readOnly ? `${ask.computer} · not connected` : ask.computer],
-      chip: "Waiting",
+      meta: [ask.computer, ask.readOnly ? "Not connected" : ask.request.text],
       at: String(ask.request.requestedAt),
-      ...(ask.readOnly || open === undefined
+      ...(openThere === undefined
         ? {}
-        : { onOpen: () => open(ask.hostId, String(ask.request.threadId)) }),
+        : {
+            onOpen: openThere,
+            controls: (
+              <OctantButton
+                aria-label={`Open ${ask.request.threadTitle} on ${ask.computer}`}
+                className="home-tile__answer window-no-drag"
+                onClick={openThere}
+                type="button"
+                variant="outline"
+              >
+                Open
+              </OctantButton>
+            ),
+          }),
     };
   });
   return readyReading([

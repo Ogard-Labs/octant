@@ -7300,6 +7300,7 @@ function LaunchedShell(
     openRunningServiceLive,
     forwardRunningServicePort,
     pendingRequestClient,
+    pendingRequestRead: windowPendingRequestRead,
     remoteRunningServicesClient,
     runningServicesClient,
     runningServicesRemoteHost,

@@ -7,6 +7,7 @@ import {
   codeChildQuestion,
   codeQuestion,
   codeDecision,
+  workApproval,
   workChildApproval,
   workLeadApproval,
   workLeadQuestion,
@@ -660,4 +661,187 @@ it("keeps the chosen reminder across clock ticks and clears it after deferral", 
   } finally {
     clock.mockRestore();
   }
+});
+
+describe("a waiting request in a Home slot", () => {
+  /** The buttons at the row's end, by their words, with how each is drawn. */
+  function answers(row: HTMLElement) {
+    const end = row.querySelector(".pending-request__slot-answers");
+    if (!(end instanceof HTMLElement)) throw new Error("The row has no answer slot.");
+    return within(end)
+      .queryAllByRole("button")
+      .map((button) => ({
+        words: button.textContent,
+        variant: button.getAttribute("data-variant"),
+        size: button.getAttribute("data-size"),
+      }));
+  }
+
+  it("answers an approval from the row's end through the request's own answer path", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn(async () => ({ status: "answered" as const }));
+    const request = workApproval();
+    render(
+      <PendingRequestRow
+        now={NOW}
+        onAnswer={onAnswer}
+        onDefer={vi.fn()}
+        onOpenThread={vi.fn()}
+        presentation="slot"
+        projectName="Octant"
+        request={request}
+      />,
+    );
+    const row = screen.getByRole("group", { name: "Quarterly report is waiting for you" });
+    // What is approved is on the row, beside the Project: an answer is never given blind.
+    expect(within(row).getByText("Octant · Run `bun install`.")).toBeInTheDocument();
+    // The way out has an edge, the answer that proceeds is the ink, both full-size.
+    expect(answers(row)).toEqual([
+      { words: "Deny", variant: "outline", size: "default" },
+      { words: "Approve", variant: "solid", size: "default" },
+    ]);
+    // Defer, a note and the review lines stay in the Inbox.
+    expect(within(row).queryByRole("combobox")).toBeNull();
+    expect(within(row).queryByRole("button", { name: /Defer|Add note|Reply/ })).toBeNull();
+
+    await user.click(within(row).getByRole("button", { name: "Approve" }));
+
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(request, { kind: "approve" });
+    expect(within(row).getByRole("status")).toHaveTextContent("Approved here");
+    expect(within(row).getByRole("button", { name: "Approve" })).toBeDisabled();
+  });
+
+  it("answers a question of two short choices from the row's end, in the row's own order", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn(async () => ({ status: "answered" as const }));
+    const request = codeQuestion();
+    render(
+      <PendingRequestRow
+        now={NOW}
+        onAnswer={onAnswer}
+        onOpenThread={vi.fn()}
+        presentation="slot"
+        request={request}
+      />,
+    );
+    const row = screen.getByRole("group", { name: "Fix the parser is waiting for you" });
+    expect(answers(row)).toEqual([
+      { words: "main", variant: "outline", size: "default" },
+      { words: "release", variant: "outline", size: "default" },
+    ]);
+
+    await user.click(within(row).getByRole("button", { name: "release" }));
+
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(request, { kind: "choice", label: "release" });
+  });
+
+  const threeChoices = () =>
+    decodePendingRequest({
+      ...codeQuestion(),
+      options: [{ label: "main" }, { label: "release" }, { label: "next" }],
+    });
+  const longChoice = () =>
+    decodePendingRequest({
+      ...codeQuestion(),
+      options: [{ label: "Base it on the release branch" }, { label: "main" }],
+    });
+  const questionnaire = () =>
+    decodePendingRequest({
+      ...codeQuestion(),
+      options: [],
+      questionnaire: {
+        allowComment: false,
+        questions: [
+          {
+            id: "q0",
+            prompt: "Which layout?",
+            selection: "single",
+            options: [{ id: "o0", label: "Grid" }],
+          },
+        ],
+      },
+    });
+  const levelChange = () => decodePendingRequest({ ...workApproval(), approves: "level-change" });
+  it.each([
+    ["a decision", codeDecision],
+    ["a question of three choices", threeChoices],
+    ["a choice too long for its button", longChoice],
+    ["a set of questions", questionnaire],
+    ["a subagent's request", workChildApproval],
+    ["the agent's own approval", workLeadApproval],
+    ["an approval only its thread may give", levelChange],
+  ] as const)(
+    "offers Answer… that opens the thread when a request's choices do not fit its slot: %s",
+    async (_case, make) => {
+      const user = userEvent.setup();
+      const onAnswer = vi.fn();
+      const onOpenThread = vi.fn();
+      const request = make();
+      render(
+        <PendingRequestRow
+          now={NOW}
+          onAnswer={onAnswer}
+          onOpenThread={onOpenThread}
+          presentation="slot"
+          request={request}
+        />,
+      );
+      const row = screen.getByRole("group");
+      expect(answers(row)).toEqual([{ words: "Answer…", variant: "outline", size: "default" }]);
+
+      await user.click(within(row).getByRole("button", { name: "Answer…" }));
+      await user.keyboard("1");
+
+      expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(request);
+      expect(onAnswer).not.toHaveBeenCalled();
+    },
+  );
+
+  it("says a refusal in the row's meta line and keeps the row's height", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn(async () => ({
+      status: "refused" as const,
+      message: "This approval was already answered.",
+    }));
+    const { container } = render(
+      <PendingRequestRow
+        now={NOW}
+        onAnswer={onAnswer}
+        onOpenThread={vi.fn()}
+        presentation="slot"
+        projectName="Octant"
+        request={workApproval()}
+      />,
+    );
+    const row = screen.getByRole("group");
+    const lines = () => [...row.querySelectorAll(".pending-request__slot-text > *")];
+    expect(lines()).toHaveLength(2);
+
+    await user.click(within(row).getByRole("button", { name: "Deny" }));
+
+    // The refusal takes the line under the title; no line is added under it.
+    expect(within(row).getByRole("status")).toHaveTextContent(
+      "This approval was already answered.",
+    );
+    expect(within(row).queryByText("Octant · Run `bun install`.")).toBeNull();
+    expect(lines()).toHaveLength(2);
+    expect(container.querySelector(".pending-request__notice")).toBeNull();
+    expect(within(row).getByRole("button", { name: "Deny" })).toBeEnabled();
+  });
+
+  it("says how a settled request left in its line and offers no answer", () => {
+    render(
+      <PendingRequestRow
+        now={NOW}
+        onAnswer={vi.fn()}
+        onOpenThread={vi.fn()}
+        presentation="slot"
+        request={workApproval()}
+        settled
+      />,
+    );
+    const row = screen.getByRole("group");
+    expect(within(row).getByRole("status")).toHaveTextContent("No longer waiting");
+    expect(answers(row)).toEqual([]);
+  });
 });

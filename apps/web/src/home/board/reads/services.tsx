@@ -33,7 +33,7 @@ export function useLocalServersReading(
       label: runningServiceHealthLabel(service.health),
       title: runningServiceName(service),
       meta: [],
-      custom: (
+      custom: () => (
         <RunningServiceListItem controller={controller} service={service} slot source={source} />
       ),
     })),

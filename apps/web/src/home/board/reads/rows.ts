@@ -16,6 +16,6 @@ export function boardRowOf(
     ...(row.at === undefined ? {} : { at: row.at }),
     ...(chip === undefined ? {} : { chip }),
     ...(row.onOpen === undefined ? {} : { onOpen: row.onOpen }),
-    ...(row.custom === undefined ? {} : { custom: row.custom }),
+    ...(row.custom === undefined ? {} : { custom: () => row.custom }),
   };
 }

@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
+import { decodePendingRequest, type PendingRequest } from "@octant/contracts/pending-requests";
+import { workApproval } from "../../palette/pendingRequests.test-fixtures";
 import { NewThreadFoot } from "../../shell/NewThreadFoot";
 import { SurfaceLoading } from "../../surface/SurfaceLoading";
 import { homeBoardOutline } from "../homeBoardOutline";
@@ -456,6 +458,76 @@ describe("Home's board", () => {
 
     await user.unhover(within(tile("recent-work")).getByRole("list"));
     expect(slotTitles("recent-work")).toEqual(["Task 0", "Task 2", ""]);
+  });
+
+  it("keeps an answered request's row in its slot until the pointer leaves the widget", async () => {
+    const user = userEvent.setup();
+    const approval = (index: number) =>
+      decodePendingRequest({
+        ...workApproval(),
+        threadId: `33333333-3333-4333-8333-00000000000${String(index)}`,
+        threadTitle: `Report ${String(index)}`,
+        answer: {
+          requestId: `11111111-1111-4111-8111-00000000000${String(index)}`,
+          expectedVersion: 3,
+        },
+      });
+    const execute = vi.fn(async () => undefined);
+    const waiting = (requests: ReadonlyArray<PendingRequest>, read: number) =>
+      boardSources({
+        needsYou: {
+          pendingRequestClient: { list: vi.fn() },
+          answerClients: { workRequestClient: { execute } },
+          shared: {
+            read: { status: "ready", requests, asks: [], lostOfferModes: new Set(), read },
+            refresh: vi.fn(),
+          },
+          feedRevision: 0,
+          settings: {},
+          workspace: {},
+          modes: ["work"],
+          projectNames: new Map(),
+          threadProviders: new Map(),
+          now: NOW,
+          onOpenThread: vi.fn(),
+          onOpenInbox: vi.fn(),
+        } as never,
+      });
+    const placements: HomeBoardPlacements = [{ id: "needs-you", size: "wide" }];
+    const board = (sources: HomeBoardSources) => (
+      <HomeBoard
+        counts={COUNTS}
+        generation={0}
+        placements={placements}
+        pullRequestsPart={false}
+        sources={sources}
+      />
+    );
+    const requestTitles = () =>
+      [...tile("needs-you").querySelectorAll<HTMLElement>(".home-tile__slot")].map(
+        (slot) => slot.querySelector(".pending-request__title")?.textContent ?? "",
+      );
+    const { rerender } = render(board(waiting([approval(1), approval(2)], 1)));
+    expect(requestTitles()).toEqual(["Report 1", "Report 2", ""]);
+
+    await user.hover(within(tile("needs-you")).getByRole("list"));
+    const first = screen.getByRole("group", { name: "Report 1 is waiting for you" });
+    await user.click(within(first).getByRole("button", { name: "Approve" }));
+    expect(execute).toHaveBeenCalledTimes(1);
+    // The window's next read no longer lists the answered request.
+    rerender(board(waiting([approval(2)], 2)));
+
+    expect(requestTitles()).toEqual(["Report 1", "Report 2", ""]);
+    const settled = screen.getByRole("group", { name: "Report 1 is waiting for you" });
+    expect(settled.closest(".home-tile__slot")).toHaveAttribute("data-settled");
+    expect(within(settled).getByRole("status")).toHaveTextContent("Approved here");
+    expect(within(settled).queryByRole("button", { name: "Approve" })).toBeNull();
+
+    // The answer the pointer pressed has left the row, so the pointer now
+    // rests on the list itself before it leaves.
+    await user.hover(within(tile("needs-you")).getByRole("list"));
+    await user.unhover(within(tile("needs-you")).getByRole("list"));
+    expect(requestTitles()).toEqual(["Report 2", "", ""]);
   });
 
   it("leaves running and waiting threads out of Recent work", () => {
