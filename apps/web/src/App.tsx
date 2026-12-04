@@ -501,7 +501,7 @@ import type { ThreadSearchScope } from "./shell/threadSearchViewModel";
 import { createChatReadCursorStore, useChatController } from "./chat/useChatController";
 import { autoConfigureChatDefaults } from "./chat/autoConfigureChatDefaults";
 import { ShellFrame } from "./shell/ShellFrame";
-import { PluginContributionsProvider, useHostPluginGrounds } from "./theme/pluginGrounds";
+import { PluginContributionsProvider, useHostPluginContributions } from "./theme/pluginGrounds";
 import { useHostPluginThemes } from "./theme/pluginThemes";
 import { useRepositoryPullRequests } from "./environment/useRepositoryPullRequests";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
@@ -2272,8 +2272,12 @@ function LaunchedShell(
   );
   // Themes the person's installed, trusted and enabled plugins contribute.
   const pluginThemes = useHostPluginThemes(extensionClient, machineChanges.extensions);
-  // Character grounds the same plugins offer, as data to copy.
-  const pluginGrounds = useHostPluginGrounds(extensionClient, machineChanges.extensions);
+  // Character grounds and Home widgets the same plugins offer, as data, from
+  // one read of the host's extension snapshot.
+  const pluginContributions = useHostPluginContributions(
+    extensionClient,
+    machineChanges.extensions,
+  );
   const zenSwitchedOn = firstPartyPluginsEffective.get("zen") === true;
   // Switching the Board plugin off hides the board layers and every opener;
   // the request flags keep their value so a board that was open closes with
@@ -11337,7 +11341,11 @@ function LaunchedShell(
         >
           <GuardrailDefaultsContext.Provider value={guardrailDefaults}>
             <FirstPartyPluginsEffectiveContext.Provider value={firstPartyPluginsEffective}>
-              <PluginContributionsProvider grounds={pluginGrounds} themes={pluginThemes}>
+              <PluginContributionsProvider
+                grounds={pluginContributions.grounds}
+                homeWidgets={pluginContributions.homeWidgets}
+                themes={pluginThemes}
+              >
                 <ImageJobChangeRevisionContext.Provider value={machineChanges.imageJobs}>
                   <CanvasChoiceAnswersChangeRevisionContext.Provider
                     value={machineChanges.canvasChoiceAnswers}

@@ -28,7 +28,9 @@
     "./media-tools": "./src/mediaTools.ts",
     "./platform-tools": "./src/platformTools.ts",
     "./themes": "./src/themeContributions.ts",
-    "./grounds": "./src/groundContributions.ts"
+    "./grounds": "./src/groundContributions.ts",
+    "./home-widgets": "./src/homeWidgetContributions.ts",
+    "./octant-home-widgets": "./src/octantHomeWidgets.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

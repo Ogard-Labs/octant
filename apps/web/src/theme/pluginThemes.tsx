@@ -3,7 +3,10 @@ import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { effectiveContributedThemes } from "@octant/plugin-host/themes";
 import type { ThemePreset } from "@octant/theme";
 import { createContext, useContext } from "react";
-import { useHostExtensionSnapshotReading } from "../shell/firstPartyPluginsEffective";
+import {
+  keepWhileSame,
+  useHostExtensionSnapshotReading,
+} from "../shell/firstPartyPluginsEffective";
 
 const NO_PLUGIN_THEMES: ReadonlyArray<ThemePreset> = [];
 
@@ -25,12 +28,10 @@ function readPluginThemes(snapshot: ExtensionSnapshot): ReadonlyArray<ThemePrese
 
 // The host re-sends whole rows, so a theme counts as unchanged only when its
 // id and every colour match; a plugin update that recolours a theme repaints.
-function samePluginThemes(
-  current: ReadonlyArray<ThemePreset>,
-  next: ReadonlyArray<ThemePreset>,
-): boolean {
-  return JSON.stringify(current) === JSON.stringify(next);
-}
+const settlePluginThemes = keepWhileSame(
+  (current: ReadonlyArray<ThemePreset>, next: ReadonlyArray<ThemePreset>) =>
+    JSON.stringify(current) === JSON.stringify(next),
+);
 
 /**
  * Reads the contributed themes from the host's extension snapshot whenever an
@@ -47,6 +48,6 @@ export function useHostPluginThemes(
     changeRevision,
     NO_PLUGIN_THEMES,
     readPluginThemes,
-    samePluginThemes,
+    settlePluginThemes,
   );
 }

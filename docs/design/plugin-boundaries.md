@@ -36,6 +36,7 @@ and the marketplace and plugin registry are no longer extraction candidates.
 | Declarative Code tools                                                                                                                      | Installed package declarations through the public Code-tool port; credential policy, consent and execution stay host-owned                                                                                                                                       |
 | Pull request reviewers and guide writers                                                                                                    | Code-only plugin seams (`pull-request-reviewer`, `pull-request-guide-writer`); host owns Plan read-only turns, head-staleness, findings/guides, spend ceilings, and opt-ins                                                                                      |
 | Canvas, preview viewers, backgrounds, theme presets                                                                                         | Core; scoped artifact contracts, registered viewers, and appearance contributions                                                                                                                                                                                |
+| Home widgets                                                                                                                                | Core board; a plugin adds widgets as data-only `home-widget` components, and the reads, the pieces, every control and each read's availability stay host-owned                                                                                                   |
 | Usage, diagnostics, Navigator, automations UI                                                                                               | Core; underlying authority stays in the host                                                                                                                                                                                                                     |
 | Project memory and its agent tool                                                                                                           | Core; the journal, the person's confirmation, and purge stay host-owned                                                                                                                                                                                          |
 | Host media tools (`octant_look`, `octant_narrate`, `octant_transcribe`, `octant_create_image`)                                              | Public media tool port (`@octant/plugin-api/media-tools` and `@octant/plugin-host/media-tools`); path confinement, raw media bytes, credentials/routing, paid service offers, concurrency gates, outside-content tainting, and live admission stay host-owned    |
@@ -119,6 +120,41 @@ plugin: switching the plugin off or removing it takes its grounds out of the
 menu and leaves a copy already picked as it is. _Rationale:_ a saved reference
 would dangle, and a theme declaration that also carried a ground would tie a
 field to a set of colours.
+
+**Home widgets as plugin contributions** (maintainer decisions, 2026-12-04;
+the manifest contract and its reader are built; the board, its controls and
+the read stated at trust are not). A plugin may offer widgets for Home's board
+as data only: a component of kind `home-widget` whose `homeWidget` field names
+a glyph from the host's icons, the sizes the widget can take (Small, Wide,
+Large) and the one it starts at, one read from the closed list Octant owns, and the host-drawn piece
+that read fills: a `list` of its rows, one to four `figures`, or one `chart`
+series. The vocabulary lives in `@octant/contracts/home-widgets`, and
+`HOME_WIDGET_READ_SHAPES` there says which pieces, figures, series and sizes
+each read can fill. A declaration that asks for anything else, a starting size
+outside its own sizes, or a field the schema does not name (markup, text, an
+address, an action) is refused at decode, and like a ground the component
+declares no capability, entry point, configuration or content reference. The
+name in the tile's head is the component's own. A widget names a read and never
+fetches, so it adds no request, event or polling, and a read's availability
+(GitHub off, no desktop app) is decided by the read whichever widget declares
+it. A widget that declares `waiting-requests`, `local-servers` or `handovers`
+gets the host's own answer, Stop and Continue controls, with its plugin named
+in the tile's head and its read stated when the person trusts the plugin.
+`@octant/plugin-host/home-widgets` lists the widgets of effective components
+only, under a host-assigned id (`plugin:<packageId>:<componentId>`), and the
+renderer reads them in the same extension snapshot request as the grounds,
+reporting them unread until the host first answers so a placed widget waits
+rather than reading as off. Octant's own widgets are one bundled package of
+`home-widget` components in `@octant/plugin-host/octant-home-widgets`, decoded
+by the same schema and listed by the same rule under bare ids, so neither a
+plugin nor Octant can take the other's ids. That package is not a first-party
+plugin: the first-party catalog is decoded with the window's start-up code and
+its component ids are the switches a person turns. Only Home's page imports
+it, so the widgets load with the page that shows them. _Rationale:_ a widget
+that drew itself would need plugin code in the renderer; a closed list of reads
+keeps Home on the sources Octant already reads, and one schema for Octant's
+widgets and a plugin's keeps any first-party privilege visible in the schema
+rather than in the board.
 
 The first-party manifests have one definition,
 `@octant/plugin-host/first-party-plugins`, which the server and the renderer
