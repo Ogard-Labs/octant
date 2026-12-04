@@ -714,7 +714,13 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   // the reader: the current match is the first one from that row on.
   const seedRowIndex = props.revealKey === undefined ? -1 : (keyIndex.get(props.revealKey) ?? -1);
   useLayoutEffect(() => {
-    if (findSeed === undefined || findSeed.trim() === "" || props.revealKey === undefined) return;
+    if (props.revealKey === undefined) {
+      // The owner spent the jump, so the same result opened again later is a
+      // new request and reopens a Find the person closed.
+      appliedFindSeedRef.current = undefined;
+      return;
+    }
+    if (findSeed === undefined || findSeed.trim() === "") return;
     if (seedRowIndex < 0) return;
     const request = `${props.revealKey}\u0000${findSeed}`;
     if (appliedFindSeedRef.current === request) return;

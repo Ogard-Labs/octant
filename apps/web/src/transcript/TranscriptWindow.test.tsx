@@ -468,6 +468,30 @@ describe("TranscriptWindow", () => {
     field.remove();
   });
 
+  it("opens Find again when the same result is opened after Find was closed", async () => {
+    const opened = (revealKey: string | undefined) => (
+      <TranscriptFindSeedContext value={revealKey === undefined ? undefined : "Row 5"}>
+        <TranscriptWindow
+          itemKey={(item: Row) => item.id}
+          items={rows(100)}
+          listLabel="Transcript"
+          renderItem={(item) => <button type="button">{item.label}</button>}
+          restoreKey="thread-a"
+          {...(revealKey === undefined ? {} : { revealKey })}
+        />
+      </TranscriptFindSeedContext>
+    );
+    const { rerender } = render(opened("row-50"));
+    await screen.findByRole("textbox", { name: "Find in thread" });
+    fireEvent.click(screen.getByRole("button", { name: "Close find" }));
+    // The owner spends the jump once the turn is shown.
+    rerender(opened(undefined));
+    expect(screen.queryByRole("textbox", { name: "Find in thread" })).not.toBeInTheDocument();
+
+    rerender(opened("row-50"));
+    expect(await screen.findByRole("textbox", { name: "Find in thread" })).toHaveValue("Row 5");
+  });
+
   it("says when nothing matches and keeps rows windowed on close", async () => {
     renderWindow(rows(1000));
     fireEvent.keyDown(window, { key: "f", metaKey: true });
