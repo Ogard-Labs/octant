@@ -739,7 +739,7 @@ describe("BrowserWorkspace", () => {
     expect(view.queryByText("Page on port 4103")).toBeNull();
   });
 
-  it("only one Browser tab shows the thread's shared page", async () => {
+  it("a Browser tab names its page to the dock before the page finishes loading", async () => {
     // The host announces a page a tab opens, as it announces an agent's
     // session, and the dock opens the thread's shared Browser tab for any page
     // no tab is bound to. A tab that told the dock its page only once the page
@@ -807,6 +807,7 @@ describe("BrowserWorkspace", () => {
       threadId,
       sessionIds: [context.contextId],
       held: () => announcedBrowserSessionsHeld(dock, [context.contextId]),
+      wants: () => true,
       open: () => {
         dock = openUtilityTabState(dock, "browser");
       },
@@ -818,6 +819,95 @@ describe("BrowserWorkspace", () => {
     expect(dock.tabs).toEqual([
       { id: tabId, surface: "browser", browserContextId: context.contextId },
     ]);
+  });
+
+  it("opens the shared Browser tab for an agent's page once a tab's open that failed has settled", async () => {
+    const browser = client();
+    let failOpen: () => void = () => undefined;
+    vi.mocked(browser.create).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          failOpen = () => reject(new Error("The browser could not start."));
+        }) as any,
+    );
+    const tabId = "90000000-0000-4000-8000-000000000072";
+    let dock: ThreadUtilityDockState = addUtilityTabState({ tabs: [] }, "browser", tabId);
+    render(
+      <BrowserWorkspace
+        client={browser}
+        onContextCreated={(contextId) => {
+          dock = updateUtilityTabBrowserContext(dock, tabId, String(contextId));
+        }}
+        startFresh
+        tab={{
+          kind: "browser",
+          id: tabId as any,
+          mode: "code",
+          title: "Browser",
+          threadId: threadId as any,
+        }}
+      />,
+    );
+    await act(async () => undefined);
+    enterAddress("https://example.com/");
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+    await waitFor(() => expect(browser.create).toHaveBeenCalled());
+
+    const agentPage = "60000000-0000-4000-8000-000000000072";
+    settleBrowserOffer({
+      threadId,
+      sessionIds: [agentPage],
+      held: () => announcedBrowserSessionsHeld(dock, [agentPage]),
+      wants: () => true,
+      open: () => {
+        dock = openUtilityTabState(dock, "browser");
+      },
+    });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(dock.tabs.map((tab) => tab.id)).toEqual([tabId]);
+
+    await act(async () => failOpen());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(dock.tabs.map((tab) => tab.id)).toEqual([tabId, "browser"]);
+  });
+
+  it("sends no address to the thread's page when it opened in another profile than the one chosen", async () => {
+    // The tab last read no page; the agent opened one in the Personal profile
+    // since, and an ordinary Open answers with it.
+    const browser = client();
+    const agentPage = {
+      ...context,
+      policy: { ...context.policy, profile: { kind: "personal" as const } },
+    };
+    vi.mocked(browser.create).mockResolvedValue({
+      status: "running",
+      threadId,
+      context: agentPage,
+      evidence: [],
+    } as any);
+    render(
+      <BrowserWorkspace
+        client={browser}
+        tab={{
+          kind: "browser",
+          id: "browser" as any,
+          mode: "code",
+          title: "Browser",
+          threadId: threadId as any,
+        }}
+      />,
+    );
+    await act(async () => undefined);
+    enterAddress("https://typed.example/");
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+
+    expect(
+      await screen.findByText(
+        "This thread's page is open in the Personal profile, so the address was not opened there.",
+      ),
+    ).toBeVisible();
+    expect(vi.mocked(browser.create).mock.calls[0]?.[0].policy).not.toHaveProperty("profile");
+    expect(browser.act).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -3274,6 +3364,16 @@ describe("BrowserWorkspace", () => {
         } as any,
         evidence: [],
       });
+      // The host opens the new page in the profile asked for.
+      vi.mocked(browser.create).mockImplementation(
+        async (input) =>
+          ({
+            status: "running",
+            threadId,
+            context: { ...context, policy: input.policy },
+            evidence: [],
+          }) as any,
+      );
       render(<BrowserWorkspace client={browser} hostBridge={nativeBridge} tab={tab} />);
       const user = userEvent.setup();
       await user.click(await screen.findByRole("button", { name: "Browser profile: Private" }));

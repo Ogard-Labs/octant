@@ -2024,9 +2024,6 @@ export class BrowserAutomationService {
       typedSitePolicy === undefined ? owned.record : { ...owned.record, policy: typedSitePolicy },
       granted,
     );
-    // Kept only for an action that is allowed to run.
-    if (decision.kind === "allowed" && typedSitePolicy !== undefined)
-      owned.record = { ...owned.record, policy: typedSitePolicy };
     if (decision.kind === "denied") {
       return this.#failure(
         owned,
@@ -2101,6 +2098,11 @@ export class BrowserAutomationService {
           },
           owned.status,
         );
+      // The typed site joins the page only as the navigation reaches the
+      // Browser, which adds the same site when it sees the person's mark; a
+      // call refused before this point leaves the page's sites as they were.
+      if (typedSitePolicy !== undefined)
+        owned.record = { ...owned.record, policy: typedSitePolicy };
       const { files: _named, ...action } = resolved.request;
       const effect = await waitForBrowserRuntime(
         this.#runtime.act(

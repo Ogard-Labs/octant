@@ -1004,6 +1004,22 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         }
         reportOpened(String(next.context.contextId));
       }
+      // An ordinary Open answers with the thread's shared page when one is
+      // live, whatever profile was asked for: the agent may have opened it
+      // since this pane last looked. The typed address would join that page,
+      // with its sign-in, so it is not sent to a page in another profile.
+      if (
+        next.context?.state === "active" &&
+        browserProfileKey(next.context.policy.profile) !==
+          browserProfileKey(browserProfileFromChoice(choice, resolved.authority.projectId))
+      ) {
+        localFailure.current = true;
+        localFailureRevision.current = snapshotRevision(next);
+        setMessage(
+          `This thread's page is open in the ${browserProfileLabel(browserProfileChoiceOf(next.context.policy.profile), accounts)} profile, so the address was not opened there.`,
+        );
+        return;
+      }
       if (next.context !== undefined) {
         if (next.context.state === "active") {
           const navigated = await props.client.act({

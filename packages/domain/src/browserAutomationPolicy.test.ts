@@ -307,7 +307,7 @@ describe("which keys an agent may press", () => {
   });
 });
 
-describe("admitTypedSite", () => {
+describe("a site the person types into a page", () => {
   const page = {
     profileMode: "isolated" as const,
     allowedOrigins: ["https://example.com"],

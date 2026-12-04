@@ -393,7 +393,7 @@ describe("PlaywrightBrowserRuntime", () => {
   });
 
   it("lets a typed site through on the page it was typed into only, and never where a redirect led", async () => {
-    const { routeHandlers, runtime } = harness();
+    const { pages, routeHandlers, runtime } = harness();
     await runtime.createContext(firstId, policy, new AbortController().signal);
     await runtime.createContext(secondId, policy, new AbortController().signal);
     const reach = async (handler: (route: any) => Promise<void>, url: string) => {
@@ -417,12 +417,25 @@ describe("PlaywrightBrowserRuntime", () => {
     ).rejects.toThrow("outside the browser context allowlist");
     expect(await reach(routeHandlers[0]!, "https://typed.example/")).toBe(false);
 
-    await runtime.act(
-      firstId,
-      { ...action("navigate", "https://typed.example/news"), startedBy: "person" },
-      new AbortController().signal,
-    );
-    expect(await reach(routeHandlers[0]!, "https://typed.example/news")).toBe(true);
+    // The typed address redirects to another site: each hop meets the guard.
+    const goto = vi.mocked(pages[0]!.goto);
+    const land = goto.getMockImplementation()!;
+    const hops: boolean[] = [];
+    goto.mockImplementationOnce(async (typed) => {
+      hops.push(await reach(routeHandlers[0]!, String(typed)));
+      hops.push(await reach(routeHandlers[0]!, "https://final.example/landing"));
+      await land("https://final.example/landing");
+      return null;
+    });
+    await expect(
+      runtime.act(
+        firstId,
+        { ...action("navigate", "https://typed.example/news"), startedBy: "person" },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("outside the browser context allowlist");
+    expect(hops).toEqual([true, false]);
+    expect(await reach(routeHandlers[0]!, "https://typed.example/other")).toBe(true);
     expect(await reach(routeHandlers[1]!, "https://typed.example/news")).toBe(false);
     expect(await reach(routeHandlers[0]!, "https://final.example/landing")).toBe(false);
   });

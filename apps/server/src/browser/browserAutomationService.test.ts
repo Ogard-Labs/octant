@@ -4272,6 +4272,47 @@ describe("BrowserAutomationService", () => {
     await service.close();
   });
 
+  it("leaves a page's allowed sites as they were when the login fill holds the page a site is typed into", async () => {
+    const f = harness();
+    vi.mocked(f.runtime.createContext).mockImplementation(async (id) => {
+      f.contexts.add(id);
+      return "native-live";
+    });
+    await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+    f.service.holdForPerson(windowId, threadOne);
+    const target = await f.service.credentialUseTarget(
+      windowId,
+      decodeBrowserCredentialCommand({
+        kind: "list-browser-credential-grants",
+        contextId: contextOne,
+        threadId: threadOne,
+        mode: "work",
+      }),
+      true,
+    );
+    if (target.kind !== "browser-credential-target") throw new Error("Expected native held target");
+    const held = f.service.holdCredentialFill(
+      windowId,
+      target.target,
+      "00000000-0000-4000-8000-000000000098",
+    );
+    if (held.kind !== "held") throw new Error("Expected fill hold");
+
+    const refused = await f.service.act({
+      windowId,
+      threadId: threadOne,
+      request: request({ target: "https://typed.example/" }),
+      startedBy: "person",
+    });
+    expect(refused.failure?.message).toBe("The login fill holds Browser actions and observations.");
+    expect(f.runtime.act).not.toHaveBeenCalled();
+    held.release();
+    expect(
+      f.service.inspect(windowId, threadOne, contextOne).context?.policy.allowedOrigins,
+    ).toEqual(["https://example.com"]);
+    await f.service.close();
+  });
+
   it("adds no site for the agent's own navigate, a caller the route does not mark as the person, or a flow run", async () => {
     const f = harness();
     const created = await f.service.create({

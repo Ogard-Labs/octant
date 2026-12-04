@@ -45,19 +45,22 @@ export function browserPageStartsSettled(
 /**
  * Settle a thread's announcement of Browser sessions for the dock: nothing
  * when `held` says every announced session is already a tab's, and nothing
- * when every one is a page a tab of this window was opening; otherwise `open`.
- * `held` reads the dock's current tabs each time it is asked.
+ * when every one is a page a tab of this window was opening; otherwise `open`,
+ * if the dock still `wants` the offer. Both read the dock as it is when asked:
+ * while the offer waited, the person may have minimised the Browser or moved
+ * to another thread or mode.
  */
 export function settleBrowserOffer(input: {
   readonly threadId: string;
   readonly sessionIds: ReadonlyArray<string> | undefined;
   readonly held: () => boolean;
+  readonly wants: () => boolean;
   readonly open: () => void;
 }): void {
   if (input.held()) return;
   const settled = browserPageStartsSettled(input.threadId);
   if (settled === undefined) {
-    input.open();
+    if (input.wants()) input.open();
     return;
   }
   void settled.then((opened) => {

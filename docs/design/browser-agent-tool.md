@@ -244,9 +244,10 @@ the page, the workspace, or the person is reached.
   origins the person's own view may show. Before, the address bar went through
   the agent's gate, so an address that moved to another site stopped on the
   refusal above.
-  - It approves nothing. The agent cannot read or act on that page: every
-    operation but `navigate` is refused there, as on any page approval never
-    covered. The answer the server keeps for that navigation holds no address,
+  - It approves no site the address leads on to. The agent cannot read or act
+    on a page a redirect reached outside the approved origins: every operation
+    but `navigate` is refused there, as on any page approval never covered.
+    The typed site itself joins the page by the next rule. The answer the server keeps for that navigation holds no address,
     title, text, hash, picture, or dialog of the page, and says only that the
     person took the page outside its approved origins; a dialog that load
     raised is not kept for a later answer either. Typing that site's address
@@ -307,6 +308,10 @@ the page, the workspace, or the person is reached.
   thread, and authority are checked; each Browser adds the same origin when it
   sees the mark. The agent may then read and act on that site on that page,
   with the page's sign-in on a Project or Personal page and no site approval.
+  The added origin covers what any approved origin covers: the site's `www.`
+  host and its bare host alike, and the `https:` page an `http:` entry
+  upgrades to, so a typed `http://bank.example` admits
+  `https://www.bank.example`.
   - A redirect's final site is never added. An agent's, a flow's, a terminal
     grant's, or a restricted or hub-introduced device's navigation adds
     nothing.
@@ -333,8 +338,10 @@ the page, the workspace, or the person is reached.
     site, this computer and its network included. The browser service admits
     that entry from any caller, alone, and never beside a stored profile. A
     local server opened with its own self-signed certificate keeps its one
-    origin, because that acceptance is bounded to it, and the agent's
-    navigation elsewhere is refused on it rather than closing it. On the
+    origin against the agent's navigation, because that acceptance is bounded
+    to it, and the agent's navigation elsewhere is refused on it rather than
+    closing it. A site the person types still joins it on the desktop Browser;
+    on the headless Browser it gains none (below). On the
     headless Browser the person's own page holds the sites they typed, because
     that Browser cannot keep a typed address's redirect off this computer's
     network. A page the agent opened admits every site there too, and the
@@ -343,9 +350,11 @@ the page, the workspace, or the person is reached.
     protection, Take over and Hand back, and the paired-device reach are the
     same on it as on any page.
   - A Private page opened for one site (before this rule, or for a local
-    server's certificate) holds that site; when the agent navigates it to
-    another origin, the tool closes it and opens the any-site page there
-    instead of refusing, at every level.
+    server's certificate) holds that site against the agent's navigation; when
+    the agent navigates it to another origin, the tool closes it and opens the
+    any-site page there instead of refusing, at every level. A site the person
+    types joins it as the rule above says, except on the headless Browser's
+    local server page, which gains none.
   - A different model or a person-switched Private page needs no approval
     either; the ask that rebinding raises is a site approval, which only a
     profile page has.
