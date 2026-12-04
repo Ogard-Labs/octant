@@ -1,7 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { NativeHarnessSessionView } from "@octant/contracts";
+import { ThreadHarnessAsks } from "./ThreadHarnessAsks";
+import { ThreadHarnessSession } from "./ThreadHarnessCards";
 import { ThreadHarnessCards } from "./ThreadHarnessCards.test-support";
 
 const threadId = "00000000-0000-4000-8000-000000000020";
@@ -203,6 +205,38 @@ describe("the agent's approval card in a thread", () => {
     await waitFor(() =>
       expect(screen.queryByRole("group", { name: "Approval requested" })).toBeNull(),
     );
+  });
+
+  it("waits for a fresh read before it shows the approval again once a move's hold lifts", async () => {
+    let answer: (view: NativeHarnessSessionView) => void = () => undefined;
+    let reads = 0;
+    const client = clientFor(async () => {
+      reads += 1;
+      if (reads === 1) return view();
+      return new Promise<NativeHarnessSessionView>((resolve) => {
+        answer = resolve;
+      });
+    });
+    const pane = (held: boolean) => (
+      <ThreadHarnessSession client={client as never} threadId={threadId}>
+        {held ? null : <ThreadHarnessAsks />}
+      </ThreadHarnessSession>
+    );
+    const { rerender } = render(pane(false));
+    await screen.findByRole("group", { name: "Approval requested" });
+    // A move holds the thread; another window settles the approval meanwhile.
+    rerender(pane(true));
+    rerender(pane(false));
+    await waitFor(() => expect(client.session).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("group", { name: "Approval requested" })).toBeNull();
+    await act(async () =>
+      answer(
+        view({
+          approvals: [{ ...approval, status: "denied", settledAt: "2026-10-16T12:07:00.000Z" }],
+        }),
+      ),
+    );
+    expect(screen.queryByRole("group", { name: "Approval requested" })).toBeNull();
   });
 
   it("shows the host's refusal and keeps the card when the decision is refused", async () => {

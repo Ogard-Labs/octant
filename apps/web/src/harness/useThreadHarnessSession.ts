@@ -69,6 +69,18 @@ export function useThreadHarnessSession(input: {
     [],
   );
 
+  // What was read before nothing showed the session is let go: once a move's
+  // hold lifted, the lead's approval came back from the read taken before the
+  // hold, with Allow live, although it may have been settled meanwhile. A
+  // card that reappears waits for a fresh read, as it did when it lived in
+  // the composer and unmounted with it.
+  useEffect(() => {
+    if (shown) return;
+    generation.current += 1;
+    inFlight.current = undefined;
+    setRead(undefined);
+  }, [shown]);
+
   const view = read?.threadId === threadId ? read.view : undefined;
   useEffect(() => {
     if (shown) void reload();
