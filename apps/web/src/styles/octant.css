@@ -2282,22 +2282,16 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   transform: translateX(-100%);
   animation: oct-sheen 1.4s ease-in-out infinite;
 }
-.skeleton-text {
-  height: 12px;
-  margin-block: var(--oct-space-1);
-}
-.skeleton-title {
-  height: 22px;
-  border-radius: var(--oct-radius-sm);
+/* A still bar, for an outline that stands for a page or screen on its way:
+   New thread's and Home's outlines held the sheen running for as long as
+   their code loaded, and a screen meant to hold still moved. */
+.skeleton--still::after {
+  content: none;
 }
 .skeleton-circle {
   border-radius: var(--oct-radius-pill);
   width: var(--oct-avatar-md);
   height: var(--oct-avatar-md);
-}
-.skeleton-block {
-  height: 96px;
-  border-radius: var(--oct-radius-md);
 }
 @keyframes oct-sheen {
   to {

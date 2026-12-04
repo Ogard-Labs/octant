@@ -20,8 +20,8 @@ const ROWS = ["first", "second", "third", "fourth"] as const;
  * in their places, and the list's sections as skeleton rows of the list's own
  * height. A generic loading page put a bar where the title arrives and five
  * thin lines where the sections arrive, and everything moved when Home
- * replaced it. The words stay for assistive technology, which cannot see the
- * shape.
+ * replaced it. The bars hold still: a placeholder does not shimmer. The words
+ * stay for assistive technology, which cannot see the shape.
  */
 export function HomeLoading() {
   return (
@@ -45,15 +45,15 @@ export function HomeLoading() {
             {SECTIONS.map((section) => (
               <div className="home-list__section" key={section}>
                 <div className="home-list__head">
-                  <span className="skeleton surface-loading__title" />
+                  <span className="skeleton skeleton--still surface-loading__title" />
                 </div>
                 <OctantCard className="home-list__card">
                   <div className="home-list__rows">
                     {ROWS.map((row) => (
                       <div className="home-list__row home-list__row--skeleton" key={row}>
-                        <span className="skeleton home-list__skeleton-glyph" />
-                        <span className="skeleton home-list__skeleton-title" />
-                        <span className="skeleton home-list__skeleton-meta" />
+                        <span className="skeleton skeleton--still home-list__skeleton-glyph" />
+                        <span className="skeleton skeleton--still home-list__skeleton-title" />
+                        <span className="skeleton skeleton--still home-list__skeleton-meta" />
                       </div>
                     ))}
                   </div>

@@ -679,7 +679,8 @@
 
 /* While the composer loads, New thread is drawn in its own outline: a bar for
    the question at its line's height, the box at its size (the composer's own
-   start-up classes), the scope row's two ends and the suggestions' chips. */
+   start-up classes), the scope row's two ends in the row's own parts and the
+   suggestions' chips. */
 .new-thread-loading__question {
   width: min(100%, 280px);
   height: calc(26 * var(--oct-text-step));
@@ -690,13 +691,13 @@
   height: var(--oct-space-5);
 }
 
+/* Each end's bar stands in a cell of the row's height, as the controls it
+   stands for do, so the row's parts are as tall as the real ones: 12px and
+   8px above and below make the row's 28px cell. */
 .new-thread-loading__chip {
   width: 72px;
   height: 12px;
-}
-
-.new-thread-loading__chip:last-child {
-  margin-left: auto;
+  margin-block: var(--oct-space-2);
 }
 
 .new-thread-loading__pill {

@@ -452,11 +452,17 @@ describe("DraftThreadWorkspace", () => {
     const foot = { needYou: 1, working: 2, onOpenHome: vi.fn() };
     const shape = (root: HTMLElement) =>
       Array.from(root.querySelector(".welcome")?.children ?? []).map((child) => child.classList[0]);
+    // The scope row's parts, which a narrow composer wraps onto two lines.
+    const scopeRow = (root: HTMLElement) =>
+      Array.from(root.querySelector('.composer-under[data-start="true"]')?.children ?? []).map(
+        (child) => child.classList[0],
+      );
     for (const mode of ["chat", "work", "code"] as const) {
       const drawn = render(
         <DraftThreadWorkspace {...baseProps} foot={foot} mode={mode} projects={projects} />,
       );
       const loaded = shape(drawn.container);
+      const loadedScopeRow = scopeRow(drawn.container);
       drawn.unmount();
 
       const { container, unmount } = render(<NewThreadLoading foot={foot} mode={mode} />);
@@ -469,9 +475,11 @@ describe("DraftThreadWorkspace", () => {
       expect(
         container.querySelector(".composer-stack .thread-composer__surface .composer-input"),
       ).not.toBeNull();
-      expect(
-        container.querySelector('.composer-stack .composer-under[data-start="true"]'),
-      ).not.toBeNull();
+      expect(scopeRow(container)).toEqual(loadedScopeRow);
+      // Still bars: a placeholder does not shimmer.
+      for (const bar of container.querySelectorAll(".skeleton")) {
+        expect(bar).toHaveClass("skeleton--still");
+      }
       expect(container.querySelector(".new-thread-foot")).toHaveTextContent(
         "1 thread needs you · 2 working · Home",
       );
