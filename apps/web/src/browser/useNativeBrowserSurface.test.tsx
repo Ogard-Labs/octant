@@ -8,6 +8,7 @@ import {
   NATIVE_SURFACE_CARD_GAP_PX,
   rectClearOfEnvironmentCard,
   rectClearOfResizeGuard,
+  setNativeSurfaceEnvironmentCard,
   setNativeSurfaceResizeGuard,
   signalNativeSurfaceLayoutChange,
   useNativeBrowserSurface,
@@ -112,6 +113,26 @@ describe("a native browser surface", () => {
       expect.objectContaining({ bounds: { x: 160, y: 200, width: 300, height: 400 } }),
     );
     expect(bridge.detachBrowserSurface).not.toHaveBeenCalled();
+  });
+
+  it("takes the page out of the window while the Environment card covers it, and brings it back when the card closes", async () => {
+    const { bridge } = setup();
+    render(<Surface bridge={bridge} />);
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    // The page stands at (100, 200) to (400, 600); the card covers all of it,
+    // with no room beside it or below it.
+    const card = document.createElement("div");
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ x: 90, y: 150, width: 320, height: 490 }),
+    );
+    act(() => setNativeSurfaceEnvironmentCard(card));
+    await frame();
+    await waitFor(() => expect(bridge.detachBrowserSurface).toHaveBeenCalledTimes(1));
+
+    act(() => setNativeSurfaceEnvironmentCard(undefined));
+    await frame();
+    await waitFor(() => expect(bridge.attachBrowserSurface).toHaveBeenCalledTimes(2));
   });
 
   it("attaches again only after a slow detach has finished when an overlay comes and goes", async () => {
@@ -404,6 +425,15 @@ describe("giving way to the floating Environment card", () => {
       rect,
     );
     expect(rectClearOfEnvironmentCard(rect, undefined)).toBe(rect);
+  });
+
+  it("leaves no page where the card covers it with no room beside or below it", () => {
+    expect(
+      rectClearOfEnvironmentCard(
+        { left: 720, top: 110, right: 1000, bottom: 400 },
+        { left: 682, top: 52, right: 990, bottom: 650 },
+      ),
+    ).toBeUndefined();
   });
 
   it("starts the page below the card when the card covers the page's whole width", () => {

@@ -87,9 +87,13 @@ type Rect = {
  * under a Browser page. While the card overlaps the page's rectangle the page
  * gives way: it ends the gap before the card's left edge, and the rest of the
  * column shows its own fill. A card as wide as the page leaves no side to give
- * way on, so the page starts below it instead.
+ * way on, so the page starts below it instead. A card with no room beside it
+ * or below it (a narrow last column it covers to the foot) leaves no page at
+ * all, and the page leaves the window until the card moves or closes: given
+ * its own rectangle back there, the page was drawn over the card and took its
+ * clicks.
  */
-export function rectClearOfEnvironmentCard(rect: Rect, card: Rect | undefined) {
+export function rectClearOfEnvironmentCard(rect: Rect, card: Rect | undefined): Rect | undefined {
   if (card === undefined) return rect;
   const overlaps =
     card.left < rect.right &&
@@ -102,7 +106,7 @@ export function rectClearOfEnvironmentCard(rect: Rect, card: Rect | undefined) {
     return { left: rect.left, top: rect.top, right, bottom: rect.bottom };
   }
   const top = card.bottom + NATIVE_SURFACE_CARD_GAP_PX;
-  if (rect.bottom - top < 1) return rect;
+  if (rect.bottom - top < 1) return undefined;
   return { left: rect.left, top, right: rect.right, bottom: rect.bottom };
 }
 
@@ -239,22 +243,26 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     }
     let disposed = false;
     let attached = false;
-    const request = () => ({
+    // Where the page may stand; nothing while the Environment card covers it.
+    const pageRect = () =>
+      rectClearOfEnvironmentCard(
+        rectClearOfResizeGuard(element.getBoundingClientRect(), resizeGuard),
+        nativeSurfaceEnvironmentCardRect(),
+      );
+    const request = (rect: Rect) => ({
       contextId,
       threadId,
-      bounds: boundsInsideViewport(
-        rectClearOfEnvironmentCard(
-          rectClearOfResizeGuard(element.getBoundingClientRect(), resizeGuard),
-          nativeSurfaceEnvironmentCardRect(),
-        ),
-        window.innerWidth,
-        window.innerHeight,
-      ),
+      bounds: boundsInsideViewport(rect, window.innerWidth, window.innerHeight),
     });
+    // The bounds last sent, and "" while no page stands, so the next rectangle
+    // the layout gives always reaches the host.
     let sentBounds = "";
+    const sentFor = (rect: Rect | undefined) =>
+      rect === undefined ? "" : JSON.stringify(request(rect).bounds);
     const shouldDetach = () =>
       element.getClientRects().length === 0 ||
-      hasCoveringRendererOverlay(input.overlaySelector, element);
+      hasCoveringRendererOverlay(input.overlaySelector, element) ||
+      pageRect() === undefined;
     // One pass at a time, and one more when something asked during it. Passes
     // used to overlap: a detach still in flight when the overlay went away let
     // an attach overtake it, and the host then removed the page the renderer
@@ -280,7 +288,9 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     };
     const pass = async () => {
       if (disposed) return;
-      if (shouldDetach()) {
+      const rect = shouldDetach() ? undefined : pageRect();
+      if (rect === undefined) {
+        sentBounds = "";
         if (attached) {
           attached = false;
           await detach({ contextId, threadId }).catch(() => undefined);
@@ -288,9 +298,9 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
         return;
       }
       try {
-        sentBounds = JSON.stringify(request().bounds);
+        sentBounds = sentFor(rect);
         if (!attached) {
-          const attachedState = await attach(request());
+          const attachedState = await attach(request(rect));
           if (disposed || shouldDetach()) {
             await detach({ contextId, threadId }).catch(() => undefined);
             return;
@@ -299,7 +309,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
           setState(attachedState);
         } else {
           try {
-            await update(request());
+            await update(request(rect));
           } catch {
             // The host refused these bounds (a rectangle caught mid-layout, a
             // beat outside the window). The page is still where it was, so it
@@ -350,7 +360,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     window.addEventListener("resize", sync);
     // A signal costs a bridge call only when this surface's rectangle moved.
     const onLayoutChange = () => {
-      if (JSON.stringify(request().bounds) !== sentBounds) void sync();
+      if (sentFor(pageRect()) !== sentBounds) void sync();
     };
     layoutListeners.add(onLayoutChange);
     void sync();
