@@ -8,7 +8,7 @@ import { elapsedLabel } from "../lib/relativeTime";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { modeIcons } from "../shell/ModeSwitcher";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
-import { AskAnswer } from "../ui/base/OctantApprovalCard";
+import { AskAnswer } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { OctantTextarea } from "../ui/base/OctantTextarea";

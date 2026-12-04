@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ComponentProps,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -19,6 +18,9 @@ import {
 } from "../icons";
 import { cn } from "../shadcn/utils";
 import { OctantButton } from "./OctantButton";
+import "../../styles/ask-cards.css";
+
+export { AskAnswer } from "./AskAnswer";
 
 /**
  * What a card asks for, named in its head in the waiting colour. The head
@@ -169,31 +171,6 @@ export function AskCardError(props: {
     <p className="ask-card__error" id={props.id} role="alert">
       {props.children}
     </p>
-  );
-}
-
-/**
- * One answer to an ask (maintainer decision, 2026-12-03): the way out has an
- * edge, the answer that proceeds is the ink, and a further choice between them
- * (such as "Remember for this Project") is quiet. Every answer is a full
- * 28px button at least 72px wide, so it reads as a button and not a tag. The
- * accent is never an answer's colour.
- */
-export function AskAnswer(
-  props: Omit<ComponentProps<typeof OctantButton>, "variant" | "size"> & {
-    readonly tone: "way-out" | "proceed" | "quiet";
-  },
-) {
-  const { tone, className, ...rest } = props;
-  return (
-    <OctantButton
-      {...rest}
-      className={cn("ask-card__answer", className)}
-      data-ask-answer={tone}
-      size="default"
-      type={rest.type ?? "button"}
-      variant={tone === "proceed" ? "solid" : tone === "way-out" ? "outline" : "ghost"}
-    />
   );
 }
 

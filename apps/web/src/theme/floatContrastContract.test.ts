@@ -243,6 +243,7 @@ const bridge = read("styles/octant-bridge.css");
 const shadcn = read("styles/shadcn-theme.css");
 const components = read("styles/components.css");
 const octant = read("styles/octant.css");
+const askCards = read("styles/ask-cards.css");
 const surface = read("styles/surface.css");
 const code = read("styles/code.css");
 const shell = read("styles/shell.css");
@@ -543,15 +544,15 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
   it("keeps the kind, the question, the reason, the place, where and the call readable", () => {
     const panel = card();
     const page = parseColor(root(scheme).get("--octant-workspace"));
-    const head = panel.child(declarations(octant, ".ask-card__head"));
+    const head = panel.child(declarations(askCards, ".ask-card__head"));
     const scores = {
       kind: score(head, [panel], page),
-      place: score(head.child(declarations(octant, ".ask-card__place")), [panel], page),
-      question: score(panel.child(declarations(octant, ".ask-card__title")), [panel], page),
-      reason: score(panel.child(declarations(octant, ".ask-card__reason")), [panel], page),
-      where: score(panel.child(declarations(octant, ".ask-card__where")), [panel], page),
+      place: score(head.child(declarations(askCards, ".ask-card__place")), [panel], page),
+      question: score(panel.child(declarations(askCards, ".ask-card__title")), [panel], page),
+      reason: score(panel.child(declarations(askCards, ".ask-card__reason")), [panel], page),
+      where: score(panel.child(declarations(askCards, ".ask-card__where")), [panel], page),
       call: (() => {
-        const well = panel.child(declarations(octant, ".approval-row__well"));
+        const well = panel.child(declarations(askCards, ".approval-row__well"));
         return score(well, [well, panel], page);
       })(),
     };

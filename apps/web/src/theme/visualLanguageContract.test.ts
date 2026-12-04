@@ -741,6 +741,9 @@ describe("the public-block visual language", () => {
 
   it("draws every card that asks as one floating panel: a head naming the kind, the question, the call in a quiet well, then a foot with the answers at its end", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
+    // The card's layout loads with the card; the answer's width is the
+    // system's, since a waiting request's row answers with it too.
+    const cards = readFileSync(join(webRoot, "styles/ask-cards.css"), "utf8");
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
     const block = (css: string, selector: string) =>
       css.match(
@@ -749,22 +752,22 @@ describe("the public-block visual language", () => {
           "m",
         ),
       )?.[0] ?? "";
-    expect(block(system, ".ask-card")).toMatch(/display:\s*grid/);
+    expect(block(cards, ".ask-card")).toMatch(/display:\s*grid/);
     // The head is a row as Environment's is, under a hairline, in the waiting
     // colour, with the card's place at its trailing edge.
-    const head = block(system, ".ask-card__head");
+    const head = block(cards, ".ask-card__head");
     expect(head).toContain("height: var(--oct-pane-header-h)");
     expect(head).toContain("border-bottom: 1px solid var(--oct-hairline)");
     expect(head).toContain("color: var(--oct-warn-fg)");
-    expect(block(system, ".ask-card__place")).toContain("margin-inline-start: auto");
+    expect(block(cards, ".ask-card__place")).toContain("margin-inline-start: auto");
     // The question in the strong ink; why it is asked in the quiet one, at the
     // question's end while both fit.
-    expect(block(system, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
-    expect(block(system, ".ask-card__reason")).toContain("color: var(--oct-meta)");
-    expect(block(system, ".ask-card__question")).toMatch(/flex-wrap:\s*wrap/);
+    expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
+    expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-meta)");
+    expect(block(cards, ".ask-card__question")).toMatch(/flex-wrap:\s*wrap/);
     // The foot: where it applies at the start, the answers from the trailing
     // edge, each answer a real button at least 72px wide.
-    const answers = block(system, ".ask-card__answers");
+    const answers = block(cards, ".ask-card__answers");
     expect(answers).toMatch(/justify-content:\s*flex-end/);
     expect(answers).toMatch(/margin-inline-start:\s*auto/);
     expect(block(system, '.ask-card__answer:not([data-ask-answer="quiet"])')).toContain(
@@ -772,11 +775,11 @@ describe("the public-block visual language", () => {
     );
     // The call sits in a quiet ink wash, not the dark well a tray uses: the
     // small radius, mono, wrapped, and three lines before Show all.
-    const well = block(system, ".approval-row__well");
+    const well = block(cards, ".approval-row__well");
     expect(well).toContain("background: var(--oct-fill-3)");
     expect(well).not.toContain("--octant-well");
     expect(well).toContain("border-radius: var(--oct-radius-sm)");
-    const code = block(system, ".approval-row__well > code");
+    const code = block(cards, ".approval-row__well > code");
     expect(code).toContain("font-family: var(--oct-font-mono)");
     expect(code).toMatch(/overflow-wrap:\s*anywhere/);
     expect(code).toMatch(/-webkit-line-clamp:\s*3/);
