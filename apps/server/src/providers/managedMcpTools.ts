@@ -1,4 +1,7 @@
-import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
+import {
+  OCTANT_CREDENTIAL_TOOL,
+  OCTANT_REQUEST_SECRET_TOOL,
+} from "@octant/contracts/credential-request";
 import type { ProviderToolDefinition } from "@octant/provider-sdk/driver";
 import type { ProviderToolImage } from "@octant/contracts/providers";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -9,11 +12,10 @@ import {
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 
-/**
- * Claude Code can keep a tool back until it is searched for. An agent that has
- * not seen this one asks for a password in chat instead, so it is always listed.
- */
-const ALWAYS_LISTED = { "anthropic/alwaysLoad": true } as const;
+const ALWAYS_LISTED_TOOLS: ReadonlySet<string> = new Set([
+  OCTANT_CREDENTIAL_TOOL.name,
+  OCTANT_REQUEST_SECRET_TOOL.name,
+]);
 
 export interface ManagedToolAnswer {
   readonly resultJson: string;
@@ -42,8 +44,8 @@ export function createManagedMcpTools(
     if (!parsed.success || names.has(definition.name)) return { kind: "invalid" };
     names.add(definition.name);
     tools.push(
-      definition.name === OCTANT_CREDENTIAL_TOOL.name
-        ? { ...parsed.data, _meta: { ...parsed.data._meta, ...ALWAYS_LISTED } }
+      ALWAYS_LISTED_TOOLS.has(definition.name)
+        ? { ...parsed.data, _meta: { ...parsed.data._meta, "anthropic/alwaysLoad": true } }
         : parsed.data,
     );
   }

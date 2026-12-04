@@ -356,6 +356,7 @@ describe("octantSettingsRegistry", () => {
       "safe-networks",
       "shield-servers-list",
       "shield-servers-add",
+      "shield-servers-ssh-discovery",
       "server-projects",
     ]);
     expect(section("limits")?.label).toBe("Limits");

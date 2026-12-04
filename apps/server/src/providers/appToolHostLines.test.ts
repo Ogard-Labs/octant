@@ -46,6 +46,7 @@ const BROADEST = [
   "octant_pull_request",
   "octant_remember_person",
   "octant_report_finished",
+  "octant_request_secret",
   "octant_routines",
   "octant_send_to_user",
   "octant_side_chat_list_files",
@@ -178,10 +179,11 @@ describe("appToolHostLines", () => {
     // Raised from 1,000 to 1,050 when adding octant_create_video and
     // octant_linear on top of the expanded Canvas routing line, to 1,075
     // when adding octant_remember_person, to 1,095 when the widest guide
-    // was measured with octant_credential's thread-secrets line, and to
-    // 1,220 when adding octant_environment, octant_html, octant_projects,
-    // octant_send_to_user, octant_submit_output, and octant_theme.
-    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_220);
+    // was measured with octant_credential's thread-secrets line, to 1,220
+    // when adding octant_environment, octant_html, octant_projects,
+    // octant_send_to_user, octant_submit_output, and octant_theme, and to
+    // 1,270 when splitting octant_request_secret into its own standalone tool.
+    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_270);
   });
 
   it("fails for a first-party tool name with no line and passes for the names deliberately left out", () => {

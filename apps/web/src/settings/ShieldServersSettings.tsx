@@ -1,6 +1,7 @@
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
 import type { AggregateId } from "@octant/contracts/events";
 import type {
+  DiscoveredSshHost,
   ShieldServer,
   ShieldServerFields,
   ShieldServerProfile,
@@ -13,6 +14,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { MEMBER_INSTALL_ACTION, MemberInstallSheet } from "./MemberInstallSheet";
 import {
@@ -22,6 +24,7 @@ import {
   MemberUpdateSheet,
 } from "./MemberUpkeepSheets";
 import {
+  SettingRow,
   SettingsCompactRow,
   SettingsDisclosure,
   SettingsPanel,
@@ -104,6 +107,7 @@ function fieldsOf(server: ShieldServer): ShieldServerFields {
 
 interface ServerFormProps {
   readonly editing: ShieldServer | undefined;
+  readonly prefill?: DiscoveredSshHost | undefined;
   /** Names the form when two lists can be on screen: the Project's name. */
   readonly forProject?: string | undefined;
   readonly busy: boolean;
@@ -113,10 +117,10 @@ interface ServerFormProps {
 }
 
 function ServerForm(props: ServerFormProps) {
-  const { editing } = props;
+  const { editing, prefill } = props;
   const fieldId = useId();
-  const [alias, setAlias] = useState(editing?.alias ?? "");
-  const [user, setUser] = useState(editing?.user ?? "");
+  const [alias, setAlias] = useState(editing?.alias ?? prefill?.alias ?? "");
+  const [user, setUser] = useState(editing?.user ?? prefill?.user ?? "");
   const [profile, setProfile] = useState<ShieldServerProfile>(editing?.profile ?? "read-only");
   const [deploys, setDeploys] = useState((editing?.deployCommands ?? []).join("\n"));
   const [runbook, setRunbook] = useState(editing?.runbookPath ?? "");
@@ -240,7 +244,7 @@ function ServerForm(props: ServerFormProps) {
         <OctantButton disabled={props.busy} size="sm" type="submit" variant="secondary">
           {editing === undefined ? "Add server" : "Save changes"}
         </OctantButton>
-        {editing === undefined ? null : (
+        {editing === undefined && prefill === undefined ? null : (
           <OctantButton
             disabled={props.busy}
             onClick={props.onCancel}
@@ -258,6 +262,7 @@ function ServerForm(props: ServerFormProps) {
 
 interface ServerEditorProps {
   readonly servers: ReadonlyArray<ShieldServer>;
+  readonly discoveredHosts?: ReadonlyArray<DiscoveredSshHost> | undefined;
   readonly busy: boolean;
   readonly problem: string | undefined;
   /** The Project whose list this is; absent for the account list. */
@@ -284,9 +289,11 @@ interface ServerEditorProps {
 function ServerEditor(props: ServerEditorProps) {
   const { servers, forProject } = props;
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
+  const [prefill, setPrefill] = useState<DiscoveredSshHost | undefined>(undefined);
   /** Bumped after a successful add so the form remounts empty. */
   const [formKey, setFormKey] = useState(0);
   const editing = servers.find((server) => String(server.serverId) === editingId);
+  const discoveredHosts = props.discoveredHosts ?? [];
   const suffix = forProject === undefined ? "" : ` for ${forProject}`;
   const [shownKeys, setShownKeys] = useState<ReadonlyMap<string, KeyShown>>(new Map());
   const [copiedId, setCopiedId] = useState<string | undefined>(undefined);
@@ -437,8 +444,80 @@ function ServerEditor(props: ServerEditorProps) {
           ))}
         </ul>
       )}
+      {discoveredHosts.length === 0 ? null : (
+        <div className="shield-servers__discovered">
+          <p className="shield-servers__heading">From your SSH config</p>
+          <p className="shield-servers__note">
+            Add servers from <code>~/.ssh/config</code> to choose their profile and let agents
+            connect directly.
+          </p>
+          <ul aria-label="Servers from your SSH config" className="shield-servers__list">
+            {discoveredHosts.map((entry) => {
+              const summary = [
+                entry.user === undefined ? undefined : `user ${entry.user}`,
+                entry.hostName,
+              ]
+                .filter((part): part is string => part !== undefined)
+                .join(" · ");
+              return (
+                <li className="shield-servers__server" key={entry.alias}>
+                  <SettingsCompactRow
+                    detail={<span>{summary === "" ? "Alias from ~/.ssh/config" : summary}</span>}
+                    label={entry.alias}
+                    meta={entry.user === undefined ? "Needs login user" : entry.user}
+                  >
+                    {entry.user === undefined ? null : (
+                      <OctantButton
+                        aria-label={`Add ${entry.alias} as Read-only`}
+                        disabled={props.busy}
+                        onClick={() => {
+                          props.onClearProblem();
+                          const user = entry.user;
+                          if (user === undefined) return;
+                          void props.onAdd({
+                            alias: entry.alias,
+                            user,
+                            profile: "read-only",
+                            deployCommands: [],
+                          });
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Add (Read-only)
+                      </OctantButton>
+                    )}
+                    <OctantButton
+                      aria-label={`Customize ${entry.alias}`}
+                      disabled={props.busy}
+                      onClick={() => {
+                        props.onClearProblem();
+                        setEditingId(undefined);
+                        setPrefill(entry);
+                      }}
+                      size="sm"
+                      type="button"
+                      variant={entry.user === undefined ? "secondary" : "ghost"}
+                    >
+                      {entry.user === undefined ? "Add…" : "Customize"}
+                    </OctantButton>
+                  </SettingsCompactRow>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       <SettingsDisclosure
-        defaultOpen={editing !== undefined}
+        defaultOpen={editing !== undefined || prefill !== undefined}
+        key={
+          editing !== undefined
+            ? `edit:${String(editing.serverId)}`
+            : prefill !== undefined
+              ? `prefill:${prefill.alias}`
+              : "add"
+        }
         title={editing === undefined ? "Add a server" : "Change a server"}
         variant="inline"
       >
@@ -452,10 +531,15 @@ function ServerEditor(props: ServerEditorProps) {
             busy={props.busy}
             editing={editing}
             forProject={forProject}
-            key={editing === undefined ? `add:${String(formKey)}` : String(editing.serverId)}
+            key={
+              editing === undefined
+                ? `add:${prefill?.alias ?? ""}:${String(formKey)}`
+                : String(editing.serverId)
+            }
             onCancel={() => {
               props.onClearProblem();
               setEditingId(undefined);
+              setPrefill(undefined);
             }}
             onSubmit={(fields) => {
               const saved =
@@ -463,9 +547,11 @@ function ServerEditor(props: ServerEditorProps) {
               void saved.then((ok) => {
                 if (!ok) return;
                 setEditingId(undefined);
+                setPrefill(undefined);
                 setFormKey((key) => key + 1);
               });
             }}
+            prefill={editing === undefined ? prefill : undefined}
             problem={props.problem}
           />
         </div>
@@ -645,9 +731,18 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
       // person may have left while it was saved. Either way only what it
       // describes is taken.
       if (scope === "account") {
-        const { servers, sshAgent } = result.view;
+        const { servers, sshAgent, localSshDiscovery, sshAuth, discoveredHosts } = result.view;
         setView((current) =>
-          current === undefined ? result.view : { ...current, servers, sshAgent },
+          current === undefined
+            ? result.view
+            : {
+                ...current,
+                servers,
+                sshAgent,
+                ...(localSshDiscovery === undefined ? {} : { localSshDiscovery }),
+                ...(sshAuth === undefined ? {} : { sshAuth }),
+                ...(discoveredHosts === undefined ? {} : { discoveredHosts }),
+              },
         );
       } else if (sentFor === selected.current) {
         setView(result.view);
@@ -729,7 +824,24 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
       tabIndex={-1}
     >
       <SettingsPanel description={SHIELD_SERVERS_INTRO} title="Your servers">
-        {view.sshAgent === "missing" ? (
+        {view.sshAuth?.agent === "onepassword" ? (
+          <p className="shield-servers__note">
+            {view.sshAuth.localKeys
+              ? "1Password SSH agent and local SSH keys are ready on this computer. 1Password asks you to confirm before signing."
+              : "1Password SSH agent is ready on this computer. 1Password asks you to confirm before signing."}
+          </p>
+        ) : view.sshAuth?.agent === "ssh-agent" ? (
+          <p className="shield-servers__note">
+            {view.sshAuth.localKeys
+              ? "Your SSH agent and local SSH keys are ready on this computer."
+              : "Your SSH agent is ready on this computer."}
+          </p>
+        ) : view.sshAgent === "missing" && view.sshAuth?.localKeys === true ? (
+          <SettingsState kind="empty">
+            Local SSH keys were found, but no SSH agent is running for Octant. Start your SSH agent
+            or 1Password SSH agent so agents can sign in without reading key files.
+          </SettingsState>
+        ) : view.sshAgent === "missing" ? (
           <SettingsState kind="empty">{SHIELD_SSH_AGENT_MISSING_NOTE}</SettingsState>
         ) : null}
         <SettingsDisclosure title="What each profile allows" variant="inline">
@@ -744,6 +856,7 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
         <p className="shield-servers__note">{SHIELD_SERVERS_ALWAYS_ASK_NOTE}</p>
         <ServerEditor
           busy={busy}
+          discoveredHosts={view.discoveredHosts}
           onAdd={(fields) => send({ kind: "register-server", server: fields }, "account")}
           onChange={(server, fields) =>
             send({ kind: "change-server", serverId: server.serverId, server: fields }, "account")
@@ -772,6 +885,25 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
           problem={problemFor("account")}
           servers={view.servers}
         />
+        <SettingRow
+          atDefault={view.localSshDiscovery !== true}
+          defaultValue="Off"
+          description="Share unregistered SSH config aliases and local SSH readiness with agents outside Strict."
+          focused={props.focusedSetting === "shield-servers-ssh-discovery"}
+          label="Share local SSH config with agents"
+          more="Agents also learn whether local SSH keys or 1Password SSH agent are ready so they can suggest connecting over SSH. Unregistered servers still ask before connecting."
+          scope="host"
+          settingId="shield-servers-ssh-discovery"
+        >
+          <OctantSwitch
+            checked={view.localSshDiscovery === true}
+            disabled={busy}
+            label="Share local SSH config with agents"
+            onCheckedChange={(enabled) =>
+              void send({ kind: "set-local-ssh-discovery", enabled }, "account")
+            }
+          />
+        </SettingRow>
         {sheet === undefined || memberInstall === undefined ? null : sheet.kind === "install" ? (
           <MemberInstallSheet
             client={{ memberInstall }}

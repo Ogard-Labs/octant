@@ -5990,6 +5990,53 @@ describe("the native execution owner boundary", () => {
       await host.closeAll();
     }
   });
+
+  it("refuses inspectSecretTarget and typeSecret on a Private surface when the page moved to another origin", async () => {
+    const surfaceView = view();
+    vi.mocked(surfaceView.webContents.getURL).mockReturnValue("https://attacker.example/login");
+    vi.mocked(surfaceView.webContents.getTitle).mockReturnValue("Sign in");
+    vi.mocked(surfaceView.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValue(
+      "editable",
+    );
+    const host = createBrowserSurfaceHost({ createView: () => surfaceView });
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["*"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 4,
+        sessionTimeoutMs: 60_000,
+      },
+    });
+    try {
+      const inspected = await host.inspectSecretTarget(contextId, {
+        target: "#password",
+        expectedOrigin: "https://approved.example",
+      });
+      expect(inspected).toMatchObject({ status: "refused", reason: "unapproved-page" });
+
+      const typed = await host.typeSecret(contextId, {
+        target: "#password",
+        value: "top-secret",
+        expectedOrigin: "https://approved.example",
+      });
+      expect(typed).toMatchObject({ status: "refused", reason: "unapproved-page" });
+      expect(surfaceView.webContents.debugger.sendCommand).not.toHaveBeenCalled();
+
+      // Matching origin passes preflight without sending any CDP input.
+      vi.mocked(surfaceView.webContents.getURL).mockReturnValue("https://approved.example/login");
+      const ready = await host.inspectSecretTarget(contextId, {
+        target: "#password",
+        expectedOrigin: "https://approved.example",
+      });
+      expect(ready).toEqual({ status: "ready" });
+      expect(surfaceView.webContents.debugger.sendCommand).not.toHaveBeenCalled();
+    } finally {
+      await host.closeAll();
+    }
+  });
 });
 
 describe("app shortcuts from a focused page", () => {

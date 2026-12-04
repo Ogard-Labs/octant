@@ -62,7 +62,11 @@ export function browserApprovalSummary(approval: {
   readonly signIn?: { readonly reason?: string | undefined } | undefined;
   readonly script?: { readonly source: string } | undefined;
   readonly pageTool?: { readonly name: string; readonly arguments: string } | undefined;
+  readonly secretInput?: { readonly label: string } | undefined;
 }): string {
+  if (approval.secretInput !== undefined) {
+    return `Let the agent fill “${approval.secretInput.label}” on ${approval.origin} once?`;
+  }
   if (approval.script !== undefined) return `Run this script once on ${approval.origin}?`;
   if (approval.pageTool !== undefined) {
     return `Let the agent call ${approval.origin}'s tool “${approval.pageTool.name}” once?`;
@@ -92,7 +96,11 @@ export function browserApprovalDetail(approval: {
   readonly signIn?: { readonly reason?: string | undefined } | undefined;
   readonly script?: { readonly source: string } | undefined;
   readonly pageTool?: { readonly name: string; readonly arguments: string } | undefined;
+  readonly secretInput?: { readonly label: string } | undefined;
 }): string {
+  if (approval.secretInput !== undefined) {
+    return "Octant types the secret directly into the page field. The agent never sees the value, and this answer covers this field once";
+  }
   if (approval.pageTool !== undefined) {
     return `The page declared this tool itself. It fills the page's form with ${approval.pageTool.arguments} and may submit it. This answer covers this call once`;
   }

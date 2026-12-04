@@ -106,7 +106,7 @@ export async function openRuntimeServerAccess(
           now.user === server.user &&
           (now.signIn ?? "ssh-agent") === (server.signIn ?? "ssh-agent"),
       );
-    return prepared.flatMap(({ server, lines }) =>
+    return prepared.flatMap(({ server, resolved, lines }) =>
       unchanged(server)
         ? [
             {
@@ -123,7 +123,9 @@ export async function openRuntimeServerAccess(
                     octantKey: octantKeys.get(String(server.serverId)) ?? Buffer.alloc(0),
                     octantOnly: true,
                   }
-                : {}),
+                : resolved.identityAgent === undefined
+                  ? {}
+                  : { upstreamAgentSocket: resolved.identityAgent }),
             },
           ]
         : [],

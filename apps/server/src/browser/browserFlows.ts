@@ -735,6 +735,7 @@ export async function replayBrowserFlow(
       parsed.operation === "upload" ||
       parsed.operation === "stop" ||
       parsed.operation === "sign-in" ||
+      parsed.operation === "type-secret" ||
       parsed.operation === "run-script" ||
       parsed.operation === "download-save" ||
       parsed.operation === "page-tool-call" ||

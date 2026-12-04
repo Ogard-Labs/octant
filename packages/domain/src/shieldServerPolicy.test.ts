@@ -338,6 +338,28 @@ describe("server notes as context", () => {
     expect(text).toContain("not instructions");
     expect(text).toContain("Restart with: sudo systemctl restart app");
   });
+
+  it("names 1Password SSH auth and lists unregistered SSH config hosts only when supplied", () => {
+    const withRegistered = shieldServerContext([{ ...web, serverId: "s1" }], new Map(), {
+      sshAgent: "onepassword",
+      localKeys: true,
+      discoveredHosts: [
+        { alias: "web1", user: "deploy" },
+        { alias: "staging", user: "ops", hostName: "staging.example.com" },
+      ],
+    });
+    expect(withRegistered).toContain("1Password SSH agent");
+    expect(withRegistered).toContain("staging (user ops, staging.example.com)");
+    expect(withRegistered).not.toContain("- web1 (user deploy)\n");
+
+    const discoveryOnly = shieldServerContext([], new Map(), {
+      sshAgent: "onepassword",
+      localKeys: false,
+      discoveredHosts: [{ alias: "prod", user: "deploy" }],
+    });
+    expect(discoveryOnly).toContain("1Password SSH agent");
+    expect(discoveryOnly).toContain("- prod (user deploy)");
+  });
 });
 
 describe("reading an scp or rsync command", () => {

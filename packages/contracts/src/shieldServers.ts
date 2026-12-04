@@ -23,6 +23,8 @@ export const SHIELD_SERVERS_EVENT_NAMES = {
   serverRemoved: "shield-servers.server-removed@1",
   projectServersSet: "shield-servers.project-servers-set@1",
   projectOverrideCleared: "shield-servers.project-override-cleared@1",
+  /** Whether unregistered `~/.ssh/config` host aliases and local SSH readiness are shared with agents outside Strict. */
+  sshDiscoveryChanged: "shield-servers.ssh-discovery-changed@1",
   memberInstallRequested: "shield-servers.member-install-requested@1",
   memberInstallStepRecorded: "shield-servers.member-install-step@1",
   /** Names the drain the person chose: stop now, or wait up to some minutes. */
@@ -154,6 +156,28 @@ export const ShieldProjectServersClearedPayload = Schema.Struct({
 });
 export type ShieldProjectServersClearedPayload = typeof ShieldProjectServersClearedPayload.Type;
 
+/** Whether unregistered `~/.ssh/config` host aliases and local SSH readiness are shared with agents outside Strict. */
+export const ShieldSshDiscoveryChangedPayload = Schema.Struct({
+  enabled: Schema.Boolean,
+  principal: ShieldServerPerson,
+});
+export type ShieldSshDiscoveryChangedPayload = typeof ShieldSshDiscoveryChangedPayload.Type;
+
+/** One concrete non-wildcard host alias discovered in `~/.ssh/config` (metadata only, never key material). */
+export const DiscoveredSshHost = Schema.Struct({
+  alias: ShieldServerAlias,
+  user: Schema.optional(ShieldServerUser),
+  hostName: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(253))),
+});
+export type DiscoveredSshHost = typeof DiscoveredSshHost.Type;
+
+/** Detected local SSH authentication readiness on this computer (metadata only). */
+export const SshAuthSummary = Schema.Struct({
+  agent: Schema.Literals(["onepassword", "ssh-agent", "missing"]),
+  localKeys: Schema.Boolean,
+});
+export type SshAuthSummary = typeof SshAuthSummary.Type;
+
 /** How a remote command ended, as the shell that ran it saw it. */
 export const ShieldRemoteCommandStatus = Schema.Literals([
   "ran",
@@ -197,6 +221,14 @@ export const ShieldServersView = Schema.Struct({
     }),
   ),
   sshAgent: Schema.Literals(["available", "missing"]),
+  /** Whether agents outside Strict also see unregistered `~/.ssh/config` aliases and local SSH readiness. */
+  localSshDiscovery: Schema.optional(Schema.Boolean),
+  /** Detailed SSH auth readiness (1Password SSH agent, SSH agent, local public keys). */
+  sshAuth: Schema.optional(SshAuthSummary),
+  /** Concrete unregistered host aliases discovered from `~/.ssh/config` for one-click registration. */
+  discoveredHosts: Schema.optional(
+    Schema.Array(DiscoveredSshHost).check(Schema.isMaxLength(MAX_SHIELD_SERVERS)),
+  ),
 });
 export type ShieldServersView = typeof ShieldServersView.Type;
 
@@ -226,6 +258,10 @@ export const ShieldServersCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("show-server-key"),
     serverId: AggregateId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("set-local-ssh-discovery"),
+    enabled: Schema.Boolean,
   }),
 ]);
 export type ShieldServersCommand = typeof ShieldServersCommand.Type;
@@ -802,6 +838,10 @@ export const decodeShieldProjectServersSetPayload = Schema.decodeUnknownSync(
 );
 export const decodeShieldProjectServersClearedPayload = Schema.decodeUnknownSync(
   ShieldProjectServersClearedPayload,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeShieldSshDiscoveryChangedPayload = Schema.decodeUnknownSync(
+  ShieldSshDiscoveryChangedPayload,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeShieldRemoteCommandRanPayload = Schema.decodeUnknownSync(

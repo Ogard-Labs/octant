@@ -6,7 +6,7 @@ import type {
 } from "./browserDownloadSave";
 import type { BrowserDownloadDestinationReceipt } from "@octant/contracts/browser-download";
 import type { BrowserPageScriptReceipt } from "@octant/contracts/browser-page-script";
-import type { BrowserPageScriptInput } from "./browserAutomationService";
+import type { BrowserPageScriptInput, BrowserAutomationService } from "./browserAutomationService";
 import type { BrowserUploadPermissions } from "./browserUploadPermissions";
 import type { BrowserProfileChoice } from "@octant/contracts/project-browser";
 import { browserAgentAvailability, browserProfileFromChoice } from "@octant/domain";
@@ -21,6 +21,7 @@ import {
   browserPageScriptToolResult,
   browserOperationRefusedInPlan,
   browserPageReach,
+  browserSecretOrigin,
   browserToolAction,
   browserToolResult,
   landHeldDownloads,
@@ -38,6 +39,7 @@ import {
   runBrowserToolSteps,
   runRecordedBrowserCall,
   signInPageRefusal,
+  typeBrowserSecret,
   type BrowserToolAnswer,
   type BrowserToolInput,
   type BrowserToolRecordingOperation,
@@ -72,6 +74,7 @@ import {
   type BrowserFlowToolPort,
 } from "./browserFlows";
 import type { BrowserToolApprovalService } from "./browserToolApprovalService";
+import type { ThreadSecretCaller, ThreadSecretService } from "../threadSecrets/threadSecretService";
 
 export const BROWSER_TOOL_NAME = BROWSER_TOOL_DEFINITION.name;
 
@@ -136,6 +139,8 @@ export interface BrowserAppManagedToolsOptions {
        */
       readonly takesBack?: true;
     }) => Promise<BrowserAutomationSnapshot>;
+    readonly inspectSecretTarget?: BrowserAutomationService["inspectSecretTarget"];
+    readonly typeSecret?: BrowserAutomationService["typeSecret"];
     /**
      * Saves a download the thread's Browser holds into the workspace once
      * `ask` is answered yes; see the service. Absent, `download-save` is refused.
@@ -219,6 +224,15 @@ export interface BrowserAppManagedToolsOptions {
     readonly level: () => ProviderExecutionPolicy | undefined;
     readonly strict: () => boolean;
     readonly run: (input: BrowserPageScriptInput) => Promise<BrowserPageScriptReceipt>;
+  };
+  /**
+   * Thread-secret handle consumer wiring for `octant_browser` `type-secret`.
+   * Lent only to interactive Work turns (never Chat, routines, or terminal grants).
+   */
+  readonly browserSecret?: {
+    readonly service: Pick<ThreadSecretService, "inspectHandle" | "redeem">;
+    readonly caller: ThreadSecretCaller;
+    readonly strict: () => boolean;
   };
   readonly approvals?: Pick<BrowserToolApprovalService, "request"> &
     Partial<
@@ -489,6 +503,13 @@ export function createBrowserAppManagedTools(
       const refusal = signInRefusal(options) ?? signInPageRefusal(snapshot);
       if (refusal !== undefined) return failure(refusal);
     }
+    if (input.operation === "type-secret") {
+      const refusal =
+        options.browserSecret === undefined || options.browser.typeSecret === undefined
+          ? "browser-secret-unavailable"
+          : signInRefusal(options);
+      if (refusal !== undefined) return failure(refusal);
+    }
     const fullAccess = options.fullAccess?.() ?? options.executionPolicy === "full-access";
     const defaultChoice = options.resolveTaskProfile?.();
     let existing = snapshot.context?.state === "active" ? snapshot.context : undefined;
@@ -754,6 +775,77 @@ export function createBrowserAppManagedTools(
             }),
           ),
         snapshotAfter: () => runOne({ operation: "snapshot" }, signal, true),
+      });
+    }
+    if (input.operation === "type-secret") {
+      const browserSecret = options.browserSecret;
+      const typeSecret = options.browser.typeSecret;
+      if (browserSecret === undefined || typeSecret === undefined) {
+        return failure("browser-secret-unavailable");
+      }
+      if (existing === undefined) return failure("browser-navigation-required");
+      const activeContext = existing;
+      const secretOrigin = browserSecretOrigin(activeContext, snapshot.observation?.url);
+      if (secretOrigin === undefined) return failure("browser-navigation-required");
+      const inspectSecretTarget = options.browser.inspectSecretTarget;
+      const approvals = options.approvals;
+      return typeBrowserSecret({
+        secrets: browserSecret.service,
+        caller: browserSecret.caller,
+        handle: input.handle,
+        origin: secretOrigin,
+        requiresApproval: () =>
+          !(options.fullAccess?.() ?? options.executionPolicy === "full-access") ||
+          browserSecret.strict(),
+        ...(inspectSecretTarget === undefined
+          ? {}
+          : {
+              preflight: (secretSignal: AbortSignal) =>
+                inspectSecretTarget({
+                  windowId: options.windowId,
+                  threadId: options.threadId,
+                  contextId: activeContext.contextId,
+                  ...(input.ref === undefined ? {} : { ref: input.ref }),
+                  ...(input.selector === undefined ? {} : { selector: input.selector }),
+                  expectedOrigin: secretOrigin,
+                  ...(input.expectedObservationRevision === undefined
+                    ? {}
+                    : { expectedObservationRevision: input.expectedObservationRevision }),
+                  signal: secretSignal,
+                }),
+            }),
+        ask: (label) => {
+          if (approvals === undefined) return Promise.resolve("denied");
+          return askWhilePageLives(pageHold, signal, (askSignal) =>
+            approvals.request({
+              windowId: options.windowId,
+              threadId: String(options.threadId),
+              authority,
+              origin: secretOrigin,
+              ...(profile === undefined ? {} : { profile }),
+              secretInput: { label },
+              ...(askSignal === undefined ? {} : { signal: askSignal }),
+            }),
+          );
+        },
+        type: (value, secretSignal, admit) =>
+          typeSecret({
+            windowId: options.windowId,
+            threadId: options.threadId,
+            contextId: activeContext.contextId,
+            ...(input.ref === undefined ? {} : { ref: input.ref }),
+            ...(input.selector === undefined ? {} : { selector: input.selector }),
+            value,
+            ...(input.clear === undefined ? {} : { clear: input.clear }),
+            expectedOrigin: secretOrigin,
+            ...(input.expectedObservationRevision === undefined
+              ? {}
+              : { expectedObservationRevision: input.expectedObservationRevision }),
+            takesBack: true,
+            admit,
+            signal: secretSignal,
+          }),
+        ...(signal === undefined ? {} : { signal }),
       });
     }
     if (input.operation === "download-save") {

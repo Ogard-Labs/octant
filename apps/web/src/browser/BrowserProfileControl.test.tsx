@@ -211,6 +211,17 @@ describe("browser profile copy", () => {
     expect(browserApprovalDetail({ extensionCount: 2 })).toBe(
       "Shell and file access stay unchanged",
     );
+    expect(
+      browserApprovalSummary({
+        origin: "https://staging.example.com",
+        secretInput: { label: "Staging password" },
+      }),
+    ).toBe("Let the agent fill “Staging password” on https://staging.example.com once?");
+    expect(
+      browserApprovalDetail({
+        secretInput: { label: "Staging password" },
+      }),
+    ).toMatch(/never sees the value/i);
   });
 
   it("remembers the person's last choice for a Project and falls back to Private", () => {

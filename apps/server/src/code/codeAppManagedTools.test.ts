@@ -4403,7 +4403,9 @@ describe("Code tool families", () => {
     // hour), one more digit.
     // The Browser status, dialog, record-start/stop operations and click/type/
     // select/port/script options added about 305 bytes; their usage is in help.
-    expect(JSON.stringify(families).length).toBeLessThanOrEqual(7_400);
+    // The Browser type-secret operation, handle argument, and login-page
+    // guidance added about 230 bytes; full usage is in help.
+    expect(JSON.stringify(families).length).toBeLessThanOrEqual(7_650);
   });
 
   it.each([

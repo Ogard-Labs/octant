@@ -144,11 +144,8 @@ import { serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { openServerSshAccessFor } from "../shield/serverSshAccess";
 import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import { RuntimeRemoteCommands } from "../shield/runtimeRemoteCommands";
-import {
-  personSshAgentSocket,
-  readRunbookFile,
-  ShieldServerStore,
-} from "../shield/shieldServerStore";
+import { readRunbookFile, ShieldServerStore } from "../shield/shieldServerStore";
+import { discoverLocalSshSetup, resolvePersonSshAgent } from "../shield/sshHostDiscovery";
 import { createGoogleCliCommandCredentials } from "../secretStores/googleCliCommandCredentials";
 import { awsCliEnvironment } from "../secretStores/awsCliEnvironment";
 import { makeSecretStoreBrokerClient } from "../secretStores/secretStoreBrokerClient";
@@ -312,7 +309,7 @@ export function wireHarness(deps: HarnessDependencies) {
         .map((project) => project.name),
   });
   shieldServerStore.load();
-  const sshAgentSocket = () => personSshAgentSocket(process.env.SSH_AUTH_SOCK);
+  const sshAgentSocket = () => resolvePersonSshAgent().socket;
   // The AWS command line's short-lived session, when the person pointed its
   // key pair at a linked secret store; the long-lived pair stays in the broker.
   const secretStoreBroker =
@@ -327,6 +324,7 @@ export function wireHarness(deps: HarnessDependencies) {
     windowAuthorityStore,
     store: shieldServerStore,
     sshAgentAvailable: () => sshAgentSocket() !== undefined,
+    discoverLocalSsh: () => discoverLocalSshSetup(),
     ...(serverSshKeys === undefined ? {} : { sshKeys: serverSshKeys }),
     projectExists: (projectId) => persistence.readProject(projectId as never) !== undefined,
   });
@@ -898,7 +896,11 @@ export function wireHarness(deps: HarnessDependencies) {
   });
   const nativeHarnessObserver = new NativeHarnessTurnObserver({
     windowsShell: () => persistence.readCodeSettings()?.settings.windowsTerminalShell,
-    serverContext: (projectId) => shieldServerStore.context(projectId),
+    serverContext: (projectId, threadId) =>
+      shieldServerStore.context(projectId, {
+        strict: threadId === undefined ? false : resolveThreadStrict(threadId),
+        discovery: discoverLocalSshSetup(),
+      }),
     sessions: nativeHarnessSessions,
     router: nativeHarnessRouter,
     isHarnessProvider: (providerInstanceId) => {

@@ -19,17 +19,21 @@ const secrets = () =>
     runWithSecret: vi.fn(async () => ({ result: { status: "ran" }, isError: false })),
     close: vi.fn(),
   }) satisfies ThreadSecretOperations;
-const call = (input: unknown) => ({
-  name: "octant_credential",
+const call = (input: unknown, name = "octant_credential") => ({
+  name,
   inputJson: typeof input === "string" ? input : JSON.stringify(input),
 });
 
-describe("the credential tool with thread secrets", () => {
-  it("is offered for secrets alone", async () => {
+describe("the credential tools with thread secrets", () => {
+  it("offers standalone octant_request_secret beside octant_credential for secrets alone", async () => {
     const own = secrets();
     const set = createCredentialTool({ secrets: own });
-    expect(set.definitions.map(({ name }) => name)).toEqual(["octant_credential"]);
+    expect(set.definitions.map(({ name }) => name)).toEqual([
+      "octant_request_secret",
+      "octant_credential",
+    ]);
     expect(set.definitions[0]?.description).toContain("Never ask for a secret in chat");
+    expect(set.definitions[0]?.description).toContain("Open it directly");
     expect(await set.execute(call({ operation: "list" }))).toEqual({
       result: { operations: [], savedCommands: [] },
       isError: false,
@@ -51,12 +55,12 @@ describe("the credential tool with thread secrets", () => {
     });
   });
 
-  it("hands each operation its own input and the call's signal", async () => {
+  it("hands each tool its own input and the call's signal", async () => {
     const own = secrets();
     const set = createCredentialTool({ secrets: own });
     const { signal } = new AbortController();
-    const request = { operation: "request-secret", name: "TOKEN" };
-    await set.execute({ ...call(request), signal });
+    const request = { name: "TOKEN", label: "Token", reason: "Test login." };
+    await set.execute({ ...call(request, "octant_request_secret"), signal });
     expect(own.requestSecret).toHaveBeenCalledWith(request, signal);
     const run = { operation: "run-with-secret", command: "x".repeat(1_400), secrets: ["TOKEN"] };
     await set.execute({ ...call(run), signal });
@@ -66,13 +70,10 @@ describe("the credential tool with thread secrets", () => {
   it("refuses input too long to be a request, and text that is not one", async () => {
     const own = secrets();
     const set = createCredentialTool({ secrets: own });
-    for (const input of [
-      { operation: "request-secret", reason: "x".repeat(20_000) },
-      "{",
-      "null",
-      '"request-secret"',
-    ])
-      expect(await set.execute(call(input))).toMatchObject({ isError: true });
+    for (const input of [{ reason: "x".repeat(20_000) }, "{", "null", '"request-secret"'])
+      expect(await set.execute(call(input, "octant_request_secret"))).toMatchObject({
+        isError: true,
+      });
     expect(own.requestSecret).not.toHaveBeenCalled();
   });
 
@@ -86,18 +87,24 @@ describe("the credential tool with thread secrets", () => {
     expect(own.close).toHaveBeenCalledOnce();
   });
 
-  it("tells the agent to ask for a password manager's value instead of running its command line", async () => {
+  it("tells the agent to open octant_request_secret for logins and password manager values", async () => {
     const set = createCredentialTool({ registered, secrets: secrets() });
     const help = await set.execute(call({ operation: "help" }));
+    const hostLines = appToolHostLines(set.definitions);
+    const credentialLine = hostLines.find((line) => line.tool === "octant_credential")?.text ?? "";
+    const secretLine = hostLines.find((line) => line.tool === "octant_request_secret")?.text ?? "";
+    expect(secretLine).toContain("octant_request_secret");
+    expect(secretLine).toMatch(/login/i);
+    expect(secretLine).toMatch(/handing off/i);
     const told = [
-      appToolHostLines(set.definitions)[0]?.text ?? "",
+      credentialLine,
       set.definitions[0]?.description ?? "",
       JSON.stringify(help.result),
     ];
     for (const text of told) {
       expect(text).toMatch(/password manager/);
       expect(text).toContain("op read");
-      expect(text).toContain("request-secret");
+      expect(text).toContain("octant_request_secret");
       expect(text).toContain("run-with-secret");
     }
     // Why, so the agent can say it: only this computer's screen shows that approval.
@@ -114,6 +121,7 @@ describe("the credential tool with thread secrets", () => {
 
   it("does not mention them to a caller without them", async () => {
     const set = createCredentialTool({ registered });
+    expect(set.definitions.map(({ name }) => name)).toEqual(["octant_credential"]);
     expect(JSON.stringify(set.definitions)).not.toMatch(/request-secret|run-with-secret/);
     expect(await set.execute(call({ operation: "request-secret" }))).toMatchObject({
       isError: true,

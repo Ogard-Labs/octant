@@ -16,6 +16,7 @@ import {
 import {
   OCTANT_CREDENTIAL_TOOL,
   OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS,
+  OCTANT_REQUEST_SECRET_TOOL,
 } from "@octant/contracts/credential-request";
 import {
   PAST_THREADS_TOOL_DEFINITION,
@@ -327,6 +328,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         ...mediaTools("work", ALL_MEDIA),
         canvasTool("work", "thread"),
         BROWSER_TOOL_DEFINITION,
+        OCTANT_REQUEST_SECRET_TOOL,
         OCTANT_CREDENTIAL_TOOL,
         threadsToolDefinition(["list", "read", "wait", "send", "acknowledge", "receipts", "help"]),
         sideTaskDefinition(false, false),
@@ -342,6 +344,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         ...mediaTools("code", ALL_MEDIA),
         canvasTool("code", "thread"),
         BROWSER_TOOL_DEFINITION,
+        OCTANT_REQUEST_SECRET_TOOL,
         OCTANT_CREDENTIAL_TOOL,
         terminalDefinition,
         CODE_DEBUG_TOOL_DEFINITION,

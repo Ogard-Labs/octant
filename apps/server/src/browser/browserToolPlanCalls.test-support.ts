@@ -25,6 +25,7 @@ export const BROWSER_CALL_OF_EACH_OPERATION = {
   navigate: { operation: "navigate", url: "https://example.com/next" },
   click: { operation: "click", ref: "e1" },
   type: { operation: "type", ref: "e1", text: "Ada" },
+  "type-secret": { operation: "type-secret", ref: "e1", handle: "handle-1" },
   press: { operation: "press", key: "Enter" },
   select: { operation: "select", ref: "e1", value: "a" },
   drag: { operation: "drag", ref: "e1", toRef: "e2" },

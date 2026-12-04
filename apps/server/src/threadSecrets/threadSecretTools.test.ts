@@ -332,29 +332,37 @@ describe("a command run with a secret", () => {
     expect(await h.run()).toMatchObject({ result: { status: "refused" } });
   });
 
-  it.each([{}, { delivery: "handle" }])(
-    "asks nobody for a handle while nothing here can use one (%o)",
-    async (over) => {
-      const h = setup();
-      const ask = () =>
-        h.operations.requestSecret({
-          operation: "request-secret",
-          name: "TOKEN",
-          label: "Token",
-          kind: "token",
-          reason: "Publish.",
-          ...over,
-        });
-      expect(await ask()).toMatchObject({
-        isError: true,
-        result: { status: "refused", note: expect.stringContaining("delivery file") },
+  it("defaults omitted operation, kind, and delivery to file delivery without requiring a handle consumer", () => {
+    const h = setup();
+    void h.operations.requestSecret({
+      name: "TOKEN",
+      label: "Token",
+      reason: "Test staging login.",
+    });
+    expect(h.service.view("window", THREAD).requests).toMatchObject([
+      { name: "TOKEN", kind: "token", delivery: "file" },
+    ]);
+  });
+
+  it("asks nobody for a handle while nothing here can use one", async () => {
+    const h = setup();
+    const ask = () =>
+      h.operations.requestSecret({
+        name: "TOKEN",
+        label: "Token",
+        kind: "token",
+        reason: "Publish.",
+        delivery: "handle",
       });
-      expect(h.service.view("window", THREAD).requests).toEqual([]);
-      h.service.registerConsumer({ id: "computer", label: "Computer use" });
-      void ask();
-      expect(h.service.view("window", THREAD).requests).toMatchObject([{ delivery: "handle" }]);
-    },
-  );
+    expect(await ask()).toMatchObject({
+      isError: true,
+      result: { status: "refused", note: expect.stringContaining("delivery file") },
+    });
+    expect(h.service.view("window", THREAD).requests).toEqual([]);
+    h.service.registerConsumer({ id: "computer", label: "Computer use" });
+    void ask();
+    expect(h.service.view("window", THREAD).requests).toMatchObject([{ delivery: "handle" }]);
+  });
 
   it("refuses an input that is not the operation's", async () => {
     const h = setup();

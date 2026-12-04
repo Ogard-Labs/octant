@@ -73,14 +73,93 @@ export const CREDENTIAL_TOOL_OPERATIONS = [
   "list",
   "request",
   "run-saved",
-  "request-secret",
   "run-with-secret",
 ] as const;
 export type CredentialToolOperation = (typeof CREDENTIAL_TOOL_OPERATIONS)[number];
 
 /**
+ * Standalone tool that opens Octant's private secret card for a login, token,
+ * API key, PIN, pairing code, or sudo password. Kept separate from
+ * `octant_credential` so models open it directly instead of handing live
+ * testing off or asking for secrets in chat.
+ */
+export const OCTANT_REQUEST_SECRET_TOOL = {
+  name: "octant_request_secret",
+  description: [
+    "Ask the person for a login, token, API key, PIN, pairing code, or sudo password in Octant's private card. Open it directly instead of asking in chat or handing live testing off to the person; never use it for access you already have. Never ask for a secret in chat. If the person pasted a secret in chat, do not use it: open this card instead and tell them to change the pasted one.",
+    "For multi-field logins (such as email and password), pass fields with secret: false on non-secret fields. delivery file (default) returns OCTANT_SECRET_<NAME> variables for octant_credential run-with-secret (and private file paths where this thread's commands run outside a sandbox); delivery handle returns one-use handles for octant_browser type-secret or octant_computer type-secret. Reuse clientRequestId to retry without a second card.",
+    "For a password manager's value (such as op read or op run), ask with octant_request_secret and run the command with octant_credential run-with-secret rather than the manager's command line, whose approval appears only on this computer's screen.",
+    `For sudo, run sudo -n <cmd> first. Only if that needs a password, request kind account-password with delivery file and run sudo -S -p '' <cmd> < "$file" in your own shell. A sandbox lets nothing raise its privileges, so where you get no file, sudo does not work here: say so. It cannot fill in a system dialog: ask the person to type there themselves.`,
+    "If the answer is declined, do not ask again: say what is blocked and stop. Plan refuses.",
+  ].join(" "),
+  inputSchema: {
+    type: "object",
+    properties: {
+      name: {
+        type: "string",
+        pattern: "^[A-Z][A-Z0-9_]{0,63}$",
+        description: "The secret's name, such as APP_LOGIN or DEPLOY_TOKEN.",
+      },
+      label: {
+        type: "string",
+        maxLength: 80,
+        description: "The card's title, such as Staging sign-in.",
+      },
+      kind: {
+        type: "string",
+        enum: ["token", "account-password"],
+        description:
+          "Defaults to token (for logins, tokens, API keys, PINs); use account-password for sudo and similar commands.",
+      },
+      reason: {
+        type: "string",
+        maxLength: 500,
+        description: "Why you need it and what you will test or do, in words the person can judge.",
+      },
+      url: {
+        type: "string",
+        description: "Optional http or https sign-in or setup page shown as a button.",
+      },
+      placeholder: { type: "string", maxLength: 80 },
+      fields: {
+        type: "array",
+        minItems: 1,
+        maxItems: MAX_THREAD_SECRET_FIELDS,
+        description:
+          "Named fields for one card, such as email (secret: false) and password (secret: true). Each becomes NAME_FIELD.",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string", pattern: "^[A-Z][A-Z0-9_]{0,47}$" },
+            label: { type: "string", maxLength: 80 },
+            placeholder: { type: "string", maxLength: 80 },
+            secret: { type: "boolean", description: "false shows the value as it is typed." },
+          },
+          required: ["name", "label"],
+          additionalProperties: false,
+        },
+      },
+      delivery: {
+        type: "string",
+        enum: ["file", "handle"],
+        description:
+          "Defaults to file (for commands via octant_credential run-with-secret or private files outside a sandbox); use handle for octant_browser type-secret or octant_computer type-secret.",
+      },
+      clientRequestId: {
+        type: "string",
+        maxLength: 128,
+        description:
+          "Retry key: the same key returns the same answer without opening a second card.",
+      },
+    },
+    required: ["name", "label", "reason"],
+    additionalProperties: false,
+  },
+} as const;
+
+/**
  * The agent-facing credential tool as a caller without thread secrets sees it:
- * a plugin's own tool, and any turn whose host does not offer `request-secret`.
+ * a plugin's own tool, and any turn whose host does not offer thread secrets.
  * Each operation keeps the authority of the surface behind it: `request` opens
  * a one-use card for a registered integration operation, and `run-saved` asks
  * the person to approve one run of a command they saved in Settings. The host
@@ -106,18 +185,15 @@ export const OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS = {
 } as const;
 
 /**
- * The same tool where the host offers thread secrets. The person answers a
- * private card and chooses how long the secret lasts; the result names a
- * handle, or a file and a variable, and never the value.
+ * The same tool where the host offers thread secrets (beside standalone
+ * `octant_request_secret`). Runs commands with granted secrets as
+ * `OCTANT_SECRET_<NAME>` variables, plus registered operations and saved commands.
  */
 export const OCTANT_CREDENTIAL_TOOL = {
   ...OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS,
   description: [
-    "Use a credential the person holds. You never get its value from this tool, and you cannot approve a request yourself. Never ask for a secret in chat: use request-secret. If the person pasted one in chat, do not use it: ask with request-secret and tell them to change the pasted one.",
-    "request-secret opens Octant's private card for an API key, a token or an account password; the person enters it there. delivery handle (the default) returns a one-use handle only an Octant tool can redeem, and is refused where none can. Ask for delivery file when a command needs the value: it returns the variable OCTANT_SECRET_<NAME>, and a file's path too where this thread's commands run outside a sandbox. Reuse clientRequestId to retry without a second card. If the answer is declined, do not ask again: say what is blocked and stop.",
-    "run-with-secret runs one command with the secrets it names as OCTANT_SECRET_<NAME> variables, under this thread's usual approvals, and returns its output with the values hidden. Use it whenever you were given a variable, and under Strict. Name variables in the command, never a value. Read a file or variable only inside the command that needs it, through standard input where you can; never print, encode, copy or send it anywhere else.",
-    "For a password manager's value, as with op read or op run, ask with request-secret and run the command with run-with-secret rather than the manager's command line, whose approval appears only on this computer's screen.",
-    `For sudo, run sudo -n <cmd> first. Only if that needs a password, request kind account-password with delivery file and run sudo -S -p '' <cmd> < "$file" in your own shell. A sandbox lets nothing raise its privileges, so where you get no file, sudo does not work here: say so. It cannot fill in a system dialog: ask the person to type there themselves.`,
+    "Run commands with credentials the person holds without seeing their values. To ask the person for a login, token, password manager value (op read, op run), or sudo password, open octant_request_secret first.",
+    "run-with-secret runs one command with secrets granted via octant_request_secret as OCTANT_SECRET_<NAME> variables, under this thread's usual approvals, and returns its output with the values hidden. Use it whenever you were given a variable, and under Strict. Name variables in the command, never a value. Read a file or variable only inside the command that needs it, through standard input where you can; never print, encode, copy or send it anywhere else.",
     "request opens a one-use card for one registered integration operation; run-saved asks the person to approve one run of a command they saved in Settings. Call list first: it returns names and descriptions only. This is not a general command runner: use the terminal or shell for ordinary commands. Plan refuses. Call operation help for full usage.",
   ].join(" "),
   inputSchema: {
@@ -125,55 +201,6 @@ export const OCTANT_CREDENTIAL_TOOL = {
     properties: {
       ...OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS.inputSchema.properties,
       operation: { type: "string", enum: CREDENTIAL_TOOL_OPERATIONS as ReadonlyArray<string> },
-      name: {
-        type: "string",
-        pattern: "^[A-Z][A-Z0-9_]{0,63}$",
-        description: "For request-secret: the secret's name, such as DEPLOY_TOKEN.",
-      },
-      label: {
-        type: "string",
-        maxLength: 80,
-        description: "For request-secret: the card's title.",
-      },
-      kind: {
-        type: "string",
-        enum: ["token", "account-password"],
-        description: "For request-secret: account-password is for sudo and similar commands.",
-      },
-      reason: {
-        type: "string",
-        maxLength: 500,
-        description: "For request-secret: why you need it, in words the person can judge.",
-      },
-      url: {
-        type: "string",
-        description: "For request-secret: an http or https page where the person gets the secret.",
-      },
-      placeholder: { type: "string", maxLength: 80 },
-      fields: {
-        type: "array",
-        minItems: 1,
-        maxItems: MAX_THREAD_SECRET_FIELDS,
-        description:
-          "For request-secret: named fields for one card, such as an email and a password. Each becomes its own file and variable, NAME_FIELD.",
-        items: {
-          type: "object",
-          properties: {
-            name: { type: "string", pattern: "^[A-Z][A-Z0-9_]{0,47}$" },
-            label: { type: "string", maxLength: 80 },
-            placeholder: { type: "string", maxLength: 80 },
-            secret: { type: "boolean", description: "false shows the value as it is typed." },
-          },
-          required: ["name", "label"],
-          additionalProperties: false,
-        },
-      },
-      delivery: { type: "string", enum: ["handle", "file"] },
-      clientRequestId: {
-        type: "string",
-        maxLength: 128,
-        description: "For request-secret: a retry key. The same key returns the same answer.",
-      },
       command: {
         type: "string",
         maxLength: MAX_THREAD_SECRET_COMMAND_LENGTH,
