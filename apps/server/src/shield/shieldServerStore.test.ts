@@ -722,6 +722,16 @@ describe("Settings › Servers route", () => {
     // Off by default: no registered servers -> context stays undefined even with local SSH setup.
     expect(store.context(undefined, { strict: false, discovery })).toBeUndefined();
 
+    // Even when a server IS registered, discovery off withholds 1Password / local key readiness
+    // metadata and unregistered hosts, keeping the generic SSH agent wording.
+    store.register({ server: web, principal: "local-window" });
+    const withRegisteredOff = store.context(undefined, { strict: false, discovery });
+    expect(withRegisteredOff).toContain("web1 (user deploy, Operate)");
+    expect(withRegisteredOff).toContain("the person's SSH agent signs in");
+    expect(withRegisteredOff).not.toContain("1Password");
+    expect(withRegisteredOff).not.toContain("local SSH keys");
+    expect(withRegisteredOff).not.toContain("staging");
+
     // Turning on via local-window journals and replays.
     expect(store.setLocalSshDiscovery({ enabled: true, principal: "local-window" })).toEqual({
       kind: "changed",
@@ -733,14 +743,19 @@ describe("Settings › Servers route", () => {
 
     // Non-Strict thread receives unregistered ~/.ssh/config hosts and 1Password readiness.
     const nonStrict = reloaded.context(undefined, { strict: false, discovery });
+    expect(nonStrict).toContain("web1 (user deploy, Operate)");
     expect(nonStrict).toContain("1Password SSH agent");
     expect(nonStrict).toContain("staging (user ops, staging.example.com)");
 
-    // Strict thread never receives unregistered ~/.ssh/config hosts.
-    expect(reloaded.context(undefined, { strict: true, discovery })).toBeUndefined();
+    // Strict thread never receives unregistered ~/.ssh/config hosts or local SSH readiness metadata.
+    const strictWithRegistered = reloaded.context(undefined, { strict: true, discovery });
+    expect(strictWithRegistered).toContain("web1 (user deploy, Operate)");
+    expect(strictWithRegistered).toContain("the person's SSH agent signs in");
+    expect(strictWithRegistered).not.toContain("1Password");
+    expect(strictWithRegistered).not.toContain("local SSH keys");
+    expect(strictWithRegistered).not.toContain("staging");
 
     // Route exposes sshAuth, discoveredHosts (excluding registered aliases), and handles toggle command.
-    reloaded.register({ server: web, principal: "local-window" });
     const windowId = decodeWindowId("00000000-0000-4000-8000-000000000499");
     const capability = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA";
     const windows = new WindowAuthorityStore();

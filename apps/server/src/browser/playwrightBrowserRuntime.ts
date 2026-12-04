@@ -87,6 +87,8 @@ import {
   type BrowserRuntimeObservation,
   type BrowserRuntimePort,
   type BrowserRuntimeAction,
+  type BrowserSecretTargetCheckRequest,
+  type BrowserSecretTargetCheckResult,
   type BrowserSecretTypeRequest,
   type BrowserSecretTypeResult,
   type BrowserTargetInspection,
@@ -1079,6 +1081,19 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   }
 
   /**
+   * Verify that the live page and target field can accept `type-secret` without
+   * typing or spending the secret handle.
+   */
+  async inspectSecretTarget(
+    contextId: BrowserContextId,
+    request: BrowserSecretTargetCheckRequest,
+    signal: AbortSignal,
+  ): Promise<BrowserSecretTargetCheckResult> {
+    const verified = await this.#verifySecretTarget(contextId, request, signal);
+    return verified.status === "ready" ? { status: "ready" } : verified;
+  }
+
+  /**
    * Type a redeemed thread secret into one verified editable field. Never
    * returns screenshots, page text, or the secret value.
    */
@@ -1087,6 +1102,47 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     request: BrowserSecretTypeRequest,
     signal: AbortSignal,
   ): Promise<BrowserSecretTypeResult> {
+    const verified = await this.#verifySecretTarget(contextId, request, signal);
+    if (verified.status !== "ready") return verified;
+    const { page, target } = verified;
+    try {
+      if (request.clear === false) {
+        await target.document.click(target.selector);
+        await moveCaretToEnd(target.document, target.selector, page);
+        await page.keyboard.insertText(request.value);
+      } else {
+        await target.document.fill(target.selector, request.value);
+      }
+    } catch {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Could not type the secret into that field.",
+      };
+    }
+    const url = page.url();
+    const title = await page.title().catch(() => "");
+    return {
+      status: "typed",
+      ...(url === "" || url === "about:blank"
+        ? {}
+        : { url: bounded(redactedBrowserUrl(url), 4096) }),
+      ...(title.trim() === "" ? {} : { title: bounded(title, 1024) }),
+    };
+  }
+
+  async #verifySecretTarget(
+    contextId: BrowserContextId,
+    request: BrowserSecretTargetCheckRequest,
+    signal: AbortSignal,
+  ): Promise<
+    | {
+        readonly status: "ready";
+        readonly page: PlaywrightPagePort;
+        readonly target: { readonly document: PlaywrightDocumentPort; readonly selector: string };
+      }
+    | Extract<BrowserSecretTargetCheckResult, { readonly status: "refused" }>
+  > {
     if (signal.aborted) {
       return {
         status: "refused",
@@ -1097,13 +1153,12 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     const page = await this.#page(contextId, signal);
     const owned = this.#contexts.get(contextId);
     const allowedOrigins = owned?.allowedOrigins ?? [];
-    if (page.url() === "" || !originAllowed(page.url(), allowedOrigins)) {
-      return {
-        status: "refused",
-        reason: "unapproved-page",
-        message: "The current page is outside this Browser's approved origins.",
-      };
-    }
+    const pageRefusal = secretTargetOriginRefusal(
+      page.url(),
+      allowedOrigins,
+      request.expectedOrigin,
+    );
+    if (pageRefusal !== undefined) return pageRefusal;
     try {
       await refuseStaleTarget(page, request.target, request.expected, allowedOrigins);
     } catch (error) {
@@ -1145,30 +1200,21 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
         message: "The target is not an editable text or credential field.",
       };
     }
-    try {
-      if (request.clear === false) {
-        await target.document.click(target.selector);
-        await moveCaretToEnd(target.document, target.selector, page);
-        await page.keyboard.insertText(request.value);
-      } else {
-        await target.document.fill(target.selector, request.value);
-      }
-    } catch {
+    if (signal.aborted) {
       return {
         status: "refused",
         reason: "unavailable",
-        message: "Could not type the secret into that field.",
+        message: "Typing the secret was cancelled.",
       };
     }
-    const url = page.url();
-    const title = await page.title().catch(() => "");
-    return {
-      status: "typed",
-      ...(url === "" || url === "about:blank"
-        ? {}
-        : { url: bounded(redactedBrowserUrl(url), 4096) }),
-      ...(title.trim() === "" ? {} : { title: bounded(title, 1024) }),
-    };
+    // Re-check origin after async DOM probes so an in-flight redirect cannot swap the site.
+    const postProbeRefusal = secretTargetOriginRefusal(
+      page.url(),
+      allowedOrigins,
+      request.expectedOrigin,
+    );
+    if (postProbeRefusal !== undefined) return postProbeRefusal;
+    return { status: "ready", page, target };
   }
 
   /** The held file for a download the agent asked to save, if this context still holds it. */
@@ -2640,6 +2686,37 @@ async function measureEmulation(
   } catch {
     return undefined;
   }
+}
+
+function exactHttpOrigin(value: string): string | undefined {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function secretTargetOriginRefusal(
+  pageUrl: string,
+  allowedOrigins: ReadonlyArray<string>,
+  expectedOrigin: string | undefined,
+): Extract<BrowserSecretTargetCheckResult, { readonly status: "refused" }> | undefined {
+  if (pageUrl === "" || !originAllowed(pageUrl, allowedOrigins)) {
+    return {
+      status: "refused",
+      reason: "unapproved-page",
+      message: "The current page is outside this Browser's approved origins.",
+    };
+  }
+  if (expectedOrigin !== undefined && exactHttpOrigin(pageUrl) !== expectedOrigin) {
+    return {
+      status: "refused",
+      reason: "unapproved-page",
+      message: "The page moved to another site before typing the secret.",
+    };
+  }
+  return undefined;
 }
 
 async function editableSecretTarget(

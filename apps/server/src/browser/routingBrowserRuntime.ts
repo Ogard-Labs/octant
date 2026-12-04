@@ -154,6 +154,21 @@ export class RoutingBrowserRuntime implements BrowserRuntimePort {
     return this.#owned(args[0]).act(...args);
   }
 
+  inspectSecretTarget: NonNullable<BrowserRuntimePort["inspectSecretTarget"]> = async (...args) => {
+    const backend = this.#owned(args[0]);
+    if (backend.typeSecret === undefined) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Typing a thread secret is unavailable in this Browser runtime.",
+      };
+    }
+    if (backend.inspectSecretTarget === undefined) {
+      return { status: "ready" };
+    }
+    return backend.inspectSecretTarget(...args);
+  };
+
   typeSecret: NonNullable<BrowserRuntimePort["typeSecret"]> = async (...args) => {
     const backend = this.#owned(args[0]);
     if (backend.typeSecret === undefined) {

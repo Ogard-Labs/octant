@@ -4766,25 +4766,56 @@ describe("Browser session recording", () => {
     await f.service.close();
   });
 
-  it("preserves the runtime receiver when typing a thread secret into a class-backed runtime", async () => {
+  it("preserves the runtime receiver when inspecting or typing a thread secret and rechecks admission at queued dispatch", async () => {
     class StatefulSecretRuntime {
-      readonly #typed: Array<{ readonly target: string; readonly value: string }> = [];
+      readonly #inspected: Array<{ readonly target: string; readonly expectedOrigin?: string }> =
+        [];
+      readonly #typed: Array<{
+        readonly target: string;
+        readonly value: string;
+        readonly expectedOrigin?: string;
+      }> = [];
       readonly available = async () => true;
       readonly createContext = async () => undefined;
       readonly inspectTarget = async () => ({ sensitive: true });
       readonly act = async () => ({ url: "https://example.com/login", title: "Sign in" });
       readonly closeContext = async () => undefined;
       readonly closeAll = async () => undefined;
+      async inspectSecretTarget(
+        _contextId: unknown,
+        request: { readonly target: string; readonly expectedOrigin?: string },
+      ) {
+        this.#inspected.push({
+          target: request.target,
+          ...(request.expectedOrigin === undefined
+            ? {}
+            : { expectedOrigin: request.expectedOrigin }),
+        });
+        return { status: "ready" as const };
+      }
       async typeSecret(
         _contextId: unknown,
-        request: { readonly target: string; readonly value: string },
+        request: {
+          readonly target: string;
+          readonly value: string;
+          readonly expectedOrigin?: string;
+        },
       ) {
-        this.#typed.push({ target: request.target, value: request.value });
+        this.#typed.push({
+          target: request.target,
+          value: request.value,
+          ...(request.expectedOrigin === undefined
+            ? {}
+            : { expectedOrigin: request.expectedOrigin }),
+        });
         return {
           status: "typed" as const,
           url: "https://example.com/login",
           title: "Sign in",
         };
+      }
+      inspected() {
+        return this.#inspected;
       }
       typed() {
         return this.#typed;
@@ -4810,19 +4841,50 @@ describe("Browser session recording", () => {
     });
     expect(created.context?.state).toBe("active");
 
+    const preflight = await service.inspectSecretTarget({
+      windowId,
+      threadId: threadOne,
+      contextId: contextOne,
+      selector: "#password",
+      expectedOrigin: "https://example.com",
+    });
+    expect(preflight).toEqual({ status: "ready" });
+    expect(runtime.inspected()).toEqual([
+      { target: "#password", expectedOrigin: "https://example.com" },
+    ]);
+
+    const deniedAtDispatch = await service.typeSecret({
+      windowId,
+      threadId: threadOne,
+      contextId: contextOne,
+      selector: "#password",
+      expectedOrigin: "https://example.com",
+      value: "top-secret",
+      admit: () => false,
+    });
+    expect(deniedAtDispatch).toMatchObject({
+      status: "refused",
+      reason: "approval-required",
+    });
+    expect(runtime.typed()).toEqual([]);
+
     const result = await service.typeSecret({
       windowId,
       threadId: threadOne,
       contextId: contextOne,
       selector: "#password",
+      expectedOrigin: "https://example.com",
       value: "top-secret",
+      admit: () => true,
     });
     expect(result).toEqual({
       status: "typed",
       url: "https://example.com/login",
       title: "Sign in",
     });
-    expect(runtime.typed()).toEqual([{ target: "#password", value: "top-secret" }]);
+    expect(runtime.typed()).toEqual([
+      { target: "#password", value: "top-secret", expectedOrigin: "https://example.com" },
+    ]);
     await service.close();
   });
 });

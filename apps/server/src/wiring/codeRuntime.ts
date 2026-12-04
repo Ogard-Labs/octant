@@ -2075,6 +2075,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             browserAutomationService.inspectThread(windowId, threadId),
           create: (input) => browserAutomationService.create(input),
           act: (input) => browserAutomationService.act(input),
+          inspectSecretTarget: (input) => browserAutomationService.inspectSecretTarget(input),
           typeSecret: (input) => browserAutomationService.typeSecret(input),
           saveDownload: (input) => browserAutomationService.saveDownload(input),
           releaseThread: (windowId, threadId, endedBy, actor) =>

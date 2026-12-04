@@ -3711,4 +3711,168 @@ describe("enhanced browser control capabilities", () => {
       result: { error: "invalid-browser-input" },
     });
   });
+
+  it("preflights the target before asking or spending a secret handle and rechecks approval after async redemption", async () => {
+    let strict = false;
+    let spent = false;
+    const done = vi.fn();
+    let toggleStrictDuringRedeem = false;
+    const inspectHandle = vi.fn(({ handle }: { readonly handle: string }) =>
+      spent || handle !== "h-pass"
+        ? ({ status: "refused", failure: "expired" } as const)
+        : ({ status: "available", label: "Staging password" } as const),
+    );
+    const redeem = vi.fn(async ({ handle }: { readonly handle: string }) => {
+      if (spent || handle !== "h-pass") {
+        return { status: "refused", failure: "expired" } as const;
+      }
+      spent = true;
+      await Promise.resolve();
+      if (toggleStrictDuringRedeem) strict = true;
+      return { status: "redeemed", label: "Staging password", value: "s3cr3t", done } as const;
+    });
+    let preflightResult:
+      | { readonly status: "ready" }
+      | { readonly status: "refused"; readonly reason: "not-editable"; readonly message: string } =
+      {
+        status: "refused",
+        reason: "not-editable",
+        message: "The target is not an editable text or credential field.",
+      };
+    const inspectSecretTarget = vi.fn(async () => preflightResult);
+    const typeSecret = vi.fn(async () => ({
+      status: "typed" as const,
+      url: "https://staging.example.com/login",
+      title: "Sign in",
+    }));
+    const request = vi.fn(async () => "approved" as const);
+    const activeContext = {
+      contextId: "50000000-0000-4000-8000-000000000110" as never,
+      threadId,
+      actionId: "60000000-0000-4000-8000-000000000110" as never,
+      correlationId: "70000000-0000-4000-8000-000000000110" as never,
+      authority,
+      policy: {
+        profile: { kind: "private" as const },
+        profileMode: "isolated" as const,
+        allowedOrigins: ["*"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 4,
+        sessionTimeoutMs: 60_000,
+      },
+      presentation: "native-live" as const,
+      state: "active" as const,
+      createdAt: "2026-09-09T10:00:00.000Z" as never,
+    };
+    const tools = createBrowserAppManagedTools({
+      windowId,
+      threadId,
+      mode: "work",
+      modelId: "model-1" as never,
+      resolveModelId: () => "model-1" as never,
+      modelBindings: new Map([
+        [String(activeContext.contextId), { modelId: "model-1" as never, authority }],
+      ]),
+      executionPolicy: "full-access",
+      fullAccess: () => true,
+      resolveAuthority: () => authority,
+      approvals: { request },
+      browser: {
+        inspectThread: () =>
+          snapshot({
+            status: "running",
+            context: activeContext,
+            observation: {
+              revision: 2,
+              url: "https://staging.example.com/login",
+              title: "Sign in",
+            } as never,
+          }),
+        create: vi.fn(),
+        act: vi.fn(),
+        inspectSecretTarget,
+        typeSecret,
+        releaseThread: vi.fn(),
+      },
+      browserSecret: {
+        service: { inspectHandle, redeem },
+        caller: {
+          windowId: String(windowId),
+          threadId: String(threadId),
+          turnId: "turn-1",
+          authority: () => ({ mode: "work", strict, commandsConfined: false }),
+          signal: new AbortController().signal,
+        },
+        strict: () => strict,
+      },
+      uuid: () => crypto.randomUUID(),
+    });
+
+    // 1. Failing preflight refuses before prompting or redeeming, keeping the handle unspent.
+    const badTarget = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({
+        operation: "type-secret",
+        selector: "#submit",
+        handle: "h-pass",
+      }),
+    });
+    expect(badTarget).toMatchObject({
+      isError: true,
+      result: { error: "browser-secret-not-editable" },
+    });
+    expect(inspectSecretTarget).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selector: "#submit",
+        expectedOrigin: "https://staging.example.com",
+      }),
+    );
+    expect(request).not.toHaveBeenCalled();
+    expect(redeem).not.toHaveBeenCalled();
+    expect(typeSecret).not.toHaveBeenCalled();
+    expect(spent).toBe(false);
+
+    // 2. Enabling Strict while redeem() awaits refuses without typing and wipes the secret.
+    preflightResult = { status: "ready" };
+    toggleStrictDuringRedeem = true;
+    const strictChanged = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({
+        operation: "type-secret",
+        selector: "#password",
+        handle: "h-pass",
+      }),
+    });
+    expect(strictChanged).toMatchObject({
+      isError: true,
+      result: { error: "browser-secret-approval-required" },
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(typeSecret).not.toHaveBeenCalled();
+    expect(done).toHaveBeenCalledOnce();
+
+    // 3. Normal fill carries expectedOrigin for the Private page and an admit check.
+    spent = false;
+    strict = false;
+    toggleStrictDuringRedeem = false;
+    const typed = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({
+        operation: "type-secret",
+        selector: "#password",
+        handle: "h-pass",
+      }),
+    });
+    expect(typed).toMatchObject({
+      isError: false,
+      result: { status: "typed", origin: "https://staging.example.com" },
+    });
+    expect(typeSecret).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selector: "#password",
+        expectedOrigin: "https://staging.example.com",
+        admit: expect.any(Function),
+      }),
+    );
+  });
 });

@@ -1099,6 +1099,79 @@ describe("BrowserRuntimeBroker profiles", () => {
       await broker.close();
     }
   });
+
+  it("authenticates and validates inspect-secret-target and expectedOrigin on type-secret", async () => {
+    const inspectSecretTarget = vi.fn(async () => ({ status: "ready" as const }));
+    const typeSecret = vi.fn(async () => ({
+      status: "typed" as const,
+      url: "https://example.com/login",
+      title: "Sign in",
+    }));
+    const surface = { ...host(), inspectSecretTarget, typeSecret };
+    const broker = await startBrowserRuntimeBroker(surface as never);
+    try {
+      const inspected = await broker.fetchForTest(
+        request(
+          broker.url,
+          broker.token,
+          {
+            contextId,
+            request: { target: "#password", expectedOrigin: "https://example.com" },
+          },
+          "v1/contexts/inspect-secret-target",
+        ),
+      );
+      expect(inspected.status).toBe(200);
+      expect(await inspected.json()).toEqual({ status: "ready" });
+      expect(inspectSecretTarget).toHaveBeenCalledWith(contextId, {
+        target: "#password",
+        expectedOrigin: "https://example.com",
+      });
+
+      const badOrigin = await broker.fetchForTest(
+        request(
+          broker.url,
+          broker.token,
+          {
+            contextId,
+            request: { target: "#password", value: "s3cr3t", expectedOrigin: "*" },
+          },
+          "v1/contexts/type-secret",
+        ),
+      );
+      expect(badOrigin.status).toBe(400);
+      expect(typeSecret).not.toHaveBeenCalled();
+
+      const typed = await broker.fetchForTest(
+        request(
+          broker.url,
+          broker.token,
+          {
+            contextId,
+            request: {
+              target: "#password",
+              value: "s3cr3t",
+              expectedOrigin: "https://example.com",
+            },
+          },
+          "v1/contexts/type-secret",
+        ),
+      );
+      expect(typed.status).toBe(200);
+      expect(await typed.json()).toEqual({
+        status: "typed",
+        url: "https://example.com/login",
+        title: "Sign in",
+      });
+      expect(typeSecret).toHaveBeenCalledWith(contextId, {
+        target: "#password",
+        value: "s3cr3t",
+        expectedOrigin: "https://example.com",
+      });
+    } finally {
+      await broker.close();
+    }
+  });
 });
 
 it("keeps background owner configuration behind native broker authentication and strict local requests", async () => {

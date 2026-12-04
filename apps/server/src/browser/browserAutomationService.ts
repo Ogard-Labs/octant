@@ -1429,28 +1429,21 @@ export class BrowserAutomationService {
   }
 
   /**
-   * Type a redeemed thread secret into one verified editable field on this
-   * thread's active page. Never journals the value, records a step, captures a
-   * screenshot, or returns page text.
+   * Non-consuming preflight for `type-secret`: validates context state,
+   * authority, observation revision, approved origin, ref freshness, and
+   * editable target without typing or spending the secret handle.
    */
-  async typeSecret(input: {
+  async inspectSecretTarget(input: {
     readonly windowId: WindowId;
     readonly threadId: BrowserThreadId;
     readonly contextId: BrowserContextId;
     readonly ref?: string;
     readonly selector?: string;
-    readonly value: string;
-    readonly clear?: boolean;
+    readonly expectedOrigin?: string;
     readonly expectedObservationRevision?: number;
-    readonly takesBack?: true;
     readonly signal?: AbortSignal;
   }): Promise<
-    | {
-        readonly status: "typed";
-        readonly url?: string;
-        readonly title?: string;
-        readonly observationRevision?: number;
-      }
+    | { readonly status: "ready" }
     | {
         readonly status: "refused";
         readonly reason:
@@ -1494,122 +1487,105 @@ export class BrowserAutomationService {
       };
     }
     const credentialEpoch = owned.credentialEpoch;
+    return this.#queueAction(owned, async () => {
+      const prepared = await this.#prepareSecretTarget(owned, credentialEpoch, input, false);
+      if (prepared.status !== "ready") return prepared;
+      if (this.#runtime.inspectSecretTarget === undefined) {
+        return { status: "ready" as const };
+      }
+      return this.#runtime.inspectSecretTarget(
+        owned.record.contextId,
+        {
+          target: prepared.target,
+          ...(prepared.expected === undefined ? {} : { expected: prepared.expected }),
+          ...(input.expectedOrigin === undefined ? {} : { expectedOrigin: input.expectedOrigin }),
+        },
+        prepared.combinedSignal,
+      );
+    });
+  }
+
+  /**
+   * Type a redeemed thread secret into one verified editable field on this
+   * thread's active page. Never journals the value, records a step, captures a
+   * screenshot, or returns page text.
+   */
+  async typeSecret(input: {
+    readonly windowId: WindowId;
+    readonly threadId: BrowserThreadId;
+    readonly contextId: BrowserContextId;
+    readonly ref?: string;
+    readonly selector?: string;
+    readonly value: string;
+    readonly clear?: boolean;
+    readonly expectedOrigin?: string;
+    readonly expectedObservationRevision?: number;
+    readonly takesBack?: true;
+    readonly admit?: () => boolean;
+    readonly signal?: AbortSignal;
+  }): Promise<
+    | {
+        readonly status: "typed";
+        readonly url?: string;
+        readonly title?: string;
+        readonly observationRevision?: number;
+      }
+    | {
+        readonly status: "refused";
+        readonly reason:
+          | "unauthorized"
+          | "unavailable"
+          | "stale-target"
+          | "not-editable"
+          | "not-found"
+          | "unapproved-page"
+          | "approval-required"
+          | "cancelled";
+        readonly message: string;
+      }
+  > {
+    if (input.signal?.aborted) {
+      return {
+        status: "refused",
+        reason: "cancelled",
+        message: "Typing the secret was cancelled.",
+      };
+    }
+    const owned = this.#contexts.get(input.contextId);
+    if (owned === undefined) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Browser context is stale or unknown.",
+      };
+    }
+    if (owned.windowId !== input.windowId || String(owned.threadId) !== String(input.threadId)) {
+      return {
+        status: "refused",
+        reason: "unauthorized",
+        message: "Browser context is not owned by this thread.",
+      };
+    }
+    if (this.#runtime.typeSecret === undefined) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "Typing a thread secret is unavailable in this Browser runtime.",
+      };
+    }
+    const credentialEpoch = owned.credentialEpoch;
     owned.agentActions += 1;
     try {
       return await this.#queueAction(owned, async () => {
-        if (input.signal?.aborted) {
+        const prepared = await this.#prepareSecretTarget(owned, credentialEpoch, input, true);
+        if (prepared.status !== "ready") return prepared;
+        if (input.admit !== undefined && !input.admit()) {
           return {
             status: "refused" as const,
-            reason: "cancelled" as const,
-            message: "Typing the secret was cancelled.",
+            reason: "approval-required" as const,
+            message: "Approval rules changed before typing the secret.",
           };
         }
-        if (!this.#flowRunAllows(owned.threadId, undefined, true)) {
-          return {
-            status: "refused" as const,
-            reason: "unavailable" as const,
-            message: "A reviewed flow owns this task's Browser, or its authority changed.",
-          };
-        }
-        if (owned.credentialFill !== undefined || credentialEpoch !== owned.credentialEpoch) {
-          return {
-            status: "refused" as const,
-            reason: "unavailable" as const,
-            message: "The login fill holds Browser actions and observations.",
-          };
-        }
-        if (owned.abort.signal.aborted || owned.record.state !== "active") {
-          return {
-            status: "refused" as const,
-            reason: "unavailable" as const,
-            message: "The browser context is no longer active.",
-          };
-        }
-        if (input.takesBack === true && owned.waitingForPerson === "take-over") {
-          this.#takeBack(owned);
-        }
-        if (owned.waitingForPerson !== undefined) {
-          return {
-            status: "refused" as const,
-            reason: "unavailable" as const,
-            message: "The page is waiting for the person, so this call did not run.",
-          };
-        }
-        const granted = this.#authority.resolve(owned.threadId, modeOf(owned.action.authority));
-        if (
-          !this.#authority.canAccessWindow(
-            owned.windowId,
-            owned.threadId,
-            modeOf(owned.action.authority),
-          ) ||
-          granted === undefined ||
-          authorizeToolAction(owned.action, granted).kind !== "allowed"
-        ) {
-          owned.abort.abort();
-          await this.#destroy(owned, "authority-revoked", "interrupted");
-          return {
-            status: "refused" as const,
-            reason: "unauthorized" as const,
-            message: "Browser action authority is no longer active.",
-          };
-        }
-        if (this.#expired(owned)) {
-          await this.#expireContext(owned);
-          return {
-            status: "refused" as const,
-            reason: "unavailable" as const,
-            message: "The browser context expired.",
-          };
-        }
-        if (
-          input.expectedObservationRevision !== undefined &&
-          input.expectedObservationRevision !== owned.observation?.revision
-        ) {
-          return {
-            status: "refused" as const,
-            reason: "stale-target" as const,
-            message: `The page changed since revision ${String(input.expectedObservationRevision)}; read it again before acting.`,
-          };
-        }
-        if (owned.personInputs > owned.snapshotPersonInputs) {
-          return {
-            status: "refused" as const,
-            reason: "stale-target" as const,
-            message: personUsedPageFailure.message,
-          };
-        }
-        let target: string;
-        let expected:
-          | { readonly role: string; readonly name: string; readonly url: string }
-          | undefined;
-        if (input.ref !== undefined) {
-          const entry = owned.refs?.byRef.get(input.ref);
-          if (entry === undefined) {
-            return {
-              status: "refused" as const,
-              reason: "stale-target" as const,
-              message: staleRefFailure.message,
-            };
-          }
-          target = entry.selector;
-          expected = {
-            role: entry.role,
-            name: entry.name,
-            url: owned.refs?.url ?? "about:blank",
-          };
-        } else if (input.selector !== undefined) {
-          target = input.selector;
-        } else {
-          return {
-            status: "refused" as const,
-            reason: "not-found" as const,
-            message: "type-secret requires a ref or selector.",
-          };
-        }
-        const combinedSignal =
-          input.signal === undefined
-            ? owned.abort.signal
-            : AbortSignal.any([owned.abort.signal, input.signal]);
         if (this.#runtime.typeSecret === undefined) {
           return {
             status: "refused" as const,
@@ -1620,12 +1596,13 @@ export class BrowserAutomationService {
         const result = await this.#runtime.typeSecret(
           owned.record.contextId,
           {
-            target,
+            target: prepared.target,
             value: input.value,
             ...(input.clear === undefined ? {} : { clear: input.clear }),
-            ...(expected === undefined ? {} : { expected }),
+            ...(prepared.expected === undefined ? {} : { expected: prepared.expected }),
+            ...(input.expectedOrigin === undefined ? {} : { expectedOrigin: input.expectedOrigin }),
           },
-          combinedSignal,
+          prepared.combinedSignal,
         );
         if (result.status !== "typed") return result;
         owned.lastActivityAt = this.#now();
@@ -1643,6 +1620,169 @@ export class BrowserAutomationService {
       owned.agentActions -= 1;
       owned.agentActedAt = this.#now();
     }
+  }
+
+  async #prepareSecretTarget(
+    owned: OwnedContext,
+    credentialEpoch: number,
+    input: {
+      readonly ref?: string;
+      readonly selector?: string;
+      readonly expectedOrigin?: string;
+      readonly expectedObservationRevision?: number;
+      readonly takesBack?: true;
+      readonly signal?: AbortSignal;
+    },
+    allowTakeBack: boolean,
+  ): Promise<
+    | {
+        readonly status: "ready";
+        readonly target: string;
+        readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
+        readonly combinedSignal: AbortSignal;
+      }
+    | {
+        readonly status: "refused";
+        readonly reason:
+          | "unauthorized"
+          | "unavailable"
+          | "stale-target"
+          | "not-found"
+          | "unapproved-page"
+          | "cancelled";
+        readonly message: string;
+      }
+  > {
+    if (input.signal?.aborted) {
+      return {
+        status: "refused",
+        reason: "cancelled",
+        message: "Typing the secret was cancelled.",
+      };
+    }
+    if (!this.#flowRunAllows(owned.threadId, undefined, true)) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "A reviewed flow owns this task's Browser, or its authority changed.",
+      };
+    }
+    if (owned.credentialFill !== undefined || credentialEpoch !== owned.credentialEpoch) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "The login fill holds Browser actions and observations.",
+      };
+    }
+    if (owned.abort.signal.aborted || owned.record.state !== "active") {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "The browser context is no longer active.",
+      };
+    }
+    if (allowTakeBack && input.takesBack === true && owned.waitingForPerson === "take-over") {
+      this.#takeBack(owned);
+    }
+    if (owned.waitingForPerson !== undefined) {
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "The page is waiting for the person, so this call did not run.",
+      };
+    }
+    const granted = this.#authority.resolve(owned.threadId, modeOf(owned.action.authority));
+    if (
+      !this.#authority.canAccessWindow(
+        owned.windowId,
+        owned.threadId,
+        modeOf(owned.action.authority),
+      ) ||
+      granted === undefined ||
+      authorizeToolAction(owned.action, granted).kind !== "allowed"
+    ) {
+      owned.abort.abort();
+      await this.#destroy(owned, "authority-revoked", "interrupted");
+      return {
+        status: "refused",
+        reason: "unauthorized",
+        message: "Browser action authority is no longer active.",
+      };
+    }
+    if (this.#expired(owned)) {
+      await this.#expireContext(owned);
+      return {
+        status: "refused",
+        reason: "unavailable",
+        message: "The browser context expired.",
+      };
+    }
+    if (
+      input.expectedObservationRevision !== undefined &&
+      input.expectedObservationRevision !== owned.observation?.revision
+    ) {
+      return {
+        status: "refused",
+        reason: "stale-target",
+        message: `The page changed since revision ${String(input.expectedObservationRevision)}; read it again before acting.`,
+      };
+    }
+    if (owned.personInputs > owned.snapshotPersonInputs) {
+      return {
+        status: "refused",
+        reason: "stale-target",
+        message: personUsedPageFailure.message,
+      };
+    }
+    if (
+      input.expectedOrigin !== undefined &&
+      owned.observation?.url !== undefined &&
+      originOfUrl(owned.observation.url) !== input.expectedOrigin
+    ) {
+      return {
+        status: "refused",
+        reason: "unapproved-page",
+        message: "The page moved to another site before typing the secret.",
+      };
+    }
+    let target: string;
+    let expected:
+      | { readonly role: string; readonly name: string; readonly url: string }
+      | undefined;
+    if (input.ref !== undefined) {
+      const entry = owned.refs?.byRef.get(input.ref);
+      if (entry === undefined) {
+        return {
+          status: "refused",
+          reason: "stale-target",
+          message: staleRefFailure.message,
+        };
+      }
+      target = entry.selector;
+      expected = {
+        role: entry.role,
+        name: entry.name,
+        url: owned.refs?.url ?? "about:blank",
+      };
+    } else if (input.selector !== undefined) {
+      target = input.selector;
+    } else {
+      return {
+        status: "refused",
+        reason: "not-found",
+        message: "type-secret requires a ref or selector.",
+      };
+    }
+    const combinedSignal =
+      input.signal === undefined
+        ? owned.abort.signal
+        : AbortSignal.any([owned.abort.signal, input.signal]);
+    return {
+      status: "ready",
+      target,
+      ...(expected === undefined ? {} : { expected }),
+      combinedSignal,
+    };
   }
 
   /**

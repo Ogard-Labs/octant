@@ -21,6 +21,7 @@ import {
   browserPageScriptToolResult,
   browserOperationRefusedInPlan,
   browserPageReach,
+  browserSecretOrigin,
   browserToolAction,
   browserToolResult,
   landHeldDownloads,
@@ -138,6 +139,7 @@ export interface BrowserAppManagedToolsOptions {
        */
       readonly takesBack?: true;
     }) => Promise<BrowserAutomationSnapshot>;
+    readonly inspectSecretTarget?: BrowserAutomationService["inspectSecretTarget"];
     readonly typeSecret?: BrowserAutomationService["typeSecret"];
     /**
      * Saves a download the thread's Browser holds into the workspace once
@@ -783,15 +785,35 @@ export function createBrowserAppManagedTools(
       }
       if (existing === undefined) return failure("browser-navigation-required");
       const activeContext = existing;
+      const secretOrigin = browserSecretOrigin(activeContext, snapshot.observation?.url);
+      if (secretOrigin === undefined) return failure("browser-navigation-required");
+      const inspectSecretTarget = options.browser.inspectSecretTarget;
       const approvals = options.approvals;
       return typeBrowserSecret({
         secrets: browserSecret.service,
         caller: browserSecret.caller,
         handle: input.handle,
-        origin,
+        origin: secretOrigin,
         requiresApproval: () =>
           !(options.fullAccess?.() ?? options.executionPolicy === "full-access") ||
           browserSecret.strict(),
+        ...(inspectSecretTarget === undefined
+          ? {}
+          : {
+              preflight: (secretSignal: AbortSignal) =>
+                inspectSecretTarget({
+                  windowId: options.windowId,
+                  threadId: options.threadId,
+                  contextId: activeContext.contextId,
+                  ...(input.ref === undefined ? {} : { ref: input.ref }),
+                  ...(input.selector === undefined ? {} : { selector: input.selector }),
+                  expectedOrigin: secretOrigin,
+                  ...(input.expectedObservationRevision === undefined
+                    ? {}
+                    : { expectedObservationRevision: input.expectedObservationRevision }),
+                  signal: secretSignal,
+                }),
+            }),
         ask: (label) => {
           if (approvals === undefined) return Promise.resolve("denied");
           return askWhilePageLives(pageHold, signal, (askSignal) =>
@@ -799,14 +821,14 @@ export function createBrowserAppManagedTools(
               windowId: options.windowId,
               threadId: String(options.threadId),
               authority,
-              origin,
+              origin: secretOrigin,
               ...(profile === undefined ? {} : { profile }),
               secretInput: { label },
               ...(askSignal === undefined ? {} : { signal: askSignal }),
             }),
           );
         },
-        type: (value, secretSignal) =>
+        type: (value, secretSignal, admit) =>
           typeSecret({
             windowId: options.windowId,
             threadId: options.threadId,
@@ -815,10 +837,12 @@ export function createBrowserAppManagedTools(
             ...(input.selector === undefined ? {} : { selector: input.selector }),
             value,
             ...(input.clear === undefined ? {} : { clear: input.clear }),
+            expectedOrigin: secretOrigin,
             ...(input.expectedObservationRevision === undefined
               ? {}
               : { expectedObservationRevision: input.expectedObservationRevision }),
             takesBack: true,
+            admit,
             signal: secretSignal,
           }),
         ...(signal === undefined ? {} : { signal }),

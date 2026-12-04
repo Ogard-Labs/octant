@@ -1429,9 +1429,10 @@ const BROWSER_SECRET_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
 
 /**
  * Shared `octant_browser` `type-secret` flow for Work and Code: inspect the
- * one-use handle without spending it, ask once per fill below Full access or
- * under Strict, then redeem and type into the verified editable field. Never
- * returns screenshots, page text, or the secret value.
+ * one-use handle without spending it, preflight the target without typing,
+ * ask once per fill below Full access or under Strict, then redeem, recheck
+ * approval rules, and type into the verified editable field. Never returns
+ * screenshots, page text, or the secret value.
  */
 export async function typeBrowserSecret(input: {
   readonly secrets: Pick<ThreadSecretService, "inspectHandle" | "redeem">;
@@ -1439,10 +1440,19 @@ export async function typeBrowserSecret(input: {
   readonly handle: string;
   readonly origin: string;
   readonly requiresApproval: () => boolean;
+  readonly preflight?: (signal: AbortSignal) => Promise<
+    | { readonly status: "ready" }
+    | {
+        readonly status: "refused";
+        readonly reason: string;
+        readonly message: string;
+      }
+  >;
   readonly ask: (label: string) => Promise<"approved" | "denied" | "cancelled" | "expired">;
   readonly type: (
     value: string,
     signal: AbortSignal,
+    admit: () => boolean,
   ) => Promise<
     | {
         readonly status: "typed";
@@ -1479,8 +1489,23 @@ export async function typeBrowserSecret(input: {
       isError: true,
     };
   }
-  const askedApproval = input.requiresApproval();
-  if (askedApproval) {
+  if (input.preflight !== undefined) {
+    const checked = await input.preflight(secretSignal);
+    if (checked.status === "refused") {
+      return {
+        result: {
+          error: `browser-secret-${checked.reason}`,
+          message: checked.message,
+        },
+        isError: true,
+      };
+    }
+    if (secretSignal.aborted) {
+      return { result: { error: "tool-interrupted" }, isError: true };
+    }
+  }
+  let approvedForFill = false;
+  if (input.requiresApproval()) {
     const outcome = await input.ask(inspected.label);
     if (outcome !== "approved") {
       return {
@@ -1494,14 +1519,7 @@ export async function typeBrowserSecret(input: {
         isError: true,
       };
     }
-  } else if (input.requiresApproval()) {
-    return {
-      result: {
-        error: "browser-secret-approval-required",
-        message: "Approval rules changed before typing the secret.",
-      },
-      isError: true,
-    };
+    approvedForFill = true;
   }
   if (secretSignal.aborted) {
     return { result: { error: "tool-interrupted" }, isError: true };
@@ -1527,7 +1545,17 @@ export async function typeBrowserSecret(input: {
     if (secretSignal.aborted) {
       return { result: { error: "tool-interrupted" }, isError: true };
     }
-    const typed = await input.type(redeemed.value, secretSignal);
+    const admit = () => approvedForFill || !input.requiresApproval();
+    if (!admit()) {
+      return {
+        result: {
+          error: "browser-secret-approval-required",
+          message: "Approval rules changed before typing the secret.",
+        },
+        isError: true,
+      };
+    }
+    const typed = await input.type(redeemed.value, secretSignal, admit);
     if (typed.status === "typed") {
       return {
         result: {
@@ -1668,6 +1696,24 @@ export function browserCallOrigin(
   if (existing === undefined) return target;
   if (!browserPageAdmitsEverySite(existing)) return existing.policy.allowedOrigins.join(", ");
   return input.operation === "navigate" ? target : (httpOrigin(pageUrl) ?? ANY_BROWSER_ORIGIN);
+}
+
+/**
+ * The single `http:`/`https:` origin a `type-secret` fill is bound to. Prefers
+ * the page's observed URL so Private and multi-origin contexts bind the fill
+ * to the exact site shown on the approval card; falls back only to a single
+ * explicit allowlisted origin.
+ */
+export function browserSecretOrigin(
+  existing: BrowserContextRecord,
+  pageUrl: string | undefined,
+): string | undefined {
+  const observed = httpOrigin(pageUrl);
+  if (observed !== undefined) return observed;
+  if (!browserPageAdmitsEverySite(existing) && existing.policy.allowedOrigins.length === 1) {
+    return httpOrigin(existing.policy.allowedOrigins[0]);
+  }
+  return undefined;
 }
 
 function httpOrigin(value: string | undefined): string | undefined {

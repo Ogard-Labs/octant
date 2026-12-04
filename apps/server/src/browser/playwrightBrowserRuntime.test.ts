@@ -2004,9 +2004,17 @@ describe("headless scoped page script inspection", () => {
         }) as never,
     );
 
+    const ready = await f.runtime.inspectSecretTarget(
+      firstId,
+      { target: "#password", expectedOrigin: "https://example.com" },
+      signal,
+    );
+    expect(ready).toEqual({ status: "ready" });
+    expect(fill).not.toHaveBeenCalled();
+
     const typed = await f.runtime.typeSecret(
       firstId,
-      { target: "#password", value: "top-secret-42" },
+      { target: "#password", value: "top-secret-42", expectedOrigin: "https://example.com" },
       signal,
     );
     expect(typed).toEqual({
@@ -2018,13 +2026,56 @@ describe("headless scoped page script inspection", () => {
 
     targetTag = "button";
     targetType = "submit";
+    const inspectedButton = await f.runtime.inspectSecretTarget(
+      firstId,
+      { target: "#submit", expectedOrigin: "https://example.com" },
+      signal,
+    );
+    expect(inspectedButton).toMatchObject({ status: "refused", reason: "not-editable" });
     const refused = await f.runtime.typeSecret(
       firstId,
-      { target: "#submit", value: "top-secret-42" },
+      { target: "#submit", value: "top-secret-42", expectedOrigin: "https://example.com" },
       signal,
     );
     expect(refused).toMatchObject({ status: "refused", reason: "not-editable" });
     expect(fill).toHaveBeenCalledOnce();
+    await f.runtime.closeAll();
+  });
+
+  it("refuses selector-based secret inspection and typing when a Private page moved to another origin", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, { ...policy, allowedOrigins: ["*"] }, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No page");
+    await page.goto("https://attacker.example/login");
+    const fill = vi.fn(async () => undefined);
+    page.fill = fill;
+    page.locator = vi.fn(
+      () =>
+        ({
+          evaluate: vi.fn(async () => true),
+        }) as never,
+    );
+
+    const inspected = await f.runtime.inspectSecretTarget(
+      firstId,
+      { target: "#password", expectedOrigin: "https://approved.example" },
+      signal,
+    );
+    expect(inspected).toMatchObject({ status: "refused", reason: "unapproved-page" });
+
+    const refused = await f.runtime.typeSecret(
+      firstId,
+      {
+        target: "#password",
+        value: "top-secret-42",
+        expectedOrigin: "https://approved.example",
+      },
+      signal,
+    );
+    expect(refused).toMatchObject({ status: "refused", reason: "unapproved-page" });
+    expect(fill).not.toHaveBeenCalled();
     await f.runtime.closeAll();
   });
 });

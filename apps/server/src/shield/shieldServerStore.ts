@@ -671,12 +671,12 @@ export class ShieldServerStore {
       if (text !== undefined) runbooks.set(String(server.serverId), text);
     }
     const localSsh: ShieldServerLocalSshContext | undefined =
-      options?.discovery === undefined
+      !shareUnregistered || options?.discovery === undefined
         ? undefined
         : {
             sshAgent: options.discovery.sshAgent,
             localKeys: options.discovery.localKeys,
-            ...(shareUnregistered ? { discoveredHosts: options.discovery.hosts } : {}),
+            discoveredHosts: options.discovery.hosts,
           };
     return shieldServerContext(
       servers.map((server) => ({ ...server, serverId: String(server.serverId) })),

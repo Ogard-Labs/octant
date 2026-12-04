@@ -3979,6 +3979,95 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         }
       });
     },
+    inspectSecretTarget: async (
+      contextId: BrowserContextId | string,
+      request: {
+        readonly target: string;
+        readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
+        readonly expectedOrigin?: string;
+      },
+      signal?: AbortSignal,
+    ): Promise<
+      | { readonly status: "ready" }
+      | {
+          readonly status: "refused";
+          readonly reason:
+            | "not-editable"
+            | "not-found"
+            | "stale-target"
+            | "unapproved-page"
+            | "unavailable";
+          readonly message: string;
+        }
+    > => {
+      const owned = surface(contextId);
+      const checkObservation = observation(owned);
+      return queueSurfaceAction(owned, async () => {
+        checkObservation();
+        throwIfAborted(signal);
+        await wake(contextId, owned);
+        checkObservation();
+        throwIfAborted(signal);
+        if (owned.personInputs > owned.snapshotPersonInputs) {
+          return {
+            status: "refused",
+            reason: "stale-target",
+            message: "The person interacted with the page; read it again before typing.",
+          };
+        }
+        const pageRefusal = secretSurfaceOriginRefusal(
+          owned,
+          contentsView(owned).webContents,
+          request.expectedOrigin,
+        );
+        if (pageRefusal !== undefined) return pageRefusal;
+        try {
+          await refuseStaleTarget(
+            contentsView(owned),
+            owned.policy,
+            request.target,
+            request.expected,
+          );
+        } catch (error) {
+          if (error instanceof BrowserTargetStaleError) {
+            return { status: "refused", reason: "stale-target", message: error.message };
+          }
+          return {
+            status: "refused",
+            reason: "not-found",
+            message: "The target element could not be verified.",
+          };
+        }
+        const editable = await inspectSecretField(
+          contentsView(owned),
+          owned.policy,
+          request.target,
+        );
+        if (editable === "not-editable") {
+          return {
+            status: "refused",
+            reason: "not-editable",
+            message: "The target is not an editable text or credential field.",
+          };
+        }
+        if (editable === "not-found") {
+          return {
+            status: "refused",
+            reason: "not-found",
+            message: "The target element could not be found or is not visible.",
+          };
+        }
+        checkObservation();
+        throwIfAborted(signal);
+        const postProbeRefusal = secretSurfaceOriginRefusal(
+          owned,
+          contentsView(owned).webContents,
+          request.expectedOrigin,
+        );
+        if (postProbeRefusal !== undefined) return postProbeRefusal;
+        return { status: "ready" };
+      });
+    },
     typeSecret: async (
       contextId: BrowserContextId | string,
       request: {
@@ -3986,6 +4075,7 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         readonly value: string;
         readonly clear?: boolean;
         readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
+        readonly expectedOrigin?: string;
       },
       signal?: AbortSignal,
     ): Promise<
@@ -4020,16 +4110,12 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
         owned.personNavigation = false;
         publish(contextId, owned);
         try {
-          const contents = contentsView(owned).webContents;
-          try {
-            refuseUnapprovedPage(owned, contents);
-          } catch {
-            return {
-              status: "refused",
-              reason: "unapproved-page",
-              message: "The current page is outside this Browser's approved origins.",
-            };
-          }
+          const pageRefusal = secretSurfaceOriginRefusal(
+            owned,
+            contentsView(owned).webContents,
+            request.expectedOrigin,
+          );
+          if (pageRefusal !== undefined) return pageRefusal;
           try {
             await refuseStaleTarget(
               contentsView(owned),
@@ -4049,6 +4135,12 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
           }
           checkObservation();
           throwIfAborted(signal);
+          const postProbeRefusal = secretSurfaceOriginRefusal(
+            owned,
+            contentsView(owned).webContents,
+            request.expectedOrigin,
+          );
+          if (postProbeRefusal !== undefined) return postProbeRefusal;
           try {
             await typeIntoTarget(
               contentsView(owned),
@@ -4057,9 +4149,17 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
               request.value,
               false,
               request.clear !== false,
+              request.expectedOrigin,
             );
           } catch (error) {
             const detail = error instanceof Error ? error.message : "";
+            if (detail.includes("origin changed")) {
+              return {
+                status: "refused",
+                reason: "unapproved-page",
+                message: "The page moved to another site before typing the secret.",
+              };
+            }
             if (detail.includes("not editable")) {
               return {
                 status: "refused",
@@ -4788,6 +4888,44 @@ function originOf(target: string): string | undefined {
   }
 }
 
+function exactHttpOrigin(target: string): string | undefined {
+  try {
+    const parsed = new URL(target);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function secretSurfaceOriginRefusal(
+  owned: OwnedSurface,
+  contents: BrowserSurfaceViewPort["webContents"],
+  expectedOrigin: string | undefined,
+):
+  | {
+      readonly status: "refused";
+      readonly reason: "unapproved-page";
+      readonly message: string;
+    }
+  | undefined {
+  const showing = contents.getURL();
+  if (showing === "" || !originAllowed(showing, owned.policy.allowedOrigins)) {
+    return {
+      status: "refused",
+      reason: "unapproved-page",
+      message: "The current page is outside this Browser's approved origins.",
+    };
+  }
+  if (expectedOrigin !== undefined && exactHttpOrigin(showing) !== expectedOrigin) {
+    return {
+      status: "refused",
+      reason: "unapproved-page",
+      message: "The page moved to another site before typing the secret.",
+    };
+  }
+  return undefined;
+}
+
 /** The active page's icon, only while the page is still on the site that declared it. */
 function activeFavicon(owned: OwnedSurface): string | undefined {
   const tab = owned.tabs.find((candidate) => candidate.tabId === owned.activeTabId);
@@ -5254,6 +5392,33 @@ async function scrollTarget(
   if (scrolled !== "scrolled") throw new Error("Browser target was not found.");
 }
 
+async function inspectSecretField(
+  view: BrowserSurfaceViewPort,
+  policy: BrowserContextPolicy,
+  selector: string,
+): Promise<"editable" | "not-editable" | "not-found"> {
+  const nonTextTypes = JSON.stringify(BROWSER_NON_TEXT_INPUT_TYPES);
+  try {
+    const verdict = await inTargetDocument(view, policy, selector, (target) =>
+      target.run(`(() => {
+        const element = ${elementExpression(target.element)};
+        if (!(element instanceof Element)) return "not-found";
+        const tag = element.tagName.toLowerCase();
+        const nonText = new Set(${nonTextTypes});
+        const inputType = (element.getAttribute("type") ?? "text").toLowerCase();
+        const isEditable = tag === "input" ? !nonText.has(inputType) && !element.hasAttribute("disabled") && !element.hasAttribute("readonly") : ((tag === "textarea" && !element.hasAttribute("disabled") && !element.hasAttribute("readonly")) || ((element.getAttribute("contenteditable") ?? "false").toLowerCase() !== "false" && !element.hasAttribute("disabled")));
+        if (!isEditable) return "not-editable";
+        const rect = element.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return "not-found";
+        return "editable";
+      })()`),
+    );
+    return verdict === "editable" || verdict === "not-editable" ? verdict : "not-found";
+  } catch {
+    return "not-found";
+  }
+}
+
 async function typeIntoTarget(
   view: BrowserSurfaceViewPort,
   policy: BrowserContextPolicy,
@@ -5261,14 +5426,27 @@ async function typeIntoTarget(
   value: string | undefined,
   protectCredentials: boolean,
   clear = true,
+  expectedOrigin?: string,
 ): Promise<void> {
   if (value === undefined) throw new Error("Type requires a selector and value.");
   const point = await targetGeometry(view, policy, selector, undefined, true, protectCredentials);
+  if (
+    expectedOrigin !== undefined &&
+    exactHttpOrigin(view.webContents.getURL()) !== expectedOrigin
+  ) {
+    throw new Error("Browser secret page origin changed.");
+  }
   // On macOS Chromium, Cmd+A only selects all in a text control when CDP
   // carries the `selectAll` editing command; other platforms use Control+A.
   const selectAllModifier =
     process.platform === "darwin" ? MODIFIER_BITS.Meta : MODIFIER_BITS.Control;
   await withDebugger(view, async (send) => {
+    if (
+      expectedOrigin !== undefined &&
+      exactHttpOrigin(view.webContents.getURL()) !== expectedOrigin
+    ) {
+      throw new Error("Browser secret page origin changed.");
+    }
     await dispatchTrustedClick(send, point);
     if (clear) {
       await send("Input.dispatchKeyEvent", {

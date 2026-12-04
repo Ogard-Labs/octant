@@ -147,6 +147,30 @@ export interface BrowserTargetInspection {
 }
 
 /**
+ * Input to check whether a target is currently valid for `type-secret` without
+ * prompting the person or redeeming the one-use secret handle.
+ */
+export interface BrowserSecretTargetCheckRequest {
+  readonly target: string;
+  readonly expected?: NonNullable<BrowserRuntimeAction["expected"]>;
+  /** Exact `http:`/`https:` origin shown on the approval card; the live page must still match it. */
+  readonly expectedOrigin?: string;
+}
+
+export type BrowserSecretTargetCheckResult =
+  | { readonly status: "ready" }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "not-editable"
+        | "not-found"
+        | "stale-target"
+        | "unapproved-page"
+        | "unavailable";
+      readonly message: string;
+    };
+
+/**
  * Input to type a redeemed thread secret into one verified editable field.
  * Kept off `BrowserActionRequest` so no route, observation, or journal ever
  * receives or stores a secret value.
@@ -156,6 +180,8 @@ export interface BrowserSecretTypeRequest {
   readonly value: string;
   readonly clear?: boolean;
   readonly expected?: NonNullable<BrowserRuntimeAction["expected"]>;
+  /** Exact `http:`/`https:` origin shown on the approval card; the live page must still match it. */
+  readonly expectedOrigin?: string;
 }
 
 export type BrowserSecretTypeResult =
@@ -421,6 +447,11 @@ export interface BrowserRuntimePort {
     request: BrowserRuntimeAction,
     signal: AbortSignal,
   ) => Promise<BrowserRuntimeObservation>;
+  readonly inspectSecretTarget?: (
+    contextId: BrowserContextId,
+    request: BrowserSecretTargetCheckRequest,
+    signal: AbortSignal,
+  ) => Promise<BrowserSecretTargetCheckResult>;
   readonly typeSecret?: (
     contextId: BrowserContextId,
     request: BrowserSecretTypeRequest,
