@@ -1588,6 +1588,47 @@ describe("App", () => {
     },
   );
 
+  it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
+    const field = within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole(
+      "combobox",
+      { name: "Search threads" },
+    );
+    const searchKey = async () => {
+      await user.keyboard("{Control>}{Shift>}K{/Shift}{/Control}");
+    };
+
+    await searchKey();
+    expect(field).toHaveFocus();
+    expect(screen.queryByRole("dialog", { name: "Search threads" })).toBeNull();
+
+    // The palette keeps Mod+K.
+    field.blur();
+    await user.keyboard("{Control>}k{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeVisible();
+    await user.keyboard("{Escape}");
+
+    await user.keyboard("{Control>}\\{/Control}");
+    expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+    await searchKey();
+    expect(await screen.findByRole("dialog", { name: "Search threads" })).toBeVisible();
+  });
+
   it("moves focus to the sidebar control when the control that had it leaves with the sidebar's chord, and otherwise leaves it", async () => {
     const user = userEvent.setup();
     render(
