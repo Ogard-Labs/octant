@@ -392,6 +392,81 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(observed.url).toBe("https://example.com/start");
   });
 
+  it("lets a typed site through on the page it was typed into only, and never where a redirect led", async () => {
+    const { pages, routeHandlers, runtime } = harness();
+    await runtime.createContext(firstId, policy, new AbortController().signal);
+    await runtime.createContext(secondId, policy, new AbortController().signal);
+    const reach = async (handler: (route: any) => Promise<void>, url: string) => {
+      const abort = vi.fn(async () => undefined);
+      const continueRequest = vi.fn(async () => undefined);
+      await handler({
+        abort,
+        continue: continueRequest,
+        request: () => ({ isNavigationRequest: () => true, url: () => url }),
+      });
+      return continueRequest.mock.calls.length > 0;
+    };
+
+    // The agent's navigate adds nothing.
+    await expect(
+      runtime.act(
+        firstId,
+        action("navigate", "https://typed.example/"),
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("outside the browser context allowlist");
+    expect(await reach(routeHandlers[0]!, "https://typed.example/")).toBe(false);
+
+    // The typed address redirects to another site: each hop meets the guard.
+    const goto = vi.mocked(pages[0]!.goto);
+    const land = goto.getMockImplementation()!;
+    const hops: boolean[] = [];
+    goto.mockImplementationOnce(async (typed) => {
+      hops.push(await reach(routeHandlers[0]!, String(typed)));
+      hops.push(await reach(routeHandlers[0]!, "https://final.example/landing"));
+      await land("https://final.example/landing");
+      return null;
+    });
+    await expect(
+      runtime.act(
+        firstId,
+        { ...action("navigate", "https://typed.example/news"), startedBy: "person" },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("outside the browser context allowlist");
+    expect(hops).toEqual([true, false]);
+    expect(await reach(routeHandlers[0]!, "https://typed.example/other")).toBe(true);
+    expect(await reach(routeHandlers[1]!, "https://typed.example/news")).toBe(false);
+    expect(await reach(routeHandlers[0]!, "https://final.example/landing")).toBe(false);
+  });
+
+  it("lets no typed site through on a page that accepts a local server's own certificate, this computer's included", async () => {
+    const { routeHandlers, runtime } = harness();
+    await runtime.createContext(
+      firstId,
+      { ...policy, allowedOrigins: ["https://localhost:3000"], acceptsLocalCertificate: true },
+      new AbortController().signal,
+    );
+    for (const typed of ["https://127.0.0.1:4443/", "https://typed.example/"]) {
+      await runtime
+        .act(
+          firstId,
+          { ...action("navigate", typed), startedBy: "person" },
+          new AbortController().signal,
+        )
+        .catch(() => undefined);
+      const abort = vi.fn(async () => undefined);
+      const continueRequest = vi.fn(async () => undefined);
+      await routeHandlers[0]!({
+        abort,
+        continue: continueRequest,
+        request: () => ({ isNavigationRequest: () => true, url: () => typed }),
+      });
+      expect(abort).toHaveBeenCalledOnce();
+      expect(continueRequest).not.toHaveBeenCalled();
+    }
+  });
+
   it("operates the interactive web preview through bounded viewport input", async () => {
     const { pages, runtime } = harness();
     await runtime.createContext(firstId, policy, new AbortController().signal);

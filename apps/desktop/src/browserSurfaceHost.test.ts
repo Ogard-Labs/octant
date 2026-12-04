@@ -2,6 +2,7 @@ import {
   decodeBrowserContextId,
   decodeBrowserContextPolicy,
   decodePersistentBrowserLeaseBinding,
+  type BrowserContextPolicy,
 } from "@octant/contracts";
 import { EventEmitter } from "node:events";
 import { createContext, runInContext } from "node:vm";
@@ -2523,7 +2524,7 @@ describe("BrowserSurfaceHost", () => {
       maxConcurrentTabs: 1,
       sessionTimeoutMs: 300_000,
     };
-    async function opened() {
+    async function opened(overrides: Partial<BrowserContextPolicy> = {}) {
       const base = view();
       // A debugger that can be listened on, so a dialog the page raises is heard.
       let heard: ((event: unknown, method: string, params: unknown) => void) | undefined;
@@ -2545,7 +2546,11 @@ describe("BrowserSurfaceHost", () => {
         createView: () => created as never,
         personDownloadsFolder: "/people/sam/Downloads",
       });
-      await host.createContext({ contextId, owner: { windowId: "window-a", threadId }, policy });
+      await host.createContext({
+        contextId,
+        owner: { windowId: "window-a", threadId },
+        policy: { ...policy, ...overrides },
+      });
       const redirectGuard = vi
         .mocked(created.webContents.on)
         .mock.calls.find(([event]) => event === "will-redirect")?.[1];
@@ -2881,6 +2886,59 @@ describe("BrowserSurfaceHost", () => {
         url: "https://moved.example.net/",
       });
       expect(host.state(contextId)).toMatchObject({ control: "idle" });
+    });
+
+    it("loads a typed site the page did not admit in the same page, and lets the agent act there but not where a redirect led", async () => {
+      const { created, host, hop } = await opened();
+      // An agent's navigate to the same site is still refused.
+      await expect(
+        host.act(contextId, { kind: "navigate", target: "https://typed.example/" }),
+      ).rejects.toThrow("Navigation target origin is not in the allowlist.");
+      expect(created.webContents.loadURL).not.toHaveBeenCalled();
+
+      vi.mocked(created.webContents.loadURL).mockImplementationOnce(async (url) => {
+        namedStart(created, url);
+        expect(hop("https://moved.example.net/")).toBe(true);
+        vi.mocked(created.webContents.getURL).mockReturnValue("https://moved.example.net/");
+      });
+      await host.act(contextId, {
+        kind: "navigate",
+        target: "https://typed.example/news",
+        startedBy: "person",
+      });
+      expect(created.webContents.loadURL).toHaveBeenCalledWith("https://typed.example/news");
+      // The redirect's site is the person's view only.
+      await expect(host.act(contextId, { kind: "snapshot" })).rejects.toThrow(
+        "Octant Browser will not act on a page outside this context's allowed origins.",
+      );
+
+      // The typed site is now the page's own: the agent may go there and act.
+      vi.mocked(created.webContents.getURL).mockReturnValue("https://typed.example/other");
+      await expect(
+        host.act(contextId, { kind: "navigate", target: "https://typed.example/other" }),
+      ).resolves.toMatchObject({ url: "https://typed.example/other" });
+    });
+
+    it("loads a typed site in place on a page that accepts a local server's own certificate", async () => {
+      // This Browser relaxes no certificate check for such a page, so it is
+      // like any other page here.
+      const { created, host } = await opened({
+        allowedOrigins: ["https://localhost:3000"],
+        acceptsLocalCertificate: true,
+      });
+      vi.mocked(created.webContents.loadURL).mockImplementationOnce(async (url) => {
+        namedStart(created, url);
+        vi.mocked(created.webContents.getURL).mockReturnValue("https://github.com/");
+      });
+      await host.act(contextId, {
+        kind: "navigate",
+        target: "https://github.com/",
+        startedBy: "person",
+      });
+      expect(created.webContents.loadURL).toHaveBeenCalledWith("https://github.com/");
+      await expect(
+        host.act(contextId, { kind: "navigate", target: "https://github.com/settings" }),
+      ).resolves.toMatchObject({ url: "https://github.com/" });
     });
 
     it("answers as any navigation does when the address stays on its approved site", async () => {

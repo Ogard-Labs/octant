@@ -388,6 +388,7 @@ import {
   writeSidebarCollapsed,
 } from "./shell/useShellPresentation";
 import { useRendererOverlayReport } from "./browser/useRendererOverlayReport";
+import { settleBrowserOffer } from "./browser/browserPageStarts";
 import { useHomeShortcut } from "./shell/useHomeShortcut";
 import { useNewThreadShortcut } from "./shell/useNewThreadShortcut";
 import { useJumpToWaitingShortcut } from "./shell/useJumpToWaitingShortcut";
@@ -1109,27 +1110,27 @@ function LaunchedShell(
     isNarrow,
     ...(nativeHost === undefined ? {} : { nativeHost }),
     openDockBrowser: ({ threadId, offered, sessionIds }) => {
-      // The dock is thread-scoped: a Browser session belongs in it only when
-      // the announcing thread is the subject the dock already describes.
-      if (
-        activeMode === "chat" ||
-        dockThreadId === undefined ||
-        String(dockThreadId) !== threadId ||
-        !dockAvailable
-      ) {
-        return false;
-      }
-      // A session announced while the person has the Browser minimised leaves
-      // it minimised: its card, or the dock toggle's dot, is the sign. What the
-      // person asked for, such as the page handed over to sign in, restores it.
-      // The narrow window's modal dock draws neither, so there it just opens.
-      if (offeredBrowserStaysMinimised(displayedDockState, { offered, shelfDrawn: !isNarrow })) {
+      const placed = placeDockBrowser(threadId, offered);
+      if (placed !== "opens") return placed === "stays-minimised";
+      if (!offered) {
+        openDockTab("browser");
         return true;
       }
       // The page the person just opened from a Browser tab is announced too.
-      // It is already that tab, so the offer has nothing to add.
-      if (offered && announcedBrowserSessionsHeld(dockState, sessionIds)) return true;
-      openDockTab("browser");
+      // It is already that tab, so the offer has nothing to add; one a tab is
+      // still opening is waited for, since the host lists it while it opens.
+      // The wait reads the dock as it is then, and opens nothing once the dock
+      // describes another thread.
+      const offeredKey = dockThreadKeyRef.current;
+      settleBrowserOffer({
+        threadId,
+        sessionIds,
+        held: () => announcedBrowserSessionsHeld(latestDockState.current, sessionIds),
+        wants: () =>
+          dockThreadKeyRef.current === offeredKey &&
+          latestPlaceDockBrowser.current(threadId, true) === "opens",
+        open: () => latestOpenDockTab.current("browser"),
+      });
       return true;
     },
     serverUrl: props.launch.serverUrl,
@@ -1863,6 +1864,40 @@ function LaunchedShell(
     dockThreadKey === undefined
       ? fallbackDockState
       : threadUtilityDockState(dockStatesByThread, dockThreadKey);
+  // A Browser offer that waited for a page to open reads these when it settles.
+  const latestDockState = useRef(dockState);
+  latestDockState.current = dockState;
+  const latestOpenDockTab = useRef(openDockTab);
+  latestOpenDockTab.current = openDockTab;
+  const latestPlaceDockBrowser = useRef(placeDockBrowser);
+  latestPlaceDockBrowser.current = placeDockBrowser;
+  /**
+   * Where a thread's Browser goes when it is offered or asked for: nowhere in
+   * this dock, left as a minimised card, or opened in the dock.
+   */
+  function placeDockBrowser(
+    threadId: string,
+    offered: boolean,
+  ): "elsewhere" | "stays-minimised" | "opens" {
+    // The dock is thread-scoped: a Browser session belongs in it only when
+    // the announcing thread is the subject the dock already describes.
+    if (
+      activeMode === "chat" ||
+      dockThreadId === undefined ||
+      String(dockThreadId) !== threadId ||
+      !dockAvailable
+    ) {
+      return "elsewhere";
+    }
+    // A session announced while the person has the Browser minimised leaves
+    // it minimised: its card, or the dock toggle's dot, is the sign. What the
+    // person asked for, such as the page handed over to sign in, restores it.
+    // The narrow window's modal dock draws neither, so there it just opens.
+    if (offeredBrowserStaysMinimised(displayedDockState, { offered, shelfDrawn: !isNarrow })) {
+      return "stays-minimised";
+    }
+    return "opens";
+  }
   // Every tab the thread holds, in the dock and in the bottom panel, for the
   // dock to forget the names of closed Browser tabs; absent until a state exists.
   const storedDockTabs = useMemo(

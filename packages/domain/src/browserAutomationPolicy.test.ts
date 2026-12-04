@@ -4,6 +4,7 @@ import {
   decideBrowserWaitLimit,
   isContextExpired,
   browserContextExpiresAt,
+  admitTypedSite,
   originAllowed,
   parseBrowserKeyChord,
   remoteBrowserActionReach,
@@ -302,6 +303,47 @@ describe("which keys an agent may press", () => {
   it("refuses a repeated modifier, an unknown key, and text that is not a key", () => {
     for (const value of ["Control+Control+A", "Hyper+A", "Control+", "F13", "ab", "Control+ab"]) {
       expect(parseBrowserKeyChord(value)).toBeUndefined();
+    }
+  });
+});
+
+describe("a site the person types into a page", () => {
+  const page = {
+    profileMode: "isolated" as const,
+    allowedOrigins: ["https://example.com"],
+    credentialFieldProtection: true,
+    maxConcurrentTabs: 1,
+    sessionTimeoutMs: 300_000,
+  };
+
+  it("adds exactly the typed origin beside the sites the page had", () => {
+    expect(admitTypedSite(page, "https://typed.example:8443/news?id=7#top", false)).toEqual({
+      kind: "admitted",
+      origin: "https://typed.example:8443",
+      policy: { ...page, allowedOrigins: ["https://example.com", "https://typed.example:8443"] },
+    });
+  });
+
+  it("leaves a page alone for an address it admits or one that is not a site", () => {
+    expect(admitTypedSite(page, "https://www.example.com/a", false)).toEqual({
+      kind: "unchanged",
+    });
+    expect(admitTypedSite({ ...page, allowedOrigins: ["*"] }, "https://a.example/", false)).toEqual(
+      { kind: "unchanged" },
+    );
+    expect(admitTypedSite(page, "file:///etc/hosts", false)).toEqual({ kind: "unchanged" });
+  });
+
+  it("adds nothing to a page that relaxes certificate checks for every site, this computer's included", () => {
+    const local = { ...page, allowedOrigins: ["https://localhost:3000"] };
+    expect(admitTypedSite(local, "https://localhost:3000/next", true)).toEqual({
+      kind: "unchanged",
+    });
+    for (const target of ["https://127.0.0.1:4443/", "https://typed.example/"]) {
+      expect(admitTypedSite(local, target, true)).toEqual({
+        kind: "refused",
+        reason: "certificate-checks-relaxed",
+      });
     }
   });
 });

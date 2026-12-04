@@ -304,6 +304,51 @@ export function originAllowed(target: string, allowedOrigins: ReadonlyArray<stri
   });
 }
 
+type TypedSitePolicy = Pick<BrowserContextPolicy, "allowedOrigins">;
+
+export type TypedSiteAdmission<P extends TypedSitePolicy = BrowserContextPolicy> =
+  /** The page already admits the address, or it is not an http or https one. */
+  | { readonly kind: "unchanged" }
+  | { readonly kind: "admitted"; readonly origin: string; readonly policy: P }
+  /**
+   * A page that relaxes certificate checks for every site it loads: the
+   * headless Browser's page for a local server's own certificate. It holds its
+   * one site and gains none, this computer's other HTTPS sites included, so no
+   * other site is ever loaded with its certificate unchecked.
+   */
+  | { readonly kind: "refused"; readonly reason: "certificate-checks-relaxed" };
+
+/**
+ * What an address the person typed does to the page's own allowed sites
+ * (maintainer decision, 2026-12-04). Typing a site the page does not admit adds
+ * exactly that origin, beside the sites the page had, so the address loads in
+ * the page the person is looking at; before, the page was closed and a new one
+ * opened, and a second Browser tab could open on it. The agent may then act on
+ * that site on that page, with the page's sign-in. Only the address typed is
+ * added: a site a redirect reaches is never added here.
+ *
+ * `certificateChecksRelaxed` is the caller's knowledge of the Browser holding
+ * the page: only the headless Browser accepts a local server's certificate by
+ * ignoring certificate errors for the whole page. The desktop Browser relaxes
+ * nothing for it, so its local server page admits a typed site like any page.
+ */
+export function admitTypedSite<P extends TypedSitePolicy>(
+  policy: P,
+  target: string,
+  certificateChecksRelaxed: boolean,
+): TypedSiteAdmission<P> {
+  if (httpOrigin(target) === undefined || originAllowed(target, policy.allowedOrigins)) {
+    return { kind: "unchanged" };
+  }
+  if (certificateChecksRelaxed) return { kind: "refused", reason: "certificate-checks-relaxed" };
+  const origin = new URL(target).origin;
+  return {
+    kind: "admitted",
+    origin,
+    policy: { ...policy, allowedOrigins: [...policy.allowedOrigins, origin] },
+  };
+}
+
 /**
  * Whether the agent may read and act inside a frame at `frameUrl`. On a
  * Private page a frame is part of the page the approval covered, whatever its

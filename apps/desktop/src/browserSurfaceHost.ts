@@ -87,6 +87,7 @@ import {
   readFramedBrowserSnapshot,
   resolveBrowserElement,
   splitBrowserFrameTarget,
+  admitTypedSite,
   BROWSER_CREDENTIAL_HINT_SOURCE,
   BROWSER_NON_TEXT_INPUT_TYPES,
   isBrowserCredentialFieldAttributes,
@@ -571,7 +572,8 @@ interface OwnedSurface {
   readonly presentation: BrowserPresentation;
   readonly textComposition: BrowserTextComposition;
   readonly owner: BrowserSurfaceOwner;
-  readonly policy: BrowserContextPolicy;
+  /** Replaced only to add a site the person typed; see the navigate action. */
+  policy: BrowserContextPolicy;
   /** Every open tab, in the order the person opened them. */
   tabs: OwnedTab[];
   activeTabId: string;
@@ -3576,6 +3578,17 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
             throwIfAborted(signal);
             switch (request.kind) {
               case "navigate": {
+                // A site the person typed joins this page's allowed sites. The
+                // server marks a navigation as the person's only after it has
+                // checked the page's window, thread and authority and added the
+                // same site to its own record (maintainer decision, 2026-12-04).
+                // A site a redirect reaches is not added.
+                if (personNavigation && request.target !== undefined) {
+                  // This Browser relaxes no certificate check, so a local
+                  // server's page admits a typed site like any page.
+                  const admission = admitTypedSite(owned.policy, request.target, false);
+                  if (admission.kind === "admitted") owned.policy = admission.policy;
+                }
                 if (
                   request.target === undefined ||
                   !originAllowed(request.target, owned.policy.allowedOrigins)
