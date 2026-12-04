@@ -6038,7 +6038,13 @@ function LaunchedShell(
         ...(target.acceptsLocalCertificate ? { acceptsLocalCertificate: true } : {}),
       });
       const adopted = await controller.openSurfaceInSplit("browser", paneId, contextId);
-      if (adopted) return;
+      if (adopted) {
+        // Home is a page over the workspace and the split opened under it, so
+        // the tab was nowhere to be seen. Only an adopted tab closes Home: a
+        // failed Open stays on the row that says so.
+        closeWorkspaceReaders();
+        return;
+      }
       await releaseBrowserContext(client, threadId, contextId);
       throw new Error("No Browser tab adopted the context opened for this server.");
     }

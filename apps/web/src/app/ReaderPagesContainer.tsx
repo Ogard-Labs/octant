@@ -605,6 +605,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                 const thread = codeThreads?.find(
                   (candidate) => String(candidate.id) === String(target.threadId),
                 );
+                // Home covers the workspace, and the thread opened under it
+                // was never seen: the click seemed to do nothing.
+                actions.closeWorkspaceReaders();
                 void actions.openCodeThread(
                   target.threadId,
                   thread?.title ?? "Code thread",

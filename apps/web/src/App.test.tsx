@@ -5833,6 +5833,181 @@ describe("App", () => {
     );
   }, 15_000);
 
+  it("leaves Home for the thread a Continue row opens", async () => {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    vi.mocked(codeApi.queryBoard).mockImplementation(
+      async () =>
+        ({
+          version: 1,
+          query: { version: 1 },
+          generatedAt: "2026-07-21T12:00:00.000Z",
+          cards: [
+            {
+              threadId: codeThreadId,
+              projectId,
+              checkoutKind: "managed-worktree",
+              title: "Controller foundation",
+              status: "done",
+              executing: false,
+              worktree: { kind: "unavailable" },
+              changedFiles: { kind: "unavailable" },
+              linkedPullRequest: { kind: "none" },
+              pullRequestSummaries: { items: [], hiddenCount: 0 },
+              checks: { freshness: { status: "empty" }, state: "unknown" },
+              lastMeaningfulActivityAt: "2026-07-21T11:00:00.000Z",
+            },
+          ],
+        }) as never,
+    );
+    render(
+      <App
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeHomeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    const continuing = await screen.findByRole("region", { name: "Continue" }, { timeout: 4000 });
+
+    await user.click(within(continuing).getByRole("button", { name: /Controller foundation/ }));
+
+    // Home covers the workspace: a thread opened under it was never seen.
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
+    expect(
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
+    ).toBeVisible();
+  });
+
+  it("leaves Home for the Browser tab a thread's server opens beside the thread", async () => {
+    const user = userEvent.setup();
+    const listenerId = `lsn_${"1".padStart(32, "0")}`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/api/code/local-servers/commands")) {
+          const command = JSON.parse(String(init?.body ?? "{}")) as {
+            readonly kind: string;
+            readonly requestId: string;
+          };
+          const answer =
+            command.kind === "open-running-service"
+              ? {
+                  kind: "running-service-open-prepared",
+                  requestId: command.requestId,
+                  listenerId,
+                  target: {
+                    url: "http://127.0.0.1:5171/",
+                    allowedOrigin: "http://127.0.0.1:5171",
+                    acceptsLocalCertificate: false,
+                  },
+                }
+              : {
+                  kind: "running-services-listed",
+                  requestId: command.requestId,
+                  snapshot: {
+                    observedAt: "2026-07-21T12:00:00.000Z",
+                    services: [
+                      {
+                        listenerId,
+                        port: 5171,
+                        url: "http://127.0.0.1:5171/",
+                        processName: "node",
+                        framework: "vite",
+                        ownership: "octant-owned",
+                        health: "listening",
+                        openAvailable: true,
+                        stop: { status: "available", confirmationRequired: false },
+                        projectId,
+                        projectName: "Octant",
+                        thread: { threadId: codeThreadId, title: "Controller foundation" },
+                      },
+                    ],
+                  },
+                };
+          return Response.json(answer);
+        }
+        const canvasResponse = canvasFetchPassthrough(url);
+        if (canvasResponse !== undefined) return canvasResponse;
+        return new Response("not found", { status: 404 });
+      }),
+    );
+    const authority = {
+      hostId: "20000000-0000-4000-8000-000000000001",
+      mode: "code",
+      projectId,
+      rootId: "40000000-0000-4000-8000-000000000001",
+      providerInstanceId: "50000000-0000-4000-8000-000000000001",
+      extension: { kind: "core" },
+    };
+    const context = {
+      contextId: "60000000-0000-4000-8000-000000000001",
+      threadId: codeThreadId,
+      actionId: "70000000-0000-4000-8000-000000000001",
+      correlationId: "80000000-0000-4000-8000-000000000001",
+      authority,
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["http://127.0.0.1:5171"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 1,
+        sessionTimeoutMs: 300_000,
+      },
+      state: "active",
+      createdAt: "2026-07-21T12:00:00.000Z",
+    };
+    const running = { status: "running", threadId: codeThreadId, context, evidence: [] };
+    const browser = {
+      resolve: vi.fn(async () => ({ threadId: codeThreadId, authority })),
+      create: vi.fn(async () => running),
+      inspect: vi.fn(async () => running),
+      inspectThread: vi.fn(async () => ({ status: "ready", threadId: codeThreadId, evidence: [] })),
+      releaseThread: vi.fn(async () => ({ status: "ready", threadId: codeThreadId, evidence: [] })),
+      act: vi.fn(async () => running),
+      cancel: vi.fn(async () => running),
+      stop: vi.fn(async () => running),
+    };
+    // A Browser tab belongs to a Code workspace bound to a Project's root.
+    const initial = codeShellBootstrap();
+    const bound = {
+      ...initial.workspace,
+      contextByMode: {
+        ...initial.workspace.contextByMode,
+        code: {
+          ...initial.workspace.contextByMode.code,
+          projectId,
+          boundRoot: "/Users/example/Dev/Repos/octant",
+        },
+      },
+    } as typeof initial.workspace;
+    render(
+      <App
+        browserAutomationClient={browser as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client({ ...initial, workspace: bound, workspaceVersion: bound.version })}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await user.click(screen.getByRole("button", { name: "Home" }));
+
+    await user.click(
+      await screen.findByRole("button", { name: "Open vite on port 5171" }, { timeout: 8_000 }),
+    );
+
+    // The tab opens in a split of the workspace Home covers, so Home makes way.
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
+    expect(browser.create).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("region", { name: /^Workspace pane: Browser/ })).toBeVisible();
+  }, 15_000);
+
   it.each([
     ["Chat", chatShellBootstrap, "New chat"],
     ["Work", workHomeShellBootstrap, "New thread"],
