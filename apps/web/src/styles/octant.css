@@ -2896,10 +2896,10 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   margin-bottom: 0;
 }
 
-/* A turn paused on the person — an approval, a question — is a card row in
-   the thread column: one icon, one sentence, the answer controls at the end.
-   The semantic colour is a 2px tick inside the hairline, not a bar down the
-   side, so the row still reads as part of the transcript. */
+/* A question read in the conversation rather than answered there: what a
+   viewer who cannot answer sees of a waiting question, and the line a question
+   leaves once answered. It is a row of the transcript, not a card that asks;
+   those float in the stack above the composer (`.ask-card`). */
 .approval-row {
   position: relative;
   display: flex;
@@ -2940,36 +2940,9 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
 }
-.approval-row__error {
-  flex: 1 1 100%;
-  margin: 0;
-  color: var(--oct-danger-fg);
-  font-size: var(--oct-text-detail);
-  overflow-wrap: anywhere;
-}
-.approval-row__code {
-  flex: 1 1 100%;
-  min-width: 0;
-  color: var(--oct-muted);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-detail);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.approval-row__actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-1);
-  max-width: 100%;
-  margin-inline-start: auto;
-}
 
-/* Provider and extension requests are waiting state, not a decorative brass
-   accent. Keep the actionable row in the same neutral surface language as the
-   composer; semantic warning colour remains available to real warnings. */
+/* A question's row is waiting or settled state, not a warning: it keeps the
+   neutral card fill and drops the warning tick. */
 .approval-row--request {
   padding-left: 12px;
   background: var(--octant-card);

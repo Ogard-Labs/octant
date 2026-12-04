@@ -25,7 +25,3 @@
 .ask-stack.thread-pending-requests:empty {
   display: none;
 }
-
-.thread-pending-requests .approval-row {
-  width: 100%;
-}
