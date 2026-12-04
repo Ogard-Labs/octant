@@ -96,7 +96,6 @@
 .thread-info__panel,
 .floating-environment,
 .ask-card:not(.canvas-choice *),
-.composer-card:not(.canvas-choice *),
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
 .code-board__view-popover,
@@ -187,7 +186,6 @@ html[data-octant-reduced-transparency="true"]
     .palette,
     .toast,
     .ask-card:not(.canvas-choice *),
-    .composer-card:not(.canvas-choice *),
     .callout.composer-notice,
     .thread-column > .callout
   ),
@@ -213,7 +211,6 @@ html[data-octant-increased-contrast="true"]
     .palette,
     .toast,
     .ask-card:not(.canvas-choice *),
-    .composer-card:not(.canvas-choice *),
     .callout.composer-notice,
     .thread-column > .callout
   ) {
@@ -244,7 +241,6 @@ html[data-octant-increased-contrast="true"]
     .palette,
     .toast,
     .ask-card:not(.canvas-choice *),
-    .composer-card:not(.canvas-choice *),
     .callout.composer-notice,
     .thread-column > .callout
   ) {
@@ -256,10 +252,12 @@ html[data-octant-increased-contrast="true"]
 
 /* Level 2, a card on a panel: a fill a step above the panel, a rim brighter
    along its top, and a shadow that seats it. These were drawn as a hairline
-   box with no depth. */
+   box with no depth. A card that asks on a Canvas page is one of these, not a
+   float. */
 .turn-user .bubble,
 .approval-row,
-.provider-question-card {
+.provider-question-card,
+.canvas-choice .ask-card {
   border: 0;
   background: var(--octant-card);
   outline: 1px solid var(--oct-hairline);
@@ -275,7 +273,7 @@ html[data-octant-increased-contrast="true"]
    like distinguishable cards, more like to the floating environment dock").
    A Canvas form is a page, not a float, and keeps the card above. It enters as
    a notice does: a fade and a 4px rise, none under reduced motion. */
-:is(.ask-card, .composer-card):not(.canvas-choice *) {
+.ask-card:not(.canvas-choice *) {
   max-width: none;
   border: 0;
   border-radius: var(--oct-radius-md);
@@ -318,12 +316,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --oct-meta: var(--octant-text-primary);
 }
 
-html[data-octant-reduced-motion="true"] :is(.ask-card, .composer-card) {
+/* Named as the material names the card, so the stilled rule outweighs the one
+   that sets the rise: a bare `.ask-card` lost to it under the system setting
+   and the card still rose. */
+html[data-octant-reduced-motion="true"] .ask-card:not(.canvas-choice *) {
   animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.ask-card, .composer-card) {
+  .ask-card:not(.canvas-choice *) {
     animation: none;
   }
 }
@@ -398,7 +399,6 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
-    .composer-card:not(.canvas-choice *),
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -407,6 +407,7 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
   .turn-user .bubble,
   .approval-row,
   .provider-question-card,
+  .canvas-choice .ask-card,
   .callout.composer-notice,
   .thread-column > .callout,
   .octant-chip {
@@ -441,7 +442,6 @@ html[data-octant-increased-contrast="true"]
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
-    .composer-card:not(.canvas-choice *),
     .chat-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -452,6 +452,7 @@ html[data-octant-increased-contrast="true"]
     .turn-user .bubble,
     .approval-row,
     .provider-question-card,
+    .canvas-choice .ask-card,
     .callout.composer-notice,
     .thread-column > .callout,
     .octant-chip

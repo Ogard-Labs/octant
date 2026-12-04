@@ -350,9 +350,8 @@ describe("window glass", () => {
     // A card that asks is a floating panel, as the Environment card is: the
     // float token everywhere (96% in the desktop app, with Glass on and off,
     // over a ground and not), never the see-through fill.
-    const card =
-      /:is\(\.ask-card, \.composer-card\):not\(\.canvas-choice \*\) \{([^}]*)\}/.exec(css)?.[1] ??
-      "";
+    // The material's own rule, after a comment, not a list that names the card.
+    const card = /\*\/ \.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(card).toContain("background: var(--octant-float-glass);");
     expect(card).toContain("box-shadow: var(--octant-shadow-pop);");
     expect(css).not.toMatch(

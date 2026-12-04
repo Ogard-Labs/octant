@@ -226,13 +226,6 @@
   margin-bottom: var(--oct-space-2);
 }
 
-/* Inside the composer the question spans it, as the approval card does; the
-   72ch cap is for a card standing alone in a thread column, and here it left
-   the card's edge floating partway across the composer. */
-.thread-harness-question .provider-question-card {
-  max-width: none;
-}
-
 /* Notes for the lead of a running turn, above the composer beside an approval. */
 .thread-harness-steering {
   display: flex;
