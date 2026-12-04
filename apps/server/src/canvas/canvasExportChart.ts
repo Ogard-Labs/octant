@@ -72,13 +72,16 @@ const SERIES_DASHES: ReadonlyArray<string | undefined> = [
   "1 4",
   "12 4",
 ];
-export const EXPORT_INK = token("text-primary", "#141414");
-export const EXPORT_MUTED = token("text-muted", "#666666");
+// An export keeps the inks it was drawn in before the app's ink went quieter
+// (2026-12-04): each reads one step up the scale, so a file prints in near-black
+// and a 12px note on a node's fill keeps 4.5:1, where the muted ink read 4.45:1.
+export const EXPORT_INK = token("text-strong", "#1f1f21");
+export const EXPORT_MUTED = token("text-secondary", "#646468");
 const AXIS = token("border-strong", "#bdbdbb");
 const GRID = token("border", "#e0e0de");
 /** A reference line's tone and the bars it flags, as the light scheme's text roles. */
 const TONE_INK: Readonly<Record<CanvasStatusTone, string>> = {
-  neutral: token("text-secondary", "#45454a"),
+  neutral: token("text-primary", "#4a4a4e"),
   info: token("accent-text", "#8a6218"),
   success: token("success-text", "#0f6144"),
   warning: token("warning-text", "#8a5a00"),

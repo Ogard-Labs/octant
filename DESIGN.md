@@ -173,7 +173,12 @@ decision, 2026-12-04, from two drawn levels: Quiet). The steps are about 86, 70,
 and meta keeps 4.5:1 on the sheet and on the sidebar's ground, while faint
 carries none. Increased contrast keeps its own high-contrast inks (strong takes
 the primary one, faint the muted one). Every built-in preset carries all five,
-a tinted one derived from its own hue at the same lightness.
+a tinted one derived from its own hue at the same lightness. The phone, exported
+files and the terminal UI, which the decision did not look at, take each ink a
+step up (their primary text the strong ink, their secondary the reading ink,
+their meta the secondary ink), so they read as they did and keep 4.5:1 on their
+own lighter cards. A plugin theme or a stored override of the reading ink made
+before the strong step colours titles too, as it did.
 
 _Why the earlier muted change._ Meta ink at `#949494` on the opaque dark float
 (`#333333`) is 4.17:1, under the 4.5:1 text floor, and the float is what every
